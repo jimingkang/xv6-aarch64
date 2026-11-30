@@ -220,3 +220,14 @@ load step：0 成功，0x176 读扇区失败，0x177 簇号非法。
 也没有给 IMAGE/USB 电源域上电，所以 USB 暂时不可用。
 
 第 10 版初版把 CM_VPUDIV 写成 2（漏算了 ANA1 bit 14 的 ×2），VPU 被设到 500 MHz，按键后立即失控重启；已改回原版的 4。
+
+## 第 7 步：IMAGE / USB 电源域（第 11 版）
+
+第 10 版真机结果：**xv6 在没有官方固件的情况下启动**——mini-uart、memblock（内置布局）、buddy、slab、
+sdhost（SDHC 4 位，分区 p1–p3）都正常；随后 dwc2 访问 0x3F980040 时同步外部中止（ESR 0x96000010）
+panic，因为 USB 控制器所在的 IMAGE/USB 电源域没有上电（原来由 start.elf 响应 mailbox 完成）。
+
+第 11 版在启动 ARM 前照 rpi-open-firmware 的 PEStartPlatform 处理电源：USB 域关 → IMAGE 域两轮
+POWUP/POWOK（CFG 1→3）、ISPOW/MEMREP/MRDONE/ISFUNC → PERII 复位 → USB 域开 → USB PHY 时钟
+（A2W_XOSC_CTRL.USBEN、CM_TDCLKEN.USBDFT）。报告新增 `power IMAGE/USB step`（0 成功，0x411–0x414 失败）。
+尚未做：USB PHY 的 MDIO 设置和 LAN_RUN（板型相关），VPU 侧 mailbox 服务，EMMC（WiFi）时钟。

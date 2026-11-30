@@ -310,6 +310,7 @@ if BOOT:
     arm.pllc_250()
     arm.set_baud()
     a.lea(6, 'msg_boot2'); a.bl('puts')
+    arm.power_image_usb()
     arm.start()
     arm.report(puts_hex)
     a.lea(6, 'msg_boot3'); a.bl('puts')

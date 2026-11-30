@@ -37,6 +37,10 @@ CM_PLLB_LOADARM, CM_PLLB_HOLDARM, CM_PLLB_ANARST, CM_PLLB_DIGRST = 0x1, 0x2, 0x1
 PM_PROC, PM_PROC_ARMRSTN = 0x7e100110, 0x40
 PM_POWUP, PM_POWOK, PM_ISPOW, PM_MEMREP, PM_MRDONE, PM_ISFUNC = 0x1, 0x2, 0x4, 0x8, 0x10, 0x20
 PM_UNK_CFG_CLR = 0xfffcffff
+PM_IMAGE, PM_IMAGE_PERIRSTN, PM_USB, PM_USB_CTRLEN = 0x7e100108, 0x40, 0x7e10005c, 0x1
+CM_PERIICTL, CM_PERIICTL_GATE = 0x7e101020, 0x40
+A2W_XOSC_USBEN, A2W_XOSC_USBOK = 0x4, 0x4000
+CM_TDCLKEN, CM_TDCLKEN_USBDFT = 0x7e101144, 0x800
 # ARM control
 ARM_BASE = 0x7e00b000
 ARM_CONTROL0, ARM_TRANSLATE, ARM_IRQ_ENBL3 = ARM_BASE, ARM_BASE + 0x100, ARM_BASE + 0x218
@@ -63,7 +67,7 @@ ARM_RAM = 0xc0000000                  # ARM physical 0, uncached alias
 
 AVAR = 0x8001f200
 (A_STEP, A_MU16, A_BAUD, A_PROC, A_ID, A_C0, A_DIG0, A_DIG1, A_DIG2,
- A_DIG3) = range(10)
+ A_DIG3, A_PWR, A_IMAGE, A_USB) = range(13)
 
 
 class ARM:
@@ -152,17 +156,72 @@ class ARM:
         a.opi('sub', 5, 1); a.opi('cmp', 5, 0); a.b('ne', t, short=False)
 
     # --- ARM -------------------------------------------------------------------
-    def pm_write(self):                                      # PM_PROC = r12
-        self.a.mov(1, PM_PROC); self.a.st(12, 1)
+    def pm_write(self, reg=PM_PROC):                         # *reg = r12
+        self.a.mov(1, reg); self.a.st(12, 1)
 
-    def pm_wait(self, bit, us, label_ok):                    # branch if bit set within us
+    def pm_wait(self, bit, us, label_ok, reg=PM_PROC):       # branch if bit set within us
         a, sd = self.a, self.sd; t = self.tag('pm')
         sd.t0()
         a.label(t)
-        a.mov(1, PM_PROC); a.ld(2, 1); a.opi('and', 2, bit); a.opi('cmp', 2, 0)
+        a.mov(1, reg); a.ld(2, 1); a.opi('and', 2, bit); a.opi('cmp', 2, 0)
         a.b('ne', label_ok, short=False)
         a.mov(1, ST_CLO); a.ld(1, 1); a.op('sub', 1, 15); a.mov(2, us); a.op('cmp', 1, 2)
         a.b('lt', t, short=False)
+
+    def wait_powok(self, reg, fail_code, fail_label):
+        """BCM2708PowerDomain::waitForPOWOK(): try CFG 1..3 (pmv in r12)."""
+        a = self.a; ok = self.tag('powok')
+        for i in range(1, 5):
+            self.pm_wait(PM_POWOK, 1000, ok, reg)
+            if i == 4:
+                a.mov(10, fail_code); a.b('al', fail_label, short=False)
+            else:
+                a.opi('and', 12, PM_UNK_CFG_CLR); a.opi('or', 12, i << 16); self.pm_write(reg)
+        a.label(ok)
+
+    def complete_powerup(self, reg, fail_code, fail_label):
+        a = self.a; mr = self.tag('mrdone')
+        a.opi('or', 12, PM_ISPOW); self.pm_write(reg)
+        a.opi('or', 12, PM_MEMREP); self.pm_write(reg)
+        self.pm_wait(PM_MRDONE, 10000, mr, reg)
+        a.mov(10, fail_code); a.b('al', fail_label, short=False)
+        a.label(mr)
+        a.opi('or', 12, PM_ISFUNC); self.pm_write(reg)
+
+    def power_image_usb(self):
+        """PEStartPlatform(): USB domain off, IMAGE domain (PERII/USB, H264,
+        ISP) on and its peripherals reset, USB domain on, USB PHY clock on.
+        Failures (0x41n) are recorded in A_PWR; the ARM is started anyway."""
+        a, d, sd = self.a, self.d, self.sd
+        a.mov(0, 0xffffffff); self.save(0, A_PWR)
+        self.w(PM_USB, PASS); sd.udelay(200000)
+        a.mov(1, PM_IMAGE); a.ld(12, 1); a.opi('or', 12, PASS | 0x10000); self.pm_write(PM_IMAGE)
+        a.opi('or', 12, PM_POWUP); self.pm_write(PM_IMAGE)
+        self.wait_powok(PM_IMAGE, 0x411, 'pwr_fail')
+        a.opi('and', 12, ~PM_POWUP & 0xffffffff); self.pm_write(PM_IMAGE)
+        a.opi('or', 12, 0x30000); self.pm_write(PM_IMAGE)        # second pass, CFG 3
+        a.opi('or', 12, PM_POWUP); self.pm_write(PM_IMAGE)
+        self.wait_powok(PM_IMAGE, 0x412, 'pwr_fail')
+        self.complete_powerup(PM_IMAGE, 0x413, 'pwr_fail')
+        # resetPeripheralsUngated() (the original's v16mov is left out)
+        self.w(CM_PERIICTL, PASS | CM_PERIICTL_GATE)
+        self.w(CM_PERIICTL, PASS); sd.udelay(2)
+        d.rmw(PM_IMAGE, orm=PASS | PM_IMAGE_PERIRSTN)
+        self.w(CM_PERIICTL, PASS | CM_PERIICTL_GATE)
+        d.rmw(PM_USB, orm=PASS | PM_USB_CTRLEN); sd.udelay(600)
+        # USB PHY clock (BCM2708UsbPhy::start, before its MDIO setup)
+        d.rmw(A2W_XOSC_CTRL, orm=PASS | A2W_XOSC_USBEN)
+        a.mov(10, 0x414)
+        ok = self.tag('usbok')
+        self.pm_wait(A2W_XOSC_USBOK, 10000, ok, A2W_XOSC_CTRL)
+        a.b('al', 'pwr_fail', short=False)
+        a.label(ok)
+        d.rmw(CM_TDCLKEN, orm=PASS | CM_TDCLKEN_USBDFT)
+        a.mov(10, 0)
+        a.label('pwr_fail')
+        self.save(10, A_PWR)
+        a.mov(1, PM_IMAGE); a.ld(0, 1); self.save(0, A_IMAGE)
+        a.mov(1, PM_USB); a.ld(0, 1); self.save(0, A_USB)
 
     def start(self):
         a, d, sd = self.a, self.d, self.sd
@@ -208,21 +267,8 @@ class ARM:
         a.opi('and', 12, ~PM_PROC_ARMRSTN & PM_UNK_CFG_CLR); a.opi('or', 12, PASS)
         self.pm_write(); sd.udelay(15)
         a.opi('or', 12, PM_POWUP); self.pm_write()
-        ok = self.tag('powok')
-        for i in range(1, 5):
-            self.pm_wait(PM_POWOK, 1000, ok)
-            if i == 4:
-                a.mov(10, 0x401); a.b('al', 'arm_fail', short=False)
-            else:
-                a.opi('and', 12, PM_UNK_CFG_CLR); a.opi('or', 12, i << 16); self.pm_write()
-        a.label(ok)
-        a.opi('or', 12, PM_ISPOW); self.pm_write()
-        a.opi('or', 12, PM_MEMREP); self.pm_write()
-        mr = self.tag('mrdone')
-        self.pm_wait(PM_MRDONE, 10000, mr)
-        a.mov(10, 0x402); a.b('al', 'arm_fail', short=False)
-        a.label(mr)
-        a.opi('or', 12, PM_ISFUNC); self.pm_write()
+        self.wait_powok(PM_PROC, 0x401, 'arm_fail')
+        self.complete_powerup(PM_PROC, 0x402, 'arm_fail')
         # bridgeStart(true): reset, cycle BRESP, reset, release REQSTOP
         d.rmw(PM_PROC, orm=PASS | PM_PROC_ARMRSTN); sd.udelay(300)
         for v in BRESP_TAB:
@@ -240,5 +286,7 @@ class ARM:
     def report(self, puts_hex):
         for text, idx in (('  MU16_US=0x', A_MU16), (' MU_BAUD=0x', A_BAUD),
                           ('\r\n  ARM step=0x', A_STEP), (' ARM_ID=0x', A_ID),
-                          (' PM_PROC=0x', A_PROC), (' C0=0x', A_C0)):
+                          (' PM_PROC=0x', A_PROC), (' C0=0x', A_C0),
+                          ('\r\n  power IMAGE/USB step=0x', A_PWR), (' PM_IMAGE=0x', A_IMAGE),
+                          (' PM_USB=0x', A_USB)):
             puts_hex(text, AVAR + 4 * idx)
