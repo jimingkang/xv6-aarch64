@@ -397,4 +397,45 @@ a.label('msg_echo');   a.string('\r\n  press a key: boot xv6 if the kernel is lo
 
 img = a.assemble()
 open(OUT, 'wb').write(img)
+
+# Source map for vpulist.py (bootcode.lst): every instruction with the Python
+# line that emitted it, every label, and the register names of all modules.
+import json, re
+syms = {}
+for mod in ('sdvpu', 'sdram_vpu', 'arm_vpu', 'display_vpu', 'mbox_vpu', '__main__'):
+    m = sys.modules.get(mod)
+    for k, v in sorted(vars(m).items()) if m else ():
+        if k.isupper() and type(v) is int and 0x7e000000 <= v < 0x7f000000:
+            syms.setdefault(v, k)
+        elif k.isupper() and type(v) is tuple:          # A2W_PLLH_ANA, A2W_HDMI_CTL
+            for i, x in enumerate(v):
+                x = x[0] if type(x) is tuple and x else x
+                if type(x) is int and 0x7e000000 <= x < 0x7f000000:
+                    syms.setdefault(x, '%s[%d]' % (k, i))
+for k, v in vars(sdvpu).items():                       # SDHOST registers are offsets
+    if re.fullmatch(r'SD[A-Z0-9]+', k) and type(v) is int and v < 0x100:
+        syms.setdefault(sdvpu.SD_BASE + v, k)
+    if re.fullmatch(r'V_[A-Z0-9_]+', k) and type(v) is int:
+        syms.setdefault(sdvpu.VAR + 4 * v, 'VAR.' + k)
+import mbox_vpu
+for pre, mod, base in (('D_', sdram_vpu, sdram_vpu.DVAR), ('M_', mbox_vpu, mbox_vpu.MVAR)):
+    for k, v in vars(mod).items():
+        if k.startswith(pre) and type(v) is int:
+            syms.setdefault(base + 4 * v, k[0] + 'VAR.' + k)
+import arm_vpu as _arm
+for i in range(64):
+    syms.setdefault(_arm.ARM_TRANSLATE + 4 * i, 'ARM_TRANSLATE[%d]' % i)
+import display_vpu
+for i in range(len(display_vpu.DLIST)):
+    syms.setdefault(display_vpu.HVS_DLIST + 4 * i, 'HVS_DLIST[%d]' % i)
+syms.setdefault(0x7e200014, 'GPFSEL5'); syms.setdefault(0x7e20009c, 'GPPUDCLK1')
+import arm_vpu
+for k, v in vars(arm_vpu).items():
+    if k.startswith('A_') and type(v) is int:
+        syms.setdefault(arm_vpu.AVAR + 4 * v, 'AVAR.' + k)
+json.dump({'base': a.base,
+           'items': [list(x) for x in a.listing],
+           'labels': {k: v for k, v in a.labels.items()},
+           'symbols': {'%x' % k: v for k, v in syms.items()}},
+          open(os.path.splitext(OUT)[0] + '.map.json', 'w'))
 print(f'{OUT}: {len(img)} bytes ({"sweep" if SWEEP else UART} UART), entry 0x80000200')

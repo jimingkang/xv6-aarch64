@@ -1,6 +1,8 @@
 # xv6 VPU stage-1: our own bootcode.bin for the BCM2837 Boot ROM.
 #
-#   make -C vpu-boot            -> bootcode.bin (+ bootcode.dis listing)
+#   make -C vpu-boot            -> bootcode.bin (+ bootcode.dis listing and
+#                                  bootcode.lst: every instruction explained,
+#                                  with the Python line that emitted it)
 #   make -C vpu-boot install    -> also copy bootcode.bin to the SD boot
 #                                  partition (RPI3_BOOTFS); the first install
 #                                  keeps the firmware's file as bootcode.bin.orig
@@ -28,7 +30,7 @@ SUDO     ?= sudo
 VC4_ARCH ?= videocoreiv.arch
 ARCH_URL  = https://raw.githubusercontent.com/hermanhermitage/videocoreiv/master/videocoreiv.arch
 
-all: bootcode.bin bootcode.dis
+all: bootcode.bin bootcode.dis bootcode.lst
 
 bootcode.bin: stage1.py vpuasm.py FORCE
 	VPU_DISPLAY=$(DISPLAY) $(PYTHON) -I stage1.py $@ $(UART)
@@ -39,7 +41,11 @@ $(VC4_ARCH):
 bootcode.dis: bootcode.bin vc4dis.py $(VC4_ARCH)
 	$(PYTHON) -I vc4dis.py $(VC4_ARCH) bootcode.bin 0x80000000 0x200 > $@
 
-install: bootcode.bin bootcode.dis
+# stage1.py writes bootcode.map.json next to bootcode.bin
+bootcode.lst: bootcode.bin vpulist.py vc4dis.py $(VC4_ARCH)
+	$(PYTHON) -I vpulist.py $(VC4_ARCH) bootcode.bin bootcode.map.json > $@
+
+install: bootcode.bin bootcode.dis bootcode.lst
 	@test -d "$(RPI3_BOOTFS)" || { \
 		echo "error: $(RPI3_BOOTFS) is not mounted" 1>&2; exit 1; }
 	@if [ ! -e "$(RPI3_BOOTFS)/bootcode.bin.orig" ]; then \
@@ -77,7 +83,7 @@ install-tftp: bootcode.bin bootcode.dis
 	fi
 
 clean:
-	rm -f bootcode.bin bootcode.dis
+	rm -f bootcode.bin bootcode.dis bootcode.lst bootcode.map.json
 
 .PHONY: all install install-tftp restore clean FORCE
 

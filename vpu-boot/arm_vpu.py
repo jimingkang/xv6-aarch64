@@ -194,8 +194,10 @@ class ARM:
         a.align(4)
         a.label(tab)
         for v in self.i2c_steps(writes):
-            a.word(v)
-        a.word(0xffffffff)
+            sda, scl = v >> (3 * (EXP_SDA - 40)) & 1, v >> (3 * (EXP_SCL - 40)) & 1
+            a.word(v, 'SDA %s  SCL %s%s' % ('low ' if sda else 'high', 'low ' if scl else 'high',
+                                            '  sample SDA (ACK)' if v & 1 else ''))
+        a.word(0xffffffff, 'end of table')
         a.label(loop + 's')
         a.lea(5, tab); a.mov(7, 0)
         a.label(loop)

@@ -59,6 +59,23 @@ def length_of(h0):
     if h0 & 0xf000 == 0xe000: return 6
     if h0 & 0xf800 == 0xf000: return 6
     return 10
+def decode(data, off, base, ctx):
+    """One instruction at data[off]: returns (length, text)."""
+    tables, signed, bypat = ctx
+    h0 = data[off] | data[off+1] << 8
+    L = length_of(h0)
+    chunk = data[off:off+L]
+    if len(chunk) != L: return 2, '.half 0x%04x ; ???' % h0
+    for bits, fmt, order in bypat.get(L, []):
+        word = ''.join(format(chunk[i], '08b') for i in order[:L])
+        f = match(bits, word)
+        if f is not None: return L, render(fmt, f, tables, signed, base + off)
+    return L, '.half 0x%04x ; ???' % h0
+def load(arch):
+    tables, signed, pats = parse_arch(arch)
+    bypat = {}
+    for p in pats: bypat.setdefault(len(p[0]) // 8, []).append(p)
+    return tables, signed, bypat
 def main():
     arch, binf, base = sys.argv[1], sys.argv[2], int(sys.argv[3], 0)
     start = int(sys.argv[4], 0) if len(sys.argv) > 4 else 0
@@ -82,4 +99,5 @@ def main():
         else: L = 2
         print('%08x: %-22s %s' % (base + off, chunk.hex(' '), text))
         off += L; n += 1
-main()
+if __name__ == '__main__':
+    main()

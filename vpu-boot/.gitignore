@@ -2,3 +2,5 @@ bootcode.bin
 bootcode.dis
 videocoreiv.arch
 __pycache__/
+bootcode.map.json
+bootcode.lst

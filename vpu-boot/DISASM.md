@@ -1,7 +1,7 @@
 # 读懂 bootcode.dis：从反汇编看启动过程与 VideoCore IV 指令
 
 > 对应 `vpu-boot/bootcode.dis`，由 `make -C vpu-boot` 用 `vc4dis.py` 生成，基于提交 `ef33e5f`，共 27 395 字节。
-> 本文的地址都来自实际生成的反汇编，重新编译后地址可能会变。配合 [BOOT.md](BOOT.md) 阅读：那篇讲"做了什么"，本篇讲"机器码长什么样"。
+> 本文的地址都来自实际生成的反汇编，重新编译后地址可能会变。现在更推荐直接读 `bootcode.lst`（第 6 节）：每条指令都带寄存器名、伪代码和产生它的 Python 源码行。配合 [BOOT.md](BOOT.md) 阅读：那篇讲"做了什么"，本篇讲"机器码长什么样"。
 
 ## 目录
 1. 内存布局（彩图）
@@ -9,6 +9,7 @@
 3. 逐段读反汇编：入口 → UART → SD → SDRAM → PLLC → 电源域 → ARM → mailbox
 4. 子程序 puts / puthex 与调用约定
 5. 地址速查表
+6. 逐行清单 `bootcode.lst`：FXL6408 的 I2C 回放与显示初始化
 
 ---
 
@@ -396,3 +397,72 @@ puts(r6 = 字符串):                     puthex(r0 = 数值):
 | `0xC0000000` | ARM 物理 0（armstub） | 启动 ARM |
 | `0xC0000F00` | mailbox 调试块 | mailbox |
 | `0xC0080000` | xv6 内核装载地址 | 装载 |
+
+
+---
+
+## 6. 逐行清单 `bootcode.lst`：FXL6408 的 I2C 回放与显示初始化
+
+`bootcode.dis` 只有机器码和助记符，地址全是数字。`bootcode.lst`（`make -C vpu-boot` 一起生成，生成方法见 BOOT.md 1.1）在每条指令后面加上：寄存器名、`|` 后的伪代码，以及上方的 Python 出处和注释。下面用它读两段第 3 节没有覆盖的新代码。
+
+### 6.1 FXL6408：I2C 波形表回放（`ARM.exp_write`）
+
+表本身是数据，清单直接解码出每一步的线状态（"low" 表示 FSEL=输出、锁存为 0，也就是把线拉低）：
+
+```
+arm_i2ctab_33:
+80004504:  00 00 00 00   .word 0x00000000   | SDA high  SCL high      ← 空闲
+80004508:  00 00 04 00   .word 0x00040000   | SDA low   SCL high      ← START：SCL 高时 SDA 下降
+8000450c:  00 00 24 00   .word 0x00240000   | SDA low   SCL low
+...                                         | ...  sample SDA (ACK)  ← 第 9 个时钟，bit0=1
+```
+
+回放循环逐行解释：
+
+```
+8000491c:  add r5, pc, …        | r5 = &arm_i2ctab_33     表指针（lea：pc 相对）
+80004922:  mov r7, 0            | r7 = 0x0                NACK 计数
+arm_i2cl_34:
+80004928:  ld r3, (r5)          | r3 = *(32 *)r5          取一步
+8000492a:  add r5, 4            | r5 += 4
+8000492c:  mov r4, 0xffffffff
+80004932:  cmp r3, r4           | flags = r3 - r4         表尾？
+80004934:  beq arm_i2cd_35      | if (Z) goto arm_i2cd_35
+80004938:  mov r4, r3
+8000493a:  and r4, 0xfffffffe   | r4 &= 0xfffffffe        去掉"采样"标记位
+80004940:  mov r1, GPFSEL4 ; ld r0, (r1)
+80004948:  and r0, 0xff03ffff   | r0 &= 0xff03ffff        清 GPIO46/47 两个 FSEL 字段（位 23:18）
+8000494e:  or r0, r4            | r0 |= r4                填入这一步的状态
+80004950:  mov r1, GPFSEL4 ; st r0, (r1)                  线上电平在这里改变
+80004958:  … sd.udelay(5)       用 ST_CLO 等 5 µs（r15 = 起点）
+80004974:  and r3, 1 ; cmp r3, 0 ; beq arm_i2cl_34        不需采样就取下一步
+80004980:  mov r1, GPLEV1 ; ld r0, (r1)
+80004988:  and r0, 0x4000       | r0 &= 0x4000            GPLEV1 bit14 = GPIO46 = SDA
+8000498e:  cmp r0, 0 ; beq arm_i2cl_34                    SDA 低 = ACK
+           add r7, 1 ; b arm_i2cl_34                      SDA 高 = NACK，计数
+arm_i2cd_35:
+           save r7 → AVAR.A_EXP                           报告 "FXL6408 WL_ON NACKs"
+```
+
+注意 `and`/`or` 不改标志位，所以每个判断前都有一条 `cmp`（见 2.4）。
+
+### 6.2 显示：一个超时等待（`Display.wait`）
+
+所有显示步骤都由"写寄存器"和这个等待组成。以 PLLH 锁定为例（`wait(CM_LOCK, 1<<12, 1, 100000, 0x501)`）：
+
+```
+dw:   mov r1, CM_LOCK ; ld r2, (r1)       | r2 = *CM_LOCK
+      mov r3, 0x1000 ; and r2, r3         | r2 &= FLOCKH
+      cmp r2, 0 ; bne dwok                | 锁上了 → 继续
+      mov r1, ST_CLO ; ld r1, (r1)
+      sub r1, r15                         | 已过时间 = now - t0
+      mov r2, 100000 ; cmp r1, r2
+      blt dw                              | 不到 100 ms 再查
+      ld r0 ← AVAR.A_DSTEP ; cmp r0, 0
+      bne dwkeep                          | 已有更早的失败码，保留它
+      mov r0, 0x501 ; st → AVAR.A_DSTEP   | 记下第一个失败的步骤
+dwkeep:
+dwok:
+```
+
+`Display.init` 在 PLLH 之后检查 `AVAR.A_DSTEP`，再读 `HDMI_CORE_REV`，与 `0x64627573`（"dbus"）比较，相等就写 `0x505` 并跳到 `dskip`。在清单里搜 `Display.init` 可以看到这几条指令。每个寄存器写入的具体值见 BOOT.md 6.6 的表格。

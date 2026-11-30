@@ -1,6 +1,6 @@
 # xv6 自写 bootcode.bin 启动过程代码解释（Raspberry Pi 3B+）
 
-> 对应仓库 `xv6-aarch64` 分支 `VideoCore`，目录 `vpu-boot/`（截至提交 `ef33e5f`）。
+> 对应仓库 `xv6-aarch64` 分支 `VideoCore`，目录 `vpu-boot/`（2026-11-30 更新：加入显示通路、FXL6408、逐行反汇编清单 `bootcode.lst`）。
 > 文中公式用 LaTeX 书写（`$…$` 行内，`$$…$$` 独立成行），GitHub、Typora、VS Code 预览均可渲染。
 
 ---
@@ -24,7 +24,8 @@ $$
              ├─ 5  把 kernel8-xv6_wifi.img 读到 ARM 物理 0x80000
              ├─ 6  每秒重复报告，等按键
              ├─ 7  核心时钟切到 PLLC 250 MHz，重算 UART 波特率
-             ├─ 8  IMAGE/USB、GRAFX/V3D 电源域上电
+             ├─ 8  IMAGE/USB、GRAFX/V3D 电源域上电；EMMC 时钟；WiFi 供电（FXL6408）；
+             │     显示通路（HDMI 电源、HSM、PLLH、HDMI、PV2、HVS）
              ├─ 9  写 armstub，配置 ARM 地址映射、PLLB、ARM 电源，放开 ARM
              └─ 10 VPU 变成 "迷你 start.elf"：应答 property mailbox
  ARM ─► armstub_vpu.S ─► xv6 entry.S (EL3→EL1) ─► main()
@@ -41,7 +42,9 @@ $$
 | `arm_vpu.py` | PLLC/PLLB、波特率、电源域、启动 ARM（GPL-2.0+） |
 | `armstub_vpu.S` | ARM 侧最先执行的 26 个字 |
 | `mbox_vpu.py` | VPU 上的 property mailbox 服务 |
+| `display_vpu.py` | 显示通路：HDMI 电源域、HSM 时钟、PLLH、HDMI、PixelValve2、HVS（640×480） |
 | `vc4dis.py` | 反汇编器，生成 `bootcode.dis` 用来核对编码 |
+| `vpulist.py` | 生成 `bootcode.lst`：每条指令的反汇编 + 伪代码 + 产生它的那行 Python（见 1.1） |
 
 ---
 
@@ -78,6 +81,41 @@ $$
 > **关键坑**：VPU 的 ALU 指令（`add/sub/and…`）**不改标志位**，只有 `cmp/btest` 才改。所以循环必须写成 `sub r4,1; cmp r4,0; bne`，不能像 ARM 那样只写 `subs`。最早版本 puthex 无限打印 `0`，就是因为漏了这条 `cmp`。
 
 `bootcode.bin` 前 `0x200` 字节是填充（Boot ROM 不执行），入口在 `0x80000200`。
+
+### 1.1 逐行解释的反汇编：`bootcode.lst`
+
+`make -C vpu-boot` 现在除了 `bootcode.dis`，还生成 `bootcode.lst`（约 1.8 万行），一条指令一行，每一行都能回答三个问题：**这是什么指令、它做了什么、为什么要做**。
+
+做法：
+1. `vpuasm.Asm._i()` 在记录每条指令时，顺着 Python 调用栈找到产生它的源码位置（文件、行号、函数，向外 4 层），同时记下一句 C 风格的语义，比如 `r0 |= 0x12000`、`*(32 *)r1 = r0`、`if (!Z) goto d1`。
+2. `stage1.py` 汇编完后写出 `bootcode.map.json`：每条指令的地址、长度、语义和出处，所有标签，以及从各模块常量收集来的寄存器名（`CM_PLLH`、`GPFSEL4`、`A2W_PLLH_ANA[1]`、`HVS_DLIST[4]`、`ARM_TRANSLATE[63]`、调试变量 `AVAR.A_EXP` 等）。
+3. `vpulist.py` 用 `vc4dis.py` 逐条反汇编 `bootcode.bin`（长度必须和汇编器记录的一致，否则断言失败，所以清单本身也是编码检查），把地址换成名字，再把每组指令上方印出对应的 Python 源码行和它上面的注释。
+
+`store`、`ARM.w`、`DRAM.rmw`、`save` 这类只负责"往某地址写一个值"的小帮手不会被当成出处，清单里显示的是调用它们的那一行，例如下面是 PLLH 上电的一段（取自实际清单）：
+
+```
+    ; ---- display_vpu.py:138  Display.pllh
+    ;      self.w(CM_PLLH, PASS | CM_PLL_ANARST)
+    ;      (via store)
+80004b50:  01 e8 10 11 10 7e     mov r1, CM_PLLH                  | r1 = CM_PLLH
+80004b56:  00 e8 00 01 00 5a     mov r0, 0x5a000100               | r0 = PASSWD | 0x100
+80004b5c:  10 09                 st r0, (r1)                      | *(32 *)r1 = r0
+
+    ; ---- display_vpu.py:144  Display.pllh
+    ;      self.w(r, PASS | v)
+80004b6c:  01 e8 7c 20 10 7e     mov r1, A2W_PLLH_ANA[3]          | r1 = A2W_PLLH_ANA[3]
+...
+80004b96:  01 e8 70 20 10 7e     mov r1, A2W_PLLH_ANA[0]          | r1 = A2W_PLLH_ANA[0]
+80004b9c:  00 e8 00 00 90 5a     mov r0, 0x5a900000               | r0 = PASSWD | 0x900000
+```
+
+读法：
+- 左边三列是地址、原始字节、反汇编；`|` 右边是这条指令的效果。
+- `PASSWD | x` 表示写入值带了时钟/电源寄存器必须的密码 `0x5A000000`，真正的配置值是 `x`。
+- `; ----` 行给出出处 `文件:行号 函数`，`<-` 后面是上一层调用者，例如 `<- display_vpu.py:239 Display.init`。
+- 数据也有解释：字符串显示为 `.asciz`；FXL6408 的 I2C 波形表每个字都标出 SDA/SCL 是高是低、哪一步采样 ACK。
+
+想看某个硬件是怎么开的，直接在清单里搜函数名或寄存器名就行，例如 `grep -n "Display.pllh\|CM_LOCK" bootcode.lst`。第 6 节的表格列出了每个硬件对应的函数。
 
 ---
 
@@ -258,16 +296,42 @@ $$
 
 `0x107F` 的低 7 位依次是 POWUP、POWOK、ISPOW、MEMREP、MRDONE、ISFUNC、复位释放，全部为 1；`[17:16]` 是 CFG。
 
+### 6.0 总表：每个硬件怎么上电、寄存器怎么配
+
+所有 `CM_*`、`A2W_*`、`PM_*` 寄存器的写入值都要带密码 $\texttt{PASSWD}=\texttt{0x5A000000}$（`bootcode.lst` 里显示为 `PASSWD | x`），表里只写 $x$。最后一列是 `bootcode.lst` 里可以搜的函数名，那里有逐条指令。
+
+| 硬件 | 电源 / 复位 | 时钟 | 关键寄存器与写入值 | 代码（`bootcode.lst` 搜） |
+|---|---|---|---|---|
+| VPU 核 | Boot ROM 已上电；`version` 的 bit16 区分核 0/1，核 1 停住 | 先 `CM_VPUCTL=OSC`、`CM_VPUDIV=1<<12`，即 19.2 MHz；按键后 PLLC_CORE0/4 = 250 MHz | 见 2.2、5.1 | `stage1.py:<module>`、`ARM.pllc_250` |
+| mini UART | `AUX_ENABLES=1` | VPU 时钟 | `GPFSEL1` GPIO14/15=ALT5，`GPPUD=0`；`MU_LCR=3`（8 位），`MU_BAUD=20`（19.2 MHz），切 PLLC 后实测为 267 | `stage1.py:<module>`、`ARM.set_baud` |
+| SDHOST（SD 卡） | 无单独电源域；`SDVDD=0` 复位主机，20 ms 后 `SDVDD=1` 给卡供电 | 核心时钟 19.2 MHz：识别期 `SDCDIV=46`，$19.2/(46+2)=400$ kHz；之后 `SDCDIV=2`，$19.2/4=4.8$ MHz | `GPFSEL4/5` GPIO48–53 = ALT0，`GPPUD=2`+`GPPUDCLK1` 给 49–53 上拉；`SDEDM` FIFO 阈值 4；`SDHCFG=0xB`；CMD0/8/55+41/2/3/7(/16) | `SD.init`、`SD.cmd`、`SD.read_sector` |
+| LPDDR2 SDRAM | `PM_SMPS`、`A2W_SMPS_LDO`；`A2W_XOSC.DDREN` | 先晶振，后 DDR PLL 400 MHz | `SD_CS`、`SD_SA..SE`、`PT1/PT2`；MR2=4、MR10、MR3=3 | `DRAM.run`、`DRAM.selftest` |
+| PLLC | — | $2\cdot19.2\cdot(52+\tfrac{87380}{2^{20}})=2000$ MHz | `A2W_PLLC_ANA*`、`CTRL`、`FRAC`；`CORE0=2`；`PER=4` 加 `CM_PLLC.LOADPER` | `ARM.pllc_250` |
+| IMAGE 域（USB 等） | `PM_IMAGE` 两遍上电，`PERIRSTN`；`PM_USB.CTRLEN` | `A2W_XOSC.USBEN` | 报告 `PM_IMAGE=0x3107F` | `ARM.power_image_usb` |
+| GRAFX 域（V3D） | `PM_GRAFX` 上电，释放 `V3DRSTN`，开 ASB 桥 | `CM_V3D`：PLLC_CORE0/4 = 250 MHz | 报告 `PM_GRAFX=0x1107F` | `ARM.power_grafx`、`ARM.asb_enable` |
+| Arasan EMMC（WiFi SDIO） | 无单独电源域 | `CM_EMMCCTL`=源 5（PLLC_PER），`CM_EMMCDIV=2<<12`，即 250 MHz | 见 6.2 | `ARM.emmc_clock` |
+| WiFi 32 kHz 时钟 | — | `CM_GP2CTL=0x291`，`CM_GP2DIV=0x249F00` | `GPFSEL4` GPIO43 = ALT0 | `ARM.wifi_power` |
+| WiFi 芯片电源 WL_ON | FXL6408 第 1 线 | — | I2C 写 `OUT=02`、`DIR=02`、`HIZ=FD`，见 6.4 | `ARM.exp_write` |
+| ACT 灯 | — | — | `GPFSEL2` GPIO29 输出，`GPSET0` | `ARM.wifi_power` |
+| HDMI 电源域 | `PM_HDMI`：置 `RSTDR`、置 `CTRLEN`、清 `LDOPD`，等 200 µs 后清 `RSTDR` | — | `A2W_HDMI_CTL3..0 = 40, 18008e, 11c00, 470238` | `Display.hdmi_power` |
+| HSM（HDMI 状态机） | — | 目前 PLLC_PER/4 = 125 MHz；官方用 PLLD_PER，约 164 MHz | `CM_HSMCTL`、`CM_HSMDIV=4<<12` | `Display.hsm_clock` |
+| PLLH（像素时钟） | `CM_PLLH.ANARST` → 写参数 → 上电 → 等 `CM_LOCK.FLOCKH` | 756 MHz，PIX/3/10 = 25.2 MHz | 见 6.6 | `Display.pllh` |
+| HDMI 核心 + PHY | `HD_M_CTL` 软复位，`HDMI_SW_RESET`，`TX_PHY_RESET` | HSM、PLLH | 时序见 6.6 | `Display.hdmi_configure`、`Display.hdmi_enable` |
+| PixelValve 2 | — | 像素时钟 | 时序见 6.6 | `Display.pixel_valve` |
+| HVS | 没有单独的上电步骤 | 核心时钟 | display list 写在 `0x7E402000`，见 6.6 | `Display.hvs` |
+| PROC 域（ARM） | `PM_PROC` 上电；`ARM_CONTROL0/1`；ASB 桥 | PLLB 939 MHz / 2 | 见第 7 节 | `ARM.start` |
+
 ### 6.1 按键后的初始化顺序（`stage1.py: key_got`）
 
 $$
 \texttt{pllc\_250} \rightarrow \texttt{set\_baud} \rightarrow \texttt{power\_image\_usb} \rightarrow \texttt{power\_grafx}
-\rightarrow \texttt{emmc\_clock} \rightarrow \texttt{wifi\_power} \rightarrow \texttt{start} \rightarrow \texttt{serve}
+\rightarrow \texttt{emmc\_clock} \rightarrow \texttt{wifi\_power} \rightarrow \texttt{Display.init} \rightarrow \texttt{start} \rightarrow \texttt{serve}
 $$
 
 顺序有依赖关系：
 - `emmc_clock` 用的是 PLLC_PER，所以必须排在 `pllc_250` 之后。
 - `wifi_power` 必须在 `start` 之前完成，ARM 起来时 WiFi 芯片才已经上电。
+- `Display.init` 用到 PLLC_PER（HSM 时钟），也要在 `pllc_250` 之后；它不依赖 ARM，所以放在 `start` 之前，让内核一起来就能读到显示状态。`make DISPLAY=0` 可以把这一步整个去掉。
 
 ### 6.2 PLLC_PER 与 EMMC（Arasan SDIO）时钟
 
@@ -328,13 +392,159 @@ $$
 \texttt{GPFSEL4} \leftarrow (\texttt{GPFSEL4} \;\&\; \lnot\,\texttt{0xFC0000}) \;|\; \text{tab}[i],\qquad \text{每步 } 5\ \mu\text{s}
 $$
 每 bit 3 步，即 15 µs，SCL 约 67 kHz，低于 FXL6408 的 400 kHz 上限。在 Python 里按电平解码这张表，得到的正是
-`S 86 05 02 P  S 86 03 02 P  S 86 07 FD P`。回放循环不检查 ACK：这三次写在开机后的默认状态下是确定的。xv6 的 `fwexp_wifi_power()` 会读回寄存器，WL_ON 已为高时打印 `WL_ON already high`，以此验证。
+`S 86 05 02 P  S 86 03 02 P  S 86 07 FD P`。表项的 bit 0 对应 GPIO40 的 FSEL 字段，这个字段从来不写，所以拿它当标记：bit 0 为 1 的步骤（每字节的第 9 个时钟）回放后读 `GPLEV1` bit14（SDA），为高说明 NACK，计数加一。开始前先在 `A_EXP` 存 `0xDEAD`，结束时写入 NACK 数，报告里显示 `FXL6408 WL_ON NACKs=0x0` 就说明 9 个字节全部被应答。
+
+**内核侧还要再做一次上电时序。** VPU 把 WL_ON 拉高之后，WiFi 芯片在 Arasan 的引脚和 400 kHz 时钟准备好之前就已经开始上电，CMD5 依然超时。所以 xv6 在 `arasan_probe` 设好时钟之后调用 `fwexp_wifi_power()`，模仿 Linux `mmc-pwrseq-simple`：WL_ON 拉低 20 ms，再拉高，等 200 ms。这之后 SDIO 枚举、固件下载、WPA2、DHCP 都正常了。
+
+**ARM 侧驱动扩展器。** 官方固件通过 mailbox tag `0x30041/0x38041`（读/写扩展 GPIO 128–135）替内核操作扩展器。我们的 VPU 进入 mailbox 服务后不再碰 GPIO46/47，所以在自写 bootcode 下（固件版本 `0x5F1E7C00`，`mbox_is_vpu_boot()`），`mbox_set_expgpio`/`mbox_get_expgpio` 改为调用 ARM 自己的位操作 I2C `fwexp_set`/`fwexp_get`。摄像头 IMX219 的电源 CAM_GPIO0（第 5 线）就是这样打开的，之前 IMX219 NACK 的原因正是这个 tag 只回"成功"、什么也没做。
 
 用表回放，而不是把每一步都展开成指令，是为了控制代码大小：每步展开要 50 多字节，表里每步只占 4 字节。也没有用 `bl` 调子程序，因为 key_got 这一段代码不保存 `lr`。
 
 ### 6.5 ACT 指示灯
 
 GPIO29 设为输出并置高，绿色 ACT 灯常亮，表示 VPU 已走到启动 ARM 之前。官方固件同样把 GPIO29 设成输出。
+
+### 6.6 显示通路：HDMI 电源、HSM、PLLH、HDMI、PV2、HVS（`display_vpu.py`）
+
+目标是在 VPU 里完成官方 start.elf 做的显示初始化：固定 640×480@60（CEA VIC 1），32 bpp，两块缓冲上下叠放在 `0x3C000000`（VC 内存开头），这正是 `bcm2708_fb` 向固件要的布局。顺序照抄 Linux vc4 驱动的 `vc4_crtc_atomic_enable`：
+
+$$
+\text{fill} \rightarrow \text{HDMI 电源} \rightarrow \text{HSM} \rightarrow \text{PLLH} \rightarrow
+\underbrace{\text{检查}}_{\text{0x505}} \rightarrow \text{HDMI/PHY 复位与时序} \rightarrow \text{PV2} \rightarrow \text{HVS} \rightarrow \text{使能}
+$$
+
+每个等待都有超时；第一个超时把步骤码写进 `A_DSTEP`，报告里显示为 `display step`：
+
+| 步骤码 | 含义 |
+|---|---|
+| `0x000` | 全部完成 |
+| `0x501` | PLLH 100 ms 内没有锁定（`CM_LOCK.FLOCKH` = bit 12） |
+| `0x502` | 写了 DVI 模式后 `HDMI_SCHED.HDMI_ACTIVE` 没有清零 |
+| `0x503` | FIFO 重新对中 `RECENTER_DONE` 超时 |
+| `0x504` | HVS 帧计数器 100 ms 不动 |
+| `0x505` | HDMI 核心读回 `"dbus"`（`0x64627573`），不响应，后面的步骤全部跳过 |
+
+**1. 帧缓冲预填。** 用 `0xFF203060`（深蓝）填满两块缓冲：
+$$
+\text{FB\_SIZE} = \underbrace{640\cdot4}_{\text{PITCH}=2560} \times 480 \times 2 = 2\,457\,600\ \text{字节}
+$$
+写的是总线地址 $\texttt{0xC0000000}\,|\,\texttt{0x3C000000}=\texttt{0xFC000000}$（不经 L2 缓存）。链路一旦通了，屏幕先显示蓝色。
+
+**2. HDMI 电源域**（`hdmi_power`，同 Linux `bcm2835-power.c`）：
+
+| 步 | `PM_HDMI 0x7E100058` | 说明 |
+|---|---|---|
+| 1 | `|= RSTDR (bit19)` | 保持复位 |
+| 2 | `|= CTRLEN (bit0)` | 打开控制 |
+| 3 | `&= ~LDOPD (bit1)` | 打开 LDO |
+| 4 | 等 200 µs，`&= ~RSTDR` | 放开复位，读回 `PM_HDMI=1`，与官方一致 |
+
+接着写 HDMI 模拟部分（数值来自 librerpi/lk-overlay `hdmi.c`，按 3..0 的顺序写，同 PLL 的 ANA 寄存器）：
+
+| 寄存器 | 地址 | 值 |
+|---|---|---|
+| `A2W_HDMI_CTL3` | `0x7E10208C` | `0x40` |
+| `A2W_HDMI_CTL2` | `0x7E102088` | `0x18008E` |
+| `A2W_HDMI_CTL1` | `0x7E102084` | `0x11C00` |
+| `A2W_HDMI_CTL0` | `0x7E102080` | `0x470238` |
+
+**3. HSM 时钟**（`hsm_clock`）。HDMI 状态机时钟，Linux 要求至少 120 MHz：
+$$
+\texttt{CM\_HSMCTL}=\text{源 }5\ (\text{PLLC\_PER}),\quad \texttt{CM\_HSMDIV}=4\ll12 \;\Rightarrow\; \frac{500}{4}=125\ \text{MHz}
+$$
+官方 start.elf 读回 `CM_HSMCTL=0x2D6`（源 6 = PLLD_PER，MASH 1）、`CM_HSMDIV=0x30E0`：
+$$
+\text{DIV} = 3 + \frac{\texttt{0x0E0}}{4096} = 3.0547,\qquad \frac{500}{3.0547}\approx 164\ \text{MHz}
+$$
+
+**4. PLLH**（`pllh`，同 Linux `bcm2835_pll_off / set_rate / on`）：
+
+| 步 | 寄存器 | 写入值 $x$ | 说明 |
+|---|---|---|---|
+| 1 | `A2W_XOSC_CTRL` | `|= 0x3` | 晶振送给 PLL 和 HDMI（`PLLCEN`、`HDMIEN`） |
+| 2 | `CM_PLLH 0x7E101110` | `0x100` | `ANARST`，模拟部分复位 |
+| 3 | `A2W_PLLH_CTRL 0x7E102160` | `0x11027` | NDIV=39，PDIV=1，`PWRDN` |
+| 4 | `A2W_PLLH_ANA3..0 0x7E10207C..70` | `0, 0, 0xC, 0x900000` | 按 3→0 写，写 ANA0 时整组生效；数值与官方读回一致 |
+| 5 | `A2W_PLLH_FRAC 0x7E102260` | `0x60000` | 393216 |
+| 6 | `A2W_PLLH_CTRL` | `0x11027` → `0x1027` | 清 `PWRDN`，上电 |
+| 7 | `CM_PLLH` | `0` | 放开 `ANARST` |
+| 8 | 等 `CM_LOCK 0x7E101114` bit12 | — | 超时 100 ms → `0x501` |
+| 9 | `A2W_PLLH_CTRL` | `0x21027` | `PRST_DISABLE` |
+| 10 | `A2W_PLLH_PIX 0x7E102560` | `3` | PIX 通道 ÷3 |
+| 11 | `CM_PLLH` | `1` → `0` | `LOADPIX` 脉冲，装载分频 |
+
+$$
+f_{\text{VCO}} = 19.2\ \text{MHz}\times\Big(39+\frac{393216}{2^{20}}\Big) = 19.2\times39.375 = 756\ \text{MHz}
+$$
+$$
+f_{\text{pixel}} = \frac{756}{\texttt{PIX}=3} \cdot \frac{1}{10} = 25.2\ \text{MHz},\qquad
+\frac{25.2\ \text{MHz}}{(640+16+96+48)(480+10+2+33)} = \frac{25.2\times10^6}{800\times525} = 60\ \text{Hz}
+$$
+PIX 后面还有一个固定的 ÷10（HDMI 的 10 位 TMDS 字符）。最早按 Linux 的做法把 VCO 设成 $25.2\times10\times6=1510.5$ MHz，用官方的模拟参数永远锁不上；降到 756 MHz 后锁定，读回 `CM_LOCK=0x1616`（bit12 = PLLH）。
+
+**5. HDMI 核心与 PHY**（`hdmi_configure`，同 `vc4_hdmi_reset`、`vc4_hdmi_phy_init`）：
+
+| 寄存器 | 地址 | 值 | 说明 |
+|---|---|---|---|
+| `HD_M_CTL` | `0x7E80800C` | `4` → `0` → `1` | 软复位，然后 `ENABLE` |
+| `HDMI_SW_RESET` | `0x7E902004` | `3` → `0` | HDMI 与格式检测复位 |
+| `HDMI_TX_PHY_RESET` | `0x7E9022C0` | `0xF0000` → `0` | PHY 复位 |
+| `HDMI_SCHED` | `0x7E9020C0` | `|= (1<<15)|(1<<5)` | `MANUAL_FORMAT`、`IGNORE_VSYNC_PREDICTS` |
+| `HDMI_HORZA` | `+0xC4` | `640` | 有效宽度；负极性同步，不设 POS 位 |
+| `HDMI_HORZB` | `+0xC8` | `(48<<20)|(96<<10)|16 = 0x03018010` | HBP、HSYNC、HFP |
+| `HDMI_VERTA0/1` | `+0xCC/+0xD4` | `(2<<20)|(10<<13)|480 = 0x002141E0` | VSYNC、VFP、有效高度 |
+| `HDMI_VERTB0/1` | `+0xD0/+0xD8` | `33` | VBP |
+
+**6. PixelValve 2**（`pixel_valve`，同 `vc4_crtc_config_pv`），基址 `0x7E807000`：
+
+| 寄存器 | 偏移 | 值 |
+|---|---|---|
+| `PV_V_CONTROL` | `+0x04` | `0`，最后设 `CONTINUOUS (bit1)` |
+| `PV_CONTROL` | `+0x00` | `0` → `FIFO_CLR` → `FIFO_CLR | 0x16F004` |
+| `PV_HORZA` | `+0x0C` | `(48<<16)|96 = 0x00300060` |
+| `PV_HORZB` | `+0x10` | `(16<<16)|640 = 0x00100280` |
+| `PV_VERTA` | `+0x14` | `(33<<16)|2 = 0x00210002` |
+| `PV_VERTB` | `+0x18` | `(10<<16)|480 = 0x000A01E0` |
+| `PV_INTEN` | `+0x24` | `0` |
+
+$\texttt{0x16F004} = (45\ll15)\,|\,\text{CLR\_AT\_START}\,|\,\text{TRIGGER\_UNDERFLOW}\,|\,\text{WAIT\_HSTART}\,|\,(\text{CLK\_SELECT}=1\ll2)$，其中 FIFO 阈值 $64-3\cdot6-1=45$，时钟选 HDMI。
+
+**7. HVS**（`hvs`）。在 dlist 内存 `0x7E402000` 写 8 个字，通道 1（接 PV2）：
+
+| 字 | 值 | 含义 |
+|---|---|---|
+| 0 | `0x47007817` | VALID，7 个字，ABGR 顺序，unity 缩放，RGBA8888 |
+| 1 | `0xFF000000` | 位置 (0,0)，固定 alpha 255 |
+| 2 | `0x41E00280` | 固定 alpha，高 480、宽 640 |
+| 3 | `0xC0C0C0C0` | 上下文，HVS 自用 |
+| 4 | `0xFC000000` | 帧缓冲指针（翻页时改这一个字） |
+| 5 | `0xC0C0C0C0` | 指针上下文 |
+| 6 | `2560` | PITCH |
+| 7 | `0x80000000` | END |
+
+然后：`DISPCTRL1` 复位通道，`DISPBASE1=0x2FFF1800`（输出 FIFO 划分同 Linux），`DISPBKGND1=AUTOHS`，`DISPLIST1=0`，`DISPCTRL` 置 `ENABLE`，最后 `DISPCTRL1=(1<<31)|(640<<12)|480=0x802801E0`。
+
+**8. 使能**（`hdmi_enable`）：`HD_CSC_CTL=ORDER_BGR`（不做色彩转换）；`HDMI_FIFO_CTL.MASTER_SLAVE_N`；PV2 `EN` 和 `VIDEN`；`HD_VID_CTL=0xF8800000`（ENABLE、UNDERFLOW、帧计数复位、同步低有效、CLRRGB），清 `BLANKPIX`；关 RAM 包、`HDMI_SCHED.MODE_HDMI`（DVI 模式）；等 `HDMI_ACTIVE` 清零（`0x502`）；FIFO 重新对中两次（`0x503`）；最后等 HVS 帧计数器走动（`0x504`）。
+
+**9. mailbox 帧缓冲。** VPU 应答 `bcm2708_fb`/vc4 firmware-KMS 的 tag（见 8.3）：分配固定返回 `0xFC000000` 和 2457600 字节；平移 `0x48009` 把 dlist 第 4 字改成 $\texttt{FB\_BUS} + y\cdot\text{PITCH}$；`0x4800E` 等 PV2 的 `VFP_START`（最长 50 ms）。
+
+#### 6.6.1 目前的状态与官方对比（无显示器，2026-11-30 日志）
+
+| 寄存器 | 官方 start.elf | 自写 bootcode | 结论 |
+|---|---|---|---|
+| `PM_HDMI` | `1` | `1` | 一致 |
+| `A2W_XOSC_CTRL` | `ff0ff` | `ff0ff` | 一致 |
+| `CM_HSMCTL / DIV` | `2d6 / 30e0`（PLLD_PER，约 164 MHz） | `295 / 4000`（PLLC_PER，125 MHz） | **不同，下一步要改的地方** |
+| `A2W_PLLH_CTRL` | `2102d`（NDIV 45，864 MHz） | `21027`（NDIV 39 + FRAC，756 MHz） | 都锁定 |
+| `PLLH_ANA0..3` | `900000, c, 0, 0` | `900000, c, 0, 0` | 一致 |
+| `PLLH_PIX` | `100`（通道关闭，输出走复合视频） | `3` | 预期不同 |
+| `CM_LOCK` | `1f1f` | `1616` | PLLH 已锁定 |
+| `HD_M_CTL` | `f0` | `f0` | 一致 |
+| `HDMI_REV` | `600` | **`64627573`（"dbus"）** | HDMI 核心不响应 |
+
+结论：HDMI 核心所在的总线段对访问回 "dbus"，所以 `display step=0x505`，PV2/HVS 不打开。内核的 vc4 看到 PV2/HVS 不可用，退回 firmware KMS：帧缓冲能分配，xv6 能往里画，系统能进 shell，但**屏幕上没有图像**。在这之前，PV2/HVS 在 HDMI 核心不响应时也被打开过，那时内核在 `in` 处死机；加上 `0x505` 判断后不再死机，这和"死机是开显示造成的"这一判断吻合。
+
+KMS 只是内核的接口，真正出图像仍然要 HVS → PV2 → HDMI 这条硬件链路工作。下一步：HSM 改用 PLLD_PER（必要时先起 PLLD），看 `HDMI_REV` 能否读到 `0x600`。
 
 ---
 
@@ -445,7 +655,13 @@ $$
 | `0x00030002/4/7/47` | 时钟频率 | CORE/EMMC/V3D 250 MHz，UART 48 MHz，ARM 470 MHz |
 | `0x00030030 / 0x00038030` | 电源域 | 返回"已上电"（真正的上电已在第 6 节完成） |
 | `0x00030012` | 打开 QPU | 0 |
-| `0x00030041/38041/30043/38043` | GPIO 扩展器 | 只回"成功"，**还没有真正驱动** |
+| `0x00030041/38041/30043/38043` | GPIO 扩展器 | VPU 只回"成功"；xv6 在自写 bootcode 下不发这些 tag，改由 ARM 位操作 I2C 直接驱动 FXL6408（见 6.4） |
+| `0x00040001` | 分配帧缓冲 | 总线地址 `0xFC000000`，长度 2457600 |
+| `0x00040008` | pitch | 2560 |
+| `0x00040003/48003`、`0x00040004/48004` | 物理 / 虚拟尺寸 | 640×480 / 640×960（两块缓冲） |
+| `0x00040005/48005`、`0x00040006/48006` | 色深 / 像素顺序 | 32 / 1（RGB） |
+| `0x00040009 / 0x00048009` | 读 / 设虚拟偏移（翻页） | 设：$y$ 限制在 0..480，把 dlist 第 4 字改成 $\texttt{0xFC000000}+y\cdot2560$；读：由该字反算 $y$ |
+| `0x0004800E` | 等 vsync | 轮询 PV2 `INTSTAT.VFP_START`，最多 50 ms |
 
 未知 tag 保持不动（不置响应位），驱动按失败处理。
 
@@ -481,6 +697,11 @@ $$
 | `/init` 段错误 | mmcblk0p2 上的用户程序太旧（官方固件下同样出现） | 重写 fs.img |
 | arasan `host reset failed` | EMMC 外设时钟没开 | 装载 PLLC_PER，`emmc_clock()` 给 250 MHz |
 | SDIO CMD5 超时（`irq=0x18000`） | WL_ON 在 FXL6408 扩展器上，上电后是高阻，WiFi 芯片没电 | `wifi_power()` 经 GPIO46/47 位操作 I2C 写 OUT/DIR/HIZ |
+| VPU 拉高 WL_ON 后 CMD5 仍超时 | WiFi 芯片在 SDIO 引脚和时钟就绪前上电 | 内核 `arasan_probe` 里做 pwrseq：WL_ON 低 20 ms 再高 |
+| IMX219 摄像头 I2C NACK | 扩展器 tag 只回"成功"，CAM_GPIO0 没有真正拉高 | `mbox_set_expgpio` 在自写 bootcode 下调用 ARM 的 `fwexp_set` |
+| 新 bootcode 串口毫无输出 | 用二分镜像（`bisect/`）排查，最后证实是 SD 卡烧录问题，与镜像大小、布局无关 | 重新烧录 |
+| PLLH 不锁（`display step=0x501`），ANA1 读改写不生效 | VCO 1510.5 MHz 太高；ANA 要整组按 3..0 直接写 | VCO 756 MHz，PIX ÷3；ANA 直接写官方值 |
+| 开显示后内核在 `in` 处死机 | HDMI 核心读回 "dbus"，此时打开 PV2/HVS | 先读 `HDMI_REV`，是 "dbus" 就跳过（`0x505`），现在能进 shell；HDMI 本身待修（6.6.1） |
 | 大块 CMD53 数据 CRC 错（`irq=0x208000`） | 待查，怀疑 GPIO34–39 的上拉或驱动强度 | 暂时靠驱动降到 64 字节分块 |
 
 ---
@@ -488,7 +709,8 @@ $$
 ## 10. 构建与安装
 
 ```sh
-make -C vpu-boot            # 生成 bootcode.bin 和 bootcode.dis
+make -C vpu-boot            # 生成 bootcode.bin、bootcode.dis 和逐行解释的 bootcode.lst
+make -C vpu-boot DISPLAY=0  # 不含显示初始化的版本
 make -C vpu-boot install    # 拷到 /Volumes/bootfs，第一次会备份官方文件为 bootcode.bin.orig
 make -C vpu-boot restore    # 恢复官方 bootcode.bin
 make -C vpu-boot UART=probe # 测时钟用的版本（另有 sweep、pl011）
