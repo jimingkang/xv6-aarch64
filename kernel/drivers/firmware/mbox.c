@@ -25,6 +25,7 @@
 #include <kernel/mutex.h>
 #include <kernel/defs.h>
 #include <kernel/mbox.h>
+#include <kernel/i2c.h>
 
 #define MBOX_BASE    (PERIPHERAL_BASE + 0x0000b880UL)
 #define MBOX_READ    0x00
@@ -276,6 +277,18 @@ mbox_get_firmware_rev(void)
   return v[0];
 }
 
+// Our own bootcode (vpu-boot/mbox_vpu.py) reports this firmware revision.
+#define VPU_BOOT_FW_REV 0x5f1e7c00U
+
+int
+mbox_is_vpu_boot(void)
+{
+  static int known = -1;
+  if(known < 0)
+    known = mbox_get_firmware_rev() == VPU_BOOT_FW_REV;
+  return known;
+}
+
 uint32
 mbox_get_clock_rate(uint32 clock_id)
 {
@@ -322,6 +335,11 @@ mbox_set_expgpio(uint32 gpio, int value, struct mbox_result diag[2])
   uint32 st[2] = { gpio, value ? 1 : 0 };
   int cfg_ok, st_ok;
 
+  // vpu-boot answers the GPIO tags without touching the expander: drive the
+  // FXL6408 on GPIO46/47 from the ARM instead.
+  if(gpio >= MBOX_EXPGPIO(0) && gpio < MBOX_EXPGPIO(8) && mbox_is_vpu_boot())
+    return fwexp_set(gpio - MBOX_EXPGPIO(0), value);
+
   // Linux gpio-raspberrypi-exp.c preserves firmware-selected polarity.
   // CAM_GPIO0 is active-high on Pi 3, but retaining the setting also avoids
   // silently changing the meaning of the line on another board revision.
@@ -341,6 +359,14 @@ mbox_get_expgpio(uint32 gpio, int *value)
 {
   uint32 st[2] = { gpio, 0 };
 
+  if(value && gpio >= MBOX_EXPGPIO(0) && gpio < MBOX_EXPGPIO(8) &&
+     mbox_is_vpu_boot()){
+    int v = fwexp_get(gpio - MBOX_EXPGPIO(0));
+    if(v < 0)
+      return -1;
+    *value = v;
+    return 0;
+  }
   if(value == 0 || gpio_tag(MBOX_TAG_GET_GPIO_STATE, st, sizeof(st)) < 0)
     return -1;
   *value = st[1] != 0;

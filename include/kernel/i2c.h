@@ -83,5 +83,8 @@ int i2c0_bitbang_write_read(uint8 addr, const uint8 *wbuf, int wlen,
 
 // Pi 3B+ firmware GPIO expander on GPIO46/47: dump, drive WL_ON if low.
 void fwexp_wifi_power(void);
+// Line 0-7 of the FXL6408 (vpu-boot only).  0 / level on success, -1 on error.
+int fwexp_set(int line, int value);
+int fwexp_get(int line);
 
 #endif

@@ -766,6 +766,7 @@ pair_wreg(int sda, int scl, uint8 addr, uint8 reg, uint8 val)
 
 #define FWEXP_SDA 46
 #define FWEXP_SCL 47
+#define FWEXP_ADDR 0x43
 // FXL6408-style 8-bit expander registers (guess, verified by the ID read).
 #define FXL_ID     0x01
 #define FXL_DIR    0x03   // 1 = output
@@ -786,50 +787,97 @@ fwexp_dump(uint8 addr)
   printf("\n");
 }
 
-// Diagnostic for the Pi 3B+ firmware GPIO expander on GPIO46/47: dump both
-// devices that ACK there and, if 0x43 looks like an FXL6408 whose line 1
-// (WL_ON) is not driven high, drive it high so the WiFi chip powers up.
-// Called before the Arasan SDIO host probes.  Under start.elf the line is
-// already high and nothing is written.
+// Drive one line of the FXL6408 expander as an output (vpu-boot only: under
+// start.elf the VideoCore owns this bus).  Level first, then the driver.
+int
+fwexp_set(int line, int value)
+{
+  uint32 fs, fc;
+  uint8 m = 1U << line;
+  int dir, out, hiz, r = -1;
+
+  if(line < 0 || line > 7)
+    return -1;
+  i2c_lock_init_once();
+  acquire(&i2c_lock);
+  fs = gpio_get_fsel(FWEXP_SDA);
+  fc = gpio_get_fsel(FWEXP_SCL);
+  dir = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_DIR);
+  out = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_OUT);
+  hiz = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_HIZ);
+  if(dir < 0 || out < 0 || hiz < 0)
+    goto done;
+  out = value ? (out | m) : (out & ~m);
+  if(pair_wreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_OUT, out) == 0 &&
+     pair_wreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_DIR, dir | m) == 0 &&
+     pair_wreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_HIZ, hiz & ~m) == 0)
+    r = 0;
+done:
+  gpio_fsel(FWEXP_SDA, fs);
+  gpio_fsel(FWEXP_SCL, fc);
+  release(&i2c_lock);
+  return r;
+}
+
+// Output latch of one expander line: 0/1, or -1 if the chip does not answer.
+int
+fwexp_get(int line)
+{
+  uint32 fs, fc;
+  int out;
+
+  if(line < 0 || line > 7)
+    return -1;
+  i2c_lock_init_once();
+  acquire(&i2c_lock);
+  fs = gpio_get_fsel(FWEXP_SDA);
+  fc = gpio_get_fsel(FWEXP_SCL);
+  out = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_OUT);
+  gpio_fsel(FWEXP_SDA, fs);
+  gpio_fsel(FWEXP_SCL, fc);
+  release(&i2c_lock);
+  return out < 0 ? -1 : (out >> line) & 1;
+}
+
+// Boot diagnostic before the Arasan SDIO host probes: dump the expander and,
+// under vpu-boot, drive line 1 (WL_ON) high so the WiFi chip powers up.
 void
 fwexp_wifi_power(void)
 {
-  uint32 fs = gpio_get_fsel(FWEXP_SDA), fc = gpio_get_fsel(FWEXP_SCL);
   int id, dir, out, hiz;
 
+  if(!mbox_is_vpu_boot()){
+    printf("fwexp: start.elf owns the expander bus, not touched\n");
+    return;
+  }
+  i2c_lock_init_once();
+  acquire(&i2c_lock);
   fwexp_dump(0x1b);
-  fwexp_dump(0x43);
-  id = pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_ID);
-  dir = pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_DIR);
-  out = pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_OUT);
-  hiz = pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_HIZ);
-  printf("fwexp: 0x43 id=%x dir=%x out=%x hiz=%x in=%x\n", id, dir, out, hiz,
-         pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_IN));
+  fwexp_dump(FWEXP_ADDR);
+  id = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_ID);
+  dir = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_DIR);
+  out = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_OUT);
+  hiz = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_HIZ);
+  release(&i2c_lock);
+  printf("fwexp: 0x43 id=%x dir=%x out=%x hiz=%x\n", id, dir, out, hiz);
   if(id < 0 || (id & 0xe0) != 0xa0){
     printf("fwexp: 0x43 is not an FXL6408 (id %x), WL_ON untouched\n", id);
-    goto out;
+    return;
   }
-  if(dir >= 0 && out >= 0 && hiz >= 0 &&
-     (dir & FWEXP_WL_ON) && (out & FWEXP_WL_ON) && !(hiz & FWEXP_WL_ON)){
+  if((dir & FWEXP_WL_ON) && (out & FWEXP_WL_ON) && !(hiz & FWEXP_WL_ON)){
     printf("fwexp: WL_ON already high\n");
-    goto out;
+    return;
   }
-  // Order matters: set the level before enabling the driver.
-  pair_wreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_OUT, (out < 0 ? 0 : out) | FWEXP_WL_ON);
-  pair_wreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_DIR, (dir < 0 ? 0 : dir) | FWEXP_WL_ON);
-  pair_wreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_HIZ, (hiz < 0 ? 0xff : hiz) & ~FWEXP_WL_ON);
-  printf("fwexp: WL_ON driven high: dir=%x out=%x hiz=%x\n",
-         pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_DIR),
-         pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_OUT),
-         pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_HIZ));
+  if(fwexp_set(1, 1) < 0){
+    printf("fwexp: WL_ON write failed\n");
+    return;
+  }
+  printf("fwexp: WL_ON driven high\n");
   {
     uint64 dl = r_cntvct_el0() + r_cntfrq_el0() / 5;  // 200 ms power-up
     while(r_cntvct_el0() < dl)
       ;
   }
-out:
-  gpio_fsel(FWEXP_SDA, fs);
-  gpio_fsel(FWEXP_SCL, fc);
 }
 
 int

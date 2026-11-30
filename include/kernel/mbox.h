@@ -59,4 +59,7 @@ int    mbox_set_expgpio(uint32 gpio, int value, struct mbox_result diag[2]);
 int    mbox_get_expgpio(uint32 gpio, int *value);
 int    mbox_get_expgpio_config(uint32 gpio, int *direction, int *polarity);
 
+// 1 when booted by vpu-boot (our bootcode.bin), 0 under start.elf.
+int mbox_is_vpu_boot(void);
+
 #endif
