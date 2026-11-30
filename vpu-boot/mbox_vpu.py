@@ -7,7 +7,8 @@ buffer's response code and write the same word back to mailbox 0.
 
 Supported tags answer as the real firmware would on a Pi 3B+, with values our
 stage-1 actually set up; power, domain, GPIO-expander and clock-set requests
-are acknowledged (USB/IMAGE were powered before the ARM started).  Unknown
+are acknowledged (USB/IMAGE were powered before the ARM started); the
+UNICAM1 domain also switches the CSI1 PHY power in PM_CAM1.  Unknown
 tags are left without the response bit, which drivers treat as failure.
 
 Register use: r0-r5 scratch, r6 buffer, r7 tag pointer, r8 tag id,
@@ -28,6 +29,9 @@ DBG = 0xc0000f00
 DBG_MAGIC = 0x4d425653                 # 'MBVS'
 (D_MAGIC, D_BEAT, D_COUNT, D_STAGE, D_WORD, D_TAG, D_STA, D_TIME) = range(8)
 ST_CLO = 0x7e003004                   # system timer, 1 MHz
+PM_PASSWD = 0x5a000000
+PM_CAM1, PM_CAM_ON = 0x7e100048, 0x7   # CTRLEN | LDOLPEN | LDOHPEN (bcm2835-power.c)
+PM_DOMAIN_UNICAM1 = 14
 
 BOARD_REV = 0x00a020d3                 # Pi 3B+ rev 1.3, 1 GB, Sony UK
 ARM_MEM = (0x00000000, 0x3c000000)
@@ -180,7 +184,22 @@ class MBOX:
         on(0x0003000a, lambda: (self.setval(1, 85000), self.respond(8)))        # max temperature
         on(0x00030012, lambda: (self.setval(0, 0), self.respond(4)))            # enable QPU
         on(0x00030030, lambda: (self.setval(1, 1), self.respond(8)))            # get domain
-        on(0x00038030, lambda: (self.respond(8)))                               # set domain: echo
+        def domain_set():
+            # Echo, except UNICAM1 (firmware id 14 = dt-binding 13 + 1): like
+            # start.elf, switch the CSI1 PHY in PM_CAM1 (CTRLEN, LDOLPEN,
+            # LDOHPEN).  Without the LDOs the lanes leave LP-stop but no
+            # packet is ever received.
+            skip, off, wr = self.tag('dskip'), self.tag('doff'), self.tag('dwr')
+            self.val(3, 0); a.opi('cmp', 3, PM_DOMAIN_UNICAM1); a.b('ne', skip, short=False)
+            self.val(3, 1)
+            a.mov(1, PM_CAM1); a.ld(2, 1); a.opi('and', 2, 0x00fffff8)
+            a.opi('btest', 3, 0); a.b('eq', off, short=False)
+            a.opi('or', 2, PM_CAM_ON)
+            a.label(off)
+            a.opi('or', 2, PM_PASSWD); a.st(2, 1)
+            a.label(skip)
+            self.respond(8)
+        on(0x00038030, domain_set)                                              # set domain
         on(0x00030041, lambda: (self.setval(1, 0), self.respond(8)))            # expander gpio get
         on(0x00038041, lambda: (self.setval(0, 0), self.respond(8)))            # expander gpio set: ok
         on(0x00030043, lambda: (self.respond(24)))                              # gpio config get

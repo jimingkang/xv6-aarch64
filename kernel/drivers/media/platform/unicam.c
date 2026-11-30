@@ -59,6 +59,13 @@
 #define UNICAM_BASE   (PERIPHERAL_BASE + 0x801000UL)   // CSI1
 #define UNICAM_CLKGATE (PERIPHERAL_BASE + 0x802004UL)  // CSI1 lane clocks
 #define CM_BASE       (PERIPHERAL_BASE + 0x101000UL)
+// Power manager: CSI1 PHY power (bcm2835-power.c PM_CAM1).  start.elf sets
+// these for the UNICAM1 domain request; the self-written VPU bootcode only
+// echoes that request, so set them here as well.
+#define PM_CAM1       (PERIPHERAL_BASE + 0x100048UL)
+#define PM_CAM_CTRLEN   (1U << 0)
+#define PM_CAM_LDOLPEN  (1U << 1)     // LDO for the LP receivers
+#define PM_CAM_LDOHPEN  (1U << 2)     // LDO for the HS receivers
 
 // Unicam registers (bcm2835-unicam-regs.h)
 #define UNICAM_CTRL   0x000
@@ -110,6 +117,11 @@
                       STA_PI0 | STA_PI1)
 #define STA_ERRORS (STA_SBE | STA_PBE | STA_HOE | STA_PLE | STA_SSC | \
                     STA_CRCE | STA_IFO | STA_OFO)
+#define CLK_CLSTE  (1U << 29)
+#define DAT_DLSTE  (1U << 29)
+#define LANE_HS_CLK  (1U << 0)
+#define LANE_HS_DAT0 (1U << 1)
+#define LANE_HS_DAT1 (1U << 2)
 // ANA
 #define ANA_AR        (1U << 2)
 #define ANA_DDL       (1U << 3)
@@ -154,8 +166,11 @@
 #define CM_PASSWORD   0x5a000000U
 #define CM_CAM1CTL    0x048
 #define CM_CAM1DIV    0x04c
+#define CM_LOCK       0x114
 #define CM_ENABLE     (1U << 4)
 #define CM_BUSY       (1U << 7)
+#define CM_LOCK_FLOCKC (1U << 10)
+#define CM_LOCK_FLOCKD (1U << 11)
 #define CM_SRC_OSC    1U          // 19.2 MHz crystal
 #define CM_SRC_PLLC   5U          // PLLC_PER, 500 MHz (our bootcode starts it)
 #define CM_SRC_PLLD   6U          // PLLD_PER, 500 MHz
@@ -197,6 +212,10 @@ static struct {
   uint spurious;              // CSI1 interrupts that found no Unicam status
   int irq_off;                // gave up on the interrupt: poll only
   uint sta_seen;              // OR of STA over the capture, for diagnostics
+  uint ista_seen;
+  uint lane_hs_seen;          // lanes observed outside LP-stop state
+  uint irq_calls;
+  uint poll_calls;
   uint64 warm_deadline;
   uint64 done_us;
   uint32 lp_hz;
@@ -331,30 +350,31 @@ cam1_clock_off(void)
   cm_wait(0);
 }
 
-// The Linux driver runs the CSI "lp" clock at 100 MHz.  PLLD_PER is 500 MHz
-// on the Pi 3; if that source turns out not to run, fall back to the
-// crystal so the receiver still has an LP clock.
+// Prefer a locked 500 MHz peripheral PLL for the 100 MHz CSI lp clock.
 static int
 cam1_clock_on(void)
 {
   cam1_clock_off();
-  cm_wr(CM_CAM1DIV, CM_DIVI(5));
-  cm_wr(CM_CAM1CTL, CM_SRC_PLLD);
-  cm_wr(CM_CAM1CTL, CM_SRC_PLLD | CM_ENABLE);
-  if(cm_wait(CM_BUSY) == 0){
-    cam.lp_hz = 100000000;
-    return 0;
+  if(cm_rd(CM_LOCK) & CM_LOCK_FLOCKD){
+    cm_wr(CM_CAM1DIV, CM_DIVI(5));
+    cm_wr(CM_CAM1CTL, CM_SRC_PLLD);
+    cm_wr(CM_CAM1CTL, CM_SRC_PLLD | CM_ENABLE);
+    if(cm_wait(CM_BUSY) == 0){
+      cam.lp_hz = 100000000;
+      return 0;
+    }
   }
-  // The self-written bootcode does not start PLLD, but it does run
-  // PLLC_PER at 500 MHz (EMMC and HSM use it): /5 gives the same 100 MHz.
+  // The custom bootcode may leave PLLD unlocked; PLLC_PER also runs at 500 MHz.
   cam1_clock_off();
-  cm_wr(CM_CAM1DIV, CM_DIVI(5));
-  cm_wr(CM_CAM1CTL, CM_SRC_PLLC);
-  cm_wr(CM_CAM1CTL, CM_SRC_PLLC | CM_ENABLE);
-  if(cm_wait(CM_BUSY) == 0){
-    cam.lp_hz = 100000000;
-    printf("unicam: PLLD_PER not running, CAM1 clock = PLLC_PER/5 = 100 MHz\n");
-    return 0;
+  if(cm_rd(CM_LOCK) & CM_LOCK_FLOCKC){
+    cm_wr(CM_CAM1DIV, CM_DIVI(5));
+    cm_wr(CM_CAM1CTL, CM_SRC_PLLC);
+    cm_wr(CM_CAM1CTL, CM_SRC_PLLC | CM_ENABLE);
+    if(cm_wait(CM_BUSY) == 0){
+      cam.lp_hz = 100000000;
+      printf("unicam: PLLD unlocked/unavailable, CAM1 clock = PLLC_PER/5 = 100 MHz\n");
+      return 0;
+    }
   }
   cam1_clock_off();
   cm_wr(CM_CAM1DIV, CM_DIVI(1));
@@ -518,11 +538,23 @@ unicam_service(int from_irq)
     release(&cam.lock);
     return 0;
   }
+  if(from_irq)
+    cam.irq_calls++;
+  else
+    cam.poll_calls++;
   sta = rd(UNICAM_STA);
   wr(UNICAM_STA, sta);
   ista = rd(UNICAM_ISTA);
   wr(UNICAM_ISTA, ista);
   cam.sta_seen |= sta;
+  cam.ista_seen |= ista;
+  // CLSTE/DLSTE are live LP-stop indicators; accumulate across polls.
+  if(!(rd(UNICAM_CLK) & CLK_CLSTE))
+    cam.lane_hs_seen |= LANE_HS_CLK;
+  if(!(rd(UNICAM_DAT0) & DAT_DLSTE))
+    cam.lane_hs_seen |= LANE_HS_DAT0;
+  if(!(rd(UNICAM_DAT1) & DAT_DLSTE))
+    cam.lane_hs_seen |= LANE_HS_DAT1;
   if(!(sta & (STA_IS | STA_PI0)) && !(ista & (ISTA_FSI | ISTA_FEI))){
     release(&cam.lock);
     return (sta | ista) != 0;
@@ -657,6 +689,13 @@ cam_stream_start(void)
     printf("unicam: firmware refused power domain UNICAM1\n");
     return -1;
   }
+  {
+    volatile uint32 *pm = (volatile uint32 *)PM_CAM1;
+    uint32 before = *pm & 0xffffff;
+    *pm = CM_PASSWORD | before | PM_CAM_CTRLEN | PM_CAM_LDOLPEN | PM_CAM_LDOHPEN;
+    delay_us(100);
+    printf("unicam: PM_CAM1 %x -> %x\n", before, *pm & 0xffffff);
+  }
   if(cam1_clock_on() < 0 || cam.sensor->ops->power_on(cam.sensor) < 0){
     cam1_clock_off();
     mbox_set_domain(MBOX_DOMAIN_UNICAM1, 0);
@@ -668,7 +707,8 @@ cam_stream_start(void)
 
   acquire(&cam.lock);
   cam.frame_starts = cam.frame_ends = cam.irqs = cam.spurious =
-    cam.sta_seen = cam.irq_reported = 0;
+    cam.sta_seen = cam.ista_seen = cam.lane_hs_seen =
+    cam.irq_calls = cam.poll_calls = cam.irq_reported = 0;
   cam.active_slot = cam.next_slot = -1;
   vb2_queue_cancel(&cam.queue);
   cam.warm_deadline = r_cntvct_el0() +
@@ -705,15 +745,37 @@ cam_stream_start(void)
   while(cam.state != CAM_STREAMING && r_cntvct_el0() < deadline &&
         !myproc()->killed)
     sleep(&cam.queue.done_count, &cam.lock);
-  int settled = cam.state == CAM_STREAMING;
-  release(&cam.lock);
-  if(!settled){
+  if(cam.state != CAM_STREAMING){
+    int state = cam.state;
+    uint fs = cam.frame_starts, fe = cam.frame_ends;
+    uint irq_calls = cam.irq_calls, poll_calls = cam.poll_calls;
+    uint32 sta = rd(UNICAM_STA), ista = rd(UNICAM_ISTA);
+    uint32 sta_seen = cam.sta_seen, ista_seen = cam.ista_seen;
+    uint32 lane_hs_seen = cam.lane_hs_seen;
+    uint32 ctrl = rd(UNICAM_CTRL), ana = rd(UNICAM_ANA);
+    uint32 clk = rd(UNICAM_CLK), dat0 = rd(UNICAM_DAT0);
+    uint32 dat1 = rd(UNICAM_DAT1);
+    uint32 clt = rd(UNICAM_CLT), dlt = rd(UNICAM_DLT);
+    uint32 cm_ctl = cm_rd(CM_CAM1CTL), cm_div = cm_rd(CM_CAM1DIV);
+    release(&cam.lock);
     printf("unicam: stream did not settle (state %d, FS %d, FE %d)\n",
-           cam.state, cam.frame_starts, cam.frame_ends);
+           state, fs, fe);
+    printf("unicam: sta=%x ista=%x seen=%x/%x irq-calls=%d polls=%d\n",
+           sta, ista, sta_seen, ista_seen, irq_calls, poll_calls);
+    printf("unicam: left LP-stop clk=%d dat0=%d dat1=%d (seen over stream)\n",
+           !!(lane_hs_seen & LANE_HS_CLK),
+           !!(lane_hs_seen & LANE_HS_DAT0),
+           !!(lane_hs_seen & LANE_HS_DAT1));
+    printf("unicam: ctrl=%x ana=%x clk=%x dat0=%x dat1=%x\n",
+           ctrl, ana, clk, dat0, dat1);
+    printf("unicam: clt=%x dlt=%x cam1ctl=%x cam1div=%x lp=%d Hz\n",
+           clt, dlt, cm_ctl, cm_div, cam.lp_hz);
     cam_stream_stop();
     return -1;
   }
-  printf("unicam: streaming (parked), %d warm-up frames\n", cam.frame_starts);
+  uint warmup_frames = cam.frame_starts;
+  release(&cam.lock);
+  printf("unicam: streaming (parked), %d warm-up frames\n", warmup_frames);
   return 0;
 }
 

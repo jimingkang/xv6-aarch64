@@ -60,14 +60,13 @@
 #define EXPOSURE_OFFSET      4        // exposure <= VTS - 4
 #define DGAIN_DEFAULT        0x0100
 
-// 640x480 frame timing (Linux: IMX219_VTS_30FPS_640x480, line length 3448
-// pixels at 182.4 MHz, so one line is ~18.9 us and a frame ~33 ms).
+// Linux's binned 640x480 mode uses a 3448-pixel line and 1763 lines/frame.
 #define VTS_640x480          0x06e3
 
 struct regval { uint16 addr; uint8 val; };
 
-// imx219_common_regs + the undocumented "Access Addresses 3000-5fff" unlock,
-// PLL for a 24 MHz clock on two lanes (912 Mbit/s per lane), line length.
+// imx219_common_regs + the undocumented "Access Addresses 3000-5fff" unlock
+// and PLL for a 24 MHz clock on two lanes (912 Mbit/s per lane).
 static const struct regval common_regs[] = {
   {0x0100, 0x00},                                   // standby
   {0x30eb, 0x05}, {0x30eb, 0x0c}, {0x300a, 0xff}, {0x300b, 0xff},
@@ -82,7 +81,7 @@ static const struct regval common_regs[] = {
   {0x455e, 0x00}, {0x471e, 0x4b}, {0x4767, 0x0f}, {0x4750, 0x14},
   {0x4540, 0x00}, {0x47b4, 0x14}, {0x4713, 0x30}, {0x478b, 0x10},
   {0x478f, 0x10}, {0x4793, 0x10}, {0x4797, 0x0e}, {0x479b, 0x0e},
-  {0x0162, 0x0d}, {0x0163, 0x78},                   // line length 3448
+  {0x0162, 0x0d}, {0x0163, 0x78},                   // binned RAW10 line length 3448
 };
 
 // 640x480: centre crop 1280x960 of the 3280x2464 array, 2x2 analogue
@@ -217,22 +216,41 @@ static int
 imx219_power_on(struct camsensor *s)
 {
   uint8 id[2];
-  int probe;
+  int probe, cam_gpio0 = -1, cam_gpio0_dir, cam_gpio0_polarity;
 
   (void)s;
   // Clean power edge: XCLR on the v2 board follows CAM_GPIO0.
   (void)mbox_set_expgpio(IMX219_PWR_GPIO, 0, 0);
   delay_ms(50);
-  struct mbox_result diag[2];
+  struct mbox_result diag[2] = {0};
   if(mbox_set_expgpio(IMX219_PWR_GPIO, 1, diag) < 0){
-    printf("imx219: firmware GPIO %d (camera power) failed\n",
-           IMX219_PWR_GPIO);
-    for(int d = 0; d < 2; d++)
-      printf("imx219:   %s: %s status=%x tag_resp=%x value0=%x stale=%d\n",
-             d ? "SET_GPIO_STATE" : "SET_GPIO_CONFIG",
-             mbox_strerror(diag[d].err), diag[d].status, diag[d].tag_resp,
-             diag[d].value0, diag[d].stale);
+    if(mbox_is_vpu_boot()){
+      printf("imx219: FXL6408 CAM_GPIO0 set failed\n");
+    } else {
+      printf("imx219: firmware GPIO %d (camera power) failed\n",
+             IMX219_PWR_GPIO);
+      for(int d = 0; d < 2; d++)
+        printf("imx219:   %s: %s status=%x tag_resp=%x value0=%x stale=%d\n",
+               d ? "SET_GPIO_STATE" : "SET_GPIO_CONFIG",
+               mbox_strerror(diag[d].err), diag[d].status, diag[d].tag_resp,
+               diag[d].value0, diag[d].stale);
+    }
   }
+  if(mbox_is_vpu_boot())
+    printf("imx219: CAM_GPIO0 OUT latch=%d\n",
+           fwexp_get_output(IMX219_PWR_GPIO - MBOX_EXPGPIO(0)));
+  if(mbox_get_expgpio(IMX219_PWR_GPIO, &cam_gpio0) < 0){
+    printf("imx219: CAM_GPIO0 pin-level readback failed\n");
+  } else if(mbox_get_expgpio_config(IMX219_PWR_GPIO, &cam_gpio0_dir,
+                                    &cam_gpio0_polarity) == 0){
+    printf("imx219: CAM_GPIO0 direction=%s polarity=%s pin=%d\n",
+           cam_gpio0_dir ? "output" : "input",
+           cam_gpio0_polarity ? "inverted" : "normal", cam_gpio0);
+  } else {
+    printf("imx219: CAM_GPIO0 pin=%d (config readback failed)\n", cam_gpio0);
+  }
+  if(cam_gpio0 == 0)
+    printf("imx219: warning: CAM_GPIO0 is still low after enable\n");
   // Linux waits 6.2 ms + 32000 xclk after XCLR; clone boards need longer.
   delay_ms(30);
   i2c0_init_camera_pins();
@@ -251,8 +269,13 @@ imx219_power_on(struct camsensor *s)
        ((id[0] << 8) | id[1]) == IMX219_CHIP_ID){
       printf("imx219: chip-id=%x%x (Sony IMX219) via GPIO SCCB\n",
              id[0], id[1]);
+      // IMX219 enters LP-11 only after a streaming-to-standby transition.
+      if(imx219_write(REG_MODE_SELECT, MODE_STREAMING) < 0)
+        goto fail;
+      delay_ms(1);
       if(imx219_write(REG_MODE_SELECT, MODE_STANDBY) < 0)
         goto fail;
+      delay_ms(1);
       return 0;
     }
     printf("imx219: chip-id read %d/3 got %x%x, expected 0219\n",
@@ -302,6 +325,11 @@ imx219_stream_on(struct camsensor *s, const struct cam_mode *mode)
     return -1;
   if(imx219_write(REG_MODE_SELECT, MODE_STREAMING) < 0)
     return -1;
+  uint8 mode_select;
+  if(imx219_read(REG_MODE_SELECT, &mode_select, 1) == 0)
+    printf("imx219: mode-select=%x after stream-on\n", mode_select);
+  else
+    printf("imx219: cannot read mode-select after stream-on\n");
   printf("imx219: streaming started (exposure %d lines, gain code %d)\n",
          exposure, st->gain);
   return 0;

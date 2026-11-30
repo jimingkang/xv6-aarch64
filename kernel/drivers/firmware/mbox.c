@@ -379,6 +379,17 @@ mbox_get_expgpio_config(uint32 gpio, int *direction, int *polarity)
   // { gpio, direction, polarity, term_en, term_pull_up }
   uint32 cfg[5] = { gpio, 0, 0, 0, 0 };
 
+  if(gpio >= MBOX_EXPGPIO(0) && gpio < MBOX_EXPGPIO(8) &&
+     mbox_is_vpu_boot()){
+    int dir, high_z;
+    if(fwexp_get_config(gpio - MBOX_EXPGPIO(0), &dir, &high_z) < 0)
+      return -1;
+    if(direction)
+      *direction = dir;
+    if(polarity)
+      *polarity = 0;
+    return 0;
+  }
   if(gpio_tag(MBOX_TAG_GET_GPIO_CONFIG, cfg, sizeof(cfg)) < 0)
     return -1;
   if(direction)

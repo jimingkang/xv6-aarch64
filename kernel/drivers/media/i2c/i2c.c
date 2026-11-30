@@ -819,12 +819,12 @@ done:
   return r;
 }
 
-// Output latch of one expander line: 0/1, or -1 if the chip does not answer.
+// Electrical level of one expander line: 0/1, or -1 if the chip does not answer.
 int
 fwexp_get(int line)
 {
   uint32 fs, fc;
-  int out;
+  int input;
 
   if(line < 0 || line > 7)
     return -1;
@@ -832,11 +832,56 @@ fwexp_get(int line)
   acquire(&i2c_lock);
   fs = gpio_get_fsel(FWEXP_SDA);
   fc = gpio_get_fsel(FWEXP_SCL);
-  out = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_OUT);
+  input = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_IN);
   gpio_fsel(FWEXP_SDA, fs);
   gpio_fsel(FWEXP_SCL, fc);
   release(&i2c_lock);
-  return out < 0 ? -1 : (out >> line) & 1;
+  return input < 0 ? -1 : (input >> line) & 1;
+}
+
+int
+fwexp_get_output(int line)
+{
+  uint32 fs, fc;
+  int output;
+
+  if(line < 0 || line > 7)
+    return -1;
+  i2c_lock_init_once();
+  acquire(&i2c_lock);
+  fs = gpio_get_fsel(FWEXP_SDA);
+  fc = gpio_get_fsel(FWEXP_SCL);
+  output = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_OUT);
+  gpio_fsel(FWEXP_SDA, fs);
+  gpio_fsel(FWEXP_SCL, fc);
+  release(&i2c_lock);
+  return output < 0 ? -1 : (output >> line) & 1;
+}
+
+int
+fwexp_get_config(int line, int *direction, int *high_z)
+{
+  uint32 fs, fc;
+  int dir, hiz;
+
+  if(line < 0 || line > 7)
+    return -1;
+  i2c_lock_init_once();
+  acquire(&i2c_lock);
+  fs = gpio_get_fsel(FWEXP_SDA);
+  fc = gpio_get_fsel(FWEXP_SCL);
+  dir = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_DIR);
+  hiz = pair_rreg(FWEXP_SDA, FWEXP_SCL, FWEXP_ADDR, FXL_HIZ);
+  gpio_fsel(FWEXP_SDA, fs);
+  gpio_fsel(FWEXP_SCL, fc);
+  release(&i2c_lock);
+  if(dir < 0 || hiz < 0)
+    return -1;
+  if(direction)
+    *direction = ((dir >> line) & 1) && !((hiz >> line) & 1);
+  if(high_z)
+    *high_z = (hiz >> line) & 1;
+  return 0;
 }
 
 // Boot diagnostic before the Arasan SDIO host probes: dump the expander and,
