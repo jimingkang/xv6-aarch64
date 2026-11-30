@@ -166,3 +166,33 @@ config.txt 的 `kernel=` 指定。
 
 config=0 没找到 config.txt，1 找到但没有 kernel= 行，2 用了 kernel= 的值。
 注意：只取第一条 kernel= 行，不处理 `[pi4]` 这类分段条件。
+
+## 第 5 步：SDRAM 初始化 + 把内核读进内存（第 9 版）
+
+第 8 版真机结果：config=2，kernel='kernel8-xv6_wifi.img'，size=0x483D0，145 簇，
+word0=0xAA0003F5（`mov x21, x0`），长文件名和 config.txt 解析都正确。
+
+`sdram_vpu.py` 是 rpi-open-firmware `sdram.c` 的手工移植（**GPL-2.0-or-later**，见文件头；
+寄存器地址取自 Broadcom 以 BSD-3 发布的头文件）。流程：
+
+1. PM_SMPS / A2W_SMPS_LDO 供电，A2W_XOSC_CTRL 打开 DDR 时钟。
+2. CM_SDC 用晶振，复位 PHY 和 DLL，写入低频参数，等 SDUP。
+3. LPDDR2 模式寄存器：MR2=4（RL 6 / WL 3），地址/数据 PVT 校准，ZQ 校准（MR10），MR3=3。
+   BCM2837（VPU id 0x14）用 dq_slew=2。
+4. 读 MR5（厂商）和 MR8（容量：0x58 = 1 GB，0x18 = 512 MB）。
+5. APHY 主 DDR PLL 设为 400 MHz，按容量写 SA/SB/SC/SD/SE/PT1/PT2 正式时序，重新锁 DLL，启动控制器。
+6. 自检：在 0xC0000000 + {0, 0xFF00000, 0x1FF00000, 0x2FF00000, 0x3FF00000} 各写读 16 KB。
+
+与原版不同：所有等待都有 1 秒超时；失败记录步骤码 0x3nn（报告里的 SDRAM step）；VPU 不切 PLLC，
+仍跑 19.2 MHz（SDRAM 时钟与 VPU 时钟无关）。
+
+SDRAM 和 SD 都成功后，沿 FAT 簇链把整个内核读到 0xC0080000（ARM 物理地址 0x80000，非缓存别名）。
+报告新增：
+
+```
+  SDRAM step=0x00000000 MR5=0x... MR8=0x00000058 SD_CS=0x... bad@0x... =0x...
+  load step=0x00000000 bytes=0x... word0@0xC0080000=0xAA0003F5
+```
+
+MR5 厂商：1 Samsung，2 Qimonda，3 Elpida，4 Etron，5 Nanya，6 Hynix。bad@/= 只在自检失败（0x330–0x334）时有意义。
+load step：0 成功，0x176 读扇区失败，0x177 簇号非法。

@@ -29,6 +29,9 @@ import sys
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vpuasm import Asm
 from sdvpu import SD
+import sdvpu
+from sdram_vpu import DRAM
+import sdram_vpu
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'bootcode.bin'
 UART = sys.argv[2] if len(sys.argv) > 2 else 'mini'
@@ -240,8 +243,16 @@ if SWEEP:
 
 # --- SD card: SDHOST init, read MBR and partition 1's boot sector -----------
 sd = SD(a, store)
+KERNEL_LOAD = 0xc0080000         # ARM physical 0x80000 through the uncached alias
+dram = DRAM(a, store, sd)
 if not SWEEP and not PROBE:
     sd.run()
+    dram.run()                   # SDRAM (GPLv2+ port of rpi-open-firmware)
+    a.mov(1, sdvpu.VAR + 4 * sdvpu.V_STEP); a.ld(0, 1)
+    a.mov(1, sdram_vpu.DVAR + 4 * sdram_vpu.D_STEP); a.ld(2, 1)
+    a.op('or', 0, 2); a.opi('cmp', 0, 0); a.b('ne', 'no_load', short=False)
+    sd.load_kernel(KERNEL_LOAD)
+    a.label('no_load')
 
 # --- report (repeated every second until a key arrives, so a terminal opened
 # after power-on still sees it) ---------------------------------------------
@@ -262,6 +273,10 @@ def puts_hex(text, addr):
     a.mov(1, addr); a.ld(0, 1); a.bl('puthex')
 if not SWEEP and not PROBE:
     sd.report(puts_hex)
+    dram.report(puts_hex)
+    for text, idx in (('\r\n  load step=0x', sdvpu.V_LSTEP), (' bytes=0x', sdvpu.V_LBYTES),
+                      (' word0@0xC0080000=0x', sdvpu.V_LW0)):
+        puts_hex(text, sdvpu.VAR + 4 * idx)
     a.mov(1, sd_vars := __import__('sdvpu').VAR); a.ld(0, 1)
     a.opi('cmp', 0, 0); a.b('ne', 'no_fs', short=False)
     a.lea(6, 'msg_fs'); a.bl('puts')

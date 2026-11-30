@@ -22,7 +22,7 @@ VAR = 0x8001f000                 # result words, in L2 above the code
 (V_STEP, V_HSTS, V_CMD, V_OCR, V_RCA, V_SIG, V_P1TYPE, V_P1LBA,
  V_VBRSIG, V_FATLBA, V_DATALBA, V_SPC, V_CLUS, V_SECI, V_KCLUS, V_KSIZE,
  V_KMAGIC, V_KNCLUS, V_FATCACHE, V_FCLUS, V_FSIZE, V_ROOTCL, V_KW0,
- V_CFG) = range(24)
+ V_CFG, V_DST, V_LSTEP, V_LW0, V_LBYTES) = range(28)
 BUF0 = 0x80010000                # MBR
 BUF1 = 0x80010200                # partition 1 boot sector
 BUF2 = 0x80010400                # directory / file data sector
@@ -34,6 +34,7 @@ TGT = 0x80011a00                 # file name to look for (lower case)
 class SD:
     def __init__(self, a, store):
         self.a, self.store, self.n = a, store, 0
+        self.fail = 'sd_fail'            # where a failing step jumps
 
     def tag(self, s):
         self.n += 1
@@ -71,14 +72,14 @@ class SD:
     def fail_if(self, reg, mask):        # if reg & mask: fail
         a = self.a
         a.opi('and', reg, mask); a.opi('cmp', reg, 0)
-        a.b('ne', 'sd_fail', short=False)
+        a.b('ne', self.fail, short=False)
 
     def wait_cmd_idle(self):
         a = self.a; t = self.tag('idle'); d = self.tag('idled')
         self.t0(); a.label(t)
         self.rd(2, SDCMD); a.opi('and', 2, CMD_NEW); a.opi('cmp', 2, 0)
         a.b('eq', d, short=False)
-        self.elapsed_ge(1000000, 'sd_fail')
+        self.elapsed_ge(1000000, self.fail)
         a.b('al', t, short=False)
         a.label(d)
 
@@ -101,8 +102,9 @@ class SD:
         a, store = self.a, self.store
         a.mov(0, 0xffffffff); self.save(0, V_STEP)
         a.mov(0, 0)
-        for i in range(1, V_CFG + 1):
+        for i in range(1, V_LBYTES + 1):
             self.save(0, i)
+        a.mov(0, 0xffffffff); self.save(0, V_LSTEP)
         # GPIO48-53 -> ALT0; pull-up on CMD/DAT0-3 (49-53), none on CLK
         a.mov(1, GPIO + 0x10); a.ld(0, 1)
         a.opi('and', 0, ~(0x3f << 24)); a.opi('or', 0, (4 << 24) | (4 << 27)); a.st(0, 1)
@@ -130,7 +132,7 @@ class SD:
         self.cmd(0x00, 0, 0, CMD_NORESP)
         self.cmd(0x08, 8, 0x1aa, resp=3)              # SD v2 cards only
         a.opi('and', 3, 0xfff); a.mov(2, 0x1aa); a.op('cmp', 3, 2)
-        a.b('ne', 'sd_fail', short=False)
+        a.b('ne', self.fail, short=False)
         # ACMD41 until the card is ready (bit 31), up to ~1 s
         a.mov(12, 1000)
         a.label('sd_acmd41')
@@ -141,7 +143,7 @@ class SD:
         self.udelay(1000)
         a.mov(10, 0x141)
         a.opi('sub', 12, 1); a.opi('cmp', 12, 0)
-        a.b('eq', 'sd_fail', short=False)
+        a.b('eq', self.fail, short=False)
         a.b('al', 'sd_acmd41', short=False)
         a.label('sd_ready')
         self.save(3, V_OCR)
@@ -150,7 +152,7 @@ class SD:
         self.cmd(0x03, 3, 0, resp=13)
         a.mov(2, 0xffff0000); a.op('and', 13, 2)
         self.save(13, V_RCA)
-        a.mov(10, 0x133); a.opi('cmp', 13, 0); a.b('eq', 'sd_fail', short=False)
+        a.mov(10, 0x133); a.opi('cmp', 13, 0); a.b('eq', self.fail, short=False)
         self.cmd(0x07, 7, ('r', 13), CMD_BUSY)
         # SDSC cards address bytes and need CMD16; SDHC addresses sectors
         a.opi('cmp', 14, 0); a.b('ne', 'sd_hc', short=False)
@@ -183,7 +185,7 @@ class SD:
         self.rd(2, SDEDM); a.opi('lsr', 2, 4); a.opi('and', 2, 0x1f)
         a.opi('cmp', 2, 0); a.b('ne', got, short=False)
         self.rd(2, SDHSTS); self.fail_if(2, HSTS_ERROR)
-        self.elapsed_ge(1000000, 'sd_fail')
+        self.elapsed_ge(1000000, self.fail)
         a.b('al', wait, short=False)
         a.label(got)
         self.rd(2, SDDATA); a.st(2, 5)
@@ -199,7 +201,7 @@ class SD:
         a.opi('cmp', 2, 1); a.b('eq', done, short=False)
         a.opi('cmp', 2, 4); a.b('eq', force, short=False)
         a.opi('cmp', 2, 0xa); a.b('eq', force, short=False)
-        self.elapsed_ge(1000000, 'sd_fail')
+        self.elapsed_ge(1000000, self.fail)
         a.b('al', idle, short=False)
         a.label(force)
         a.opi('or', 0, 1 << 19); self.wr(SDEDM, ('r', 0))
@@ -274,7 +276,7 @@ class SD:
         a.mov(10, 0x201)                                   # 512 bytes/sector only
         self.ldm(0, BUF1 + 0x0b, 'b'); self.ldm(2, BUF1 + 0x0c, 'b')
         a.opi('shl', 2, 8); a.op('or', 0, 2)
-        a.mov(2, 512); a.op('cmp', 0, 2); a.b('ne', 'sd_fail', short=False)
+        a.mov(2, 512); a.op('cmp', 0, 2); a.b('ne', self.fail, short=False)
         self.ldm(0, BUF1 + 0x0e, 'h')                      # reserved sectors
         self.ldv(2, V_P1LBA); a.op('add', 0, 2); self.save(0, V_FATLBA)
         self.ldm(2, BUF1 + 0x10, 'b'); self.ldm(3, BUF1 + 0x24)
@@ -295,7 +297,7 @@ class SD:
         # --- the kernel ---
         a.bl('fat_find')
         a.mov(10, 0x202)                                   # kernel not found
-        a.opi('cmp', 0, 0); a.b('ne', 'sd_fail', short=False)
+        a.opi('cmp', 0, 0); a.b('ne', self.fail, short=False)
         self.ldv(0, V_FCLUS); self.save(0, V_KCLUS); self.save(0, V_CLUS)
         self.ldv(0, V_FSIZE); self.save(0, V_KSIZE)
         a.b('al', 'fat_found', short=False)
@@ -313,7 +315,7 @@ class SD:
         self.fat_next()
         a.mov(2, 0x0ffffff8); a.op('cmp', 0, 2); a.b('ge', 'fat_kdone', short=False)
         a.mov(10, 0x204)                                   # bad cluster number
-        a.opi('cmp', 0, 2); a.b('lt', 'sd_fail', short=False)
+        a.opi('cmp', 0, 2); a.b('lt', self.fail, short=False)
         self.ldv(0, V_KNCLUS); a.opi('add', 0, 1); self.save(0, V_KNCLUS)
         a.b('al', 'fat_kchain', short=False)
         a.label('fat_kdone')
@@ -469,6 +471,36 @@ class SD:
         a.mov(0, 0); a.ret()
         a.label('ff_none')
         a.mov(0, 1); a.ret()
+
+    def load_kernel(self, dst):
+        """Copy the kernel's whole cluster chain to dst (SDRAM).  Must run
+        after run() succeeded.  V_LSTEP = 0 ok, else the failing step."""
+        a = self.a
+        self.fail = 'ld_fail'
+        a.mov(0, 0xffffffff); self.save(0, V_LSTEP)
+        a.mov(0, dst); self.save(0, V_DST)
+        self.ldv(0, V_KCLUS); self.save(0, V_CLUS)
+        a.label('ld_clus')
+        a.mov(0, 0); self.save(0, V_SECI)
+        a.label('ld_sec')
+        self.cluster_lba()
+        self.ldv(12, V_DST); self.read_sector(0x76, 0, ('r', 12))
+        self.ldv(0, V_DST); a.mov(2, 512); a.op('add', 0, 2); self.save(0, V_DST)
+        self.ldv(0, V_SECI); a.opi('add', 0, 1); self.save(0, V_SECI)
+        self.ldv(2, V_SPC); a.op('cmp', 0, 2); a.b('ne', 'ld_sec', short=False)
+        self.fat_next()
+        a.mov(2, 0x0ffffff8); a.op('cmp', 0, 2); a.b('ge', 'ld_done', short=False)
+        a.mov(10, 0x177); a.opi('cmp', 0, 2); a.b('lt', 'ld_fail', short=False)
+        a.b('al', 'ld_clus', short=False)
+        a.label('ld_done')
+        self.ldv(0, V_DST); a.mov(2, dst); a.op('sub', 0, 2); self.save(0, V_LBYTES)
+        a.mov(1, dst); a.ld(0, 1); self.save(0, V_LW0)
+        a.mov(0, 0); self.save(0, V_LSTEP)
+        a.b('al', 'ld_end', short=False)
+        a.label('ld_fail')
+        self.save(10, V_LSTEP)
+        a.label('ld_end')
+        self.fail = 'sd_fail'
 
     def report(self, puts_hex):
         """Emit the report lines; puts_hex(label_text, var_index or None)."""
