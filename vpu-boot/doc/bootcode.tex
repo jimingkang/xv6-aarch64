@@ -125,6 +125,7 @@
 打开 WiFi 的时钟和电源，初始化 PLLH 与显示通路；
 配置 ARM 的地址映射和时钟后放开 ARM；
 随后自己留下来，扮演 \code{start.elf} 应答 ARM 的 property mailbox。
+后半部分专门讲 HDMI 显示通路的配置、摄像头 IMX219 与 USB 控制器怎样在这套启动方式下工作，并记录调试中遇到的每个问题及其解决方法。
 
 本文对照硬件框图，从 \code{make} 生成的反汇编（\code{bootcode.dis}，以及带寄存器名和源码出处的 \code{bootcode.lst}）出发，一段一段解释机器码在做什么。文中所有地址、指令和数值都摘自实际生成的清单。
 \end{abstract}
@@ -987,6 +988,610 @@ VPU 把 8 个字的状态写到 ARM 物理 \hex{F00}（经 \hex{C0000F00}，不�
 \end{center}
 
 xv6 在每个 initcall 之后检查 $\text{ST\_CLO}_\text{now}-d[7]$。超过 50~ms 就报告“VPU 在某某之后停止轮询”。正是靠它定位到：v3d 驱动读了没上电的 V3D 寄存器，总线卡死，VPU 跟着停下。
+
+%======================================================================
+\section{HDMI 显示通路的配置}\label{sec:hdmi}
+%======================================================================
+
+官方 \code{start.elf} 会在放开 ARM 之前把显示打开，内核拿到的是一块已经在扫描输出的帧缓冲。我们的 bootcode 要做同样的事，代码在 \code{display\_vpu.py}，从 \hex{800049be}（\code{Display.init}）开始。顺序照抄 Linux vc4 驱动的 \code{vc4\_crtc\_atomic\_enable}；模式固定为 640×480@60（CEA VIC 1），32 bpp，两块缓冲上下叠放。
+
+\subsection{通路与时钟树}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=7mm,font=\footnotesize]
+\node[ext,minimum height=14mm,text width=24mm] (fb) {帧缓冲\\ARM \texttt{0x3C000000}\\总线 \texttt{0xFC000000}\\640×960×4 B};
+\node[blk,right=of fb,minimum height=14mm,text width=24mm] (hvs) {HVS\\\texttt{0x7E400000}\\显示列表\\通道 1};
+\node[blk,right=of hvs,minimum height=14mm,text width=24mm] (pv) {PixelValve 2\\\texttt{0x7E807000}\\产生行场时序};
+\node[blk,right=of pv,minimum height=14mm,text width=26mm] (hd) {HD \texttt{0x7E808000}\\HDMI 核心 \texttt{0x7E902000}\\TMDS 编码};
+\node[blk,right=of hd,minimum height=14mm,text width=18mm] (phy) {HDMI PHY\\\texttt{+0x2C0}};
+\node[ext,right=of phy,minimum height=14mm] (con) {HDMI\\接口};
+\draw[lnk] (fb) -- node[above,lab]{DMA 读} (hvs);
+\draw[lnk] (hvs) -- node[above,lab]{像素} (pv);
+\draw[lnk] (pv) -- node[above,lab]{像素+同步} (hd);
+\draw[lnk] (hd) -- (phy);
+\draw[lnk] (phy) -- node[above,lab]{TMDS} (con);
+% clocks
+\node[vpu,below=16mm of pv,text width=40mm] (pllh) {PLLH\\VCO 756 MHz → PIX ÷3 → ÷10\\\textbf{像素时钟 25.2 MHz}};
+\node[vpu,below=16mm of hd,xshift=26mm,text width=36mm] (hsm) {HSM 时钟\\PLLC\_PER 500 ÷4 = 125 MHz\\（官方：PLLD\_PER ≈164 MHz）};
+\node[per,below=16mm of hvs,text width=30mm] (core) {核心时钟\\PLLC\_CORE0 ÷4 = 250 MHz};
+\node[blk,above=10mm of hd,text width=50mm,fill=vcorange!12,draw=vcorange!80!black] (pm) {电源：\texttt{PM\_HDMI} \texttt{0x7E100058}\\模拟：\texttt{A2W\_HDMI\_CTL0..3}};
+\draw[lnk,vcred] (pllh) -- (pv);
+\draw[lnk,vcred] (pllh) -- (hd);
+\draw[lnk,vcred] (hsm) -- node[right,lab]{状态机} (hd);
+\draw[lnk,vcgray] (core) -- (hvs);
+\draw[lnk,vcorange!80!black] (pm) -- (hd);
+\draw[lnk,vcorange!80!black] (pm) -| (phy);
+\end{tikzpicture}}
+\caption{显示通路（上）与它需要的时钟、电源（下）。HVS 从内存读像素，PV2 加上行场时序，HDMI 核心编码成 TMDS 由 PHY 发出。}
+\label{fig:hdmi}
+\end{figure}
+
+三个时钟缺一不可：
+\begin{itemize}
+\item \textbf{像素时钟}（PLLH）驱动 PV2 和 HDMI 的数据通路。没有它，PV2 一打开就会卡住总线。
+\item \textbf{HSM 时钟}驱动 HDMI 的状态机和寄存器接口。没有它，访问 HDMI 寄存器会卡死总线，或者读回 \hex{64627573}（ASCII “dbus”），表示总线上没有应答。
+\item \textbf{核心时钟}驱动 HVS。它在按键后已经是 250~MHz。
+\end{itemize}
+
+\subsection{640×480@60 的时序}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.13mm,y=1mm,font=\scriptsize]
+\draw[fill=vcblue!12] (0,0) rectangle (640,8) node[midway]{有效 640};
+\draw[fill=vcgray!10] (640,0) rectangle (656,8);
+\draw[fill=vcred!20] (656,0) rectangle (752,8) node[midway]{HSYNC 96};
+\draw[fill=vcgray!10] (752,0) rectangle (800,8) node[midway]{HBP 48};
+\node[above] at (648,8) {HFP 16};
+\draw[decorate,decoration={brace,amplitude=3pt,mirror}] (0,-1) -- node[below=3pt]{一行 800 个像素时钟 = 31.75 µs} (800,-1);
+\begin{scope}[yshift=-22mm]
+\draw[fill=vcblue!12] (0,0) rectangle (480,8) node[midway]{有效 480 行};
+\draw[fill=vcgray!10] (480,0) rectangle (490,8);
+\draw[fill=vcred!20] (490,0) rectangle (492,8);
+\draw[fill=vcgray!10] (492,0) rectangle (525,8) node[midway]{VBP 33};
+\node[above] at (486,8) {VFP 10，VSYNC 2};
+\draw[decorate,decoration={brace,amplitude=3pt,mirror}] (0,-1) -- node[below=3pt]{一帧 525 行 = 16.67 ms} (525,-1);
+\end{scope}
+\end{tikzpicture}
+\caption{行（上）与场（下）时序。同步脉冲为负极性。}
+\end{figure}
+
+\[
+f_\text{pixel}=800\times525\times60=25.2\ \text{MHz},\qquad
+f_\text{VCO}=19.2\times\Big(39+\frac{393216}{2^{20}}\Big)=756\ \text{MHz},\qquad
+\frac{756}{3}\cdot\frac{1}{10}=25.2 .
+\]
+PIX 通道后面还有一个固定的 ÷10，对应 HDMI 每个像素的 10 位 TMDS 字符。
+
+\subsection{逐步配置}
+
+每个等待都有超时。第一个超时把步骤码写进 \code{AVAR.A\_DSTEP}，报告里显示为 \code{display step}；后面的步骤照常执行，这样能看出硬件走到了哪一步。
+
+\begin{center}\small
+\begin{tabular}{cl}
+\toprule
+步骤码 & 含义 \\ \midrule
+\hex{000} & 全部完成 \\
+\hex{501} & PLLH 100~ms 内没有锁定（\reg{CM\_LOCK} bit12） \\
+\hex{502} & 写入 DVI 模式后 \reg{HDMI\_SCHED.HDMI\_ACTIVE} 没有清零 \\
+\hex{503} & FIFO 重新对中 \code{RECENTER\_DONE} 超时 \\
+\hex{504} & HVS 帧计数器 100~ms 不动 \\
+\hex{505} & HDMI 核心读回 “dbus”，后面的使能全部跳过 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{第 0 步：预填帧缓冲。} 两块缓冲都填成 \hex{FF203060}（深蓝），一共 $2560\times480\times2=2\,457\,600$ 字节，写的是不缓存的总线地址 \hex{FC000000}。链路一旦接通，屏幕先显示蓝色。
+
+\paragraph{第 1 步：HDMI 电源域与模拟部分}（\code{hdmi\_power}，同 Linux \code{bcm2835-power.c}）。
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+寄存器 & 操作 & 说明 \\ \midrule
+\reg{PM\_HDMI} \hex{7E100058} & \code{|= RSTDR}（bit19） & 先保持复位 \\
+ & \code{|= CTRLEN}（bit0） & 打开控制 \\
+ & \code{\&= \~{}LDOPD}（bit1） & 打开 LDO \\
+ & 等 200~µs，\code{\&= \~{}RSTDR} & 放开复位，读回 \hex{1}，与官方一致 \\
+\reg{A2W\_HDMI\_CTL3} \hex{7E10208C} & \hex{40} & 模拟部分（数值取自 librerpi/lk-overlay） \\
+\reg{A2W\_HDMI\_CTL2} \hex{7E102088} & \hex{18008E} & 按 3→0 的顺序写 \\
+\reg{A2W\_HDMI\_CTL1} \hex{7E102084} & \hex{11C00} & \\
+\reg{A2W\_HDMI\_CTL0} \hex{7E102080} & \hex{470238} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{第 2 步：HSM 时钟}（\code{hsm\_clock}）。\reg{CM\_HSMCTL}=源 5（PLLC\_PER），\reg{CM\_HSMDIV}$=4\ll12$，得到 $500/4=125$~MHz。Linux 要求它至少 120~MHz。
+
+\paragraph{第 3 步：PLLH}（\code{pllh}，同 Linux \code{bcm2835\_pll\_off/set\_rate/on}）。
+
+\begin{center}\small
+\begin{tabular}{rlll}
+\toprule
+ & 寄存器 & 写入值 & 说明 \\ \midrule
+1 & \reg{A2W\_XOSC\_CTRL} & \code{|= 0x3} & 晶振送给 PLL 和 HDMI \\
+2 & \reg{CM\_PLLH} \hex{7E101110} & \hex{100} & \code{ANARST}，模拟部分复位 \\
+3 & \reg{A2W\_PLLH\_CTRL} \hex{7E102160} & \hex{11027} & NDIV=39，PDIV=1，\code{PWRDN} \\
+4 & \reg{A2W\_PLLH\_ANA3..0} & \code{0, 0, 0xC, 0x900000} & 按 3→0 写，写 ANA0 时整组生效 \\
+5 & \reg{A2W\_PLLH\_FRAC} \hex{7E102260} & \hex{60000} & 393216 \\
+6 & \reg{A2W\_PLLH\_CTRL} & \hex{11027}→\hex{1027} & 清 \code{PWRDN}，上电 \\
+7 & \reg{CM\_PLLH} & \hex{0} & 放开 \code{ANARST} \\
+8 & 等 \reg{CM\_LOCK} bit12 & --- & 超时 100~ms → \hex{501} \\
+9 & \reg{A2W\_PLLH\_CTRL} & \hex{21027} & \code{PRST\_DISABLE} \\
+10 & \reg{A2W\_PLLH\_PIX} \hex{7E102560} & \hex{3} & PIX 通道 ÷3 \\
+11 & \reg{CM\_PLLH} & \hex{1}→\hex{0} & \code{LOADPIX} 脉冲，装载分频 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{检查点。} PLLH 没有锁定（\code{A\_DSTEP}$\ne0$），或者 \reg{HDMI\_CORE\_REV} 读回 “dbus”，就跳过后面所有步骤（\hex{505}），不打开 PV2 和 HVS。
+
+\paragraph{第 4 步：HDMI 核心与 PHY}（\code{hdmi\_configure}，同 \code{vc4\_hdmi\_reset}、\code{vc4\_hdmi\_phy\_init}）。
+
+\begin{center}\small
+\begin{tabular}{llll}
+\toprule
+寄存器 & 地址 & 值 & 说明 \\ \midrule
+\reg{HD\_M\_CTL} & \hex{7E80800C} & \hex{4}→\hex{0}→\hex{1} & 软复位，然后 \code{ENABLE} \\
+\reg{HDMI\_SW\_RESET} & \hex{7E902004} & \hex{3}→\hex{0} & HDMI 与格式检测复位 \\
+\reg{HDMI\_TX\_PHY\_RESET} & \hex{7E9022C0} & \hex{F0000}→\hex{0} & PHY 复位 \\
+\reg{HDMI\_SCHED} & \hex{7E9020C0} & \code{|= (1<<15)|(1<<5)} & \code{MANUAL\_FORMAT}、\code{IGNORE\_VSYNC\_PREDICTS} \\
+\reg{HDMI\_HORZA} & \code{+0xC4} & $640$ & 有效宽度；负极性，不设 POS 位 \\
+\reg{HDMI\_HORZB} & \code{+0xC8} & \hex{03018010} & $(48\ll20)|(96\ll10)|16$：HBP、HSYNC、HFP \\
+\reg{HDMI\_VERTA0/1} & \code{+0xCC/D4} & \hex{002141E0} & $(2\ll20)|(10\ll13)|480$ \\
+\reg{HDMI\_VERTB0/1} & \code{+0xD0/D8} & $33$ & VBP \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{第 5 步：PixelValve 2}（\code{pixel\_valve}，同 \code{vc4\_crtc\_config\_pv}），基址 \hex{7E807000}。
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+寄存器 & 偏移 & 值 \\ \midrule
+\reg{PV\_V\_CONTROL} & \code{+0x04} & \hex{0}；最后设 \code{CONTINUOUS}（bit1） \\
+\reg{PV\_CONTROL} & \code{+0x00} & \hex{0} → \code{FIFO\_CLR} → \code{FIFO\_CLR|0x16F004} \\
+\reg{PV\_HORZA} & \code{+0x0C} & $(48\ll16)|96=\hex{00300060}$ \\
+\reg{PV\_HORZB} & \code{+0x10} & $(16\ll16)|640=\hex{00100280}$ \\
+\reg{PV\_VERTA} & \code{+0x14} & $(33\ll16)|2=\hex{00210002}$ \\
+\reg{PV\_VERTB} & \code{+0x18} & $(10\ll16)|480=\hex{000A01E0}$ \\
+\reg{PV\_INTEN} & \code{+0x24} & \hex{0} \\
+\bottomrule
+\end{tabular}
+\end{center}
+其中 $\hex{16F004}=(45\ll15)\,|\,\text{CLR\_AT\_START}\,|\,\text{TRIGGER\_UNDERFLOW}\,|\,\text{WAIT\_HSTART}\,|\,(1\ll2)$：FIFO 阈值 $64-3\times6-1=45$，时钟选 HDMI。
+
+\paragraph{第 6 步：HVS}（\code{hvs}）。显示列表写在 \hex{7E402000}，接到通道 1（通道 1 输出给 PV2）：
+
+\begin{center}\small
+\begin{tabular}{cll}
+\toprule
+字 & 值 & 含义 \\ \midrule
+0 & \hex{47007817} & VALID，7 个字，ABGR 顺序，unity 缩放，RGBA8888 \\
+1 & \hex{FF000000} & 位置 (0,0)，固定 alpha 255 \\
+2 & \hex{41E00280} & 固定 alpha，高 480、宽 640 \\
+3 & \hex{C0C0C0C0} & 上下文，HVS 自用 \\
+4 & \hex{FC000000} & 帧缓冲指针；翻页（tag \hex{48009}）只改这一个字 \\
+5 & \hex{C0C0C0C0} & 指针上下文 \\
+6 & $2560$ & PITCH \\
+7 & \hex{80000000} & END \\
+\bottomrule
+\end{tabular}
+\end{center}
+接着复位通道 1，\reg{DISPBASE1}$=\hex{2FFF1800}$（输出 FIFO 的划分，同 Linux），\reg{DISPBKGND1}$=$\code{AUTOHS}，\reg{DISPLIST1}$=0$，\reg{DISPCTRL} 置 \code{ENABLE}，最后 \reg{DISPCTRL1}$=(1\ll31)|(640\ll12)|480=\hex{802801E0}$。
+
+\paragraph{第 7 步：使能}（\code{hdmi\_enable}）。
+\begin{enumerate}
+\item \reg{HD\_CSC\_CTL}$=$\code{ORDER\_BGR}，不做色彩空间转换（全范围 RGB）；\reg{HDMI\_FIFO\_CTL}$=$\code{MASTER\_SLAVE\_N}。
+\item PV2 置 \code{EN} 和 \code{VIDEN}。
+\item \reg{HD\_VID\_CTL}$=\hex{F8800000}$（ENABLE、UNDERFLOW、帧计数复位、同步低有效、CLRRGB），再清 \code{BLANKPIX}。
+\item 关闭 RAM 包，清 \reg{HDMI\_SCHED.MODE\_HDMI}：DVI 模式，不发音频和信息帧。
+\item 等 \code{HDMI\_ACTIVE} 清零（\hex{502}），两次 FIFO 重新对中（\hex{503}），最后等 HVS 帧计数器走动（\hex{504}）。
+\end{enumerate}
+
+\subsection{交给内核：mailbox 帧缓冲 tag}
+
+\begin{center}\small
+\begin{tabular}{ll}
+\toprule
+tag & VPU 的回答 \\ \midrule
+\hex{40001} 分配 & 总线地址 \hex{FC000000}，长度 2457600 \\
+\hex{40008} pitch & 2560 \\
+\hex{40003}/\hex{48003} 物理尺寸 & 640×480 \\
+\hex{40004}/\hex{48004} 虚拟尺寸 & 640×960（两块缓冲） \\
+\hex{40005}/\hex{48005} 色深 & 32 \\
+\hex{40006}/\hex{48006} 像素顺序 & 1（RGB） \\
+\hex{40009}/\hex{48009} 虚拟偏移 & 设：$y$ 夹到 0..480，dlist 第 4 字 $=\hex{FC000000}+y\cdot2560$；读：反算 $y$ \\
+\hex{4800E} 等 vsync & 轮询 PV2 \code{INTSTAT.VFP\_START}，最多 50~ms \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+xv6 的 vc4-drm 先尝试直接驱动 PV2/HVS（vc4-native）。发现它们不可用时，退回 firmware KMS，也就是用上面这些 tag。要注意：KMS 只是内核的接口，屏幕上能不能出图像，取决于 HVS → PV2 → HDMI 这条硬件链路有没有工作。
+
+\subsection{现状：与官方 start.elf 的寄存器对比}
+
+两边都启动到 xv6，用 \code{vc4\_dump\_display\_regs()} 打印同一组寄存器（没有接显示器）：
+
+\begin{center}\small
+\begin{tabular}{llll}
+\toprule
+寄存器 & 官方 start.elf & 自写 bootcode & 结论 \\ \midrule
+\reg{PM\_HDMI} & \code{1} & \code{1} & 一致 \\
+\reg{A2W\_XOSC\_CTRL} & \code{ff0ff} & \code{ff0ff} & 一致 \\
+\reg{CM\_HSMCTL/DIV} & \code{2d6/30e0} & \code{295/4000} & \textbf{不同} \\
+\reg{A2W\_PLLH\_CTRL} & \code{2102d}（864 MHz） & \code{21027}（756 MHz） & 都锁定 \\
+\reg{PLLH\_ANA0..3} & \code{900000,c,0,0} & \code{900000,c,0,0} & 一致 \\
+\reg{PLLH\_PIX} & \code{100}（关闭） & \code{3} & 官方输出走复合视频 \\
+\reg{CM\_LOCK} & \code{1f1f} & \code{1616} & PLLH 已锁定 \\
+\reg{A2W\_HDMI0..3} & --- & \code{470238,11c00,18008e,40} & 待对比 \\
+\reg{HD\_M\_CTL} & \code{f0} & \code{f0} & 一致 \\
+\reg{HDMI\_REV} & \code{600} & \textbf{\code{64627573}} & HDMI 核心不应答 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+官方的 HSM 设置：\reg{CM\_HSMCTL}$=\hex{2D6}$ 是源 6（PLLD\_PER）、MASH~1、ENAB；分频 $3+\hex{0E0}/4096=3.0547$，得到 $500/3.0547\approx164$~MHz。我们用的是 PLLC\_PER/4 = 125~MHz。
+
+\textbf{结论与下一步。} 电源、晶振、PLLH、HD 块都已经和官方一致，HDMI 核心仍然读回 “dbus”，剩下的明显差别只有 HSM 时钟的来源。下一步把 HSM 改为 PLLD\_PER（如果 PLLD 还没起来，就先启动它），然后看 \reg{HDMI\_REV} 能不能读到 \hex{600}。在此之前，检查点让显示步骤安全地跳过：系统能进入 shell，屏幕上没有图像。
+
+%======================================================================
+\section{调试过程中遇到的问题与解决}\label{sec:debug}
+%======================================================================
+
+每个条目按“现象 → 定位 → 根因 → 修复 → 验证”记录。最后一节总结了用到的调试手段。
+
+\newcommand{\issue}[6]{%
+\subsection{#1}
+\begin{description}[leftmargin=4.2em,labelwidth=3.6em,font=\normalfont\bfseries]
+\item[现象] #2
+\item[定位] #3
+\item[根因] #4
+\item[修复] #5
+\item[验证] #6
+\end{description}}
+
+\issue{puthex 无限输出 0}
+{报告里第一个十六进制数开始，串口不停地打印 \code{0}。}
+{反汇编 \code{puthex} 的循环尾部：\code{sub r4,1; bne hex\_loop}。}
+{VPU 的 ALU 指令不设置标志位，\code{bne} 用的是更早一条 \code{cmp} 留下的结果，循环永远不结束。}
+{改成 \code{sub r4,1; cmp r4,0; bne}。之后所有循环都显式 \code{cmp}（第 3.3 节）。}
+{\code{puthex} 正常输出 8 位。}
+
+\issue{上电后看不到任何输出}
+{打开终端时，报告早已打印完了。}
+{这其实是时序问题，不是故障：bootcode 只在上电那一刻打印了一次。}
+{终端打开得比 VPU 打印晚。}
+{报告每秒重复一次，直到收到按键才继续往下走。}
+{任何时候打开终端都能看到完整报告。}
+
+\issue{一按键 VPU 就崩溃}
+{按键之后切换 PLLC，随后再无输出。}
+{用 \code{UART=sweep}（逐个 \code{MU\_BAUD} 打印）和 \code{UART=probe}（用系统定时器测时钟），测出 VPU 实际是 500~MHz，而不是预期的 250~MHz。}
+{漏算了 \reg{A2W\_PLLC\_ANA1} bit14 的反馈预分频 ×2：VCO 是 2000~MHz，不是 1000~MHz。}
+{\reg{CM\_VPUDIV}$=4$；换时钟后实测 \code{MU\_BAUD}（第 6.6 节）。}
+{测得 $T=523$~µs，$\texttt{MU\_BAUD}=267$，对应 $f\approx247$~MHz。}
+
+\issue{dwc2 驱动同步外部中止}
+{内核初始化 USB 时 ARM 触发 synchronous external abort。}
+{出错地址在 USB 寄存器 \hex{3F980000} 段。}
+{USB 所在的 IMAGE 电源域没有上电；官方固件会替内核打开它。}
+{\code{power\_image\_usb()}：\reg{PM\_IMAGE} 两遍上电、\code{PERIRSTN}、\reg{PM\_USB.CTRLEN}、\reg{A2W\_XOSC.USBEN}。}
+{报告 \reg{PM\_IMAGE}$=\hex{3107F}$，USB 枚举正常。}
+
+\issue{所有 mailbox 调用都超时}
+{从某个 initcall 开始，每次 mailbox 调用都超时 1~s。}
+{加入调试块（第 7.6 节）。\code{mbox\_vpu\_watch()} 在每个 initcall 之后检查心跳，报告 VPU 在 v3d 驱动之后停止了轮询。}
+{v3d 驱动读 V3D 寄存器，GRAFX 域没有上电，总线卡死，VPU 也跟着停下。另外 ASB 桥的地址写错了。}
+{\code{power\_grafx()}：上电、V3D 时钟 250~MHz、释放 \code{V3DRSTN}，ASB 地址改为 \hex{7E00A008/0C}。}
+{v3d：QPU 自检通过（“12 programs in 6 us”）。}
+
+\issue{\texttt{/init} 段错误}
+{内核起来后第一个用户进程崩溃。}
+{换回官方固件，现象相同。}
+{mmcblk0p2 上的用户程序是旧版本，和内核不匹配，与 bootcode 无关。}
+{重新生成 \code{fs.img}。}
+{进入 shell。}
+
+\issue{arasan：host reset failed}
+{WiFi 的 SDIO 主机控制器软复位位永远不清零。}
+{对比官方固件的 \reg{CM\_EMMCCTL}。}
+{EMMC 外设时钟没开。}
+{\code{pllc\_250} 中装载 PLLC\_PER（500~MHz），\code{emmc\_clock()}：源 5，÷2 = 250~MHz，与 mailbox 报告的时钟 1 一致。}
+{主机复位成功，开始探测 SDIO 卡。}
+
+\issue{SDIO CMD5 超时（irq=0x18000）}
+{探测 WiFi 时 CMD5 一直超时。}
+{\code{0x18000} 是命令超时。查原理图：Pi 3B+ 的 WL\_ON 不在 SoC GPIO 上，而在 FXL6408 扩展器的第 1 线。}
+{FXL6408 上电后所有线都是高阻输入，WL\_ON 被拉低，WiFi 芯片没有电。}
+{VPU 用 GPIO46/47 位操作 I2C 写 \code{OUT=02, DIR=02, HIZ=FD}（第 6.8 节），同时打开 GPCLK2 32~kHz 睡眠时钟。}
+{报告 \code{FXL6408 WL\_ON NACKs=0x0}；xv6 读回 WL\_ON 已为高。}
+
+\issue{WL\_ON 已拉高，CMD5 仍然超时}
+{VPU 写成功了，但 SDIO 仍然枚举不到卡。}
+{对照 Linux \code{mmc-pwrseq-simple}：它在主机控制器准备好之后才给 WiFi 芯片上电。}
+{WiFi 芯片在 Arasan 的引脚和 400~kHz 时钟就绪之前就上电了，错过了上电时序。}
+{内核 \code{arasan\_probe} 设好时钟之后调用 \code{fwexp\_wifi\_power()}：WL\_ON 拉低 20~ms，再拉高，等 200~ms（提交 041ba19）。}
+{SDIO 枚举、固件下载、WPA2 握手、DHCP 全部成功。}
+
+\issue{摄像头 IMX219 的 I2C NACK}
+{官方固件下 IMX219 正常，换成自写 bootcode 后探测时 NACK。}
+{IMX219 的电源 CAM\_GPIO0 在 FXL6408 第 5 线，内核通过 mailbox tag \hex{38041} 让固件去拉高它。}
+{VPU 的这个 tag 只回答“成功”，没有真正驱动扩展器。}
+{检测到自写 bootcode（固件版本 \hex{5F1E7C00}）时，\code{mbox\_set\_expgpio}/\code{get} 改为 ARM 自己用位操作 I2C 的 \code{fwexp\_set/get}（提交 caf5402）。}
+{IMX219 被找到，可以拍照。}
+
+\issue{新的 bootcode 串口毫无输出}
+{烧入新版本后，上电没有任何输出。}
+{怀疑映像变大或布局变化。做了一组二分镜像（\code{bisect/}）：旧版本、填充到 3~KB、放到 32~KB 处等，逐个上板。}
+{填充和移位后的版本都能启动，原样重新烧录的问题版本也能启动：是 SD 卡烧录出了问题，与映像本身无关。}
+{重新烧录；之后经 WiFi 用 \code{tftpclient} 更新 bootcode，减少拔卡次数。}
+{\code{bootcode-5a5597a-display.bin} 正常启动。}
+
+\issue{PLLH 不锁定（display step=0x501）}
+{显示初始化在等 PLLH 锁定时超时。}
+{读回 \reg{A2W\_PLLH\_ANA1}，发现读改写的值没有写进去；与官方读回的 ANA 值对比。}
+{按 Linux 的做法 VCO 设为 $25.2\times10\times6=1510.5$~MHz，用官方的模拟参数锁不上；ANA 寄存器要整组按 3→0 直接写，写 ANA0 时才生效。}
+{VCO 降到 756~MHz，PIX ÷3；ANA 直接写官方的值（提交 bad903c）。}
+{\reg{CM\_LOCK}$=\hex{1616}$，PLLH 锁定。}
+
+\issue{打开显示后内核死机（停在 “in”）}
+{PLLH 锁定后，内核启动到一半整机停住，串口最后一行被截断成 “in”。}
+{\code{vc4\_dump\_display\_regs()} 显示 \reg{HDMI\_REV} 和所有 HDMI 寄存器都是 \hex{64627573}（“dbus”），PV2、HVS 却已经被打开。}
+{HDMI 核心没有应答，此时开着 PV2/HVS，内核驱动一碰到显示相关的寄存器，总线就卡死（推断，与下面的验证一致）。}
+{\code{Display.init} 先读 \reg{HDMI\_CORE\_REV}，是 “dbus” 就记 \hex{505}，跳过所有使能步骤（提交 923783c）。}
+{不再死机，能登录 shell；vc4-drm 退回 firmware KMS。}
+
+\issue{HDMI 核心不应答（未解决）}
+{\reg{HDMI\_REV} 读回 “dbus”，屏幕没有图像。}
+{与官方逐个寄存器对比（第 \ref{sec:hdmi} 节最后的表）：电源、晶振、PLLH、HD 都一致。}
+{剩下的差别是 HSM 时钟：官方用 PLLD\_PER 约 164~MHz，我们用 PLLC\_PER 125~MHz。这是目前的推测。}
+{下一步：HSM 改用 PLLD\_PER，必要时先启动 PLLD。}
+{待上板：看 \reg{HDMI\_REV} 是否变成 \hex{600}。}
+
+\issue{大块 CMD53 数据 CRC 错误（未解决）}
+{WiFi 传大块数据时出现 \code{irq=0x208000}（数据 CRC 错）。}
+{官方固件下同样出现（\code{c1=e0807}）。}
+{与 bootcode 无关，怀疑是 Arasan 驱动，或 GPIO34--39 的上拉、驱动强度。}
+{暂时由驱动把传输分成 64 字节的小块。}
+{WiFi 可用；根因待查。}
+
+\subsection{调试手段小结}
+
+\begin{itemize}
+\item \textbf{步骤码。} 每个模块失败时把 \hex{1nn}/\hex{3nn}/\hex{4nn}/\hex{5nn} 写进自己的变量区，报告循环全部打印。第一个失败的步骤码不会被覆盖，所以一眼就能看出硬件卡在哪一步。
+\item \textbf{等待一律带超时。} 所有轮询都对 \reg{ST\_CLO} 做有符号比较，超时就记下步骤码继续往下走，不会挂死。
+\item \textbf{mailbox 调试块。} VPU 的心跳、阶段、最后的 tag 都放在 ARM 物理 \hex{F00}。内核超时或心跳停止时打印出来，能区分“VPU 停了”和“VPU 没认出这个 tag”。
+\item \textbf{寄存器对比。} \code{vc4\_dump\_display\_regs()} 在官方固件和自写 bootcode 下各打印一遍同一组寄存器，差异就是要查的地方。
+\item \textbf{二分镜像。} 怀疑某次修改导致启动失败时，做几个只差一个因素的映像逐个上板，先排除烧录、大小、布局等因素。
+\item \textbf{确认跑的是哪个版本。} 看内核横幅 “kernel image built …（提交号）”，以及 VPU 横幅和固件版本 \hex{5F1E7C00}，就知道当前跑的是哪个内核、哪个 bootcode。有几次“没修好”，其实是板子上跑的还是旧版本。
+\item \textbf{逐行清单。} \code{bootcode.lst} 把每条机器码对应到 Python 源码行，看反汇编就能定位到源码。
+\end{itemize}
+
+%======================================================================
+\section{摄像头 IMX219：从上电到拍出一张照片}\label{sec:cam}
+%======================================================================
+
+摄像头不由 bootcode 初始化，全部由 xv6 内核完成：传感器驱动 \code{kernel/drivers/media/i2c/imx219.c}，CSI-2 接收器 \code{kernel/drivers/media/platform/unicam.c}。但它依赖 bootcode 的三样东西：IMAGE 电源域已经上电、mailbox 的电源域与扩展 GPIO 请求有应答、FXL6408 能被驱动。下面按数据流说明各部分的配置，最后给出拍照的完整过程。
+
+\subsection{硬件连接}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=9mm,font=\footnotesize]
+\node[ext,minimum height=22mm,text width=30mm] (cam) {IMX219 模块（Camera v2）\\3280×2464 RGGB\\板载 24 MHz 晶振\\I2C 地址 \texttt{0x10}};
+\node[blk,right=18mm of cam,minimum height=22mm,text width=30mm] (uni) {Unicam（CSI1）\\\texttt{0x7E801000}\\时钟门 \texttt{0x7E802004}\\IRQ 39};
+\node[ext,right=12mm of uni,minimum height=22mm,text width=26mm] (ddr) {SDRAM\\CAMDMA\\物理 \texttt{0x07200000}\\2 MB：2 个帧槽 + 空槽};
+\node[arm,right=12mm of ddr,minimum height=22mm,text width=24mm] (usr) {\texttt{/dev/video0}\\camshot / camserver};
+\draw[lnk,very thick] (cam) -- node[above,lab]{MIPI CSI-2} node[below,lab]{2 数据线 + 时钟} (uni);
+\draw[lnk] (uni) -- node[above,lab]{DMA} (ddr);
+\draw[lnk] (ddr) -- node[above,lab]{read/mmap} (usr);
+\node[per,below=14mm of cam,xshift=-10mm] (gpio) {GPIO44/45\\位操作 I2C 25 kHz};
+\node[ext,below=14mm of cam,xshift=26mm] (fxl) {FXL6408 第 5 线\\CAM\_GPIO0};
+\draw[lnk] (gpio) -- node[left,lab]{SDA/SCL} (cam.south -| gpio);
+\draw[lnk,vcorange!80!black] (fxl) -- node[right,lab,align=left]{电源使能\\与 XCLR} (cam.south -| fxl);
+\node[per,below=14mm of uni,text width=30mm] (clk) {CM\_CAM1 \texttt{0x7E101048}\\LP 时钟 100 MHz\\（PLLD\_PER ÷5，否则晶振）};
+\draw[lnk] (clk) -- (uni);
+\node[vpu,below=14mm of ddr,text width=32mm] (pm) {IMAGE 电源域\\bootcode 已上电\\mailbox 域 14（UNICAM1）};
+\draw[lnk,vcred] (pm) -- (uni.south east);
+\end{tikzpicture}}
+\caption{摄像头数据通路（上）与控制、时钟、电源（下）。}
+\label{fig:cam}
+\end{figure}
+
+\subsection{第 1 步：电源域与 CSI 时钟}
+
+\code{cam\_stream\_start()} 首先请求 mailbox 电源域 14（\code{MBOX\_DOMAIN\_UNICAM1}）。官方固件在这里打开 Unicam 所在的电源；在自写 bootcode 下，VPU 对 \hex{38030} 直接回答“已上电”，因为 Unicam 所在的 IMAGE 域在按键后已经由 \code{power\_image\_usb()} 打开（\reg{PM\_IMAGE}$=\hex{3107F}$）。
+
+然后打开 CSI1 的 LP 时钟 \reg{CM\_CAM1CTL/DIV}（\hex{7E101048/04C}），Linux 用的是 100~MHz：
+\begin{lstlisting}[style=c]
+cm_wr(CM_CAM1DIV, CM_DIVI(5));                 // ÷5
+cm_wr(CM_CAM1CTL, CM_SRC_PLLD);                // 源 6：PLLD_PER 500 MHz
+cm_wr(CM_CAM1CTL, CM_SRC_PLLD | CM_ENABLE);    // 等 BUSY 置位 -> 100 MHz
+// 1 ms 内 BUSY 不置位：说明 PLLD 没在跑，改用晶振
+cm_wr(CM_CAM1DIV, CM_DIVI(1));
+cm_wr(CM_CAM1CTL, CM_SRC_OSC | CM_ENABLE);     // 19.2 MHz
+\end{lstlisting}
+官方固件会启动 PLLD；我们的 bootcode 目前不启动 PLLD，所以在自写 bootcode 下预期走晶振这一支，日志会出现 “PLLD\_PER not running”。LP 时钟只用于低功耗状态检测，19.2~MHz 也能工作。如果下一步为了 HDMI 的 HSM 时钟启动了 PLLD，这里会自动回到 100~MHz。
+
+\subsection{第 2 步：给传感器上电，确认芯片}
+
+\code{imx219\_power\_on()}：
+
+\begin{enumerate}
+\item \code{mbox\_set\_expgpio(133, 0)}，等 50~ms，再 \code{mbox\_set\_expgpio(133, 1)}。133 是扩展器第 5 线 CAM\_GPIO0，它同时控制模块的电源和 XCLR 复位脚。先拉低再拉高，保证一个干净的上电沿。
+\item 等 30~ms。Linux 要求 XCLR 之后至少 $6.2\ \text{ms}+32000$ 个 xclk，兼容板需要更久。
+\item \code{i2c0\_init\_camera\_pins()}：GPIO44/45 准备好。Pi 3 的 BSC0 控制器在这个接口上不可靠，所有传输都改用 25~kHz 的 GPIO 位操作 I2C。
+\item 先对地址 \hex{10} 发一个字节试探。如果接的是 v1.3 模块（OV5647，地址 \hex{36}），这里没有应答，驱动立即放弃，让 OV5647 驱动接手。
+\item 读 16 位寄存器 \hex{0000}，应为 \hex{0219}，最多重试 3 次。
+\item 写 \reg{MODE\_SELECT}（\hex{0100}）$=0$：软件待机，CSI-2 线保持 LP-11。
+\end{enumerate}
+
+\paragraph{自写 bootcode 下的关键差别。} 第 1 项的扩展 GPIO 在官方固件下由 \code{start.elf} 代为驱动。在自写 bootcode 下，内核检测到固件版本 \hex{5F1E7C00}，\code{mbox\_set\_expgpio()} 改为调用 ARM 自己的 \code{fwexp\_set(5, v)}：用 GPIO46/47 位操作 I2C 读改写 FXL6408 的 OUT/DIR/HIZ 寄存器，结束后恢复两个引脚原来的功能（见第 \ref{sec:debug} 节“摄像头 IMX219 的 I2C NACK”）。
+
+\subsection{第 3 步：配置 Unicam 接收器}
+
+\code{unicam\_start()}，照抄 Linux \code{unicam\_start\_rx()}：
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+寄存器（基址 \hex{7E801000}） & 值 & 说明 \\ \midrule
+时钟门 \hex{7E802004} & \code{PASSWD|0x15} & 时钟线、DAT0、DAT1 的时钟打开（每线 2 位 \code{01}） \\
+\reg{CTRL} \code{+0x000} & \code{MEM} & 先只开存储接口 \\
+\reg{ANA} \code{+0x008} & \code{AR|CTATADJ(7)|PTATADJ(7)} & 模拟复位，1.5~ms 后清 \code{AR} \\
+\reg{CTRL} & \code{CPR} 脉冲，清 \code{CPE} & 外设复位，暂不使能 \\
+\reg{CTRL} & \code{PFT(0xF)|OET(128)} & CSI-2 模式，包超时，输出超时 \\
+\reg{PRI} \code{+0x00C} & \code{PP(0xE)|NP(8)|PT(2)|PE} & AXI 优先级 \\
+\reg{ICTL} \code{+0x100} & \code{FSIE|FEIE|IBOB} & 帧开始、帧结束中断 \\
+\reg{CLT}/\reg{DLT} & \code{T1(2)|T2(6)} & 时钟线/数据线的端接与稳定时间 \\
+\reg{CMP0} & \code{PCE|GI|CPH|PCDT(1)} & 用包比较可靠地检测帧结束 \\
+\reg{CLK}/\reg{DAT0}/\reg{DAT1} & \code{EN|LPE} & IMX219 是非连续时钟，只需 LP 检测 \\
+\reg{IBLS} \code{+0x118} & 800 & 每行字节数：$640\times10/8$ \\
+\reg{IBSA0/IBEA0} & 空槽，长度 0 & 预热的帧丢弃，不写内存 \\
+\reg{IDI0} & \code{(vc<<6)|0x2B} & 只收 RAW10（数据类型 \hex{2B}） \\
+\reg{CTRL}/\reg{ICTL} & \code{CPE}；\code{LIP}；\code{TFC} & 使能，装载指针，在下一个帧开始时生效 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{第 4 步：配置传感器并开始输出}
+
+\code{imx219\_stream\_on()} 写入三组寄存器表（取自 Linux \code{imx219.c}），再写曝光、增益，最后开流：
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+寄存器 & 值 & 说明 \\ \midrule
+\hex{30EB},\hex{300A},\hex{300B} & 解锁序列 & 打开 \hex{3000}--\hex{5FFF} 的访问 \\
+\hex{0114} & \hex{01} & CSI-2 两条数据线 \\
+\hex{012A}/\hex{012B} & \hex{1800} & 外部时钟 24~MHz \\
+\hex{0304}/\hex{0305} & 3 / 3 & PLL 预分频 \\
+\hex{0306}/\hex{0307} & \hex{0039} & 视频 PLL ×57 \\
+\hex{030C}/\hex{030D} & \hex{0072} & 输出 PLL ×114：每条线 912~Mbit/s \\
+\hex{0162}/\hex{0163} & \hex{0D78} & 行长 3448 像素 \\
+\hex{0164}--\hex{016B} & x 1000--2279，y 752--1711 & 中央 1280×960 的裁剪区 \\
+\hex{016C}--\hex{016F} & 640 × 480 & 输出尺寸 \\
+\hex{0174}/\hex{0175} & 3 / 3 & 2×2 模拟合并（binning） \\
+\hex{018C}/\hex{018D}/\hex{0309} & \hex{0A} & RAW10 输出 \\
+\hex{0160} VTS & \hex{06E3} & 帧长 1763 行，约 30 fps \\
+\hex{015A} 曝光 & 1600 行 & 约 30~ms，可通过 \code{/sys/devices/imx219/exposure} 改 \\
+\hex{0157} 模拟增益 & 128 & $256/(256-128)=2\times$ \\
+\hex{0158} 数字增益 & \hex{0100} & $1\times$ \\
+\hex{0100} & \hex{01} & 开始输出 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+裁剪起点在偶数行列，Bayer 顺序保持 RGGB。IMX219 没有片上自动曝光，xv6 也没有 ISP，所以曝光和增益用固定值，适合室内。
+
+\subsection{第 5 步：取帧}
+
+接收器先把 1.5~s 的预热帧丢进空槽，然后进入“停放”状态：传感器一直在输出，接收器指向空槽。每次 \code{read(/dev/video0)}：
+
+\begin{enumerate}
+\item 选一个空闲帧槽，把地址写进 \reg{IBSA0/IBEA0}；新地址在下一个帧开始（FS）时才生效。
+\item FS 中断：这个槽开始被写入，同时把下一个槽排上。
+\item 帧结束（FE）中断：这一帧完整，入队并唤醒读者。
+\item 读者把帧拷给用户（或通过 \code{mmap} 零拷贝取走）。所有槽都被用户占用时，接收器回到空槽。
+\end{enumerate}
+IRQ 39 没有接通的板子上，一个 10~ms 的定时任务执行同样的状态机，作为兜底。
+
+\subsection{怎样启动摄像头}
+
+在 xv6 shell 里：
+
+\begin{lstlisting}[style=plain]
+$ camshot                         # 拍一张，存 /boot/camera.bmp（640x480 BMP，900 KB）
+$ camshot -o /boot/a.jpg -q 85    # 存 JPEG
+$ camshot -s                      # 320x240，一个 2x2 Bayer 块出一个像素
+$ camshot -t 1                    # 测试图样（彩条），用来检查链路，不依赖光照
+$ camshot -v -n 30 -d /mnt/ext2/video   # 连拍 30 帧
+$ camserver -p 8080               # HTTP 服务，浏览器打开 http://<wlan0 地址>:8080/
+\end{lstlisting}
+
+\code{camshot} 的处理链（全部整数运算）：拆包 CSI-2 RAW10 → 减黑电平 → 双线性去马赛克 → 灰世界白平衡 → 按第 99 百分位自动电平 → gamma 2.2 → BMP/JPEG。xv6 原生文件系统单个文件最大 268~KB，所以 640×480 的 BMP 要存到 FAT32 的 \code{/boot}。
+
+正常启动时内核日志依次出现：
+\begin{lstlisting}[style=plain]
+imx219: registered candidate on i2c0 at 0x10
+imx219: chip-id=0219 (Sony IMX219) via GPIO SCCB
+unicam: sensor powered, receiver setup begins
+imx219: programming 34 common + 20 mode registers
+imx219: streaming started (exposure 1600 lines, gain code 128)
+unicam: streaming (parked), N warm-up frames
+\end{lstlisting}
+
+%======================================================================
+\section{USB 控制器（DWC2）的配置}\label{sec:usb}
+%======================================================================
+
+BCM2837 的 USB 是一个 Synopsys DesignWare OTG 控制器（DWC2），基址 \hex{7E980000}（ARM \hex{3F980000}），只有一个端口，接在板上的 USB 集线器加以太网芯片上，四个 USB 口和有线网都在它后面。配置分两部分：bootcode 负责电源和 PHY 时钟，xv6 的 \code{kernel/drivers/usb/host/dwc2.c} 负责控制器本身。
+
+\subsection{bootcode 部分：IMAGE/USB 电源与 PHY 时钟}
+
+\code{ARM.power\_image\_usb()}（\hex{80003c96}），照 rpi-open-firmware 的 \code{PEStartPlatform()}：
+
+\begin{center}\small
+\begin{tabular}{rlll}
+\toprule
+ & 寄存器 & 操作 & 说明 \\ \midrule
+1 & \reg{PM\_USB} \hex{7E10005C} & \code{PASSWD|0} & 先关 USB 域，等 200~ms \\
+2 & \reg{PM\_IMAGE} \hex{7E100108} & CFG=1，\code{POWUP}，等 POWOK & 第一遍上电（失败码 \hex{411}） \\
+3 & \reg{PM\_IMAGE} & 清 \code{POWUP}，CFG=3，再 \code{POWUP} & 第二遍上电（\hex{412}） \\
+4 & \reg{PM\_IMAGE} & ISPOW → MEMREP → MRDONE → ISFUNC & 完成上电（\hex{413}） \\
+5 & \reg{CM\_PERIICTL} \hex{7E101020} & \code{GATE} → 0 → \code{GATE} & 外设时钟门控 \\
+6 & \reg{PM\_IMAGE} & \code{|= PERIRSTN} & 放开 IMAGE 域外设的复位 \\
+7 & \reg{PM\_USB} & \code{|= CTRLEN}，等 600~µs & 打开 USB 控制 \\
+8 & \reg{A2W\_XOSC\_CTRL} \hex{7E102190} & \code{|= USBEN}（bit2） & USB PHY 的晶振时钟 \\
+9 & 等 \reg{A2W\_XOSC\_CTRL} bit14 & \code{USBOK} & 超时 10~ms → \hex{414} \\
+10 & \reg{CM\_TDCLKEN} \hex{7E101144} & \code{|= USBDFT}（bit11） & USB 时钟使能 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+成功时报告 \reg{PM\_IMAGE}$=\hex{3107F}$，\reg{PM\_USB}$=1$。漏掉这一步时，ARM 访问 \hex{3F980000} 会直接触发同步外部中止（第 \ref{sec:debug} 节）。
+
+\subsection{xv6 部分：控制器初始化}
+
+\code{dwc2\_init()}：
+
+\begin{enumerate}
+\item \textbf{通过 mailbox 请求 USB 电源}：tag \hex{28001}（SET\_POWER\_STATE），设备 3（USB HCD），值 3（打开并等待）。官方固件在这里给 USB 上电；我们的 VPU 回答“已上电”（\code{power\_set} 把 bit0 原样返回），因为第一部分已经做完。驱动等 100~ms，再调用 \code{mbox\_vpu\_watch()} 确认 VPU 还活着。
+\item \textbf{读 ID}：\reg{GSNPSID}（\code{+0x040}）高 16 位应为 \hex{4F54}（“OT”）。
+\item \textbf{核心软复位}：\reg{GAHBCFG}$=0$；等 \reg{GRSTCTL.AHBIDLE}（bit31）；写 \code{CSFTRST}（bit0），等它自清；再等 AHB 空闲，等 100~ms。必须先复位、再选主机模式，否则软复位可能把模式选择清掉。
+\item \textbf{强制主机模式}：\reg{GUSBCFG}（\code{+0x00C}）清 \code{FORCEDEV}（bit30），置 \code{FORCEHOST}（bit29）；等 \reg{GINTSTS.CURMOD}（bit0）变为 1，最多 1~s。
+\item \textbf{中断与 DMA}：\reg{HAINTMSK}$=0$，各通道 \reg{HCINTMSK}$=0$，\reg{GINTMSK}$=$\code{HCHINT}（bit25），清 \reg{GINTSTS}，\reg{HCFG}$=0$，\reg{GAHBCFG}$=$\code{DMA\_EN|GLBL\_INTR\_EN}。中断号是 GPU 中断 9。
+\item \textbf{根端口上电}：\reg{HPRT0}（\code{+0x440}）置 \code{PWR}（bit12），写时屏蔽三个写 1 清零位（bit5、3、1）；等 \code{CONNSTS}（bit0），最多 1~s。集线器在控制器进入主机模式之后要一段时间才出现。
+\item \textbf{端口复位}：置 \code{RST}（bit8）50~ms，清除，等 20~ms，检查 \code{ENA}（bit2）。速度在 bit18:17（0 高速，1 全速，2 低速）。
+\item \textbf{枚举}：地址 0 读设备描述符，\code{SET\_ADDRESS 1}，然后按集线器协议逐个端口枚举键盘和网卡。数据传输用 8 个主机通道的 DMA（\reg{HCCHAR}/\reg{HCTSIZ}/\reg{HCDMA}），每个通道相隔 \hex{20}。
+\end{enumerate}
+
+\begin{lstlisting}[style=plain]
+dwc2: firmware USB HCD power on
+dwc2: host-channel IRQ enabled
+dwc2: host hprt=... hcfg=... hfnum=...
+dwc2: root device class=9 vid=... pid=...      # class 9 = 集线器
+\end{lstlisting}
+
+\subsection{bootcode 与 xv6 的分工}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+硬件 & 自写 bootcode 做的 & xv6 内核做的 \\ \midrule
+USB & IMAGE/USB 电源域，PHY 时钟；mailbox 电源请求回答“已上电” & DWC2 复位、主机模式、端口、枚举 \\
+摄像头 & IMAGE 域；mailbox 域 14 回答“已上电” & CAM1 时钟、FXL6408 CAM\_GPIO0（ARM 自己驱动）、IMX219、Unicam \\
+WiFi & EMMC 时钟、GPCLK2、FXL6408 WL\_ON & WL\_ON 上电时序、Arasan、brcmfmac \\
+显示 & HDMI 电源、HSM、PLLH、HDMI/PV2/HVS、帧缓冲 tag & vc4-drm（native 或 firmware KMS） \\
+V3D & GRAFX 电源域、V3D 时钟 & v3d 驱动、QPU \\
+\bottomrule
+\end{tabularx}
+\end{center}
 
 %======================================================================
 \appendix
