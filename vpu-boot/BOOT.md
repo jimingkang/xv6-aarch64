@@ -219,6 +219,37 @@ $$
 $$
 最后核对第一个字：`0xAA0003F5` 是 `mov x21, x0`，正是 xv6 `entry.S` 的第一条指令。报告里还打印了偏移 `0x38` 处的字，用来区分 Linux arm64 Image（那里是魔数 `"ARM\x64"`）；xv6 镜像没有这个头，那里是普通指令 `0xD51E4000`。
 
+逐条（`31cc`–`36a0`）：`V_DST=0xC0080000`，每扇区 `r12=V_DST`、`mov r5, r12`（`331a`）让 128 个字直接写进 SDRAM，然后 `V_DST+=0x200`；簇读完后用 `V_FATCACHE` 取下一簇（`0x174`），簇号 <2 报 `0x177`，读失败 `0x176`。`V_LBYTES` 是簇大小的整数倍（最后一簇整簇读），略大于文件长度。`V_LW0` 从 SDRAM 读回，应等于卡上读到的 `V_KW0`。
+
+### 3.6 逐条对照反汇编（详见 PDF 第 7 节）
+
+**SDCMD 的写入值**（清单里 `SDCMD` 显示为 `SD_BASE`）：bit15 NEW，bit14 FAIL，bit11 BUSY（R1b），bit10 NO_RESPONSE，bit9 LONG_RESPONSE，bit7/6 WRITE/READ，bit5..0 命令号。每条命令都由同一模板展开：等 NEW=0（1 s）→ 读写 `SDHSTS` 清状态 → 写 `SDARG` → 写 `SDCMD` → 等 NEW=0 → 查 FAIL 与 `SDHSTS & 0xF8`（FIFO/CRC7/CRC16/命令超时/数据超时）。
+
+| 地址 | 命令 | SDARG | SDCMD | 步骤码 | 检查 |
+|---|---|---|---|---|---|
+| `05c6` | CMD0 | 0 | `0x8400` | `0x100` | 无响应 |
+| `068c` | CMD8 | `0x1AA` | `0x8008` | `0x108` | `RSP0 & 0xFFF == 0x1AA` |
+| `0772` | CMD55 | RCA(0) | `0x8037` | `0x137` | |
+| `0832` | ACMD41 | `0x40FF8000`（HCS + 2.7–3.6 V） | `0x8029` | `0x129` | `RSP0` bit31；最多 1000 次，间隔 1 ms（`0x141`） |
+| `0946` | CMD2 | 0 | `0x8202` | `0x102` | 长响应 |
+| `0a0c` | CMD3 | 0 | `0x8003` | `0x103` | RCA = `RSP0 & 0xFFFF0000`，为 0 则 `0x133` |
+| `0af6` | CMD7 | RCA | `0x8807` | `0x107` | 等 DAT0 忙 |
+| `0bbc` | CMD16 | `0x200` | `0x8010` | `0x116` | 仅标准容量卡 |
+
+之后 `SDHCFG=0xB`（REL_CMD_LINE、WIDE_INT_BUS、SLOW_CARD，外部 1 位数据线），`SDCDIV=2`，`SDTOUT=0x249F00`。读扇区（`0x8051`）后等 `SDEDM` 低 4 位的状态机：0/1 结束，4（READWAIT）或 10 时置 `SDEDM` bit19 FORCE_DATA_MODE。
+
+**MBR**：起始 LBA 在 `0x1C6`，不是 4 字节对齐，所以用两次 `ldh`（`0eb4`/`0ebe`）拼成 32 位；VPU 的 `ld` 不对齐时读到错误数据。BPB 的每扇区字节数在 `0x0B`，逐字节读（`10c8`）。
+
+**`fat_find`（`1534`）** 是 `bl` 调用的子程序，入参 TGT（小写，0 结尾），返回 `r0`=0 找到（`V_FCLUS`、`V_FSIZE`），1 没找到（`b r26` 返回）：
+- `ff_ent 177c`：首字节 0 → 结束；`0xE5` → 跳过；属性 `0x0F` → `ff_lfn`；属性 bit3（卷标）→ 跳过；LFNBUF 非空 → 直接比较，否则 `ff_base` 用 8.3 名拼 `base.ext`（转小写）。
+- `ff_lfn 18a6`：序号 bit6 置位（最后一段，最先出现）时把 LFNBUF 的 66 个字清零；第 `(seq&0x1F)-1` 段放到 `LFNBUF + 13·k`，取偏移 1,3,5,7,9,14,…,24,28,30 处 UCS-2 的低字节，`0xFF` 变 0。校验和不检查。
+- `ff_cmp 1860`：LFNBUF 转小写后与 TGT 逐字节比较，两边同时到 0 即找到；不同则 `ff_clear` 清 LFNBUF。
+- `ff_found 1c9a`：簇号 = `(u16@+20 << 16) | u16@+26`，长度 = `u32@+28`。
+
+**`parse_config`（`1178`）**：只读 config.txt 第一个簇、最多 4 个扇区（CFGBUF 2 KB）到 `0x80011000`，在 `min(长度, 已读-1)` 处写 0。`r12`=1 表示行首；只在行首与 `"kernel="` 比较（区分大小写、必须顶格）；匹配后把值复制进 TGT，遇 0/CR/LF/空格/`#`/Tab 停止，并转小写。`V_CFG`：0 无 config.txt，1 有但没有 `kernel=`，2 用了 `kernel=`。本项目的 config.txt 第 7 行 `kernel=kernel8-xv6_wifi.img` 被采用，其余各行 bootcode 不理会。
+
+**顺序**：`sd.run()`（含 FAT、config、找内核、数簇）全部在 L2 缓冲区里完成，然后才 `dram.run()`；两者的步骤码都为 0 才 `load_kernel`。
+
 ---
 
 ## 4. LPDDR2 SDRAM（`sdram_vpu.py`）
@@ -240,6 +271,28 @@ $$
 $$
 \texttt{0xC0000000} + \{\,0,\ \texttt{0xFF00000},\ \texttt{0x1FF00000},\ \texttt{0x2FF00000},\ \texttt{0x3FF00000}\,\}
 $$
+
+7. **逐步对照**（步骤码 → 地址）：
+
+| 步骤码 | 地址 | 操作 |
+|---|---|---|
+| `0x301` | `2230` | `CM_SDCCTL` SRC=晶振、ENAB，等 BUSY |
+| `0x302/303` | `2288` | UPDATE 握手，CTRL=0 |
+| `0x304` | `240c` | 两个 DLL 复位后等 `DPHY_GLBL_MSTR_DLL_LOCK_STAT=0xFFFF` |
+| `0x305` | `24da` | 低速时序 SA=`0x006E3395` … CS=`0x200042`，等 SDUP |
+| `0x306–30B` | `251c` | MR2=4（`0x10000402`）、MR63 复位（`0x100000FF`）、再 MR2=4 |
+| `0x30C/30D` | `26e4` | 地址/数据 PVT 校准 |
+| `0x30E` | `27b0` | MRT=20，`SD_MR=0x3000FF0A`（MR10 ZQ 校准，HI_Z） |
+| `0x310` | `2802` | MR3=3 |
+| `0x312–317` | `2852` | 读 MR5、MR8（`SD_MR` bit23..16） |
+| `0x318` | `29e2` | MR8 只认 `0x58`（SB=`0xFF`）与 `0x18`（SB=`0xDA`），SB 暂存在 `r12` |
+| `0x320–322` | `2a08` | SD_CS 置 STBY 等 SDUP=0；停控制器时钟 |
+| `0x323` | `2b7e` | DDR PLL：VCO_FREQ_CNTRL0=`0x10053`（×83），等 LOCK bit16 |
+| `0x324/325` | `2be4` | CTRL=4（用 DDR PLL） |
+| — | `2ca0` | SA=`0x0C293395` SB=`r12` SC=`0x32200743` SD=`0x71810F66` SE=`0x10412136` PT1=`0x0137B828` PT2=`0xF96` |
+| `0x326/327` | `2d70` | DLL 复位，等数据 DLL 与地址 DLL（=3）锁定 |
+| — | `2e02` | `SD_CS=0x200043`（RESTRT） |
+| `0x330+k` | `2e20` | 自检第 k 个位置出错（`D_BADADDR`/`D_BADVAL`） |
 
 ---
 
@@ -332,6 +385,21 @@ $$
 - `emmc_clock` 用的是 PLLC_PER，所以必须排在 `pllc_250` 之后。
 - `wifi_power` 必须在 `start` 之前完成，ARM 起来时 WiFi 芯片才已经上电。
 - `Display.init` 用到 PLLC_PER（HSM 时钟），也要在 `pllc_250` 之后；它不依赖 ARM，所以放在 `start` 之前，让内核一起来就能读到显示状态。`make DISPLAY=0` 可以把这一步整个去掉。
+
+### 6.1.1 `power_image_usb` 逐条（`3c96`–`40c2`）
+
+| 地址 | 写入 | 含义 |
+|---|---|---|
+| `3ca4` | `PM_USB = 0x5A000000`，等 200 ms | 密码 + 全 0：USB 域断电 |
+| `3cce` | `r12 = PM_IMAGE \| 0x5A010000`；写；`r12 \|= 1`；写 | CFG=1，POWUP。密码从此留在 `r12` 里 |
+| `3cf2` | 等 POWOK（bit1）1 ms，不到就依次换 CFG=1/2/3 | 失败 `0x411` |
+| `3e00` | 清 POWUP；`\|= 0x30000`；`\|= 1` | 第二遍上电（CFG=3），失败 `0x412` |
+| `3f38` | `\|= ISPOW(4)`；`\|= MEMREP(8)`；等 MRDONE（bit4）10 ms；`\|= ISFUNC(0x20)` | 失败 `0x413` |
+| `3f9e` | `CM_PERIICTL = PASSWD\|0x40` → `PASSWD` → 2 µs → `PM_IMAGE \|= PERIRSTN(0x40)` → `CM_PERIICTL = PASSWD\|0x40` | 有时钟时放开域内外设复位 |
+| `3ffa` | `PM_USB \|= CTRLEN(1)`，等 600 µs | 打开 USB 域 |
+| `402c` | `A2W_XOSC_CTRL \|= USBEN(4)`；等 USBOK（bit14）10 ms | 失败 `0x414` |
+| `407e` | `CM_TDCLKEN \|= USBDFT(0x800)` | USB 时钟使能 |
+| `409a` | `A_PWR=r10`，`A_IMAGE=PM_IMAGE`，`A_USB=PM_USB` | 成功时 `0`、`0x3107F`、`1` |
 
 ### 6.2 PLLC_PER 与 EMMC（Arasan SDIO）时钟
 

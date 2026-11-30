@@ -127,6 +127,8 @@
 随后自己留下来，扮演 \code{start.elf} 应答 ARM 的 property mailbox。
 后半部分专门讲 HDMI 显示通路的配置、摄像头 IMX219 与 USB 控制器怎样在这套启动方式下工作，并记录调试中遇到的每个问题及其解决方法。
 
+第 \ref{sec:mainline} 节沿启动主线逐条精读：SD 卡命令、MBR 与 FAT32、长文件名、config.txt 的解析、LPDDR2 的两轮初始化、沿簇链装载内核，以及 USB 电源域。
+
 本文对照硬件框图，从 \code{make} 生成的反汇编（\code{bootcode.dis}，以及带寄存器名和源码出处的 \code{bootcode.lst}）出发，一段一段解释机器码在做什么。文中所有地址、指令和数值都摘自实际生成的清单。
 \end{abstract}
 
@@ -777,6 +779,925 @@ f_\text{PLLB}=19.2\times\Big(48+\frac{\hex{EAAA8}}{2^{20}}\Big)\approx939.2\ \te
 \]
 
 \paragraph{4. 上电与放开。} \reg{PM\_PROC} 走一遍图~\ref{fig:pm} 的状态机。然后照 rpi-open-firmware 的 \code{bridgeStart}，按一张表循环写 \reg{ARM\_CONTROL0} 的 BRESP 位，复位两次 \code{ARMRSTN}。最后清除 \reg{ARM\_CONTROL1} 的 \code{REQSTOP}，四个 ARM 核从物理 0 开始执行 armstub。
+
+%======================================================================
+\section[启动主线逐条精读]{启动主线逐条精读：SD 卡 → config.txt → SDRAM → 内核 → USB}\label{sec:mainline}
+%======================================================================
+
+上一节按功能挑了几段代码。本节换一种读法：沿着按键之前的\emph{启动主线}，把 \code{SD.run}、\code{SD.fat}、\code{fat\_find}、\code{parse\_config}、\code{DRAM.run}、\code{load\_kernel} 和按键之后的 \code{power\_image\_usb} 逐条读完。每一步都给出地址、指令、所写的寄存器值和它在硬件上的含义。
+
+\paragraph{清单的缩写。} 为了让清单装得下，下面统一用几种缩写：
+\begin{itemize}
+\item \code{st r0, [X]} 表示两条指令 \code{mov r1, X ; st r0, (r1)}，\code{ld r0, [X]} 同理。VPU 没有“绝对地址”寻址，每次访问内存都要先把 32 位地址装进 \code{r1}（6 字节的 \code{mov}），再做 2 字节的 \code{ld}/\code{st}。
+\item \code{st v -> [X]} 表示 \code{mov r0, v} 加上面那两条，即把常数 v 写进 X。
+\item \code{ldb r0, 8(r6)} 表示 \code{mov r1, r6 ; add r1, 8 ; ldb r0, (r1)}：VPU 的短指令没有“基址+偏移”寻址，要先算出地址。
+\item \code{V\_X += 1} 表示 \code{ld r0, [VAR.V\_X] ; add r0, 1 ; st r0, [VAR.V\_X]}，\code{r0 = LBA(c, i)} 表示上面那段簇号换扇区的计算。
+\item \code{T0} 表示 \code{mov r1, ST\_CLO ; ld r15, (r1)}：把系统定时器（1~MHz）读进 \code{r15}，作为计时起点。
+\item \code{ELAPSED>=N?} 表示五条指令 \code{ld ST\_CLO ; sub r1, r15 ; mov r2, N ; cmp r1, r2}，后面跟一个条件跳转。
+\item \code{WAIT((X \& m) == v)} 表示一个带 1~s 超时的轮询循环，超时就跳到失败出口。
+\item 地址只写低 16 位，前面都省略了 \code{8000}。
+\end{itemize}
+
+\subsection{总顺序：为什么先读 FAT，后开 SDRAM}
+
+\code{stage1.py} 中按键之前的主线只有四行：
+
+\begin{lstlisting}[style=c]
+sd.run()                 // 0x02ee：SD 初始化、MBR、FAT32、config.txt、找到内核并数簇
+dram.run()               // 0x2174：LPDDR2 初始化与自检
+if (V_STEP | D_STEP) == 0:
+    sd.load_kernel(0xc0080000)   // 0x31cc：沿簇链把内核读进 SDRAM
+\end{lstlisting}
+
+FAT32 解析用到的所有缓冲区（MBR、引导扇区、目录扇区、FAT 扇区、config.txt、长文件名）都在 L2 的 \hex{80010000}--\hex{80011A20}（图~\ref{fig:l2}），不需要 SDRAM。所以先把“文件在哪个簇、有多少簇”全部弄清楚，再初始化 SDRAM。这样 SDRAM 失败时，报告里依然能看到 SD 卡和 FAT 的全部信息，两类故障可以分开定位。只有两个步骤码都为 0，才真正把内核搬进 SDRAM。
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+步骤码 & 出处 & 含义 \\ \midrule
+\hex{100}--\hex{141} & \code{SD.init} & 某条 SD 命令超时或出错；低字节就是命令号（\hex{108} 是 CMD8，\hex{129} 是 ACMD41） \\
+\hex{133} & \code{SD.init} & CMD3 返回的 RCA 为 0 \\
+\hex{141} & \code{SD.init} & ACMD41 试了 1000 次，卡始终没就绪 \\
+\hex{170}--\hex{177} & 读扇区 & \hex{170} MBR，\hex{171} 引导扇区，\hex{172} 目录，\hex{173} 内核首扇区，\\
+ & & \hex{174} FAT 扇区，\hex{175} config.txt，\hex{176} 内核数据，\hex{177} 内核簇链断了 \\
+\hex{201} & \code{SD.fat} & 每扇区字节数不是 512 \\
+\hex{202} & \code{SD.fat} & 根目录里找不到内核文件 \\
+\hex{204} & \code{fat\_found} & 内核的簇链里出现了小于 2 的簇号 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{SD 卡初始化（\hex{02ee}--\hex{0cce}）}
+
+\subsubsection{第 1 步：清变量、配 GPIO48--53}
+
+\code{0x02ee}--\code{0x03f6} 先把 \code{VAR} 的 30 多个字清零，再把 \code{V\_STEP}、\code{V\_LSTEP} 设成 \hex{FFFFFFFF}，意思是“还没跑完”。如果中途跑飞，报告里会看到 \hex{FFFFFFFF} 而不是 0。
+
+\begin{lstlisting}
+03f8  mov r1, 0x80011a00 ; mov r0, 0 ; stb r0,(r1) // TGT[0]=0：目标文件名清空
+0406  ld r0, [GPFSEL4]                 // GPIO40..49 的功能选择
+040e  and r0, 0xc0ffffff               // 清 GPIO48、49 两个 3 位字段（bit24..29）
+0414  or  r0, 0x24000000               // 两个字段都写 100b = ALT0
+041a  st r0, [GPFSEL4]
+041c  ld r0, [GPFSEL5]                 // GPIO50..53
+0424  and r0, 0xfffff000
+042a  or  r0, 0x00000924               // 100 100 100 100b：GPIO50..53 = ALT0
+0432  st 2 -> [GPPUD]                  // 2 = 上拉
+0440  T0 ; ELAPSED>=5? blt             // 等 5 us，让控制信号稳定
+045c  st 0x3e0000 -> [GPPUDCLK1]       // bit17..21 = GPIO49..53：CMD、DAT0..3 加上拉
+046a  T0 ; ELAPSED>=5? blt
+0486  st 0 -> [GPPUD] ; st 0 -> [GPPUDCLK1]   // 撤掉时钟，上拉锁存
+\end{lstlisting}
+
+GPIO48 是 SD 时钟，GPIO49 是 CMD，GPIO50--53 是 DAT0--3。ALT0 把它们交给 SDHOST。BCM2837 的上下拉要按“写 \reg{GPPUD} → 等 → 写 \reg{GPPUDCLK} 打一拍 → 等 → 全部清零”的顺序设置，时钟脚不加上拉，所以掩码是 \hex{3E0000} 而不是 \hex{3F0000}。
+
+\subsubsection{第 2 步：复位 SDHOST，上电，400~kHz}
+
+\begin{lstlisting}
+04a2  st 0 -> [SDVDD]                  // 先断卡电源
+04b0  st 0 -> [SDCMD] ; st 0 -> [SDARG]
+04cc  st 0x00f00000 -> [SDTOUT]        // 超时计数先给个大值
+04da  st 0x7ff -> [SDCDIV]             // 最慢的时钟
+04e8  st 0x7f8 -> [SDHSTS]             // 写 1 清掉所有状态位
+04f6  st 0 -> [SDHCFG] ; st 0 -> [SDHBCT] ; st 0 -> [SDHBLC]
+0520  ld r0,[SDEDM] ; and 0xfff801ff ; or 0x00010800 ; st
+      //   bit9..13 写 FIFO 阈值 = 4（0x800），bit14..18 读 FIFO 阈值 = 4（0x10000）
+053c  T0 ; ELAPSED>=0x4e20? blt        // 等 20 ms
+0558  st 1 -> [SDVDD]                  // 给卡上电
+0566  T0 ; ELAPSED>=0x4e20? blt        // 再等 20 ms，卡内部上电复位
+0582  st 46 -> [SDCDIV]                // 19.2 MHz / (46+2) = 400 kHz
+0590  st 0x30d40 -> [SDTOUT]           // 200000 个 SD 时钟 = 0.5 s
+059e  T0 ; ELAPSED>=1000? blt          // 1 ms：至少 74 个时钟的上电序列
+05ba  mov r13, 0 ; mov r14, 0          // r13 = RCA，r14 = SDHC 标志，后面全程使用
+\end{lstlisting}
+
+SD 规范要求识别阶段的时钟不超过 400~kHz。此时 VPU 和 SDHOST 都还在 19.2~MHz 晶振上，所以分频值是 $19.2/400\text{k}-2=46$。
+
+\subsubsection{第 3 步：命令模板与 \reg{SDCMD} 的编码}
+
+每条 SD 命令都由同一个模板 \code{SD.cmd} 展开。下面是 CMD0 的完整展开（\code{0x05c6}--\code{0x068c}），其余命令只是步骤码、参数和 \reg{SDCMD} 值不同。\reg{SDCMD} 是 SDHOST 的第 0 个寄存器，所以在 \code{bootcode.lst} 里它显示成 \code{SD\_BASE}：
+
+\begin{lstlisting}
+05c6  mov r10, 0x100                   // 步骤码：失败时报告“CMD0”
+05cc  T0
+05d4  ld r2, [SDCMD] ; and r2, 0x8000  // NEW 位：上一条命令还没执行完？
+05e2  cmp r2, 0 ; beq sd_idled_7       // 已空闲就往下走
+05e8  ELAPSED>=1000000? bge sd_fail    // 1 s 还没空闲 -> 失败
+05fe  b sd_idle_6
+0602  ld r2, [SDHSTS] ; st r2, [SDHSTS]// 读出状态再写回去：写 1 清零，清掉旧错误
+0612  st 0 -> [SDARG]                  // 命令参数
+0620  st 0x8400 -> [SDCMD]             // NEW | NO_RESPONSE | 0 = 发 CMD0
+062e  T0 ; 等 NEW 清零（同上，1 s）
+0664  ld r2,[SDCMD] ; and 0x4000 ; bne sd_fail  // FAIL 位：命令没有响应/出错
+0678  ld r2,[SDHSTS] ; and 0xf8 ; bne sd_fail   // FIFO/CRC7/CRC16/命令超时/数据超时
+\end{lstlisting}
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+\reg{SDCMD} 位 & 名字 & 含义 \\ \midrule
+15 & NEW & 写 1 开始执行，硬件做完后清零 \\
+14 & FAIL & 命令失败（无响应、CRC 错） \\
+11 & BUSY & 响应后等 DAT0 的忙信号结束（R1b 型响应，如 CMD7） \\
+10 & NO\_RESPONSE & 不等响应（CMD0） \\
+9 & LONG\_RESPONSE & 136 位长响应（CMD2 的 CID） \\
+7 / 6 & WRITE / READ & 带写 / 读数据块 \\
+5..0 & 命令号 & \\
+\bottomrule
+\end{tabular}
+\qquad
+\begin{tabular}{ll}
+\toprule
+\reg{SDHSTS} 位 & 错误 \\ \midrule
+3 & FIFO\_ERROR \\
+4 & CRC7（命令响应） \\
+5 & CRC16（数据） \\
+6 & CMD\_TIME\_OUT \\
+7 & REW\_TIME\_OUT \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsubsection{第 4 步：识别序列}
+
+\begin{center}\small
+\begin{tabular}{llllll}
+\toprule
+地址 & 命令 & \reg{SDARG} & \reg{SDCMD} & 步骤码 & 检查 \\ \midrule
+\code{05c6} & CMD0 GO\_IDLE & 0 & \hex{8400} & \hex{100} & 无响应 \\
+\code{068c} & CMD8 SEND\_IF\_COND & \hex{1AA} & \hex{8008} & \hex{108} & \reg{SDRSP0}\,\&\,\hex{FFF} $=$ \hex{1AA} \\
+\code{0772} & CMD55 APP\_CMD & RCA（此时为 0） & \hex{8037} & \hex{137} & \\
+\code{0832} & ACMD41 SD\_SEND\_OP\_COND & \hex{40FF8000} & \hex{8029} & \hex{129} & RSP0 bit31=1：就绪 \\
+\code{0946} & CMD2 ALL\_SEND\_CID & 0 & \hex{8202} & \hex{102} & 长响应 \\
+\code{0a0c} & CMD3 SEND\_RELATIVE\_ADDR & 0 & \hex{8003} & \hex{103} & RCA = RSP0 高 16 位 \\
+\code{0af6} & CMD7 SELECT\_CARD & RCA & \hex{8807} & \hex{107} & 等忙结束 \\
+\code{0bbc} & CMD16 SET\_BLOCKLEN & \hex{200} & \hex{8010} & \hex{116} & 仅标准容量卡 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+几处值得细看的地方：
+
+\begin{lstlisting}
+// CMD8：参数 0x1AA = 电压范围 2.7-3.6V（0x1）+ 校验模式 0xAA，卡要原样回显
+0752  ld r3, [SDRSP0] ; and r3, 0xfff ; mov r2, 0x1aa ; cmp r3, r2 ; bne sd_fail
+// ACMD41 循环：r12 = 1000 次
+076c  mov r12, 1000
+      ... CMD55 ... ACMD41(arg 0x40ff8000)
+      //  bit30 HCS = 主机支持大容量卡；bit23..15 = 2.7..3.6 V 的电压窗口
+08f8  ld r3, [SDRSP0] ; btest r3, 31 ; bne sd_ready  // OCR bit31 = 卡上电完成
+0906  T0 ; ELAPSED>=1000? blt          // 没就绪：等 1 ms 再试
+0922  mov r10, 0x141 ; sub r12, 1 ; cmp r12, 0 ; beq sd_fail
+0930  b sd_acmd41
+// sd_ready：
+0934  st r3 -> [VAR.V_OCR]
+093c  mov r14, r3 ; lsr r14, 30 ; and r14, 1   // r14 = OCR bit30 = CCS：1 表示 SDHC/SDXC
+// CMD3 的响应：高 16 位是卡自己选的相对地址 RCA
+0ad2  ld r13, [SDRSP0] ; mov r2, 0xffff0000 ; and r13, r2 ; st r13 -> [VAR.V_RCA]
+0af0  cmp r13, 0 ; beq sd_fail          // 0x133
+// CMD7 用 RCA 选中这张卡，进入传输状态；0x800 = 等 DAT0 忙信号
+0b42  st r13 -> [SDARG] ; st 0x8807 -> [SDCMD]
+0bb6  cmp r14, 0 ; bne sd_hc            // SDHC 不需要 CMD16
+\end{lstlisting}
+
+\code{r14} 决定以后所有读命令的地址单位：SDHC 卡按扇区号编址，标准容量卡按字节编址。所以每次读扇区时都有一句 \code{cmp r14, 0 ; bne nb ; shl r3, 9}。
+
+\subsubsection{第 5 步：切到数据阶段}
+
+\begin{lstlisting}
+0c82  st 0xb -> [SDHCFG]   // REL_CMD_LINE(1) | WIDE_INT_BUS(2) | SLOW_CARD(8)
+                           // 没有 WIDE_EXT_BUS(4)：外部仍用 1 位数据线，只用 DAT0
+0c90  st 2 -> [SDCDIV]     // 19.2 MHz / (2+2) = 4.8 MHz
+0c9e  st 0x249f00 -> [SDTOUT]  // 2400000 个时钟 = 0.5 s
+0cac  T0 ; ELAPSED>=1000? blt
+0cc8  mov r0, 0            // 返回 0 = 成功
+\end{lstlisting}
+
+只用 1 位数据线、4.8~MHz，读一个扇区约 1~ms，也就是每 KB 约 2~ms。几百 KB 的 xv6 内核要读一秒左右，对启动来说够用，换来的是时序上最少的出错机会。
+
+\subsection{读一个扇区：CMD17 与 PIO（以读引导扇区 \hex{0ed0} 为例）}
+
+\begin{lstlisting}
+0ed0  mov r3, r12                     // r12 = 要读的 LBA
+0ed2  cmp r14, 0 ; bne sd_nb_51
+0ed6  shl r3, 9                       // 标准容量卡：字节地址 = LBA x 512
+0ed8  st 0x200 -> [SDHBCT]            // 块长 512 字节
+0ee6  st 1 -> [SDHBLC]                // 块数 1
+0ef4  mov r10, 0x171                  // 步骤码：读引导扇区
+0efa  T0 ; 等 SDCMD.NEW = 0
+0f30  ld r2,[SDHSTS] ; st r2,[SDHSTS] // 清状态
+0f40  st r3 -> [SDARG]                // 地址
+0f48  st 0x8051 -> [SDCMD]            // NEW | READ | 17
+0f56  T0 ; 等 NEW = 0 ; 查 FAIL ; 查 SDHSTS & 0xf8
+0fb4  mov r5, 0x80010200              // 目标：BUF1
+0fba  mov r4, 0x80                    // 128 个字
+sd_w_56:
+0fc0  T0
+sd_wf_57:
+0fc8  ld r2,[SDEDM] ; lsr r2, 4 ; and r2, 0x1f  // bit4..8：FIFO 里现有的字数
+0fd8  cmp r2, 0 ; bne sd_got_58
+0fde  ld r2,[SDHSTS] ; and 0xf8 ; bne sd_fail  // 等的时候出错了
+0ff2  ELAPSED>=1000000? bge sd_fail ; b sd_wf_57
+sd_got_58:
+100c  ld r2, [SDDATA] ; st r2, (r5) ; add r5, 4  // 取一个字
+1018  sub r4, 1 ; cmp r4, 0 ; bne sd_w_56
+1020  T0
+sd_di_59:                             // 等数据状态机回到空闲
+1028  ld r0,[SDEDM] ; mov r2, r0 ; and r2, 0xf  // bit0..3 = 状态机状态
+1038  cmp r2, 0 ; beq done            //   0 IDENTMODE
+103e  cmp r2, 1 ; beq done            //   1 DATAMODE：都算结束
+1044  cmp r2, 4 ; beq force           //   4 READWAIT
+104a  cmp r2, 10 ; beq force          //  10 WRITESTART1：卡在等待态
+1050  ELAPSED>=1000000? bge sd_fail ; b sd_di_59
+sd_force_60:
+106a  or r0, 0x80000 ; st r0,[SDEDM]  // bit19 FORCE_DATA_MODE：把状态机拉回数据模式
+sd_done_61:
+1078  ld r2,[SDHSTS] ; mov r0,r2 ; and r2,0xf8 ; bne sd_fail
+108e  st r0 -> [SDHSTS]               // 清掉这次的状态
+\end{lstlisting}
+
+SDHOST 读数据时把收到的字放进 FIFO，\reg{SDEDM} 的 bit4..8 告诉我们 FIFO 里有几个字。我们不用 DMA 也不用中断，FIFO 里有字就取，取满 128 个为止。最后一段是 Linux \code{bcm2835-sdhost} 驱动里的同一个处理：单块读完后，状态机有时停在 READWAIT，不会自己回到 DATAMODE，下一条命令就会失败，所以要写 \code{FORCE\_DATA\_MODE} 把它拉回来。
+
+这个读扇区的模板在程序里展开了 8 次（MBR、引导扇区、config.txt、目录、FAT、内核首扇区、内核数据、装载时的 FAT），区别只在步骤码、目标缓冲和失败出口（装载时跳 \code{ld\_fail} 而不是 \code{sd\_fail}）。
+
+\subsection{MBR：找到第 1 个分区（\hex{0e94}--\hex{0ed0}）}
+
+LBA 0 读进 BUF0（\hex{80010000}）之后，\code{SD.run} 从分区表里取三样东西：
+
+\begin{center}\small
+\begin{tabular}{llll}
+\toprule
+MBR 偏移 & 长度 & 内容 & 读出它的指令 \\ \midrule
+\hex{1BE} & 16 & 第 1 个分区表项 & \\
+\hex{1C2}（项内 +4） & 1 & 分区类型，\hex{0C} = FAT32 LBA & \code{0ea4 ldb} \\
+\hex{1C6}（项内 +8） & 4 & 起始 LBA & \code{0eb4}/\code{0ebe} 两次 \code{ldh} \\
+\hex{1FE} & 2 & 签名 \hex{AA55} & \code{0e94 ldh} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{lstlisting}
+0e94  mov r1, 0x800101fe ; ldh r0,(r1) ; st r0 -> [VAR.V_SIG]     // 0xAA55
+0ea4  mov r1, 0x800101c2 ; ldb r0,(r1) ; st r0 -> [VAR.V_P1TYPE]  // 0x0C
+0eb4  mov r1, 0x800101c8 ; ldh r12,(r1) ; shl r12, 16             // 起始 LBA 高 16 位
+0ebe  mov r1, 0x800101c6 ; ldh r0,(r1) ; or r12, r0               // 低 16 位
+      st r12 -> [VAR.V_P1LBA]
+0ed0  mov r3, r12 ; ...                                           // 读这个扇区进 BUF1
+\end{lstlisting}
+
+起始 LBA 是 32 位，却拆成两次 16 位读，原因是 \hex{1C6} 不是 4 的倍数。VPU 的 \code{ld} 要求地址 4 字节对齐，不对齐时不会报错，而是读到错误的数据。\hex{1C6} 是 2 的倍数，所以可以用两次 \code{ldh}。签名和类型在这里只是记下来打印，并不检查：分区类型是 \hex{0B} 还是 \hex{0C} 都能用。
+
+\subsection{FAT32 引导扇区：算出 FAT 和数据区的位置（\hex{1096}--\hex{1154}）}
+
+\begin{center}\small
+\begin{tabular}{lllll}
+\toprule
+BPB 偏移 & 长度 & 字段 & 典型值 & 用途 \\ \midrule
+\hex{0B} & 2 & 每扇区字节数 & 512 & 不是 512 就失败（\hex{201}） \\
+\hex{0D} & 1 & 每簇扇区数 \textit{spc} & 1--64 & \code{V\_SPC} \\
+\hex{0E} & 2 & 保留扇区数 & 32 & FAT 起点 \\
+\hex{10} & 1 & FAT 份数 & 2 & 数据区起点 \\
+\hex{24} & 4 & 每份 FAT 的扇区数 & 2040 & 数据区起点 \\
+\hex{2C} & 4 & 根目录起始簇 & 2 & \code{V\_ROOTCL} \\
+\hex{52} & 8 & 文件系统名 \code{"FAT32\ \ \ "} & & 只用于打印 \\
+\hex{1FE} & 2 & 签名 \hex{AA55} & & \code{V\_VBRSIG} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{lstlisting}
+1096  mov r1, 0x800103fe ; ldh r0,(r1) ; st r0 -> [VAR.V_VBRSIG]  // BUF1+0x1fe
+10a6  mov r0, 0 ; mov r1, 0x8001025a ; stb r0,(r1)  // BUF1+0x5a 写 0：给 "FAT32   " 收尾，
+                                                     // 报告时可以直接 puts 打印
+10b4  st 0xffffffff -> [VAR.V_FATCACHE]             // FAT 缓存清空：没有任何扇区
+10c2  mov r10, 0x201
+10c8  mov r1, 0x8001020b ; ldb r0,(r1)              // 偏移 0x0B 不对齐：逐字节读
+10d0  mov r1, 0x8001020c ; ldb r2,(r1) ; shl r2, 8 ; or r0, r2
+10dc  mov r2, 0x200 ; cmp r0, r2 ; bne sd_fail      // 必须是 512
+10e8  mov r1, 0x8001020e ; ldh r0,(r1)              // 保留扇区数
+10f0  ld r2, [VAR.V_P1LBA] ; add r0, r2
+10fa  st r0 -> [VAR.V_FATLBA]                       // FATLBA = P1LBA + 保留扇区
+1102  mov r1, 0x80010210 ; ldb r2,(r1)              // FAT 份数
+110a  mov r1, 0x80010224 ; ld r3,(r1)               // 每份 FAT 扇区数（对齐，可以 ld）
+1112  mul r2, r3 ; add r0, r2
+1116  st r0 -> [VAR.V_DATALBA]                      // DATALBA = FATLBA + 份数 x 每份扇区数
+111e  mov r1, 0x8001020d ; ldb r0,(r1) ; st r0 -> [VAR.V_SPC]
+112e  mov r1, 0x8001022c ; ld r0,(r1)               // 根目录簇号
+1136  st r0 -> [VAR.V_CLUS] ; st r0 -> [VAR.V_ROOTCL]
+\end{lstlisting}
+
+用实测卡上的数值代入（xv6 启动时打印的值与此一致）：
+\[
+\text{FATLBA}=16384+32=16416,\qquad
+\text{DATALBA}=16416+2\times2040=20496 .
+\]
+
+FAT32 的数据区从 2 号簇开始，所以簇 $c$ 的第 $i$ 个扇区是
+\[
+\text{LBA}(c,i)=\text{DATALBA}+(c-2)\cdot spc+i .
+\]
+这个公式在程序里出现了 4 次，形状完全一样，例如 \code{fat\_find} 中：
+
+\begin{lstlisting}
+ff_sec:
+1588  ld r0, [VAR.V_CLUS] ; sub r0, 2        // c - 2
+1592  ld r2, [VAR.V_SPC]  ; mul r0, r2       // x spc
+159c  ld r2, [VAR.V_DATALBA] ; add r0, r2    // + DATALBA
+15a6  ld r2, [VAR.V_SECI] ; add r0, r2       // + i
+15b0  mov r3, r0                             // r3 = LBA，交给读扇区模板
+\end{lstlisting}
+
+\subsection{在根目录里找文件：\code{fat\_find}（\hex{1534}--\hex{1cd0}）}
+
+\code{fat\_find} 是用 \code{bl} 调用的子程序：入口时 TGT（\hex{80011A00}）里是要找的文件名（全小写，以 0 结尾）；返回时 \code{r0}=0 表示找到，并在 \code{V\_FCLUS}、\code{V\_FSIZE} 里留下起始簇和文件长度；\code{r0}=1 表示没找到。它只搜索根目录，不进子目录，这对启动分区足够了。
+
+\subsubsection{目录项的格式}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=4.6mm,y=1mm,font=\scriptsize]
+\newcommand{\fld}[5]{%
+  \draw[fill=#4] (#1,#5) rectangle ({#1+#2},{#5+7});
+  \node[align=center,font=\tiny] at ({#1+#2/2},{#5+3.5}) {#3};}
+\newcommand{\ticks}[1]{\foreach \i in {0,4,...,28} {\node[lab,anchor=south] at ({\i+0.5},{#1+7}) {\i};}
+  \node[lab,anchor=south] at (31.5,{#1+7}) {31};}
+% short entry
+\node[anchor=east,font=\small] at (-0.3,13.5) {8.3 项};
+\ticks{10}
+\fld{0}{8}{文件名 8 字节\\（空格填充）}{vcblue!12}{10}
+\fld{8}{3}{扩展名}{vcblue!20}{10}
+\fld{11}{1}{属\\性}{vcred!20}{10}
+\fld{12}{8}{保留、创建时间日期\\访问日期}{vcgray!10}{10}
+\fld{20}{2}{簇号\\高 16}{vcgreen!25}{10}
+\fld{22}{4}{修改时间日期}{vcgray!10}{10}
+\fld{26}{2}{簇号\\低 16}{vcgreen!25}{10}
+\fld{28}{4}{文件长度\\（字节）}{vcorange!20}{10}
+% lfn entry
+\node[anchor=east,font=\small] at (-0.3,-6.5) {长名项};
+\ticks{-10}
+\fld{0}{1}{序\\号}{vcred!20}{-10}
+\fld{1}{10}{字符 1--5（UCS-2，每个 2 字节）}{vcblue!12}{-10}
+\fld{11}{1}{0F}{vcred!20}{-10}
+\fld{12}{1}{类\\型}{vcgray!10}{-10}
+\fld{13}{1}{校\\验}{vcgray!10}{-10}
+\fld{14}{12}{字符 6--11}{vcblue!12}{-10}
+\fld{26}{2}{0}{vcgray!10}{-10}
+\fld{28}{4}{字符\\12--13}{vcblue!12}{-10}
+\end{tikzpicture}
+\caption{FAT32 的两种 32 字节目录项。长名项排在它所属的 8.3 项前面，倒序存放：序号 bit6 置位的那一项是名字的最后一段，最先出现。}
+\label{fig:dirent}
+\end{figure}
+
+一个长文件名被切成每段 13 个字符，每段放进一个长名项。例如 \code{kernel8-xv6\_wifi.img} 有 20 个字符，需要两项：先出现序号 \hex{42}（第 2 段，且是最后一段），内容 \code{"\_wifi.img"}；再出现序号 \hex{01}，内容 \code{"kernel8-xv6"} 加两个字符；然后才是它的 8.3 项 \code{KERNEL\textasciitilde1.IMG}。
+
+\subsubsection{初始化与外层循环}
+
+\begin{lstlisting}
+fat_find:
+1534  ld r0, [VAR.V_ROOTCL] ; st r0 -> [VAR.V_CLUS]     // 从根目录的第一个簇开始
+1544  mov r1, 0x80011800 ; mov r0, 0 ; stb r0,(r1)     // LFNBUF[0]=0：还没有收集到长名
+1552  st 0 -> [VAR.V_NENT] ; st 0 -> [VAR.V_NRCL]       // 统计：看过多少项、多少簇
+ff_clus:
+1568  V_NRCL += 1 ; st 0 -> [VAR.V_SECI]                // 簇内扇区号从 0 开始
+ff_sec:
+1588  r3 = LBA(V_CLUS, V_SECI)                          // 上面那个公式
+15d4  mov r10, 0x172 ; 读扇区 -> BUF2 (0x80010400)
+1776  mov r6, 0x80010400                                // r6 = 当前目录项指针
+\end{lstlisting}
+
+\subsubsection{逐项判断：\code{ff\_ent}}
+
+\begin{lstlisting}
+ff_ent:
+177c  V_NENT += 1
+178e  ldb r0, (r6)                     // 第 0 字节
+1790  cmp r0, 0 ; beq ff_none          // 0x00：目录到此结束，后面都是空的
+1796  cmp r0, 0xe5 ; beq ff_clear      // 0xE5：已删除的项，跳过
+17a0  mov r1, r6 ; add r1, 11 ; ldb r2,(r1)  // 第 11 字节：属性
+17a6  cmp r2, 15 ; beq ff_lfn          // 0x0F：长名项
+17ac  btest r2, 3 ; bne ff_clear       // bit3 = 卷标，跳过
+17b2  ldb r0, [0x80011800]             // LFNBUF[0]
+17ba  cmp r0, 0 ; bne ff_cmp           // 前面已经拼好了长名：直接比较
+\end{lstlisting}
+
+注意 \code{btest r2, 3} 之后用的是 \code{bne}：\code{btest} 把被测位取反放进 Z，位为 1 时 Z=0，所以 \code{bne} 表示“这一位是 1”。
+
+\subsubsection{没有长名时：拼出 \code{base.ext}（\code{ff\_base}/\code{ff\_ext}）}
+
+\begin{lstlisting}
+17c0  mov r11, 0 ; mov r12, 0x80011800 // r11 = 项内下标，r12 = LFNBUF 写指针
+ff_base:
+17cc  mov r1,r6 ; add r1,r11 ; ldb r0,(r1)
+17d2  cmp r0, 0x20 ; beq ff_ext        // 空格 = 文件名结束
+17dc  cmp r0, 'A' ; blt lc ; cmp r0, 'Z' ; bgt lc
+17f0  add r0, 0x20                     // 大写转小写
+lc:
+17f6  stb r0,(r12) ; add r12,1 ; add r11,1
+17fc  cmp r11, 8 ; bne ff_base         // 最多 8 个字符
+ff_ext:
+1802  ldb r0, 8(r6) ; cmp r0, 0x20 ; beq ff_term   // 没有扩展名
+1812  mov r0, '.' ; stb r0,(r12) ; add r12,1
+181c  mov r11, 8
+ff_extc:                               // 第 8..10 字节，同样转小写
+...   cmp r11, 11 ; bne ff_extc
+ff_term:
+1858  mov r0, 0 ; stb r0,(r12)         // 以 0 结尾
+\end{lstlisting}
+
+于是 8.3 项 \code{"CONFIG\ \ TXT"} 在 LFNBUF 里变成 \code{"config.txt"}。
+
+\subsubsection{收集长名：\code{ff\_lfn}}
+
+\begin{lstlisting}
+ff_lfn:                                // 这时 r0 仍是第 0 字节：序号
+18a6  btest r0, 6 ; beq ff_lfnput      // bit6 = 最后一段（倒序存放，所以最先出现）
+18ac  mov r1, 0x80011800 ; mov r2, 0 ; mov r11, 0x42
+ff_zero:
+18be  st r2,(r1) ; add r1,4 ; sub r11,1 ; cmp r11,0 ; bne ff_zero
+                                       // 新名字开始：把 LFNBUF 的 66 个字（264 B）清零
+ff_lfnput:
+18ca  and r0, 0x1f ; sub r0, 1         // 段号 1..20 -> 0..19
+18d2  mov r2, 13 ; mul r0, r2          // x 13 = 这一段在名字里的起点
+18da  mov r12, 0x80011800 ; add r12, r0
+18e2  mov r1,r6 ; add r1,1 ; ldb r0,(r1)    // 第 1 字节：第 1 个字符的低字节
+18e8  cmp r0, 0xff ; bne c1 ; mov r0, 0     // 0xFF 是名字结束后的填充，变成 0
+c1:   stb r0,(r12) ; add r12, 1
+...   同样处理偏移 3,5,7,9, 14,16,18,20,22,24, 28,30   // 共 13 个字符
+1a34  b ff_next
+\end{lstlisting}
+
+13 个偏移是硬编码展开的：\code{1,3,5,7,9}（字符 1--5）、\code{14,16,...,24}（字符 6--11）、\code{28,30}（字符 12--13）。每个字符只取 UCS-2 的低字节，所以只支持 ASCII 文件名。名字结束处的 \hex{0000} 低字节本来就是 0，后面填充的 \hex{FFFF} 被换成 0，结果就是一个以 0 结尾的 C 字符串。长名项的校验和（第 13 字节）没有检查，因为长名项后面紧跟的总是它自己的 8.3 项。
+
+\subsubsection{比较、找到、继续：\code{ff\_cmp}/\code{ff\_found}/\code{ff\_next}}
+
+\begin{lstlisting}
+ff_cmp:
+1860  mov r11, 0
+ff_cmpc:
+1866  mov r1, 0x80011800 ; add r1, r11 ; ldb r0,(r1)    // LFNBUF[i]
+1870  'A'..'Z' ? add r0, 0x20                          // 长名里可能有大写：转小写
+188a  mov r1, 0x80011a00 ; add r1, r11 ; ldb r2,(r1)   // TGT[i]（已经是小写）
+1894  cmp r0, r2 ; bne ff_clear        // 不同：不是这个文件
+189a  cmp r0, 0  ; beq ff_found        // 两边同时到 0：完全相同
+18a0  add r11, 1 ; b ff_cmpc
+ff_clear:
+1a38  mov r1, 0x80011800 ; mov r0, 0 ; stb r0,(r1)     // 丢掉已收集的长名
+ff_next:
+1a46  add r6, 0x20                     // 下一个 32 字节项
+1a4c  mov r2, 0x80010600 ; cmp r6, r2 ; bne ff_ent     // 本扇区 16 项还没看完
+1a58  V_SECI += 1 ; cmp V_SECI, V_SPC ; bne ff_sec     // 本簇还有扇区
+1a78  V_CLUS = FAT[V_CLUS]             // 见下一小节
+1c8a  mov r2, 0x0ffffff8 ; cmp r0, r2 ; bge ff_none    // 链结束：没找到
+1c96  b ff_clus
+ff_found:
+1c9a  ldh r0, 20(r6) ; shl r0, 16      // 簇号高 16 位
+1ca2  ldh r2, 26(r6) ; or r0, r2       // 低 16 位
+1caa  st r0 -> [VAR.V_FCLUS]
+1cb2  ld r0, 28(r6) ; st r0 -> [VAR.V_FSIZE]           // 文件长度
+1cc0  mov r0, 0 ; b r26                // 返回 0：找到（b r26 就是 return）
+ff_none:
+1cc8  mov r0, 1 ; b r26                // 返回 1：没找到
+\end{lstlisting}
+
+“比较”只发生在 8.3 项上：长名项只负责往 LFNBUF 里填字。所以一个文件不论有没有长名，都在它的 8.3 项处比较一次。用长名比较时 8.3 名被忽略，这正是 Windows 和 Linux 的行为。偏移 20、26、28 在目录项中都是 2 或 4 字节对齐的（每项从 32 的倍数开始），所以能直接用 \code{ldh}/\code{ld}。
+
+\subsection{FAT 链：取下一个簇（\hex{1a78}--\hex{1c96}）}
+
+FAT32 的 FAT 是一个 32 位数组，\code{FAT[c]} 是簇 $c$ 的下一个簇。一个 512 字节扇区装 128 项，所以
+\[
+\text{扇区}=\text{FATLBA}+\left\lfloor c/128\right\rfloor,\qquad
+\text{扇区内偏移}=4\,(c \bmod 128).
+\]
+
+\begin{lstlisting}
+1a78  ld r0, [VAR.V_CLUS]
+1a80  mov r11, r0 ; and r11, 0x7f ; shl r11, 2    // r11 = 4 x (c mod 128)
+1a8a  lsr r0, 7                                   // c / 128
+1a8c  ld r2, [VAR.V_FATLBA] ; add r0, r2          // r0 = FAT 扇区号
+1a96  ld r2, [VAR.V_FATCACHE] ; cmp r0, r2
+1aa0  beq sd_fatc_103                             // 就是上次读过的那个扇区：不必再读
+1aa4  st r0 -> [VAR.V_FATCACHE]
+1aac  mov r3, r0 ; ... mov r10, 0x174 ; 读扇区 -> BUF3 (0x80010600)
+sd_fatc_103:
+1c72  mov r1, 0x80010600 ; add r1, r11 ; ld r0,(r1)  // FAT[c]
+1c7c  and r0, 0x0fffffff                          // 高 4 位保留，必须去掉
+1c82  st r0 -> [VAR.V_CLUS]
+\end{lstlisting}
+
+例如 $c=300$：扇区 $=16416+2=16418$，偏移 $=4\times44=\hex{B0}$。一个文件的簇通常是连续的，128 个簇共用一个 FAT 扇区，有了 \code{V\_FATCACHE} 之后，读完一个几百 KB 的内核只需要读几次 FAT。
+
+结束判断用的是 \code{bge}（有符号比较）。因为已经去掉了高 4 位，簇号不会是负数，有符号与无符号比较结果相同。\hex{0FFFFFF8}--\hex{0FFFFFFF} 是“链结束”标记。
+
+\subsection{解析 config.txt（\hex{1154}--\hex{14e0}）}
+
+\subsubsection{先找 config.txt}
+
+\begin{lstlisting}
+1146  st 0 -> [VAR.V_CFG]              // 0 = 没有 config.txt
+1154  add r6, pc, 0x3c8                // r6 = 字符串 "config.txt" 的地址（PC 相对）
+115a  mov r11, 0x80011a00
+sd_cp_62:                              // strcpy(TGT, "config.txt")
+1160  ldb r0,(r6) ; stb r0,(r11) ; add r6,1 ; add r11,1 ; cmp r0,0 ; bne sd_cp_62
+116e  bl fat_find
+1172  cmp r0, 0 ; bne fat_defname      // 没有 config.txt：直接用默认名
+\end{lstlisting}
+
+\code{add r6, pc, 0x3c8} 是取字符串地址的方式：字符串就放在代码后面（\hex{151c}），用 PC 相对偏移，不依赖装载地址。
+
+\subsubsection{把 config.txt 读进 CFGBUF}
+
+\begin{lstlisting}
+1178  st 1 -> [VAR.V_CFG]              // 1 = 找到了 config.txt
+1186  ld r0,[VAR.V_FCLUS] ; st r0 -> [VAR.V_CLUS]
+1196  st 0 -> [VAR.V_SECI]
+11a4  mov r12, 0x80011000              // r12 = CFGBUF 写指针
+cfg_sec:
+11aa  r0 = LBA(V_CLUS, V_SECI) ; mov r10, 0x175 ; 读扇区 -> (r12)
+1394  mov r2, 0x200 ; add r12, r2      // 写指针后移 512
+139c  V_SECI += 1
+13ae  cmp V_SECI, V_SPC ; beq cfg_read // 一个簇读完了
+13bc  cmp r0, 4 ; bne cfg_sec          // 或者已经读了 4 个扇区（2 KB）
+cfg_read:
+13c2  ld r0, [VAR.V_FSIZE]             // 文件实际长度
+13ca  mov r2, r12 ; mov r3, 0x80011001 ; sub r2, r3   // 已读字节数 - 1
+13d4  cmp r0, r2 ; blt cfg_term ; mov r0, r2           // n = min(长度, 已读-1)
+cfg_term:
+13dc  mov r1, 0x80011000 ; add r1, r0 ; mov r0, 0 ; stb r0,(r1)  // CFGBUF[n] = 0
+\end{lstlisting}
+
+只读 config.txt 的第一个簇，最多 4 个扇区。CFGBUF 在 \hex{80011000}--\hex{800117FF}，正好 2~KB，后面就是 LFNBUF，所以 4 个扇区是上限。文件比读到的内容短时，在文件末尾写 0；否则在缓冲区最后一个字节写 0。启动用的 config.txt 只有几行，这个限制没有影响。
+
+\subsubsection{逐行找 \code{kernel=}}
+
+\begin{lstlisting}
+13ec  mov r6, 0x80011000               // r6 = 扫描指针
+13f2  mov r12, 1                       // r12 = 1：当前位置是行首
+cfg_ch:
+13f8  ldb r0,(r6) ; cmp r0, 0 ; beq fat_defname   // 读到 0：文件结束，没找到
+1400  cmp r12, 0 ; beq cfg_next        // 不在行首：只往后走
+1406  mov r11, 0
+cfg_key:                               // 比较 r6[i] 与 "kernel="[i]
+140c  mov r1,r6 ; add r1,r11 ; ldb r0,(r1)
+1412  add r2, pc, 0xa8 ; add r2, r11 ; ldb r2,(r2)   // "kernel="[i]
+141c  cmp r2, 0 ; beq cfg_value        // 关键字比完了：匹配
+1422  cmp r0, r2 ; bne cfg_next        // 不同：这一行不是
+1428  add r11, 1 ; b cfg_key
+cfg_value:                             // 此时 r1 指向 '=' 后面的第一个字符
+142e  mov r11, 0x80011a00              // 写到 TGT
+cfg_vch:
+1434  ldb r0,(r1)
+1436  cmp r0,0 ; beq | cmp 13 ; beq | cmp 10 ; beq    // 0、CR、LF
+1448  cmp 0x20 ; beq | cmp '#' ; beq | cmp 9 ; beq    // 空格、注释、Tab
+      ...  都跳 cfg_vend
+1462  'A'..'Z' ? add r0, 0x20          // 转小写，fat_find 比较时两边都是小写
+147c  stb r0,(r11) ; add r1,1 ; add r11,1 ; b cfg_vch
+cfg_vend:
+1486  mov r0, 0 ; stb r0,(r11)         // TGT 以 0 结尾
+148e  st 2 -> [VAR.V_CFG]              // 2 = 用了 config.txt 里的 kernel=
+149c  b cfg_done -> fat_havename
+cfg_next:
+14a0  ldb r0,(r6) ; mov r12, 0
+14a8  cmp r0, 10 ; bne cfg_nl ; mov r12, 1        // 遇到 LF：下一个字符是行首
+cfg_nl:
+14b4  add r6, 1 ; b cfg_ch
+\end{lstlisting}
+
+以本项目的 config.txt 为例：
+
+\begin{lstlisting}[style=plain]
+arm_64bit=1
+enable_uart=1
+uart_2ndstage=1
+disable_commandline_tags=1
+core_freq=250
+core_freq_min=250
+kernel=kernel8-xv6_wifi.img        <- 只有这一行被使用
+camera_auto_detect=0
+\end{lstlisting}
+
+前 6 行的行首都和 \code{"kernel="} 比较失败（第一个字符就不同，或者到 \code{=} 之前就不同），\code{cfg\_next} 一路走到下一个换行。扫描到第 7 行行首时 \code{r12}=1，逐字符和 \code{"kernel="} 比较成功，然后把 \code{kernel8-xv6\_wifi.img} 复制进 TGT，遇到行尾的 LF 停止。其余各行是给官方固件看的，我们的 bootcode 都不理会（\code{core\_freq=250} 的效果由 \code{pllc\_250} 硬编码实现）。这里有几个限制：关键字必须顶格写、区分大小写；只认第一条 \code{kernel=}；不支持 \code{[pi3]} 这样的条件段。这些对本项目都不是问题。如果找不到这一行或者没有 config.txt，就走 \code{fat\_defname}，把 \code{"kernel8.img"} 复制进 TGT。
+
+\subsection{找到内核，读第一个扇区，数簇（\hex{14e0}--\hex{2148}）}
+
+\begin{lstlisting}
+fat_havename:
+14e0  bl fat_find                       // 第二次调用：找 TGT 里的内核名
+14e4  mov r10, 0x202 ; cmp r0, 0 ; bne sd_fail
+14f0  V_KCLUS = V_CLUS = V_FCLUS ; V_KSIZE = V_FSIZE
+fat_found:
+1cd0  st 0 -> [VAR.V_SECI]
+1cde  r0 = LBA(V_CLUS, 0) ; mov r10, 0x173 ; 读扇区 -> BUF2
+1ecc  ld r0, [0x80010438] ; st r0 -> [VAR.V_KMAGIC]   // 偏移 0x38：Linux Image 的 "ARM\x64"
+1edc  ld r0, [0x80010400] ; st r0 -> [VAR.V_KW0]      // 第一个字（第一条指令）
+1eec  st 1 -> [VAR.V_KNCLUS]
+fat_kchain:
+1efa  V_CLUS = FAT[V_CLUS]              // 同上一小节，步骤码 0x174
+210c  cmp r0, 0x0ffffff8 ; bge fat_kdone
+2118  mov r10, 0x204 ; cmp r0, 2 ; blt sd_fail          // 0、1 不是合法簇号
+2124  V_KNCLUS += 1 ; b fat_kchain
+fat_kdone:
+213a  st 0 -> [VAR.V_STEP]              // SD 部分全部成功
+\end{lstlisting}
+
+这时 SDRAM 还没初始化，内核本身一个字节都还没搬。但已经知道了它的起始簇、长度和簇数，并且把整条簇链走了一遍，确认没有断链。报告里的 \code{KW0}=\hex{AA0003F5} 就是 xv6 \code{entry.S} 的第一条指令 \code{mov x21, x0}。
+
+\subsection{LPDDR2 SDRAM 初始化，逐步（\hex{2174}--\hex{31cc}）}
+
+Pi 3B+ 的 1~GB LPDDR2 封装在 SoC 上面（PoP）。它的控制器（\code{SD\_*}，\hex{7EE00000}）和 PHY（地址线 \code{APHY\_*} \hex{7EE06000}，数据线 \code{DPHY\_*} \hex{7EE07000}）都在 VideoCore 一侧。整个流程分两轮：先用 19.2~MHz 晶振低速起来，读出芯片型号；再切到 400~MHz 的 DDR PLL，按型号写正式时序。每个等待都有 1~s 超时，失败时把步骤码写进 \code{DVAR.D\_STEP}。
+
+\subsubsection{寄存器写法}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+寄存器 & 位 & 含义 \\ \midrule
+\reg{CM\_SDCCTL} \hex{7E1011A8} & 3..0 SRC & 时钟源，1 = 晶振 \\
+ & 4 ENAB / 7 BUSY & 使能 / 时钟正在运行 \\
+ & 15..12 CTRL & 控制器的工作方式：0 低速，4 用 DDR PLL \\
+ & 16 ACCPT / 17 UPDATE & 改 CTRL 的握手：置 UPDATE，等 ACCPT=1；改完清 UPDATE，等 ACCPT=0 \\
+\reg{SD\_MR} \hex{7EE00090} & 7..0 / 15..8 & 模式寄存器地址 / 要写的数据 \\
+ & 23..16 & 读出的数据 \\
+ & 28 RW / 29 HI\_Z & 1 = 写 / 命令期间数据线高阻 \\
+ & 30 TIMEOUT / 31 DONE & 超时 / 命令完成 \\
+\reg{SD\_CS} \hex{7EE00000} & 0 RESTRT 1 EN 2 DPD 3 STBY & 重新启动、使能、深度掉电、待机 \\
+ & 6 STATEN 7 STOP 15 SDUP & 状态机使能、停止、SDRAM 已就绪 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+写模式寄存器（\code{write\_mr}）和读模式寄存器（\code{read\_mr}）都是“等 DONE → 写命令 → 等 DONE”。下面是读 MR5 的那一段：
+
+\begin{lstlisting}
+2852  mov r10, 0x312 ; WAIT((SD_MR & 0x80000000) == 0x80000000)  // 上一条命令已完成
+2894  st 0x00000005 -> [SD_MR]           // 地址 5，RW=0：读
+28a2  mov r10, 0x313 ; WAIT((SD_MR & 0x80000000) == 0x80000000)
+28e4  ld r2, [SD_MR]
+28ec  mov r10, 0x314 ; btest r2, 30 ; bne dram_fail  // TIMEOUT
+28f8  lsr r2, 16 ; and r2, 0xff          // bit23..16 = 读到的值
+2900  st r2 -> [DVAR.D_MR5]
+\end{lstlisting}
+
+\code{WAIT} 展开后是这样（以 \code{0x301} 为例）：
+
+\begin{lstlisting}
+2230  mov r10, 0x301                     // 步骤码
+2236  T0
+dr_w_1:
+223e  ld r2, [CM_SDCCTL] ; and r2, 0x80  // BUSY
+224c  mov r3, 0x80 ; cmp r2, r3 ; beq dr_wd_2
+2258  ELAPSED>=1000000? bge dram_fail
+226e  b dr_w_1
+dr_wd_2:
+\end{lstlisting}
+
+\subsubsection{第一轮：晶振低速}
+
+{\small
+\begin{longtable}{@{}l l >{\raggedright\arraybackslash}p{7.4cm} >{\raggedright\arraybackslash}p{4.9cm}@{}}
+\toprule
+地址 & 步骤码 & 操作 & 说明 \\ \midrule
+\endhead
+\code{2174} & & \code{D\_STEP}=\hex{FFFFFFFF}，其余清零 & “还没跑完” \\
+\code{21b0} & & \reg{PM\_SMPS}=\code{PASSWD|1}，\reg{A2W\_SMPS\_LDO1}=\code{PASSWD|0x40000}，\reg{LDO0}=\code{PASSWD} & 开启 SDRAM 的开关电源与 LDO \\
+\code{21da} & & \reg{A2W\_XOSC\_CTRL} \code{|= DDREN}(\hex{10}) & 晶振输出送给 DDR PHY \\
+\code{21f0} & & \reg{CM\_SDCDIV}=\code{PASSWD|1<<12} & 整数分频 1 \\
+\code{21fe} & & \reg{CM\_SDCCTL}: SRC=1，然后 \code{|= ENAB} & 时钟源选晶振并打开 \\
+\code{2230} & \hex{301} & 等 \code{BUSY}=1 & 时钟真的转起来了 \\
+\code{2272} & \hex{302}/\hex{303} & UPDATE 握手，CTRL=0 & 控制器用低速方式 \\
+\code{2344} & & \reg{SD\_PHYC}=1，等 64~µs，=0 & 复位 PHY \\
+\code{237c} & & \reg{DPHY\_DQ\_PHY\_MISC\_CTRL}=7，\reg{DQ\_PAD\_MISC\_CTRL}=0，\reg{BOOT\_READ\_DQS\_GATE\_CTRL}=\hex{11} & 数据 PHY 的启动参数 \\
+\code{23a6} & \hex{304} & BIST=\hex{30}；两个 DLL 复位=1；读 4 次 \reg{SD\_CS} 拖延；复位=0；等 \reg{DPHY\_GLBL\_MSTR\_DLL\_LOCK\_STAT}=\hex{FFFF} & 地址、数据两侧 DLL 锁定 \\
+\code{245c} & & SA=\hex{006E3395} SB=\hex{F9} SC=\hex{6000431} SD=\hex{10000011} SE=\hex{10106000} PT1=\hex{AF002} PT2=\hex{8C} MRT=3 & 低速时序（rpi-open-firmware 的固定值） \\
+\code{24cc} & \hex{305} & \reg{SD\_CS}=\hex{200042}，等 \code{SDUP} & EN、STATEN，自动掉电延时 4；控制器完成上电初始化 \\
+\code{251c} & \hex{306} & 写 MR2=4（\hex{10000402}），不等完成 & RL=6，WL=3 \\
+\code{256c} & \hex{308}/\hex{309} & 写 MR63=0（\hex{100000FF}），等完成，查 TIMEOUT & 复位命令 \\
+\code{260c} & \hex{30A}/\hex{30B} & 再写一次 MR2=4，等完成 & 复位后重新设读写延迟 \\
+\code{26ac} & & \reg{APHY\_ADDR\_PAD\_DRV\_SLEW\_CTRL}=\hex{333}，\reg{DPHY\_DQ\_PAD\_DRV\_SLEW\_CTRL}=\hex{223} & 焊盘驱动强度与斜率（BCM2837 用 dq\_slew=2） \\
+\code{26c8} & \hex{30C}/\hex{30D} & BIST=\hex{20}；地址 PVT 校准=1，等 STATUS bit1；数据 PVT 校准=1，等 bit1；BIST=0 & 按工艺、电压、温度校准 PHY 输出阻抗 \\
+\code{2784} & & 保存 MRT，MRT=20 & 下一条命令要等更久 \\
+\code{27a2} & \hex{30E} & \reg{SD\_MR}=\hex{3000FF0A}，等完成；恢复 MRT & MR10=\hex{FF}：ZQ 初始校准（HI\_Z，数据线高阻） \\
+\code{2802} & \hex{310} & 写 MR3=3（\hex{10000303}） & 输出驱动强度 \\
+\code{2852} & \hex{312}--\hex{314} & 读 MR5 → \code{D\_MR5} & 厂商 ID（3 = Elpida/Micron） \\
+\code{2908} & \hex{315}--\hex{317} & 读 MR8 → \code{D\_MR8} & 类型、容量、位宽 \\
+\code{29be} & \hex{318} & MR8=\hex{58} → \code{r12}=\hex{FF}；MR8=\hex{18} → \code{r12}=\hex{DA}；否则失败 & 选出 1~GB 或 512~MB 的 \reg{SD\_SB} \\
+\bottomrule
+\end{longtable}}
+
+MR8 按 JEDEC LPDDR2 的定义拆开：bit1..0 是类型（0 = S4），bit5..2 是单颗容量（\code{0110} = 4~Gb），bit7..6 是位宽（\code{00} = x32，\code{01} = x16）。所以 \hex{18} 是一颗 x32 的 4~Gb（512~MB），\hex{58} 是 x16 的 4~Gb；后者在 Pi 3 上是两颗拼成 32 位，合计 1~GB（这是按规范推断的，程序里只比较这两个值）。
+
+\code{r12} 在这里被借来暂存 SB 的值，一直保存到第二轮写 \reg{SD\_SB} 的时候（\code{2cae} 起的 \code{mov r1, SD\_SB ; st r12, (r1)}）。整个 \code{DRAM.run} 没有别的代码动 \code{r12}，所以这样做是安全的。
+
+\subsubsection{第二轮：400~MHz 与正式时序}
+
+\begin{lstlisting}
+dram_sb:
+29ec  SD_CS = (SD_CS & 0xfffbfffa) | 0x8          // 清 DEL_KEEP/DPD/RESTRT，置 STBY
+2a08  mov r10, 0x320 ; WAIT((SD_CS & 0x8000) == 0) // SDRAM 进入待机（SDUP 落下）
+2a4a  CM_SDCCTL |= PASSWD|0x20000 ; mov r10,0x321 ; WAIT(ACCPT == 1)
+2aa2  CM_SDCCTL = (CM_SDCCTL & 0xffff0fef) | PASSWD // 清 ENAB 和 CTRL：停掉控制器时钟
+2abe  清 UPDATE ; mov r10, 0x322 ; WAIT(ACCPT == 0)
+2b1c  st 0 -> [APHY_DDR_PLL_PWRDWN]               // DDR PLL 上电
+2b2a  st 0 -> [APHY_DDR_PLL_GLOBAL_RESET]         // 进入复位
+2b38  st 0 -> [APHY_DDR_PLL_POST_DIV_RESET]
+2b46  st 0x00010053 -> [APHY_DDR_PLL_VCO_FREQ_CNTRL0]  // 倍频 0x53 = 83
+2b54  st 0 -> [APHY_DDR_PLL_VCO_FREQ_CNTRL1] ; st 0 -> [APHY_DDR_PLL_MDIV_VALUE]
+2b70  st 1 -> [APHY_DDR_PLL_GLOBAL_RESET]         // 放开复位，开始锁定
+2b7e  mov r10, 0x323 ; WAIT((APHY_DDR_PLL_LOCK_STATUS & 0x10000) == 0x10000)
+2bc0  st 1 -> [APHY_DDR_PLL_POST_DIV_RESET]       // 放开后分频器
+2bce  UPDATE 握手 0x324/0x325，CTRL = 4            // 控制器改用 DDR PLL
+2ca0  st 0x0c293395 -> [SD_SA] ; st r12 -> [SD_SB]
+2cb6  SC=0x32200743 SD=0x71810f66 SE=0x10412136 PT1=0x0137b828 PT2=0xf96 MRT=3
+2d0a  BIST=0x30 ; DLL 复位 ; 等 DQ DLL 锁定 (0x326)
+2db2  mov r10, 0x327 ; WAIT(APHY_GLBL_ADR_DLL_LOCK_STAT == 3)  // 地址 DLL 两路都锁定
+2df4  st 0 -> [APHY_PHY_BIST_CNTRL_SPR]
+2e02  st 0x00200043 -> [SD_CS]                    // EN | STATEN | RESTRT：重新启动
+2e10  ld r0, [SD_CS] ; st r0 -> [DVAR.D_CS]       // 记下来，报告里看
+\end{lstlisting}
+
+晶振 19.2~MHz 乘 83 得到 1593.6~MHz 的 VCO，再由后分频得到约 400~MHz 的 DDR 时钟（分频比来自 rpi-open-firmware，这里只给出它的结果）。正式时序寄存器都由 \code{sdram\_vpu.py} 里的公式算出，每个字段都能和反汇编里的常数一一对上：
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+寄存器 & 值 & 拆开 \\ \midrule
+\reg{SD\_SA} & \hex{0C293395} & $t_\text{REFI}=3113=\hex{C29}$（bit31..16）$|$ PGEHLDE \hex{100} $|$ CLKSTOP \hex{80} $|$ POWSAVE 1 $|$ \hex{3214} \\
+\reg{SD\_SB} & \hex{FF} / \hex{DA} & REORDER \hex{80} $|$ bank 低位 3/2（bit6..5）$|$ EIGHTBANK \hex{10} $|$ 行位数 3/2（bit3..2）$|$ 列位数 3/2 \\
+\reg{SD\_SC} & \hex{32200743} & $t_\text{RFCab}=50$（bit31..24）$|$ $t_\text{RRD}=2$（bit23..20）$|$ $t_\text{WR}=7$（bit11..8）$|$ $t_\text{WTR}=4$（bit7..4）$|$ 3 \\
+\reg{SD\_SD} & \hex{71810F66} & $t_\text{RPab}=7$ $|$ $t_\text{RC}=24$ $|$ $t_\text{XP}=1$ $|$ $t_\text{RAS}=15$ $|$ $t_\text{RPpb}=6$ $|$ $t_\text{RCD}=6$ \\
+\reg{SD\_SE} & \hex{10412136} & 1$\ll$28 $|$ 4$\ll$20 $|$ $t_\text{FAW}=18$（bit17..12）$|$ $t_\text{RTP}=1$ $|$ $t_\text{XSR}=54$ \\
+\reg{SD\_PT1} & \hex{0137B828} & $t_\text{INIT3}=79800$（bit31..8）$|$ $t_\text{INIT1}=40$ \\
+\reg{SD\_PT2} & \hex{F96} & $t_\text{INIT5}=3990$ \\
+\reg{SD\_CS} & \hex{200043} & 自动掉电延时 4（bit21..19）$|$ STATEN \hex{40} $|$ EN 2 $|$ RESTRT 1 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+按 400~MHz（2.5~ns）换算：$t_\text{REFI}=3113\times2.5\text{ ns}\approx7.78\ \mu\text{s}$，满足 LPDDR2 的 $\le7.8\ \mu\text{s}$；$t_\text{RCD}=6\times2.5=15$~ns，$t_\text{RAS}=15\times2.5=37.5$~ns（规范 42~ns 是在更高速档下的要求，这里沿用 rpi-open-firmware 的取值）。
+
+\subsubsection{自检（\hex{2e20}--\hex{31cc}）}
+
+\begin{lstlisting}
+2e20  mov r12, 0xc0000000 ; mov r3, 0xc0004000    // 16 KB，经不缓存别名直达 SDRAM
+dr_fill_53:
+2e2c  mov r0,0xaaaaaaaa ; st r0,(r12) ; add r12,4 // 4 个字一组的图样
+2e36  mov r0,0xff00aa00 ; st r0,(r12) ; add r12,4
+2e40  mov r0,0x99999999 ; st r0,(r12) ; add r12,4
+2e4a  mov r0,0xaaaaaaaa ; st r0,(r12) ; add r12,4
+2e54  cmp r12, r3 ; bne dr_fill_53
+2e5a  mov r12, 0xc0000000
+dr_chk_54:
+2e60  ld r0,(r12) ; mov r2,0xaaaaaaaa ; cmp r0,r2 ; bne dr_bad_55 ; add r12,4
+      ... 其余 3 个字同样比较 ...
+      cmp r12, r3 ; bne dr_chk_54 ; b dr_ok_56
+dr_bad_55:
+      st r12 -> [DVAR.D_BADADDR] ; st r0 -> [DVAR.D_BADVAL]
+      mov r10, 0x330 ; b dram_fail                // 第 k 个位置出错 -> 0x330+k
+\end{lstlisting}
+
+5 个位置分别是 \hex{C0000000}、\hex{CFF00000}、\hex{DFF00000}、\hex{EFF00000}、\hex{FFF00000}，即每 256~MB 的末尾附近。从第 3 个起先检查 \code{D\_MR8}，不是 1~GB 芯片就跳过。\hex{AAAAAAAA} 与 \hex{99999999} 让相邻数据位反复翻转，\hex{FF00AA00} 让高低字节不同，可以抓到数据线短路或者行、列、bank 位数配错导致的地址重叠。
+
+\subsection{把内核读进内存：\code{load\_kernel}（\hex{31cc}--\hex{36a0}）}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm,font=\scriptsize]
+\node[font=\small\bfseries] at (20,40) {FAT（BUF3 缓存）};
+\foreach \i/\v in {0/{FAT[$k$]\,=\,$k{+}1$},1/{FAT[$k{+}1$]\,=\,$k{+}2$},2/{$\cdots$},3/{FAT[$k{+}n{-}1$]\,=\,\hex{0FFFFFFF}}}
+  \node[mem,minimum width=40mm,minimum height=6mm,anchor=north west] (f\i) at (0,{35-\i*6}) {\v};
+\node[font=\small\bfseries] at (75,40) {数据区（SD 卡）};
+\foreach \i/\v in {0/{簇 $k$：$spc$ 个扇区},1/{簇 $k{+}1$},2/{$\cdots$},3/{簇 $k{+}n{-}1$}}
+  \node[mem,minimum width=34mm,minimum height=6mm,anchor=north west,fill=vcblue!10] (d\i) at (58,{35-\i*6}) {\v};
+\node[font=\small\bfseries] at (130,40) {SDRAM};
+\node[mem,minimum width=36mm,minimum height=24mm,anchor=north west,fill=vcgreen!12] (k) at (112,35) {xv6 内核\\ARM 物理 \hex{80000}\\VPU 写 \hex{C0080000}\\每扇区 \code{V\_DST += 512}};
+\draw[lnk] (f0.east) -- (d1.west);
+\draw[lnk] (f1.east) -- (d2.west);
+\draw[lnk] (d0.east) -- (k.west|-d0.east);
+\draw[lnk] (d1.east) -- (k.west|-d1.east);
+\draw[lnk] (d3.east) -- (k.west|-d3.east);
+\node[lab] at (20,8) {\code{V\_CLUS = FAT[V\_CLUS] \& 0x0FFFFFFF}};
+\node[lab] at (75,8) {\code{LBA = DATALBA + (c-2)$\cdot$spc + i}};
+\end{tikzpicture}
+\caption{装载内核：沿簇链逐扇区读，顺序写进 SDRAM。}
+\label{fig:load}
+\end{figure}
+
+\begin{lstlisting}
+31cc  st 0xffffffff -> [VAR.V_LSTEP]       // 装载“还没跑完”
+31da  st 0xc0080000 -> [VAR.V_DST]         // 目标：ARM 物理 0x80000 的不缓存别名
+31e8  ld r0,[VAR.V_KCLUS] ; st r0 -> [VAR.V_CLUS]
+ld_clus:
+31f8  st 0 -> [VAR.V_SECI]
+ld_sec:
+3206  r0 = LBA(V_CLUS, V_SECI)
+      ld r12, [VAR.V_DST]                  // 这次的目标地址
+325a  mov r10, 0x176 ; 读扇区（CMD17）
+331a  mov r5, r12                          // 128 个字直接写进 SDRAM，不经过 L2 缓冲
+      ... SDDATA -> (r5) ...
+33f8  ld r0, [VAR.V_DST] ; mov r2, 0x200 ; add r0, r2 ; st r0 -> [VAR.V_DST]
+3410  V_SECI += 1 ; cmp V_SECI, V_SPC ; bne ld_sec
+3430  V_CLUS = FAT[V_CLUS]                 // 0x174；用 V_FATCACHE
+3642  cmp r0, 0x0ffffff8 ; bge ld_done
+364e  mov r10, 0x177 ; cmp r0, 2 ; blt ld_fail
+365a  b ld_clus
+ld_done:
+365e  ld r0,[VAR.V_DST] ; mov r2,0xc0080000 ; sub r0,r2 ; st r0 -> [VAR.V_LBYTES]
+3676  ld r0, [0xc0080000] ; st r0 -> [VAR.V_LW0]   // 从 SDRAM 读回第一个字
+3686  st 0 -> [VAR.V_LSTEP]
+ld_fail:
+3698  st r10 -> [VAR.V_LSTEP]
+\end{lstlisting}
+
+有三点要注意。
+
+\begin{itemize}
+\item \textbf{为什么写 \hex{C0080000}}：VPU 的 \hex{C} 别名绕过 L2 缓存，数据直接落进 SDRAM。ARM 启动后看到的就是卡上的内容，不需要任何缓存刷新。如果写 \hex{80080000}（L2 别名），数据会留在 VPU 的 L2 里，ARM 读到的是旧的 SDRAM 内容。
+\item \textbf{整簇读}：读到簇链结束为止，最后一个簇也整簇读完。所以 \code{V\_LBYTES} 是簇大小的整数倍，略大于 \code{V\_KSIZE}。多出来的是卡上的垃圾数据，落在内核的 BSS 区域，由 xv6 自己清零。
+\item \textbf{读回校验}：\code{V\_LW0} 是从 SDRAM 读回来的第一个字，应该等于 \code{fat\_found} 从卡上读到的 \code{V\_KW0}（\hex{AA0003F5}）。两者相同，说明 SD 读和 SDRAM 写两条路径都是通的。
+\end{itemize}
+
+\subsection{USB：\code{power\_image\_usb} 逐条（\hex{3c96}--\hex{40c2}）}
+
+这段在按键之后、启动 ARM 之前执行（\code{key\_got} 之后），照 rpi-open-firmware 的 \code{PEStartPlatform()} 写。它要做的是：IMAGE 电源域上电（DWC2 USB 控制器就在这个域里），放开域内外设的复位，打开 USB 域，再给 USB PHY 送时钟。表格版见第 \ref{sec:usb} 节，这里逐条看。
+
+\begin{center}\small
+\begin{tabular}{llll}
+\toprule
+\reg{PM\_IMAGE} \hex{7E100108} 位 & 名字 & & \\ \midrule
+0 & POWUP & 请求上电 & \\
+1 & POWOK & 电源已稳定（只读） & \\
+2 & ISPOW & 隔离撤除，开始供电 & \\
+3 / 4 & MEMREP / MRDONE & 启动存储修复 / 修复完成 & \\
+5 & ISFUNC & 撤除功能隔离：域内逻辑可用 & \\
+6 & PERIRSTN & 域内外设复位（0 = 复位中） & \\
+17..16 & CFG & 上电电流档位（1..3） & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{lstlisting}
+3c96  st 0xffffffff -> [AVAR.A_PWR]       // “还没跑完”
+3ca4  st 0x5a000000 -> [PM_USB]            // 密码 + 全 0：USB 域断电（CTRLEN=0）
+3cb2  T0 ; ELAPSED>=200000? blt            // 等 200 ms
+3cce  ld r12, [PM_IMAGE]                   // r12 = PM_IMAGE 当前值，后面在它上面改
+3cd6  or r12, 0x5a010000                   // 加密码 + CFG=1
+3cdc  st r12 -> [PM_IMAGE]
+3ce4  or r12, 1 ; st r12 -> [PM_IMAGE]     // POWUP：请求上电
+// wait_powok：每档等 1 ms，等不到就换下一档电流
+3cf2  T0
+arm_pm_9:
+3cfa  ld r2,[PM_IMAGE] ; and r2, 2 ; cmp r2, 0 ; bne arm_powok_8   // POWOK
+3d0e  ELAPSED>=1000? blt arm_pm_9
+3d24  and r12, 0xfffcffff ; or r12, 0x10000 ; st r12 -> [PM_IMAGE] // CFG=1，再等
+3d6a  ... CFG=2，再等 1 ms ...
+3db0  ... CFG=3，再等 1 ms ...
+3df6  mov r10, 0x411 ; b pwr_fail          // 4 次都没等到
+arm_powok_8:
+3e00  and r12, 0xfffffffe ; st r12 -> [PM_IMAGE]   // 清 POWUP
+3e0e  or r12, 0x30000 ; st r12 -> [PM_IMAGE]       // CFG=3
+3e1c  or r12, 1 ; st r12 -> [PM_IMAGE]             // 第二遍 POWUP
+3e2a  ... 同样的 wait_powok，失败码 0x412 ...
+// complete_powerup
+3f38  or r12, 4 ; st r12 -> [PM_IMAGE]     // ISPOW
+3f46  or r12, 8 ; st r12 -> [PM_IMAGE]     // MEMREP：开始修复域内 SRAM
+3f54  T0
+arm_pm_19:
+3f5c  ld r2,[PM_IMAGE] ; and r2, 0x10 ; cmp r2,0 ; bne arm_mrdone_18  // MRDONE
+3f70  ELAPSED>=10000? blt arm_pm_19        // 最多 10 ms
+3f86  mov r10, 0x413 ; b pwr_fail
+arm_mrdone_18:
+3f90  or r12, 0x20 ; st r12 -> [PM_IMAGE]  // ISFUNC：域内逻辑可以用了
+// resetPeripheralsUngated()
+3f9e  st 0x5a000040 -> [CM_PERIICTL]       // GATE：先关 PERII 时钟
+3fac  st 0x5a000000 -> [CM_PERIICTL]       // 打开时钟
+3fba  T0 ; ELAPSED>=2? blt                 // 2 us：让复位在有时钟的情况下传播
+3fd6  PM_IMAGE |= 0x5a000040               // PERIRSTN：放开域内外设的复位
+3fec  st 0x5a000040 -> [CM_PERIICTL]       // 再关上时钟
+3ffa  PM_USB |= 0x5a000001                 // CTRLEN：打开 USB 域
+4010  T0 ; ELAPSED>=600? blt               // 600 us
+402c  A2W_XOSC_CTRL |= 0x5a000004          // USBEN：晶振时钟送给 USB PHY
+4042  mov r10, 0x414
+4048  T0
+arm_pm_21:
+4050  ld r2,[A2W_XOSC_CTRL] ; and r2, 0x4000 ; cmp r2,0 ; bne arm_usbok_20  // USBOK
+4064  ELAPSED>=10000? blt arm_pm_21
+407a  b pwr_fail
+arm_usbok_20:
+407e  CM_TDCLKEN |= 0x5a000800             // USBDFT：USB 时钟使能
+4094  mov r10, 0
+pwr_fail:
+409a  st r10 -> [AVAR.A_PWR]               // 0 = 成功，否则 0x411..0x414
+40a2  ld r0,[PM_IMAGE] ; st r0 -> [AVAR.A_IMAGE]
+40b2  ld r0,[PM_USB]   ; st r0 -> [AVAR.A_USB]
+\end{lstlisting}
+
+几个细节：
+
+\begin{itemize}
+\item \textbf{密码只加一次}：第一次 \code{or r12, 0x5a010000} 就把密码放进了 \code{r12} 的高 8 位，之后每次 \code{st r12} 都带着密码，所以后面的 \code{or r12, 1} 等不必再加。读出来的值高 8 位不带密码，所以必须在读之后再 \code{or} 上密码。
+\item \textbf{两遍上电}：官方固件就是先 CFG=1 上电，再清 POWUP、换 CFG=3 重新上电。我们照抄。如果第一遍就成功，第二遍在 CFG=3 时立即看到 POWOK。
+\item \textbf{复位要有时钟}：域内外设是同步复位，放开 PERIRSTN 时必须有时钟，否则复位信号进不去。所以先打开 \reg{CM\_PERIICTL}，放开复位，再把时钟门上，和官方固件的 \code{resetPeripheralsUngated()} 顺序一致。
+\item \textbf{失败也继续}：这里失败只记 \hex{41n}，不阻止启动 ARM。代价是 ARM 一碰 \hex{3F980000} 就会同步外部中止（第 \ref{sec:debug} 节的问题之一），所以报告里一定要看 \code{A\_PWR}。成功时 \code{A\_IMAGE}=\hex{3107F}：CFG=3、PERIRSTN、ISFUNC、MRDONE、MEMREP、ISPOW、POWOK、POWUP 全部为 1，另外 bit12 也是 1（含义未公开）。
+\end{itemize}
 
 %======================================================================
 \section{VideoCore 与 ARM 的通信}\label{sec:mbox}
