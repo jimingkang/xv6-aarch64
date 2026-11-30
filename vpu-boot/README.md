@@ -242,3 +242,18 @@ POWUP/POWOK（CFG 1→3）、ISPOW/MEMREP/MRDONE/ISFUNC → PERII 复位 → USB
 `mbox_vpu.py` 支持：固件版本、板型/版本号（0xA020D3，3B+）、序列号、ARM/VC 内存、电源状态读/写、
 时钟（CORE/EMMC/V3D 250 MHz，UART 48 MHz，ARM 470 MHz）、温度、QPU/电源域、GPIO 扩展器读写/配置
 （只应答成功，尚未真正驱动扩展器）。其余标签不置响应位，驱动按失败处理。
+
+## 第 9 步：GRAFX / V3D 电源域（第 13 版）
+
+第 12 版真机结果：VPU 只应答了 dwc2 的 USB 上电请求，之后所有请求都超时。调试块（ARM 物理
+0xF00：心跳、请求计数、阶段、最后的标签、最后一次轮询的 ST 值）显示，VPU 在 v3d 驱动启动时停止轮询，
+大约是 v3d 发出第一个 mailbox 请求前 4 ms。那时 ARM 正在 `ident_ok()` 里读 V3D 寄存器，而 V3D 还没有上电。
+读一个没上电的模块会卡住总线，VPU 随之停住（关 VPU 中断不起作用）。
+
+第 13 版在启动 ARM 之前，按 Linux `bcm2835-power.c` 的流程给 GRAFX 域上电：
+1. POWUP，等 POWOK，再做 ISPOW / MEMREP / ISFUNC。
+2. V3D 时钟设为 PLLC_CORE0 / 4 = 250 MHz，在复位状态下先给一个时钟脉冲。
+3. 释放 V3DRSTN。
+4. 打开 ASB 主、从桥。
+
+报告里多一行 `power GRAFX/V3D step=0x…`：0 表示成功，0x421/0x422 表示上电超时，0x423/0x424 表示 ASB 没有应答。

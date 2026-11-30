@@ -41,6 +41,11 @@ PM_IMAGE, PM_IMAGE_PERIRSTN, PM_USB, PM_USB_CTRLEN = 0x7e100108, 0x40, 0x7e10005
 CM_PERIICTL, CM_PERIICTL_GATE = 0x7e101020, 0x40
 A2W_XOSC_USBEN, A2W_XOSC_USBOK = 0x4, 0x4000
 CM_TDCLKEN, CM_TDCLKEN_USBDFT = 0x7e101144, 0x800
+# GRAFX (V3D) domain, as Linux drivers/pmdomain/bcm/bcm2835-power.c
+PM_GRAFX, PM_GRAFX_V3DRSTN = 0x7e10010c, 0x40
+CM_V3DCTL, CM_V3DDIV = 0x7e101038, 0x7e10103c
+ASB_V3D_S_CTRL, ASB_V3D_M_CTRL = 0x7e00a014, 0x7e00a018
+ASB_REQ_STOP, ASB_ACK = 0x1, 0x2
 # ARM control
 ARM_BASE = 0x7e00b000
 ARM_CONTROL0, ARM_TRANSLATE, ARM_IRQ_ENBL3 = ARM_BASE, ARM_BASE + 0x100, ARM_BASE + 0x218
@@ -67,7 +72,7 @@ ARM_RAM = 0xc0000000                  # ARM physical 0, uncached alias
 
 AVAR = 0x8001f200
 (A_STEP, A_MU16, A_BAUD, A_PROC, A_ID, A_C0, A_DIG0, A_DIG1, A_DIG2,
- A_DIG3, A_PWR, A_IMAGE, A_USB) = range(13)
+ A_DIG3, A_PWR, A_IMAGE, A_USB, A_GPWR, A_GRAFX) = range(15)
 
 
 class ARM:
@@ -223,6 +228,47 @@ class ARM:
         a.mov(1, PM_IMAGE); a.ld(0, 1); self.save(0, A_IMAGE)
         a.mov(1, PM_USB); a.ld(0, 1); self.save(0, A_USB)
 
+    def asb_enable(self, reg, fail_code, fail_label):
+        """bcm2835_asb_enable(): clear REQ_STOP, wait until ACK drops."""
+        a, d, sd = self.a, self.d, self.sd; t, ok = self.tag('asb'), self.tag('asbok')
+        d.rmw(reg, andm=~ASB_REQ_STOP & 0xffffffff, orm=PASS)
+        sd.t0()
+        a.label(t)
+        a.mov(1, reg); a.ld(2, 1); a.opi('and', 2, ASB_ACK); a.opi('cmp', 2, 0)
+        a.b('eq', ok, short=False)
+        a.mov(1, ST_CLO); a.ld(1, 1); a.op('sub', 1, 15); a.mov(2, 1000); a.op('cmp', 1, 2)
+        a.b('lt', t, short=False)
+        a.mov(10, fail_code); a.b('al', fail_label, short=False)
+        a.label(ok)
+
+    def power_grafx(self):
+        """Power the GRAFX domain and bring V3D out of reset with its clock
+        at PLLC_CORE0 / 4 = 250 MHz, as start.elf leaves it.  Without this the
+        first ARM read of a V3D register (vc4_v3d.c ident_ok()) hangs the VPU
+        bus and the mailbox server stops.  Failures (0x42n) go to A_GPWR."""
+        a, d, sd = self.a, self.d, self.sd
+        a.mov(0, 0xffffffff); self.save(0, A_GPWR)
+        a.mov(1, PM_GRAFX); a.ld(12, 1)
+        a.opi('and', 12, PM_UNK_CFG_CLR); a.opi('or', 12, PASS | 0x10000); self.pm_write(PM_GRAFX)
+        a.opi('or', 12, PM_POWUP); self.pm_write(PM_GRAFX)
+        self.wait_powok(PM_GRAFX, 0x421, 'gfx_fail')
+        self.complete_powerup(PM_GRAFX, 0x422, 'gfx_fail')
+        # bcm2835_asb_power_on(): clock pulse with reset held, release reset,
+        # clock on, then open the master and slave bridges.
+        src = PASS | CM_SRC_PLLC_CORE0
+        self.w(CM_V3DCTL, src)
+        self.w(CM_V3DDIV, PASS | (4 << 12))
+        self.w(CM_V3DCTL, src | CM_ENAB); sd.udelay(2)
+        self.w(CM_V3DCTL, src); sd.udelay(2)
+        d.rmw(PM_GRAFX, orm=PASS | PM_GRAFX_V3DRSTN)
+        self.w(CM_V3DCTL, src | CM_ENAB); sd.udelay(2)
+        self.asb_enable(ASB_V3D_M_CTRL, 0x423, 'gfx_fail')
+        self.asb_enable(ASB_V3D_S_CTRL, 0x424, 'gfx_fail')
+        a.mov(10, 0)
+        a.label('gfx_fail')
+        self.save(10, A_GPWR)
+        a.mov(1, PM_GRAFX); a.ld(0, 1); self.save(0, A_GRAFX)
+
     def start(self):
         a, d, sd = self.a, self.d, self.sd
         a.mov(0, 0xffffffff); self.save(0, A_STEP)
@@ -288,5 +334,6 @@ class ARM:
                           ('\r\n  ARM step=0x', A_STEP), (' ARM_ID=0x', A_ID),
                           (' PM_PROC=0x', A_PROC), (' C0=0x', A_C0),
                           ('\r\n  power IMAGE/USB step=0x', A_PWR), (' PM_IMAGE=0x', A_IMAGE),
-                          (' PM_USB=0x', A_USB)):
+                          (' PM_USB=0x', A_USB),
+                          ('\r\n  power GRAFX/V3D step=0x', A_GPWR), (' PM_GRAFX=0x', A_GRAFX)):
             puts_hex(text, AVAR + 4 * idx)
