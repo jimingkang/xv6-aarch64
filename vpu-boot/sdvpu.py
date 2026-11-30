@@ -20,9 +20,12 @@ CORE_HZ = 19200000
 
 VAR = 0x8001f000                 # result words, in L2 above the code
 (V_STEP, V_HSTS, V_CMD, V_OCR, V_RCA, V_SIG, V_P1TYPE, V_P1LBA,
- V_VBRSIG) = range(9)
+ V_VBRSIG, V_FATLBA, V_DATALBA, V_SPC, V_CLUS, V_SECI, V_KCLUS, V_KSIZE,
+ V_KMAGIC, V_KNCLUS, V_FATCACHE) = range(19)
 BUF0 = 0x80010000                # MBR
 BUF1 = 0x80010200                # partition 1 boot sector
+BUF2 = 0x80010400                # directory / file data sector
+BUF3 = 0x80010600                # cached FAT sector
 
 class SD:
     def __init__(self, a, store):
@@ -94,7 +97,7 @@ class SD:
         a, store = self.a, self.store
         a.mov(0, 0xffffffff); self.save(0, V_STEP)
         a.mov(0, 0)
-        for i in range(1, 9):
+        for i in range(1, V_FATCACHE):
             self.save(0, i)
         # GPIO48-53 -> ALT0; pull-up on CMD/DAT0-3 (49-53), none on CLK
         a.mov(1, GPIO + 0x10); a.ld(0, 1)
@@ -212,6 +215,7 @@ class SD:
         self.read_sector(0x171, 12, BUF1)
         self.ldh(0, BUF1 + 0x1fe); self.save(0, V_VBRSIG)
         a.mov(0, 0); a.mov(1, BUF1 + 0x5a); a.st(0, 1, 'b')   # NUL after "FAT32   "
+        self.fat()
         a.mov(0, 0); self.save(0, V_STEP)
         a.b('al', 'sd_end', short=False)
         a.label('sd_fail')
@@ -220,6 +224,102 @@ class SD:
         self.rd(0, SDCMD); self.save(0, V_CMD)
         a.label('sd_end')
 
+    # --- FAT32 -------------------------------------------------------------------
+    def ldv(self, reg, idx):
+        self.a.mov(1, VAR + 4 * idx); self.a.ld(reg, 1)
+
+    def ldm(self, reg, addr, w=''):
+        self.a.mov(1, addr); self.a.ld(reg, 1, w)
+
+    def ld_ent(self, reg, off, w=''):    # field of the directory entry at r6
+        a = self.a
+        a.op('mov', 1, 6); a.opi('add', 1, off); a.ld(reg, 1, w)
+
+    def cluster_lba(self):               # r0 = data_lba + (CLUS-2)*spc + SECI
+        a = self.a
+        self.ldv(0, V_CLUS); a.opi('sub', 0, 2)
+        self.ldv(2, V_SPC); a.op('mul', 0, 2)
+        self.ldv(2, V_DATALBA); a.op('add', 0, 2)
+        self.ldv(2, V_SECI); a.op('add', 0, 2)
+
+    def fat_next(self):
+        """V_CLUS = FAT[V_CLUS] & 0x0fffffff, also left in r0."""
+        a = self.a; skip = self.tag('fatc')
+        self.ldv(0, V_CLUS)
+        a.op('mov', 11, 0); a.opi('and', 11, 0x7f); a.opi('shl', 11, 2)
+        a.opi('lsr', 0, 7)
+        self.ldv(2, V_FATLBA); a.op('add', 0, 2)
+        self.ldv(2, V_FATCACHE); a.op('cmp', 0, 2)
+        a.b('eq', skip, short=False)
+        self.save(0, V_FATCACHE)
+        self.read_sector(0x74, 0, BUF3)
+        a.label(skip)
+        a.mov(1, BUF3); a.op('add', 1, 11); a.ld(0, 1)
+        a.opi('and', 0, 0x0fffffff)
+        self.save(0, V_CLUS)
+
+    def fat(self):
+        """Find KERNEL8.IMG in the root directory, read its first sector and
+        walk its cluster chain.  Failure codes 0x2nn, reads 0x172-0x174."""
+        a = self.a
+        a.mov(0, 0xffffffff); self.save(0, V_FATCACHE)
+        a.mov(10, 0x201)                                   # 512 bytes/sector only
+        self.ldm(0, BUF1 + 0x0b, 'b'); self.ldm(2, BUF1 + 0x0c, 'b')
+        a.opi('shl', 2, 8); a.op('or', 0, 2)
+        a.mov(2, 512); a.op('cmp', 0, 2); a.b('ne', 'sd_fail', short=False)
+        self.ldm(0, BUF1 + 0x0e, 'h')                      # reserved sectors
+        self.ldv(2, V_P1LBA); a.op('add', 0, 2); self.save(0, V_FATLBA)
+        self.ldm(2, BUF1 + 0x10, 'b'); self.ldm(3, BUF1 + 0x24)
+        a.op('mul', 2, 3); a.op('add', 0, 2); self.save(0, V_DATALBA)
+        self.ldm(0, BUF1 + 0x0d, 'b'); self.save(0, V_SPC)
+        self.ldm(0, BUF1 + 0x2c); self.save(0, V_CLUS)     # root cluster
+        # --- scan the root directory chain ---
+        a.label('fat_dclus')
+        a.mov(0, 0); self.save(0, V_SECI)
+        a.label('fat_dsec')
+        self.cluster_lba(); self.read_sector(0x72, 0, BUF2)
+        a.mov(6, BUF2)
+        a.label('fat_ent')
+        a.mov(10, 0x202)                                   # not found
+        a.ld(0, 6, 'b'); a.opi('cmp', 0, 0); a.b('eq', 'sd_fail', short=False)
+        a.opi('cmp', 0, 0xe5); a.b('eq', 'fat_nent', short=False)
+        self.ld_ent(0, 11, 'b'); a.opi('cmp', 0, 0x0f); a.b('eq', 'fat_nent', short=False)
+        a.mov(11, 0)
+        a.label('fat_cmp')
+        a.op('mov', 1, 6); a.op('add', 1, 11); a.ld(0, 1, 'b')
+        a.lea(2, 'fat_kname'); a.op('add', 2, 11); a.ld(2, 2, 'b')
+        a.op('cmp', 0, 2); a.b('ne', 'fat_nent', short=False)
+        a.opi('add', 11, 1); a.opi('cmp', 11, 11); a.b('ne', 'fat_cmp', short=False)
+        a.b('al', 'fat_found', short=False)
+        a.label('fat_nent')
+        a.opi('add', 6, 32); a.mov(2, BUF2 + 512); a.op('cmp', 6, 2)
+        a.b('ne', 'fat_ent', short=False)
+        self.ldv(0, V_SECI); a.opi('add', 0, 1); self.save(0, V_SECI)
+        self.ldv(2, V_SPC); a.op('cmp', 0, 2); a.b('ne', 'fat_dsec', short=False)
+        self.fat_next()
+        a.mov(10, 0x203)                                   # end of root chain
+        a.mov(2, 0x0ffffff8); a.op('cmp', 0, 2); a.b('ge', 'sd_fail', short=False)
+        a.b('al', 'fat_dclus', short=False)
+        a.label('fat_kname'); a.string('KERNEL8 IMG'); a.align(2)
+        # --- found: first cluster, size, first sector, chain length ---
+        a.label('fat_found')
+        self.ld_ent(0, 0x14, 'h'); a.opi('shl', 0, 16)
+        self.ld_ent(2, 0x1a, 'h'); a.op('or', 0, 2)
+        self.save(0, V_KCLUS); self.save(0, V_CLUS)
+        self.ld_ent(0, 0x1c); self.save(0, V_KSIZE)
+        a.mov(0, 0); self.save(0, V_SECI)
+        self.cluster_lba(); self.read_sector(0x73, 0, BUF2)
+        self.ldm(0, BUF2 + 0x38); self.save(0, V_KMAGIC)   # arm64 Image: "ARM\x64"
+        a.mov(0, 1); self.save(0, V_KNCLUS)
+        a.label('fat_kchain')
+        self.fat_next()
+        a.mov(2, 0x0ffffff8); a.op('cmp', 0, 2); a.b('ge', 'fat_kdone', short=False)
+        a.mov(10, 0x204)                                   # bad cluster number
+        a.opi('cmp', 0, 2); a.b('lt', 'sd_fail', short=False)
+        self.ldv(0, V_KNCLUS); a.opi('add', 0, 1); self.save(0, V_KNCLUS)
+        a.b('al', 'fat_kchain', short=False)
+        a.label('fat_kdone')
+
     def report(self, puts_hex):
         """Emit the report lines; puts_hex(label_text, var_index or None)."""
         for text, idx in (('\r\n  SD step=0x', V_STEP), (' HSTS=0x', V_HSTS),
@@ -227,5 +327,8 @@ class SD:
                           (' RCA=0x', V_RCA),
                           ('\r\n  MBR sig=0x', V_SIG), (' p1 type=0x', V_P1TYPE),
                           (' lba=0x', V_P1LBA),
-                          ('\r\n  p1 boot sig=0x', V_VBRSIG)):
+                          ('\r\n  p1 boot sig=0x', V_VBRSIG),
+                          ('\r\n  KERNEL8.IMG cluster=0x', V_KCLUS),
+                          (' size=0x', V_KSIZE), (' clusters=0x', V_KNCLUS),
+                          (' spc=0x', V_SPC), (' magic@0x38=0x', V_KMAGIC)):
             puts_hex(text, VAR + 4 * idx)

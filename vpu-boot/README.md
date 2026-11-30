@@ -131,3 +131,20 @@ xv6-vpu probe LOOP100K_US=0x000065BA MU16_US=0x00001AA2 ROM CM_VPUCTL=0x00000241
 step=0 表示全部成功；否则 step 是失败的那一步：0x1nn 为命令 nn 失败（0x108 = CMD8，0x129 = ACMD41，
 0x141 = ACMD41 超时，0x133 = RCA 为 0，0x170/0x171 = 读 MBR/引导扇区），HSTS/CMD 是失败时的寄存器值。
 VPU 时钟不再切换（Boot ROM 已经是晶振 / 1）；需要时用 `VPU_TO_OSC=1 make vpuboot`。
+
+## 第 3 步：FAT32 找 kernel8.img（第 7 版）
+
+第 6 版真机结果：`RCA=0x59B40000`，`MBR sig=0xAA55 p1 type=0x0C lba=0x4000`，
+`p1 boot sig=0xAA55 fs='FAT32   '`，SDHOST 驱动工作正常。
+
+第 7 版接着解析 BPB（只支持 512 字节扇区）：fat_lba = p1_lba + 保留扇区，data_lba = fat_lba + FAT 数 × FAT 大小；
+扫描根目录簇链里的短文件名项，找到 `KERNEL8 IMG`；读它的第一个扇区（arm64 Image 在 0x38 处的
+magic 应为 0x644D5241，即 "ARM\x64"）；再沿 FAT 走完簇链，统计簇数（FAT 扇区有一项缓存）。
+新增报告行：
+
+```
+  KERNEL8.IMG cluster=0x... size=0x... clusters=0x... spc=0x... magic@0x38=0x644D5241
+```
+
+失败码：0x201 扇区不是 512 字节，0x202 根目录没有 kernel8.img，0x203 根目录簇链结束，0x204 簇号非法；
+0x172/0x173/0x174 是读根目录 / 内核首扇区 / FAT 扇区失败。clusters × spc × 512 应 ≥ size。
