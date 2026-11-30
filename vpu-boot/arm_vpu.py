@@ -9,7 +9,7 @@ and drivers/BCM2708PowerManagement.cc from rpi-open-firmware
 Authors of rpi-open-firmware, GPLv2 or later.  Register addresses come from
 the Broadcom headers released with it under the BSD 3-Clause License.
 
-Changes: the core clock is set to 250 MHz (CM_VPUDIV 2), which is what xv6's
+Changes: the core clock ends at 250 MHz (as in the original, CM_VPUDIV 4), which is what xv6's
 UART and SDHOST drivers assume (config.txt core_freq=250); ARM starts in
 AArch64 (ARM_C0_AARCH64) with our own armstub (armstub_vpu.S) at ARM
 physical 0; waits have timeouts and record step codes 0x4nn.
@@ -86,7 +86,9 @@ class ARM:
     def pllc_250(self):
         d = self.d
         d.rmw(A2W_XOSC_CTRL, orm=PASS | A2W_XOSC_PLLCEN)
-        self.w(A2W_PLLC_FRAC, PASS | 87380)                  # 19.2 * 52.083 = 1000 MHz
+        # VCO = 2 * 19.2 * 52.083 = 2000 MHz: ANA1 bit 14 is the feedback
+        # pre-divider (Linux clk-bcm2835 fb_prediv_mask), which doubles it.
+        self.w(A2W_PLLC_FRAC, PASS | 87380)
         self.w(A2W_PLLC_CTRL, PASS | 52 | 0x1000)
         for r, v in zip(reversed(A2W_PLLC_ANA), (0x100, 0x0, 0x144000, 0x0)):
             self.w(r, PASS | v)
@@ -98,12 +100,12 @@ class ARM:
         self.w(A2W_PLLC_CTRL, PASS | 52 | 0x1000 | A2W_PLLC_CTRL_PRSTN)
         for r, v in zip(reversed(A2W_PLLC_DIG), (0x42, 0x500401, 0x4005, 52 | 0x555000)):
             self.w(r, PASS | v)
-        self.w(A2W_PLLC_CORE0, PASS | 2)                     # 500 MHz
+        self.w(A2W_PLLC_CORE0, PASS | 2)                     # CORE0 = 1000 MHz
         self.w(CM_PLLC, PASS | hold | CM_PLLC_LOADCORE0)
         self.w(CM_PLLC, PASS | hold)
         self.w(CM_PLLC, PASS | (hold & ~CM_PLLC_HOLDCORE0))
         self.w(CM_VPUCTL, PASS | CM_FRAC | CM_SRC_OSC | CM_GATE)
-        self.w(CM_VPUDIV, PASS | (2 << 12))                  # 500 / 2 = 250 MHz
+        self.w(CM_VPUDIV, PASS | (4 << 12))                  # 1000 / 4 = 250 MHz
         self.w(CM_VPUCTL, PASS | CM_SRC_PLLC_CORE0 | CM_GATE)
         self.w(CM_VPUCTL, PASS | CM_SRC_PLLC_CORE0 | CM_GATE | CM_ENAB)
         self.w(CM_TIMERDIV, PASS | (19 << 12) | 819)         # system timer: 19.2 MHz / 19.2

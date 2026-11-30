@@ -204,7 +204,7 @@ load step：0 成功，0x176 读扇区失败，0x177 簇号非法。
 
 第 10 版：报告每秒刷新时按任意键，若内核已在 SDRAM 中就启动 ARM（否则仍进入回显）：
 
-1. 核心时钟切到 PLLC：VCO 1000 MHz，CORE0 /2 = 500 MHz，CM_VPUDIV 2 → **250 MHz**
+1. 核心时钟切到 PLLC：VCO 2 × 19.2 × 52.083 = 2000 MHz（ANA1 bit 14 是反馈预分频，频率翻倍），CORE0 /2 = 1000 MHz，CM_VPUDIV 4 → **250 MHz**
    （xv6 的 UART 与 SDHOST 驱动都按 config.txt 的 core_freq=250 写死）；系统定时器改由晶振 /19.2 驱动。
 2. 用系统定时器测 mini UART 发 160 位的时间，算出新的 MU_BAUD（250 MHz 时应为 517 µs、MU_BAUD 270），
    之后的输出仍是 115200。
@@ -218,3 +218,5 @@ load step：0 成功，0x176 读扇区失败，0x177 簇号非法。
 
 已知限制：没有 VPU 侧的 mailbox 服务（xv6 的 mbox 调用会超时返回失败，帧缓冲、V3D 等功能不可用），
 也没有给 IMAGE/USB 电源域上电，所以 USB 暂时不可用。
+
+第 10 版初版把 CM_VPUDIV 写成 2（漏算了 ANA1 bit 14 的 ×2），VPU 被设到 500 MHz，按键后立即失控重启；已改回原版的 4。
