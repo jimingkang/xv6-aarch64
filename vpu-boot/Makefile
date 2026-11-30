@@ -11,6 +11,8 @@
 # intended.  Point VC4_ARCH at a checkout of that file, or let it be fetched.
 
 PYTHON   ?= python3
+# UART: mini (default, VPU switched to the 19.2 MHz crystal) or pl011
+UART     ?= mini
 RPI3_BOOTFS ?= /Volumes/bootfs
 SUDO     ?= sudo
 VC4_ARCH ?= videocoreiv.arch
@@ -18,8 +20,8 @@ ARCH_URL  = https://raw.githubusercontent.com/hermanhermitage/videocoreiv/master
 
 all: bootcode.bin bootcode.dis
 
-bootcode.bin: stage1.py vpuasm.py
-	$(PYTHON) -I stage1.py $@
+bootcode.bin: stage1.py vpuasm.py FORCE
+	$(PYTHON) -I stage1.py $@ $(UART)
 
 $(VC4_ARCH):
 	curl -sSfL -o $@ $(ARCH_URL)
@@ -52,4 +54,6 @@ restore:
 clean:
 	rm -f bootcode.bin bootcode.dis
 
-.PHONY: all install restore clean
+.PHONY: all install restore clean FORCE
+
+FORCE:

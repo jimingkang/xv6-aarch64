@@ -3,35 +3,56 @@
 
 The BCM2837 Boot ROM loads bootcode.bin from the SD card's first FAT
 partition into the 128 KiB L2 cache and starts VPU core 0 at offset 0x200
-(the first 0x200 bytes are not executed).  Nothing else is set up: the VPU
-runs from the 19.2 MHz crystal and SDRAM is not initialised yet.
+(the first 0x200 bytes are not executed).  SDRAM is not initialised yet,
+and the VPU clock is whatever the Boot ROM chose.
 
-This step proves the toolchain and the serial line:
-  1. park any VPU core other than core 0;
-  2. route GPIO14/15 to the PL011 UART (ALT0), pulls disabled;
-  3. give the PL011 its own clock: CM_UART from the 19.2 MHz crystal / 6.4
-     = 3 MHz, IBRD=1 FBRD=40 -> 115384 baud.  This is what rpi-open-firmware
-     does, and it does not depend on the VPU clock the Boot ROM left behind
-     (the first version used the mini UART, which runs from the VPU clock,
-     and printed only '?' on a real Pi 3: the VPU is not at 19.2 MHz then);
-  4. print a banner, the VPU `version` register, the PM reset status and the
-     VPU clock-manager registers (to learn what the Boot ROM set up);
-  5. echo characters typed on the serial console, forever.
+Hardware history of this step on a Pi 3:
+  v1  mini UART, assuming the VPU runs at 19.2 MHz  -> only '?' (wrong baud)
+  v2  PL011 on its own CM_UART clock                 -> no output at all
+  v3  (this) first put the VPU itself on the 19.2 MHz crystal through
+      CM_VPUCTL/CM_VPUDIV, then use the mini UART again, whose wiring v1
+      already proved.  Baud is now deterministic: 19.2 MHz/(8*(20+1)) =
+      114286 (-0.8%).  The Boot ROM's CM_VPUCTL/DIV are saved before the
+      switch and printed, so we learn what it had set up.
+`python3 stage1.py out.bin pl011` still builds the PL011 variant, now with
+the clock-manager sequence done properly (disable, wait !BUSY, program).
+
+Steps: park VPU cores other than core 0; VPU clock -> crystal; UART on
+GPIO14/15; print banner, VPU version, PM_RSTS, Boot ROM CM_VPUCTL/DIV;
+echo characters typed on the console forever.
 """
 import sys
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vpuasm import Asm
 
+OUT = sys.argv[1] if len(sys.argv) > 1 else 'bootcode.bin'
+UART = sys.argv[2] if len(sys.argv) > 2 else 'mini'
+assert UART in ('mini', 'pl011')
+
 GPFSEL1, GPPUD, GPPUDCLK0 = 0x7e200004, 0x7e200094, 0x7e200098
-UART_DR, UART_FR = 0x7e201000, 0x7e201018
-UART_IBRD, UART_FBRD, UART_LCRH = 0x7e201024, 0x7e201028, 0x7e20102c
-UART_CR, UART_ICR = 0x7e201030, 0x7e201044
-FR_RXFE, FR_TXFF = 0x10, 0x20
 CM_PASSWORD = 0x5a000000
 CM_VPUCTL, CM_VPUDIV = 0x7e101008, 0x7e10100c
 CM_UARTCTL, CM_UARTDIV = 0x7e1010f0, 0x7e1010f4
-CM_SRC_OSC, CM_FRAC, CM_ENAB = 1, 0x200, 0x10
+CM_SRC_OSC, CM_ENAB, CM_GATE, CM_BUSY, CM_FRAC = 1, 0x10, 0x40, 0x80, 0x200
 PM_RSTS = 0x7e100020
+# mini UART (AUX), clocked by the VPU clock
+AUX_ENABLES = 0x7e215004
+MU_IO, MU_IER, MU_IIR, MU_LCR = 0x7e215040, 0x7e215044, 0x7e215048, 0x7e21504c
+MU_MCR, MU_LSR, MU_CNTL, MU_BAUD = 0x7e215050, 0x7e215054, 0x7e215060, 0x7e215068
+# PL011, clocked by CM_UART
+UART_DR, UART_FR = 0x7e201000, 0x7e201018
+UART_IBRD, UART_FBRD, UART_LCRH = 0x7e201024, 0x7e201028, 0x7e20102c
+UART_CR, UART_ICR = 0x7e201030, 0x7e201044
+XTAL, BAUD = 19200000, 115200
+
+if UART == 'mini':
+    TX_STAT, TX_MASK, TX_READY_WHEN = MU_LSR, 0x20, 'set'     # TX empty
+    RX_STAT, RX_MASK, RX_READY_WHEN = MU_LSR, 0x01, 'set'     # data ready
+    DATA, ALT = MU_IO, 2                                      # ALT5
+else:
+    TX_STAT, TX_MASK, TX_READY_WHEN = UART_FR, 0x20, 'clear'  # TXFF
+    RX_STAT, RX_MASK, RX_READY_WHEN = UART_FR, 0x10, 'clear'  # RXFE
+    DATA, ALT = UART_DR, 4                                    # ALT0
 
 a = Asm(0x80000000)
 a.fill(0x200)
@@ -43,37 +64,66 @@ def delay(n, tag):               # ~n loop iterations, uses r0
     a.mov(0, 0); a.label(tag); a.nop(); a.opi('add', 0, 1)
     a.opi('cmp', 0, n); a.b('ne', tag)
 
-def tx_wait_store(reg, tag):     # send low byte of `reg`, uses r1/r2
+def wait_bit(addr, mask, until, tag):   # poll *(addr) & mask; uses r1/r2
     a.label(tag)
-    a.mov(1, UART_FR); a.ld(2, 1); a.opi('and', 2, FR_TXFF); a.opi('cmp', 2, 0)
-    a.b('ne', tag)               # wait while the TX FIFO is full
-    a.mov(1, UART_DR); a.st(reg, 1)
+    a.mov(1, addr); a.ld(2, 1); a.opi('and', 2, mask); a.opi('cmp', 2, 0)
+    a.b('eq' if until == 'set' else 'ne', tag)
+
+def tx(reg, tag):                # send low byte of `reg`, uses r1/r2
+    wait_bit(TX_STAT, TX_MASK, TX_READY_WHEN, tag)
+    a.mov(1, DATA); a.st(reg, 1)
 
 # --- entry: core 0 only ---------------------------------------------------
 a.label('start')
 a.version(0)
 a.opi('btest', 0, 16)            # same test the official bootcode.bin uses
 a.b('ne', 'park', short=False)
-a.op('mov', 7, 0)                # keep version for printing
+a.op('mov', 7, 0)                # r7 = version
 
-# --- GPIO14/15 -> ALT0 (PL011 TXD0/RXD0) ---------------------------------
+# --- save what the Boot ROM left in the VPU clock manager ------------------
+a.mov(1, CM_VPUCTL); a.ld(8, 1)  # r8 = CM_VPUCTL
+a.mov(1, CM_VPUDIV); a.ld(9, 1)  # r9 = CM_VPUDIV
+
+# --- VPU clock -> 19.2 MHz crystal, divider 1 ------------------------------
+# Same register sequence rpi-open-firmware uses to move the VPU onto PLLC,
+# with the oscillator as the source instead.
+store(CM_VPUCTL, CM_PASSWORD | CM_FRAC | CM_SRC_OSC | CM_GATE)
+store(CM_VPUDIV, CM_PASSWORD | (1 << 12))
+store(CM_VPUCTL, CM_PASSWORD | CM_SRC_OSC | CM_GATE)
+store(CM_VPUCTL, CM_PASSWORD | CM_SRC_OSC | CM_GATE | CM_ENAB)
+delay(1000, 'settle')
+
+# --- GPIO14/15 -> UART ---------------------------------------------------------
 a.mov(1, GPFSEL1); a.ld(0, 1)
 a.opi('and', 0, ~(0x3f << 12))
-a.opi('or', 0, (4 << 12) | (4 << 15))
+a.opi('or', 0, (ALT << 12) | (ALT << 15))
 a.st(0, 1)
-store(UART_CR, 0)
 store(GPPUD, 0); delay(150, 'd1')
 store(GPPUDCLK0, (1 << 14) | (1 << 15)); delay(150, 'd2')
 store(GPPUDCLK0, 0)
 
-# --- PL011 115200 8N1 on its own 3 MHz clock (rpi-open-firmware uart_init) --
-store(CM_UARTDIV, CM_PASSWORD | 0x6666)          # 19.2 MHz / 6.4 = 3 MHz
-store(CM_UARTCTL, CM_PASSWORD | CM_SRC_OSC | CM_FRAC | CM_ENAB)
-store(UART_ICR, 0x7ff)
-store(UART_IBRD, 1)                              # 3e6 / (16 * 1.625) = 115384
-store(UART_FBRD, 40)
-store(UART_LCRH, 0x70)                           # 8N1, FIFOs on
-store(UART_CR, 0x301)                            # UARTEN | TXE | RXE
+if UART == 'mini':
+    store(AUX_ENABLES, 1)
+    store(MU_IER, 0)
+    store(MU_CNTL, 0)
+    store(MU_LCR, 3)             # 8 bit
+    store(MU_MCR, 0)
+    store(MU_IIR, 0xc6)          # clear FIFOs
+    store(MU_BAUD, round(XTAL / (8 * BAUD)) - 1)   # 20 -> 114286 baud
+    store(MU_CNTL, 3)            # TX and RX on
+else:
+    store(UART_CR, 0)
+    # CM_UART: disable, wait until not BUSY, then program DIV and source.
+    store(CM_UARTCTL, CM_PASSWORD | CM_SRC_OSC)
+    wait_bit(CM_UARTCTL, CM_BUSY, 'clear', 'cm_busy')
+    store(CM_UARTDIV, CM_PASSWORD | 0x6666)        # 19.2 MHz / 6.4 = 3 MHz
+    store(CM_UARTCTL, CM_PASSWORD | CM_SRC_OSC | CM_FRAC)
+    store(CM_UARTCTL, CM_PASSWORD | CM_SRC_OSC | CM_FRAC | CM_ENAB)
+    store(UART_ICR, 0x7ff)
+    store(UART_IBRD, 1)          # 3e6 / (16 * 1.625) = 115384
+    store(UART_FBRD, 40)
+    store(UART_LCRH, 0x70)       # 8N1, FIFOs on
+    store(UART_CR, 0x301)        # UARTEN | TXE | RXE
 
 # --- report -----------------------------------------------------------------
 a.lea(6, 'banner'); a.bl('puts')
@@ -82,17 +132,16 @@ a.op('mov', 0, 7); a.bl('puthex')
 a.lea(6, 'msg_rsts'); a.bl('puts')
 a.mov(1, PM_RSTS); a.ld(0, 1); a.bl('puthex')
 a.lea(6, 'msg_vpuctl'); a.bl('puts')
-a.mov(1, CM_VPUCTL); a.ld(0, 1); a.bl('puthex')
+a.op('mov', 0, 8); a.bl('puthex')
 a.lea(6, 'msg_vpudiv'); a.bl('puts')
-a.mov(1, CM_VPUDIV); a.ld(0, 1); a.bl('puthex')
+a.op('mov', 0, 9); a.bl('puthex')
 a.lea(6, 'msg_echo'); a.bl('puts')
 
 # --- echo loop --------------------------------------------------------------
 a.label('echo')
-a.mov(1, UART_FR); a.ld(2, 1); a.opi('and', 2, FR_RXFE); a.opi('cmp', 2, 0)
-a.b('ne', 'echo')                # wait while the RX FIFO is empty
-a.mov(1, UART_DR); a.ld(3, 1)
-tx_wait_store(3, 'echo_tx')
+wait_bit(RX_STAT, RX_MASK, RX_READY_WHEN, 'echo_rx')
+a.mov(1, DATA); a.ld(3, 1)
+tx(3, 'echo_tx')
 a.b('al', 'echo', short=False)
 
 a.label('park')
@@ -104,7 +153,7 @@ a.label('puts')
 a.ld(3, 6, 'b')
 a.opi('cmp', 3, 0)
 a.b('eq', 'puts_done')
-tx_wait_store(3, 'puts_tx')
+tx(3, 'puts_tx')
 a.opi('add', 6, 1)
 a.b('al', 'puts')
 a.label('puts_done')
@@ -122,20 +171,18 @@ a.b('lt', 'hex_digit')
 a.opi('add', 3, 7)
 a.label('hex_digit')
 a.opi('add', 3, 0x30)
-tx_wait_store(3, 'hex_tx')
+tx(3, 'hex_tx')
 a.opi('sub', 4, 1)
 a.b('ne', 'hex_loop', short=False)
 a.ret()
 
-a.label('banner');   a.string('\r\n\r\nxv6 VPU stage-1: hello from VideoCore IV (PL011, no SDRAM yet)\r\n')
-a.label('msg_ver');  a.string('  VPU version = 0x')
-a.label('msg_rsts'); a.string('\r\n  PM_RSTS     = 0x')
-a.label('msg_vpuctl'); a.string('\r\n  CM_VPUCTL   = 0x')
-a.label('msg_vpudiv'); a.string('\r\n  CM_VPUDIV   = 0x')
-a.label('msg_echo'); a.string('\r\n  echo mode: type on the console\r\n')
+a.label('banner');     a.string('\r\n\r\nxv6 VPU stage-1 (%s UART, VPU on 19.2 MHz crystal)\r\n' % UART)
+a.label('msg_ver');    a.string('  VPU version        = 0x')
+a.label('msg_rsts');   a.string('\r\n  PM_RSTS            = 0x')
+a.label('msg_vpuctl'); a.string('\r\n  ROM CM_VPUCTL      = 0x')
+a.label('msg_vpudiv'); a.string('\r\n  ROM CM_VPUDIV      = 0x')
+a.label('msg_echo');   a.string('\r\n  echo mode: type on the console\r\n')
 
 img = a.assemble()
-out = sys.argv[1] if len(sys.argv) > 1 else 'bootcode.bin'
-open(out, 'wb').write(img)
-print(f'{out}: {len(img)} bytes, entry 0x80000200, labels:',
-      {k: hex(v) for k, v in a.labels.items() if not k.startswith(('d', 'hex_', 'puts_', 'echo_'))})
+open(OUT, 'wb').write(img)
+print(f'{OUT}: {len(img)} bytes ({UART} UART), entry 0x80000200')
