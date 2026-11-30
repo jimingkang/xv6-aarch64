@@ -18,7 +18,7 @@ CSC/FIFO, PV2 enable, VID_CTL, DVI mode, FIFO recenter.
 from arm_vpu import (PASS, ST_CLO, CM_SRC_PLLC_PER, CM_ENAB, A2W_XOSC_CTRL,
                      AVAR, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT)
 
-# mode: 640x480@60, 25.175 MHz, -hsync -vsync
+# mode: 640x480@60, 25.2 MHz, -hsync -vsync
 HACT, HFP, HSYNC, HBP = 640, 16, 96, 48
 VACT, VFP, VSYNC, VBP = 480, 10, 2, 33
 PITCH = HACT * 4
@@ -36,9 +36,12 @@ CM_PLL_ANARST, CM_PLLH_LOADPIX, CM_LOCK_FLOCKH = 0x100, 0x1, 1 << 12
 A2W_PLLH_ANA = (0x7e102070, 0x7e102074, 0x7e102078, 0x7e10207c)
 A2W_PLLH_CTRL, A2W_PLLH_FRAC, A2W_PLLH_PIX = 0x7e102160, 0x7e102260, 0x7e102560
 A2W_PLL_CTRL_PWRDN, A2W_PLL_CTRL_PRST_DISABLE = 1 << 16, 1 << 17
-# PLLH VCO = 19.2 MHz * (78 + 704512/2^20) = 1510.5 MHz (< 1750, no prediv)
-# PIX channel /6 = 251.75 MHz, then the fixed /10 = 25.175 MHz pixel clock
-PLLH_NDIV, PLLH_FRAC, PLLH_PIXDIV = 78, 704512, 6
+# PLLH VCO = 19.2 MHz * (39 + 393216/2^20) = 756 MHz; PIX channel /3 =
+# 252 MHz, then the fixed /10 = 25.2 MHz pixel clock (CEA 640x480@60).
+# start.elf runs PLLH at 864 MHz (NDIV 45) with ANA0..3 = 900000, c, 0, 0;
+# a 1510.5 MHz VCO with the same analog settings never locked.
+PLLH_NDIV, PLLH_FRAC, PLLH_PIXDIV = 39, 393216, 3
+PLLH_ANA_VALUES = (0x900000, 0xc, 0x0, 0x0)    # as start.elf leaves them
 # HDMI: HD block and HDMI core
 HD, HDMI = 0x7e808000, 0x7e902000
 HD_M_CTL, HD_VID_CTL, HD_CSC_CTL = HD + 0x0c, HD + 0x38, HD + 0x40
@@ -127,18 +130,17 @@ class Display:
         self.w(CM_PLLH, PASS | CM_PLL_ANARST)
         ctrl = PLLH_NDIV | (1 << 12)                         # PDIV = 1
         self.w(A2W_PLLH_CTRL, PASS | ctrl | A2W_PLL_CTRL_PWRDN)
-        # ANA: KA = 2, KI low = 2 (ANA0); KI high = 0, KP = 6, no prediv (ANA1)
-        d.rmw(A2W_PLLH_ANA[3], orm=PASS)
-        d.rmw(A2W_PLLH_ANA[2], orm=PASS)
-        d.rmw(A2W_PLLH_ANA[1], andm=~(0x1f | (1 << 11)) & 0x00ffffff, orm=PASS | (6 << 1))
-        d.rmw(A2W_PLLH_ANA[0], andm=~0x00f80000 & 0x00ffffff, orm=PASS | (2 << 19) | (2 << 22))
+        # ANA: KA = 2, KI low = 2 (ANA0); KP = 6, no prediv (ANA1).  Written
+        # 3..0: ANA0 latches the set (bcm2835_pll_write_ana).
+        for r, v in zip(reversed(A2W_PLLH_ANA), reversed(PLLH_ANA_VALUES)):
+            self.w(r, PASS | v)
         self.w(A2W_PLLH_FRAC, PASS | PLLH_FRAC)
         self.w(A2W_PLLH_CTRL, PASS | ctrl | A2W_PLL_CTRL_PWRDN)
         self.w(A2W_PLLH_CTRL, PASS | ctrl)                   # power up
         self.w(CM_PLLH, PASS)                                # out of reset
         self.wait(CM_LOCK, CM_LOCK_FLOCKH, 1, 100000, 0x501)
         self.w(A2W_PLLH_CTRL, PASS | ctrl | A2W_PLL_CTRL_PRST_DISABLE)
-        self.w(A2W_PLLH_PIX, PASS | PLLH_PIXDIV)             # channel on, /6
+        self.w(A2W_PLLH_PIX, PASS | PLLH_PIXDIV)             # channel on, /3
         self.w(CM_PLLH, PASS | CM_PLLH_LOADPIX)
         self.w(CM_PLLH, PASS)
         a.mov(1, CM_LOCK); a.ld(0, 1); self.arm.save(0, A_LOCK)

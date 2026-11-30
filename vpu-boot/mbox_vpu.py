@@ -37,7 +37,7 @@ CLOCKS = {1: 250000000,                # EMMC
           3: 470000000,                # ARM (PLLB 939 MHz / 2)
           4: 250000000,                # CORE
           5: 250000000,                # V3D
-          9: 25175000,                 # PIXEL (PLLH, display_vpu.py)
+          9: 25200000,                 # PIXEL (PLLH, display_vpu.py)
           10: 250000000}               # PWM
 
 class MBOX:
