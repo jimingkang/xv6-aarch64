@@ -65,7 +65,8 @@ msg_sync(int to_device)
 // The self-written VPU stage-1 (vpu-boot/mbox_vpu.py) keeps a debug block
 // at ARM physical 0xf00, in page 0 (the only page below the kernel that
 // xv6 maps): magic 'MBVS', poll heartbeat, request count, stage (1 wait,
-// 2 tags, 3 flush, 4 reply), last word, last tag, last MAIL0 status.  Print it on a timeout; it is absent under start.elf.
+// 2 tags, 3 flush, 4 reply), last word, last tag, last MAIL0 status, and
+// the system-timer value of its last poll (so we can tell when it stopped).  Print it on a timeout; it is absent under start.elf.
 #define VPU_DBG_PA    0xf00UL
 #define VPU_DBG_MAGIC 0x4d425653U
 
@@ -76,8 +77,10 @@ vpu_dbg_print(const char *when)
   asm volatile("dc ivac, %0; dsb sy" :: "r"(d) : "memory");
   if(d[0] != VPU_DBG_MAGIC)
     return;
-  printf("mbox: vpu %s: beat=%x count=%x stage=%x word=%x tag=%x mail0sta=%x\n",
-         when, d[1], d[2], d[3], d[4], d[5], d[6]);
+  uint32 now = *(volatile uint32 *)(PERIPHERAL_BASE + 0x3004UL);   // ST_CLO
+  printf("mbox: vpu %s: beat=%x count=%x stage=%x word=%x tag=%x mail0sta=%x "
+         "last poll %d us ago (st=%x)\n",
+         when, d[1], d[2], d[3], d[4], d[5], d[6], (int)(now - d[7]), now);
 }
 
 // Post msg[] (already filled) on the property channel and wait for its

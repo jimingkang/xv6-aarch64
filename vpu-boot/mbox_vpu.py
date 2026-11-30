@@ -25,7 +25,8 @@ MVAR = 0x8001f300
 # maps for the spin table), written through the uncached 0xC alias.
 DBG = 0xc0000f00
 DBG_MAGIC = 0x4d425653                 # 'MBVS'
-(D_MAGIC, D_BEAT, D_COUNT, D_STAGE, D_WORD, D_TAG, D_STA) = range(7)
+(D_MAGIC, D_BEAT, D_COUNT, D_STAGE, D_WORD, D_TAG, D_STA, D_TIME) = range(8)
+ST_CLO = 0x7e003004                   # system timer, 1 MHz
 
 BOARD_REV = 0x00a020d3                 # Pi 3B+ rev 1.3, 1 GB, Sony UK
 ARM_MEM = (0x00000000, 0x3c000000)
@@ -75,14 +76,18 @@ class MBOX:
     def serve(self):
         a = self.a
         a.mov(0, 0); a.mov(1, MVAR); a.st(0, 1)
+        # The Boot ROM may leave VPU interrupts enabled; a peripheral the ARM
+        # turns on later (USB, ...) must not send us to a vector we never set.
+        a._i(2, lambda pc: b'\x05\x00')                  # di
         a.mov(10, DBG)
-        for i in range(1, 7):
+        for i in range(1, 8):
             self.dbg(i, 0)
         a.mov(0, DBG_MAGIC); self.dbg(D_MAGIC, 0)
         a.label('mb_wait')
         self.dbg_stage(1)
         a.label('mb_poll')
         a.op('mov', 1, 10); a.opi('add', 1, 4 * D_BEAT); a.ld(0, 1); a.opi('add', 0, 1); a.st(0, 1)
+        a.mov(1, ST_CLO); a.ld(0, 1); self.dbg(D_TIME, 0)
         a.mov(1, VPU_MAIL1_STA); a.ld(2, 1); a.mov(3, MS_EMPTY); a.op('and', 2, 3)
         a.opi('cmp', 2, 0); a.b('ne', 'mb_poll', short=False)
         a.mov(1, VPU_MAIL1_RD); a.ld(11, 1)
