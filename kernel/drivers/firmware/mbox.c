@@ -63,10 +63,10 @@ msg_sync(int to_device)
 }
 
 // The self-written VPU stage-1 (vpu-boot/mbox_vpu.py) keeps a debug block
-// at ARM physical 0x1000: magic 'MBVS', poll heartbeat, request count,
-// stage (1 wait, 2 tags, 3 flush, 4 reply), last word, last tag, last
-// MAIL0 status.  Print it on a timeout; it is absent under start.elf.
-#define VPU_DBG_PA    0x1000UL
+// at ARM physical 0xf00, in page 0 (the only page below the kernel that
+// xv6 maps): magic 'MBVS', poll heartbeat, request count, stage (1 wait,
+// 2 tags, 3 flush, 4 reply), last word, last tag, last MAIL0 status.  Print it on a timeout; it is absent under start.elf.
+#define VPU_DBG_PA    0xf00UL
 #define VPU_DBG_MAGIC 0x4d425653U
 
 static void

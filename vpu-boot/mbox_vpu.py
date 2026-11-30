@@ -21,9 +21,9 @@ RESP = 0x80000000
 MVAR = 0x8001f300
 (M_COUNT, M_LASTTAG) = range(2)
 
-# Debug block the ARM can read: ARM physical 0x1000 (inside the range xv6
-# reserves below its kernel image), written through the uncached 0xC alias.
-DBG = 0xc0001000
+# Debug block the ARM can read: ARM physical 0xf00 (end of page 0, which xv6
+# maps for the spin table), written through the uncached 0xC alias.
+DBG = 0xc0000f00
 DBG_MAGIC = 0x4d425653                 # 'MBVS'
 (D_MAGIC, D_BEAT, D_COUNT, D_STAGE, D_WORD, D_TAG, D_STA) = range(7)
 
