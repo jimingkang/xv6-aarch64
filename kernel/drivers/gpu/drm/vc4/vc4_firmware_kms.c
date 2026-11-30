@@ -16,6 +16,7 @@
 #include <kernel/defs.h>
 #include <kernel/device.h>
 #include <kernel/drm.h>
+#include <kernel/v3d.h>
 #include <kernel/bcm2708_fb.h>
 #include <kernel/vc4_native.h>
 #include <kernel/mm.h>
@@ -346,6 +347,30 @@ vc4_wait_vblank(struct vc4_firmware_kms *kms, uint64 arg)
 }
 
 static int
+vc4_v3d_info(uint64 arg)
+{
+  struct drm_vc4_v3d_info info;
+
+  v3d_get_info(&info);
+  return either_copyout(1, arg, &info, sizeof(info));
+}
+
+static int
+vc4_qpu_selftest(uint64 arg)
+{
+  struct drm_vc4_qpu_selftest *st;
+  int ret;
+
+  if(!v3d_available() || (st = kmalloc(sizeof(*st))) == 0)
+    return -1;
+  ret = v3d_selftest(st);
+  if(either_copyout(1, arg, st, sizeof(*st)) < 0)
+    ret = -1;
+  kfree(st);
+  return ret;
+}
+
+static int
 vc4_ioctl(struct drm_device *dev, struct file *f, uint64 cmd, uint64 arg)
 {
   struct vc4_firmware_kms *kms = dev->dev_private;
@@ -374,6 +399,10 @@ vc4_ioctl(struct drm_device *dev, struct file *f, uint64 cmd, uint64 arg)
     return vc4_page_flip(kms, file, arg);
   case DRM_IOCTL_WAIT_VBLANK:
     return vc4_wait_vblank(kms, arg);
+  case DRM_IOCTL_VC4_V3D_INFO:
+    return vc4_v3d_info(arg);
+  case DRM_IOCTL_VC4_QPU_SELFTEST:
+    return vc4_qpu_selftest(arg);
   default:
     return -1;
   }

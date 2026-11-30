@@ -111,6 +111,7 @@ DRIVER_CHAR_OBJS = \
   $K/drivers/video/fbdev/bcm2708_fb.o \
   $K/drivers/gpu/drm/drm_drv.o \
   $K/drivers/gpu/drm/vc4/vc4_native.o \
+  $K/drivers/gpu/drm/vc4/vc4_v3d.o \
   $K/drivers/gpu/drm/vc4/vc4_firmware_kms.o
 
 DRIVER_TTY_OBJS = \
@@ -695,6 +696,7 @@ UPROGS=\
 	$U/_vmmap\
 	$U/_mmaptest\
 	$U/_drmtest\
+	$U/_v3dtest\
 	$U/_cowtest\
 	$U/_grind\
 	$U/_wc\

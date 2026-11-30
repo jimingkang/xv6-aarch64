@@ -7,6 +7,7 @@
 #define MBOX_TAG_GET_CLOCK_RATE    0x00030002U
 #define MBOX_TAG_GET_GPIO_STATE    0x00030041U
 #define MBOX_TAG_GET_GPIO_CONFIG   0x00030043U
+#define MBOX_TAG_SET_ENABLE_QPU    0x00030012U
 #define MBOX_TAG_SET_DOMAIN_STATE  0x00038030U
 #define MBOX_TAG_SET_GPIO_STATE    0x00038041U
 #define MBOX_TAG_SET_GPIO_CONFIG   0x00038043U
@@ -22,6 +23,7 @@
 #define MBOX_CLOCK_CORE  4U          // VPU core clock: also clocks BSC (I2C)
 
 // Firmware power domains: Linux RPI_POWER_DOMAIN_* + 1 (raspberrypi-power.c).
+#define MBOX_DOMAIN_V3D      11U   // RPI_POWER_DOMAIN_V3D (10) + 1
 #define MBOX_DOMAIN_UNICAM1  14U
 
 // GPIO expander lines driven by the firmware are numbered from 128.
