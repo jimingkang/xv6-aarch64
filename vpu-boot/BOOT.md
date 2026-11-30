@@ -240,7 +240,7 @@ $$
 
 ---
 
-## 6. 电源域
+## 6. 电源域、外设时钟与 WiFi 供电
 
 BCM283x 的每个大模块都有自己的电源域。**访问没上电的模块会卡死总线**，本项目吃过两次亏：dwc2 的同步外部中止，以及 V3D 把 VPU 卡死。
 
@@ -257,6 +257,84 @@ $$
 | PROC（ARM） | `PM_PROC 0x7E100110` | 见第 7 节 | `0x107F` |
 
 `0x107F` 的低 7 位依次是 POWUP、POWOK、ISPOW、MEMREP、MRDONE、ISFUNC、复位释放，全部为 1；`[17:16]` 是 CFG。
+
+### 6.1 按键后的初始化顺序（`stage1.py: key_got`）
+
+$$
+\texttt{pllc\_250} \rightarrow \texttt{set\_baud} \rightarrow \texttt{power\_image\_usb} \rightarrow \texttt{power\_grafx}
+\rightarrow \texttt{emmc\_clock} \rightarrow \texttt{wifi\_power} \rightarrow \texttt{start} \rightarrow \texttt{serve}
+$$
+
+顺序有依赖关系：
+- `emmc_clock` 用的是 PLLC_PER，所以必须排在 `pllc_250` 之后。
+- `wifi_power` 必须在 `start` 之前完成，ARM 起来时 WiFi 芯片才已经上电。
+
+### 6.2 PLLC_PER 与 EMMC（Arasan SDIO）时钟
+
+`pllc_250` 最后还装载了 PLLC 的外设通道：
+$$
+f_{\text{PLLC\_PER}} = \frac{f_{\text{VCO}}}{\texttt{A2W\_PLLC\_PER}=4} = \frac{2000}{4} = 500\ \text{MHz}
+$$
+装载步骤：写 `A2W_PLLC_PER 0x7E102520`，再在 `CM_PLLC` 里脉冲一次 `LOADPER`（`0x40`），最后清掉 `HOLDPER`。
+
+Arasan 主机控制器（WiFi 的 SDIO，GPIO34–39）的时钟：
+$$
+\texttt{CM\_EMMCCTL}=\text{源 }5\ (\text{PLLC\_PER}),\quad \texttt{CM\_EMMCDIV}=2\ll12
+\;\Rightarrow\; f_{\text{EMMC}} = \frac{500}{2} = 250\ \text{MHz}
+$$
+这个值等于 mailbox 对时钟 1 报告的值，xv6 的 `arasan-sdio` 用它来算 SD 时钟分频。没有这个时钟时，主机的软复位位永远不会清零，日志里表现为 `arasan-sdio: host reset failed`。
+
+### 6.3 GPCLK2：WiFi/BT 的 32.768 kHz 睡眠时钟
+
+CYW43455 需要一个 32 kHz 的低功耗时钟，由 GPCLK2 经 GPIO43（ALT0）送出：
+$$
+\text{DIV} = \frac{19.2\ \text{MHz}}{32768\ \text{Hz}} = 585.9375 = 585 + \frac{3840}{4096}
+$$
+$$
+\texttt{CM\_GP2DIV} = (585\ll12)\,|\,3840 = \texttt{0x249F00},\qquad
+\texttt{CM\_GP2CTL} = \text{MASH}1\,|\,\text{ENAB}\,|\,\text{OSC} = \texttt{0x291}
+$$
+MASH 1 让分数分频按平均值输出。xv6 的 `i2c-scan` 读回 `GP2 291,249f00`，说明设置已经生效。
+
+### 6.4 WL_ON：经 FXL6408 扩展器给 WiFi 芯片上电
+
+Pi 3B+ 的 SoC GPIO 不够，WL_ON、BT_ON、电源红灯、LAN_RUN、摄像头电源等线都挂在一颗 **FXL6408**（8 位 I2C GPIO 扩展器）上。这颗芯片接在 VideoCore 专用的位操作 I2C 总线上：
+
+| 项 | 值 |
+|---|---|
+| 总线 | SDA = GPIO46，SCL = GPIO47，外部上拉 |
+| 地址 | FXL6408 在 `0x43`；另有一个器件在 `0x1b`，尚未识别 |
+| ID 寄存器 `0x01` | `0xA2`：高 3 位 `101` 是 Fairchild 的厂商号；bit1 是复位标志，读一次就清零 |
+| 线号（Linux `raspberrypi,firmware-gpio`） | 0 BT_ON，**1 WL_ON**，2 PWR_LED_R，3 LAN_RUN，5 CAM_GPIO0，6 CAM_GPIO1 |
+
+FXL6408 上电后，8 根线全部是高阻输入（`DIR=0x00`，`HIZ=0xFF`），所以 WL_ON 被拉在低电平，WiFi 芯片不上电。这时 SDIO 的 CMD5 必然超时，`irq=0x18000` 就是命令超时。
+
+`wifi_power()` 依次做三次寄存器写，先给电平、再打开驱动，这样线上不会出现毛刺：
+
+| 顺序 | 寄存器 | 写入值 | 含义 |
+|---|---|---|---|
+| 1 | `0x05` OUT | `0x02` | 第 1 线输出电平为高 |
+| 2 | `0x03` DIR | `0x02` | 第 1 线改为输出 |
+| 3 | `0x07` HIZ | `0xFD` | 第 1 线退出高阻，其余线保持高阻 |
+
+写完以后等 150 ms，让芯片完成上电。
+
+**位操作 I2C 的实现方式。** 开漏总线的做法是：把引脚的输出锁存先用 `GPCLR1` 清成 0，之后
+- 拉低一根线 = 把它的 FSEL 设成输出；
+- 释放一根线 = 把它的 FSEL 设成输入，由外部上拉拉高。
+
+因此每半个时钟周期，总线状态只取决于 `GPFSEL4` 里 GPIO46（位 20:18）和 GPIO47（位 23:21）两个字段。`ARM.i2c_steps()` 在 Python 里把三次写入预先展开成一张字段表：每次写是 START、3 个字节（每字节 8 位加 1 个 ACK 时钟，每位 3 步）、STOP，三次写共 261 步，表尾是 `0xFFFFFFFF`。VPU 端的 `exp_write()` 只是一个回放循环：
+$$
+\texttt{GPFSEL4} \leftarrow (\texttt{GPFSEL4} \;\&\; \lnot\,\texttt{0xFC0000}) \;|\; \text{tab}[i],\qquad \text{每步 } 5\ \mu\text{s}
+$$
+每 bit 3 步，即 15 µs，SCL 约 67 kHz，低于 FXL6408 的 400 kHz 上限。在 Python 里按电平解码这张表，得到的正是
+`S 86 05 02 P  S 86 03 02 P  S 86 07 FD P`。回放循环不检查 ACK：这三次写在开机后的默认状态下是确定的。xv6 的 `fwexp_wifi_power()` 会读回寄存器，WL_ON 已为高时打印 `WL_ON already high`，以此验证。
+
+用表回放，而不是把每一步都展开成指令，是为了控制代码大小：每步展开要 50 多字节，表里每步只占 4 字节。也没有用 `bl` 调子程序，因为 key_got 这一段代码不保存 `lr`。
+
+### 6.5 ACT 指示灯
+
+GPIO29 设为输出并置高，绿色 ACT 灯常亮，表示 VPU 已走到启动 ARM 之前。官方固件同样把 GPIO29 设成输出。
 
 ---
 
@@ -401,6 +479,9 @@ $$
 | dwc2 同步外部中止 | USB 所在的 IMAGE 域没上电 | `power_image_usb()` |
 | 所有 mailbox 超时 | ARM 读未上电的 V3D 寄存器，卡住总线，VPU 停住 | `power_grafx()`，ASB 地址改为 `0x08/0x0C` |
 | `/init` 段错误 | mmcblk0p2 上的用户程序太旧（官方固件下同样出现） | 重写 fs.img |
+| arasan `host reset failed` | EMMC 外设时钟没开 | 装载 PLLC_PER，`emmc_clock()` 给 250 MHz |
+| SDIO CMD5 超时（`irq=0x18000`） | WL_ON 在 FXL6408 扩展器上，上电后是高阻，WiFi 芯片没电 | `wifi_power()` 经 GPIO46/47 位操作 I2C 写 OUT/DIR/HIZ |
+| 大块 CMD53 数据 CRC 错（`irq=0x208000`） | 待查，怀疑 GPIO34–39 的上拉或驱动强度 | 暂时靠驱动降到 64 字节分块 |
 
 ---
 
