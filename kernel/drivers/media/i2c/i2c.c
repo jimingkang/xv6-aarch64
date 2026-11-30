@@ -604,6 +604,14 @@ i2c0_scan(void)
     printf(" %x", *(volatile uint32 *)(GPIO_BASE + i * 4));
   printf(" GPLEV0/1 = %x %x", *(volatile uint32 *)(GPIO_BASE + 0x34),
          *(volatile uint32 *)(GPIO_BASE + 0x38));
+  // General-purpose clocks the firmware may route to GPIO42/43 (WiFi/BT
+  // 32 kHz sleep clock) and the PWM clock (audio on GPIO40/41).
+  {
+    volatile uint32 *cm = (volatile uint32 *)(PERIPHERAL_BASE + 0x101000UL);
+    printf(" CM_GP0/1/2 CTL,DIV = %x,%x %x,%x %x,%x PWM %x,%x",
+           cm[0x70 / 4], cm[0x74 / 4], cm[0x78 / 4], cm[0x7c / 4],
+           cm[0x80 / 4], cm[0x84 / 4], cm[0xa0 / 4], cm[0xa4 / 4]);
+  }
   printf("\ni2c-scan: GPIO44/45 levels SDA=%d SCL=%d fsel=%d/%d, ACK at:",
          gpio_level(44), gpio_level(45), gpio_get_fsel(44), gpio_get_fsel(45));
   for(int addr = 0x03; addr <= 0x77; addr++)
