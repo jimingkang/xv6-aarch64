@@ -22,7 +22,7 @@ VAR = 0x8001f000                 # result words, in L2 above the code
 (V_STEP, V_HSTS, V_CMD, V_OCR, V_RCA, V_SIG, V_P1TYPE, V_P1LBA,
  V_VBRSIG, V_FATLBA, V_DATALBA, V_SPC, V_CLUS, V_SECI, V_KCLUS, V_KSIZE,
  V_KMAGIC, V_KNCLUS, V_FATCACHE, V_FCLUS, V_FSIZE, V_ROOTCL, V_KW0,
- V_CFG, V_DST, V_LSTEP, V_LW0, V_LBYTES) = range(28)
+ V_CFG, V_DST, V_LSTEP, V_LW0, V_LBYTES, V_NENT, V_NRCL) = range(30)
 BUF0 = 0x80010000                # MBR
 BUF1 = 0x80010200                # partition 1 boot sector
 BUF2 = 0x80010400                # directory / file data sector
@@ -102,9 +102,10 @@ class SD:
         a, store = self.a, self.store
         a.mov(0, 0xffffffff); self.save(0, V_STEP)
         a.mov(0, 0)
-        for i in range(1, V_LBYTES + 1):
+        for i in range(1, V_NRCL + 1):
             self.save(0, i)
         a.mov(0, 0xffffffff); self.save(0, V_LSTEP)
+        a.mov(1, TGT); a.mov(0, 0); a.st(0, 1, 'b')
         # GPIO48-53 -> ALT0; pull-up on CMD/DAT0-3 (49-53), none on CLK
         a.mov(1, GPIO + 0x10); a.ld(0, 1)
         a.opi('and', 0, ~(0x3f << 24)); a.opi('or', 0, (4 << 24) | (4 << 27)); a.st(0, 1)
@@ -400,12 +401,15 @@ class SD:
         a.label('fat_find')
         self.ldv(0, V_ROOTCL); self.save(0, V_CLUS)
         a.mov(1, LFNBUF); a.mov(0, 0); a.st(0, 1, 'b')
+        a.mov(0, 0); self.save(0, V_NENT); self.save(0, V_NRCL)
         a.label('ff_clus')
+        self.ldv(0, V_NRCL); a.opi('add', 0, 1); self.save(0, V_NRCL)
         a.mov(0, 0); self.save(0, V_SECI)
         a.label('ff_sec')
         self.cluster_lba(); self.read_sector(0x72, 0, BUF2)
         a.mov(6, BUF2)
         a.label('ff_ent')
+        self.ldv(0, V_NENT); a.opi('add', 0, 1); self.save(0, V_NENT)
         a.ld(0, 6, 'b'); a.opi('cmp', 0, 0); a.b('eq', 'ff_none', short=False)
         a.opi('cmp', 0, 0xe5); a.b('eq', 'ff_clear', short=False)
         self.ld_ent(2, 11, 'b'); a.opi('cmp', 2, 0x0f); a.b('eq', 'ff_lfn', short=False)
@@ -514,5 +518,6 @@ class SD:
                           (' size=0x', V_KSIZE), (' clusters=0x', V_KNCLUS),
                           (' spc=0x', V_SPC),
                           ('\r\n  word0=0x', V_KW0), (' word@0x38=0x', V_KMAGIC),
-                          (' config=0x', V_CFG)):
+                          (' config=0x', V_CFG), (' root entries=0x', V_NENT),
+                          (' root clusters=0x', V_NRCL)):
             puts_hex(text, VAR + 4 * idx)
