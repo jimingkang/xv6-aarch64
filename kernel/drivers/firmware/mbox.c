@@ -62,6 +62,24 @@ msg_sync(int to_device)
   asm volatile("dsb sy" ::: "memory");
 }
 
+// The self-written VPU stage-1 (vpu-boot/mbox_vpu.py) keeps a debug block
+// at ARM physical 0x1000: magic 'MBVS', poll heartbeat, request count,
+// stage (1 wait, 2 tags, 3 flush, 4 reply), last word, last tag, last
+// MAIL0 status.  Print it on a timeout; it is absent under start.elf.
+#define VPU_DBG_PA    0x1000UL
+#define VPU_DBG_MAGIC 0x4d425653U
+
+static void
+vpu_dbg_print(const char *when)
+{
+  volatile uint32 *d = (volatile uint32 *)P2V(VPU_DBG_PA);
+  asm volatile("dc ivac, %0; dsb sy" :: "r"(d) : "memory");
+  if(d[0] != VPU_DBG_MAGIC)
+    return;
+  printf("mbox: vpu %s: beat=%x count=%x stage=%x word=%x tag=%x mail0sta=%x\n",
+         when, d[1], d[2], d[3], d[4], d[5], d[6]);
+}
+
 // Post msg[] (already filled) on the property channel and wait for its
 // reply.  Caller holds mbox_lock.  Returns 0 when our reply arrived.
 static int
@@ -82,8 +100,16 @@ mbox_call_locked(void)
   *(volatile uint32 *)(MBOX_BASE + MBOX_WRITE) = word;
   for(;;){
     while(mbox_rd(MBOX_STATUS) & MBOX_EMPTY)
-      if(r_cntvct_el0() >= deadline)
+      if(r_cntvct_el0() >= deadline){
+        printf("mbox: timeout tag=%x word=%x status=%x\n", msg[2], word,
+               mbox_rd(MBOX_STATUS));
+        vpu_dbg_print("now");
+        uint64 t = r_cntvct_el0() + r_cntfrq_el0() / 10;
+        while(r_cntvct_el0() < t)
+          ;
+        vpu_dbg_print("+100ms");
         return -1;
+      }
     if(mbox_rd(MBOX_READ) == word)
       break;
     stale++;                      // someone else's reply: keep waiting

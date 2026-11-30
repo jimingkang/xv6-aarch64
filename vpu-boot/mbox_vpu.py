@@ -11,7 +11,7 @@ are acknowledged (USB/IMAGE were powered before the ARM started).  Unknown
 tags are left without the response bit, which drivers treat as failure.
 
 Register use: r0-r5 scratch, r6 buffer, r7 tag pointer, r8 tag id,
-r9 value size, r11 mailbox word, r12 buffer end.
+r9 value size, r10 debug block, r11 mailbox word, r12 buffer end.
 """
 VPU_MAIL1_RD, VPU_MAIL1_STA = 0x7e00b9a0, 0x7e00b9b8      # ARM -> VPU (ARM_1_MAIL1)
 VPU_MAIL0_WRT, VPU_MAIL0_STA = 0x7e00b980, 0x7e00b998     # VPU -> ARM (ARM_1_MAIL0)
@@ -20,6 +20,12 @@ RESP = 0x80000000
 
 MVAR = 0x8001f300
 (M_COUNT, M_LASTTAG) = range(2)
+
+# Debug block the ARM can read: ARM physical 0x1000 (inside the range xv6
+# reserves below its kernel image), written through the uncached 0xC alias.
+DBG = 0xc0001000
+DBG_MAGIC = 0x4d425653                 # 'MBVS'
+(D_MAGIC, D_BEAT, D_COUNT, D_STAGE, D_WORD, D_TAG, D_STA) = range(7)
 
 BOARD_REV = 0x00a020d3                 # Pi 3B+ rev 1.3, 1 GB, Sony UK
 ARM_MEM = (0x00000000, 0x3c000000)
@@ -56,14 +62,32 @@ class MBOX:
         a.mov(0, RESP | nbytes); a.op('mov', 1, 7); a.opi('add', 1, 8); a.st(0, 1)
         a.b('al', 'mb_next', short=False)
 
+    def dbg(self, idx, reg):           # DBG[idx] = reg (uses r1; r10 = DBG)
+        a = self.a
+        a.op('mov', 1, 10)
+        if idx:
+            a.opi('add', 1, 4 * idx)
+        a.st(reg, 1)
+
+    def dbg_stage(self, v):            # uses r0, r1
+        self.a.mov(0, v); self.dbg(D_STAGE, 0)
+
     def serve(self):
         a = self.a
         a.mov(0, 0); a.mov(1, MVAR); a.st(0, 1)
+        a.mov(10, DBG)
+        for i in range(1, 7):
+            self.dbg(i, 0)
+        a.mov(0, DBG_MAGIC); self.dbg(D_MAGIC, 0)
         a.label('mb_wait')
+        self.dbg_stage(1)
+        a.label('mb_poll')
+        a.op('mov', 1, 10); a.opi('add', 1, 4 * D_BEAT); a.ld(0, 1); a.opi('add', 0, 1); a.st(0, 1)
         a.mov(1, VPU_MAIL1_STA); a.ld(2, 1); a.mov(3, MS_EMPTY); a.op('and', 2, 3)
-        a.opi('cmp', 2, 0); a.b('ne', 'mb_wait', short=False)
+        a.opi('cmp', 2, 0); a.b('ne', 'mb_poll', short=False)
         a.mov(1, VPU_MAIL1_RD); a.ld(11, 1)
         a.mov(1, MVAR); a.ld(0, 1); a.opi('add', 0, 1); a.st(0, 1)
+        self.dbg(D_COUNT, 0); self.dbg(D_WORD, 11); self.dbg_stage(2)
         a.op('mov', 0, 11); a.opi('and', 0, 0xf); a.opi('cmp', 0, 8)
         a.b('ne', 'mb_reply', short=False)                 # other channels: echo
         # buffer: ARM physical address -> uncached VC alias
@@ -77,6 +101,7 @@ class MBOX:
         a.op('cmp', 7, 12); a.b('ge', 'mb_done', short=False)
         a.ld(8, 7); a.opi('cmp', 8, 0); a.b('eq', 'mb_done', short=False)
         a.mov(1, MVAR + 4 * M_LASTTAG); a.st(8, 1)
+        self.dbg(D_TAG, 8)
         a.op('mov', 1, 7); a.opi('add', 1, 4); a.ld(9, 1)
         a.mov(2, 1024); a.op('cmp', 9, 2); a.b('gt', 'mb_done', short=False)
         handlers = []
@@ -134,12 +159,16 @@ class MBOX:
         a.mov(0, RESP); a.op('mov', 1, 6); a.opi('add', 1, 4); a.st(0, 1)
         # Read the buffer back through the same uncached alias before ringing
         # the ARM: the stores must have reached SDRAM when it reads them.
+        self.dbg_stage(3)
         a.op('mov', 7, 6)
         a.label('mb_flush')
         a.ld(0, 7); a.opi('add', 7, 4); a.op('cmp', 7, 12); a.b('lt', 'mb_flush', short=False)
         a.op('mov', 1, 6); a.opi('add', 1, 4); a.ld(0, 1)
         a.label('mb_reply')
-        a.mov(1, VPU_MAIL0_STA); a.ld(2, 1); a.mov(3, MS_FULL); a.op('and', 2, 3)
-        a.opi('cmp', 2, 0); a.b('ne', 'mb_reply', short=False)
+        self.dbg_stage(4)
+        a.label('mb_rpoll')
+        a.mov(1, VPU_MAIL0_STA); a.ld(2, 1); self.dbg(D_STA, 2)
+        a.mov(3, MS_FULL); a.op('and', 2, 3)
+        a.opi('cmp', 2, 0); a.b('ne', 'mb_rpoll', short=False)
         a.mov(1, VPU_MAIL0_WRT); a.st(11, 1)
         a.b('al', 'mb_wait', short=False)
