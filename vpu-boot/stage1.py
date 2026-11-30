@@ -28,6 +28,7 @@ echo characters typed on the console forever.
 import sys
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vpuasm import Asm
+from sdvpu import SD
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'bootcode.bin'
 UART = sys.argv[2] if len(sys.argv) > 2 else 'mini'
@@ -169,7 +170,9 @@ if PROBE:
 # --- VPU clock -> 19.2 MHz crystal, divider 1 ------------------------------
 # Same register sequence rpi-open-firmware uses to move the VPU onto PLLC,
 # with the oscillator as the source instead.
-if not SWEEP:
+# probe showed the Boot ROM already runs the VPU on the crystal (CTL=0x241,
+# DIV=0x1000), so the switch is off by default; VPU_TO_OSC=1 re-enables it.
+if not SWEEP and os.environ.get('VPU_TO_OSC') == '1':
     store(CM_VPUCTL, CM_PASSWORD | CM_FRAC | CM_SRC_OSC | CM_GATE)
     store(CM_VPUDIV, CM_PASSWORD | (1 << 12))
     store(CM_VPUCTL, CM_PASSWORD | CM_SRC_OSC | CM_GATE)
@@ -235,6 +238,11 @@ if SWEEP:
     a.b('ne', 'sweep_next', short=False)
     a.b('al', 'sweep', short=False)
 
+# --- SD card: SDHOST init, read MBR and partition 1's boot sector -----------
+sd = SD(a, store)
+if not SWEEP and not PROBE:
+    sd.run()
+
 # --- report (repeated every second until a key arrives, so a terminal opened
 # after power-on still sees it) ---------------------------------------------
 a.label('report')
@@ -247,6 +255,19 @@ a.lea(6, 'msg_vpuctl'); a.bl('puts')
 a.op('mov', 0, 8); a.bl('puthex')
 a.lea(6, 'msg_vpudiv'); a.bl('puts')
 a.op('mov', 0, 9); a.bl('puthex')
+SD_STRINGS = []
+def puts_hex(text, addr):
+    lab = 'sdmsg_%d' % len(SD_STRINGS); SD_STRINGS.append((lab, text))
+    a.lea(6, lab); a.bl('puts')
+    a.mov(1, addr); a.ld(0, 1); a.bl('puthex')
+if not SWEEP and not PROBE:
+    sd.report(puts_hex)
+    a.mov(1, sd_vars := __import__('sdvpu').VAR); a.ld(0, 1)
+    a.opi('cmp', 0, 0); a.b('ne', 'no_fs', short=False)
+    a.lea(6, 'msg_fs'); a.bl('puts')
+    a.mov(6, __import__('sdvpu').BUF1 + 0x52); a.bl('puts')
+    a.lea(6, 'msg_q'); a.bl('puts')
+    a.label('no_fs')
 a.lea(6, 'msg_echo'); a.bl('puts')
 a.mov(1, ST_CLO); a.ld(15, 1)
 a.label('report_wait')
@@ -298,7 +319,7 @@ a.opi('cmp', 4, 0)                # VPU ALU ops leave the flags alone
 a.b('ne', 'hex_loop', short=False)
 a.ret()
 
-a.label('banner');     a.string('\r\n\r\nxv6 VPU stage-1 (%s UART, VPU on 19.2 MHz crystal)\r\n' % UART)
+a.label('banner');     a.string('\r\n\r\nxv6 VPU stage-1 (%s UART, VPU 19.2 MHz, SDHOST)\r\n' % UART)
 a.label('msg_ver');    a.string('  VPU version        = 0x')
 a.label('msg_rsts');   a.string('\r\n  PM_RSTS            = 0x')
 a.label('msg_vpuctl'); a.string('\r\n  ROM CM_VPUCTL      = 0x')
@@ -310,6 +331,10 @@ a.label('msg_crlf');   a.string('\r\n')
 a.label('msg_p1');     a.string('\r\nxv6-vpu probe LOOP100K_US=0x')
 a.label('msg_p2');     a.string(' MU16_US=0x')
 a.label('msg_p3');     a.string(' VER=0x')
+for lab, text in SD_STRINGS:
+    a.label(lab); a.string(text)
+a.label('msg_fs');     a.string(" fs='")
+a.label('msg_q');      a.string("'")
 a.label('msg_echo');   a.string('\r\n  press a key for echo mode\r\n')
 
 img = a.assemble()

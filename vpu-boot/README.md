@@ -109,3 +109,25 @@ xv6-vpu probe LOOP100K_US=0x000065BA MU16_US=0x00001AA2 ROM CM_VPUCTL=0x00000241
 所以 MU_BAUD=20 一直是对的。之前看不到字的原因是：banner 只在上电瞬间打印一次，那时串口终端还没打开
 （扫描版前几档同理，几毫秒就过去了）；再加上 puthex 的死循环 bug。
 第 5 版的报告每秒重复一次，直到收到按键才进入回显。
+
+## 第 2 步：VPU 直接读 SD 卡（第 6 版，`make vpuboot`）
+
+`sdvpu.py` 按 ARM 侧 `kernel/drivers/mmc/host/sdhost.c` 的流程，生成 VPU 版的 SDHOST 驱动（轮询 PIO，
+系统定时器计超时）：
+
+1. GPIO48–53 → ALT0，CMD/DAT0–3 上拉；reset_host；400 kHz（19.2 MHz / 48）。
+2. CMD0 → CMD8(0x1AA) → ACMD41 循环 → CMD2 → CMD3（RCA）→ CMD7；SDSC 卡再发 CMD16。
+3. 数据时钟 19.2 MHz / 4 = 4.8 MHz，1 位总线，SLOW_CARD。
+4. CMD17 读 LBA 0（MBR）到 L2 0x80010000，取分区 1 的类型和起始 LBA；再读分区 1 的引导扇区到 0x80010200。
+
+报告每秒重复，多了这几行：
+
+```
+  SD step=0x00000000 HSTS=0x... CMD=0x... OCR=0x........ RCA=0x....0000
+  MBR sig=0x0000AA55 p1 type=0x0000000C lba=0x00002000
+  p1 boot sig=0x0000AA55 fs='FAT32   '
+```
+
+step=0 表示全部成功；否则 step 是失败的那一步：0x1nn 为命令 nn 失败（0x108 = CMD8，0x129 = ACMD41，
+0x141 = ACMD41 超时，0x133 = RCA 为 0，0x170/0x171 = 读 MBR/引导扇区），HSTS/CMD 是失败时的寄存器值。
+VPU 时钟不再切换（Boot ROM 已经是晶振 / 1）；需要时用 `VPU_TO_OSC=1 make vpuboot`。

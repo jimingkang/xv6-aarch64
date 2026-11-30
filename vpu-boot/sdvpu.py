@@ -1,0 +1,231 @@
+"""SDHOST (GPIO48-53) driver for the VPU stage-1, emitted through vpuasm.
+
+Follows kernel/drivers/mmc/host/sdhost.c (the ARM xv6 driver), with polling
+PIO and system-timer timeouts.  SDHOST is clocked by the core (VPU) clock,
+which the Boot ROM leaves on the 19.2 MHz crystal.
+
+Register use: r0-r5, r10 (step id), r12, r13 (RCA<<16), r14 (SDHC), r15
+(timer).  Results go to the VAR_* words so the repeated report can print
+them.  Every failing step jumps to sd_fail with its step id in r10.
+"""
+ST_CLO = 0x7e003004
+GPIO = 0x7e200000
+SD_BASE = 0x7e202000
+SDCMD, SDARG, SDTOUT, SDCDIV, SDRSP0 = 0x00, 0x04, 0x08, 0x0c, 0x10
+SDHSTS, SDVDD, SDEDM, SDHCFG, SDHBCT, SDDATA, SDHBLC = 0x20, 0x30, 0x34, 0x38, 0x3c, 0x40, 0x50
+CMD_NEW, CMD_FAIL, CMD_BUSY, CMD_NORESP, CMD_LONGRESP, CMD_READ = 0x8000, 0x4000, 0x800, 0x400, 0x200, 0x40
+HSTS_ERROR, HSTS_CLEAR = 0xf8, 0x7f8
+HCFG_WIDE_INT, HCFG_REL_CMD, HCFG_SLOW_CARD = 2, 1, 8
+CORE_HZ = 19200000
+
+VAR = 0x8001f000                 # result words, in L2 above the code
+(V_STEP, V_HSTS, V_CMD, V_OCR, V_RCA, V_SIG, V_P1TYPE, V_P1LBA,
+ V_VBRSIG) = range(9)
+BUF0 = 0x80010000                # MBR
+BUF1 = 0x80010200                # partition 1 boot sector
+
+class SD:
+    def __init__(self, a, store):
+        self.a, self.store, self.n = a, store, 0
+
+    def tag(self, s):
+        self.n += 1
+        return 'sd_%s_%d' % (s, self.n)
+
+    # --- small helpers -------------------------------------------------------
+    def rd(self, reg, off):
+        self.a.mov(1, SD_BASE + off); self.a.ld(reg, 1)
+
+    def wr(self, off, val):              # val: int or ('r', n)
+        if isinstance(val, tuple):
+            self.a.mov(1, SD_BASE + off); self.a.st(val[1], 1)
+        else:
+            self.store(SD_BASE + off, val)
+
+    def save(self, reg, idx):
+        self.a.mov(1, VAR + 4 * idx); self.a.st(reg, 1)
+
+    def t0(self):
+        self.a.mov(1, ST_CLO); self.a.ld(15, 1)
+
+    def elapsed_ge(self, us, label):     # branch if now - t0 >= us
+        a = self.a
+        a.mov(1, ST_CLO); a.ld(1, 1); a.op('sub', 1, 15)
+        a.mov(2, us); a.op('cmp', 1, 2)
+        a.b('ge', label, short=False)
+
+    def udelay(self, us):
+        a = self.a; t = self.tag('ud')
+        self.t0(); a.label(t)
+        a.mov(1, ST_CLO); a.ld(1, 1); a.op('sub', 1, 15)
+        a.mov(2, us); a.op('cmp', 1, 2)
+        a.b('lt', t)
+
+    def fail_if(self, reg, mask):        # if reg & mask: fail
+        a = self.a
+        a.opi('and', reg, mask); a.opi('cmp', reg, 0)
+        a.b('ne', 'sd_fail', short=False)
+
+    def wait_cmd_idle(self):
+        a = self.a; t = self.tag('idle'); d = self.tag('idled')
+        self.t0(); a.label(t)
+        self.rd(2, SDCMD); a.opi('and', 2, CMD_NEW); a.opi('cmp', 2, 0)
+        a.b('eq', d, short=False)
+        self.elapsed_ge(1000000, 'sd_fail')
+        a.b('al', t, short=False)
+        a.label(d)
+
+    def cmd(self, step, opcode, arg, flags=0, resp=None):
+        """arg: int or ('r', n).  resp: register for SDRSP0."""
+        a = self.a
+        a.mov(10, 0x100 | step)          # failure code: 0x1nn
+        self.wait_cmd_idle()
+        self.rd(2, SDHSTS); self.wr(SDHSTS, ('r', 2))
+        self.wr(SDARG, arg)
+        self.wr(SDCMD, (opcode & 0x3f) | flags | CMD_NEW)
+        self.wait_cmd_idle()
+        self.rd(2, SDCMD); self.fail_if(2, CMD_FAIL)
+        self.rd(2, SDHSTS); self.fail_if(2, HSTS_ERROR)
+        if resp is not None:
+            self.rd(resp, SDRSP0)
+
+    # --- card bring-up ---------------------------------------------------------
+    def init(self):
+        a, store = self.a, self.store
+        a.mov(0, 0xffffffff); self.save(0, V_STEP)
+        a.mov(0, 0)
+        for i in range(1, 9):
+            self.save(0, i)
+        # GPIO48-53 -> ALT0; pull-up on CMD/DAT0-3 (49-53), none on CLK
+        a.mov(1, GPIO + 0x10); a.ld(0, 1)
+        a.opi('and', 0, ~(0x3f << 24)); a.opi('or', 0, (4 << 24) | (4 << 27)); a.st(0, 1)
+        a.mov(1, GPIO + 0x14); a.ld(0, 1)
+        a.opi('and', 0, ~0xfff); a.opi('or', 0, 0x924); a.st(0, 1)
+        store(GPIO + 0x94, 2); self.udelay(5)
+        store(GPIO + 0x9c, 0x003e0000); self.udelay(5)
+        store(GPIO + 0x94, 0); store(GPIO + 0x9c, 0)
+        # reset_host()
+        for off, v in ((SDVDD, 0), (SDCMD, 0), (SDARG, 0), (SDTOUT, 0xf00000),
+                       (SDCDIV, 0x7ff), (SDHSTS, HSTS_CLEAR), (SDHCFG, 0),
+                       (SDHBCT, 0), (SDHBLC, 0)):
+            self.wr(off, v)
+        self.rd(0, SDEDM)
+        a.opi('and', 0, ~((0x1f << 14) | (0x1f << 9)))
+        a.opi('or', 0, (4 << 14) | (4 << 9))
+        self.wr(SDEDM, ('r', 0))
+        self.udelay(20000)
+        self.wr(SDVDD, 1)
+        self.udelay(20000)
+        div = CORE_HZ // 400000 - 2                   # 46 -> 400 kHz
+        self.wr(SDCDIV, div); self.wr(SDTOUT, CORE_HZ // (div + 2) // 2)
+        self.udelay(1000)
+        a.mov(13, 0); a.mov(14, 0)
+        self.cmd(0x00, 0, 0, CMD_NORESP)
+        self.cmd(0x08, 8, 0x1aa, resp=3)              # SD v2 cards only
+        a.opi('and', 3, 0xfff); a.mov(2, 0x1aa); a.op('cmp', 3, 2)
+        a.b('ne', 'sd_fail', short=False)
+        # ACMD41 until the card is ready (bit 31), up to ~1 s
+        a.mov(12, 1000)
+        a.label('sd_acmd41')
+        self.cmd(0x37, 55, ('r', 13))
+        self.cmd(0x29, 41, 0x40ff8000, resp=3)
+        a.opi('btest', 3, 31)
+        a.b('ne', 'sd_ready', short=False)
+        self.udelay(1000)
+        a.mov(10, 0x141)
+        a.opi('sub', 12, 1); a.opi('cmp', 12, 0)
+        a.b('eq', 'sd_fail', short=False)
+        a.b('al', 'sd_acmd41', short=False)
+        a.label('sd_ready')
+        self.save(3, V_OCR)
+        a.op('mov', 14, 3); a.opi('lsr', 14, 30); a.opi('and', 14, 1)   # SDHC
+        self.cmd(0x02, 2, 0, CMD_LONGRESP)
+        self.cmd(0x03, 3, 0, resp=13)
+        a.mov(2, 0xffff0000); a.op('and', 13, 2)
+        self.save(13, V_RCA)
+        a.mov(10, 0x133); a.opi('cmp', 13, 0); a.b('eq', 'sd_fail', short=False)
+        self.cmd(0x07, 7, ('r', 13), CMD_BUSY)
+        # SDSC cards address bytes and need CMD16; SDHC addresses sectors
+        a.opi('cmp', 14, 0); a.b('ne', 'sd_hc', short=False)
+        self.cmd(0x16, 16, 512)
+        a.label('sd_hc')
+        # data clock: 19.2 MHz / (2 + 2) = 4.8 MHz, 1-bit bus
+        self.wr(SDHCFG, HCFG_WIDE_INT | HCFG_REL_CMD | HCFG_SLOW_CARD)
+        self.wr(SDCDIV, 2); self.wr(SDTOUT, CORE_HZ // 4 // 2)
+        self.udelay(1000)
+
+    def read_sector(self, step, lba_reg, buf):
+        """Read one 512-byte sector (LBA in lba_reg) to buf; clobbers r0-r5."""
+        a = self.a
+        a.op('mov', 3, lba_reg)
+        nb = self.tag('nb')
+        a.opi('cmp', 14, 0); a.b('ne', nb)
+        a.opi('shl', 3, 9)
+        a.label(nb)
+        self.wr(SDHBCT, 512); self.wr(SDHBLC, 1)
+        self.cmd(step, 17, ('r', 3), CMD_READ)
+        a.mov(5, buf); a.mov(4, 128)
+        word, wait, got = self.tag('w'), self.tag('wf'), self.tag('got')
+        a.label(word)
+        self.t0()
+        a.label(wait)
+        self.rd(2, SDEDM); a.opi('lsr', 2, 4); a.opi('and', 2, 0x1f)
+        a.opi('cmp', 2, 0); a.b('ne', got, short=False)
+        self.rd(2, SDHSTS); self.fail_if(2, HSTS_ERROR)
+        self.elapsed_ge(1000000, 'sd_fail')
+        a.b('al', wait, short=False)
+        a.label(got)
+        self.rd(2, SDDATA); a.st(2, 5)
+        a.opi('add', 5, 4)
+        a.opi('sub', 4, 1); a.opi('cmp', 4, 0)
+        a.b('ne', word, short=False)
+        # wait_data_idle(): FSM back to IDENT/DATA, or force out of READWAIT
+        idle, force, done = self.tag('di'), self.tag('force'), self.tag('done')
+        self.t0()
+        a.label(idle)
+        self.rd(0, SDEDM); a.op('mov', 2, 0); a.opi('and', 2, 0xf)
+        a.opi('cmp', 2, 0); a.b('eq', done, short=False)
+        a.opi('cmp', 2, 1); a.b('eq', done, short=False)
+        a.opi('cmp', 2, 4); a.b('eq', force, short=False)
+        a.opi('cmp', 2, 0xa); a.b('eq', force, short=False)
+        self.elapsed_ge(1000000, 'sd_fail')
+        a.b('al', idle, short=False)
+        a.label(force)
+        a.opi('or', 0, 1 << 19); self.wr(SDEDM, ('r', 0))
+        a.label(done)
+        self.rd(2, SDHSTS); a.op('mov', 0, 2); self.fail_if(2, HSTS_ERROR)
+        self.wr(SDHSTS, ('r', 0))
+
+    def ldh(self, reg, addr):            # 16-bit load from an absolute address
+        self.a.mov(1, addr); self.a.ld(reg, 1, 'h')
+
+    def run(self):
+        """init, read MBR, read partition 1's boot sector; record results."""
+        a = self.a
+        self.init()
+        a.mov(0, 0); self.read_sector(0x170, 0, BUF0)
+        self.ldh(0, BUF0 + 0x1fe); self.save(0, V_SIG)
+        a.mov(1, BUF0 + 0x1c2); a.ld(0, 1, 'b'); self.save(0, V_P1TYPE)
+        self.ldh(12, BUF0 + 0x1c8); a.opi('shl', 12, 16)
+        self.ldh(0, BUF0 + 0x1c6); a.op('or', 12, 0)
+        self.save(12, V_P1LBA)
+        self.read_sector(0x171, 12, BUF1)
+        self.ldh(0, BUF1 + 0x1fe); self.save(0, V_VBRSIG)
+        a.mov(0, 0); a.mov(1, BUF1 + 0x5a); a.st(0, 1, 'b')   # NUL after "FAT32   "
+        a.mov(0, 0); self.save(0, V_STEP)
+        a.b('al', 'sd_end', short=False)
+        a.label('sd_fail')
+        self.save(10, V_STEP)
+        self.rd(0, SDHSTS); self.save(0, V_HSTS)
+        self.rd(0, SDCMD); self.save(0, V_CMD)
+        a.label('sd_end')
+
+    def report(self, puts_hex):
+        """Emit the report lines; puts_hex(label_text, var_index or None)."""
+        for text, idx in (('\r\n  SD step=0x', V_STEP), (' HSTS=0x', V_HSTS),
+                          (' CMD=0x', V_CMD), (' OCR=0x', V_OCR),
+                          (' RCA=0x', V_RCA),
+                          ('\r\n  MBR sig=0x', V_SIG), (' p1 type=0x', V_P1TYPE),
+                          (' lba=0x', V_P1LBA),
+                          ('\r\n  p1 boot sig=0x', V_VBRSIG)):
+            puts_hex(text, VAR + 4 * idx)

@@ -1,3 +1,4 @@
 bootcode.bin
 bootcode.dis
 videocoreiv.arch
+__pycache__/
