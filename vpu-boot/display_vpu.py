@@ -227,6 +227,11 @@ class Display:
         self.hsm_clock()
         self.mark(' pllh')
         self.pllh()
+        # Without a locked PLLH the HDMI core does not answer ("dbus") and a
+        # running PV2/HVS without a pixel clock has hung the system later on:
+        # leave the scanout off and let the report say why.
+        skip = arm.tag('dskip')
+        arm.ldv(0, A_DSTEP); a.opi('cmp', 0, 0); a.b('ne', skip, short=False)
         self.mark(' hdmi')
         self.hdmi_configure()
         self.mark(' pv2')
@@ -236,6 +241,7 @@ class Display:
         self.mark(' enable')
         self.hdmi_enable()
         self.mark(' done')
+        a.label(skip)
         self.wait(HVS_DISPSTAT1, 0x3f << 12, 1, 100000, 0x504)  # frame counter moves
         for reg, idx in ((HDMI_SCHED, A_SCHED), (PV_STAT, A_PVSTAT), (HVS_DISPSTAT1, A_HVSSTAT)):
             a.mov(1, reg); a.ld(0, 1); arm.save(0, idx)
