@@ -3,6 +3,7 @@
 #   make -C vpu-boot            -> bootcode.bin (+ bootcode.dis listing and
 #                                  bootcode.lst: every instruction explained,
 #                                  with the Python line that emitted it)
+#   make -C vpu-boot doc        -> doc/bootcode.pdf (XeLaTeX)
 #   make -C vpu-boot install    -> also copy bootcode.bin to the SD boot
 #                                  partition (RPI3_BOOTFS); the first install
 #                                  keeps the firmware's file as bootcode.bin.orig
@@ -82,9 +83,18 @@ install-tftp: bootcode.bin bootcode.dis
 		echo "installed firmware bootcode -> $(TFTPBOOT_DIR)/bootcode.bin.orig"; \
 	fi
 
+# doc/bootcode.pdf: the disassembly explained with hardware diagrams (XeLaTeX
+# with ctex/xeCJK; run twice for the contents and cross references)
+XELATEX ?= xelatex
+doc: doc/bootcode.pdf
+doc/bootcode.pdf: doc/bootcode.tex
+	cd doc && $(XELATEX) -interaction=nonstopmode -halt-on-error bootcode.tex >/dev/null && \
+		$(XELATEX) -interaction=nonstopmode -halt-on-error bootcode.tex >/dev/null
+	@echo "built $@"
+
 clean:
 	rm -f bootcode.bin bootcode.dis bootcode.lst bootcode.map.json
 
-.PHONY: all install install-tftp restore clean FORCE
+.PHONY: all doc install install-tftp restore clean FORCE
 
 FORCE:

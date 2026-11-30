@@ -4,3 +4,8 @@ videocoreiv.arch
 __pycache__/
 bootcode.map.json
 bootcode.lst
+doc/*.aux
+doc/*.log
+doc/*.out
+doc/*.toc
+doc/.preview/

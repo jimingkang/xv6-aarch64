@@ -1,0 +1,1046 @@
+% !TEX program = xelatex
+% 自写 bootcode.bin 的反汇编解读：启动、内存布局、VideoCore 与 ARM 通信
+% 编译：xelatex bootcode.tex（两遍，生成目录与交叉引用）
+%       或 make -C vpu-boot doc
+\documentclass[a4paper,10pt]{article}
+\usepackage[margin=2.1cm,headheight=14pt]{geometry}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\IfFontExistsTF{Noto Serif CJK SC}{%
+  \setCJKmainfont{Noto Serif CJK SC}[BoldFont=Noto Sans CJK SC]
+  \setCJKsansfont{Noto Sans CJK SC}
+  \setCJKmonofont{Noto Sans Mono CJK SC}}{%
+  \IfFontExistsTF{Songti SC}{%               macOS
+    \setCJKmainfont{Songti SC}[BoldFont=PingFang SC]
+    \setCJKsansfont{PingFang SC}
+    \setCJKmonofont{PingFang SC}}{%
+    \setCJKmainfont{FandolSong-Regular}[BoldFont=FandolHei-Regular]
+    \setCJKsansfont{FandolHei-Regular}
+    \setCJKmonofont{FandolFang-Regular}}}
+\IfFontExistsTF{DejaVu Sans Mono}{\setmonofont{DejaVu Sans Mono}[Scale=0.88]}{%
+  \IfFontExistsTF{Menlo}{\setmonofont{Menlo}[Scale=0.88]}{}}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,longtable,array,multirow}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds,shapes.multipart,decorations.pathreplacing,matrix}
+\usepackage{fancyhdr}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\linespread{1.25}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\setlist{itemsep=1pt,topsep=3pt}
+\captionsetup{font=small,labelfont=bf}
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+\renewcommand{\contentsname}{目录}
+\renewcommand{\refname}{参考资料}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small 自写 bootcode.bin 反汇编解读}
+\fancyhead[R]{\small\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\thepage}
+
+\definecolor{vcblue}{RGB}{23,96,140}
+\definecolor{vcgreen}{RGB}{40,120,70}
+\definecolor{vcorange}{RGB}{200,110,20}
+\definecolor{vcred}{RGB}{170,40,50}
+\definecolor{vcgray}{RGB}{110,115,120}
+\definecolor{codebg}{RGB}{248,249,250}
+
+% VPU 反汇编清单：地址  指令  ; 说明
+\lstdefinelanguage{vpu}{
+  sensitive=true,
+  morekeywords={mov,ld,ldb,st,add,sub,and,or,eor,bic,cmp,btest,bitset,bitclear,
+    lsr,shl,asr,mul,lea,b,bl,beq,bne,blt,bge,bgt,ble,bls,bhi,bcs,version,nop,di,ei},
+  morecomment=[l]{//},
+}
+\lstdefinestyle{vpu}{
+  language=vpu,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{vcblue}\bfseries,
+  commentstyle=\color{vcgreen},
+  columns=fixed, basewidth=0.52em,
+  keepspaces=true, breaklines=false,
+  frame=single, framerule=0.3pt, rulecolor=\color{vcgray!50},
+  backgroundcolor=\color{codebg},
+  xleftmargin=4pt, xrightmargin=4pt, aboveskip=6pt, belowskip=6pt,
+  showstringspaces=false,
+}
+\lstdefinestyle{c}{
+  language=C, basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{vcblue}\bfseries, commentstyle=\color{vcgreen},
+  columns=fullflexible, keepspaces=true, frame=single, framerule=0.3pt,
+  rulecolor=\color{vcgray!50}, backgroundcolor=\color{codebg},
+  showstringspaces=false, aboveskip=6pt, belowskip=6pt,
+}
+\lstdefinestyle{plain}{
+  basicstyle=\ttfamily\footnotesize, columns=fixed, basewidth=0.52em,
+  keepspaces=true, frame=single, framerule=0.3pt,
+  rulecolor=\color{vcgray!50}, backgroundcolor=\color{codebg},
+  aboveskip=6pt, belowskip=6pt,
+}
+\lstset{style=vpu}
+
+\renewcommand{\emph}[1]{\textbf{\color{vcred!80!black}#1}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\reg}[1]{\texttt{\small #1}}
+\newcommand{\hex}[1]{\texttt{0x#1}}
+
+% TikZ 公共样式
+\tikzset{
+  blk/.style={draw=vcblue!70!black,fill=vcblue!8,rounded corners=2pt,
+    align=center,font=\small,inner sep=4pt},
+  vpu/.style={blk,draw=vcred!70!black,fill=vcred!8},
+  arm/.style={blk,draw=vcgreen!70!black,fill=vcgreen!10},
+  per/.style={blk,draw=vcgray!80!black,fill=vcgray!8,font=\footnotesize},
+  ext/.style={blk,draw=vcorange!80!black,fill=vcorange!10,font=\footnotesize},
+  bus/.style={draw=vcblue!60!black,line width=3pt},
+  lnk/.style={-{Stealth[length=5pt]},thick,draw=vcgray!80!black},
+  lab/.style={font=\scriptsize\ttfamily,text=vcgray!80!black},
+  mem/.style={draw=vcgray!80!black,minimum width=40mm,align=center,font=\scriptsize,inner sep=2pt},
+}
+
+\title{\textbf{从反汇编读懂自写 bootcode.bin}\\[4pt]
+  \large Raspberry Pi 3B+（BCM2837）上的 VideoCore IV VPU 启动程序：\\
+  启动流程、内存布局、各硬件上电、VideoCore 与 ARM 的通信}
+\author{xv6-aarch64 项目 \quad 分支 \code{VideoCore}，目录 \code{vpu-boot/}}
+\date{2026 年 11 月 30 日（对应提交 1b80c3a 之后）}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+\noindent
+树莓派上电后，最先执行的不是 ARM，而是 VideoCore IV GPU 里的 VPU。官方流程依次运行 Boot ROM、\code{bootcode.bin}、\code{start.elf}，最后才放开 ARM。本项目用一个自己写的 \code{bootcode.bin}（约 31~KB）代替后两个阶段。它完成以下工作：
+初始化 UART、SD 卡、FAT32 和 LPDDR2 内存，装载 xv6 内核；
+把 PLLC 设到 250~MHz，给 USB、V3D、HDMI 等电源域上电；
+打开 WiFi 的时钟和电源，初始化 PLLH 与显示通路；
+配置 ARM 的地址映射和时钟后放开 ARM；
+随后自己留下来，扮演 \code{start.elf} 应答 ARM 的 property mailbox。
+
+本文对照硬件框图，从 \code{make} 生成的反汇编（\code{bootcode.dis}，以及带寄存器名和源码出处的 \code{bootcode.lst}）出发，一段一段解释机器码在做什么。文中所有地址、指令和数值都摘自实际生成的清单。
+\end{abstract}
+
+\tableofcontents
+\newpage
+%======================================================================
+\section{怎样读这份反汇编}
+%======================================================================
+
+\code{make -C vpu-boot} 产生三样东西：
+
+\begin{description}[leftmargin=2em,style=nextline]
+\item[\code{bootcode.bin}] 交给 Boot ROM 的映像。前 \hex{200} 字节是填充，Boot ROM 不执行；入口在 \hex{80000200}。
+\item[\code{bootcode.dis}] \code{vc4dis.py} 依据 hermanhermitage 的 \code{videocoreiv.arch} 编码表做的纯反汇编，用来核对每条指令的编码。
+\item[\code{bootcode.lst}] 逐行解释的清单（\code{vpulist.py} 生成）。在 \code{.dis} 的基础上，每条指令还带有：
+  \begin{itemize}
+  \item 寄存器的符号名，例如 \reg{CM\_PLLH}、\reg{A2W\_PLLH\_ANA[1]}；
+  \item C 风格的效果，例如 \code{r0 |= PASSWD | 0x3}；
+  \item 产生它的那一行 Python 源码及其注释。
+  \end{itemize}
+\end{description}
+
+程序是用 Python 写的：\code{vpuasm.py} 是一个两遍汇编器，\code{stage1.py} 等模块调用 \code{a.mov()}、\code{a.st()} 之类的方法逐条生成指令。汇编器记录每条指令时，顺着 Python 调用栈找到源码位置。所以清单里的每个字节都能追溯到一行源码，例如：
+
+\begin{lstlisting}
+    // ---- display_vpu.py:138  Display.pllh
+    //      self.w(CM_PLLH, PASS | CM_PLL_ANARST)
+80004b50:  01 e8 10 11 10 7e   mov r1, CM_PLLH       | r1 = CM_PLLH
+80004b56:  00 e8 00 01 00 5a   mov r0, 0x5a000100    | r0 = PASSWD | 0x100
+80004b5c:  10 09               st r0, (r1)           | *(32 *)r1 = r0
+\end{lstlisting}
+
+本文后面的清单为了排版作了压缩：地址只写低 16 位（完整地址是 \hex{8000}xxxx），去掉原始字节，\code{;} 后面是中文解释。所有 \code{CM\_*}、\code{A2W\_*}、\code{PM\_*} 寄存器的写入值都带密码 \hex{5A000000}，文中写成 \code{PASSWD|x}。
+
+%======================================================================
+\section{硬件总览}
+%======================================================================
+
+图~\ref{fig:hw} 是 BCM2837 中与 bootcode 有关的部分。图里的地址是 \emph{VideoCore 总线地址}：VPU 直接使用这些地址；ARM 看到的外设地址是把开头的 \hex{7E} 换成 \hex{3F}（见第~\ref{sec:mem} 节）。
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=4mm]
+% --- top row: VPU, mailbox, ARM
+\node[vpu,minimum width=46mm,minimum height=27mm] (vpu) at (0,0) {};
+\node[font=\small\bfseries,anchor=north] at (vpu.north) {VideoCore IV VPU};
+\node[vpu,fill=white,minimum width=19mm,font=\scriptsize] (rom) at ($(vpu.center)+(-11mm,2mm)$) {Boot ROM\\(片上)};
+\node[vpu,fill=white,minimum width=19mm,font=\scriptsize] (cores) at ($(vpu.center)+(11mm,2mm)$) {核 0 / 核 1\\标量 + 向量};
+\node[vpu,fill=white,minimum width=42mm,font=\scriptsize] (l2) at ($(vpu.center)+(0,-8.5mm)$) {L2 缓存 128 KiB：\texttt{0x80000000} 起\\bootcode 在这里执行};
+
+\node[blk,minimum width=36mm,minimum height=27mm,align=center] (mb) at (58mm,0) {};
+\node[font=\small\bfseries,anchor=north] at (mb.north) {ARM 控制块};
+\node[font=\scriptsize,align=left,anchor=north] at ($(mb.north)+(0,-5mm)$) {\texttt{0x7E00B000}\\
+  Mailbox 0 / 1 \texttt{+0x880/+0x8A0}\\ ARM\_TRANSLATE \texttt{+0x100}\\ ARM\_CONTROL0/1};
+
+\node[arm,minimum width=40mm,minimum height=27mm] (arm) at (110mm,0) {};
+\node[font=\small\bfseries,anchor=north] at (arm.north) {ARM Cortex-A53 ×4};
+\node[font=\scriptsize,align=center] at ($(arm.center)+(0,-2mm)$) {AArch64，PLLB 939 MHz / 2\\物理地址 \texttt{0x0} 起\\本地外设 \texttt{0x40000000}};
+
+% --- bus
+\draw[bus] (-25mm,-22mm) -- (135mm,-22mm);
+\node[font=\small\bfseries,text=vcblue!70!black,fill=white,inner sep=1pt] at (55mm,-22mm) {VideoCore 总线（AXI）};
+\draw[lnk,<->] (vpu.south) -- (vpu.south |- 0,-21mm);
+\draw[lnk,<->] (mb.south) -- (mb.south |- 0,-21mm);
+\draw[lnk,<->] (arm.south) -- (arm.south |- 0,-21mm) node[midway,left,lab,align=right]{经 ARM\_TRANSLATE：物理 X\\→ 总线 0xC0000000+X};
+\draw[lnk,<->,dashed] (vpu.east) -- node[above,lab]{VPU 侧} (mb.west);
+\draw[lnk,<->,dashed] (mb.east) -- node[above,lab]{ARM 侧} (arm.west);
+
+% --- peripherals: row 1 (internal), row 2 (with external chips)
+\matrix[row sep=3mm,column sep=2.5mm,ampersand replacement=\&] (p1) at (55mm,-33mm) {
+  \node[per] (cm) {CM 时钟管理\\\texttt{0x7E101000}}; \&
+  \node[per] (a2w) {A2W 模拟/PLL\\\texttt{0x7E102000}}; \&
+  \node[per] (pm) {PM 电源管理\\\texttt{0x7E100000}}; \&
+  \node[per] (st) {系统定时器\\\texttt{0x7E003000}}; \&
+  \node[per] (v3d) {V3D\\\texttt{0x7EC00000}}; \&
+  \node[per] (usb) {USB (dwc2)\\\texttt{0x7E980000}}; \&
+  \node[per] (hvs) {HVS\\\texttt{0x7E400000}}; \&
+  \node[per] (pv) {PixelValve 2\\\texttt{0x7E807000}}; \\
+};
+\matrix[column sep=10mm,ampersand replacement=\&] (p2) at (55mm,-50mm) {
+  \node[per] (uart) {mini UART\\\texttt{0x7E215000}}; \&
+  \node[per] (sdh) {SDHOST\\\texttt{0x7E202000}}; \&
+  \node[per] (gpio) {GPIO\\\texttt{0x7E200000}}; \&
+  \node[per] (emmc) {Arasan EMMC\\\texttt{0x7E300000}}; \&
+  \node[per] (sdc) {SDRAM 控制器\\\texttt{0x7EE00000}}; \&
+  \node[per] (hdmi) {HD \texttt{0x7E808000}\\HDMI \texttt{0x7E902000}}; \\
+};
+\foreach \n in {cm,a2w,pm,st,v3d,usb,hvs,pv} \draw[vcgray!60] (\n.north) -- (\n.north |- 0,-22mm);
+\node[lab,anchor=west] at ($(p2.east)+(1mm,0)$) {\shortstack[l]{这一排同样\\挂在总线上}};
+
+% --- external chips, straight below row 2
+\foreach \n/\t/\nm in {uart/{串口终端\\115200}/ser, sdh/{SD 卡\\FAT32}/sd, gpio/{FXL6408\\I2C 扩展器 \texttt{0x43}}/fxl,
+    emmc/{CYW43455\\WiFi/BT}/wifi, sdc/{LPDDR2\\1 GB}/ddr, hdmi/{HDMI 接口}/con}
+  \node[ext,minimum height=9mm] (\nm) at ($(\n.south)+(0,-17mm)$) {\t};
+\draw[lnk] (uart) -- node[right,lab]{GPIO14/15} (ser);
+\draw[lnk] (sdh) -- node[right,lab]{GPIO48--53} (sd);
+\draw[lnk] (gpio) -- node[right,lab,align=left]{GPIO46/47 I2C\\GPIO43 32 kHz} (fxl);
+\draw[lnk] (emmc) -- node[right,lab,align=left]{GPIO34--39\\SDIO} (wifi);
+\draw[lnk] (sdc) -- (ddr);
+\draw[lnk] (hdmi) -- (con);
+\draw[lnk,vcorange!80!black] (fxl.east) -- node[below,lab]{WL\_ON} (wifi.west);
+\draw[lnk,vcblue] (hvs) -- (pv);
+\draw[lnk,vcblue] (pv.south) -- (pv.south |- hdmi.north) node[pos=0.5,right,lab]{像素};
+\end{tikzpicture}}
+\caption{BCM2837 中 bootcode 用到的部分。上排是三个“主动方”：VPU、两者之间的 ARM 控制块（mailbox）、ARM；下排是外设及其总线基址；最下面是板上芯片。}
+\label{fig:hw}
+\end{figure}
+
+几条基本事实贯穿全文：
+
+\begin{enumerate}
+\item VPU 与 ARM 共享同一条总线和同一块 SDRAM，但\emph{各自看到的地址不同}：VPU 用总线地址，ARM 用物理地址，二者之间隔着 ARM\_TRANSLATE 表。
+\item 时钟（CM）、模拟部分与 PLL（A2W）、电源（PM）三组寄存器的写入值都要带密码 \hex{5A000000}，没带密码的写入会被硬件忽略。
+\item 每个大模块都有自己的电源域。\emph{访问没上电的模块会让总线卡死}，发出请求的核随之停住，不会产生任何错误信息。
+\item 上电时 VPU 只有片上 128~KiB 的 L2 可用。SDRAM 要由 bootcode 自己初始化之后才能使用。
+\end{enumerate}
+
+%======================================================================
+\section{VPU 指令速成：看懂反汇编需要的最少知识}
+%======================================================================
+
+\subsection{寄存器与调用约定}
+VPU 有 32 个 32 位寄存器：\code{r0}--\code{r23} 通用，\code{r24} 是 \code{gp}，\code{r25} 是 \code{sp}，\code{r26} 是 \code{lr}，\code{r30} 是 \code{sr}（状态），\code{r31} 是 \code{pc}。
+本项目只用到 \code{r0}--\code{r15} 和 \code{lr}，约定如下：
+
+\begin{center}\small
+\begin{tabular}{ll}
+\toprule
+寄存器 & 用途 \\ \midrule
+\code{r0}, \code{r1} & 临时；\code{store(addr,v)} 固定用 \code{r1}=地址、\code{r0}=值 \\
+\code{r2}--\code{r5} & 临时、轮询结果、循环计数 \\
+\code{r6} & \code{puts} 的字符串指针；mailbox 缓冲区基址 \\
+\code{r7}--\code{r9} & 启动时保存版本号、Boot ROM 的 \reg{CM\_VPUCTL/DIV}；mailbox 中是 tag 指针/id/长度 \\
+\code{r10} & 失败步骤码；mailbox 中是调试块基址 \code{0xC0000F00} \\
+\code{r13}, \code{r14} & SD 卡 RCA、是否 SDHC \\
+\code{r15} & 计时起点（\reg{ST\_CLO} 的快照） \\
+\code{lr}（\code{r26}） & \code{bl} 的返回地址；子程序以 \code{b r26} 返回，不压栈，所以不能嵌套调用 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{指令长度由第一个半字决定}
+
+VPU 指令是 16/32/48/80 位变长的，由第一个半字的高位决定长度，如图~\ref{fig:len}。本项目只用到 16、32、48 位三种。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  cell/.style={draw,minimum height=6mm,minimum width=#1,anchor=west,inner sep=1pt,font=\scriptsize\ttfamily}]
+\def\row#1#2#3{\node[anchor=east,font=\footnotesize] at (-1mm,#1) {#2}; #3}
+\row{0}{16 位}{\node[cell=8mm,fill=vcred!15] at (0,0) {0xxx}; \node[cell=40mm] at (8mm,0) {op / rd / rs / imm5};}
+\row{-8mm}{32 位}{\node[cell=8mm,fill=vcred!15] at (0,-8mm) {1001}; \node[cell=40mm] at (8mm,-8mm) {cond / 偏移高位}; \node[cell=48mm,fill=gray!8] at (48mm,-8mm) {偏移低 16 位};}
+\row{-16mm}{48 位}{\node[cell=8mm,fill=vcred!15] at (0,-16mm) {1110}; \node[cell=40mm] at (8mm,-16mm) {op / rd}; \node[cell=96mm,fill=gray!8] at (48mm,-16mm) {32 位立即数（小端）};}
+\node[font=\scriptsize,text=vcgray,anchor=west] at (0,-23mm) {每个半字都按小端存放：字节流 \texttt{01 e8 08 10 10 7e} = 半字 \texttt{0xe801}，然后立即数 \texttt{0x7e101008}};
+\end{tikzpicture}
+\caption{第一个半字的最高 4 位决定指令长度。}
+\label{fig:len}
+\end{figure}
+
+本项目用到的编码（来自 \code{vpuasm.py}，每一种都和官方 \code{bootcode.bin} 的反汇编核对过）：
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+形式 & 位模式 & 例子（字节 → 指令） \\ \midrule
+\code{op rd, rs}      & \code{010p pppp ssss dddd} & \code{07 40} → \code{mov r7, r0} \\
+\code{op rd, \#u5}    & \code{011q qqqu uuuu dddd} & \code{10 62} → \code{add r0, 1} \\
+\code{ld/st rd,(rs)}  & \code{0000 1wwL ssss dddd} & \code{10 09} → \code{st r0, (r1)} \\
+\code{bcc} 短         & \code{0001 1ccc cooo oooo} & \code{fb 18} → \code{bne} $-10$ 字节 \\
+\code{bcc} 长         & \code{1001 cccc 0ooo oooo} + o16 & \code{00 91 f4 3a} → \code{bne park} \\
+\code{bl}             & \code{1001 oooo 1ooo oooo} + o16 & \code{bl puts} \\
+\code{op rd, \#imm32} & \code{1110 10pp pppd dddd} + imm32 & \code{01 e8 \ldots} → \code{mov r1, 0x7e101008} \\
+\code{lea rd, label}  & \code{1110 0101 000d dddd} + (label$-$pc) & \code{add r5, pc, \ldots} \\
+\code{b r26}（返回）  & \code{0000 0000 0101 1010} & \code{5a 00} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{手工解码两条。}
+\code{fb 18} 的半字是 \hex{18fb} $=$ \code{0001\,1\,000\,1\,111\,1011}：条件 $c=$\code{0001}（\code{ne}），7 位偏移 \code{1111011}$=-5$ 个半字，即 $-10$ 字节。它位于 \hex{8000024e}，目标是 $\hex{8000024e}-10=\hex{80000244}$，正是延时循环的标签 \code{d1}。
+
+\code{00 91 f4 3a} 是两个半字 \hex{9100}、\hex{3af4}：\code{1001}，条件 \code{0001}（\code{ne}），偏移 $=\hex{3af4}$ 个半字 $=\hex{75e8}$ 字节，目标是 $\hex{80000204}+\hex{75e8}=\hex{800077ec}$，正是 \code{park}。
+
+\subsection{最容易踩的坑：ALU 指令不改标志位}
+VPU 的 \code{add/sub/and/or} 等运算\emph{不设置}条件标志，只有 \code{cmp} 和 \code{btest} 设置。所以每个条件跳转前都必须有一条 \code{cmp}：
+\begin{lstlisting}
+7848  sub r4, 1                     // r4 -= 1，标志位不变！
+784a  cmp r4, 0                     // 必须显式比较
+784c  bne hex_loop
+\end{lstlisting}
+最早的版本把这里写成 ARM 式的 \code{sub; bne}，\code{puthex} 于是无限输出 \code{0}，因为 \code{bne} 看到的是更早一条 \code{cmp} 留下的标志。
+
+\begin{center}\small
+\begin{tabular}{llll}
+\toprule
+条件 & 含义 & 条件 & 含义 \\ \midrule
+\code{eq}/\code{ne} & 相等 / 不等（Z） & \code{lt}/\code{ge} & 有符号 $<$ / $\ge$ \\
+\code{lo}（\code{bcs}）/\code{hs} & 无符号 $<$ / $\ge$ & \code{gt}/\code{le} & 有符号 $>$ / $\le$ \\
+\code{hi}/\code{ls} & 无符号 $>$ / $\le$ & \code{al} & 总是 \\
+\bottomrule
+\end{tabular}
+\end{center}
+超时判断用的是 $\text{now}-t_0$ 与上限做\emph{有符号}比较（\code{blt}/\code{bge}）。系统定时器回绕时差值仍然正确，因为 $2^{32}$ µs 约 71 分钟，远大于任何超时值。
+
+%======================================================================
+\section{启动流程总览}
+%======================================================================
+
+图~\ref{fig:flow} 把 bootcode 的执行顺序和清单里的地址对应起来。左边是 VPU 的执行顺序，右边是 ARM 被放开以后的执行。两边在 mailbox 处相遇。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  vst/.style={vpu,minimum width=62mm,font=\footnotesize,align=left,text width=58mm},
+  ast/.style={arm,minimum width=48mm,font=\footnotesize,align=left,text width=44mm},
+  ad/.style={lab,anchor=east},
+  node distance=2.2mm]
+\node[vst,fill=vcgray!10,draw=vcgray] (rom) {Boot ROM：从 SD 卡 FAT 分区读 \texttt{bootcode.bin} 到 L2，从偏移 \texttt{0x200} 开始执行};
+\node[vst,below=of rom] (s1) {\textbf{入口}：只留核 0；保存 Boot ROM 的 VPU 时钟};
+\node[vst,below=of s1] (s2) {GPIO14/15 → mini UART（19.2 MHz，\texttt{MU\_BAUD}=20）};
+\node[vst,below=of s2] (s3) {SDHOST 初始化，读 MBR、FAT32、\texttt{config.txt}};
+\node[vst,below=of s3] (s4) {LPDDR2 SDRAM 初始化与自检};
+\node[vst,below=of s4] (s5) {把内核读到 ARM 物理 \texttt{0x80000}};
+\node[vst,below=of s5] (s6) {每秒打印报告，等串口按键};
+\node[vst,below=of s6] (s7) {PLLC → 250 MHz，按实测重算波特率};
+\node[vst,below=of s7] (s8) {IMAGE/USB、GRAFX/V3D 电源域；EMMC 时钟};
+\node[vst,below=of s8] (s9) {WiFi：GPCLK2 32 kHz，FXL6408 拉高 WL\_ON};
+\node[vst,below=of s9] (s10) {显示：HDMI 电源、HSM、PLLH，HDMI/PV2/HVS};
+\node[vst,below=of s10] (s11) {\textbf{启动 ARM}：armstub、ARM\_TRANSLATE、PLLB、PM\_PROC、放开};
+\node[vst,below=of s11,fill=vcred!18] (s12) {\textbf{mailbox 服务}：永远轮询 MAIL1，应答 property tag};
+\foreach \n/\a in {s1/0200,s2/021a,s3/02ee,s4/2174,s5/31cc,s6/36a0,s7/39fc,s8/3c96,s9/4472,s10/49be,s11/51ea,s12/6cc6}
+  \node[ad] at (\n.west) {\texttt{0x8000\a}\,};
+\foreach \a/\b in {rom/s1,s1/s2,s2/s3,s3/s4,s4/s5,s5/s6,s6/s7,s7/s8,s8/s9,s9/s10,s10/s11,s11/s12} \draw[lnk] (\a) -- (\b);
+
+\node[ast,right=26mm of s11] (a1) {armstub（ARM 物理 \texttt{0x0}，26 个字）：\texttt{CNTFRQ}、\texttt{SMPEN}，跳到 \texttt{0x80000}};
+\node[ast,below=of a1] (a2) {xv6 \texttt{entry.S}：EL3 → EL1，核 0 进入 \texttt{main()}};
+\node[ast,below=of a2,fill=vcgreen!22] (a3) {内核驱动经 mailbox 问固件：内存、时钟、帧缓冲……};
+\draw[lnk] (a1) -- (a2); \draw[lnk] (a2) -- (a3);
+\draw[lnk,vcred,very thick] (s11.east) -- node[above,lab]{清 REQSTOP} (a1.west);
+\draw[lnk,<->,vcblue,very thick] (s12.east) -- node[pos=0.35,below,lab]{MAIL1 请求 / MAIL0 应答} (a3.west);
+\end{tikzpicture}
+\caption{启动顺序。左侧标注的是每一步第一条指令在 L2 中的地址（\texttt{bootcode.lst} 中可搜到）。}
+\label{fig:flow}
+\end{figure}
+
+几个关键的设计选择：
+\begin{itemize}
+\item \textbf{为什么要等按键？} 上电时串口终端往往还没打开。报告每秒重复一次，按键表示有人在看，然后才继续。用这个办法逐步调试了每一个硬件。
+\item \textbf{为什么先不用 PLLC？} 上电后 VPU 跑在 19.2~MHz 晶振上，这时的波特率是确定的：$19.2\,\text{MHz}/(8\cdot(20+1))=114\,286$（误差 $-0.8\%$）。SD、SDRAM 都在这个慢时钟下完成。按键之后才切到 PLLC，切完再实测波特率。
+\item \textbf{为什么 VPU 不退出？} xv6 的驱动要通过 property mailbox 询问内存大小、时钟、帧缓冲等。官方由 \code{start.elf} 应答，现在由我们的 VPU 应答（第~\ref{sec:mbox} 节）。
+\end{itemize}
+
+%======================================================================
+\section{内存布局}\label{sec:mem}
+%======================================================================
+
+\subsection{同一块 SDRAM 的三种视角}
+
+VideoCore 总线地址的最高两位选择 4 个“别名”，它们都指向同一块 1~GB SDRAM，区别只在于是否经过缓存：
+\[
+\text{bus} = (\text{alias} \ll 30) \,|\, \text{offset},\qquad
+\text{alias}\in\{\underbrace{0}_{\text{L1+L2}},\ \underbrace{1}_{\text{L2 一致}},\ \underbrace{2}_{\text{仅 L2}},\ \underbrace{3}_{\text{不缓存}}\}
+\]
+bootcode 本身在 \hex{8\ldots} 别名下的 L2 中执行。凡是要让 ARM 看见的数据（armstub、内核、mailbox 应答），一律通过 \hex{C\ldots} 别名写，绕过 VPU 的缓存，这样 ARM 读到的一定是 SDRAM 里的最新内容。
+
+ARM 一侧经过 ARM\_TRANSLATE 表把物理地址翻译成总线地址。这张表有 64 项，每项管 16~MB：
+\[
+\text{entry}_i=\frac{\hex{C0000000}+i\cdot 2^{24}}{2^{21}}\ (i=0..61),\qquad
+\text{entry}_{63}=\frac{\hex{7E000000}}{2^{21}}
+\]
+\[
+\Rightarrow\quad \text{bus}(X)=\hex{C0000000}+X\ \ (X<\hex{3E000000}),\qquad \hex{3F00xxxx}\mapsto\hex{7E00xxxx}
+\]
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm,font=\scriptsize]
+% VC bus column
+\node[font=\small\bfseries] at (20,104) {VideoCore 总线（VPU 看到的）};
+\foreach \y/\h/\t/\c in {0/20/{\texttt{0x00000000} 别名 0：L1+L2 缓存}/vcgray!10,
+                       20/20/{\texttt{0x40000000} 别名 1：L2 一致}/vcgray!10,
+                       40/20/{\texttt{0x80000000} 别名 2：仅 L2\\\textbf{bootcode 在这里执行}}/vcred!15,
+                       60/18/{\texttt{0xC0000000} 别名 3：不缓存\\\textbf{写给 ARM 的数据走这里}}/vcblue!15,
+                       78/4/{\texttt{0xFC000000} 帧缓冲（VC 内存）}/vcorange!25}
+  \node[mem,minimum height=\h mm,fill=\c,anchor=south] at (20,{100-\y-\h}) {\t};
+\node[mem,minimum height=8mm,fill=vcgreen!15,anchor=south] at (20,-14) {\texttt{0x7E000000} 外设（\texttt{0x7E00B000} ARM 控制块）};
+\node[lab] at (20,-17) {（外设在别名 1 的地址空间里，表示时单独画出）};
+
+% ARM physical column
+\node[font=\small\bfseries] at (95,104) {ARM 物理地址};
+\node[mem,minimum height=56mm,fill=vcgreen!10,anchor=south] (ram) at (95,44) {\texttt{0x00000000}--\texttt{0x3BFFFFFF}\\ARM 内存 960 MB\\[2mm]
+  \texttt{0x0} armstub \quad \texttt{0xF00} mailbox 调试块\\ \texttt{0x80000} xv6 内核};
+\node[mem,minimum height=12mm,fill=vcorange!20,anchor=south] (vcm) at (95,32) {\texttt{0x3C000000} VC 内存 48 MB\\帧缓冲 640×480×2 在开头};
+\node[mem,minimum height=6mm,fill=white,anchor=south] (gap) at (95,26) {\texttt{0x3E000000} 未映射};
+\node[mem,minimum height=10mm,fill=vcgreen!15,anchor=south] (per) at (95,16) {\texttt{0x3F000000} 外设};
+\node[mem,minimum height=8mm,fill=vcgray!10,anchor=south] (loc) at (95,8) {\texttt{0x40000000} ARM 本地外设\\（不经 TRANSLATE）};
+
+% arrows
+\draw[lnk,vcblue] (ram.west) -- node[above,lab,sloped]{entry 0..59：\texttt{0xC0000000}+X} (40,{100-60-9});
+\draw[lnk,vcorange!80!black] (vcm.west) -- node[below,lab,sloped]{entry 60..61} (40,{100-78-2});
+\draw[lnk,vcgreen!60!black] (per.west) -- node[below,lab,sloped]{entry 63} (40,-10);
+\end{tikzpicture}
+\caption{同一块 SDRAM 的总线别名（左），以及 ARM 物理地址经 ARM\_TRANSLATE 映射到总线（右）。}
+\label{fig:mmap}
+\end{figure}
+
+\subsection{L2 里的 bootcode 与 ARM 低端内存}
+
+Boot ROM 把 \code{bootcode.bin} 放进 L2，L2 共 128~KiB（\hex{80000000}--\hex{8001FFFF}）。SDRAM 初始化之前，这就是 VPU 全部的可用内存。图~\ref{fig:l2} 是这 128~KiB 的分配。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm,font=\scriptsize]
+\def\W{62}
+\newcommand{\seg}[5]{\node[mem,minimum width=\W mm,minimum height=#2 mm,fill=#4,anchor=south west] at (0,#1) {#3};
+  \node[lab,anchor=east] at (-1,{#1+#2}) {#5};}
+\seg{118}{4}{填充 512 B（Boot ROM 不执行）}{vcgray!15}{0x80000000}
+\seg{102}{16}{入口、UART、SDHOST、FAT32、config.txt\\(\texttt{SD.*}，到 0x2174)}{vcred!10}{0x80000200}
+\seg{92}{10}{SDRAM 初始化（\texttt{DRAM.*}）、装载内核、报告}{vcred!14}{0x80002174}
+\seg{74}{18}{按键后：PLLC、电源域、EMMC、WiFi/FXL6408\\显示（\texttt{Display.*}）、启动 ARM（\texttt{ARM.start}）}{vcred!18}{0x800039ca}
+\seg{64}{10}{mailbox 服务 \texttt{MBOX.serve} 与 tag 处理}{vcred!24}{0x80006cc6}
+\seg{58}{6}{\texttt{puts}/\texttt{puthex}、字符串}{vcred!8}{0x800077ec}
+\seg{30}{28}{（空）}{white}{0x80007d4c}
+\seg{18}{12}{BUF0 MBR \quad BUF1 引导扇区\\BUF2 目录/数据 \quad BUF3 FAT 缓存\\CFGBUF config.txt \quad LFNBUF 长文件名 \quad TGT}{vcblue!10}{0x80010000}
+\seg{8}{10}{（空）}{white}{0x80011a20}
+\seg{0}{8}{VAR (SD) \quad DVAR (SDRAM)\\AVAR (ARM/电源/显示) \quad MVAR (mailbox)}{vcgreen!15}{0x8001f000}
+\node[lab,anchor=east] at (-1,0) {0x80020000};
+
+\begin{scope}[xshift=88mm]
+\node[font=\small\bfseries,anchor=south] at (25,124) {ARM 物理低端（SDRAM）};
+\node[mem,minimum width=50mm,minimum height=10mm,fill=vcgreen!15,anchor=south west] at (0,112) {armstub 26 个字\\（VPU 经 \texttt{0xC0000000} 写入）};
+\node[lab,anchor=east] at (-1,122) {0x000};
+\node[mem,minimum width=50mm,minimum height=8mm,fill=vcblue!12,anchor=south west] at (0,104) {mailbox 调试块 8 个字\\'MBVS'、心跳、计数、阶段……};
+\node[lab,anchor=east] at (-1,112) {0xF00};
+\node[mem,minimum width=50mm,minimum height=20mm,fill=vcgreen!8,anchor=south west] at (0,80) {xv6 内核 \texttt{kernel8-xv6\_wifi.img}\\（VPU 经 \texttt{0xC0080000} 写入）};
+\node[lab,anchor=east] at (-1,100) {0x80000};
+\node[mem,minimum width=50mm,minimum height=10mm,fill=vcorange!20,anchor=south west] at (0,62) {帧缓冲 \texttt{0x3C000000}\\（总线 \texttt{0xFC000000}）};
+\node[lab,anchor=east] at (-1,72) {0x3C000000};
+\end{scope}
+\end{tikzpicture}
+\caption{左：L2 中 bootcode 的代码、缓冲区与变量。右：VPU 写给 ARM 的几处低端内存。}
+\label{fig:l2}
+\end{figure}
+
+\code{VAR}/\code{DVAR}/\code{AVAR}/\code{MVAR} 是每个模块存放结果的字数组，基址分别是 \hex{8001F000}/\hex{F100}/\hex{F200}/\hex{F300}。每个模块失败时把\emph{步骤码}写进第 0 个字（SD 是 \hex{1nn}，SDRAM 是 \hex{3nn}，电源是 \hex{4nn}，显示是 \hex{5nn}），报告循环把这些字逐个打印出来。清单里这些地址显示成 \code{AVAR.A\_DSTEP} 之类的名字。
+
+%======================================================================
+\section{逐段读反汇编}
+%======================================================================
+
+本节按执行顺序，从清单里摘出每个硬件的初始化代码，逐条解释。左列是地址的低 16 位。
+
+\subsection{入口：只留核 0，记下 Boot ROM 的时钟}
+
+\begin{lstlisting}
+0200  version r0                    // r0 = 核号/版本，bit16 = 1 表示核 1
+0202  btest r0, 16                  // Z = !(r0 & (1<<16))，与官方 bootcode.bin 的判断相同
+0204  bne park                      // 核 1 去 park：nop; b park 原地循环
+0208  mov r7, r0                    // r7 = 版本号，报告时打印
+020a  mov r1, CM_VPUCTL             // 0x7E101008
+0210  ld r8, (r1)                   // r8 = Boot ROM 留下的 VPU 时钟控制
+0212  mov r1, CM_VPUDIV             // 0x7E10100C
+0218  ld r9, (r1)                   // r9 = 分频值，报告里能看到 Boot ROM 怎么设的
+\end{lstlisting}
+
+两个 VPU 核都会从 \hex{80000200} 开始执行。官方 bootcode 用 \code{version} 指令的 bit16 区分它们，我们照做，让核 1 停在一个死循环里。
+
+\subsection{GPIO14/15 与 mini UART}
+
+\begin{lstlisting}
+021a  mov r1, GPFSEL1               // 0x7E200004：GPIO10-19 的功能选择，每脚 3 位
+0220  ld r0, (r1)
+0222  and r0, 0xfffc0fff            // 清 GPIO14 (位14:12) 和 GPIO15 (位17:15)
+0228  or r0, 0x00012000             // 两脚都设成 ALT5 = 010b，即 mini UART TXD1/RXD1
+022e  st r0, (r1)
+0230  mov r1, GPPUD ; mov r0, 0 ; st r0, (r1) // 上下拉：关闭
+023e  ... 150 次 nop 循环 (d1)         // 手册要求等 150 个周期
+0250  mov r1, GPPUDCLK0 ; mov r0, 0xc000 ; st // 时钟打到 GPIO14、15 上使其生效
+0270  mov r1, GPPUDCLK0 ; mov r0, 0 ; st // 撤掉时钟
+027e  mov r1, AUX_ENABLES ; mov r0, 1 ; st // 0x7E215004：打开 mini UART
+028c  MU_IER = 0, MU_CNTL = 0       // 关中断、先关收发
+02a8  MU_LCR = 3                    // 8 位数据
+02c4  MU_IIR = 0xc6                 // 清收发 FIFO
+02d2  mov r1, MU_BAUD ; mov r0, 0x14 ; st // 20：19.2 MHz/(8×21) = 114286 波特
+02e0  MU_CNTL = 3                   // 打开收发
+\end{lstlisting}
+
+\code{GPFSEL} 的每个字段是 3 位：\code{000} 输入、\code{001} 输出、\code{100} ALT0、\code{010} ALT5。mini UART 的时钟就是 VPU 时钟，所以
+\[
+\text{baud}=\frac{f_\text{VPU}}{8\,(\texttt{MU\_BAUD}+1)}=\frac{19.2\times10^6}{8\times21}=114\,286 .
+\]
+
+\subsection{子程序 \texttt{puts} / \texttt{puthex} 与调用约定}
+
+报告里的所有文字都靠这两个子程序输出：
+
+\begin{lstlisting}
+puts:                               // 入口：r6 = 字符串地址；用 r1-r3
+77f0  ldb r3, (r6)                  // 取一个字节
+77f2  cmp r3, 0
+77f4  beq puts_done                 // 遇到 0 结束
+77f6  mov r1, MU_LSR                // 0x7E215054
+77fc  ld r2, (r1)
+77fe  and r2, 0x20                  // bit5 = 发送 FIFO 可写
+7804  cmp r2, 0
+7806  beq puts_tx                   // 不可写就再查
+7808  mov r1, MU_IO ; st r3, (r1)   // 发出一个字符
+7810  add r6, 1
+7812  b puts
+7814  b r26                         // 返回：pc = lr
+puthex:                             // 入口：r0 = 要打印的 32 位数
+7816  mov r4, 8                     // 8 个十六进制位
+781c  mov r3, r0 ; lsr r3, 28       // 取最高 4 位
+7820  shl r0, 4
+7822  cmp r3, 10 ; blt hex_digit
+7826  add r3, 7                     // 10..15 -> 'A'..'F'
+7828  add r3, 0x30                  // + '0'
+782e  ... 等 MU_LSR.bit5，写 MU_IO
+7848  sub r4, 1 ; cmp r4, 0 ; bne hex_loop
+7850  b r26
+\end{lstlisting}
+
+调用方写成 \code{lea r6, msg; bl puts}。\code{bl} 把返回地址放进 \code{lr}（\code{r26}），子程序用 \code{b r26} 返回。没有栈，所以子程序内部不能再 \code{bl}。
+
+\subsection{SDHOST：发命令、读扇区}
+
+SDHOST 是 VPU 自己的 SD 控制器（ARM 的 Linux 驱动叫 \code{bcm2835-sdhost}），挂在 GPIO48--53 上，基址 \hex{7E202000}。\code{SD.cmd} 是发命令的模板，展开到每个调用点。下面是读扇区（CMD17）的一段：
+
+\begin{lstlisting}
+0cce  mov r3, r0                    // r3 = LBA
+0cd0  cmp r14, 0 ; bne nb           // r14 = 1 表示 SDHC：按扇区编址
+0cd4  shl r3, 9                     // 标准容量卡按字节编址：LBA×512
+0cd6  SDHBCT = 0x200                // 块长 512
+0ce4  SDHBLC = 1                    // 块数 1
+0cf2  mov r10, 0x170                // 失败步骤码，出错时报告它
+0cf8  r15 = ST_CLO                  // 计时起点
+0d00  mov r1, SD_BASE ; ld r2, (r1) // SDCMD
+0d08  and r2, 0x8000 ; cmp r2, 0    // NEW 位：上一条命令还在执行？
+0d10  beq sd_idled
+0d14  ... 超过 1 s (0xf4240 us) -> bge sd_fail
+0d2e  SDHSTS = SDHSTS               // 写 1 清除所有状态位
+0d3e  mov r1, SDARG ; st r3, (r1)   // 参数 = 地址
+0d46  mov r1, SD_BASE ; mov r0, 0x8051 ; st // SDCMD = NEW | READ | 17
+0d5c  ... 等 NEW 清零（同上，1 s 超时）
+0d8a  ld SDCMD ; and 0x4000 ; bne sd_fail // FAIL 位
+0d9e  ld SDHSTS ; and 0xf8 ; bne sd_fail // CRC/超时等错误位
+0db2  mov r5, 0x80010000            // 目标缓冲 BUF0
+0db8  mov r4, 0x80                  // 128 个字 = 512 字节
+0dc6  ld SDEDM ; lsr r2, 4 ; and r2, 0x1f // FIFO 中的字数
+0dd8  bne sd_got                    // 有数据就取
+        ...  ld SDDATA ; st r2, (r5) ; add r5, 4 ; sub r4, 1 ; bne
+\end{lstlisting}
+
+\code{SDCMD} 的写入值 \hex{8051} 拆开是：$\hex{8000}$（NEW，开始执行）$|$ $\hex{40}$（READ，有读数据）$|$ $\hex{11}=17$（命令号）。初始化阶段依次发 CMD0、CMD8、CMD55+ACMD41（循环直到卡就绪）、CMD2、CMD3、CMD7，然后把时钟提到 $19.2/(2+2)=4.8$~MHz。之后 \code{SD.fat} 读 MBR，在第 1 个分区找 FAT32 引导扇区，按簇链读根目录，支持长文件名，找到 \code{config.txt} 解析出 \code{kernel=}，再找到内核文件。
+
+\subsection{LPDDR2 SDRAM}
+
+\code{DRAM.run}（\hex{80002174} 起）是 rpi-open-firmware \code{sdram.c} 的逐行移植，每一步都有 1~s 超时，失败时写 \hex{3nn} 步骤码。其中写模式寄存器的模板如下：
+
+\begin{lstlisting}
+// write_mr(step, addr, data): 等 SD_MR.DONE，写命令，再等 DONE
+      mov r1, SD_MR ; ld ; and DONE ; ... // 0x7EE00090
+      mov r1, SD_MR ; mov r0, addr | data<<8 | RW ; st
+\end{lstlisting}
+
+依次是：PHY 与 DLL 复位、低速参数、MR2=4（RL6/WL3）、ZQ 校准（MR10）、读 MR5（厂商，3 = Elpida）和 MR8（容量，\hex{58} = 1~GB），然后切到 400~MHz，写入时序。最后在 5 个位置各写读 16~KB 图样做自检。刷新间隔
+\[
+t_\text{REFI}=\frac{3113}{400\ \text{MHz}}\approx 7.78\ \mu\text{s}\le 7.8\ \mu\text{s}.
+\]
+
+\subsection{PLLC → 250 MHz：给 VPU 换时钟}
+
+按键以后的第一件事。PLL 的寄存器分两组：\code{A2W\_*} 是模拟部分（分频比、增益），\code{CM\_PLLC} 是数字部分（复位、装载）。
+
+\begin{lstlisting}
+39fc  A2W_XOSC_CTRL |= PASSWD|0x1   // 晶振送给 PLL（PLLCEN）
+3a12  A2W_PLLC_FRAC = PASSWD|0x15554// 小数部分 87380/2^20
+3a20  A2W_PLLC_CTRL = PASSWD|0x1034 // NDIV=0x34=52，PDIV=1
+3a2e  A2W_PLLC_ANA3..0 = 0x100, 0, 0x144000, 0 // 按 3->0 写，写 ANA0 时整组生效
+                                    // ANA1 bit14 = 反馈预分频 x2
+3a66  CM_PLLC = PASSWD|0x200 -> 0x2aa // 复位、保持各输出通道
+3a82  A2W_PLLC_DIG3..0 = ...        // 数字环路参数（同 rpi-open-firmware）
+3aba  A2W_PLLC_CTRL = PASSWD|0x21034// + PRST_DISABLE，上电
+3b00  A2W_PLLC_CORE0 = PASSWD|2     // CORE0 通道 ÷2
+3b0e  CM_PLLC = 0x2ab -> 0x2aa -> 0x2a8 // LOADCORE0 脉冲，再放开 HOLDCORE0
+3b38  CM_VPUCTL = PASSWD|0x241      // 先切回晶振（源 1）
+3b46  CM_VPUDIV = PASSWD|0x4000     // ÷4
+3b54  CM_VPUCTL = PASSWD|0x45 -> 0x55 // 源 5 = PLLC_CORE0，再置 ENAB
+3b70  CM_TIMERDIV = PASSWD|0x13333  // 19 + 819/4096 = 19.2：系统定时器保持 1 MHz
+3b8c  A2W_PLLC_PER = PASSWD|4       // PER 通道 ÷4 = 500 MHz（EMMC、HSM 用）
+\end{lstlisting}
+
+\[
+f_\text{VCO}=2\times19.2\times\Big(52+\frac{87380}{2^{20}}\Big)\approx 2000\ \text{MHz},\quad
+f_\text{CORE0}=\frac{2000}{2}=1000,\quad f_\text{VPU}=\frac{1000}{4}=250\ \text{MHz}.
+\]
+因子 2 来自 \reg{ANA1} 的 bit14。早期漏算这个因子，把 \code{CM\_VPUDIV} 设成 2，VPU 实际跑到 500~MHz，一按键就崩溃。换完时钟以后，\code{set\_baud} 把 \code{MU\_BAUD} 设成 100，连发 16 字节并用 \reg{ST\_CLO} 计时 $T$，再算出正确的分频：$\texttt{MU\_BAUD}=140278/T-1$，实测为 267。
+
+\subsection{电源域：POWUP → POWOK → … → ISFUNC}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=3mm,font=\footnotesize]
+\foreach \i/\t [count=\k] in {a/{POWUP\\置 bit0},b/{等 POWOK\\bit1，CFG 1→3},c/{ISPOW\\bit2},d/{MEMREP\\bit3},e/{等 MRDONE\\bit4},f/{ISFUNC\\bit5},g/{释放复位\\bit6}}
+  \node[blk,minimum width=17mm,minimum height=10mm] (\i) at (\k*20mm,0) {\t};
+\foreach \x/\y in {a/b,b/c,c/d,d/e,e/f,f/g} \draw[lnk] (\x) -- (\y);
+\node[lab,below=2mm of d] {全部完成时低 7 位 = \texttt{0x7F}；\texttt{PM\_IMAGE}=\texttt{0x3107F}，\texttt{PM\_GRAFX}=\texttt{0x1107F}，\texttt{PM\_PROC}=\texttt{0x107F}};
+\end{tikzpicture}
+\caption{一个电源域的上电状态机（\texttt{wait\_powok} + \texttt{complete\_powerup}）。}
+\label{fig:pm}
+\end{figure}
+
+等 POWOK 时，如果 1~ms 内没有出现，就把 \code{CFG}（bit17:16）加一，加大上电电流再等，最多到 3：
+
+\begin{lstlisting}
+3cf2  r15 = ST_CLO
+3cfa  mov r1, PM_IMAGE ; ld r2, (r1)// 0x7E100108
+3d02  and r2, 2 ; cmp r2, 0         // POWOK?
+3d0a  bne powok
+3d0e  ... 未到 1000 us -> blt 再查
+3d24  and r12, 0xfffcffff           // 清 CFG
+3d2a  or r12, 0x10000               // CFG = 1
+3d30  mov r1, PM_IMAGE ; st r12, (r1) // r12 一直保存着带密码的 PM 值
+3d38  ... 再等 1 ms，不行 CFG = 2，再 CFG = 3，都失败 -> 0x4nn
+\end{lstlisting}
+
+\begin{center}\small
+\begin{tabular}{lll}
+\toprule
+域 & 寄存器 & 额外步骤 \\ \midrule
+IMAGE（USB 等） & \reg{PM\_IMAGE} \hex{7E100108} & 两遍上电；\code{PERIRSTN} 复位；\reg{PM\_USB.CTRLEN}；\reg{A2W\_XOSC.USBEN} \\
+GRAFX（V3D） & \reg{PM\_GRAFX} \hex{7E10010C} & V3D 时钟 250~MHz；复位中给时钟脉冲；释放 \code{V3DRSTN}；打开 ASB 桥 \\
+HDMI & \reg{PM\_HDMI} \hex{7E100058} & 置 RSTDR、置 CTRLEN、清 LDOPD，200~µs 后清 RSTDR \\
+PROC（ARM） & \reg{PM\_PROC} \hex{7E100110} & 见 \ref{sec:armstart} 节 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+漏掉任何一个域都会卡死总线。这类故障出现过两次：USB 所在的 IMAGE 域没上电，dwc2 驱动遇到同步外部中止；V3D 没上电，ARM 读 V3D 寄存器时整条总线卡住，连带 VPU 的 mailbox 服务也停了。
+
+\subsection{WiFi 电源：FXL6408 的 I2C 波形表}
+
+WL\_ON 不在 SoC 的 GPIO 上，而在 I2C 扩展器 FXL6408（地址 \hex{43}）的第 1 线。这颗芯片接在 GPIO46/47 上，VPU 只能用位操作 I2C 去写它。做法是先在 Python 里把三次寄存器写入（\code{OUT=02}、\code{DIR=02}、\code{HIZ=FD}）展开成每半个时钟一项的表，VPU 只负责回放。
+
+开漏总线的诀窍：先把 GPIO46/47 的输出锁存清 0（\reg{GPCLR1}），之后“拉低”就是把 FSEL 设成输出，“释放”就是设成输入，由外部上拉拉高。所以每一步只需要改 \reg{GPFSEL4} 的两个字段。
+
+\begin{lstlisting}
+arm_i2ctab_33:                      // 表：每项是 GPFSEL4 的位 23:18，bit0 = 采样 ACK
+4504  .word 0x00000000              // SDA 高  SCL 高   空闲
+4508  .word 0x00040000              // SDA 低  SCL 高   START
+450c  .word 0x00240000              // SDA 低  SCL 低
+4510  .word 0x00200000              // SDA 高  SCL 低   第 1 位 = 1
+        ... 共 261 步，最后 .word 0xffffffff
+arm_i2cl_34s:
+491c  add r5, pc, ...               // r5 = &表（lea 是 pc 相对）
+4922  mov r7, 0                     // NACK 计数
+arm_i2cl_34:
+4928  ld r3, (r5) ; add r5, 4
+492c  mov r4, 0xffffffff ; cmp r3, r4 ; beq done // 表尾
+4938  mov r4, r3 ; and r4, 0xfffffffe // 去掉采样标记
+4940  mov r1, GPFSEL4 ; ld r0, (r1)
+4948  and r0, 0xff03ffff            // 清 GPIO46、47 的 FSEL
+494e  or r0, r4                     // 填入本步的线状态
+4950  st r0, (r1)                   // 线上电平在这一刻变化
+4958  ... udelay(5)                 // 每步 5 us，一位 3 步，SCL 约 67 kHz
+4974  and r3, 1 ; cmp r3, 0 ; beq loop // 不用采样
+4980  mov r1, GPLEV1 ; ld r0, (r1) ; and r0, 0x4000 // bit14 = GPIO46 = SDA
+498e  cmp r0, 0 ; beq loop          // SDA 低 = ACK
+      add r7, 1 ; b loop            // SDA 高 = NACK
+done: AVAR.A_EXP = r7               // 报告 "FXL6408 WL_ON NACKs=0x0"
+\end{lstlisting}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=2.6mm,y=5mm,font=\scriptsize]
+\def\sda{1,0,0,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1}
+\node[anchor=east] at (-0.5,2.5) {SCL};
+\node[anchor=east] at (-0.5,0.5) {SDA};
+\draw[thick,vcblue] (0,3) -- (1,3) -- (1,3) -- (2,3) -- (2,2) -- (3,2) -- (4,2) -- (4,3) -- (5,3) -- (5,2) -- (7,2) -- (7,3) -- (8,3) -- (8,2) -- (10,2) -- (10,3) -- (11,3) -- (11,2) -- (13,2) -- (13,3) -- (14,3);
+\draw[thick,vcred] (0,1) -- (1,1) -- (1,0) -- (3,0) -- (3,1) -- (6,1) -- (6,0) -- (14,0);
+\draw[densely dotted,vcgray] (1,-0.3) -- (1,3.3) node[above]{START};
+\draw[densely dotted,vcgray] (4,-0.3) -- (4,3.3) node[above]{位 1};
+\draw[densely dotted,vcgray] (7,-0.3) -- (7,3.3) node[above]{位 0};
+\draw[densely dotted,vcgray] (10,-0.3) -- (10,3.3) node[above]{位 0};
+\node[anchor=west,align=left,text width=60mm] at (15,1.5) {每一步是表中的一个字，相隔 5~µs。\\SCL 为高时 SDA 不变就是数据位；SCL 高时 SDA 下降是 START，上升是 STOP。表在 Python 里按电平解码，得到 \texttt{S 86 05 02 P S 86 03 02 P S 86 07 FD P}。};
+\end{tikzpicture}
+\caption{回放表开头几步对应的 I2C 波形（示意）：地址字节 \texttt{0x86} 的前三位 1、0、0。}
+\end{figure}
+
+为什么不直接把每一步展开成指令？展开一步要 50 多字节，表里一步只占 4 字节，三次写入 261 步，相差 12~KB，而 L2 一共只有 128~KiB。
+
+\subsection{显示：PLLH 与超时等待}
+
+显示初始化的寄存器数值见 \code{BOOT.md} 6.6 节。这里只看两段机器码：PLLH 的设定，以及所有显示步骤共用的超时等待。
+
+\begin{lstlisting}
+4b42  A2W_XOSC_CTRL |= PASSWD|0x3   // 晶振送给 PLL 和 HDMI
+4b50  CM_PLLH = PASSWD|0x100        // ANARST：模拟部分复位
+4b5e  A2W_PLLH_CTRL = PASSWD|0x11027// NDIV=39 (0x27)，PDIV=1，PWRDN
+4b6c  A2W_PLLH_ANA[3] = 0           // 3 -> 0 依次写
+4b7a  A2W_PLLH_ANA[2] = 0
+4b88  A2W_PLLH_ANA[1] = 0xc         // KP
+4b96  A2W_PLLH_ANA[0] = 0x900000    // KA/KI；写这个寄存器时整组生效
+4ba4  A2W_PLLH_FRAC = PASSWD|0x60000// 393216/2^20 = 0.375
+4bb2  A2W_PLLH_CTRL = 0x11027 -> 0x1027 // 清 PWRDN，上电
+4bce  CM_PLLH = PASSWD|0            // 放开 ANARST
+arm_dw_41:                          // Display.wait(CM_LOCK, 1<<12, ..., 0x501)
+4be4  mov r1, CM_LOCK ; ld r2, (r1) // 0x7E101114
+4bec  mov r3, 0x1000 ; and r2, r3   // bit12 = PLLH 锁定
+4bf4  cmp r2, 0 ; bne ok
+4bfa  r1 = ST_CLO - r15 ; cmp r1, 100000 ; blt arm_dw_41 // 最多 100 ms
+4c10  mov r1, AVAR.A_DSTEP ; ld r0, (r1) ; cmp r0, 0
+4c1a  bne keep                      // 已有更早的失败码就保留
+4c1e  mov r0, 0x501 ; st -> AVAR.A_DSTEP
+\end{lstlisting}
+
+\[
+f_\text{VCO}=19.2\times(39+0.375)=756\ \text{MHz},\qquad
+f_\text{pixel}=\frac{756}{3}\cdot\frac{1}{10}=25.2\ \text{MHz}=800\times525\times60\ \text{Hz}.
+\]
+随后 \code{Display.init} 读 \reg{HDMI\_CORE\_REV}（\hex{7E902000}）。如果读回 \hex{64627573}（ASCII “dbus”），说明 HDMI 核心没有应答，就写入 \hex{505} 并跳过 HDMI/PV2/HVS 的使能。目前的板子正停在这里，原因见 \code{BOOT.md} 6.6.1。
+
+\subsection{启动 ARM}\label{sec:armstart}
+
+\paragraph{1. armstub。} VPU 把 26 个字逐个写到 \hex{C0000000}（ARM 物理 0）。右栏是用 \code{aarch64-linux-gnu-objdump} 反汇编同一组字得到的 ARM 指令：
+
+\begin{lstlisting}
+51f8  mov r0, 0xd53800a6 ; mov r1, 0xc0000000 ; st // 0x00 mrs x6, mpidr_el1
+5206  mov r0, 0x924004c6 ; ... 0xc0000004 ; st // 0x04 and x6, x6, #3     核号
+5214  0x58000240 -> 0xc0000008      // 0x08 ldr x0, =19200000
+5222  0xd51be000 -> 0xc000000c      // 0x0c msr cntfrq_el0, x0
+5230  0xd539f220 / 0xb27a0000 / 0xd519f220 // 0x10 CPUECTLR |= SMPEN (bit6)
+525a  0xd5033fdf                    // 0x1c isb
+5268  0xb50000a6                    // 0x20 cbnz x6, 0x34    非核 0 跳过
+5276  0x580001a1 / 0xb900003f / 0x52b00000 / 0xb9000820
+                                                    // 0x24 核 0：本地定时器用晶振，预分频 1:1
+52ae  0xd2800000 .. 0xd2800003      // 0x34 x0..x3 = 0（不传 DTB）
+52e6  0x580000e4 / 0xd61f0080       // 0x44 ldr x4, =0x80000 ; br x4
+      数据：0x0124f800 (=19200000)、0x40000000、0x00080000
+\end{lstlisting}
+
+\paragraph{2. 地址映射。} 随后 63 次 \code{ARM.w}，把 \reg{ARM\_TRANSLATE[0..61]} 设成 $(\hex{C0000000}+i\cdot2^{24})\gg21$，\reg{ARM\_TRANSLATE[63]} 设成 $\hex{7E000000}\gg21=\hex{3F0}$（图~\ref{fig:mmap}）。\reg{ARM\_CONTROL0} 置 \code{APROTPASS|SIZ1G|FULLPERI|AARCH64}，ARM 复位后就进入 AArch64。
+
+\paragraph{3. ARM 时钟 PLLB。}
+\[
+f_\text{PLLB}=19.2\times\Big(48+\frac{\hex{EAAA8}}{2^{20}}\Big)\approx939.2\ \text{MHz},\qquad f_\text{ARM}=\frac{939.2}{2}\approx470\ \text{MHz}.
+\]
+
+\paragraph{4. 上电与放开。} \reg{PM\_PROC} 走一遍图~\ref{fig:pm} 的状态机。然后照 rpi-open-firmware 的 \code{bridgeStart}，按一张表循环写 \reg{ARM\_CONTROL0} 的 BRESP 位，复位两次 \code{ARMRSTN}。最后清除 \reg{ARM\_CONTROL1} 的 \code{REQSTOP}，四个 ARM 核从物理 0 开始执行 armstub。
+
+%======================================================================
+\section{VideoCore 与 ARM 的通信}\label{sec:mbox}
+%======================================================================
+
+\subsection{mailbox 硬件}
+
+ARM 控制块（\hex{7E00B000}）里有两个方向相反的 FIFO 邮箱，每个能存 8 个 32 位字。ARM 和 VPU 看到的是同一组寄存器，但\emph{偏移不同}：VPU 访问 \hex{900} 段，ARM 访问 \hex{800} 段（加上外设基址 \hex{3F000000}）。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\footnotesize]
+\node[vpu,minimum width=34mm,minimum height=34mm] (v) at (0,0) {};
+\node[font=\small\bfseries,anchor=north] at (v.north) {VPU（bootcode）};
+\node[align=left,font=\scriptsize] at (v.center) {\texttt{MBOX.serve} 主循环\\r6 = 缓冲区\\r7 = 当前 tag\\r10 = 调试块\\r11 = 邮件字};
+\node[arm,minimum width=34mm,minimum height=34mm] (a) at (110mm,0) {};
+\node[font=\small\bfseries,anchor=north] at (a.north) {ARM（xv6）};
+\node[align=left,font=\scriptsize] at (a.center) {\texttt{mbox\_call\_locked()}\\msg[] 在 SDRAM\\\texttt{word = V2P(msg)|8}};
+\node[blk,minimum width=48mm,minimum height=10mm] (m1) at (55mm,9mm) {MAIL1：ARM → VPU};
+\node[blk,minimum width=48mm,minimum height=10mm] (m0) at (55mm,-9mm) {MAIL0：VPU → ARM};
+\draw[lnk] (a.west |- m1) -- node[above,lab]{写 \texttt{0x3F00B8A0}} (m1.east);
+\draw[lnk] (m1.west) -- node[above,lab]{读 \texttt{0x7E00B9A0}} (v.east |- m1);
+\draw[lnk] (v.east |- m0) -- node[below,lab]{写 \texttt{0x7E00B980}} (m0.west);
+\draw[lnk] (m0.east) -- node[below,lab]{读 \texttt{0x3F00B880}} (a.west |- m0);
+\node[lab,above=1mm of m1] {状态：VPU \texttt{0x7E00B9B8}，ARM \texttt{0x3F00B8B8}};
+\node[lab,below=1mm of m0] {状态：VPU \texttt{0x7E00B998}，ARM \texttt{0x3F00B898}};
+\node[ext,minimum width=60mm] (buf) at (55mm,-30mm) {SDRAM 中的 property 缓冲区\\ARM 物理 $p$ = VPU 总线 \texttt{0xC0000000}|$p$};
+\draw[lnk,<->,dashed] (v.south) |- node[pos=0.75,below,lab]{读请求、就地写应答} (buf.west);
+\draw[lnk,<->,dashed] (a.south) |- node[pos=0.75,below,lab]{填请求、读应答} (buf.east);
+\end{tikzpicture}
+\caption{两个邮箱与共享缓冲区。邮箱里只传一个字：缓冲区地址的高 28 位加 4 位通道号。}
+\label{fig:mbox}
+\end{figure}
+
+状态寄存器的 bit31 是 FULL，bit30 是 EMPTY。邮件字的格式是
+\[
+w=(p\ \&\ \sim\hex{F})\,|\,\text{ch},\qquad \text{ch}=8\ (\text{property 通道});\qquad
+\text{VPU 端：}\ \text{buf}=(w\ \&\ \hex{3FFFFFF0})\,|\,\hex{C0000000}.
+\]
+
+\subsection{一次调用的时序}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize,y=-1]
+\node[arm,minimum width=26mm] (A) at (0,0) {ARM xv6};
+\node[blk,minimum width=26mm] (M) at (50mm,0) {MAIL1 / MAIL0};
+\node[vpu,minimum width=26mm] (V) at (100mm,0) {VPU serve};
+\foreach \n in {A,M,V} \draw[vcgray,dashed] (\n.south) -- ++(0,-76mm);
+\def\msg#1#2#3#4{\draw[lnk] (#1,#3) -- node[above,font=\scriptsize]{#4} (#2,#3);}
+\node[anchor=east,align=right] at (-2mm,-8mm) {填 msg[]，\\\texttt{dc civac} 刷缓存};
+\msg{0}{50mm}{-12mm}{MAIL1 = \texttt{V2P(msg)|8}}
+\node[anchor=west,align=left] at (102mm,-10mm) {轮询 \texttt{MAIL1\_STA}\\EMPTY=0 时读 \texttt{MAIL1\_RD}};
+\msg{50mm}{100mm}{-18mm}{\texttt{r11} = w}
+\node[anchor=west,align=left] at (102mm,-30mm) {通道 = 8？大小在 12..1024？\\逐个 tag：按 id 分派 → 写值，\\置 \texttt{0x80000000|len}};
+\node[anchor=west,align=left] at (102mm,-44mm) {buf[1] = \texttt{0x80000000}\\回读整个缓冲区（确保写入已到 SDRAM）};
+\node[anchor=west,align=left] at (102mm,-54mm) {等 \texttt{MAIL0\_STA}.FULL=0};
+\msg{100mm}{50mm}{-58mm}{MAIL0 = w（同一个字）}
+\msg{50mm}{0}{-64mm}{读 MAIL0，等于 w 才算是自己的应答}
+\node[anchor=east,align=right] at (-2mm,-70mm) {失效缓存，读应答；\\1 s 超时则打印调试块};
+\end{tikzpicture}
+\caption{property 调用的时序：VPU 把应答写回原缓冲区，再把同一个字放回 MAIL0。}
+\label{fig:seq}
+\end{figure}
+
+ARM 一侧（\code{kernel/drivers/firmware/mbox.c}）：
+
+\begin{lstlisting}[style=c]
+uint32 word = ((uint32)V2P(msg) & ~0xfU) | MBOX_PROP_CH;     // 通道 8
+while(!(mbox_rd(MBOX_STATUS) & MBOX_EMPTY))  // 先清掉旧的应答
+  (void)mbox_rd(MBOX_READ);
+while(mbox_rd(MBOX_STATUS) & MBOX_FULL) ...  // 等 MAIL1 有空位
+*(volatile uint32 *)(MBOX_BASE + MBOX_WRITE) = word;   // 0x3F00B8A0
+for(;;){
+  while(mbox_rd(MBOX_STATUS) & MBOX_EMPTY) ...         // 1 s 超时
+  if(mbox_rd(MBOX_READ) == word) break;                 // 0x3F00B880
+}
+\end{lstlisting}
+
+\subsection{property 缓冲区的格式}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm,font=\scriptsize]
+\def\cell#1#2#3#4{\node[draw,minimum width=#2 mm,minimum height=7mm,anchor=west,fill=#4,align=center] at (#1,0) {#3};}
+\cell{0}{18}{总大小\\（字节）}{vcgray!10}
+\cell{18}{24}{请求 0\\应答 \texttt{0x80000000}}{vcred!10}
+\cell{42}{14}{tag id}{vcblue!12}
+\cell{56}{18}{值缓冲大小\\\texttt{r9}}{vcblue!12}
+\cell{74}{24}{请求/应答码\\\texttt{0x80000000|len}}{vcblue!12}
+\cell{98}{22}{值（就地改写）}{vcblue!6}
+\cell{120}{14}{下一个 tag}{vcgreen!10}
+\cell{134}{12}{0：结束}{vcgray!10}
+\draw[decorate,decoration={brace,amplitude=3pt,mirror}] (42,-5) -- node[below=2pt]{一个 tag：12 字节头 + 值，按 4 字节对齐} (120,-5);
+\node[lab] at (9,6) {+0}; \node[lab] at (30,6) {+4}; \node[lab] at (49,6) {+8 = \texttt{r7}};
+\end{tikzpicture}
+\caption{property 缓冲区。VPU 用 \texttt{r7} 指向当前 tag，$p_\text{next}=(p+12+\text{valsize}+3)\,\&\,\sim3$。}
+\end{figure}
+
+\subsection{VPU 侧的主循环，逐行}
+
+\begin{lstlisting}
+MBOX.serve:
+6cc6  MVAR.M_COUNT = 0
+6cd4  di                            // 关中断：VPU 从此只做轮询
+6cd6  mov r10, 0xc0000f00           // 调试块 = ARM 物理 0xF00（不经缓存）
+6cdc  ... 把调试块 8 个字清零
+6d06  mov r0, 0x4d425653 ; st r0, (r10) // 魔数 'MBVS'
+mb_wait:
+6d10  d[3] = 1                      // 阶段 1：等待
+mb_poll:
+6d1c  d[1] += 1                     // 心跳
+6d26  d[7] = ST_CLO                 // 最后一次轮询的时间
+6d34  mov r1, VPU_MAIL1_STA ; ld r2, (r1) // 0x7E00B9B8
+6d3c  mov r3, 0x40000000 ; and r2, r3 // EMPTY?
+6d44  cmp r2, 0 ; bne mb_poll       // 空就继续轮询
+6d4a  mov r1, VPU_MAIL1_RD ; ld r11, (r1) // 取邮件字 w
+6d52  M_COUNT += 1 ; d[2] = M_COUNT ; d[4] = w ; d[3] = 2 // 阶段 2：解析
+6d76  mov r0, r11 ; and r0, 0xf ; cmp r0, 8
+6d80  bne mb_reply                  // 不是 property 通道：原样回复
+6d84  mov r6, r11
+6d86  and r6, 0x3ffffff0            // 去掉通道号和别名
+6d8c  or r6, 0xc0000000             // 走不缓存别名访问 ARM 的缓冲区
+6d92  ld r12, (r6)                  // r12 = 总大小
+6d94  cmp r12, 12 ; blt mb_reply    // 太小
+6d9a  cmp r12, 0x400 ; bgt mb_reply // 太大（>1024）
+6da6  add r12, r6                   // r12 = 缓冲区末尾
+6da8  mov r7, r6 ; add r7, 8        // r7 = 第一个 tag
+mb_tag:
+6dac  cmp r7, r12 ; bge mb_done     // 越界
+6db2  ld r8, (r7) ; cmp r8, 0 ; beq mb_done // tag id = 0：结束
+6dba  MVAR.M_LASTTAG = r8 ; d[5] = r8
+6dc8  ld r9, (r7+4)                 // r9 = 值缓冲大小
+6dce  cmp r9, 0x400 ; bgt mb_done
+6dda  mov r2, 0x1 ; cmp r8, r2 ; beq mb_h_1 // 固件版本
+6de6  mov r2, 0x10001 ; cmp r8, r2 ; beq mb_h_10001 // 板型号
+6df2  mov r2, 0x10002 ; cmp r8, r2 ; beq mb_h_10002 // 板版本
+      ...  共 39 个 tag：内存、电源、时钟、温度、扩展 GPIO、帧缓冲……
+6fa2  mov r2, 0x4800e ; cmp r8, r2 ; beq mb_h_4800e // 等 vsync
+6fae  b mb_next                     // 不认识的 tag：不置应答位
+\end{lstlisting}
+
+一个最简单的处理函数，回答板子版本：
+
+\begin{lstlisting}
+mb_h_10002:
+6fea  mov r0, 0x00a020d3            // Pi 3B+ rev 1.3，1 GB，Sony UK 生产
+6ff0  mov r1, r7 ; add r1, 12 ; st r0, (r1) // 值[0]
+6ff6  mov r0, 0x80000004            // 应答码：0x80000000 | 4 字节
+6ffc  mov r1, r7 ; add r1, 8 ; st r0, (r1)
+7002  b mb_next
+mb_next:
+7746  add r7, r9 ; add r7, 12 ; add r7, 3 // p + 12 + valsize + 3
+774c  and r7, 0xfffffffc ; b mb_tag // 4 字节对齐，处理下一个
+mb_done:
+7756  mov r0, 0x80000000 ; st r0, (r6+4) // 整个请求成功
+7762  d[3] = 3                      // 阶段 3：回读
+mb_flush:
+776e  ld r0, (r7) ; add r7, 4 ; cmp r7, r12 ; blt mb_flush
+                                 // 回读整个缓冲区：保证前面的写已经到了 SDRAM
+mb_reply:
+7780  d[3] = 4                      // 阶段 4：等 MAIL0
+mb_rpoll:
+778c  mov r1, VPU_MAIL0_STA ; ld r2, (r1) ; d[6] = r2
+779a  mov r3, 0x80000000 ; and r2, r3 ; cmp r2, 0
+77a4  bne mb_rpoll                  // FULL 就等
+77a8  mov r1, VPU_MAIL0_WRT ; st r11, (r1) // 把同一个字还给 ARM
+77b0  b mb_wait
+\end{lstlisting}
+
+\subsection{帧缓冲 tag：翻页与等 vsync}
+
+xv6 的 vc4-drm 在 firmware-KMS 模式下用 \hex{48009}（设虚拟偏移）翻页。VPU 的做法是直接改 HVS 显示列表里的帧缓冲指针：
+
+\begin{lstlisting}
+mb_h_48009:                         // 值：[x, y]
+7698  ld r2, (r7+16)                // r2 = y
+769e  mov r3, 0x1e0 ; cmp r2, r3 ; bls ok // y <= 480？
+76aa  mov r2, 0x1e0                 // 超出就夹到 480
+      ...                           // 把 x、y 写回值缓冲
+76c2  mov r3, 0xa00 ; mul r2, r3    // y * 2560（PITCH）
+76ca  mov r3, 0xfc000000 ; add r2, r3 // + 帧缓冲总线地址
+76d2  mov r1, HVS_DLIST_PTR ; st r2, (r1) // 0x7E402010：dlist 第 4 字
+76da  应答码 0x80000008 ; b mb_next
+mb_h_4800e:                         // 等 vsync
+76ea  PV_INTSTAT = 0x80             // 清 VFP_START
+76f8  r5 = ST_CLO
+7700  ld PV_INTSTAT ; and 0x80 ; bne 完成 // 进入垂直前沿
+7714  ST_CLO - r5 < 50000 -> 再查     // 最多 50 ms（PV2 没开时不会卡死）
+\end{lstlisting}
+
+\subsection{调试块：ARM 怎样知道 VPU 还活着}
+
+VPU 把 8 个字的状态写到 ARM 物理 \hex{F00}（经 \hex{C0000F00}，不经缓存）：
+
+\begin{center}\small
+\begin{tabular}{cll}
+\toprule
+字 & 内容 & 用途 \\ \midrule
+0 & \hex{4D425653}（'MBVS'） & 服务已启动 \\
+1 & 心跳 & 每轮询一次加一 \\
+2 & 请求计数 & \\
+3 & 阶段：1 等待，2 解析，3 回读，4 等 MAIL0 & 卡住时停在哪一步 \\
+4 / 5 & 最后的邮件字 / 最后的 tag & 哪个请求出的事 \\
+6 & MAIL0 状态 & \\
+7 & 最后一次轮询时的 \reg{ST\_CLO} & 判断 VPU 是否还在跑 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+xv6 在每个 initcall 之后检查 $\text{ST\_CLO}_\text{now}-d[7]$。超过 50~ms 就报告“VPU 在某某之后停止轮询”。正是靠它定位到：v3d 驱动读了没上电的 V3D 寄存器，总线卡死，VPU 跟着停下。
+
+%======================================================================
+\appendix
+\section{寄存器地址速查}
+%======================================================================
+
+\begin{center}\small
+\begin{longtable}{lll}
+\toprule
+总线地址 & 名称 & 用在 \\ \midrule
+\endhead
+\hex{7E003004} & \reg{ST\_CLO} 系统定时器低 32 位（1 MHz） & 所有超时 \\
+\hex{7E00B100} & \reg{ARM\_TRANSLATE[0..63]} & 启动 ARM \\
+\hex{7E00B440}/\hex{44C} & \reg{ARM\_CONTROL1} / \reg{ARM\_ID} & 启动 ARM \\
+\hex{7E00B980}/\hex{998} & \reg{VPU\_MAIL0\_WRT} / \reg{STA} & mailbox \\
+\hex{7E00B9A0}/\hex{9B8} & \reg{VPU\_MAIL1\_RD} / \reg{STA} & mailbox \\
+\hex{7E100020} & \reg{PM\_RSTS} & 报告 \\
+\hex{7E100058} & \reg{PM\_HDMI} & 显示 \\
+\hex{7E100108}/\hex{10C}/\hex{110} & \reg{PM\_IMAGE} / \reg{PM\_GRAFX} / \reg{PM\_PROC} & 电源域 \\
+\hex{7E101008}/\hex{00C} & \reg{CM\_VPUCTL} / \reg{DIV} & 入口、PLLC \\
+\hex{7E101080}/\hex{084} & \reg{CM\_GP2CTL} / \reg{DIV} & WiFi 32 kHz \\
+\hex{7E101088}/\hex{08C} & \reg{CM\_HSMCTL} / \reg{DIV} & 显示 \\
+\hex{7E101110}/\hex{114} & \reg{CM\_PLLH} / \reg{CM\_LOCK} & 显示 \\
+\hex{7E102070}--\hex{07C} & \reg{A2W\_PLLH\_ANA0..3} & 显示 \\
+\hex{7E102080}--\hex{08C} & \reg{A2W\_HDMI\_CTL0..3} & 显示 \\
+\hex{7E102160}/\hex{260}/\hex{560} & \reg{A2W\_PLLH\_CTRL} / \reg{FRAC} / \reg{PIX} & 显示 \\
+\hex{7E102190} & \reg{A2W\_XOSC\_CTRL} & PLL、USB、DDR \\
+\hex{7E102520} & \reg{A2W\_PLLC\_PER} & EMMC、HSM \\
+\hex{7E200004}/\hex{010}/\hex{014} & \reg{GPFSEL1} / \reg{GPFSEL4} / \reg{GPFSEL5} & UART、I2C、SD \\
+\hex{7E20002C}/\hex{038} & \reg{GPCLR1} / \reg{GPLEV1} & FXL6408 I2C \\
+\hex{7E202000} & SDHOST（\reg{SDCMD} 起） & SD 卡 \\
+\hex{7E215040}--\hex{068} & mini UART（\reg{MU\_IO}…\reg{MU\_BAUD}） & 串口 \\
+\hex{7E402000} & HVS 显示列表 & 显示、翻页 \\
+\hex{7E807000} & PixelValve 2 & 显示、vsync \\
+\hex{7E808000}/\hex{7E902000} & HD / HDMI 核心 & 显示 \\
+\hex{7EE00000} & SDRAM 控制器 & SDRAM \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section{构建与生成本文}
+
+\begin{lstlisting}[style=plain]
+make -C vpu-boot            # bootcode.bin、bootcode.dis、bootcode.lst
+make -C vpu-boot doc        # 本文：doc/bootcode.pdf（xelatex 两遍）
+make -C vpu-boot install    # 拷到 SD 卡（/Volumes/bootfs），首次备份官方文件
+\end{lstlisting}
+
+\begin{thebibliography}{9}\small
+\bibitem{herman} hermanhermitage, \emph{videocoreiv}：VideoCore IV 指令集与 \code{videocoreiv.arch}。
+\bibitem{rpiof} rpi-open-firmware：\code{sdram.c}、\code{arm\_loader.c}（GPL-2.0+），本项目的 SDRAM、ARM 启动部分由此移植。
+\bibitem{linux} Linux v6.12：\code{drivers/clk/bcm/clk-bcm2835.c}、\code{drivers/gpu/drm/vc4/}、\code{drivers/pmdomain/bcm/bcm2835-power.c}。
+\bibitem{bcm} Broadcom, \emph{BCM2835 ARM Peripherals}，2012。
+\bibitem{lk} librerpi/lk-overlay：\code{platform/bcm28xx/vc4-hdmi/hdmi.c}（A2W\_HDMI\_CTL 的数值）。
+\end{thebibliography}
+
+\end{document}
