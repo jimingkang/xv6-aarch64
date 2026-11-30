@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, WenQuanYi Zen Hei, Helvetica, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+  <style>
+    .t  { font-size: 13px; fill: #1a1a1a; }
+    .ts { font-size: 11px; fill: #333; }
+    .ad { font-size: 11px; fill: #222; font-family: Menlo, Consolas, monospace; }
+    .h  { font-size: 16px; font-weight: bold; fill: #111; }
+    .b  { stroke: #333; stroke-width: 1; }
+  </style>
+  <rect width="1200" height="800" fill="#ffffff"/>
+  <text x="600" y="30" text-anchor="middle" style="font-size:20px;font-weight:bold">BCM2837（Pi 3B+）地址空间：自写 bootcode 下的三种视角</text>
+
+  <!-- column titles -->
+  <text x="190" y="66" text-anchor="middle" class="h">VideoCore 总线地址（VPU）</text>
+  <text x="560" y="66" text-anchor="middle" class="h">ARM 物理地址</text>
+  <text x="930" y="66" text-anchor="middle" class="h">xv6 内核虚拟地址（TTBR1）</text>
+
+  <!-- ===== connectors (drawn first, behind boxes) ===== -->
+  <!-- ARM SDRAM 0..0x3F000000 -> VC 0xC alias -->
+  <polygon points="300,80 440,170 440,680 300,230" fill="#4f8ad6" fill-opacity="0.18" stroke="#4f8ad6" stroke-opacity="0.6"/>
+  <!-- ARM peripherals -> VC 0x7E000000 -->
+  <polygon points="300,395 440,110 440,170 300,425" fill="#f39c34" fill-opacity="0.30" stroke="#f39c34" stroke-opacity="0.8"/>
+  <!-- linear map B -> C -->
+  <polygon points="680,80 810,80 810,170 680,170" fill="#f39c34" fill-opacity="0.18"/>
+  <polygon points="680,400 810,400 810,636 680,636" fill="#4f8ad6" fill-opacity="0.15"/>
+  <polygon points="680,656 810,656 810,680 680,680" fill="#f2c94c" fill-opacity="0.35"/>
+
+  <!-- ===== column A: VC bus ===== -->
+  <g class="b">
+    <rect x="80" y="80"  width="220" height="150" fill="#2f6fc2"/>
+    <rect x="80" y="230" width="220" height="150" fill="#8fb4e6"/>
+    <rect x="80" y="360" width="220" height="20"  fill="#d94f4f"/>
+    <rect x="80" y="380" width="220" height="150" fill="#b9d0ee"/>
+    <rect x="80" y="395" width="220" height="30"  fill="#f39c34"/>
+    <rect x="80" y="530" width="220" height="150" fill="#dbe7f7"/>
+  </g>
+  <text x="190" y="140" text-anchor="middle" class="t" fill="#fff" style="fill:#fff;font-weight:bold">0xC 别名：直达 SDRAM</text>
+  <text x="190" y="160" text-anchor="middle" class="ts" style="fill:#eef">不经 L1/L2 缓存</text>
+  <text x="190" y="178" text-anchor="middle" class="ts" style="fill:#eef">ARM 的全部访问 + VPU 写给 ARM 的数据</text>
+  <text x="190" y="290" text-anchor="middle" class="t" style="font-weight:bold">0x8 别名：只经 L2</text>
+  <text x="190" y="310" text-anchor="middle" class="ts">L2 128 KB 当作 RAM 使用</text>
+  <text x="190" y="374" text-anchor="middle" class="ts" style="fill:#fff;font-weight:bold">bootcode.bin 在 L2 里执行</text>
+  <text x="190" y="415" text-anchor="middle" class="t" style="font-weight:bold">I/O 外设 0x7E000000</text>
+  <text x="190" y="470" text-anchor="middle" class="t">0x4 别名：L2 一致性</text>
+  <text x="190" y="490" text-anchor="middle" class="ts">（本项目不使用）</text>
+  <text x="190" y="600" text-anchor="middle" class="t">0x0 别名：L1 + L2</text>
+  <text x="190" y="620" text-anchor="middle" class="ts">start.elf 自己用（本项目不使用）</text>
+  <g class="ad" text-anchor="end">
+    <text x="74" y="84">0xFFFFFFFF</text>
+    <text x="74" y="234">0xC0000000</text>
+    <text x="74" y="364">0x8001FFFF</text>
+    <text x="74" y="384">0x80000000</text>
+    <text x="74" y="399">0x7EFFFFFF</text>
+    <text x="74" y="429">0x7E000000</text>
+    <text x="74" y="534">0x40000000</text>
+    <text x="74" y="684">0x00000000</text>
+  </g>
+
+  <!-- ===== column B: ARM physical ===== -->
+  <g class="b">
+    <rect x="440" y="80"  width="240" height="30"  fill="#9b6fcf"/>
+    <rect x="440" y="110" width="240" height="60"  fill="#f39c34"/>
+    <rect x="440" y="170" width="240" height="60"  fill="#6fbf73"/>
+    <rect x="440" y="230" width="240" height="170" fill="#e3ecf8"/>
+    <rect x="440" y="400" width="240" height="60"  fill="#45b3a8"/>
+    <rect x="440" y="460" width="240" height="176" fill="#4f8ad6"/>
+    <rect x="440" y="656" width="240" height="24"  fill="#f2c94c"/>
+    <rect x="440" y="636" width="240" height="20"  fill="#c9c9c9"/>
+  </g>
+  <text x="560" y="100" text-anchor="middle" class="t" style="fill:#fff;font-weight:bold">ARM 本地外设（核定时器、核 mailbox）</text>
+  <text x="560" y="137" text-anchor="middle" class="t" style="font-weight:bold">外设（→ 总线 0x7E000000）</text>
+  <text x="560" y="155" text-anchor="middle" class="ts">mailbox 0x3F00B880 · V3D 0x3FC00000</text>
+  <text x="560" y="197" text-anchor="middle" class="t">VC 内存（mailbox 报给 VC 的 48 MB）</text>
+  <text x="560" y="215" text-anchor="middle" class="ts">本项目里 VPU 并不使用</text>
+  <text x="560" y="310" text-anchor="middle" class="t">SDRAM：xv6 不使用</text>
+  <text x="560" y="330" text-anchor="middle" class="ts">没有 DTB 时 PHYSTOP = 0x07000000</text>
+  <text x="560" y="424" text-anchor="middle" class="t" style="fill:#fff;font-weight:bold">保留区（carveout）</text>
+  <text x="560" y="442" text-anchor="middle" class="ts" style="fill:#fff">ramdisk · 摄像头 DMA · 模块区</text>
+  <text x="560" y="540" text-anchor="middle" class="t" style="fill:#fff;font-weight:bold">xv6 内核镜像 + 页分配器</text>
+  <text x="560" y="560" text-anchor="middle" class="ts" style="fill:#fff">VPU 把内核读到这里（0xC0080000）</text>
+  <text x="560" y="578" text-anchor="middle" class="ts" style="fill:#fff">mbox.c 的 msg[] 也在这里</text>
+  <text x="560" y="672" text-anchor="middle" style="font-size:10.5px">第 0 页：armstub · spin table · 调试块 0xF00</text>
+  <text x="560" y="650" text-anchor="middle" style="font-size:10.5px">保留、未映射（0x1000–0x7FFFF）</text>
+  <g class="ad">
+    <text x="434" y="84"  text-anchor="end">0x40000100</text>
+    <text x="434" y="114" text-anchor="end">0x40000000</text>
+    <text x="434" y="174" text-anchor="end">0x3F000000</text>
+    <text x="434" y="234" text-anchor="end">0x3C000000</text>
+    <text x="434" y="404" text-anchor="end">0x07600000</text>
+    <text x="434" y="464" text-anchor="end">0x07000000</text>
+    <text x="434" y="640" text-anchor="end">0x00080000</text>
+    <text x="434" y="660" text-anchor="end">0x00001000</text>
+    <text x="434" y="684" text-anchor="end">0x00000000</text>
+  </g>
+
+  <!-- ===== column C: xv6 kernel virtual ===== -->
+  <g class="b">
+    <rect x="810" y="80"  width="240" height="30"  fill="#9b6fcf"/>
+    <rect x="810" y="110" width="240" height="60"  fill="#f39c34"/>
+    <rect x="810" y="170" width="240" height="230" fill="#f4f4f4" stroke-dasharray="4 3"/>
+    <rect x="810" y="400" width="240" height="60"  fill="#45b3a8"/>
+    <rect x="810" y="460" width="240" height="176" fill="#4f8ad6"/>
+    <rect x="810" y="636" width="240" height="20"  fill="#f4f4f4" stroke-dasharray="4 3"/><text x="930" y="650" text-anchor="middle" style="font-size:10.5px">未映射</text><rect x="810" y="656" width="240" height="24"  fill="#f2c94c"/><text x="930" y="672" text-anchor="middle" style="font-size:10.5px">第 0 页（spin table、调试块）</text>
+    <rect x="810" y="710" width="240" height="46"  fill="#e8e8e8"/>
+  </g>
+  <text x="930" y="100" text-anchor="middle" class="t" style="fill:#fff;font-weight:bold">LOCAL_BASE</text>
+  <text x="930" y="145" text-anchor="middle" class="t" style="font-weight:bold">PERIPHERAL_BASE</text>
+  <text x="930" y="290" text-anchor="middle" class="ts">未映射</text>
+  <text x="930" y="435" text-anchor="middle" class="t" style="fill:#fff">RAMDISK / CAMDMA / MODAREA</text>
+  <text x="930" y="545" text-anchor="middle" class="t" style="fill:#fff;font-weight:bold">KERNLINK：内核线性映射</text>
+  <text x="930" y="565" text-anchor="middle" class="ts" style="fill:#fff">VA = KERNBASE + PA</text>
+  <text x="930" y="738" text-anchor="middle" class="t">用户空间（TTBR0，从 0 开始）</text>
+  <g class="ad">
+    <text x="1056" y="114">0xFFFFFF8040000000</text>
+    <text x="1056" y="174">0xFFFFFF803F000000</text>
+    <text x="1056" y="464">0xFFFFFF8007000000</text>
+    <text x="1056" y="640">0xFFFFFF8000080000</text>
+    <text x="1056" y="660">0xFFFFFF8000001000</text>
+    <text x="1056" y="684">0xFFFFFF8000000000</text>
+  </g>
+  <text x="930" y="696" text-anchor="middle" class="ad">KERNBASE = 0xFFFFFF8000000000</text>
+
+  <!-- ===== legend / notes ===== -->
+  <g transform="translate(80,700)">
+    <text x="0" y="16" class="t" style="font-weight:bold">映射规则</text>
+    <text x="0" y="36" class="ts">ARM_TRANSLATE（64 项 × 16 MB）：ARM 物理 X → 总线 0xC0000000 + X；0x3F000000 → 0x7E000000</text>
+    <text x="0" y="54" class="ts">VPU 把缓冲区交给 ARM 时：总线地址 = (pa &amp; 0x3FFFFFF0) | 0xC0000000</text>
+    <text x="0" y="72" class="ts">图中各段不按比例绘制</text>
+  </g>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo2MTkxMmM4NC0zMzJlLTRiZjktYTNiMS02NTNiNDFlYjA2N2EAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaJ1WbdZ2vIMpJ04pntHeumEAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo4N2FhODQ3Ny1mNmUwLTQwMjUtOTA4Ny0zNzQ5ZTNhMDdjMDdscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoKUPmd6RVuVM+Zu203dB+swAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg295cY0l4Ewa/LNvH33PiOlFtSaoNk9aa3fG4zJgQChGkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaGrznOgHemd9HzZgxIx4oDQAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIFjWBYKEhQ5tfkL/bXsxkz7hAD+qdlR7/elB7xYqDhQfZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSOAZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjYxOTEyYzg0LTMzMmUtNGJmOS1hM2IxLTY1M2I0MWViMDY3YS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmEyMTcyOTQxLTdhYmMtNDE2Ni1hNmE5LWZlNWIwMDY4ZTk0N3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDb3lxjSXgTBr8s28ffc+I6UW1Jqg2T1prd8bjMmBAKEaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggDYQVGe+SdXKfJp9BiO6EJIfWZx0+aZNHWbo9P3mmQmyiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggAqYL8jmMxPOoEuDORGJWUE5fiSrcik4Cka6M6K8Cs0t0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQIgrXxntPFvGxFiLjcrK9qhm8TKlfBTm8x8IjhymDDsL9uaWs8l3RyTy4hYpcquBXRmK5irTfwK2Xtljtgqa1EQ=</c2pa:manifest></metadata></svg>
