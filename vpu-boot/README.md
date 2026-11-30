@@ -55,3 +55,19 @@ xv6 VPU stage-1 (mini UART, VPU on 19.2 MHz crystal)
   其时钟管理器配置已改为先关闭、等 BUSY 清零再设置。
 - 恢复：`make vpuboot-restore`，或者手动把 `bootcode.bin.orig` 改回 `bootcode.bin`。rpi3 没有启用签名校验，不会变砖。
 - 这一步不会加载 start.elf，也不会启动 ARM，所以 xv6 不会运行。
+
+## 测 VPU 真实时钟：`make vpuboot UART=sweep`
+
+第 3 版在真机上仍然输出 `?`，说明把 VPU 切到晶振没有生效（或者 mini UART 的时钟不是我们
+以为的那个）。扫描版不切时钟，而是让 mini UART 依次用 MU_BAUD = 10…699 各发一行：
+
+```
+xv6-vpu MU_BAUD=0x000000NN ROM CM_VPUCTL=0x........ CM_VPUDIV=0x........
+```
+
+终端保持 115200。大部分行是乱码，只有 MU_BAUD 与真实时钟相符的那几行能读出来，于是
+
+    VPU 时钟 ≈ 115200 × 8 × (MU_BAUD + 1)
+
+MU_BAUD ≥ 33 以后相邻两档相差不到 3%，在串口容差以内，所以 19 MHz 到约 650 MHz 之间的
+任何时钟都至少有一行可读。扫完一轮会从头再扫。

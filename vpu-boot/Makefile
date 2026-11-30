@@ -11,7 +11,8 @@
 # intended.  Point VC4_ARCH at a checkout of that file, or let it be fetched.
 
 PYTHON   ?= python3
-# UART: mini (default, VPU switched to the 19.2 MHz crystal) or pl011
+# UART: mini (default, VPU switched to the 19.2 MHz crystal), pl011, or
+#       sweep (mini UART at every MU_BAUD 10..699 to measure the VPU clock)
 UART     ?= mini
 RPI3_BOOTFS ?= /Volumes/bootfs
 SUDO     ?= sudo

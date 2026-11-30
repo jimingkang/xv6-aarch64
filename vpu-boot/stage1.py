@@ -27,7 +27,10 @@ from vpuasm import Asm
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'bootcode.bin'
 UART = sys.argv[2] if len(sys.argv) > 2 else 'mini'
-assert UART in ('mini', 'pl011')
+assert UART in ('mini', 'pl011', 'sweep')
+SWEEP = UART == 'sweep'
+if SWEEP:
+    UART = 'mini'
 
 GPFSEL1, GPPUD, GPPUDCLK0 = 0x7e200004, 0x7e200094, 0x7e200098
 CM_PASSWORD = 0x5a000000
@@ -87,11 +90,12 @@ a.mov(1, CM_VPUDIV); a.ld(9, 1)  # r9 = CM_VPUDIV
 # --- VPU clock -> 19.2 MHz crystal, divider 1 ------------------------------
 # Same register sequence rpi-open-firmware uses to move the VPU onto PLLC,
 # with the oscillator as the source instead.
-store(CM_VPUCTL, CM_PASSWORD | CM_FRAC | CM_SRC_OSC | CM_GATE)
-store(CM_VPUDIV, CM_PASSWORD | (1 << 12))
-store(CM_VPUCTL, CM_PASSWORD | CM_SRC_OSC | CM_GATE)
-store(CM_VPUCTL, CM_PASSWORD | CM_SRC_OSC | CM_GATE | CM_ENAB)
-delay(1000, 'settle')
+if not SWEEP:
+    store(CM_VPUCTL, CM_PASSWORD | CM_FRAC | CM_SRC_OSC | CM_GATE)
+    store(CM_VPUDIV, CM_PASSWORD | (1 << 12))
+    store(CM_VPUCTL, CM_PASSWORD | CM_SRC_OSC | CM_GATE)
+    store(CM_VPUCTL, CM_PASSWORD | CM_SRC_OSC | CM_GATE | CM_ENAB)
+    delay(1000, 'settle')
 
 # --- GPIO14/15 -> UART ---------------------------------------------------------
 a.mov(1, GPFSEL1); a.ld(0, 1)
@@ -124,6 +128,33 @@ else:
     store(UART_FBRD, 40)
     store(UART_LCRH, 0x70)       # 8N1, FIFOs on
     store(UART_CR, 0x301)        # UARTEN | TXE | RXE
+
+# --- sweep mode: find the real VPU clock -------------------------------------
+# The mini UART baud is vpu_clk / (8 * (MU_BAUD + 1)).  Print one tagged line
+# for every MU_BAUD value; with the terminal at 115200 only the lines whose
+# value matches the real clock are readable, so
+#     vpu_clk ~= 115200 * 8 * (MU_BAUD + 1).
+# Consecutive values differ by < 3% from MU_BAUD 33 up, inside a UART's
+# tolerance, so every clock from ~19 MHz to ~650 MHz shows at least one line.
+SWEEP_LO, SWEEP_HI = 10, 700
+if SWEEP:
+    a.label('sweep')
+    a.mov(10, SWEEP_LO)
+    a.label('sweep_next')
+    wait_bit(MU_LSR, 0x40, 'set', 'sweep_idle')   # let the last line drain
+    a.mov(1, MU_BAUD); a.st(10, 1)
+    delay(2000, 'sweep_settle')
+    a.lea(6, 'msg_sweep'); a.bl('puts')
+    a.op('mov', 0, 10); a.bl('puthex')
+    a.lea(6, 'msg_sweep2'); a.bl('puts')
+    a.op('mov', 0, 8); a.bl('puthex')
+    a.lea(6, 'msg_sweep3'); a.bl('puts')
+    a.op('mov', 0, 9); a.bl('puthex')
+    a.lea(6, 'msg_crlf'); a.bl('puts')
+    a.opi('add', 10, 1)
+    a.opi('cmp', 10, SWEEP_HI)
+    a.b('ne', 'sweep_next', short=False)
+    a.b('al', 'sweep', short=False)
 
 # --- report -----------------------------------------------------------------
 a.lea(6, 'banner'); a.bl('puts')
@@ -181,8 +212,12 @@ a.label('msg_ver');    a.string('  VPU version        = 0x')
 a.label('msg_rsts');   a.string('\r\n  PM_RSTS            = 0x')
 a.label('msg_vpuctl'); a.string('\r\n  ROM CM_VPUCTL      = 0x')
 a.label('msg_vpudiv'); a.string('\r\n  ROM CM_VPUDIV      = 0x')
+a.label('msg_sweep');  a.string('\r\nxv6-vpu MU_BAUD=0x')
+a.label('msg_sweep2'); a.string(' ROM CM_VPUCTL=0x')
+a.label('msg_sweep3'); a.string(' CM_VPUDIV=0x')
+a.label('msg_crlf');   a.string('\r\n')
 a.label('msg_echo');   a.string('\r\n  echo mode: type on the console\r\n')
 
 img = a.assemble()
 open(OUT, 'wb').write(img)
-print(f'{OUT}: {len(img)} bytes ({UART} UART), entry 0x80000200')
+print(f'{OUT}: {len(img)} bytes ({"sweep" if SWEEP else UART} UART), entry 0x80000200')
