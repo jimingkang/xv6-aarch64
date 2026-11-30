@@ -9,7 +9,7 @@ BCM2837 的 Boot ROM 固化在芯片里，上电后一定会从 SD 卡第一个 
 
 | 步骤 | 内容 | 状态 |
 | --- | --- | --- |
-| 1 | 串口：区分 VPU 核，GPIO14/15 切 mini UART，打印启动信息并回显 | 本次完成（未上板） |
+| 1 | 串口：区分 VPU 核，GPIO14/15 切 PL011（独立 3 MHz 时钟），打印启动信息并回显 | 第 2 版，待上板 |
 | 2 | VPU 读 SD 卡（SDHOST）与 FAT32，读出一个文件 | 待做 |
 | 3 | PLLC 升频，VPU 切到高主频，UART 波特率随之调整 | 待做 |
 | 4 | LPDDR2 SDRAM 初始化（参考 rpi-open-firmware sdram.c） | 待做 |
@@ -32,15 +32,19 @@ BCM2837 的 Boot ROM 固化在芯片里，上电后一定会从 SD 卡第一个 
 4. 上电，预期看到：
 
 ```
-xv6 VPU stage-1: hello from VideoCore IV (19.2 MHz, no SDRAM yet)
+xv6 VPU stage-1: hello from VideoCore IV (PL011, no SDRAM yet)
   VPU version = 0x........
   PM_RSTS     = 0x........
+  CM_VPUCTL   = 0x........
+  CM_VPUDIV   = 0x........
   echo mode: type on the console
 ```
 
 之后在终端里敲的字符会被原样回显。
 
-- 看到乱码：说明 Boot ROM 交过来时 VPU 主频不是 19.2 MHz。可以试 9600 等其他波特率，
-  或者把串口打印的寄存器值发出来再调 `CLOCK`。
+- 第 1 版用 mini UART，它的时钟就是 VPU 主频，实测只打印出一串 `?`，说明 Boot ROM
+  交出控制权时 VPU 不在 19.2 MHz。第 2 版改用 PL011，并像 rpi-open-firmware 那样给它
+  单独配置 CM_UART 时钟（晶振 19.2 MHz / 6.4 = 3 MHz），波特率不再依赖 VPU 主频。
+  打印出来的 CM_VPUCTL/CM_VPUDIV 能告诉我们 Boot ROM 实际把 VPU 配成了什么时钟。
 - 恢复：把 `bootcode.bin.orig` 改回 `bootcode.bin` 即可。rpi3 没有启用签名校验，不会变砖。
 - 这一步不会加载 start.elf，也不会启动 ARM，所以 xv6 不会运行。

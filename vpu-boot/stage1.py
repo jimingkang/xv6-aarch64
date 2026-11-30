@@ -8,9 +8,14 @@ runs from the 19.2 MHz crystal and SDRAM is not initialised yet.
 
 This step proves the toolchain and the serial line:
   1. park any VPU core other than core 0;
-  2. route GPIO14/15 to the mini UART (ALT5), pulls disabled;
-  3. 115200 8N1 from the 19.2 MHz clock (AUX_MU_BAUD = 20, 114286 baud, -0.8%);
-  4. print a banner, the VPU `version` register and the PM reset status;
+  2. route GPIO14/15 to the PL011 UART (ALT0), pulls disabled;
+  3. give the PL011 its own clock: CM_UART from the 19.2 MHz crystal / 6.4
+     = 3 MHz, IBRD=1 FBRD=40 -> 115384 baud.  This is what rpi-open-firmware
+     does, and it does not depend on the VPU clock the Boot ROM left behind
+     (the first version used the mini UART, which runs from the VPU clock,
+     and printed only '?' on a real Pi 3: the VPU is not at 19.2 MHz then);
+  4. print a banner, the VPU `version` register, the PM reset status and the
+     VPU clock-manager registers (to learn what the Boot ROM set up);
   5. echo characters typed on the serial console, forever.
 """
 import sys
@@ -18,11 +23,15 @@ import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vpuasm import Asm
 
 GPFSEL1, GPPUD, GPPUDCLK0 = 0x7e200004, 0x7e200094, 0x7e200098
-AUX_ENABLES = 0x7e215004
-MU_IO, MU_IER, MU_IIR, MU_LCR = 0x7e215040, 0x7e215044, 0x7e215048, 0x7e21504c
-MU_MCR, MU_LSR, MU_CNTL, MU_BAUD = 0x7e215050, 0x7e215054, 0x7e215060, 0x7e215068
+UART_DR, UART_FR = 0x7e201000, 0x7e201018
+UART_IBRD, UART_FBRD, UART_LCRH = 0x7e201024, 0x7e201028, 0x7e20102c
+UART_CR, UART_ICR = 0x7e201030, 0x7e201044
+FR_RXFE, FR_TXFF = 0x10, 0x20
+CM_PASSWORD = 0x5a000000
+CM_VPUCTL, CM_VPUDIV = 0x7e101008, 0x7e10100c
+CM_UARTCTL, CM_UARTDIV = 0x7e1010f0, 0x7e1010f4
+CM_SRC_OSC, CM_FRAC, CM_ENAB = 1, 0x200, 0x10
 PM_RSTS = 0x7e100020
-CLOCK, BAUD = 19200000, 115200
 
 a = Asm(0x80000000)
 a.fill(0x200)
@@ -36,9 +45,9 @@ def delay(n, tag):               # ~n loop iterations, uses r0
 
 def tx_wait_store(reg, tag):     # send low byte of `reg`, uses r1/r2
     a.label(tag)
-    a.mov(1, MU_LSR); a.ld(2, 1); a.opi('and', 2, 0x20); a.opi('cmp', 2, 0)
-    a.b('eq', tag)
-    a.mov(1, MU_IO); a.st(reg, 1)
+    a.mov(1, UART_FR); a.ld(2, 1); a.opi('and', 2, FR_TXFF); a.opi('cmp', 2, 0)
+    a.b('ne', tag)               # wait while the TX FIFO is full
+    a.mov(1, UART_DR); a.st(reg, 1)
 
 # --- entry: core 0 only ---------------------------------------------------
 a.label('start')
@@ -47,24 +56,24 @@ a.opi('btest', 0, 16)            # same test the official bootcode.bin uses
 a.b('ne', 'park', short=False)
 a.op('mov', 7, 0)                # keep version for printing
 
-# --- GPIO14/15 -> ALT5 (mini UART TXD1/RXD1) ------------------------------
+# --- GPIO14/15 -> ALT0 (PL011 TXD0/RXD0) ---------------------------------
 a.mov(1, GPFSEL1); a.ld(0, 1)
 a.opi('and', 0, ~(0x3f << 12))
-a.opi('or', 0, (2 << 12) | (2 << 15))
+a.opi('or', 0, (4 << 12) | (4 << 15))
 a.st(0, 1)
+store(UART_CR, 0)
 store(GPPUD, 0); delay(150, 'd1')
 store(GPPUDCLK0, (1 << 14) | (1 << 15)); delay(150, 'd2')
 store(GPPUDCLK0, 0)
 
-# --- mini UART 115200 8N1 -------------------------------------------------
-store(AUX_ENABLES, 1)
-store(MU_IER, 0)
-store(MU_CNTL, 0)
-store(MU_LCR, 3)
-store(MU_MCR, 0)
-store(MU_IIR, 0xc6)
-store(MU_BAUD, round(CLOCK / (8 * BAUD)) - 1)   # 20 -> 114286 baud, -0.8%
-store(MU_CNTL, 3)                # TX and RX on
+# --- PL011 115200 8N1 on its own 3 MHz clock (rpi-open-firmware uart_init) --
+store(CM_UARTDIV, CM_PASSWORD | 0x6666)          # 19.2 MHz / 6.4 = 3 MHz
+store(CM_UARTCTL, CM_PASSWORD | CM_SRC_OSC | CM_FRAC | CM_ENAB)
+store(UART_ICR, 0x7ff)
+store(UART_IBRD, 1)                              # 3e6 / (16 * 1.625) = 115384
+store(UART_FBRD, 40)
+store(UART_LCRH, 0x70)                           # 8N1, FIFOs on
+store(UART_CR, 0x301)                            # UARTEN | TXE | RXE
 
 # --- report -----------------------------------------------------------------
 a.lea(6, 'banner'); a.bl('puts')
@@ -72,13 +81,17 @@ a.lea(6, 'msg_ver'); a.bl('puts')
 a.op('mov', 0, 7); a.bl('puthex')
 a.lea(6, 'msg_rsts'); a.bl('puts')
 a.mov(1, PM_RSTS); a.ld(0, 1); a.bl('puthex')
+a.lea(6, 'msg_vpuctl'); a.bl('puts')
+a.mov(1, CM_VPUCTL); a.ld(0, 1); a.bl('puthex')
+a.lea(6, 'msg_vpudiv'); a.bl('puts')
+a.mov(1, CM_VPUDIV); a.ld(0, 1); a.bl('puthex')
 a.lea(6, 'msg_echo'); a.bl('puts')
 
 # --- echo loop --------------------------------------------------------------
 a.label('echo')
-a.mov(1, MU_LSR); a.ld(2, 1); a.opi('and', 2, 1); a.opi('cmp', 2, 0)
-a.b('eq', 'echo')
-a.mov(1, MU_IO); a.ld(3, 1)
+a.mov(1, UART_FR); a.ld(2, 1); a.opi('and', 2, FR_RXFE); a.opi('cmp', 2, 0)
+a.b('ne', 'echo')                # wait while the RX FIFO is empty
+a.mov(1, UART_DR); a.ld(3, 1)
 tx_wait_store(3, 'echo_tx')
 a.b('al', 'echo', short=False)
 
@@ -114,9 +127,11 @@ a.opi('sub', 4, 1)
 a.b('ne', 'hex_loop', short=False)
 a.ret()
 
-a.label('banner');   a.string('\r\n\r\nxv6 VPU stage-1: hello from VideoCore IV (19.2 MHz, no SDRAM yet)\r\n')
+a.label('banner');   a.string('\r\n\r\nxv6 VPU stage-1: hello from VideoCore IV (PL011, no SDRAM yet)\r\n')
 a.label('msg_ver');  a.string('  VPU version = 0x')
 a.label('msg_rsts'); a.string('\r\n  PM_RSTS     = 0x')
+a.label('msg_vpuctl'); a.string('\r\n  CM_VPUCTL   = 0x')
+a.label('msg_vpudiv'); a.string('\r\n  CM_VPUDIV   = 0x')
 a.label('msg_echo'); a.string('\r\n  echo mode: type on the console\r\n')
 
 img = a.assemble()
