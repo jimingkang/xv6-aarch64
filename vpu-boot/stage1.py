@@ -31,6 +31,7 @@ from vpuasm import Asm
 from sdvpu import SD
 import sdvpu
 from sdram_vpu import DRAM
+from arm_vpu import ARM
 import sdram_vpu
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'bootcode.bin'
@@ -290,11 +291,34 @@ a.lea(6, 'msg_echo'); a.bl('puts')
 a.mov(1, ST_CLO); a.ld(15, 1)
 a.label('report_wait')
 a.mov(1, RX_STAT); a.ld(2, 1); a.opi('and', 2, RX_MASK); a.opi('cmp', 2, 0)
-a.b('ne' if RX_READY_WHEN == 'set' else 'eq', 'echo_got', short=False)
+a.b('ne' if RX_READY_WHEN == 'set' else 'eq', 'key_got', short=False)
 a.mov(1, ST_CLO); a.ld(1, 1); a.op('sub', 1, 15)
 a.mov(2, 1000000); a.op('cmp', 1, 2)
 a.b('lt', 'report_wait')
 a.b('al', 'report', short=False)
+
+# --- a key: boot the ARM if the kernel is in SDRAM, else echo ---------------
+BOOT = not SWEEP and not PROBE and UART == 'mini'
+arm = ARM(a, store, sd, dram)
+a.label('key_got')
+if BOOT:
+    a.mov(1, DATA); a.ld(3, 1)                       # consume the key
+    a.mov(1, sdvpu.VAR + 4 * sdvpu.V_LSTEP); a.ld(0, 1)
+    a.opi('cmp', 0, 0); a.b('ne', 'echo', short=False)
+    a.lea(6, 'msg_boot'); a.bl('puts')
+    arm.wait_tx_idle()
+    arm.pllc_250()
+    arm.set_baud()
+    a.lea(6, 'msg_boot2'); a.bl('puts')
+    arm.start()
+    arm.report(puts_hex)
+    a.lea(6, 'msg_boot3'); a.bl('puts')
+    arm.wait_tx_idle()
+    a.label('vpu_idle')                              # leave the UART to xv6
+    a.nop()
+    a.b('al', 'vpu_idle')
+else:
+    a.b('al', 'echo_got', short=False)
 
 # --- echo loop --------------------------------------------------------------
 a.label('echo')
@@ -354,7 +378,10 @@ for lab, text in SD_STRINGS:
 a.label('msg_fs');     a.string(" fs='")
 a.label('msg_q');      a.string("'")
 a.label('msg_kn');     a.string(" kernel='")
-a.label('msg_echo');   a.string('\r\n  press a key for echo mode\r\n')
+a.label('msg_boot');   a.string('\r\n  booting ARM: core clock -> PLLC 250 MHz ...')
+a.label('msg_boot2');  a.string('\r\n  core clock switched (this line is at the new baud)\r\n')
+a.label('msg_boot3');  a.string('\r\n  ARM released; VPU idle, UART belongs to xv6 now\r\n\r\n')
+a.label('msg_echo');   a.string('\r\n  press a key: boot xv6 if the kernel is loaded, else echo mode\r\n')
 
 img = a.assemble()
 open(OUT, 'wb').write(img)

@@ -196,3 +196,25 @@ SDRAM 和 SD 都成功后，沿 FAT 簇链把整个内核读到 0xC0080000（ARM
 
 MR5 厂商：1 Samsung，2 Qimonda，3 Elpida，4 Etron，5 Nanya，6 Hynix。bad@/= 只在自检失败（0x330–0x334）时有意义。
 load step：0 成功，0x176 读扇区失败，0x177 簇号非法。
+
+## 第 6 步：启动 ARM 运行 xv6（第 10 版）
+
+第 9 版真机结果：SDRAM step=0，MR5=3（Elpida），MR8=0x58（1 GB），自检通过；
+内核 0x48800 字节读到 0xC0080000，word0 读回 0xAA0003F5。
+
+第 10 版：报告每秒刷新时按任意键，若内核已在 SDRAM 中就启动 ARM（否则仍进入回显）：
+
+1. 核心时钟切到 PLLC：VCO 1000 MHz，CORE0 /2 = 500 MHz，CM_VPUDIV 2 → **250 MHz**
+   （xv6 的 UART 与 SDHOST 驱动都按 config.txt 的 core_freq=250 写死）；系统定时器改由晶振 /19.2 驱动。
+2. 用系统定时器测 mini UART 发 160 位的时间，算出新的 MU_BAUD（250 MHz 时应为 517 µs、MU_BAUD 270），
+   之后的输出仍是 115200。
+3. `armstub_vpu.S`（自写）放到 ARM 物理 0：设 CNTFRQ=19.2 MHz、CPUECTLR.SMPEN、本地定时器用晶振，
+   四个核都跳到 0x80000，x0=0（无设备树，xv6 用内置内存布局；xv6 的 entry.S 自己从 EL3 降到 EL1，
+   副核等 secondary_release）。
+4. ARM_TRANSLATE 把 ARM 0–0x3E000000 映射到 SDRAM、0x3F000000 映射到外设；ARM_CONTROL0 设 AArch64、
+   1 GB、外设访问；PLLB 设 ARM 时钟；PM_PROC 给 ARM 电源域上电；循环 BRESP 后释放 REQSTOP，ARM 开始取指。
+   这部分来自 rpi-open-firmware 的 ArmControl/PowerManagement（`arm_vpu.py`，GPL-2.0-or-later）。
+5. VPU 打印 `ARM step`（0 成功，0x401 POWOK 超时，0x402 MRDONE 超时）后进入空循环，把 UART 交给 xv6。
+
+已知限制：没有 VPU 侧的 mailbox 服务（xv6 的 mbox 调用会超时返回失败，帧缓冲、V3D 等功能不可用），
+也没有给 IMAGE/USB 电源域上电，所以 USB 暂时不可用。
