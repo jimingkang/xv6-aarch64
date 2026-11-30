@@ -896,3 +896,15 @@ qemu-net: $(QEMU_SD_DEP)
 qemu-gdb: $(KERNEL_IMAGE) .gdbinit $(QEMU_SD_DEP)
 	@echo "*** Now run 'gdb' in another window." 1>&2
 	$(QEMU) $(QEMUOPTS) -S $(QEMUGDB)
+
+# Own VPU stage-1 (replaces the firmware bootcode.bin on the SD card).
+# `make vpuboot` builds vpu-boot/bootcode.bin and copies it to RPI3_BOOTFS,
+# keeping the firmware's file as bootcode.bin.orig; `make vpuboot-restore`
+# puts the firmware's file back.
+vpuboot:
+	$(MAKE) -C vpu-boot install RPI3_BOOTFS="$(RPI3_BOOTFS)" SUDO="$(SUDO)"
+
+vpuboot-restore:
+	$(MAKE) -C vpu-boot restore RPI3_BOOTFS="$(RPI3_BOOTFS)" SUDO="$(SUDO)"
+
+.PHONY: vpuboot vpuboot-restore

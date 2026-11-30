@@ -26,8 +26,10 @@ BCM2837 的 Boot ROM 固化在芯片里，上电后一定会从 SD 卡第一个 
 
 ## 上板测试（第 1 步）
 
-1. 在 SD 卡启动分区里把官方 `bootcode.bin` 改名备份，例如改成 `bootcode.bin.orig`。
-2. `make -C vpu-boot`，把生成的 `vpu-boot/bootcode.bin` 拷到 SD 卡根目录。
+1. 插上 SD 卡（macOS 挂载为 `/Volumes/bootfs`），在仓库根目录执行 `make vpuboot`。
+   它会生成 `vpu-boot/bootcode.bin` 并拷到 SD 卡；第一次执行时会把官方文件备份成
+   `bootcode.bin.orig`，之后不再覆盖这个备份。挂载点不同就加 `RPI3_BOOTFS=...`。
+2. 弹出 SD 卡，插回树莓派。
 3. USB 串口接 GPIO14（TXD）、GPIO15（RXD）、GND，终端设置为 115200 8N1。
 4. 上电，预期看到：
 
@@ -46,5 +48,5 @@ xv6 VPU stage-1: hello from VideoCore IV (PL011, no SDRAM yet)
   交出控制权时 VPU 不在 19.2 MHz。第 2 版改用 PL011，并像 rpi-open-firmware 那样给它
   单独配置 CM_UART 时钟（晶振 19.2 MHz / 6.4 = 3 MHz），波特率不再依赖 VPU 主频。
   打印出来的 CM_VPUCTL/CM_VPUDIV 能告诉我们 Boot ROM 实际把 VPU 配成了什么时钟。
-- 恢复：把 `bootcode.bin.orig` 改回 `bootcode.bin` 即可。rpi3 没有启用签名校验，不会变砖。
+- 恢复：`make vpuboot-restore`，或者手动把 `bootcode.bin.orig` 改回 `bootcode.bin`。rpi3 没有启用签名校验，不会变砖。
 - 这一步不会加载 start.elf，也不会启动 ARM，所以 xv6 不会运行。

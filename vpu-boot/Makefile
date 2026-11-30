@@ -1,12 +1,18 @@
 # xv6 VPU stage-1: our own bootcode.bin for the BCM2837 Boot ROM.
 #
 #   make -C vpu-boot            -> bootcode.bin (+ bootcode.dis listing)
+#   make -C vpu-boot install    -> also copy bootcode.bin to the SD boot
+#                                  partition (RPI3_BOOTFS); the first install
+#                                  keeps the firmware's file as bootcode.bin.orig
+#   make -C vpu-boot restore    -> put the firmware's bootcode.bin back
 #
 # The listing is produced by vc4dis.py from hermanhermitage's
 # videocoreiv.arch table and is the check that every instruction encodes as
 # intended.  Point VC4_ARCH at a checkout of that file, or let it be fetched.
 
 PYTHON   ?= python3
+RPI3_BOOTFS ?= /Volumes/bootfs
+SUDO     ?= sudo
 VC4_ARCH ?= videocoreiv.arch
 ARCH_URL  = https://raw.githubusercontent.com/hermanhermitage/videocoreiv/master/videocoreiv.arch
 
@@ -21,7 +27,29 @@ $(VC4_ARCH):
 bootcode.dis: bootcode.bin vc4dis.py $(VC4_ARCH)
 	$(PYTHON) -I vc4dis.py $(VC4_ARCH) bootcode.bin 0x80000000 0x200 > $@
 
+install: bootcode.bin bootcode.dis
+	@test -d "$(RPI3_BOOTFS)" || { \
+		echo "error: $(RPI3_BOOTFS) is not mounted" 1>&2; exit 1; }
+	@if [ ! -e "$(RPI3_BOOTFS)/bootcode.bin.orig" ]; then \
+		test -e "$(RPI3_BOOTFS)/bootcode.bin" || { \
+			echo "error: no firmware bootcode.bin to back up" 1>&2; exit 1; }; \
+		$(SUDO) cp -f "$(RPI3_BOOTFS)/bootcode.bin" "$(RPI3_BOOTFS)/bootcode.bin.orig"; \
+		echo "backed up firmware bootcode.bin -> $(RPI3_BOOTFS)/bootcode.bin.orig"; \
+	fi
+	$(SUDO) cp -f bootcode.bin "$(RPI3_BOOTFS)/bootcode.bin"
+	@cmp -s bootcode.bin "$(RPI3_BOOTFS)/bootcode.bin" || { \
+		echo "error: copy to $(RPI3_BOOTFS) did not verify" 1>&2; exit 1; }
+	@sync
+	@echo "installed VPU stage-1 -> $(RPI3_BOOTFS)/bootcode.bin"
+
+restore:
+	@test -e "$(RPI3_BOOTFS)/bootcode.bin.orig" || { \
+		echo "error: $(RPI3_BOOTFS)/bootcode.bin.orig not found" 1>&2; exit 1; }
+	$(SUDO) cp -f "$(RPI3_BOOTFS)/bootcode.bin.orig" "$(RPI3_BOOTFS)/bootcode.bin"
+	@sync
+	@echo "restored firmware bootcode.bin in $(RPI3_BOOTFS)"
+
 clean:
 	rm -f bootcode.bin bootcode.dis
 
-.PHONY: all clean
+.PHONY: all install restore clean
