@@ -26,7 +26,7 @@ CM_PLLC_LOADPER = 0x40
 CM_EMMCCTL, CM_EMMCDIV = 0x7e1011c0, 0x7e1011c4
 CM_GP2CTL, CM_GP2DIV, CM_MASH1 = 0x7e101080, 0x7e101084, 0x200
 GPFSEL2, GPFSEL4, GPSET0, GPSET1 = 0x7e200008, 0x7e200010, 0x7e20001c, 0x7e200020
-GPCLR1 = 0x7e20002c
+GPCLR1, GPLEV1 = 0x7e20002c, 0x7e200038
 # Pi 3B+ firmware GPIO expander: FXL6408 at 0x43 on a bit-banged I2C bus,
 # SDA = GPIO46, SCL = GPIO47.  Line 1 is WL_ON (Linux raspberrypi,firmware-gpio).
 EXP_SDA, EXP_SCL, EXP_ADDR = 46, 47, 0x43
@@ -84,7 +84,8 @@ ARM_RAM = 0xc0000000                  # ARM physical 0, uncached alias
 
 AVAR = 0x8001f200
 (A_STEP, A_MU16, A_BAUD, A_PROC, A_ID, A_C0, A_DIG0, A_DIG1, A_DIG2,
- A_DIG3, A_PWR, A_IMAGE, A_USB, A_GPWR, A_GRAFX, A_ASBS, A_ASBM, A_V3DCTL, A_EMMC) = range(19)
+ A_DIG3, A_PWR, A_IMAGE, A_USB, A_GPWR, A_GRAFX, A_ASBS, A_ASBM, A_V3DCTL, A_EMMC,
+ A_EXP) = range(20)
 
 
 class ARM:
@@ -163,15 +164,15 @@ class ARM:
         GPFSEL4 field per half bit: a pin pulled low is an output (its level
         latch holds 0), a released pin is an input pulled up externally."""
         steps, sda, scl = [], 0, 0          # 1 = held low
-        def put(s, c):
+        def put(s, c, sample=0):            # sample: read SDA (ACK) after it
             nonlocal sda, scl
             sda, scl = s, c
-            steps.append((s << (3 * (EXP_SDA - 40))) | (c << (3 * (EXP_SCL - 40))))
+            steps.append((s << (3 * (EXP_SDA - 40))) | (c << (3 * (EXP_SCL - 40))) | sample)
         def byte(b):
             for bit in range(7, -1, -1):
                 put(0 if (b >> bit) & 1 else 1, 1)
                 put(sda, 0); put(sda, 1)
-            put(0, 1); put(0, 0); put(0, 1)  # ninth clock: the chip ACKs
+            put(0, 1); put(0, 0, 1); put(0, 1)  # ninth clock: the chip ACKs
         for reg, val in writes:
             put(0, 0); put(1, 0); put(1, 1)  # START
             for b in (EXP_ADDR << 1, reg, val):
@@ -181,10 +182,13 @@ class ARM:
 
     def exp_write(self, writes):
         """Replay i2c_steps from a table, 5 us per step (~100 kHz).  Uses
-        r0-r5 and r15."""
+        r0-r5, r7 and r15.  Bit 0 of a step (GPIO40's FSEL field, never
+        written) asks for SDA to be sampled: the number of NACKs goes to
+        A_EXP (0 = all 9 bytes acknowledged)."""
         a, sd = self.a, self.sd
         tab, loop, done = self.tag('i2ctab'), self.tag('i2cl'), self.tag('i2cd')
         field = (7 << (3 * (EXP_SDA - 40))) | (7 << (3 * (EXP_SCL - 40)))
+        a.mov(0, 0xdead); self.save(0, A_EXP)               # 0xdead: never finished
         self.w(GPCLR1, (1 << (EXP_SDA - 32)) | (1 << (EXP_SCL - 32)))
         a.b('al', loop + 's', short=False)
         a.align(4)
@@ -193,16 +197,22 @@ class ARM:
             a.word(v)
         a.word(0xffffffff)
         a.label(loop + 's')
-        a.lea(5, tab)
+        a.lea(5, tab); a.mov(7, 0)
         a.label(loop)
         a.ld(3, 5); a.opi('add', 5, 4)
         a.mov(4, 0xffffffff); a.op('cmp', 3, 4)
         a.b('eq', done, short=False)
-        self.d.rd(0, GPFSEL4); a.opi('and', 0, ~field & 0xffffffff); a.op('or', 0, 3)
+        a.op('mov', 4, 3); a.opi('and', 4, ~1 & 0xffffffff)
+        self.d.rd(0, GPFSEL4); a.opi('and', 0, ~field & 0xffffffff); a.op('or', 0, 4)
         a.mov(1, GPFSEL4); a.st(0, 1)
         sd.udelay(5)
+        a.opi('and', 3, 1); a.opi('cmp', 3, 0); a.b('eq', loop, short=False)
+        a.mov(1, GPLEV1); a.ld(0, 1); a.opi('and', 0, 1 << (EXP_SDA - 32))
+        a.opi('cmp', 0, 0); a.b('eq', loop, short=False)
+        a.opi('add', 7, 1)
         a.b('al', loop, short=False)
         a.label(done)
+        self.save(7, A_EXP)
 
     def emmc_clock(self):
         """Arasan EMMC (SDIO WiFi on GPIO34-39): PLLC_PER / 2 = 250 MHz, the
@@ -435,5 +445,6 @@ class ARM:
                           (' PM_USB=0x', A_USB),
                           ('\r\n  power GRAFX/V3D step=0x', A_GPWR), (' PM_GRAFX=0x', A_GRAFX),
                           ('\r\n  ASB_V3D_S=0x', A_ASBS), (' ASB_V3D_M=0x', A_ASBM),
-                          (' CM_V3DCTL=0x', A_V3DCTL), (' CM_EMMCCTL=0x', A_EMMC)):
+                          (' CM_V3DCTL=0x', A_V3DCTL), (' CM_EMMCCTL=0x', A_EMMC),
+                          ('\r\n  FXL6408 WL_ON NACKs=0x', A_EXP)):
             puts_hex(text, AVAR + 4 * idx)
