@@ -81,4 +81,7 @@ int i2c0_bitbang_probe(uint8 addr);
 int i2c0_bitbang_write_read(uint8 addr, const uint8 *wbuf, int wlen,
                             uint8 *rbuf, int rlen);
 
+// Pi 3B+ firmware GPIO expander on GPIO46/47: dump, drive WL_ON if low.
+void fwexp_wifi_power(void);
+
 #endif

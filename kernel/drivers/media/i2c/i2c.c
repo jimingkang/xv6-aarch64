@@ -684,6 +684,154 @@ i2c0_scan(void)
   pair_scan(47, 46);
 }
 
+// Byte-level open-drain bit-bang on an arbitrary GPIO pair (boot only).
+static int
+pair_start(int sda, int scl)
+{
+  if(pb_rel(sda) < 0 || pb_rel(scl) < 0)
+    return -1;
+  pb_low(sda);
+  pb_low(scl);
+  return 0;
+}
+static void
+pair_stop(int sda, int scl)
+{
+  pb_low(sda);
+  if(pb_rel(scl) == 0)
+    (void)pb_rel(sda);
+}
+static int
+pair_wbyte(int sda, int scl, uint8 b)
+{
+  int ack;
+  for(int bit = 7; bit >= 0; bit--){
+    if((b >> bit) & 1){ if(pb_rel(sda) < 0) return -2; }
+    else pb_low(sda);
+    if(pb_rel(scl) < 0) return -2;
+    pb_low(scl);
+  }
+  gpio_fsel(sda, FSEL_INPUT); bb_delay();
+  if(pb_rel(scl) < 0) return -2;
+  ack = gpio_level(sda) ? -1 : 0;
+  pb_low(scl);
+  return ack;
+}
+static int
+pair_rbyte(int sda, int scl, int ack)
+{
+  int v = 0;
+  gpio_fsel(sda, FSEL_INPUT);
+  for(int bit = 7; bit >= 0; bit--){
+    if(pb_rel(scl) < 0) return -2;
+    v = (v << 1) | (gpio_level(sda) ? 1 : 0);
+    pb_low(scl);
+  }
+  if(ack) pb_low(sda); else gpio_fsel(sda, FSEL_INPUT);
+  bb_delay();
+  if(pb_rel(scl) < 0) return -2;
+  pb_low(scl);
+  gpio_fsel(sda, FSEL_INPUT);
+  return v;
+}
+// Register read: START addr+W reg, repeated START addr+R data, STOP.
+static int
+pair_rreg(int sda, int scl, uint8 addr, uint8 reg)
+{
+  int v = -1;
+  if(pair_start(sda, scl) < 0) return -2;
+  if(pair_wbyte(sda, scl, addr << 1) || pair_wbyte(sda, scl, reg))
+    goto out;
+  pb_rel(sda);                                   // repeated START
+  if(pb_rel(scl) < 0) goto out;
+  pb_low(sda); pb_low(scl);
+  if(pair_wbyte(sda, scl, (addr << 1) | 1))
+    goto out;
+  v = pair_rbyte(sda, scl, 0);
+out:
+  pair_stop(sda, scl);
+  return v;
+}
+static int
+pair_wreg(int sda, int scl, uint8 addr, uint8 reg, uint8 val)
+{
+  int r = -1;
+  if(pair_start(sda, scl) < 0) return -2;
+  if(pair_wbyte(sda, scl, addr << 1) == 0 && pair_wbyte(sda, scl, reg) == 0 &&
+     pair_wbyte(sda, scl, val) == 0)
+    r = 0;
+  pair_stop(sda, scl);
+  return r;
+}
+
+#define FWEXP_SDA 46
+#define FWEXP_SCL 47
+// FXL6408-style 8-bit expander registers (guess, verified by the ID read).
+#define FXL_ID     0x01
+#define FXL_DIR    0x03   // 1 = output
+#define FXL_OUT    0x05
+#define FXL_HIZ    0x07   // 1 = output high-Z
+#define FXL_IN     0x0f
+#define FWEXP_WL_ON (1U << 1)
+
+static void
+fwexp_dump(uint8 addr)
+{
+  printf("fwexp: 0x%x regs 00-1f:", addr);
+  for(int r = 0; r < 0x20; r++){
+    int v = pair_rreg(FWEXP_SDA, FWEXP_SCL, addr, r);
+    if(v < 0) printf(" --");
+    else printf(" %x", v);
+  }
+  printf("\n");
+}
+
+// Diagnostic for the Pi 3B+ firmware GPIO expander on GPIO46/47: dump both
+// devices that ACK there and, if 0x43 looks like an FXL6408 whose line 1
+// (WL_ON) is not driven high, drive it high so the WiFi chip powers up.
+// Called before the Arasan SDIO host probes.  Under start.elf the line is
+// already high and nothing is written.
+void
+fwexp_wifi_power(void)
+{
+  uint32 fs = gpio_get_fsel(FWEXP_SDA), fc = gpio_get_fsel(FWEXP_SCL);
+  int id, dir, out, hiz;
+
+  fwexp_dump(0x1b);
+  fwexp_dump(0x43);
+  id = pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_ID);
+  dir = pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_DIR);
+  out = pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_OUT);
+  hiz = pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_HIZ);
+  printf("fwexp: 0x43 id=%x dir=%x out=%x hiz=%x in=%x\n", id, dir, out, hiz,
+         pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_IN));
+  if(id < 0 || (id & 0xe0) != 0xa0){
+    printf("fwexp: 0x43 is not an FXL6408 (id %x), WL_ON untouched\n", id);
+    goto out;
+  }
+  if(dir >= 0 && out >= 0 && hiz >= 0 &&
+     (dir & FWEXP_WL_ON) && (out & FWEXP_WL_ON) && !(hiz & FWEXP_WL_ON)){
+    printf("fwexp: WL_ON already high\n");
+    goto out;
+  }
+  // Order matters: set the level before enabling the driver.
+  pair_wreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_OUT, (out < 0 ? 0 : out) | FWEXP_WL_ON);
+  pair_wreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_DIR, (dir < 0 ? 0 : dir) | FWEXP_WL_ON);
+  pair_wreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_HIZ, (hiz < 0 ? 0xff : hiz) & ~FWEXP_WL_ON);
+  printf("fwexp: WL_ON driven high: dir=%x out=%x hiz=%x\n",
+         pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_DIR),
+         pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_OUT),
+         pair_rreg(FWEXP_SDA, FWEXP_SCL, 0x43, FXL_HIZ));
+  {
+    uint64 dl = r_cntvct_el0() + r_cntfrq_el0() / 5;  // 200 ms power-up
+    while(r_cntvct_el0() < dl)
+      ;
+  }
+out:
+  gpio_fsel(FWEXP_SDA, fs);
+  gpio_fsel(FWEXP_SCL, fc);
+}
+
 int
 i2c0_init_camera_pins(void)
 {

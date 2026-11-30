@@ -9,6 +9,7 @@
 #include <kernel/device.h>
 #include <kernel/sdio.h>
 #include <kernel/module.h>
+#include <kernel/i2c.h>
 
 #define EMMC_BASE       (PERIPHERAL_BASE + 0x00300000UL)
 #define GPIO_BASE       (PERIPHERAL_BASE + 0x00200000UL)
@@ -430,6 +431,8 @@ arasan_sdio_driver_init(void)
     .probe = arasan_probe,
     .remove = arasan_remove,
   };
+  // WL_ON lives on the firmware GPIO expander; vpu-boot leaves it low.
+  fwexp_wifi_power();
   arasan_device = &dev;
   arasan_driver = &drv;
   platform_device_register(&dev);
