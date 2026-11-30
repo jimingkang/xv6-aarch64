@@ -14,6 +14,10 @@ Hardware history of this step on a Pi 3:
       already proved.  Baud is now deterministic: 19.2 MHz/(8*(20+1)) =
       114286 (-0.8%).  The Boot ROM's CM_VPUCTL/DIV are saved before the
       switch and printed, so we learn what it had set up.
+  sweep/v3 -> one character repeated forever.  Cause: puthex ended its loop
+      with `sub r4,1; bne`, but VPU ALU ops do not set the flags, so bne
+      saw the flags of an earlier cmp and puthex printed '0' forever (the
+      baud also never moved).  v4 adds `cmp r4,0` before the branch.
 `python3 stage1.py out.bin pl011` still builds the PL011 variant, now with
 the clock-manager sequence done properly (disable, wait !BUSY, program).
 
@@ -204,6 +208,7 @@ a.label('hex_digit')
 a.opi('add', 3, 0x30)
 tx(3, 'hex_tx')
 a.opi('sub', 4, 1)
+a.opi('cmp', 4, 0)                # VPU ALU ops leave the flags alone
 a.b('ne', 'hex_loop', short=False)
 a.ret()
 
