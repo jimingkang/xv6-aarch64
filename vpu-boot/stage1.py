@@ -32,6 +32,7 @@ from sdvpu import SD
 import sdvpu
 from sdram_vpu import DRAM
 from arm_vpu import ARM
+from mbox_vpu import MBOX
 import sdram_vpu
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'bootcode.bin'
@@ -315,9 +316,7 @@ if BOOT:
     arm.report(puts_hex)
     a.lea(6, 'msg_boot3'); a.bl('puts')
     arm.wait_tx_idle()
-    a.label('vpu_idle')                              # leave the UART to xv6
-    a.nop()
-    a.b('al', 'vpu_idle')
+    MBOX(a, store).serve()                           # UART is xv6's; answer the mailbox
 else:
     a.b('al', 'echo_got', short=False)
 
@@ -381,7 +380,7 @@ a.label('msg_q');      a.string("'")
 a.label('msg_kn');     a.string(" kernel='")
 a.label('msg_boot');   a.string('\r\n  booting ARM: core clock -> PLLC 250 MHz ...')
 a.label('msg_boot2');  a.string('\r\n  core clock switched (this line is at the new baud)\r\n')
-a.label('msg_boot3');  a.string('\r\n  ARM released; VPU idle, UART belongs to xv6 now\r\n\r\n')
+a.label('msg_boot3');  a.string('\r\n  ARM released; VPU serves the property mailbox, UART belongs to xv6 now\r\n\r\n')
 a.label('msg_echo');   a.string('\r\n  press a key: boot xv6 if the kernel is loaded, else echo mode\r\n')
 
 img = a.assemble()

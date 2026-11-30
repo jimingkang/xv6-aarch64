@@ -231,3 +231,14 @@ panic，因为 USB 控制器所在的 IMAGE/USB 电源域没有上电（原来�
 POWUP/POWOK（CFG 1→3）、ISPOW/MEMREP/MRDONE/ISFUNC → PERII 复位 → USB 域开 → USB PHY 时钟
 （A2W_XOSC_CTRL.USBEN、CM_TDCLKEN.USBDFT）。报告新增 `power IMAGE/USB step`（0 成功，0x411–0x414 失败）。
 尚未做：USB PHY 的 MDIO 设置和 LAN_RUN（板型相关），VPU 侧 mailbox 服务，EMMC（WiFi）时钟。
+
+## 第 8 步：VPU 上的 property mailbox 服务（第 12 版）
+
+第 11 版真机结果（Pi 3B+）：dwc2 不再中止，FAT32 boot 分区和 xv6 根文件系统（mmcblk0p2）挂载成功；
+在摄像头探测时停住，前面的 mailbox 请求全部超时（每次 1 秒）。
+
+第 12 版启动 ARM 后，VPU 不再空转，而是作为"迷你 start.elf"轮询 ARM→VPU 信箱（ARM_1_MAIL1，
+0x7E00B9A0），在原缓冲区里应答第 8 通道的标签，再把同一个字写回 VPU→ARM 信箱（ARM_1_MAIL0）。
+`mbox_vpu.py` 支持：固件版本、板型/版本号（0xA020D3，3B+）、序列号、ARM/VC 内存、电源状态读/写、
+时钟（CORE/EMMC/V3D 250 MHz，UART 48 MHz，ARM 470 MHz）、温度、QPU/电源域、GPIO 扩展器读写/配置
+（只应答成功，尚未真正驱动扩展器）。其余标签不置响应位，驱动按失败处理。
