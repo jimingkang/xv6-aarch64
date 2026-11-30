@@ -408,6 +408,17 @@ install-rpi3: $(KERNEL_IMAGE) fs.img config.txt cmdline.txt
 		$(SUDO) cp -f "$(WIFI_FIRMWARE_DIR)/brcmfmac43455-sdio.clm_blob" "$(RPI3_BOOTFS)/BCM43455.CLM"; \
 		echo "installed BCM43455 firmware files -> $(RPI3_BOOTFS)"; \
 	fi
+	@# firmware/ in this repository already uses the 8.3 bootfs names
+	@for chip in BCM43430 BCM43455; do \
+		if test -f "$(WIFI_FIRMWARE_DIR)/$$chip.BIN" && \
+		   test -f "$(WIFI_FIRMWARE_DIR)/$$chip.TXT"; then \
+			$(SUDO) cp -f "$(WIFI_FIRMWARE_DIR)/$$chip.BIN" "$(WIFI_FIRMWARE_DIR)/$$chip.TXT" "$(RPI3_BOOTFS)/"; \
+			if test -f "$(WIFI_FIRMWARE_DIR)/$$chip.CLM"; then \
+				$(SUDO) cp -f "$(WIFI_FIRMWARE_DIR)/$$chip.CLM" "$(RPI3_BOOTFS)/"; \
+			fi; \
+			echo "installed $$chip.BIN/TXT/CLM -> $(RPI3_BOOTFS)"; \
+		fi; \
+	done
 	@if test -f "$(WIFI_FIRMWARE_DIR)/mt7601u.bin"; then \
 		$(SUDO) cp -f "$(WIFI_FIRMWARE_DIR)/mt7601u.bin" "$(RPI3_BOOTFS)/MT7601U.BIN"; \
 		echo "installed MT7601U firmware -> $(RPI3_BOOTFS)/MT7601U.BIN"; \
