@@ -223,9 +223,16 @@ imx219_power_on(struct camsensor *s)
   // Clean power edge: XCLR on the v2 board follows CAM_GPIO0.
   (void)mbox_set_expgpio(IMX219_PWR_GPIO, 0, 0);
   delay_ms(50);
-  if(mbox_set_expgpio(IMX219_PWR_GPIO, 1, 0) < 0)
+  struct mbox_result diag[2];
+  if(mbox_set_expgpio(IMX219_PWR_GPIO, 1, diag) < 0){
     printf("imx219: firmware GPIO %d (camera power) failed\n",
            IMX219_PWR_GPIO);
+    for(int d = 0; d < 2; d++)
+      printf("imx219:   %s: %s status=%x tag_resp=%x value0=%x stale=%d\n",
+             d ? "SET_GPIO_STATE" : "SET_GPIO_CONFIG",
+             mbox_strerror(diag[d].err), diag[d].status, diag[d].tag_resp,
+             diag[d].value0, diag[d].stale);
+  }
   // Linux waits 6.2 ms + 32000 xclk after XCLR; clone boards need longer.
   delay_ms(30);
   i2c0_init_camera_pins();
@@ -253,7 +260,9 @@ imx219_power_on(struct camsensor *s)
     delay_ms(5);
   }
 fail:
+  printf("imx219: fail path: powering the sensor off\n");
   mbox_set_expgpio(IMX219_PWR_GPIO, 0, 0);
+  printf("imx219: fail path: done\n");
   return -1;
 }
 

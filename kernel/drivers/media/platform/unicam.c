@@ -1279,8 +1279,10 @@ camera_bind(void)
         delay_us(100000);
       }
     }
-    if(attempt > attempts)
+    if(attempt > attempts){
+      printf("camera: %s not found, next candidate\n", s->name);
       continue;
+    }
     s->ops->power_off(s);
     cam.sensor = s;
     cam.mode = &s->modes[0];
