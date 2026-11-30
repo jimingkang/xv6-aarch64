@@ -45,6 +45,7 @@
 #include <kernel/fs.h>
 #include <kernel/file.h>
 #include <kernel/defs.h>
+#include <kernel/i2c.h>
 #include <kernel/device.h>
 #include <kernel/mman.h>
 #include <kernel/mm.h>
@@ -1329,6 +1330,7 @@ camera_init(void)
   bcm2837_disable_irq(CSI1_IRQ);
   printf("camera: driver v4l2-csi-v1 gpio-sccb-v10 unicam-irq-v3 "
          "videobuf2 mmap\n");
+  i2c0_scan();
   unicam_vdev.name = "unicam-video0";
   unicam_vdev.devnode = "video0";
   unicam_vdev.major = CAMERA;

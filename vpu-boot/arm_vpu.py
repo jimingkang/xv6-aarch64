@@ -21,6 +21,9 @@ A2W_XOSC_CTRL, A2W_XOSC_PLLCEN, A2W_XOSC_PLLBEN = 0x7e102190, 0x1, 0x80
 A2W_PLLC_DIG = (0x7e102020, 0x7e102024, 0x7e102028, 0x7e10202c)
 A2W_PLLC_ANA = (0x7e102030, 0x7e102034, 0x7e102038, 0x7e10203c)
 A2W_PLLC_CTRL, A2W_PLLC_FRAC, A2W_PLLC_CORE0 = 0x7e102120, 0x7e102220, 0x7e102620
+A2W_PLLC_PER = 0x7e102520
+CM_PLLC_LOADPER = 0x40
+CM_EMMCCTL, CM_EMMCDIV = 0x7e1011c0, 0x7e1011c4
 A2W_PLLC_CTRL_PRSTN = 0x20000
 CM_PLLC = 0x7e101108
 CM_PLLC_LOADCORE0, CM_PLLC_HOLDCORE0, CM_PLLC_HOLDCORE1 = 0x1, 0x2, 0x8
@@ -28,6 +31,7 @@ CM_PLLC_HOLDCORE2, CM_PLLC_HOLDPER, CM_PLLC_DIGRST = 0x20, 0x80, 0x200
 CM_VPUCTL, CM_VPUDIV = 0x7e101008, 0x7e10100c
 CM_TIMERCTL, CM_TIMERDIV = 0x7e1010e8, 0x7e1010ec
 CM_SRC_OSC, CM_SRC_PLLC_CORE0, CM_FRAC, CM_GATE, CM_ENAB = 1, 5, 0x200, 0x40, 0x10
+CM_SRC_PLLC_PER = 5                    # peripheral-clock mux: 4 PLLA, 5 PLLC_PER, 6 PLLD_PER
 A2W_PLLB_DIG = (0x7e1020e0, 0x7e1020e4, 0x7e1020e8, 0x7e1020ec)
 A2W_PLLB_ANA = (0x7e1020f0, 0x7e1020f4, 0x7e1020f8, 0x7e1020fc)
 A2W_PLLB_CTRL, A2W_PLLB_FRAC, A2W_PLLB_ARM = 0x7e1021e0, 0x7e1022e0, 0x7e1023e0
@@ -72,7 +76,7 @@ ARM_RAM = 0xc0000000                  # ARM physical 0, uncached alias
 
 AVAR = 0x8001f200
 (A_STEP, A_MU16, A_BAUD, A_PROC, A_ID, A_C0, A_DIG0, A_DIG1, A_DIG2,
- A_DIG3, A_PWR, A_IMAGE, A_USB, A_GPWR, A_GRAFX, A_ASBS, A_ASBM, A_V3DCTL) = range(18)
+ A_DIG3, A_PWR, A_IMAGE, A_USB, A_GPWR, A_GRAFX, A_ASBS, A_ASBM, A_V3DCTL, A_EMMC) = range(19)
 
 
 class ARM:
@@ -119,6 +123,23 @@ class ARM:
         self.w(CM_VPUCTL, PASS | CM_SRC_PLLC_CORE0 | CM_GATE | CM_ENAB)
         self.w(CM_TIMERDIV, PASS | (19 << 12) | 819)         # system timer: 19.2 MHz / 19.2
         self.w(CM_TIMERCTL, PASS | CM_SRC_OSC | 0x10)
+        # PLLC_PER = 2000 / 4 = 500 MHz, for the peripheral clocks below
+        held = hold & ~CM_PLLC_HOLDCORE0
+        self.w(A2W_PLLC_PER, PASS | 4)
+        self.w(CM_PLLC, PASS | held | CM_PLLC_LOADPER)
+        self.w(CM_PLLC, PASS | held)
+        self.w(CM_PLLC, PASS | (held & ~CM_PLLC_HOLDPER))
+
+    def emmc_clock(self):
+        """Arasan EMMC (SDIO WiFi on GPIO34-39): PLLC_PER / 2 = 250 MHz, the
+        rate the mailbox reports for clock 1.  Without it the host never
+        leaves software reset ("arasan-sdio: host reset failed")."""
+        a = self.a
+        self.w(CM_EMMCCTL, PASS | CM_SRC_PLLC_PER)
+        self.w(CM_EMMCDIV, PASS | (2 << 12))
+        self.w(CM_EMMCCTL, PASS | CM_SRC_PLLC_PER | CM_ENAB)
+        self.sd.udelay(10)
+        a.mov(1, CM_EMMCCTL); a.ld(0, 1); self.save(0, A_EMMC)
 
     # --- measure the mini UART clock and set 115200 -------------------------
     def set_baud(self):
@@ -340,5 +361,5 @@ class ARM:
                           (' PM_USB=0x', A_USB),
                           ('\r\n  power GRAFX/V3D step=0x', A_GPWR), (' PM_GRAFX=0x', A_GRAFX),
                           ('\r\n  ASB_V3D_S=0x', A_ASBS), (' ASB_V3D_M=0x', A_ASBM),
-                          (' CM_V3DCTL=0x', A_V3DCTL)):
+                          (' CM_V3DCTL=0x', A_V3DCTL), (' CM_EMMCCTL=0x', A_EMMC)):
             puts_hex(text, AVAR + 4 * idx)

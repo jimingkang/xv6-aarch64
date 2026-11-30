@@ -313,6 +313,7 @@ if BOOT:
     a.lea(6, 'msg_boot2'); a.bl('puts')
     arm.power_image_usb()
     arm.power_grafx()
+    arm.emmc_clock()
     arm.start()
     arm.report(puts_hex)
     a.lea(6, 'msg_boot3'); a.bl('puts')

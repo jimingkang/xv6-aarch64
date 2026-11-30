@@ -589,6 +589,29 @@ out_stop:
   return result;
 }
 
+// Boot diagnostic for the firmware GPIO expander (WL_ON, CAM_GPIO0...):
+// print how GPIO0-53 are muxed when xv6 starts (as the boot firmware left
+// them) and which 7-bit addresses ACK on the GPIO44/45 bus.  Run once under
+// start.elf and once under vpu-boot to find the expander chip.
+void
+i2c0_scan(void)
+{
+  int n = 0;
+
+  i2c_lock_init_once();
+  printf("i2c-scan: GPFSEL0-5 =");
+  for(int i = 0; i < 6; i++)
+    printf(" %x", *(volatile uint32 *)(GPIO_BASE + i * 4));
+  printf("\ni2c-scan: GPIO44/45 levels SDA=%d SCL=%d fsel=%d/%d, ACK at:",
+         gpio_level(44), gpio_level(45), gpio_get_fsel(44), gpio_get_fsel(45));
+  for(int addr = 0x03; addr <= 0x77; addr++)
+    if(i2c0_bitbang_probe(addr) == 0){
+      printf(" 0x%x", addr);
+      n++;
+    }
+  printf(n ? "\n" : " none\n");
+}
+
 int
 i2c0_init_camera_pins(void)
 {

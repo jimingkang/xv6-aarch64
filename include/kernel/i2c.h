@@ -61,6 +61,7 @@ int i2c_client_write_read(struct i2c_client *, const uint8 *, int,
 // BCM2837 BSC (I2C master), polled.
 
 int i2c0_init_camera_pins(void);              // BSC0 on GPIO 44/45 (ALT1)
+void i2c0_scan(void);                         // boot diagnostic: GPFSEL + GPIO44/45 bus scan
 // Change the BSC0 bus rate and return the actual rate selected.  This is also
 // used by camera probe recovery for modules whose rise time is too slow for
 // the nominal 100 kHz bus.
