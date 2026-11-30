@@ -270,6 +270,11 @@ a.op('mov', 0, 8); a.bl('puthex')
 a.lea(6, 'msg_vpudiv'); a.bl('puts')
 a.op('mov', 0, 9); a.bl('puthex')
 SD_STRINGS = []
+def say(text):                  # print a fixed string now (progress marks)
+    lab = 'sdmsg_%d' % len(SD_STRINGS); SD_STRINGS.append((lab, text))
+    a.lea(6, lab); a.bl('puts')
+
+
 def puts_hex(text, addr):
     lab = 'sdmsg_%d' % len(SD_STRINGS); SD_STRINGS.append((lab, text))
     a.lea(6, lab); a.bl('puts')
@@ -316,7 +321,7 @@ if BOOT:
     arm.power_grafx()
     arm.emmc_clock()
     arm.wifi_power()
-    Display(arm).init()
+    Display(arm, say).init()
     arm.start()
     arm.report(puts_hex)
     a.lea(6, 'msg_boot3'); a.bl('puts')

@@ -75,8 +75,16 @@ DLIST = (
 
 
 class Display:
-    def __init__(self, arm):
+    def __init__(self, arm, say=None):
         self.arm, self.a, self.d, self.sd = arm, arm.a, arm.d, arm.sd
+        self.say = say
+
+    def mark(self, text):
+        """Progress on the UART, flushed: a block that stalls the bus stops
+        the VPU, and the last mark shows which one."""
+        if self.say:
+            self.say(text)
+            self.arm.wait_tx_idle()
 
     def w(self, addr, v):
         self.arm.w(addr, v)
@@ -211,14 +219,23 @@ class Display:
     def init(self):
         a, arm = self.a, self.arm
         a.mov(0, 0); arm.save(0, A_DSTEP)
+        self.mark('\r\n  display: fill')
         self.fill()
+        self.mark(' hdmi-power')
         self.hdmi_power()
+        self.mark(' hsm')
         self.hsm_clock()
+        self.mark(' pllh')
         self.pllh()
+        self.mark(' hdmi')
         self.hdmi_configure()
+        self.mark(' pv2')
         self.pixel_valve()
+        self.mark(' hvs')
         self.hvs()
+        self.mark(' enable')
         self.hdmi_enable()
+        self.mark(' done')
         self.wait(HVS_DISPSTAT1, 0x3f << 12, 1, 100000, 0x504)  # frame counter moves
         for reg, idx in ((HDMI_SCHED, A_SCHED), (PV_STAT, A_PVSTAT), (HVS_DISPSTAT1, A_HVSSTAT)):
             a.mov(1, reg); a.ld(0, 1); arm.save(0, idx)
