@@ -157,6 +157,7 @@
 #define CM_ENABLE     (1U << 4)
 #define CM_BUSY       (1U << 7)
 #define CM_SRC_OSC    1U          // 19.2 MHz crystal
+#define CM_SRC_PLLC   5U          // PLLC_PER, 500 MHz (our bootcode starts it)
 #define CM_SRC_PLLD   6U          // PLLD_PER, 500 MHz
 #define CM_DIVI(x)    ((uint32)(x) << 12)
 
@@ -344,13 +345,24 @@ cam1_clock_on(void)
     cam.lp_hz = 100000000;
     return 0;
   }
+  // The self-written bootcode does not start PLLD, but it does run
+  // PLLC_PER at 500 MHz (EMMC and HSM use it): /5 gives the same 100 MHz.
+  cam1_clock_off();
+  cm_wr(CM_CAM1DIV, CM_DIVI(5));
+  cm_wr(CM_CAM1CTL, CM_SRC_PLLC);
+  cm_wr(CM_CAM1CTL, CM_SRC_PLLC | CM_ENABLE);
+  if(cm_wait(CM_BUSY) == 0){
+    cam.lp_hz = 100000000;
+    printf("unicam: PLLD_PER not running, CAM1 clock = PLLC_PER/5 = 100 MHz\n");
+    return 0;
+  }
   cam1_clock_off();
   cm_wr(CM_CAM1DIV, CM_DIVI(1));
   cm_wr(CM_CAM1CTL, CM_SRC_OSC);
   cm_wr(CM_CAM1CTL, CM_SRC_OSC | CM_ENABLE);
   if(cm_wait(CM_BUSY) == 0){
     cam.lp_hz = 19200000;
-    printf("unicam: PLLD_PER not running, CAM1 clock from 19.2 MHz crystal\n");
+    printf("unicam: PLLD_PER/PLLC_PER not running, CAM1 clock from 19.2 MHz crystal\n");
     return 0;
   }
   printf("unicam: CAM1 clock did not start (ctl=%x)\n", cm_rd(CM_CAM1CTL));
