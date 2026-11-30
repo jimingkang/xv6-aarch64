@@ -290,6 +290,8 @@ vc4_dump_display_regs(void)
     { "PLLH_CTRL", 0x102160 }, { "PLLH_FRAC", 0x102260 },
     { "PLLH_AUX", 0x102360 }, { "PLLH_RCAL", 0x102460 },
     { "PLLH_PIX", 0x102560 }, { "PLLH_STS", 0x102660 },
+    { "A2W_HDMI0", 0x102080 }, { "A2W_HDMI1", 0x102084 },
+    { "A2W_HDMI2", 0x102088 }, { "A2W_HDMI3", 0x10208c },
     { "HD_M_CTL", 0x80800c }, { "HD_VID_CTL", 0x808038 },
     { "HD_CSC_CTL", 0x808040 },
     { "HDMI_REV", 0x902000 }, { "HDMI_SWRST", 0x902004 },
