@@ -44,7 +44,7 @@ CM_TDCLKEN, CM_TDCLKEN_USBDFT = 0x7e101144, 0x800
 # GRAFX (V3D) domain, as Linux drivers/pmdomain/bcm/bcm2835-power.c
 PM_GRAFX, PM_GRAFX_V3DRSTN = 0x7e10010c, 0x40
 CM_V3DCTL, CM_V3DDIV = 0x7e101038, 0x7e10103c
-ASB_V3D_S_CTRL, ASB_V3D_M_CTRL = 0x7e00a014, 0x7e00a018
+ASB_V3D_S_CTRL, ASB_V3D_M_CTRL = 0x7e00a008, 0x7e00a00c     # 0x10.. ISP, 0x18.. H264
 ASB_REQ_STOP, ASB_ACK = 0x1, 0x2
 # ARM control
 ARM_BASE = 0x7e00b000
@@ -72,7 +72,7 @@ ARM_RAM = 0xc0000000                  # ARM physical 0, uncached alias
 
 AVAR = 0x8001f200
 (A_STEP, A_MU16, A_BAUD, A_PROC, A_ID, A_C0, A_DIG0, A_DIG1, A_DIG2,
- A_DIG3, A_PWR, A_IMAGE, A_USB, A_GPWR, A_GRAFX) = range(15)
+ A_DIG3, A_PWR, A_IMAGE, A_USB, A_GPWR, A_GRAFX, A_ASBS, A_ASBM, A_V3DCTL) = range(18)
 
 
 class ARM:
@@ -268,6 +268,9 @@ class ARM:
         a.label('gfx_fail')
         self.save(10, A_GPWR)
         a.mov(1, PM_GRAFX); a.ld(0, 1); self.save(0, A_GRAFX)
+        a.mov(1, ASB_V3D_S_CTRL); a.ld(0, 1); self.save(0, A_ASBS)
+        a.mov(1, ASB_V3D_M_CTRL); a.ld(0, 1); self.save(0, A_ASBM)
+        a.mov(1, CM_V3DCTL); a.ld(0, 1); self.save(0, A_V3DCTL)
 
     def start(self):
         a, d, sd = self.a, self.d, self.sd
@@ -335,5 +338,7 @@ class ARM:
                           (' PM_PROC=0x', A_PROC), (' C0=0x', A_C0),
                           ('\r\n  power IMAGE/USB step=0x', A_PWR), (' PM_IMAGE=0x', A_IMAGE),
                           (' PM_USB=0x', A_USB),
-                          ('\r\n  power GRAFX/V3D step=0x', A_GPWR), (' PM_GRAFX=0x', A_GRAFX)):
+                          ('\r\n  power GRAFX/V3D step=0x', A_GPWR), (' PM_GRAFX=0x', A_GRAFX),
+                          ('\r\n  ASB_V3D_S=0x', A_ASBS), (' ASB_V3D_M=0x', A_ASBM),
+                          (' CM_V3DCTL=0x', A_V3DCTL)):
             puts_hex(text, AVAR + 4 * idx)
