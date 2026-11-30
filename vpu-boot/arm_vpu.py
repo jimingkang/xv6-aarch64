@@ -85,7 +85,7 @@ ARM_RAM = 0xc0000000                  # ARM physical 0, uncached alias
 AVAR = 0x8001f200
 (A_STEP, A_MU16, A_BAUD, A_PROC, A_ID, A_C0, A_DIG0, A_DIG1, A_DIG2,
  A_DIG3, A_PWR, A_IMAGE, A_USB, A_GPWR, A_GRAFX, A_ASBS, A_ASBM, A_V3DCTL, A_EMMC,
- A_EXP) = range(20)
+ A_EXP, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT) = range(25)
 
 
 class ARM:
@@ -446,5 +446,8 @@ class ARM:
                           ('\r\n  power GRAFX/V3D step=0x', A_GPWR), (' PM_GRAFX=0x', A_GRAFX),
                           ('\r\n  ASB_V3D_S=0x', A_ASBS), (' ASB_V3D_M=0x', A_ASBM),
                           (' CM_V3DCTL=0x', A_V3DCTL), (' CM_EMMCCTL=0x', A_EMMC),
-                          ('\r\n  FXL6408 WL_ON NACKs=0x', A_EXP)):
+                          ('\r\n  FXL6408 WL_ON NACKs=0x', A_EXP),
+                          ('\r\n  display step=0x', A_DSTEP), (' CM_LOCK=0x', A_LOCK),
+                          (' HDMI_SCHED=0x', A_SCHED), (' PV2_STAT=0x', A_PVSTAT),
+                          (' HVS_DISPSTAT1=0x', A_HVSSTAT)):
             puts_hex(text, AVAR + 4 * idx)

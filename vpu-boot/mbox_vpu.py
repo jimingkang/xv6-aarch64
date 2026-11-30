@@ -13,6 +13,7 @@ tags are left without the response bit, which drivers treat as failure.
 Register use: r0-r5 scratch, r6 buffer, r7 tag pointer, r8 tag id,
 r9 value size, r10 debug block, r11 mailbox word, r12 buffer end.
 """
+import display_vpu as dv
 VPU_MAIL1_RD, VPU_MAIL1_STA = 0x7e00b9a0, 0x7e00b9b8      # ARM -> VPU (ARM_1_MAIL1)
 VPU_MAIL0_WRT, VPU_MAIL0_STA = 0x7e00b980, 0x7e00b998     # VPU -> ARM (ARM_1_MAIL0)
 MS_FULL, MS_EMPTY = 0x80000000, 0x40000000
@@ -36,7 +37,7 @@ CLOCKS = {1: 250000000,                # EMMC
           3: 470000000,                # ARM (PLLB 939 MHz / 2)
           4: 250000000,                # CORE
           5: 250000000,                # V3D
-          9: 250000000,                # PIXEL
+          9: 25175000,                 # PIXEL (PLLH, display_vpu.py)
           10: 250000000}               # PWM
 
 class MBOX:
@@ -62,6 +63,38 @@ class MBOX:
         a = self.a
         a.mov(0, RESP | nbytes); a.op('mov', 1, 7); a.opi('add', 1, 8); a.st(0, 1)
         a.b('al', 'mb_next', short=False)
+
+    def fb_offset_set(self):           # pan: y in 0..VACT, clamp, repoint dlist 0
+        a = self.a; ok = self.tag('yok')
+        self.val(2, 1)
+        a.mov(3, dv.VACT); a.op('cmp', 2, 3); a.b('ls', ok, short=False)
+        a.mov(2, dv.VACT)
+        a.label(ok)
+        self.setval(0, 0); self.setval(1, ('r', 2))
+        a.mov(3, dv.PITCH); a.op('mul', 2, 3); a.mov(3, dv.FB_BUS); a.op('add', 2, 3)
+        a.mov(1, dv.HVS_DLIST_PTR); a.st(2, 1)
+
+    def fb_offset_get(self):           # y back from the dlist pointer
+        a = self.a; t, done = self.tag('yg'), self.tag('ygd')
+        a.mov(1, dv.HVS_DLIST_PTR); a.ld(2, 1); a.mov(3, dv.FB_BUS); a.op('sub', 2, 3)
+        a.mov(4, 0); a.mov(3, dv.PITCH)
+        a.label(t)
+        a.op('cmp', 2, 3); a.b('lo', done, short=False)
+        a.op('sub', 2, 3); a.opi('add', 4, 1); a.b('al', t, short=False)
+        a.label(done)
+        self.setval(0, 0); self.setval(1, ('r', 4))
+
+    def fb_wait_vsync(self):           # PV2 vertical front porch, 50 ms at most
+        a = self.a; t, done = self.tag('vs'), self.tag('vsd')
+        self.store(dv.PV_INTSTAT, dv.PV_INT_VFP_START)
+        a.mov(1, ST_CLO); a.ld(5, 1)
+        a.label(t)
+        a.mov(1, dv.PV_INTSTAT); a.ld(2, 1); a.opi('and', 2, dv.PV_INT_VFP_START)
+        a.opi('cmp', 2, 0); a.b('ne', done, short=False)
+        a.mov(1, ST_CLO); a.ld(2, 1); a.op('sub', 2, 5); a.mov(3, 50000); a.op('cmp', 2, 3)
+        a.b('lo', t, short=False)
+        a.label(done)
+        self.setval(0, 0)
 
     def dbg(self, idx, reg):           # DBG[idx] = reg (uses r1; r10 = DBG)
         a = self.a
@@ -153,6 +186,20 @@ class MBOX:
         on(0x00030043, lambda: (self.respond(24)))                              # gpio config get
         on(0x00038043, lambda: (self.setval(0, 0), self.respond(24)))           # gpio config set: ok
         on(0x00030058, lambda: (self.respond(8)))                               # notify xhci/reboot: ok
+        # framebuffer: the fixed 640x480x32, two-buffer scanout display_vpu.py set up
+        on(0x00040001, lambda: (self.setval(0, dv.FB_BUS), self.setval(1, dv.FB_SIZE), self.respond(8)))
+        on(0x00040008, lambda: (self.setval(0, dv.PITCH), self.respond(4)))     # pitch
+        for t in (0x00040003, 0x00048003):                                      # physical size
+            on(t, lambda: (self.setval(0, dv.HACT), self.setval(1, dv.VACT), self.respond(8)))
+        for t in (0x00040004, 0x00048004):                                      # virtual size
+            on(t, lambda: (self.setval(0, dv.HACT), self.setval(1, 2 * dv.VACT), self.respond(8)))
+        for t in (0x00040005, 0x00048005):                                      # depth
+            on(t, lambda: (self.setval(0, 32), self.respond(4)))
+        for t in (0x00040006, 0x00048006):                                      # pixel order: RGB
+            on(t, lambda: (self.setval(0, 1), self.respond(4)))
+        on(0x00040009, lambda: (self.fb_offset_get(), self.respond(8)))
+        on(0x00048009, lambda: (self.fb_offset_set(), self.respond(8)))
+        on(0x0004800e, lambda: (self.fb_wait_vsync(), self.respond(4)))
         a.b('al', 'mb_next', short=False)                  # unknown: leave untouched
         for lab, fn in handlers:
             a.label(lab); fn()

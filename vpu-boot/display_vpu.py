@@ -1,0 +1,224 @@
+"""HDMI scanout from the VPU stage-1: PLLH, HDMI, PixelValve 2 and HVS.
+
+SPDX-License-Identifier: GPL-2.0-or-later
+
+A fixed 640x480@60 (CEA VIC 1 / DMT) DVI mode, 32 bpp, two buffers stacked
+vertically at FB_PA, the layout bcm2708_fb.c asks the firmware for.  The
+sequence follows the Linux vc4 driver for BCM2835 (drivers/gpu/drm/vc4:
+vc4_hdmi.c, vc4_hdmi_phy.c, vc4_crtc.c, vc4_hvs.c), the HDMI power domain from
+drivers/pmdomain/bcm/bcm2835-power.c and PLLH from drivers/clk/bcm/
+clk-bcm2835.c, GPL-2.0.  Every wait has a timeout; the first one that
+expires leaves its step code (0x5nn) in A_DSTEP and the sequence goes on, so
+the report shows how far the hardware got.
+
+Order (vc4_crtc_atomic_enable): HDMI power, HSM clock, PLLH (pixel clock),
+HDMI core reset, PHY reset, HDMI timings, PV2 timings, HVS channel 1,
+CSC/FIFO, PV2 enable, VID_CTL, DVI mode, FIFO recenter.
+"""
+from arm_vpu import (PASS, ST_CLO, CM_SRC_PLLC_PER, CM_ENAB, A2W_XOSC_CTRL,
+                     AVAR, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT)
+
+# mode: 640x480@60, 25.175 MHz, -hsync -vsync
+HACT, HFP, HSYNC, HBP = 640, 16, 96, 48
+VACT, VFP, VSYNC, VBP = 480, 10, 2, 33
+PITCH = HACT * 4
+FB_PA = 0x3c000000                     # start of VC_MEM (mbox_vpu.VC_MEM)
+FB_BUS = 0xc0000000 | FB_PA            # uncached alias, as the firmware returns
+FB_SIZE = PITCH * VACT * 2
+FB_FILL = 0xff203060                   # XRGB: dark blue until xv6 draws
+
+# power / clocks
+PM_HDMI, PM_HDMI_RSTDR, PM_HDMI_LDOPD, PM_HDMI_CTRLEN = 0x7e100058, 1 << 19, 1 << 1, 1 << 0
+CM_HSMCTL, CM_HSMDIV = 0x7e101088, 0x7e10108c
+A2W_XOSC_PLLCEN, A2W_XOSC_HDMIEN = 0x1, 0x2
+CM_PLLH, CM_LOCK = 0x7e101110, 0x7e101114
+CM_PLL_ANARST, CM_PLLH_LOADPIX, CM_LOCK_FLOCKH = 0x100, 0x1, 1 << 12
+A2W_PLLH_ANA = (0x7e102070, 0x7e102074, 0x7e102078, 0x7e10207c)
+A2W_PLLH_CTRL, A2W_PLLH_FRAC, A2W_PLLH_PIX = 0x7e102160, 0x7e102260, 0x7e102560
+A2W_PLL_CTRL_PWRDN, A2W_PLL_CTRL_PRST_DISABLE = 1 << 16, 1 << 17
+# PLLH VCO = 19.2 MHz * (78 + 704512/2^20) = 1510.5 MHz (< 1750, no prediv)
+# PIX channel /6 = 251.75 MHz, then the fixed /10 = 25.175 MHz pixel clock
+PLLH_NDIV, PLLH_FRAC, PLLH_PIXDIV = 78, 704512, 6
+# HDMI: HD block and HDMI core
+HD, HDMI = 0x7e808000, 0x7e902000
+HD_M_CTL, HD_VID_CTL, HD_CSC_CTL = HD + 0x0c, HD + 0x38, HD + 0x40
+HDMI_SW_RESET, HDMI_FIFO_CTL, HDMI_RAM_PACKET = HDMI + 0x04, HDMI + 0x5c, HDMI + 0xa0
+HDMI_SCHED, HDMI_HORZA, HDMI_HORZB = HDMI + 0xc0, HDMI + 0xc4, HDMI + 0xc8
+HDMI_VERTA0, HDMI_VERTB0, HDMI_VERTA1, HDMI_VERTB1 = HDMI + 0xcc, HDMI + 0xd0, HDMI + 0xd4, HDMI + 0xd8
+HDMI_TX_PHY_RESET = HDMI + 0x2c0
+# PixelValve 2 (HDMI)
+PV = 0x7e807000
+PV_CONTROL, PV_V_CONTROL, PV_VSYNCD_EVEN = PV + 0x00, PV + 0x04, PV + 0x08
+PV_HORZA, PV_HORZB, PV_VERTA, PV_VERTB = PV + 0x0c, PV + 0x10, PV + 0x14, PV + 0x18
+PV_INTEN, PV_INTSTAT, PV_STAT = PV + 0x24, PV + 0x28, PV + 0x2c
+PV_EN, PV_FIFO_CLR, PV_VIDEN, PV_CONTINUOUS = 1 << 0, 1 << 1, 1 << 0, 1 << 1
+PV_INT_VFP_START = 1 << 7
+PV_CTL = ((45 << 15) | (1 << 14) | (1 << 13) | (1 << 12)   # FIFO level 64-3*6-1,
+          | (1 << 2))                                    # CLR_AT_START, UNDERFLOW,
+                                                         # WAIT_HSTART, CLK = HDMI
+# HVS
+HVS = 0x7e400000
+HVS_DISPCTRL, HVS_DISPSTAT, HVS_DISPLIST1 = HVS + 0x00, HVS + 0x04, HVS + 0x24
+HVS_DISPCTRL1, HVS_DISPBKGND1, HVS_DISPSTAT1, HVS_DISPBASE1 = HVS + 0x50, HVS + 0x54, HVS + 0x58, HVS + 0x5c
+HVS_DLIST = HVS + 0x2000               # dlist word 0; xv6 vc4-native uses 32 and 48
+HVS_DLIST_PTR = HVS_DLIST + 4 * 4      # word 4: framebuffer pointer (page flip)
+DLIST = (
+    (1 << 30) | (7 << 24) | (3 << 13) | (3 << 11) | (1 << 4) | 7,  # VALID, 7 words,
+                                       # ABGR order, expand, unity, RGBA8888
+    0xff << 24,                        # x = y = 0, fixed alpha 255
+    (1 << 30) | (VACT << 16) | HACT,   # fixed alpha, size
+    0xc0c0c0c0,                        # context, owned by the HVS
+    FB_BUS,                            # pointer 0
+    0xc0c0c0c0,                        # pointer context
+    PITCH,
+    1 << 31)                           # END
+
+
+class Display:
+    def __init__(self, arm):
+        self.arm, self.a, self.d, self.sd = arm, arm.a, arm.d, arm.sd
+
+    def w(self, addr, v):
+        self.arm.w(addr, v)
+
+    def wait(self, addr, mask, want, us, code):
+        """Poll until (*addr & mask) is non-zero (want=1) or zero (want=0);
+        after `us` microseconds record `code` in A_DSTEP (first one only)."""
+        a, arm = self.a, self.arm
+        t, ok, keep = arm.tag('dw'), arm.tag('dwok'), arm.tag('dwkeep')
+        self.sd.t0()
+        a.label(t)
+        a.mov(1, addr); a.ld(2, 1); a.mov(3, mask); a.op('and', 2, 3); a.opi('cmp', 2, 0)
+        a.b('ne' if want else 'eq', ok, short=False)
+        a.mov(1, ST_CLO); a.ld(1, 1); a.op('sub', 1, 15); a.mov(2, us); a.op('cmp', 1, 2)
+        a.b('lt', t, short=False)
+        arm.ldv(0, A_DSTEP); a.opi('cmp', 0, 0); a.b('ne', keep, short=False)
+        a.mov(0, code); arm.save(0, A_DSTEP)
+        a.label(keep)
+        a.label(ok)
+
+    def hdmi_power(self):
+        d, sd = self.d, self.sd
+        d.rmw(PM_HDMI, orm=PASS | PM_HDMI_RSTDR)
+        d.rmw(PM_HDMI, orm=PASS | PM_HDMI_CTRLEN)
+        d.rmw(PM_HDMI, andm=~PM_HDMI_LDOPD & 0xffffffff, orm=PASS)
+        sd.udelay(200)
+        d.rmw(PM_HDMI, andm=~PM_HDMI_RSTDR & 0xffffffff, orm=PASS)
+
+    def hsm_clock(self):
+        """HDMI state machine clock: PLLC_PER / 4 = 125 MHz (Linux asks for
+        at least 120 MHz).  The HDMI core stalls the bus without it."""
+        self.w(CM_HSMCTL, PASS | CM_SRC_PLLC_PER)
+        self.w(CM_HSMDIV, PASS | (4 << 12))
+        self.w(CM_HSMCTL, PASS | CM_SRC_PLLC_PER | CM_ENAB)
+
+    def pllh(self):
+        """bcm2835_pll_off / set_rate / on, then the PIX divider."""
+        a, d = self.a, self.d
+        d.rmw(A2W_XOSC_CTRL, orm=PASS | A2W_XOSC_PLLCEN | A2W_XOSC_HDMIEN)
+        self.w(CM_PLLH, PASS | CM_PLL_ANARST)
+        ctrl = PLLH_NDIV | (1 << 12)                         # PDIV = 1
+        self.w(A2W_PLLH_CTRL, PASS | ctrl | A2W_PLL_CTRL_PWRDN)
+        # ANA: KA = 2, KI low = 2 (ANA0); KI high = 0, KP = 6, no prediv (ANA1)
+        d.rmw(A2W_PLLH_ANA[3], orm=PASS)
+        d.rmw(A2W_PLLH_ANA[2], orm=PASS)
+        d.rmw(A2W_PLLH_ANA[1], andm=~(0x1f | (1 << 11)) & 0x00ffffff, orm=PASS | (6 << 1))
+        d.rmw(A2W_PLLH_ANA[0], andm=~0x00f80000 & 0x00ffffff, orm=PASS | (2 << 19) | (2 << 22))
+        self.w(A2W_PLLH_FRAC, PASS | PLLH_FRAC)
+        self.w(A2W_PLLH_CTRL, PASS | ctrl | A2W_PLL_CTRL_PWRDN)
+        self.w(A2W_PLLH_CTRL, PASS | ctrl)                   # power up
+        self.w(CM_PLLH, PASS)                                # out of reset
+        self.wait(CM_LOCK, CM_LOCK_FLOCKH, 1, 100000, 0x501)
+        self.w(A2W_PLLH_CTRL, PASS | ctrl | A2W_PLL_CTRL_PRST_DISABLE)
+        self.w(A2W_PLLH_PIX, PASS | PLLH_PIXDIV)             # channel on, /6
+        self.w(CM_PLLH, PASS | CM_PLLH_LOADPIX)
+        self.w(CM_PLLH, PASS)
+        a.mov(1, CM_LOCK); a.ld(0, 1); self.arm.save(0, A_LOCK)
+
+    def hdmi_configure(self):
+        """vc4_hdmi_reset, vc4_hdmi_phy_init, pre_crtc_configure (DVI)."""
+        d, sd = self.d, self.sd
+        self.w(HD_M_CTL, 1 << 2); sd.udelay(1)               # SW_RST
+        self.w(HD_M_CTL, 0)
+        self.w(HD_M_CTL, 1 << 0)                             # ENABLE
+        self.w(HDMI_SW_RESET, 3); self.w(HDMI_SW_RESET, 0)   # HDMI | FORMAT_DETECT
+        self.w(HDMI_TX_PHY_RESET, 0xf << 16); self.w(HDMI_TX_PHY_RESET, 0)
+        d.rmw(HDMI_SCHED, orm=(1 << 15) | (1 << 5))          # MANUAL_FORMAT, IGNORE_VSYNC_PREDICTS
+        self.w(HDMI_HORZA, HACT)                             # -hsync -vsync: no POS bits
+        self.w(HDMI_HORZB, (HBP << 20) | (HSYNC << 10) | HFP)
+        verta = (VSYNC << 20) | (VFP << 13) | VACT
+        self.w(HDMI_VERTA0, verta); self.w(HDMI_VERTA1, verta)
+        self.w(HDMI_VERTB0, VBP); self.w(HDMI_VERTB1, VBP)
+
+    def pixel_valve(self):
+        """vc4_crtc_config_pv: PV2 timings, disabled."""
+        self.w(PV_V_CONTROL, 0)
+        self.w(PV_CONTROL, 0)
+        self.w(PV_CONTROL, PV_FIFO_CLR)
+        self.w(PV_HORZA, (HBP << 16) | HSYNC)
+        self.w(PV_HORZB, (HFP << 16) | HACT)
+        self.w(PV_V_CONTROL, PV_CONTINUOUS)
+        self.w(PV_VSYNCD_EVEN, 0)
+        self.w(PV_VERTA, (VBP << 16) | VSYNC)
+        self.w(PV_VERTB, (VFP << 16) | VACT)
+        self.w(PV_INTEN, 0)
+        self.w(PV_CONTROL, PV_FIFO_CLR | PV_CTL)
+
+    def hvs(self):
+        """Display list 0 on HVS channel 1 (feeds PV2), as vc4-native does."""
+        for i, v in enumerate(DLIST):
+            self.w(HVS_DLIST + 4 * i, v)
+        self.w(HVS_DISPCTRL1, 0)
+        self.w(HVS_DISPCTRL1, 1 << 30)                       # channel reset
+        self.w(HVS_DISPCTRL1, 0)
+        self.w(HVS_DISPBASE1, (12287 << 16) | 6144)          # COB split as Linux
+        self.w(HVS_DISPBKGND1, 1 << 31)                      # AUTOHS
+        self.w(HVS_DISPLIST1, 0)
+        self.w(HVS_DISPSTAT, 0xffffffff)
+        self.d.rmw(HVS_DISPCTRL, andm=~(3 << 18) & 0xffffffff, orm=(1 << 31) | (3 << 18))
+        self.w(HVS_DISPCTRL1, (1 << 31) | (HACT << 12) | VACT)
+
+    def hdmi_enable(self):
+        """pre_crtc_enable (CSC, FIFO), PV2 on, post_crtc_enable (DVI)."""
+        d, sd = self.d, self.sd
+        self.w(HD_CSC_CTL, 1 << 5)                           # ORDER_BGR, CSC off (full range)
+        self.w(HDMI_FIFO_CTL, 1 << 0)                        # MASTER_SLAVE_N
+        d.rmw(PV_CONTROL, orm=PV_EN)
+        d.rmw(PV_V_CONTROL, orm=PV_VIDEN)
+        # ENABLE, UNDERFLOW_ENABLE, FRAME_COUNTER_RESET, VSYNC_LOW, HSYNC_LOW, CLRRGB
+        self.w(HD_VID_CTL, (1 << 31) | (1 << 30) | (1 << 29) | (1 << 28) | (1 << 27) | (1 << 23))
+        d.rmw(HD_VID_CTL, andm=~(1 << 18) & 0xffffffff)      # BLANKPIX off
+        d.rmw(HDMI_RAM_PACKET, andm=~(1 << 16) & 0xffffffff) # DVI: no packets
+        d.rmw(HDMI_SCHED, andm=~1 & 0xffffffff)              # MODE_HDMI off
+        self.wait(HDMI_SCHED, 1 << 1, 0, 100000, 0x502)      # HDMI_ACTIVE clears
+        # vc4_hdmi_recenter_fifo, twice
+        for _ in range(2):
+            d.rmw(HDMI_FIFO_CTL, andm=0xefff & ~(1 << 6))
+            d.rmw(HDMI_FIFO_CTL, andm=0xefff, orm=1 << 6)
+            if _ == 0:
+                sd.udelay(1000)
+        self.wait(HDMI_FIFO_CTL, 1 << 14, 1, 10000, 0x503)   # RECENTER_DONE
+
+    def fill(self):
+        """Both buffers to FB_FILL, so a working link shows as a blue screen."""
+        a, arm = self.a, self.arm
+        t = arm.tag('fill')
+        a.mov(0, FB_FILL); a.mov(5, FB_BUS); a.mov(4, FB_BUS + FB_SIZE)
+        a.label(t)
+        a.st(0, 5); a.opi('add', 5, 4); a.op('cmp', 5, 4)
+        a.b('lt', t, short=False)
+
+    def init(self):
+        a, arm = self.a, self.arm
+        a.mov(0, 0); arm.save(0, A_DSTEP)
+        self.fill()
+        self.hdmi_power()
+        self.hsm_clock()
+        self.pllh()
+        self.hdmi_configure()
+        self.pixel_valve()
+        self.hvs()
+        self.hdmi_enable()
+        self.wait(HVS_DISPSTAT1, 0x3f << 12, 1, 100000, 0x504)  # frame counter moves
+        for reg, idx in ((HDMI_SCHED, A_SCHED), (PV_STAT, A_PVSTAT), (HVS_DISPSTAT1, A_HVSSTAT)):
+            a.mov(1, reg); a.ld(0, 1); arm.save(0, idx)

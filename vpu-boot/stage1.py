@@ -32,6 +32,7 @@ from sdvpu import SD
 import sdvpu
 from sdram_vpu import DRAM
 from arm_vpu import ARM
+from display_vpu import Display
 from mbox_vpu import MBOX
 import sdram_vpu
 
@@ -315,6 +316,7 @@ if BOOT:
     arm.power_grafx()
     arm.emmc_clock()
     arm.wifi_power()
+    Display(arm).init()
     arm.start()
     arm.report(puts_hex)
     a.lea(6, 'msg_boot3'); a.bl('puts')
