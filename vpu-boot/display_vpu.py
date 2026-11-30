@@ -49,6 +49,12 @@ HDMI_SW_RESET, HDMI_FIFO_CTL, HDMI_RAM_PACKET = HDMI + 0x04, HDMI + 0x5c, HDMI +
 HDMI_SCHED, HDMI_HORZA, HDMI_HORZB = HDMI + 0xc0, HDMI + 0xc4, HDMI + 0xc8
 HDMI_VERTA0, HDMI_VERTB0, HDMI_VERTA1, HDMI_VERTB1 = HDMI + 0xcc, HDMI + 0xd0, HDMI + 0xd4, HDMI + 0xd8
 HDMI_TX_PHY_RESET = HDMI + 0x2c0
+HDMI_CORE_REV = HDMI + 0x000         # 0x600 on BCM2837; "dbus" when the core is dead
+DBUS = 0x64627573
+# HDMI analog (A2W), "related to hdmi boost" in librerpi/lk-overlay
+# platform/bcm28xx/vc4-hdmi/hdmi.c; written 3..0 like the PLL ANA registers
+A2W_HDMI_CTL = ((0x7e10208c, 0x40), (0x7e102088, 0x18008e),
+                (0x7e102084, 0x11c00), (0x7e102080, 0x470238))
 # PixelValve 2 (HDMI)
 PV = 0x7e807000
 PV_CONTROL, PV_V_CONTROL, PV_VSYNCD_EVEN = PV + 0x00, PV + 0x04, PV + 0x08
@@ -115,6 +121,8 @@ class Display:
         d.rmw(PM_HDMI, andm=~PM_HDMI_LDOPD & 0xffffffff, orm=PASS)
         sd.udelay(200)
         d.rmw(PM_HDMI, andm=~PM_HDMI_RSTDR & 0xffffffff, orm=PASS)
+        for reg, v in A2W_HDMI_CTL:
+            self.w(reg, PASS | v)
 
     def hsm_clock(self):
         """HDMI state machine clock: PLLC_PER / 4 = 125 MHz (Linux asks for
@@ -234,6 +242,13 @@ class Display:
         # leave the scanout off and let the report say why.
         skip = arm.tag('dskip')
         arm.ldv(0, A_DSTEP); a.opi('cmp', 0, 0); a.b('ne', skip, short=False)
+        # The HDMI core answers "dbus" while it is not clocked/powered: then
+        # stop here too (step 0x505), with nothing enabled.
+        alive = arm.tag('dalive')
+        a.mov(1, HDMI_CORE_REV); a.ld(0, 1); a.mov(2, DBUS); a.op('cmp', 0, 2)
+        a.b('ne', alive, short=False)
+        a.mov(0, 0x505); arm.save(0, A_DSTEP); a.b('al', skip, short=False)
+        a.label(alive)
         self.mark(' hdmi')
         self.hdmi_configure()
         self.mark(' pv2')
