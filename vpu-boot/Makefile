@@ -20,6 +20,8 @@ PYTHON   ?= python3
 #       probe (bit-banged 115200 on GPIO14, timed by the system timer;
 #       measures the VPU clock against the mini UART)
 UART     ?= mini
+# DISPLAY=0: leave out the HDMI/HVS init (display_vpu.py)
+DISPLAY  ?= 1
 RPI3_BOOTFS ?= /Volumes/bootfs
 TFTPBOOT_DIR ?= /private/tftpboot
 SUDO     ?= sudo
@@ -29,7 +31,7 @@ ARCH_URL  = https://raw.githubusercontent.com/hermanhermitage/videocoreiv/master
 all: bootcode.bin bootcode.dis
 
 bootcode.bin: stage1.py vpuasm.py FORCE
-	$(PYTHON) -I stage1.py $@ $(UART)
+	VPU_DISPLAY=$(DISPLAY) $(PYTHON) -I stage1.py $@ $(UART)
 
 $(VC4_ARCH):
 	curl -sSfL -o $@ $(ARCH_URL)

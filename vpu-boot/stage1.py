@@ -38,6 +38,7 @@ import sdram_vpu
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'bootcode.bin'
 UART = sys.argv[2] if len(sys.argv) > 2 else 'mini'
+DISPLAY = os.environ.get('VPU_DISPLAY', '1') != '0'   # make DISPLAY=0: no HDMI init
 assert UART in ('mini', 'pl011', 'sweep', 'probe')
 SWEEP = UART == 'sweep'
 PROBE = UART == 'probe'
@@ -321,7 +322,8 @@ if BOOT:
     arm.power_grafx()
     arm.emmc_clock()
     arm.wifi_power()
-    Display(arm, say).init()
+    if DISPLAY:
+        Display(arm, say).init()
     arm.start()
     arm.report(puts_hex)
     a.lea(6, 'msg_boot3'); a.bl('puts')
