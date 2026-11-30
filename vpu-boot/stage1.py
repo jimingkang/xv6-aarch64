@@ -31,8 +31,11 @@ from vpuasm import Asm
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'bootcode.bin'
 UART = sys.argv[2] if len(sys.argv) > 2 else 'mini'
-assert UART in ('mini', 'pl011', 'sweep')
+assert UART in ('mini', 'pl011', 'sweep', 'probe')
 SWEEP = UART == 'sweep'
+PROBE = UART == 'probe'
+if PROBE:
+    UART = 'mini'
 if SWEEP:
     UART = 'mini'
 
@@ -76,9 +79,39 @@ def wait_bit(addr, mask, until, tag):   # poll *(addr) & mask; uses r1/r2
     a.mov(1, addr); a.ld(2, 1); a.opi('and', 2, mask); a.opi('cmp', 2, 0)
     a.b('eq' if until == 'set' else 'ne', tag)
 
-def tx(reg, tag):                # send low byte of `reg`, uses r1/r2
+ST_CLO, GPSET0, GPCLR0 = 0x7e003004, 0x7e20001c, 0x7e200028
+BIT_Q8 = round(1e6 / BAUD * 256)     # one bit in 1/256 us (2222 at 115200)
+
+def tx(reg, tag):                # send low byte of `reg`, uses r1/r2 (+r11-r14 in probe)
+    if PROBE:
+        bitbang(reg, tag); return
     wait_bit(TX_STAT, TX_MASK, TX_READY_WHEN, tag)
     a.mov(1, DATA); a.st(reg, 1)
+
+def bitbang(reg, tag):
+    # 8N1 on GPIO14 (output).  Bit edges are scheduled on absolute system-
+    # timer times t0 + i*8.68 us, so the VPU clock does not matter.
+    a.op('mov', 11, reg); a.opi('and', 11, 0xff); a.opi('shl', 11, 1)
+    a.opi('or', 11, 0x200)                         # start 0, 8 data, stop 1
+    a.mov(1, ST_CLO); a.ld(13, 1)                  # r13 = t0
+    a.mov(12, 0); a.mov(14, 10)
+    a.label(tag + '_bit')
+    a.mov(1, GPCLR0)
+    a.opi('btest', 11, 0)
+    a.b('eq', tag + '_lvl')
+    a.mov(1, GPSET0)
+    a.label(tag + '_lvl')
+    a.mov(2, 1 << 14); a.st(2, 1)
+    a.opi('lsr', 11, 1)
+    a.opi('add', 12, BIT_Q8)
+    a.label(tag + '_wait')
+    a.op('mov', 2, 12); a.opi('lsr', 2, 8); a.op('add', 2, 13)   # target
+    a.mov(1, ST_CLO); a.ld(1, 1); a.op('sub', 1, 2)
+    a.opi('cmp', 1, 0)
+    a.b('lt', tag + '_wait')
+    a.opi('sub', 14, 1)
+    a.opi('cmp', 14, 0)
+    a.b('ne', tag + '_bit', short=False)
 
 # --- entry: core 0 only ---------------------------------------------------
 a.label('start')
@@ -90,6 +123,48 @@ a.op('mov', 7, 0)                # r7 = version
 # --- save what the Boot ROM left in the VPU clock manager ------------------
 a.mov(1, CM_VPUCTL); a.ld(8, 1)  # r8 = CM_VPUCTL
 a.mov(1, CM_VPUDIV); a.ld(9, 1)  # r9 = CM_VPUDIV
+
+# --- probe mode: measure, then report by bit-banging -----------------------
+# r5  = system-timer us taken by 100000 delay-loop iterations
+# r10 = us the mini UART needs for 16 bytes at MU_BAUD=100 (160 bits), so
+#       vpu_clk = 8 * 101 * 160 / r10 MHz = 129280 / r10 MHz
+if PROBE:
+    a.mov(1, GPFSEL1); a.ld(0, 1)                  # GPIO14 -> output, high
+    a.opi('and', 0, ~(7 << 12)); a.opi('or', 0, 1 << 12); a.st(0, 1)
+    store(GPSET0, 1 << 14)
+    store(AUX_ENABLES, 1); store(MU_IER, 0); store(MU_CNTL, 0)
+    store(MU_LCR, 3); store(MU_MCR, 0); store(MU_IIR, 0xc6)
+    store(MU_BAUD, 100); store(MU_CNTL, 2)         # TX only, pin not muxed
+    a.label('probe')
+    a.mov(1, ST_CLO); a.ld(15, 1)
+    delay(100000, 'probe_loop')
+    a.mov(1, ST_CLO); a.ld(5, 1); a.op('sub', 5, 15)
+    wait_bit(MU_LSR, 0x40, 'set', 'probe_idle0')
+    a.mov(1, ST_CLO); a.ld(15, 1)
+    a.mov(4, 16)
+    a.label('probe_byte')
+    wait_bit(MU_LSR, 0x20, 'set', 'probe_room')
+    store(MU_IO, 0x55)
+    a.opi('sub', 4, 1); a.opi('cmp', 4, 0); a.b('ne', 'probe_byte')
+    wait_bit(MU_LSR, 0x40, 'set', 'probe_idle1')
+    a.mov(1, ST_CLO); a.ld(10, 1); a.op('sub', 10, 15)
+    a.lea(6, 'msg_p1'); a.bl('puts')
+    a.op('mov', 0, 5); a.bl('puthex')
+    a.lea(6, 'msg_p2'); a.bl('puts')
+    a.op('mov', 0, 10); a.bl('puthex')
+    a.lea(6, 'msg_sweep2'); a.bl('puts')
+    a.op('mov', 0, 8); a.bl('puthex')
+    a.lea(6, 'msg_sweep3'); a.bl('puts')
+    a.op('mov', 0, 9); a.bl('puthex')
+    a.lea(6, 'msg_p3'); a.bl('puts')
+    a.op('mov', 0, 7); a.bl('puthex')
+    a.lea(6, 'msg_crlf'); a.bl('puts')
+    a.mov(1, ST_CLO); a.ld(15, 1)                  # wait ~1 s, then again
+    a.label('probe_sec')
+    a.mov(1, ST_CLO); a.ld(1, 1); a.op('sub', 1, 15)
+    a.mov(2, 1000000); a.op('cmp', 1, 2)
+    a.b('lt', 'probe_sec')
+    a.b('al', 'probe', short=False)
 
 # --- VPU clock -> 19.2 MHz crystal, divider 1 ------------------------------
 # Same register sequence rpi-open-firmware uses to move the VPU onto PLLC,
@@ -221,6 +296,9 @@ a.label('msg_sweep');  a.string('\r\nxv6-vpu MU_BAUD=0x')
 a.label('msg_sweep2'); a.string(' ROM CM_VPUCTL=0x')
 a.label('msg_sweep3'); a.string(' CM_VPUDIV=0x')
 a.label('msg_crlf');   a.string('\r\n')
+a.label('msg_p1');     a.string('\r\nxv6-vpu probe LOOP100K_US=0x')
+a.label('msg_p2');     a.string(' MU16_US=0x')
+a.label('msg_p3');     a.string(' VER=0x')
 a.label('msg_echo');   a.string('\r\n  echo mode: type on the console\r\n')
 
 img = a.assemble()

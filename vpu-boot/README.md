@@ -78,3 +78,20 @@ MU_BAUD ≥ 33 以后相邻两档相差不到 3%，在串口容差以内，所�
 而 VPU 的 ALU 指令不改标志位，bne 看到的还是前面某次 cmp 的结果，于是 puthex 永远在打印 `0`，
 扫描也停在 MU_BAUD=10 没动过。前几版的 `???` 很可能也是这个原因（banner 之后打印版本号时就卡住了）。
 第 4 版在分支前加了 `cmp r4,0`。以后写循环一律用 cmp/btest 设置标志位。
+
+## 直接测时钟：`make vpuboot UART=probe`
+
+修好 puthex 后，扫描版在 MU_BAUD 10…699 范围里仍然没有一行能读，乱码里的低电平越拖越长，
+说明从一开始 mini UART 就比 115200 慢，VPU 时钟可能低于 10 MHz（或者 mini UART 并不由它驱动）。
+probe 版完全不依赖 VPU 时钟：GPIO14 设为普通输出，用 1 MHz 系统定时器（ST_CLO）按绝对时刻
+翻转电平，软件模拟 115200 8N1。每秒打印一行：
+
+```
+xv6-vpu probe LOOP100K_US=0x........ MU16_US=0x........ ROM CM_VPUCTL=0x........ CM_VPUDIV=0x........ VER=0x........
+```
+
+- LOOP100K_US：10 万次延时循环（nop/add/cmp/bne）用掉的微秒数。
+- MU16_US：mini UART 在 MU_BAUD=100 下发 16 个字节（160 位）用掉的微秒数，
+  所以 mini UART 的时钟 = 8 × 101 × 160 / MU16_US MHz = 129280 / MU16_US MHz，
+  需要的 MU_BAUD = 时钟 / (8 × 115200) − 1。
+- 如果连这一版都没有输出，说明系统定时器在 Boot ROM 交接时没有走（或 GPIO 写不进去）。

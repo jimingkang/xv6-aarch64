@@ -13,6 +13,8 @@
 PYTHON   ?= python3
 # UART: mini (default, VPU switched to the 19.2 MHz crystal), pl011, or
 #       sweep (mini UART at every MU_BAUD 10..699 to measure the VPU clock)
+#       probe (bit-banged 115200 on GPIO14, timed by the system timer;
+#       measures the VPU clock against the mini UART)
 UART     ?= mini
 RPI3_BOOTFS ?= /Volumes/bootfs
 SUDO     ?= sudo
