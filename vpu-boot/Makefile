@@ -5,6 +5,10 @@
 #                                  partition (RPI3_BOOTFS); the first install
 #                                  keeps the firmware's file as bootcode.bin.orig
 #   make -C vpu-boot restore    -> put the firmware's bootcode.bin back
+#   make -C vpu-boot install-tftp -> copy bootcode.bin (and, when the SD card
+#                                  is mounted, bootcode.bin.orig) to the TFTP
+#                                  directory; on the Pi run
+#                                  "tftpclient <server> bootcode.bin"
 #
 # The listing is produced by vc4dis.py from hermanhermitage's
 # videocoreiv.arch table and is the check that every instruction encodes as
@@ -17,6 +21,7 @@ PYTHON   ?= python3
 #       measures the VPU clock against the mini UART)
 UART     ?= mini
 RPI3_BOOTFS ?= /Volumes/bootfs
+TFTPBOOT_DIR ?= /private/tftpboot
 SUDO     ?= sudo
 VC4_ARCH ?= videocoreiv.arch
 ARCH_URL  = https://raw.githubusercontent.com/hermanhermitage/videocoreiv/master/videocoreiv.arch
@@ -54,9 +59,24 @@ restore:
 	@sync
 	@echo "restored firmware bootcode.bin in $(RPI3_BOOTFS)"
 
+# Over WiFi from xv6: tftpclient <server> bootcode.bin           (ours)
+#                    tftpclient <server> bootcode.bin.orig bootcode.bin
+#                                                                 (official)
+install-tftp: bootcode.bin bootcode.dis
+	@test -d "$(TFTPBOOT_DIR)" || { \
+		echo "error: TFTPBOOT_DIR $(TFTPBOOT_DIR) does not exist" 1>&2; exit 1; }
+	$(SUDO) cp -f bootcode.bin "$(TFTPBOOT_DIR)/bootcode.bin"
+	@cmp -s bootcode.bin "$(TFTPBOOT_DIR)/bootcode.bin" || { \
+		echo "error: copy to $(TFTPBOOT_DIR) did not verify" 1>&2; exit 1; }
+	@echo "installed VPU stage-1 -> $(TFTPBOOT_DIR)/bootcode.bin"
+	@if [ -e "$(RPI3_BOOTFS)/bootcode.bin.orig" ]; then \
+		$(SUDO) cp -f "$(RPI3_BOOTFS)/bootcode.bin.orig" "$(TFTPBOOT_DIR)/bootcode.bin.orig"; \
+		echo "installed firmware bootcode -> $(TFTPBOOT_DIR)/bootcode.bin.orig"; \
+	fi
+
 clean:
 	rm -f bootcode.bin bootcode.dis
 
-.PHONY: all install restore clean FORCE
+.PHONY: all install install-tftp restore clean FORCE
 
 FORCE:

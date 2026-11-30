@@ -494,4 +494,21 @@ make -C vpu-boot restore    # 恢复官方 bootcode.bin
 make -C vpu-boot UART=probe # 测时钟用的版本（另有 sweep、pl011）
 ```
 
+### 10.1 经 WiFi 用 tftpclient 更新 bootcode.bin
+
+WiFi 在自写 bootcode 下能用之后，就不必每次拔 SD 卡了。在 Mac 上把 bootcode.bin 放进 TFTP 目录：
+```sh
+make -C vpu-boot install-tftp   # bootcode.bin -> /private/tftpboot/
+                                # SD 卡已挂载时，顺带拷 bootcode.bin.orig（官方固件）
+```
+在 Pi 上的 xv6 shell 里执行：
+```sh
+tftpclient                                    # 默认：下载内核 kernel8-xv6_wifi.img
+tftpclient 192.168.0.195 bootcode.bin         # 下载指定文件：我们的 VPU stage-1
+tftpclient 192.168.0.195 bootcode.bin.orig bootcode.bin   # 第三个参数是本地文件名：换回官方固件
+```
+文件都写到 `/boot/<本地文件名>`，本地文件名默认和远端相同。服务器应答之后才会截断旧文件，所以服务器连不上时，原来的 bootcode.bin 保持不变。
+
+**注意**：下载中途断掉，`/boot/bootcode.bin` 会是残缺的，下次上电 Boot ROM 起不来。这时只能拔卡，在 Mac 上执行 `make -C vpu-boot restore`。下载完成后，可以先 `ls /boot` 核对文件大小，再重启。
+
 **许可**：`sdram_vpu.py` 和 `arm_vpu.py` 移植自 rpi-open-firmware，许可为 GPL-2.0-or-later；寄存器定义来自 Broadcom 以 BSD-3-Clause 发布的头文件。

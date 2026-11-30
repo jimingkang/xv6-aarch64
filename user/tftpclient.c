@@ -146,7 +146,7 @@ receive_first_data(uint32 server, int port, const uchar *rrq, int rrq_len,
 }
 
 static int
-download(uint32 server, const char *remote_name)
+download(uint32 server, const char *remote_name, const char *local_name)
 {
   char *final_path = tftp_final_path;
   uchar *rrq = tftp_rrq;
@@ -158,14 +158,14 @@ download(uint32 server, const char *remote_name)
   memset(final_path, 0, TFTP_PATH_SIZE);
   memmove(final_path, "/boot/", sizeof("/boot/"));
   rrq_len = make_rrq(rrq, 256, remote_name);
-  name_len = strlen(remote_name);
+  name_len = strlen(local_name);
   if(rrq_len < 0 || name_len == 0 ||
      name_len + sizeof("/boot/") > TFTP_PATH_SIZE ||
-     strchr(remote_name, '/') != 0){
-    printf("tftpclient: invalid remote basename or filename is too long\n");
+     strchr(remote_name, '/') != 0 || strchr(local_name, '/') != 0){
+    printf("tftpclient: invalid remote/local basename or filename is too long\n");
     return -1;
   }
-  memmove(final_path + sizeof("/boot/") - 1, remote_name, name_len + 1);
+  memmove(final_path + sizeof("/boot/") - 1, local_name, name_len + 1);
   if(udp_bind(LOCAL_PORT) < 0){
     printf("tftpclient: cannot bind local UDP port %d\n", LOCAL_PORT);
     return -1;
@@ -302,19 +302,26 @@ main(int argc, char **argv)
   uint32 server;
   const char *server_name = TFTP_DEFAULT_SERVER;
   const char *remote_name = TFTP_DEFAULT_FILE;
+  const char *local_name;
 
-  if(argc > 3){
-    printf("usage: tftpclient [server-ip [remote-filename]]\n");
+  // tftpclient [server-ip [remote-filename [local-filename]]]
+  // The file is written to /boot/<local-filename> (default: the remote
+  // name), e.g. "tftpclient 192.168.0.195 bootcode.bin" installs a new VPU
+  // stage-1 and "tftpclient 192.168.0.195 bootcode.bin.orig bootcode.bin"
+  // puts the firmware's one back.
+  if(argc > 4){
+    printf("usage: tftpclient [server-ip [remote-filename [local-filename]]]\n");
     exit(1);
   }
   if(argc >= 2)
     server_name = argv[1];
-  if(argc == 3)
+  if(argc >= 3)
     remote_name = argv[2];
+  local_name = argc == 4 ? argv[3] : remote_name;
   if(parse_ipv4(server_name, &server) < 0){
     printf("tftpclient: invalid server IPv4 address: %s\n", server_name);
-    printf("usage: tftpclient [server-ip [remote-filename]]\n");
+    printf("usage: tftpclient [server-ip [remote-filename [local-filename]]]\n");
     exit(1);
   }
-  exit(download(server, remote_name) < 0 ? 1 : 0);
+  exit(download(server, remote_name, local_name) < 0 ? 1 : 0);
 }
