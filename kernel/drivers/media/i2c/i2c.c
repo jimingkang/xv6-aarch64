@@ -589,6 +589,62 @@ out_stop:
   return result;
 }
 
+// Generic open-drain bit-bang probe on any GPIO pair (no lock, boot only).
+static void pb_low(int pin) {
+  *(volatile uint32 *)(GPIO_BASE + 0x28 + (pin / 32) * 4) = 1U << (pin % 32);
+  gpio_fsel(pin, FSEL_OUTPUT); bb_delay();
+}
+static int pb_rel(int pin) {
+  uint64 dl;
+  gpio_fsel(pin, FSEL_INPUT);
+  dl = r_cntvct_el0() + r_cntfrq_el0() / 10000;
+  while(!gpio_level(pin) && r_cntvct_el0() < dl)
+    ;
+  bb_delay();
+  return gpio_level(pin) ? 0 : -1;
+}
+static int
+pair_probe(int sda, int scl, uint8 addr)
+{
+  int ack = -2;
+  if(pb_rel(sda) < 0 || pb_rel(scl) < 0)
+    return -2;
+  pb_low(sda); pb_low(scl);                       // START
+  for(int bit = 7; bit >= 0; bit--){
+    if(((addr << 1) >> bit) & 1){ if(pb_rel(sda) < 0) goto stop; }
+    else pb_low(sda);
+    if(pb_rel(scl) < 0) goto stop;
+    pb_low(scl);
+  }
+  gpio_fsel(sda, FSEL_INPUT); bb_delay();         // ninth clock: ACK
+  if(pb_rel(scl) < 0) goto stop;
+  bb_delay();
+  ack = gpio_level(sda) ? -1 : 0;
+  pb_low(scl);
+stop:
+  pb_low(sda);
+  if(pb_rel(scl) == 0)
+    (void)pb_rel(sda);                            // STOP
+  return ack;
+}
+
+static void
+pair_scan(int sda, int scl)
+{
+  uint32 fs = gpio_get_fsel(sda), fc = gpio_get_fsel(scl);
+  int n = 0;
+  printf("i2c-scan: SDA=GPIO%d SCL=GPIO%d idle %d/%d, ACK at:", sda, scl,
+         gpio_level(sda), gpio_level(scl));
+  for(int addr = 0x03; addr <= 0x77; addr++){
+    int r = pair_probe(sda, scl, addr);
+    if(r == 0){ printf(" 0x%x", addr); n++; }
+    if(r == -2){ printf(" (bus stuck at 0x%x)", addr); break; }
+  }
+  printf(n ? "\n" : " none\n");
+  gpio_fsel(sda, fs);
+  gpio_fsel(scl, fc);
+}
+
 // Boot diagnostic for the firmware GPIO expander (WL_ON, CAM_GPIO0...):
 // print how GPIO0-53 are muxed when xv6 starts (as the boot firmware left
 // them) and which 7-bit addresses ACK on the GPIO44/45 bus.  Run once under
@@ -608,9 +664,10 @@ i2c0_scan(void)
   // 32 kHz sleep clock) and the PWM clock (audio on GPIO40/41).
   {
     volatile uint32 *cm = (volatile uint32 *)(PERIPHERAL_BASE + 0x101000UL);
-    printf(" CM_GP0/1/2 CTL,DIV = %x,%x %x,%x %x,%x PWM %x,%x",
-           cm[0x70 / 4], cm[0x74 / 4], cm[0x78 / 4], cm[0x7c / 4],
-           cm[0x80 / 4], cm[0x84 / 4], cm[0xa0 / 4], cm[0xa4 / 4]);
+    printf("\ni2c-scan: CM_GP0 %x,%x", cm[0x70 / 4], cm[0x74 / 4]);
+    printf(" GP1 %x,%x", cm[0x78 / 4], cm[0x7c / 4]);
+    printf(" GP2 %x,%x", cm[0x80 / 4], cm[0x84 / 4]);
+    printf(" PWM %x,%x", cm[0xa0 / 4], cm[0xa4 / 4]);
   }
   printf("\ni2c-scan: GPIO44/45 levels SDA=%d SCL=%d fsel=%d/%d, ACK at:",
          gpio_level(44), gpio_level(45), gpio_get_fsel(44), gpio_get_fsel(45));
@@ -620,6 +677,11 @@ i2c0_scan(void)
       n++;
     }
   printf(n ? "\n" : " none\n");
+  // The expander is on an I2C bus "not directly controlled from the ARM"
+  // (Linux raspberrypi-exp-gpio binding).  start.elf leaves GPIO47 as an
+  // output and GPIO46 as an input: try that pair both ways round.
+  pair_scan(46, 47);
+  pair_scan(47, 46);
 }
 
 int
