@@ -24,6 +24,8 @@ A2W_PLLC_CTRL, A2W_PLLC_FRAC, A2W_PLLC_CORE0 = 0x7e102120, 0x7e102220, 0x7e10262
 A2W_PLLC_PER = 0x7e102520
 CM_PLLC_LOADPER = 0x40
 CM_EMMCCTL, CM_EMMCDIV = 0x7e1011c0, 0x7e1011c4
+CM_GP2CTL, CM_GP2DIV, CM_MASH1 = 0x7e101080, 0x7e101084, 0x200
+GPFSEL2, GPFSEL4, GPSET0, GPSET1 = 0x7e200008, 0x7e200010, 0x7e20001c, 0x7e200020
 A2W_PLLC_CTRL_PRSTN = 0x20000
 CM_PLLC = 0x7e101108
 CM_PLLC_LOADCORE0, CM_PLLC_HOLDCORE0, CM_PLLC_HOLDCORE1 = 0x1, 0x2, 0x8
@@ -129,6 +131,24 @@ class ARM:
         self.w(CM_PLLC, PASS | held | CM_PLLC_LOADPER)
         self.w(CM_PLLC, PASS | held)
         self.w(CM_PLLC, PASS | (held & ~CM_PLLC_HOLDPER))
+
+    def wifi_power(self):
+        """What start.elf leaves on a Pi 3B+ besides the expander (compared
+        GPFSEL under both firmwares): GPIO43 = GPCLK2, the 32.768 kHz sleep
+        clock of the CYW43455 WiFi/BT chip; GPIO47 = output, taken to be the
+        WL_ON line (set high); GPIO29 = the green ACT LED, switched on."""
+        a, d, sd = self.a, self.d, self.sd
+        # GPCLK2 = 19.2 MHz / (585 + 3840/4096) = 32768 Hz, MASH 1
+        self.w(CM_GP2CTL, PASS | CM_MASH1 | CM_SRC_OSC)
+        self.w(CM_GP2DIV, PASS | (585 << 12) | 3840)
+        self.w(CM_GP2CTL, PASS | CM_MASH1 | CM_SRC_OSC | CM_ENAB)
+        # GPIO43 -> ALT0 (GPCLK2), GPIO47 -> output high
+        d.rmw(GPFSEL4, andm=~((7 << 9) | (7 << 21)) & 0xffffffff, orm=(4 << 9) | (1 << 21))
+        self.w(GPSET1, 1 << (47 - 32))
+        # GPIO29 -> output high (ACT LED)
+        d.rmw(GPFSEL2, andm=~(7 << 27) & 0xffffffff, orm=1 << 27)
+        self.w(GPSET0, 1 << 29)
+        sd.udelay(150000)                                    # let the chip power up
 
     def emmc_clock(self):
         """Arasan EMMC (SDIO WiFi on GPIO34-39): PLLC_PER / 2 = 250 MHz, the

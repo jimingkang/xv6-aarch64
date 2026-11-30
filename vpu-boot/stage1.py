@@ -314,6 +314,7 @@ if BOOT:
     arm.power_image_usb()
     arm.power_grafx()
     arm.emmc_clock()
+    arm.wifi_power()
     arm.start()
     arm.report(puts_hex)
     a.lea(6, 'msg_boot3'); a.bl('puts')
