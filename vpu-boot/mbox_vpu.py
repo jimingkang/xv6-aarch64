@@ -68,13 +68,17 @@ class MBOX:
         a.b('ne', 'mb_reply', short=False)                 # other channels: echo
         # buffer: ARM physical address -> uncached VC alias
         a.op('mov', 6, 11); a.opi('and', 6, 0x3ffffff0); a.opi('or', 6, 0xc0000000)
-        a.ld(12, 6); a.op('add', 12, 6)                    # end = buf + size
+        a.ld(12, 6)                                        # size, sanity-checked:
+        a.opi('cmp', 12, 12); a.b('lt', 'mb_reply', short=False)       # too small
+        a.mov(2, 1024); a.op('cmp', 12, 2); a.b('gt', 'mb_reply', short=False)
+        a.op('add', 12, 6)                                 # end = buf + size
         a.op('mov', 7, 6); a.opi('add', 7, 8)
         a.label('mb_tag')
         a.op('cmp', 7, 12); a.b('ge', 'mb_done', short=False)
         a.ld(8, 7); a.opi('cmp', 8, 0); a.b('eq', 'mb_done', short=False)
         a.mov(1, MVAR + 4 * M_LASTTAG); a.st(8, 1)
         a.op('mov', 1, 7); a.opi('add', 1, 4); a.ld(9, 1)
+        a.mov(2, 1024); a.op('cmp', 9, 2); a.b('gt', 'mb_done', short=False)
         handlers = []
         def on(tagid, fn):
             lab = 'mb_h_%x' % tagid
@@ -128,6 +132,12 @@ class MBOX:
         a.b('al', 'mb_tag', short=False)
         a.label('mb_done')
         a.mov(0, RESP); a.op('mov', 1, 6); a.opi('add', 1, 4); a.st(0, 1)
+        # Read the buffer back through the same uncached alias before ringing
+        # the ARM: the stores must have reached SDRAM when it reads them.
+        a.op('mov', 7, 6)
+        a.label('mb_flush')
+        a.ld(0, 7); a.opi('add', 7, 4); a.op('cmp', 7, 12); a.b('lt', 'mb_flush', short=False)
+        a.op('mov', 1, 6); a.opi('add', 1, 4); a.ld(0, 1)
         a.label('mb_reply')
         a.mov(1, VPU_MAIL0_STA); a.ld(2, 1); a.mov(3, MS_FULL); a.op('and', 2, 3)
         a.opi('cmp', 2, 0); a.b('ne', 'mb_reply', short=False)
