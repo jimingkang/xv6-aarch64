@@ -148,3 +148,21 @@ magic 应为 0x644D5241，即 "ARM\x64"）；再沿 FAT 走完簇链，统计簇
 
 失败码：0x201 扇区不是 512 字节，0x202 根目录没有 kernel8.img，0x203 根目录簇链结束，0x204 簇号非法；
 0x172/0x173/0x174 是读根目录 / 内核首扇区 / FAT 扇区失败。clusters × spc × 512 应 ≥ size。
+
+## 第 4 步：按 config.txt 的 kernel= 找内核（第 8 版）
+
+第 7 版真机结果：kernel8.img size=0x98C627，簇链 0x1319 = ⌈size/2048⌉，FAT 读取正确；
+但 0x38 处不是 "ARM\x64"，因为卡上的 kernel8.img 不是 xv6——xv6 装在 `kernel8-xv6_wifi.img`，由
+config.txt 的 `kernel=` 指定。
+
+第 8 版和官方固件一样先找 config.txt（读第一簇，最多 4 个扇区），取第一行以 `kernel=` 开头的值
+（没有就用 kernel8.img），再在根目录按长文件名（LFN，取 UCS-2 低字节）或 8.3 名字查找，比较不区分大小写。
+报告行：
+
+```
+  kernel cluster=0x... size=0x... clusters=0x... spc=0x...
+  word0=0x... word@0x38=0x... config=0x00000002 ... kernel='kernel8-xv6_wifi.img'
+```
+
+config=0 没找到 config.txt，1 找到但没有 kernel= 行，2 用了 kernel= 的值。
+注意：只取第一条 kernel= 行，不处理 `[pi4]` 这类分段条件。

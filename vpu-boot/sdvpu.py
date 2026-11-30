@@ -21,11 +21,15 @@ CORE_HZ = 19200000
 VAR = 0x8001f000                 # result words, in L2 above the code
 (V_STEP, V_HSTS, V_CMD, V_OCR, V_RCA, V_SIG, V_P1TYPE, V_P1LBA,
  V_VBRSIG, V_FATLBA, V_DATALBA, V_SPC, V_CLUS, V_SECI, V_KCLUS, V_KSIZE,
- V_KMAGIC, V_KNCLUS, V_FATCACHE) = range(19)
+ V_KMAGIC, V_KNCLUS, V_FATCACHE, V_FCLUS, V_FSIZE, V_ROOTCL, V_KW0,
+ V_CFG) = range(24)
 BUF0 = 0x80010000                # MBR
 BUF1 = 0x80010200                # partition 1 boot sector
 BUF2 = 0x80010400                # directory / file data sector
 BUF3 = 0x80010600                # cached FAT sector
+CFGBUF = 0x80011000              # config.txt, first cluster (<= 4 sectors)
+LFNBUF = 0x80011800              # long file name being assembled
+TGT = 0x80011a00                 # file name to look for (lower case)
 
 class SD:
     def __init__(self, a, store):
@@ -97,7 +101,7 @@ class SD:
         a, store = self.a, self.store
         a.mov(0, 0xffffffff); self.save(0, V_STEP)
         a.mov(0, 0)
-        for i in range(1, V_FATCACHE):
+        for i in range(1, V_CFG + 1):
             self.save(0, i)
         # GPIO48-53 -> ALT0; pull-up on CMD/DAT0-3 (49-53), none on CLK
         a.mov(1, GPIO + 0x10); a.ld(0, 1)
@@ -167,7 +171,11 @@ class SD:
         a.label(nb)
         self.wr(SDHBCT, 512); self.wr(SDHBLC, 1)
         self.cmd(step, 17, ('r', 3), CMD_READ)
-        a.mov(5, buf); a.mov(4, 128)
+        if isinstance(buf, tuple):
+            a.op('mov', 5, buf[1])
+        else:
+            a.mov(5, buf)
+        a.mov(4, 128)
         word, wait, got = self.tag('w'), self.tag('wf'), self.tag('got')
         a.label(word)
         self.t0()
@@ -273,43 +281,33 @@ class SD:
         a.op('mul', 2, 3); a.op('add', 0, 2); self.save(0, V_DATALBA)
         self.ldm(0, BUF1 + 0x0d, 'b'); self.save(0, V_SPC)
         self.ldm(0, BUF1 + 0x2c); self.save(0, V_CLUS)     # root cluster
-        # --- scan the root directory chain ---
-        a.label('fat_dclus')
-        a.mov(0, 0); self.save(0, V_SECI)
-        a.label('fat_dsec')
-        self.cluster_lba(); self.read_sector(0x72, 0, BUF2)
-        a.mov(6, BUF2)
-        a.label('fat_ent')
-        a.mov(10, 0x202)                                   # not found
-        a.ld(0, 6, 'b'); a.opi('cmp', 0, 0); a.b('eq', 'sd_fail', short=False)
-        a.opi('cmp', 0, 0xe5); a.b('eq', 'fat_nent', short=False)
-        self.ld_ent(0, 11, 'b'); a.opi('cmp', 0, 0x0f); a.b('eq', 'fat_nent', short=False)
-        a.mov(11, 0)
-        a.label('fat_cmp')
-        a.op('mov', 1, 6); a.op('add', 1, 11); a.ld(0, 1, 'b')
-        a.lea(2, 'fat_kname'); a.op('add', 2, 11); a.ld(2, 2, 'b')
-        a.op('cmp', 0, 2); a.b('ne', 'fat_nent', short=False)
-        a.opi('add', 11, 1); a.opi('cmp', 11, 11); a.b('ne', 'fat_cmp', short=False)
+        self.save(0, V_ROOTCL)
+        # --- config.txt: kernel=<name>, default kernel8.img ---
+        a.mov(0, 0); self.save(0, V_CFG)
+        self.copy_str('fat_s_config', TGT)
+        a.bl('fat_find')
+        a.opi('cmp', 0, 0); a.b('ne', 'fat_defname', short=False)
+        self.parse_config()
+        a.b('al', 'fat_havename', short=False)
+        a.label('fat_defname')
+        self.copy_str('fat_s_kernel8', TGT)
+        a.label('fat_havename')
+        # --- the kernel ---
+        a.bl('fat_find')
+        a.mov(10, 0x202)                                   # kernel not found
+        a.opi('cmp', 0, 0); a.b('ne', 'sd_fail', short=False)
+        self.ldv(0, V_FCLUS); self.save(0, V_KCLUS); self.save(0, V_CLUS)
+        self.ldv(0, V_FSIZE); self.save(0, V_KSIZE)
         a.b('al', 'fat_found', short=False)
-        a.label('fat_nent')
-        a.opi('add', 6, 32); a.mov(2, BUF2 + 512); a.op('cmp', 6, 2)
-        a.b('ne', 'fat_ent', short=False)
-        self.ldv(0, V_SECI); a.opi('add', 0, 1); self.save(0, V_SECI)
-        self.ldv(2, V_SPC); a.op('cmp', 0, 2); a.b('ne', 'fat_dsec', short=False)
-        self.fat_next()
-        a.mov(10, 0x203)                                   # end of root chain
-        a.mov(2, 0x0ffffff8); a.op('cmp', 0, 2); a.b('ge', 'sd_fail', short=False)
-        a.b('al', 'fat_dclus', short=False)
-        a.label('fat_kname'); a.string('KERNEL8 IMG'); a.align(2)
-        # --- found: first cluster, size, first sector, chain length ---
+        a.label('fat_s_config');  a.string('config.txt')
+        a.label('fat_s_kernel8'); a.string('kernel8.img'); a.align(2)
+        self.find_sub()
+        # --- found: first sector, chain length ---
         a.label('fat_found')
-        self.ld_ent(0, 0x14, 'h'); a.opi('shl', 0, 16)
-        self.ld_ent(2, 0x1a, 'h'); a.op('or', 0, 2)
-        self.save(0, V_KCLUS); self.save(0, V_CLUS)
-        self.ld_ent(0, 0x1c); self.save(0, V_KSIZE)
         a.mov(0, 0); self.save(0, V_SECI)
         self.cluster_lba(); self.read_sector(0x73, 0, BUF2)
         self.ldm(0, BUF2 + 0x38); self.save(0, V_KMAGIC)   # arm64 Image: "ARM\x64"
+        self.ldm(0, BUF2); self.save(0, V_KW0)
         a.mov(0, 1); self.save(0, V_KNCLUS)
         a.label('fat_kchain')
         self.fat_next()
@@ -320,6 +318,158 @@ class SD:
         a.b('al', 'fat_kchain', short=False)
         a.label('fat_kdone')
 
+    def lower(self, reg):
+        a = self.a; t = self.tag('lc')
+        a.opi('cmp', reg, 0x41); a.b('lt', t, short=False)
+        a.opi('cmp', reg, 0x5a); a.b('gt', t, short=False)
+        a.opi('add', reg, 32)
+        a.label(t)
+
+    def copy_str(self, label, dst):      # NUL-terminated copy; r0, r6, r11
+        a = self.a; t = self.tag('cp')
+        a.lea(6, label); a.mov(11, dst)
+        a.label(t)
+        a.ld(0, 6, 'b'); a.st(0, 11, 'b')
+        a.opi('add', 6, 1); a.opi('add', 11, 1)
+        a.opi('cmp', 0, 0); a.b('ne', t, short=False)
+
+    def parse_config(self):
+        """Read config.txt's first cluster (at most 4 sectors) and copy the
+        value of a line starting with kernel= into TGT, lower case.  Falls
+        through to fat_defname when there is no such line."""
+        a = self.a
+        a.mov(0, 1); self.save(0, V_CFG)                   # 1 = config.txt found
+        self.ldv(0, V_FCLUS); self.save(0, V_CLUS)
+        a.mov(0, 0); self.save(0, V_SECI)
+        a.mov(12, CFGBUF)
+        a.label('cfg_sec')
+        self.cluster_lba(); self.read_sector(0x75, 0, ('r', 12))
+        a.mov(2, 512); a.op('add', 12, 2)
+        self.ldv(0, V_SECI); a.opi('add', 0, 1); self.save(0, V_SECI)
+        self.ldv(2, V_SPC); a.op('cmp', 0, 2); a.b('eq', 'cfg_read', short=False)
+        a.opi('cmp', 0, 4); a.b('ne', 'cfg_sec', short=False)
+        a.label('cfg_read')
+        # NUL-terminate at min(size, bytes read - 1)
+        self.ldv(0, V_FSIZE); a.op('mov', 2, 12); a.mov(3, CFGBUF + 1); a.op('sub', 2, 3)
+        a.op('cmp', 0, 2); a.b('lt', 'cfg_term', short=False)
+        a.op('mov', 0, 2)
+        a.label('cfg_term')
+        a.mov(1, CFGBUF); a.op('add', 1, 0); a.mov(0, 0); a.st(0, 1, 'b')
+        a.mov(6, CFGBUF); a.mov(12, 1)                     # r12 = at line start
+        a.label('cfg_ch')
+        a.ld(0, 6, 'b'); a.opi('cmp', 0, 0); a.b('eq', 'fat_defname', short=False)
+        a.opi('cmp', 12, 0); a.b('eq', 'cfg_next', short=False)
+        a.mov(11, 0)
+        a.label('cfg_key')
+        a.op('mov', 1, 6); a.op('add', 1, 11); a.ld(0, 1, 'b')
+        a.lea(2, 'cfg_s_kernel'); a.op('add', 2, 11); a.ld(2, 2, 'b')
+        a.opi('cmp', 2, 0); a.b('eq', 'cfg_value', short=False)
+        a.op('cmp', 0, 2); a.b('ne', 'cfg_next', short=False)
+        a.opi('add', 11, 1); a.b('al', 'cfg_key', short=False)
+        a.label('cfg_value')                               # r1 -> value
+        a.mov(11, TGT)
+        a.label('cfg_vch')
+        a.ld(0, 1, 'b')
+        for c in (0, 0x0d, 0x0a, 0x20, 0x23, 0x09):
+            a.opi('cmp', 0, c); a.b('eq', 'cfg_vend', short=False)
+        self.lower(0)
+        a.st(0, 11, 'b'); a.opi('add', 1, 1); a.opi('add', 11, 1)
+        a.b('al', 'cfg_vch', short=False)
+        a.label('cfg_vend')
+        a.mov(0, 0); a.st(0, 11, 'b')
+        a.mov(0, 2); self.save(0, V_CFG)                   # 2 = kernel= used
+        a.b('al', 'cfg_done', short=False)
+        a.label('cfg_next')
+        a.ld(0, 6, 'b'); a.mov(12, 0)
+        a.opi('cmp', 0, 0x0a); a.b('ne', 'cfg_nl', short=False)
+        a.mov(12, 1)
+        a.label('cfg_nl')
+        a.opi('add', 6, 1); a.b('al', 'cfg_ch', short=False)
+        a.label('cfg_s_kernel'); a.string('kernel='); a.align(2)
+        a.label('cfg_done')
+
+    LFN_OFFS = (1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30)
+
+    def find_sub(self):
+        """bl fat_find: look for TGT (lower case) in the root directory, by
+        long name or 8.3 name.  r0 = 0 found (V_FCLUS/V_FSIZE), 1 not.
+        No bl inside, so lr survives."""
+        a = self.a
+        a.label('fat_find')
+        self.ldv(0, V_ROOTCL); self.save(0, V_CLUS)
+        a.mov(1, LFNBUF); a.mov(0, 0); a.st(0, 1, 'b')
+        a.label('ff_clus')
+        a.mov(0, 0); self.save(0, V_SECI)
+        a.label('ff_sec')
+        self.cluster_lba(); self.read_sector(0x72, 0, BUF2)
+        a.mov(6, BUF2)
+        a.label('ff_ent')
+        a.ld(0, 6, 'b'); a.opi('cmp', 0, 0); a.b('eq', 'ff_none', short=False)
+        a.opi('cmp', 0, 0xe5); a.b('eq', 'ff_clear', short=False)
+        self.ld_ent(2, 11, 'b'); a.opi('cmp', 2, 0x0f); a.b('eq', 'ff_lfn', short=False)
+        a.opi('btest', 2, 3); a.b('ne', 'ff_clear', short=False)     # volume label
+        # short entry: if no long name was collected, build "base.ext"
+        a.mov(1, LFNBUF); a.ld(0, 1, 'b'); a.opi('cmp', 0, 0)
+        a.b('ne', 'ff_cmp', short=False)
+        a.mov(11, 0); a.mov(12, LFNBUF)
+        a.label('ff_base')
+        a.op('mov', 1, 6); a.op('add', 1, 11); a.ld(0, 1, 'b')
+        a.opi('cmp', 0, 0x20); a.b('eq', 'ff_ext', short=False)
+        self.lower(0); a.st(0, 12, 'b'); a.opi('add', 12, 1)
+        a.opi('add', 11, 1); a.opi('cmp', 11, 8); a.b('ne', 'ff_base', short=False)
+        a.label('ff_ext')
+        self.ld_ent(0, 8, 'b'); a.opi('cmp', 0, 0x20); a.b('eq', 'ff_term', short=False)
+        a.mov(0, 0x2e); a.st(0, 12, 'b'); a.opi('add', 12, 1)
+        a.mov(11, 8)
+        a.label('ff_extc')
+        a.op('mov', 1, 6); a.op('add', 1, 11); a.ld(0, 1, 'b')
+        a.opi('cmp', 0, 0x20); a.b('eq', 'ff_term', short=False)
+        self.lower(0); a.st(0, 12, 'b'); a.opi('add', 12, 1)
+        a.opi('add', 11, 1); a.opi('cmp', 11, 11); a.b('ne', 'ff_extc', short=False)
+        a.label('ff_term')
+        a.mov(0, 0); a.st(0, 12, 'b')
+        a.label('ff_cmp')                                  # strcasecmp(LFNBUF, TGT)
+        a.mov(11, 0)
+        a.label('ff_cmpc')
+        a.mov(1, LFNBUF); a.op('add', 1, 11); a.ld(0, 1, 'b'); self.lower(0)
+        a.mov(1, TGT); a.op('add', 1, 11); a.ld(2, 1, 'b')
+        a.op('cmp', 0, 2); a.b('ne', 'ff_clear', short=False)
+        a.opi('cmp', 0, 0); a.b('eq', 'ff_found', short=False)
+        a.opi('add', 11, 1); a.b('al', 'ff_cmpc', short=False)
+        a.label('ff_lfn')                                  # r0 = sequence byte
+        a.opi('btest', 0, 6); a.b('eq', 'ff_lfnput', short=False)
+        a.mov(1, LFNBUF); a.mov(2, 0); a.mov(11, 66)      # last part comes first
+        a.label('ff_zero')
+        a.st(2, 1); a.opi('add', 1, 4); a.opi('sub', 11, 1); a.opi('cmp', 11, 0)
+        a.b('ne', 'ff_zero', short=False)
+        a.label('ff_lfnput')
+        a.opi('and', 0, 0x1f); a.opi('sub', 0, 1); a.mov(2, 13); a.op('mul', 0, 2)
+        a.mov(12, LFNBUF); a.op('add', 12, 0)
+        for off in self.LFN_OFFS:                          # low byte of UCS-2
+            t = self.tag('lfnc')
+            self.ld_ent(0, off, 'b')
+            a.opi('cmp', 0, 0xff); a.b('ne', t, short=False); a.mov(0, 0)
+            a.label(t)
+            a.st(0, 12, 'b'); a.opi('add', 12, 1)
+        a.b('al', 'ff_next', short=False)
+        a.label('ff_clear')
+        a.mov(1, LFNBUF); a.mov(0, 0); a.st(0, 1, 'b')
+        a.label('ff_next')
+        a.opi('add', 6, 32); a.mov(2, BUF2 + 512); a.op('cmp', 6, 2)
+        a.b('ne', 'ff_ent', short=False)
+        self.ldv(0, V_SECI); a.opi('add', 0, 1); self.save(0, V_SECI)
+        self.ldv(2, V_SPC); a.op('cmp', 0, 2); a.b('ne', 'ff_sec', short=False)
+        self.fat_next()
+        a.mov(2, 0x0ffffff8); a.op('cmp', 0, 2); a.b('ge', 'ff_none', short=False)
+        a.b('al', 'ff_clus', short=False)
+        a.label('ff_found')
+        self.ld_ent(0, 0x14, 'h'); a.opi('shl', 0, 16)
+        self.ld_ent(2, 0x1a, 'h'); a.op('or', 0, 2); self.save(0, V_FCLUS)
+        self.ld_ent(0, 0x1c); self.save(0, V_FSIZE)
+        a.mov(0, 0); a.ret()
+        a.label('ff_none')
+        a.mov(0, 1); a.ret()
+
     def report(self, puts_hex):
         """Emit the report lines; puts_hex(label_text, var_index or None)."""
         for text, idx in (('\r\n  SD step=0x', V_STEP), (' HSTS=0x', V_HSTS),
@@ -328,7 +478,9 @@ class SD:
                           ('\r\n  MBR sig=0x', V_SIG), (' p1 type=0x', V_P1TYPE),
                           (' lba=0x', V_P1LBA),
                           ('\r\n  p1 boot sig=0x', V_VBRSIG),
-                          ('\r\n  KERNEL8.IMG cluster=0x', V_KCLUS),
+                          ('\r\n  kernel cluster=0x', V_KCLUS),
                           (' size=0x', V_KSIZE), (' clusters=0x', V_KNCLUS),
-                          (' spc=0x', V_SPC), (' magic@0x38=0x', V_KMAGIC)):
+                          (' spc=0x', V_SPC),
+                          ('\r\n  word0=0x', V_KW0), (' word@0x38=0x', V_KMAGIC),
+                          (' config=0x', V_CFG)):
             puts_hex(text, VAR + 4 * idx)

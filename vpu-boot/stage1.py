@@ -267,6 +267,9 @@ if not SWEEP and not PROBE:
     a.lea(6, 'msg_fs'); a.bl('puts')
     a.mov(6, __import__('sdvpu').BUF1 + 0x52); a.bl('puts')
     a.lea(6, 'msg_q'); a.bl('puts')
+    a.lea(6, 'msg_kn'); a.bl('puts')
+    a.mov(6, __import__('sdvpu').TGT); a.bl('puts')
+    a.lea(6, 'msg_q'); a.bl('puts')
     a.label('no_fs')
 a.lea(6, 'msg_echo'); a.bl('puts')
 a.mov(1, ST_CLO); a.ld(15, 1)
@@ -335,6 +338,7 @@ for lab, text in SD_STRINGS:
     a.label(lab); a.string(text)
 a.label('msg_fs');     a.string(" fs='")
 a.label('msg_q');      a.string("'")
+a.label('msg_kn');     a.string(" kernel='")
 a.label('msg_echo');   a.string('\r\n  press a key for echo mode\r\n')
 
 img = a.assemble()
