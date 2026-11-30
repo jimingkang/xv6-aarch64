@@ -602,6 +602,8 @@ i2c0_scan(void)
   printf("i2c-scan: GPFSEL0-5 =");
   for(int i = 0; i < 6; i++)
     printf(" %x", *(volatile uint32 *)(GPIO_BASE + i * 4));
+  printf(" GPLEV0/1 = %x %x", *(volatile uint32 *)(GPIO_BASE + 0x34),
+         *(volatile uint32 *)(GPIO_BASE + 0x38));
   printf("\ni2c-scan: GPIO44/45 levels SDA=%d SCL=%d fsel=%d/%d, ACK at:",
          gpio_level(44), gpio_level(45), gpio_get_fsel(44), gpio_get_fsel(45));
   for(int addr = 0x03; addr <= 0x77; addr++)
