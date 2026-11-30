@@ -95,3 +95,17 @@ xv6-vpu probe LOOP100K_US=0x........ MU16_US=0x........ ROM CM_VPUCTL=0x........
   所以 mini UART 的时钟 = 8 × 101 × 160 / MU16_US MHz = 129280 / MU16_US MHz，
   需要的 MU_BAUD = 时钟 / (8 × 115200) − 1。
 - 如果连这一版都没有输出，说明系统定时器在 Boot ROM 交接时没有走（或 GPIO 写不进去）。
+
+### probe 结果（Pi 3 真机）与第 5 版
+
+```
+xv6-vpu probe LOOP100K_US=0x000065BA MU16_US=0x00001AA2 ROM CM_VPUCTL=0x00000241 CM_VPUDIV=0x00001000 VER=0x04000140
+```
+
+- MU16_US = 6818 µs → mini UART 时钟 = 129280 / 6818 ≈ 18.96 MHz，即 19.2 MHz 晶振（差 1% 是测量开销）。
+- Boot ROM 交接时 CM_VPUCTL = 0x241（SRC=1 晶振），CM_VPUDIV = 0x1000（整数分频 1）：VPU 本来就跑在 19.2 MHz。
+- 10 万次延时循环 26042 µs，即每次约 5 个周期。
+
+所以 MU_BAUD=20 一直是对的。之前看不到字的原因是：banner 只在上电瞬间打印一次，那时串口终端还没打开
+（扫描版前几档同理，几毫秒就过去了）；再加上 puthex 的死循环 bug。
+第 5 版的报告每秒重复一次，直到收到按键才进入回显。

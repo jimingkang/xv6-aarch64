@@ -235,7 +235,9 @@ if SWEEP:
     a.b('ne', 'sweep_next', short=False)
     a.b('al', 'sweep', short=False)
 
-# --- report -----------------------------------------------------------------
+# --- report (repeated every second until a key arrives, so a terminal opened
+# after power-on still sees it) ---------------------------------------------
+a.label('report')
 a.lea(6, 'banner'); a.bl('puts')
 a.lea(6, 'msg_ver'); a.bl('puts')
 a.op('mov', 0, 7); a.bl('puthex')
@@ -246,10 +248,19 @@ a.op('mov', 0, 8); a.bl('puthex')
 a.lea(6, 'msg_vpudiv'); a.bl('puts')
 a.op('mov', 0, 9); a.bl('puthex')
 a.lea(6, 'msg_echo'); a.bl('puts')
+a.mov(1, ST_CLO); a.ld(15, 1)
+a.label('report_wait')
+a.mov(1, RX_STAT); a.ld(2, 1); a.opi('and', 2, RX_MASK); a.opi('cmp', 2, 0)
+a.b('ne' if RX_READY_WHEN == 'set' else 'eq', 'echo_got', short=False)
+a.mov(1, ST_CLO); a.ld(1, 1); a.op('sub', 1, 15)
+a.mov(2, 1000000); a.op('cmp', 1, 2)
+a.b('lt', 'report_wait')
+a.b('al', 'report', short=False)
 
 # --- echo loop --------------------------------------------------------------
 a.label('echo')
 wait_bit(RX_STAT, RX_MASK, RX_READY_WHEN, 'echo_rx')
+a.label('echo_got')
 a.mov(1, DATA); a.ld(3, 1)
 tx(3, 'echo_tx')
 a.b('al', 'echo', short=False)
@@ -299,7 +310,7 @@ a.label('msg_crlf');   a.string('\r\n')
 a.label('msg_p1');     a.string('\r\nxv6-vpu probe LOOP100K_US=0x')
 a.label('msg_p2');     a.string(' MU16_US=0x')
 a.label('msg_p3');     a.string(' VER=0x')
-a.label('msg_echo');   a.string('\r\n  echo mode: type on the console\r\n')
+a.label('msg_echo');   a.string('\r\n  press a key for echo mode\r\n')
 
 img = a.assemble()
 open(OUT, 'wb').write(img)
