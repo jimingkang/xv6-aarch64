@@ -26,6 +26,13 @@
 #define FB_WIDTH   640
 #define FB_HEIGHT  480
 #define FB_DEPTH   32
+// Kernel mapping of the firmware allocation (GPU memory at the top of RAM,
+// outside the kernel's direct map), write-combining, for in-kernel KMS
+// clients such as win32k.  Above the direct map and below MAXVA.
+#define FB_KVA     (KERNBASE + 0x80000000UL)
+
+#define MBOX_TAG_SET_CURSOR_INFO  0x00008010U
+#define MBOX_TAG_SET_CURSOR_STATE 0x00008011U
 
 static struct {
   struct sleeplock lock;
@@ -37,6 +44,8 @@ static struct {
   uint32 buffer_count;
   uint32 front_buffer;
   uint64 sequence;
+  uint32 pixel_order;           // firmware reply: 1 = RGB, 0 = BGR
+  void *kva;                    // FB_KVA once bcm2708_fb_kernel_map() ran
 } fb;
 
 // Configure and allocate in one property message; the firmware ignores a
@@ -62,6 +71,7 @@ fb_alloc(void)
   fb.height = t[4];
   fb.virtual_height = t[9];
   fb.depth = t[18];
+  fb.pixel_order = t[22];
   fb.base = t[26] & 0x3fffffffU;             // VC bus address -> ARM PA
   fb.size = t[27];
   fb.pitch = t[31];
@@ -121,7 +131,59 @@ bcm2708_fb_get_info(struct bcm2708_fb_info *info)
   info->buffer_count = fb.buffer_count;
   info->front_buffer = fb.front_buffer;
   info->sequence = fb.sequence;
+  info->pixel_order = fb.pixel_order;
   releasesleep(&fb.lock);
+  return 0;
+}
+
+// Map the whole firmware allocation into the kernel once, Normal
+// non-cacheable, so an in-kernel KMS client can draw without cache upkeep.
+void *
+bcm2708_fb_kernel_map(void)
+{
+  extern pagetable_t kernel_pagetable;
+  void *kva;
+
+  if(fb_ensure() < 0)
+    return 0;
+  acquiresleep(&fb.lock);
+  if(fb.kva == 0){
+    if(mappages(kernel_pagetable, FB_KVA, PGROUNDUP(fb.size), fb.base,
+                PTE_NORMAL_NC | PTE_XN) == 0){
+      flush_tlb();
+      fb.kva = (void *)FB_KVA;
+    }
+  }
+  kva = fb.kva;
+  releasesleep(&fb.lock);
+  return kva;
+}
+
+// Firmware hardware cursor (Linux rpi_firmware SET_CURSOR_INFO/STATE, used
+// by the downstream vc4_firmware_kms driver).  image_bus is the VC bus
+// address of a w x h ARGB8888 image.  Returns 0 only when the firmware
+// answered the tag itself; QEMU and old firmware leave the response bit clear.
+int
+bcm2708_fb_cursor_info(uint32 w, uint32 h, uint32 image_bus,
+                       uint32 hotx, uint32 hoty)
+{
+  uint32 t[] = { MBOX_TAG_SET_CURSOR_INFO, 24, 0, w, h, 0, image_bus,
+                 hotx, hoty };
+
+  if(mbox_property_list(t, NELEM(t)) < 0 || !(t[2] & 0x80000000U) || t[3])
+    return -1;
+  return 0;
+}
+
+int
+bcm2708_fb_cursor_state(int enable, int x, int y)
+{
+  // flags bit 0: x, y are frame-buffer (not display) coordinates.
+  uint32 t[] = { MBOX_TAG_SET_CURSOR_STATE, 16, 0, enable ? 1 : 0,
+                 (uint32)x, (uint32)y, 1 };
+
+  if(mbox_property_list(t, NELEM(t)) < 0 || !(t[2] & 0x80000000U) || t[3])
+    return -1;
   return 0;
 }
 

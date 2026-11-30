@@ -662,6 +662,9 @@ kmod_load(char *kofile)
   char *dir = MODULE_DIR;
   int i = 0, n, got, ok;
 
+  // A device seen during boot enumeration queues its autoload before the
+  // root filesystem is mounted: wait for it.
+  wait_for_rootfs();
   while(*dir)
     path[i++] = *dir++;
   for(n = 0; kofile[n] && i < MAXPATH - 1; n++)

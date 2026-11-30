@@ -400,6 +400,31 @@ mount_root(char *devname, char *dir)
          type, dev, bd ? bd->name : "?");
 }
 
+// The root filesystem is mounted once prepare_namespace() is done.  Kernel
+// threads that read files -- the kmod worker loading a .ko for a USB mouse
+// that was plugged in at boot -- wait here first: before that, "/" is the
+// rootfs ramdisk and an inode lookup would reach the wrong filesystem.
+static struct spinlock rootfs_lock;
+static int rootfs_ready;
+
+void
+wait_for_rootfs(void)
+{
+  acquire(&rootfs_lock);
+  while(!rootfs_ready)
+    sleep(&rootfs_ready, &rootfs_lock);
+  release(&rootfs_lock);
+}
+
+static void
+rootfs_done(void)
+{
+  acquire(&rootfs_lock);
+  rootfs_ready = 1;
+  wakeup(&rootfs_ready);
+  release(&rootfs_lock);
+}
+
 void
 prepare_namespace(void)
 {
@@ -446,4 +471,5 @@ prepare_namespace(void)
   fs_set_root(p->fs->cwd);
   safestrcpy(p->fs->cwdpath, "/", sizeof(p->fs->cwdpath));
   printf("VFS: root moved over rootfs, chroot done; running /init\n");
+  rootfs_done();
 }

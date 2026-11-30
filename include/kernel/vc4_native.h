@@ -12,6 +12,10 @@ int vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
 int vc4_native_page_flip(uint32 slot, uint64 *sequence);
 int vc4_native_wait_vblank(uint64 *sequence);
 int vc4_native_is_active(void);
+uint64 vc4_native_buffer_pa(uint32 slot);
+// Cursor plane (a second HVS plane in both display lists).
+int vc4_native_cursor_set(const uint32 *argb, uint32 w, uint32 h);
+int vc4_native_cursor_move(int x, int y, int visible);
 void vc4_native_irq(void);
 
 #endif
