@@ -353,6 +353,9 @@ arasan_probe(struct device *dev)
   if(arasan_set_clock(&arasan.mmc, SDIO_INIT_CLOCK) < 0)
     return -1;
 
+  // WL_ON is line 1 of the firmware GPIO expander.  Under vpu-boot pulse it
+  // now that the SDIO pins and the 400 kHz card clock are up (pwrseq order).
+  fwexp_wifi_power();
   printf("arasan-sdio: host base-clock=%d Hz, probing GPIO34-39\n",
          arasan.base_clock);
   if(mmc_add_host(&arasan.mmc) < 0){
@@ -431,8 +434,6 @@ arasan_sdio_driver_init(void)
     .probe = arasan_probe,
     .remove = arasan_remove,
   };
-  // WL_ON lives on the firmware GPIO expander; vpu-boot leaves it low.
-  fwexp_wifi_power();
   arasan_device = &dev;
   arasan_driver = &drv;
   platform_device_register(&dev);

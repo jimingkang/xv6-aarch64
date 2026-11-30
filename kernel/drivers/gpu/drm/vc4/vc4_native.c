@@ -14,6 +14,7 @@
 #include <kernel/page.h>
 #include <kernel/bcm2708_fb.h>
 #include <kernel/vc4_native.h>
+#include <kernel/mbox.h>
 
 #define VC4_HVS_BASE       (PERIPHERAL_BASE + 0x00400000UL)
 #define VC4_PV2_BASE       (PERIPHERAL_BASE + 0x00807000UL)
@@ -274,6 +275,53 @@ program_pixel_valve(void)
   return 0;
 }
 
+// Display clock/power/HDMI/PV2/HVS registers as the boot firmware left them.
+// Run once under start.elf and once under vpu-boot: the start.elf values are
+// what vpu-boot/display_vpu.py has to reproduce.
+static void
+vc4_dump_display_regs(void)
+{
+  static const struct { const char *name; uint32 off; } r[] = {
+    { "PM_HDMI", 0x100058 }, { "A2W_XOSC", 0x102190 },
+    { "CM_HSMCTL", 0x101088 }, { "CM_HSMDIV", 0x10108c },
+    { "CM_PLLH", 0x101110 }, { "CM_LOCK", 0x101114 },
+    { "PLLH_ANA0", 0x102070 }, { "PLLH_ANA1", 0x102074 },
+    { "PLLH_ANA2", 0x102078 }, { "PLLH_ANA3", 0x10207c },
+    { "PLLH_CTRL", 0x102160 }, { "PLLH_FRAC", 0x102260 },
+    { "PLLH_AUX", 0x102360 }, { "PLLH_RCAL", 0x102460 },
+    { "PLLH_PIX", 0x102560 }, { "PLLH_STS", 0x102660 },
+    { "HD_M_CTL", 0x80800c }, { "HD_VID_CTL", 0x808038 },
+    { "HD_CSC_CTL", 0x808040 },
+    { "HDMI_REV", 0x902000 }, { "HDMI_SWRST", 0x902004 },
+    { "HDMI_HOTPLUG", 0x90200c }, { "HDMI_FIFO", 0x90205c },
+    { "HDMI_RAMPKT", 0x9020a0 }, { "HDMI_SCHED", 0x9020c0 },
+    { "HDMI_HORZA", 0x9020c4 }, { "HDMI_HORZB", 0x9020c8 },
+    { "HDMI_VERTA0", 0x9020cc }, { "HDMI_VERTB0", 0x9020d0 },
+    { "HDMI_MISC", 0x9020e4 },
+    { "PHY_RST", 0x9022c0 }, { "PHY_CTL0", 0x9022c4 },
+    { "PHY_2C8", 0x9022c8 }, { "PHY_2CC", 0x9022cc },
+    { "PHY_2D0", 0x9022d0 }, { "PHY_2D4", 0x9022d4 },
+    { "PHY_2D8", 0x9022d8 }, { "PHY_2DC", 0x9022dc },
+    { "PV2_CTL", 0x807000 }, { "PV2_VCTL", 0x807004 },
+    { "PV2_HORZA", 0x80700c }, { "PV2_HORZB", 0x807010 },
+    { "PV2_VERTA", 0x807014 }, { "PV2_VERTB", 0x807018 },
+    { "PV2_STAT", 0x80702c },
+    { "HVS_CTRL", 0x400000 }, { "HVS_ECTRL", 0x40000c },
+    { "HVS_LIST1", 0x400024 }, { "HVS_CTRL1", 0x400050 },
+    { "HVS_BKGND1", 0x400054 }, { "HVS_STAT1", 0x400058 },
+    { "HVS_BASE1", 0x40005c },
+  };
+
+  printf("vc4-regs (%s):", mbox_is_vpu_boot() ? "vpu-boot" : "start.elf");
+  for(int i = 0; i < NELEM(r); i++){
+    if(i % 4 == 0)
+      printf("\nvc4-regs:");
+    printf(" %s=%x", r[i].name,
+           *(volatile uint32 *)(PERIPHERAL_BASE + r[i].off));
+  }
+  printf("\n");
+}
+
 int
 vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
                     struct bcm2708_fb_info *scanout)
@@ -287,6 +335,7 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     return -1;
 
   initlock(&native.lock, "vc4-native");
+  vc4_dump_display_regs();
   save_registers();
   // QEMU's raspi3 framebuffer implements the mailbox path but not the VC4
   // HVS/PV blocks.  Zero control registers therefore select the safe firmware

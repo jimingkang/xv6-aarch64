@@ -864,15 +864,25 @@ fwexp_wifi_power(void)
     printf("fwexp: 0x43 is not an FXL6408 (id %x), WL_ON untouched\n", id);
     return;
   }
-  if((dir & FWEXP_WL_ON) && (out & FWEXP_WL_ON) && !(hiz & FWEXP_WL_ON)){
-    printf("fwexp: WL_ON already high\n");
+  // mmc-pwrseq-simple (Linux wifi_pwrseq, reset-gpios = expgpio 1 active
+  // low): hold the chip in reset while the SDIO host is set up, then release
+  // it.  vpu-boot raises WL_ON long before the Arasan pins and clock exist,
+  // and the CYW43455 then sometimes ignores CMD5.
+  if(fwexp_set(1, 0) < 0){
+    printf("fwexp: WL_ON write failed\n");
     return;
+  }
+  {
+    uint64 dl = r_cntvct_el0() + r_cntfrq_el0() / 50;   // 20 ms low
+    while(r_cntvct_el0() < dl)
+      ;
   }
   if(fwexp_set(1, 1) < 0){
     printf("fwexp: WL_ON write failed\n");
     return;
   }
-  printf("fwexp: WL_ON driven high\n");
+  printf("fwexp: WL_ON pulsed low 20 ms, now high (was dir=%x out=%x hiz=%x)\n",
+         dir, out, hiz);
   {
     uint64 dl = r_cntvct_el0() + r_cntfrq_el0() / 5;  // 200 ms power-up
     while(r_cntvct_el0() < dl)
