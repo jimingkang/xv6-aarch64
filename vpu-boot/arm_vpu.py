@@ -26,6 +26,12 @@ CM_PLLC_LOADPER = 0x40
 CM_EMMCCTL, CM_EMMCDIV = 0x7e1011c0, 0x7e1011c4
 CM_GP2CTL, CM_GP2DIV, CM_MASH1 = 0x7e101080, 0x7e101084, 0x200
 GPFSEL2, GPFSEL4, GPSET0, GPSET1 = 0x7e200008, 0x7e200010, 0x7e20001c, 0x7e200020
+GPCLR1 = 0x7e20002c
+# Pi 3B+ firmware GPIO expander: FXL6408 at 0x43 on a bit-banged I2C bus,
+# SDA = GPIO46, SCL = GPIO47.  Line 1 is WL_ON (Linux raspberrypi,firmware-gpio).
+EXP_SDA, EXP_SCL, EXP_ADDR = 46, 47, 0x43
+FXL_DIR, FXL_OUT, FXL_HIZ = 0x03, 0x05, 0x07
+EXP_WL_ON = 1 << 1
 A2W_PLLC_CTRL_PRSTN = 0x20000
 CM_PLLC = 0x7e101108
 CM_PLLC_LOADCORE0, CM_PLLC_HOLDCORE0, CM_PLLC_HOLDCORE1 = 0x1, 0x2, 0x8
@@ -133,22 +139,70 @@ class ARM:
         self.w(CM_PLLC, PASS | (held & ~CM_PLLC_HOLDPER))
 
     def wifi_power(self):
-        """What start.elf leaves on a Pi 3B+ besides the expander (compared
-        GPFSEL under both firmwares): GPIO43 = GPCLK2, the 32.768 kHz sleep
-        clock of the CYW43455 WiFi/BT chip; GPIO47 = output, taken to be the
-        WL_ON line (set high); GPIO29 = the green ACT LED, switched on."""
+        """What start.elf sets up for the CYW43455 WiFi/BT chip on a Pi 3B+:
+        GPIO43 = GPCLK2, its 32.768 kHz sleep clock; WL_ON (line 1 of the
+        FXL6408 expander on GPIO46/47) driven high; GPIO29 = the green ACT
+        LED, switched on."""
         a, d, sd = self.a, self.d, self.sd
         # GPCLK2 = 19.2 MHz / (585 + 3840/4096) = 32768 Hz, MASH 1
         self.w(CM_GP2CTL, PASS | CM_MASH1 | CM_SRC_OSC)
         self.w(CM_GP2DIV, PASS | (585 << 12) | 3840)
         self.w(CM_GP2CTL, PASS | CM_MASH1 | CM_SRC_OSC | CM_ENAB)
-        # GPIO43 -> ALT0 (GPCLK2), GPIO47 -> output high
-        d.rmw(GPFSEL4, andm=~((7 << 9) | (7 << 21)) & 0xffffffff, orm=(4 << 9) | (1 << 21))
-        self.w(GPSET1, 1 << (47 - 32))
+        d.rmw(GPFSEL4, andm=~(7 << 9) & 0xffffffff, orm=4 << 9)   # GPIO43 -> ALT0
         # GPIO29 -> output high (ACT LED)
         d.rmw(GPFSEL2, andm=~(7 << 27) & 0xffffffff, orm=1 << 27)
         self.w(GPSET0, 1 << 29)
+        # WL_ON: set the output level before enabling the driver
+        self.exp_write([(FXL_OUT, EXP_WL_ON), (FXL_DIR, EXP_WL_ON),
+                        (FXL_HIZ, 0xff & ~EXP_WL_ON)])
         sd.udelay(150000)                                    # let the chip power up
+
+    @staticmethod
+    def i2c_steps(writes):
+        """Open-drain line states for register writes to the expander, one
+        GPFSEL4 field per half bit: a pin pulled low is an output (its level
+        latch holds 0), a released pin is an input pulled up externally."""
+        steps, sda, scl = [], 0, 0          # 1 = held low
+        def put(s, c):
+            nonlocal sda, scl
+            sda, scl = s, c
+            steps.append((s << (3 * (EXP_SDA - 40))) | (c << (3 * (EXP_SCL - 40))))
+        def byte(b):
+            for bit in range(7, -1, -1):
+                put(0 if (b >> bit) & 1 else 1, 1)
+                put(sda, 0); put(sda, 1)
+            put(0, 1); put(0, 0); put(0, 1)  # ninth clock: the chip ACKs
+        for reg, val in writes:
+            put(0, 0); put(1, 0); put(1, 1)  # START
+            for b in (EXP_ADDR << 1, reg, val):
+                byte(b)
+            put(1, 1); put(1, 0); put(0, 0)  # STOP
+        return steps
+
+    def exp_write(self, writes):
+        """Replay i2c_steps from a table, 5 us per step (~100 kHz).  Uses
+        r0-r5 and r15."""
+        a, sd = self.a, self.sd
+        tab, loop, done = self.tag('i2ctab'), self.tag('i2cl'), self.tag('i2cd')
+        field = (7 << (3 * (EXP_SDA - 40))) | (7 << (3 * (EXP_SCL - 40)))
+        self.w(GPCLR1, (1 << (EXP_SDA - 32)) | (1 << (EXP_SCL - 32)))
+        a.b('al', loop + 's', short=False)
+        a.align(4)
+        a.label(tab)
+        for v in self.i2c_steps(writes):
+            a.word(v)
+        a.word(0xffffffff)
+        a.label(loop + 's')
+        a.lea(5, tab)
+        a.label(loop)
+        a.ld(3, 5); a.opi('add', 5, 4)
+        a.mov(4, 0xffffffff); a.op('cmp', 3, 4)
+        a.b('eq', done, short=False)
+        self.d.rd(0, GPFSEL4); a.opi('and', 0, ~field & 0xffffffff); a.op('or', 0, 3)
+        a.mov(1, GPFSEL4); a.st(0, 1)
+        sd.udelay(5)
+        a.b('al', loop, short=False)
+        a.label(done)
 
     def emmc_clock(self):
         """Arasan EMMC (SDIO WiFi on GPIO34-39): PLLC_PER / 2 = 250 MHz, the
