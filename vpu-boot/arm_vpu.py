@@ -45,6 +45,15 @@ A2W_PLLB_ANA = (0x7e1020f0, 0x7e1020f4, 0x7e1020f8, 0x7e1020fc)
 A2W_PLLB_CTRL, A2W_PLLB_FRAC, A2W_PLLB_ARM = 0x7e1021e0, 0x7e1022e0, 0x7e1023e0
 CM_PLLB, CM_ARMCTL = 0x7e101170, 0x7e1011b0
 CM_PLLB_LOADARM, CM_PLLB_HOLDARM, CM_PLLB_ANARST, CM_PLLB_DIGRST = 0x1, 0x2, 0x100, 0x200
+# PLLD, as Linux drivers/clk/bcm/clk-bcm2835.c ("plld", "plld_per").  Its
+# reference is gated by A2W_XOSC_CTRL.DDREN (already on after the SDRAM).
+A2W_PLLD_ANA = (0x7e102050, 0x7e102054, 0x7e102058, 0x7e10205c)
+A2W_PLLD_CTRL, A2W_PLLD_FRAC, A2W_PLLD_PER = 0x7e102140, 0x7e102240, 0x7e102540
+CM_PLLD, CM_LOCK = 0x7e10110c, 0x7e101114
+CM_PLL_ANARST, CM_LOCK_FLOCKD = 0x100, 1 << 11
+CM_PLLD_LOADPER, CM_PLLD_HOLDPER = 0x10, 0x20
+A2W_PLL_CTRL_PWRDN, A2W_XOSC_DDREN = 0x10000, 0x10
+CM_SRC_PLLD_PER = 6
 # power
 PM_PROC, PM_PROC_ARMRSTN = 0x7e100110, 0x40
 PM_POWUP, PM_POWOK, PM_ISPOW, PM_MEMREP, PM_MRDONE, PM_ISFUNC = 0x1, 0x2, 0x4, 0x8, 0x10, 0x20
@@ -85,7 +94,7 @@ ARM_RAM = 0xc0000000                  # ARM physical 0, uncached alias
 AVAR = 0x8001f200
 (A_STEP, A_MU16, A_BAUD, A_PROC, A_ID, A_C0, A_DIG0, A_DIG1, A_DIG2,
  A_DIG3, A_PWR, A_IMAGE, A_USB, A_GPWR, A_GRAFX, A_ASBS, A_ASBM, A_V3DCTL, A_EMMC,
- A_EXP, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT) = range(25)
+ A_EXP, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT, A_PLLD, A_PLLDLOCK) = range(27)
 
 
 class ARM:
@@ -215,6 +224,38 @@ class ARM:
         a.b('al', loop, short=False)
         a.label(done)
         self.save(7, A_EXP)
+
+    def plld(self):
+        """PLLD VCO = 2 * 19.2 * (52 + 87380/2^20) = 2000 MHz, as start.elf;
+        PLLD_PER = 2000 / 4 = 500 MHz for the CAM1 (Unicam) and HSM clocks.
+        bcm2835_pll_off / set_rate / on, then the PER divider.  A2W_PLLD_CTRL
+        bit 17 (PRST_DISABLE) is A2W_PLLC_CTRL_PRSTN.  On no lock A_PLLD =
+        0x421 and PLLD_PER stays off; callers then keep using PLLC_PER."""
+        a, d, sd = self.a, self.d, self.sd
+        ok, done = self.tag('plldok'), self.tag('plldend')
+        d.rmw(A2W_XOSC_CTRL, orm=PASS | A2W_XOSC_DDREN)
+        self.w(CM_PLLD, PASS | CM_PLL_ANARST)
+        ctrl = 52 | (1 << 12)                                # NDIV 52, PDIV 1
+        self.w(A2W_PLLD_CTRL, PASS | ctrl | A2W_PLL_CTRL_PWRDN)
+        # bcm2835_ana_default: KA 2 (ANA3), KI 2 / KP 8 + feedback prediv
+        # (ANA1); written 3..0 so ANA0 latches them.  Same values as PLLC.
+        for r, v in zip(reversed(A2W_PLLD_ANA), (0x100, 0x0, 0x144000, 0x0)):
+            self.w(r, PASS | v)
+        self.w(A2W_PLLD_FRAC, PASS | 87380)
+        self.w(A2W_PLLD_CTRL, PASS | ctrl)                   # power up
+        self.w(CM_PLLD, PASS)                                # out of reset
+        a.mov(10, 0x421)
+        self.pm_wait(CM_LOCK_FLOCKD, 100000, ok, CM_LOCK)    # 100 ms
+        a.b('al', done, short=False)
+        a.label(ok)
+        self.w(A2W_PLLD_CTRL, PASS | ctrl | A2W_PLLC_CTRL_PRSTN)
+        self.w(A2W_PLLD_PER, PASS | 4)                       # channel on, /4
+        self.w(CM_PLLD, PASS | CM_PLLD_LOADPER)
+        self.w(CM_PLLD, PASS)
+        a.mov(10, 0)
+        a.label(done)
+        self.save(10, A_PLLD)
+        a.mov(1, CM_LOCK); a.ld(0, 1); self.save(0, A_PLLDLOCK)
 
     def emmc_clock(self):
         """Arasan EMMC (SDIO WiFi on GPIO34-39): PLLC_PER / 2 = 250 MHz, the
@@ -448,6 +489,7 @@ class ARM:
                           ('\r\n  power GRAFX/V3D step=0x', A_GPWR), (' PM_GRAFX=0x', A_GRAFX),
                           ('\r\n  ASB_V3D_S=0x', A_ASBS), (' ASB_V3D_M=0x', A_ASBM),
                           (' CM_V3DCTL=0x', A_V3DCTL), (' CM_EMMCCTL=0x', A_EMMC),
+                          ('\r\n  PLLD step=0x', A_PLLD), (' CM_LOCK=0x', A_PLLDLOCK),
                           ('\r\n  FXL6408 WL_ON NACKs=0x', A_EXP),
                           ('\r\n  display step=0x', A_DSTEP), (' CM_LOCK=0x', A_LOCK),
                           (' HDMI_SCHED=0x', A_SCHED), (' PV2_STAT=0x', A_PVSTAT),

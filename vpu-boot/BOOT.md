@@ -367,7 +367,7 @@ $$
 | WiFi 芯片电源 WL_ON | FXL6408 第 1 线 | — | I2C 写 `OUT=02`、`DIR=02`、`HIZ=FD`，见 6.4 | `ARM.exp_write` |
 | ACT 灯 | — | — | `GPFSEL2` GPIO29 输出，`GPSET0` | `ARM.wifi_power` |
 | HDMI 电源域 | `PM_HDMI`：置 `RSTDR`、置 `CTRLEN`、清 `LDOPD`，等 200 µs 后清 `RSTDR` | — | `A2W_HDMI_CTL3..0 = 40, 18008e, 11c00, 470238` | `Display.hdmi_power` |
-| HSM（HDMI 状态机） | — | 目前 PLLC_PER/4 = 125 MHz；官方用 PLLD_PER，约 164 MHz | `CM_HSMCTL`、`CM_HSMDIV=4<<12` | `Display.hsm_clock` |
+| HSM（HDMI 状态机） | — | PLLD 锁定时与官方相同：PLLD_PER/(3+224/4096) ≈ 163.7 MHz，MASH 1；否则 PLLC_PER/4 = 125 MHz | `CM_HSMCTL=0x216`、`CM_HSMDIV=0x30E0`（或 `0x15`、`4<<12`） | `Display.hsm_clock` |
 | PLLH（像素时钟） | `CM_PLLH.ANARST` → 写参数 → 上电 → 等 `CM_LOCK.FLOCKH` | 756 MHz，PIX/3/10 = 25.2 MHz | 见 6.6 | `Display.pllh` |
 | HDMI 核心 + PHY | `HD_M_CTL` 软复位，`HDMI_SW_RESET`，`TX_PHY_RESET` | HSM、PLLH | 时序见 6.6 | `Display.hdmi_configure`、`Display.hdmi_enable` |
 | PixelValve 2 | — | 像素时钟 | 时序见 6.6 | `Display.pixel_valve` |
@@ -378,11 +378,12 @@ $$
 
 $$
 \texttt{pllc\_250} \rightarrow \texttt{set\_baud} \rightarrow \texttt{power\_image\_usb} \rightarrow \texttt{power\_grafx}
-\rightarrow \texttt{emmc\_clock} \rightarrow \texttt{wifi\_power} \rightarrow \texttt{Display.init} \rightarrow \texttt{start} \rightarrow \texttt{serve}
+\rightarrow \texttt{emmc\_clock} \rightarrow \texttt{plld} \rightarrow \texttt{wifi\_power} \rightarrow \texttt{Display.init} \rightarrow \texttt{start} \rightarrow \texttt{serve}
 $$
 
 顺序有依赖关系：
 - `emmc_clock` 用的是 PLLC_PER，所以必须排在 `pllc_250` 之后。
+- `plld` 启动 PLLD（VCO 2000 MHz，NDIV 52 + FRAC 87380，带反馈预分频），锁定（`CM_LOCK` bit11，100 ms 超时，失败码 `0x421`）后打开 PLLD_PER = 500 MHz。参考时钟由 `A2W_XOSC_CTRL.DDREN` 门控，SDRAM 初始化时已打开。报告里多一行 `PLLD step / CM_LOCK`。
 - `wifi_power` 必须在 `start` 之前完成，ARM 起来时 WiFi 芯片才已经上电。
 - `Display.init` 用到 PLLC_PER（HSM 时钟），也要在 `pllc_250` 之后；它不依赖 ARM，所以放在 `start` 之前，让内核一起来就能读到显示状态。`make DISPLAY=0` 可以把这一步整个去掉。
 

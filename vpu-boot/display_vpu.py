@@ -16,7 +16,8 @@ HDMI core reset, PHY reset, HDMI timings, PV2 timings, HVS channel 1,
 CSC/FIFO, PV2 enable, VID_CTL, DVI mode, FIFO recenter.
 """
 from arm_vpu import (PASS, ST_CLO, CM_SRC_PLLC_PER, CM_ENAB, A2W_XOSC_CTRL,
-                     AVAR, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT)
+                     AVAR, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT,
+                     A_PLLD, CM_SRC_PLLD_PER, CM_MASH1)
 
 # mode: 640x480@60, 25.2 MHz, -hsync -vsync
 HACT, HFP, HSYNC, HBP = 640, 16, 96, 48
@@ -125,11 +126,23 @@ class Display:
             self.w(reg, PASS | v)
 
     def hsm_clock(self):
-        """HDMI state machine clock: PLLC_PER / 4 = 125 MHz (Linux asks for
-        at least 120 MHz).  The HDMI core stalls the bus without it."""
+        """HDMI state machine clock.  start.elf leaves CM_HSMCTL = 0x2d6,
+        CM_HSMDIV = 0x30e0: PLLD_PER / (3 + 224/4096) = 163.7 MHz, MASH 1.
+        Same here when ARM.plld() locked; otherwise PLLC_PER / 4 = 125 MHz
+        (Linux asks for at least 120 MHz).  The HDMI core stalls the bus
+        without it."""
+        a, arm = self.a, self.arm
+        pllc, done = arm.tag('hsmc'), arm.tag('hsmd')
+        arm.ldv(0, A_PLLD); a.opi('cmp', 0, 0); a.b('ne', pllc, short=False)
+        self.w(CM_HSMCTL, PASS | CM_MASH1 | CM_SRC_PLLD_PER)
+        self.w(CM_HSMDIV, PASS | 0x30e0)
+        self.w(CM_HSMCTL, PASS | CM_MASH1 | CM_SRC_PLLD_PER | CM_ENAB)
+        a.b('al', done, short=False)
+        a.label(pllc)
         self.w(CM_HSMCTL, PASS | CM_SRC_PLLC_PER)
         self.w(CM_HSMDIV, PASS | (4 << 12))
         self.w(CM_HSMCTL, PASS | CM_SRC_PLLC_PER | CM_ENAB)
+        a.label(done)
 
     def pllh(self):
         """bcm2835_pll_off / set_rate / on, then the PIX divider."""
