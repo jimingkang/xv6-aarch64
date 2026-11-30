@@ -83,6 +83,28 @@ vpu_dbg_print(const char *when)
          when, d[1], d[2], d[3], d[4], d[5], d[6], (int)(now - d[7]), now);
 }
 
+// Called after each initcall: report, once, the first driver after which
+// the VPU stage-1 mailbox server stopped polling.  Silent under start.elf.
+void
+mbox_vpu_watch(const char *after)
+{
+  static int reported;
+  volatile uint32 *d = (volatile uint32 *)P2V(VPU_DBG_PA);
+
+  if(reported)
+    return;
+  asm volatile("dc ivac, %0; dsb sy" :: "r"(d) : "memory");
+  if(d[0] != VPU_DBG_MAGIC)
+    return;
+  uint32 now = *(volatile uint32 *)(PERIPHERAL_BASE + 0x3004UL);
+  int ago = (int)(now - d[7]);
+  if(ago > 50000){
+    reported = 1;
+    printf("mbox: vpu server stopped polling by the end of %s: last poll %d us ago, "
+           "count=%x stage=%x tag=%x\n", after, ago, d[2], d[3], d[5]);
+  }
+}
+
 // Post msg[] (already filled) on the property channel and wait for its
 // reply.  Caller holds mbox_lock.  Returns 0 when our reply arrived.
 static int

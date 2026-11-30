@@ -19,6 +19,7 @@
 #include <kernel/vfs.h>
 #include <kernel/workqueue.h>
 #include <kernel/module.h>
+#include <kernel/mbox.h>
 
 // kernel.ld gathers every .initcall.list object between these two symbols.
 // They are addresses, not sized arrays, so the table length is the span
@@ -104,6 +105,7 @@ do_initcalls(void)
     }
     printf("  %s\n", m->name);
     m->init();
+    mbox_vpu_watch(m->name);
     module_core.done[i] = 1;
     module_core.nrun++;
   }

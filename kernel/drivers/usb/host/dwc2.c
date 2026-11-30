@@ -13,6 +13,7 @@
 #include <kernel/workqueue.h>
 #include <kernel/module.h>
 #include <kernel/usbkbd_trace.h>
+#include <kernel/mbox.h>
 
 #define DWC2_BASE (PERIPHERAL_BASE + 0x00980000UL)
 #define USB_MBOX_BASE (PERIPHERAL_BASE + 0x0000b880UL)
@@ -2050,6 +2051,8 @@ dwc2_init(void)
     printf("dwc2: firmware USB HCD power request failed\n");
   else
     printf("dwc2: firmware USB HCD power on\n");
+  udelay(100000);
+  mbox_vpu_watch("dwc2 power-on reply");
   id = rd(GSNPSID);
   if(KBDTRACE(1))
     printf("kbd1: dwc2_init: mailbox SET_POWER_STATE(USB HCD) done, "
@@ -2073,6 +2076,7 @@ dwc2_init(void)
     if(rd(GRSTCTL) & GRSTCTL_AHBIDLE)
       break;
   udelay(100000);
+  mbox_vpu_watch("dwc2 core soft reset");
 
   uint32 gusbcfg = rd(GUSBCFG);
   gusbcfg &= ~GUSBCFG_FORCEDEV;
@@ -2096,6 +2100,8 @@ dwc2_init(void)
   wr(HCFG, 0);
   wr(GAHBCFG, GAHBCFG_DMA_EN | GAHBCFG_GLBL_INTR_EN);
   printf("dwc2: host-channel IRQ enabled\n");
+  udelay(100000);
+  mbox_vpu_watch("dwc2 host mode + IRQ enable");
   if(KBDTRACE(1))
     printf("kbd1: core soft reset (GRSTCTL.CSFTRST), GUSBCFG.FORCEHOST "
            "-> GINTSTS.CURMOD=host; GINTMSK=HCHINT, "
@@ -2113,6 +2119,7 @@ dwc2_init(void)
       break;
     udelay(10000);
   }
+  mbox_vpu_watch("dwc2 root port power");
   if(!(p & HPRT_CONNSTS)){
     printf("dwc2: DWC2 root port has no connection hprt=%x gintsts=%x\n",
            p, rd(GINTSTS));

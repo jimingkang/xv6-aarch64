@@ -49,6 +49,7 @@ int    mbox_property(uint32 tag, uint32 *value, int value_bytes);
 int    mbox_property_list(uint32 *tags, int words);
 void   mbox_last_result(struct mbox_result *r);
 char  *mbox_strerror(int err);
+void   mbox_vpu_watch(const char *after);   // vpu-boot stage-1 diagnostics
 uint32 mbox_get_firmware_rev(void);
 uint32 mbox_get_clock_rate(uint32 clock_id);
 int    mbox_set_domain(uint32 domain, int on);
