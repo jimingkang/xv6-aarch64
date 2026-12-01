@@ -77,8 +77,14 @@
 #define VC4_FRAME_BYTES    (VC4_PITCH * VC4_HEIGHT)
 #define VC4_SCANOUT_ORDER  10              // 4 MiB, physically contiguous
 #define VC4_SCANOUT_BYTES  ((1UL << VC4_SCANOUT_ORDER) * PGSIZE)
+#ifdef VC4_NATIVE_DLHIGH
+// make VC4NATIVE=dlhigh (debug): our lists far from vpu-boot's list at 0.
+#define VC4_DLIST0         1024U
+#define VC4_DLIST1         1040U
+#else
 #define VC4_DLIST0         32U             // firmware reservation ends here
 #define VC4_DLIST1         48U
+#endif
 #define VC4_DLIST_WORDS    7U              // one unity-scaled RGBA plane
 // Each list: primary plane, cursor plane, END = 15 words, so list 0
 // (32..46) still ends before list 1 (48..62).
@@ -182,6 +188,22 @@ wait_pv_clear(uint32 off, uint32 mask)
     asm volatile("yield" ::: "memory");
   }
   return 0;
+}
+
+// Display-list memory words 0..63 (vpu-boot's list and ours).
+static void
+vc4_dump_dlist(const char *when)
+{
+  volatile uint32 *dlist = (volatile uint32 *)(VC4_HVS_BASE +
+                                               HVS_DLIST_START);
+
+  printf("vc4-dlist %s:", when);
+  for(int i = 0; i < 64; i++){
+    if(i % 8 == 0)
+      printf("\nvc4-dlist %d:", i);
+    printf(" %x", dlist[i]);
+  }
+  printf("\n");
 }
 
 static void
@@ -385,6 +407,15 @@ vc4_dump_display_regs(void)
     { "PLLA_ANA3", 0x10201c }, { "PLLA_DSI0", 0x102300 },
     { "PLLA_CORE", 0x102400 }, { "PLLA_PER", 0x102500 },
     { "PLLA_CCP2", 0x102600 },
+    // All three HVS channels: which lists they scan and whether they run.
+    { "HVS_EOLN", 0x400018 }, { "HVS_LIST0", 0x400020 },
+    { "HVS_LIST2", 0x400028 }, { "HVS_LACT0", 0x400030 },
+    { "HVS_LACT1", 0x400034 }, { "HVS_LACT2", 0x400038 },
+    { "HVS_CTRL0", 0x400040 }, { "HVS_BKGND0", 0x400044 },
+    { "HVS_STAT0", 0x400048 }, { "HVS_BASE0", 0x40004c },
+    { "HVS_CTRL2", 0x400060 }, { "HVS_BKGND2", 0x400064 },
+    { "HVS_STAT2", 0x400068 }, { "HVS_BASE2", 0x40006c },
+    { "HVS_STAT", 0x400004 },
   };
 
   printf("vc4-regs (%s):", mbox_is_vpu_boot() ? "vpu-boot" : "start.elf");
@@ -395,6 +426,7 @@ vc4_dump_display_regs(void)
            *(volatile uint32 *)(PERIPHERAL_BASE + r[i].off));
   }
   printf("\n");
+  vc4_dump_dlist("before");
 }
 
 int
@@ -474,6 +506,7 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   write_dlist(VC4_DLIST0, native.scanout_pa);
   write_dlist(VC4_DLIST1, native.scanout_pa + VC4_FRAME_BYTES);
 #endif
+  vc4_dump_dlist("after write");
   // DISPSTAT is write-one-to-clear.  Do not mistake a stale firmware-side
   // flag for a failure caused by the new display list.
 #ifdef VC4_NATIVE_NOSTAT
