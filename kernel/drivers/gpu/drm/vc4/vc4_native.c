@@ -449,7 +449,20 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   return -1;
 #endif
 
-#ifdef VC4_NATIVE_FWMEM
+#ifdef VC4_NATIVE_KEEP
+  // make VC4NATIVE=keep (debug): like probe, but keep the block allocated
+  // for good, to tell "a held 4 MiB block" from "native.active=1".
+  printf("vc4-native: keep only (alloc+clear pa=%p, not freed), firmware backend\n",
+         native.scanout_pa);
+  native.scanout_kva = 0;
+  return -1;
+#endif
+
+#if defined(VC4_NATIVE_NOWRITE)
+  // make VC4NATIVE=nowrite (debug): leave HVS display-list memory alone.
+  printf("vc4-native: display lists not written (VC4NATIVE=nowrite)\n");
+  (void)write_dlist;
+#elif defined(VC4_NATIVE_FWMEM)
   // make VC4NATIVE=fwmem (debug): light takeover, but the lists scan the
   // firmware framebuffer (VC_MEM) instead of our buddy block, to tell "the
   // HVS reading ARM memory" from "anything else about the takeover".

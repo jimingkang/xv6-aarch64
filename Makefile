@@ -218,6 +218,12 @@ endif
 ifneq ($(filter fwmem,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_LIGHT -DVC4_NATIVE_FWMEM
 endif
+ifneq ($(filter keep,$(VC4NATIVE)),)
+CFLAGS += -DVC4_NATIVE_KEEP
+endif
+ifneq ($(filter nowrite,$(VC4NATIVE)),)
+CFLAGS += -DVC4_NATIVE_NOWRITE
+endif
 CFLAGS += -ffreestanding -fno-common -nostdlib
 CFLAGS += -I.
 CFLAGS += -Iinclude
