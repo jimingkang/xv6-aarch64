@@ -2,10 +2,13 @@
 #include <kernel/param.h>
 #include "memlayout.h"
 #include "aarch64.h"
+#include <kernel/spinlock.h>
+#include <kernel/defs.h>
 
 // BCM2837 legacy interrupt controller and ARM-local interrupt routing.
 // The rest of the kernel keeps the old gic_* interface so trap.c stays small.
 
+#define IRQ_BASIC_PENDING   0x200
 #define IRQ_PENDING_1       0x204
 #define IRQ_PENDING_2       0x208
 #define ENABLE_IRQS_1       0x210
@@ -104,9 +107,36 @@ gic_iar(void)
     return CSI1_IRQ;
   if(irqread(IRQ_PENDING_2) & (1U << (PV2_IRQ - 32)))
     return PV2_IRQ;
-  if(irqread(IRQ_PENDING_1))
-    return 1023;
+  // Anything else pending here is enabled but has no handler: it would
+  // re-enter forever and look like a hard hang.  Name it once and mask it.
+  uint32 p1 = irqread(IRQ_PENDING_1), p2 = irqread(IRQ_PENDING_2);
+  uint32 basic = irqread(IRQ_BASIC_PENDING) & 0xff;
+  if(p1 | p2 | basic){
+    printf("irq: unhandled basic=%x p1=%x p2=%x local=%x, masking\n",
+           basic, p1, p2, local);
+    if(p1) irqwrite(DISABLE_IRQS_1, p1);
+    if(p2) irqwrite(DISABLE_IRQS_2, p2);
+    if(basic) irqwrite(DISABLE_BASIC_IRQS, basic);
+  }
   return 1023;
+}
+
+// Debug heartbeat (CPU 0 timer, every ~3 s for the first minute): tells a
+// dead machine (no heartbeat) from one whose user-space console output
+// stalled (heartbeat goes on).
+void
+bcm2837_heartbeat(void)
+{
+  static int n, beats;
+
+  if(++n < 300 || beats >= 20)
+    return;
+  n = 0;
+  beats++;
+  printf("hb %d: basic=%x p1=%x p2=%x en1=%x en2=%x local0=%x\n", beats,
+         irqread(IRQ_BASIC_PENDING), irqread(IRQ_PENDING_1),
+         irqread(IRQ_PENDING_2), irqread(ENABLE_IRQS_1),
+         irqread(ENABLE_IRQS_2), localread(CORE_IRQ_SOURCE(0)));
 }
 
 int

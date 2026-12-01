@@ -220,6 +220,10 @@ devintr()
     if(cpuid() == 0 && logical_tick){
       clockintr();
     }
+    if(cpuid() == 0){
+      extern void bcm2837_heartbeat(void);
+      bcm2837_heartbeat();
+    }
     // Every 10 ms interrupt is a scheduler tick (time slices, RT throttling).
     // xv6 `ticks` used by sleep()/uptime() still advance every 100 ms.
     sched_tick();
