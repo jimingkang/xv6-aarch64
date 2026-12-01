@@ -442,8 +442,18 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   // flag for a failure caused by the new display list.
   hvs_write(HVS_DISPSTAT, 0xffffffffU);
   before = hvs_frame_count();
+#ifdef VC4_NATIVE_LIGHT
+  // make VC4NATIVE=light (debug): vpu-boot already runs HVS channel 1 and
+  // PV2 in this exact mode; only point the channel at our list.
+  printf("vc4-native: light takeover (DISPLIST1 only, PV2/HVS untouched)\n");
+  hvs_write(HVS_DISPLIST1, VC4_DLIST0);
+  int pv = 0;
+  (void)program_hvs;
+  (void)program_pixel_valve;
+#else
   program_hvs();
   int pv = program_pixel_valve();
+#endif
   int frame = pv < 0 ? -1 : wait_frame_change(before);
   uint32 dispstat = hvs_read(HVS_DISPSTAT);
   // Only a DMA (scanout fetch) error means the new list is broken.  The
@@ -466,9 +476,15 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   native.sequence = 0;
   native.active = 1;
   asm volatile("dmb sy" ::: "memory");
+#ifdef VC4_NATIVE_NOIRQ
+  // make VC4NATIVE=noirq (debug): no vblank interrupt; page flips will
+  // block, but boot does not flip.
+  printf("vc4-native: PV2 vblank IRQ left off (VC4NATIVE=noirq)\n");
+#else
   pv_write(PV_INTSTAT, PV_INT_VFP_START);
   pv_write(PV_INTEN, PV_INT_VFP_START);
   bcm2837_enable_irq(PV2_IRQ);
+#endif
 
   memset(scanout, 0, sizeof(*scanout));
   scanout->width = VC4_WIDTH;

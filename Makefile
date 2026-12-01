@@ -192,9 +192,15 @@ CFLAGS += -Wno-error=infinite-recursion
 CFLAGS += -Wno-error=unused-but-set-variable
 CFLAGS += -Wno-error=incompatible-pointer-types
 CFLAGS += -MD
-# make VC4NATIVE=0: no native HVS/PV2 takeover (debug; touch vc4_native.c first)
+# make VC4NATIVE=0|noirq|light: no takeover / no vblank IRQ / DISPLIST1-only takeover (debug; touch vc4_native.c first)
 ifeq ($(VC4NATIVE),0)
 CFLAGS += -DVC4_NATIVE_OFF
+endif
+ifeq ($(VC4NATIVE),noirq)
+CFLAGS += -DVC4_NATIVE_NOIRQ
+endif
+ifeq ($(VC4NATIVE),light)
+CFLAGS += -DVC4_NATIVE_LIGHT
 endif
 CFLAGS += -ffreestanding -fno-common -nostdlib
 CFLAGS += -I.
