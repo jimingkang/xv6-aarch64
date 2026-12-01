@@ -512,7 +512,7 @@
     \node[h=15mm] (hd)  at (119,30) {HDMI\\$\to$ 显示器};
     % 1：采集
     \draw[dat] (11,34) -- node[num]{1} node[t,left=1.5mm]{DMA 写} (11,60.5);
-    \draw[ctl] (cam.south -| vb2.north) -- node[t,left]{DQBUF / QBUF} (vb2.north);
+    \draw[ctl] (cam.south -| vb2.north) -- node[t,left]{\code{read} 帧头} (vb2.north);
     \draw[ctl] (8,90.5) -- node[t,left]{所有权} (8,67.5);
     % 2、3、4：CPU
     \draw[dat] (24.5,67.5) -- node[num,pos=.4]{2} node[t,pos=.4,left=1.5mm]{\code{mmap}\\只读} (24.5,108.4);
