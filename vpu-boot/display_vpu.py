@@ -15,6 +15,7 @@ Order (vc4_crtc_atomic_enable): HDMI power, HSM clock, PLLH (pixel clock),
 HDMI core reset, PHY reset, HDMI timings, PV2 timings, HVS channel 1,
 CSC/FIFO, PV2 enable, VID_CTL, DVI mode, FIFO recenter.
 """
+import os
 from arm_vpu import (PASS, ST_CLO, CM_SRC_PLLC_PER, CM_ENAB, A2W_XOSC_CTRL,
                      AVAR, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT,
                      A_HDREV0, A_HDMCTL, A_HDREV1, A_PLLD, CM_SRC_PLLD_PER, CM_MASH1)
@@ -133,6 +134,13 @@ class Display:
         without it."""
         a, arm = self.a, self.arm
         pllc, done = arm.tag('hsmc'), arm.tag('hsmd')
+        if os.environ.get('VPU_HSM') == 'pllc':
+            # Experiment (make HSM=pllc): exactly librerpi/lk-overlay's
+            # clock_set_hsm(125 MHz, PLLC_PER): divider, then source + ENAB.
+            self.w(CM_HSMCTL, PASS | CM_SRC_PLLC_PER)
+            self.w(CM_HSMDIV, PASS | (4 << 12))
+            self.w(CM_HSMCTL, PASS | CM_SRC_PLLC_PER | CM_ENAB)
+            return
         arm.ldv(0, A_PLLD); a.opi('cmp', 0, 0); a.b('ne', pllc, short=False)
         self.w(CM_HSMCTL, PASS | CM_MASH1 | CM_SRC_PLLD_PER)
         self.w(CM_HSMDIV, PASS | 0x30e0)
