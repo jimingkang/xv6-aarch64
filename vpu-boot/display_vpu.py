@@ -224,13 +224,16 @@ class Display:
 
     def hvs(self):
         """Display list 0 on HVS channel 1 (feeds PV2), as vc4-native does."""
-        for i, v in enumerate(DLIST):
-            self.w(HVS_DLIST + 4 * i, v)
         # Global HVS enable first, as Linux (vc4_hvs_bind) does long before
         # any channel is set up: with DISPCTRL.ENABLE still clear the
         # channel registers below read back 0 (DISPBASE1=0, DISPBKGND1=0)
         # and channel 1 stays in MODE INIT with a zero-sized FIFO.
         self.d.rmw(HVS_DISPCTRL, andm=~(3 << 18) & 0xffffffff, orm=(1 << 31) | (3 << 18))
+        # The display-list RAM ignores writes while DISPCTRL.ENABLE is clear
+        # too: written before the enable, the board read back power-on junk
+        # in words 0..31 (word 0 = 0xdff72ffe) and channel 1 scanned that.
+        for i, v in enumerate(DLIST):
+            self.w(HVS_DLIST + 4 * i, v)
         self.w(HVS_DISPCTRL1, 0)
         self.w(HVS_DISPCTRL1, 1 << 30)                       # channel reset
         self.w(HVS_DISPCTRL1, 0)
