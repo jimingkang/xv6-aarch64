@@ -46,6 +46,7 @@
 #define HVS_FMT_RGBA8888   7U
 #define HVS_POS0_ALPHA     (0xffU << 24)
 #define HVS_POS2_FIXED     (1U << 30)
+#define HVS_POS2_PREMULT   (1U << 29)   // alpha mode 0 = per-pixel (pipeline)
 
 #define PV_CONTROL         0x00
 #define PV_V_CONTROL       0x04
@@ -77,7 +78,12 @@
 #define VC4_SCANOUT_BYTES  ((1UL << VC4_SCANOUT_ORDER) * PGSIZE)
 #define VC4_DLIST0         32U             // firmware reservation ends here
 #define VC4_DLIST1         48U
-#define VC4_DLIST_WORDS    7U
+#define VC4_DLIST_WORDS    7U              // one unity-scaled RGBA plane
+// Each list: primary plane, cursor plane, END = 15 words, so list 0
+// (32..46) still ends before list 1 (48..62).
+#define VC4_CURSOR_OFF     VC4_DLIST_WORDS
+#define VC4_END_OFF        (2 * VC4_DLIST_WORDS)
+#define VC4_CURSOR_MAX     64U
 #define VC4_HVS_CHANNEL    1U
 
 struct vc4_native_state {
@@ -98,6 +104,11 @@ struct vc4_native_state {
   uint32 old_pv_horzb;
   uint32 old_pv_verta;
   uint32 old_pv_vertb;
+  // Cursor plane: a second HVS plane above the primary one in both lists.
+  void *cursor_kva;
+  uint64 cursor_pa;
+  uint32 cursor_w, cursor_h;
+  int cursor_x, cursor_y, cursor_on;
 };
 
 static struct vc4_native_state native;
@@ -187,7 +198,46 @@ write_dlist(uint32 index, uint64 pa)
   dlist[index + 4] = 0xc0000000U | (uint32)pa;
   dlist[index + 5] = 0xc0c0c0c0U;  // pointer context word
   dlist[index + 6] = VC4_PITCH;
-  dlist[index + VC4_DLIST_WORDS] = HVS_CTL_END;
+  dlist[index + VC4_CURSOR_OFF] = HVS_CTL_END;   // no cursor plane yet
+  asm volatile("dsb sy" ::: "memory");
+}
+
+// Cursor plane entry of display list `index`, clipped to the screen the way
+// Linux vc4_plane_setup_clipping_and_scaling() crops a plane to its CRTC:
+// the HVS is never handed a plane that extends past the active area.
+// Called with native.lock held.  The HVS rereads the list every frame, so
+// a moved cursor shows up at the next frame without a flip (Linux
+// vc4_plane_async_set_fb()/atomic_async_update do the same).
+static void
+write_cursor(uint32 index)
+{
+  volatile uint32 *dlist = (volatile uint32 *)(VC4_HVS_BASE +
+                                               HVS_DLIST_START);
+  volatile uint32 *e = dlist + index + VC4_CURSOR_OFF;
+  int x = native.cursor_x, y = native.cursor_y;
+  int w = native.cursor_w, h = native.cursor_h;
+
+  if(x < 0) x = 0;
+  if(y < 0) y = 0;
+  if(x + w > (int)VC4_WIDTH) w = VC4_WIDTH - x;
+  if(y + h > (int)VC4_HEIGHT) h = VC4_HEIGHT - y;
+  if(!native.cursor_on || native.cursor_kva == 0 || w <= 0 || h <= 0){
+    e[0] = HVS_CTL_END;
+    asm volatile("dsb sy" ::: "memory");
+    return;
+  }
+  // Fill the body first and publish the control word last, so the HVS
+  // never parses a half-written entry.
+  e[1] = HVS_POS0_ALPHA | ((uint32)y << 12) | (uint32)x;
+  e[2] = HVS_POS2_PREMULT | ((uint32)h << 16) | (uint32)w;
+  e[3] = 0xc0c0c0c0U;
+  e[4] = 0xc0000000U | (uint32)native.cursor_pa;
+  e[5] = 0xc0c0c0c0U;
+  e[6] = native.cursor_w * 4;
+  e[VC4_DLIST_WORDS] = HVS_CTL_END;
+  asm volatile("dsb sy" ::: "memory");
+  e[0] = HVS_CTL_VALID | HVS_CTL_SIZE(VC4_DLIST_WORDS) |
+         HVS_CTL_ORDER_ABGR | HVS_CTL_UNITY | HVS_FMT_RGBA8888;
   asm volatile("dsb sy" ::: "memory");
 }
 
@@ -430,6 +480,65 @@ vc4_native_wait_vblank(uint64 *sequence)
     sleep(&native.sequence, &native.lock);
   if(sequence)
     *sequence = native.sequence;
+  release(&native.lock);
+  return 0;
+}
+
+uint64
+vc4_native_buffer_pa(uint32 slot)
+{
+  if(!native.active || slot >= 2)
+    return 0;
+  return native.scanout_pa + slot * VC4_FRAME_BYTES;
+}
+
+// Load a w x h ARGB8888 (0xAARRGGBB, premultiplied) cursor image.
+int
+vc4_native_cursor_set(const uint32 *argb, uint32 w, uint32 h)
+{
+  uint32 *img;
+
+  if(!native.active || argb == 0 || w == 0 || h == 0 ||
+     w > VC4_CURSOR_MAX || h > VC4_CURSOR_MAX)
+    return -1;
+  if(native.cursor_kva == 0){
+    void *page = __get_free_pages(2);   // 16 KiB = 64 x 64 x 4
+    if(page == 0)
+      return -1;
+    acquire(&native.lock);
+    if(native.cursor_kva == 0){
+      native.cursor_kva = page;
+      native.cursor_pa = V2P(page);
+      page = 0;
+    }
+    release(&native.lock);
+    if(page)
+      free_pages(page, 2);
+  }
+  acquire(&native.lock);
+  img = native.cursor_kva;
+  for(uint32 i = 0; i < w * h; i++)
+    img[i] = argb[i];
+  cache_clean_range(img, w * h * 4);
+  native.cursor_w = w;
+  native.cursor_h = h;
+  write_cursor(VC4_DLIST0);
+  write_cursor(VC4_DLIST1);
+  release(&native.lock);
+  return 0;
+}
+
+int
+vc4_native_cursor_move(int x, int y, int visible)
+{
+  if(!native.active)
+    return -1;
+  acquire(&native.lock);
+  native.cursor_x = x;
+  native.cursor_y = y;
+  native.cursor_on = visible && native.cursor_kva != 0;
+  write_cursor(VC4_DLIST0);
+  write_cursor(VC4_DLIST1);
   release(&native.lock);
   return 0;
 }

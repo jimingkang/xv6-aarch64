@@ -400,10 +400,10 @@ mount_root(char *devname, char *dir)
          type, dev, bd ? bd->name : "?");
 }
 
-// Set once "/" is the real root filesystem.  Kernel threads that read files
-// (the kmod autoloader for a USB mouse enumerated at boot) start as soon as
-// the scheduler runs, which is before forkret() mounts root=, so they wait
-// here instead of walking a path on a filesystem that is not there yet.
+// The root filesystem is mounted once prepare_namespace() is done.  Kernel
+// threads that read files -- the kmod worker loading a .ko for a USB mouse
+// that was plugged in at boot -- wait here first: before that, "/" is the
+// rootfs ramdisk and an inode lookup would reach the wrong filesystem.
 static struct spinlock rootfs_lock = { .name = "rootfs" };
 static int rootfs_ready;
 
@@ -413,6 +413,15 @@ wait_for_rootfs(void)
   acquire(&rootfs_lock);
   while(!rootfs_ready)
     sleep(&rootfs_ready, &rootfs_lock);
+  release(&rootfs_lock);
+}
+
+static void
+rootfs_done(void)
+{
+  acquire(&rootfs_lock);
+  rootfs_ready = 1;
+  wakeup(&rootfs_ready);
   release(&rootfs_lock);
 }
 
@@ -462,9 +471,5 @@ prepare_namespace(void)
   fs_set_root(p->fs->cwd);
   safestrcpy(p->fs->cwdpath, "/", sizeof(p->fs->cwdpath));
   printf("VFS: root moved over rootfs, chroot done; running /init\n");
-
-  acquire(&rootfs_lock);
-  rootfs_ready = 1;
-  wakeup(&rootfs_ready);
-  release(&rootfs_lock);
+  rootfs_done();
 }

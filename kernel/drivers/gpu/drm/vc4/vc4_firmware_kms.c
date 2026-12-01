@@ -16,6 +16,8 @@
 #include <kernel/defs.h>
 #include <kernel/device.h>
 #include <kernel/drm.h>
+#include <kernel/drm_client.h>
+#include <kernel/page.h>
 #include <kernel/v3d.h>
 #include <kernel/bcm2708_fb.h>
 #include <kernel/vc4_native.h>
@@ -39,7 +41,14 @@ struct vc4_firmware_kms {
   struct drm_file *master;
   uint32 current_fb;
   int native;
+  // In-kernel client (drm_client_*): holds master like an open card0.
+  int kclient;
+  int fw_cursor;                // firmware cursor tags answered
+  uint32 *fw_cursor_img;        // GPU-visible image for SET_CURSOR_INFO
 };
+
+// Stand-in drm_file that marks the kernel client as master.
+static struct drm_file vc4_kclient_file;
 
 static struct vc4_firmware_kms vc4;
 
@@ -433,6 +442,142 @@ vc4_poll(struct drm_device *dev, struct file *f, int events)
   // Page flips are synchronous, so the file is immediately
   // writable and has no queued asynchronous event records yet.
   return events & POLLOUT;
+}
+
+// ---------------------------------------------------------------------------
+// In-kernel KMS client (include/kernel/drm_client.h).
+
+int
+drm_client_acquire(struct drm_client_scanout *out)
+{
+  struct vc4_firmware_kms *kms = &vc4;
+  void *fwkva = 0;
+
+  if(out == 0 || !kms->drm.registered)
+    return -1;
+  // Map the firmware buffers before taking master: it may sleep.
+  if(!kms->native && (fwkva = bcm2708_fb_kernel_map()) == 0)
+    return -1;
+  mutex_lock(&kms->commit_lock);
+  acquire(&kms->lock);
+  if(kms->master){              // a user process owns card0
+    release(&kms->lock);
+    mutex_unlock(&kms->commit_lock);
+    return -1;
+  }
+  kms->master = &vc4_kclient_file;
+  kms->kclient = 1;
+  release(&kms->lock);
+
+  memset(out, 0, sizeof(*out));
+  out->width = kms->scanout.width;
+  out->height = kms->scanout.height;
+  out->stride = kms->scanout.pitch / 4;
+  out->nbuf = kms->scanout.buffer_count < 2 ? kms->scanout.buffer_count : 2;
+  for(int i = 0; i < out->nbuf; i++){
+    out->buf_pa[i] = kms->scanout.base + (uint64)i * kms->scanout.frame_bytes;
+    out->buf[i] = kms->native ? (uint32 *)P2V(out->buf_pa[i]) :
+                  (uint32 *)((char *)fwkva + (uint64)i *
+                             kms->scanout.frame_bytes);
+  }
+  if(kms->native){
+    // HVS plane: RGBA8888 + ABGR order = DRM XRGB8888 (0x00RRGGBB).
+    // Buffers come from the buddy allocator: the direct map is cacheable.
+    out->rgb = 0;
+    out->cached = 1;
+    out->hw_cursor = 1;
+    out->backend = "native HVS/PV2";
+  } else {
+    out->rgb = kms->scanout.pixel_order == 1;
+    out->cached = 0;
+    out->hw_cursor = kms->fw_cursor;
+    out->backend = "firmware";
+  }
+  out->front = 0;
+  // Start from buffer 0 on screen so front/back bookkeeping is known.
+  if(kms->native)
+    vc4_native_page_flip(0, 0);
+  else
+    bcm2708_fb_page_flip(0, 0);
+  mutex_unlock(&kms->commit_lock);
+  return 0;
+}
+
+void
+drm_client_release(void)
+{
+  struct vc4_firmware_kms *kms = &vc4;
+
+  drm_client_cursor_move(0, 0, 0);
+  mutex_lock(&kms->commit_lock);
+  if(kms->native)
+    vc4_native_page_flip(0, 0);
+  else
+    bcm2708_fb_page_flip(0, 0);
+  acquire(&kms->lock);
+  if(kms->master == &vc4_kclient_file){
+    kms->master = 0;
+    kms->current_fb = 0;
+  }
+  kms->kclient = 0;
+  release(&kms->lock);
+  mutex_unlock(&kms->commit_lock);
+}
+
+int
+drm_client_flip(int index)
+{
+  struct vc4_firmware_kms *kms = &vc4;
+  int r;
+
+  if(!kms->kclient)
+    return -1;
+  mutex_lock(&kms->commit_lock);
+  r = kms->native ? vc4_native_page_flip(index, 0) :
+                    bcm2708_fb_page_flip(index, 0);
+  mutex_unlock(&kms->commit_lock);
+  return r;
+}
+
+int
+drm_client_cursor_set(const uint32 *argb, int w, int h, int hotx, int hoty)
+{
+  struct vc4_firmware_kms *kms = &vc4;
+
+  if(!kms->kclient || w <= 0 || h <= 0 ||
+     w > DRM_CLIENT_CURSOR_MAX || h > DRM_CLIENT_CURSOR_MAX)
+    return -1;
+  if(kms->native){
+    // The HVS has no hotspot: the client offsets the position itself.
+    (void)hotx;
+    (void)hoty;
+    return vc4_native_cursor_set(argb, w, h);
+  }
+  if(!kms->fw_cursor_img &&
+     !(kms->fw_cursor_img = __get_free_pages(2)))
+    return -1;
+  for(int i = 0; i < w * h; i++)
+    kms->fw_cursor_img[i] = argb[i];
+  for(uint64 p = (uint64)kms->fw_cursor_img & ~63ULL;
+      p < (uint64)kms->fw_cursor_img + w * h * 4; p += 64)
+    asm volatile("dc cvac, %0" :: "r"(p) : "memory");
+  asm volatile("dsb sy" ::: "memory");
+  kms->fw_cursor = bcm2708_fb_cursor_info(w, h,
+                      0xc0000000U | (uint32)V2P(kms->fw_cursor_img),
+                      hotx, hoty) == 0;
+  return kms->fw_cursor ? 0 : -1;
+}
+
+int
+drm_client_cursor_move(int x, int y, int visible)
+{
+  struct vc4_firmware_kms *kms = &vc4;
+
+  if(kms->native)
+    return vc4_native_cursor_move(x, y, visible);
+  if(!kms->fw_cursor)
+    return -1;
+  return bcm2708_fb_cursor_state(visible, x, y);
 }
 
 static const struct drm_driver vc4_driver = {

@@ -113,6 +113,7 @@ DRIVER_CHAR_OBJS = \
   $K/drivers/gpu/drm/vc4/vc4_native.o \
   $K/drivers/gpu/drm/vc4/vc4_v3d.o \
   $K/drivers/gpu/drm/vc4/vc4_firmware_kms.o \
+  $K/drivers/dma/bcm2835-dma.o \
   $K/drivers/video/win32k.o
 
 DRIVER_TTY_OBJS = \

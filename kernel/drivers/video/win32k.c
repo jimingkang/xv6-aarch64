@@ -16,10 +16,17 @@
 //   - GDI: every window has a kernel backing surface.  User mode sends
 //     batches of drawing commands (W32_GDI, like NT's GDI batching) that are
 //     rasterized here, with the font in the kernel;
-//   - composition: the kernel alone writes /dev/fb0, copying the surfaces
-//     onto the screen in Z order.  Moving or uncovering a window is pure
+//   - composition: the kernel layers the surfaces in Z order into a
+//     cached shadow screen.  Moving or uncovering a window is pure
 //     composition -- applications are not asked to repaint -- a small
 //     version of what the Desktop Window Manager does on top of win32k.
+//   - presentation: win32k is an in-kernel DRM/KMS client of the vc4 driver
+//     (drm_client.h), like Linux's fbdev emulation.  It owns both scanout
+//     buffers, copies the damaged part of the shadow into the one that is
+//     off screen -- with the BCM2835 DMA engine when it is there -- and
+//     page-flips at vblank, so the screen never tears.  The mouse pointer
+//     is a hardware cursor plane (HVS plane / firmware cursor) when the
+//     display offers one: moving it costs a register write, no pixels.
 //
 // Child controls stay in each process's user32 library.  When a process
 // exits, win32k_exit() destroys its windows.
@@ -39,6 +46,9 @@
 #include <kernel/input.h>
 #include <kernel/module.h>
 #include <kernel/win32k.h>
+#include <kernel/drm_client.h>
+#include <kernel/bcm2835_dma.h>
+#include <kernel/page.h>
 #include <uapi/win32k.h>
 #include "user/font8x16.h"
 
@@ -93,11 +103,27 @@ static int active = -1, shellw = -1, capture = -1, dragw = -1, ncw = -1;
 static int ncbtn, drag_dx, drag_dy;
 static uint seqno;
 
-static struct fb_kinfo fbk;
-static int fb_ok;
+static struct drm_client_scanout fbk;  // the two KMS scanout buffers
+static int fb_ok;               // display acquired (under wm)
 static int mx, my, mouse_seen, pdx, pdy;
-static int cursor_drawn, cursor_hide, csx, csy;
-static uint32 *shadow;          // cached copy of the screen (see compose)
+static int cursor_hide;
+static uint32 *shadow;          // composed screen, cached RAM (see compose)
+static int shadow_order;        // shadow is __get_free_pages(shadow_order)
+
+// Presentation state.  damage/cursor_dirty are written under wm; front,
+// single_buf, prev_damage and swcur_in[] belong to the present work alone.
+static struct w32_rect damage;  // shadow area not yet in any buffer
+static struct w32_rect prev_damage; // last present's area: the other buffer
+                                // still lacks it
+static struct w32_rect swcur_in[2]; // software cursor drawn in buffer b
+static int cursor_dirty;        // software cursor moved
+static int front;               // buffer on screen
+static int single_buf;          // flips failed: draw into the front buffer
+static int hwcur;               // hardware cursor plane in use
+static int use_dma;             // DMA engine copies shadow -> scanout
+static int had_windows;         // a session ran since the display was acquired
+static struct workqueue presentwq;
+static struct work_struct present_work;
 static int shift, ctrl, caps;
 static uint64 last_click_us;
 static int last_click_w = -1, last_click_x, last_click_y;
@@ -284,41 +310,234 @@ timer_fn(struct work_struct *w)
 }
 
 // ---------------------------------------------------------------------------
-// The cursor: drawn by the kernel straight onto the frame buffer.  What is
-// underneath is always in the shadow screen, so erasing it is a copy back.
+// The cursor.  With a hardware cursor plane the kernel only tells the
+// display where it is.  Otherwise the present work draws it into each
+// scanout buffer on top of the shadow, so the shadow never contains it.
 
-static void
-cursor_erase(void)
+static int
+cursor_visible(void)
 {
-  if(!cursor_drawn)
-    return;
-  for(int r = 0; r < CUR_H; r++){
-    int y = csy + r;
-    if(y >= fbk.height)
-      break;
-    int n = csx + CUR_W <= fbk.width ? CUR_W : fbk.width - csx;
-    memmove(fbk.pixels + y * fbk.stride + csx, shadow + y * fbk.width + csx,
-            n * 4);
-  }
-  cursor_drawn = 0;
+  return !cursor_hide && mouse_seen && fb_ok && nwin > 0;
 }
 
 static void
-cursor_draw(void)
+queue_present(void)
 {
-  if(cursor_drawn || cursor_hide || !mouse_seen || !fb_ok || nwin == 0)
+  queue_work(&presentwq, &present_work);
+}
+
+// Caller holds wm.
+static void
+cursor_update(void)
+{
+  if(!fb_ok)
     return;
-  csx = mx;
-  csy = my;
+  if(hwcur){
+    drm_client_cursor_move(mx, my, cursor_visible());
+    return;
+  }
+  cursor_dirty = 1;
+  queue_present();
+}
+
+// ---------------------------------------------------------------------------
+// Presentation: shadow -> off-screen scanout buffer -> page flip at vblank.
+
+static void
+dcache_range(void *buf, uint64 len, int invalidate)
+{
+  uint64 p = (uint64)buf & ~63ULL, end = (uint64)buf + len;
+
+  for(; p < end; p += 64){
+    if(invalidate)
+      asm volatile("dc civac, %0" :: "r"(p) : "memory");
+    else
+      asm volatile("dc cvac, %0" :: "r"(p) : "memory");
+  }
+  asm volatile("dsb sy" ::: "memory");
+}
+
+// Copy screen rectangle r of the shadow into scanout buffer b.
+static void
+copy_to_buffer(int b, struct w32_rect r)
+{
+  struct w32_rect scr = { 0, 0, fbk.width, fbk.height };
+  r = risect(r, scr);
+  if(rempty(&r))
+    return;
+  if(use_dma){
+    // Widen to 16-byte columns so the engine can use 128-bit beats; the
+    // shadow holds the whole screen, so the extra pixels are just as valid.
+    r.left &= ~3;
+    r.right = (r.right + 3) & ~3;
+    if(r.right > fbk.width)
+      r.right = fbk.width;
+    int rowb = (r.right - r.left) * 4;
+    for(int y = r.top; y < r.bottom; y++)
+      dcache_range(shadow + y * fbk.width + r.left, rowb, 0);
+    struct dma_rect d = {
+      .dst_pa = fbk.buf_pa[b] + ((uint64)r.top * fbk.stride + r.left) * 4,
+      .src_pa = V2P(shadow) + ((uint64)r.top * fbk.width + r.left) * 4,
+      .dst_pitch = fbk.stride * 4,
+      .src_pitch = fbk.width * 4,
+      .row_bytes = rowb,
+      .rows = r.bottom - r.top,
+    };
+    if(bcm2835_dma_copy(&d, 1) == 0)
+      return;
+    use_dma = 0;                // engine failed: the CPU takes over
+  }
+  for(int y = r.top; y < r.bottom; y++){
+    uint32 *dst = fbk.buf[b] + y * fbk.stride + r.left;
+    memmove(dst, shadow + y * fbk.width + r.left, (r.right - r.left) * 4);
+    if(fbk.cached)
+      dcache_range(dst, (r.right - r.left) * 4, 0);
+  }
+}
+
+static struct w32_rect
+cursor_rect(void)
+{
+  struct w32_rect c = { mx, my, mx + CUR_W, my + CUR_H };
+  struct w32_rect scr = { 0, 0, fbk.width, fbk.height };
+  return risect(c, scr);
+}
+
+static void
+draw_sw_cursor(int b, struct w32_rect c)
+{
+  for(int y = c.top; y < c.bottom; y++){
+    uint32 *row = fbk.buf[b] + y * fbk.stride;
+    // The DMA engine may have written these lines behind the cache.
+    if(fbk.cached)
+      dcache_range(row + c.left, (c.right - c.left) * 4, 1);
+    for(int x = c.left; x < c.right; x++){
+      char p = cursor_img[y - my][x - mx];
+      if(p != ' ')
+        row[x] = p == 'X' ? 0x000000 : 0xffffff;
+    }
+    if(fbk.cached)
+      dcache_range(row + c.left, (c.right - c.left) * 4, 0);
+  }
+}
+
+static void
+present_fn(struct work_struct *work)
+{
+  (void)work;
+  for(;;){
+    mutex_lock(&wm);
+    if(!fb_ok){
+      mutex_unlock(&wm);
+      return;
+    }
+    if(rempty(&damage) && !cursor_dirty){
+      if(nwin == 0 && had_windows){
+        // Session over and the last (cleared) frame is up: hand the
+        // display back to KMS so a user-space DRM master may open card0.
+        fb_ok = 0;
+        had_windows = 0;
+        mutex_unlock(&wm);
+        drm_client_release();
+        printf("win32k: display released\n");
+        return;
+      }
+      mutex_unlock(&wm);
+      return;
+    }
+    int b = single_buf ? front : 1 - front;
+    struct w32_rect reg = damage;
+    if(!single_buf)
+      runion(&reg, prev_damage);
+    int vis = !hwcur && cursor_visible();
+    struct w32_rect cur = cursor_rect();
+    if(!hwcur){
+      runion(&reg, swcur_in[b]);  // erase it where it was in this buffer
+      if(vis)
+        runion(&reg, cur);
+    }
+    copy_to_buffer(b, reg);
+    swcur_in[b].left = swcur_in[b].right = 0;
+    if(vis && !rempty(&cur)){
+      draw_sw_cursor(b, cur);
+      swcur_in[b] = cur;
+    }
+    prev_damage = damage;
+    damage.left = damage.right = 0;
+    cursor_dirty = 0;
+    mutex_unlock(&wm);
+
+    if(single_buf)
+      continue;
+    // Sleeps until vblank: at most one present per frame, and the input
+    // work and system calls keep running meanwhile.
+    if(drm_client_flip(b) == 0){
+      front = b;
+    } else {
+      printf("win32k: page flip failed; drawing into the front buffer\n");
+      single_buf = 1;
+      mutex_lock(&wm);
+      struct w32_rect all = { 0, 0, fbk.width, fbk.height };
+      runion(&damage, all);
+      mutex_unlock(&wm);
+    }
+  }
+}
+
+// Become the KMS client and set up the shadow, cursor and copy engine.
+static int
+ensure_display(void)
+{
+  static uint32 cur_argb[CUR_W * CUR_H];
+
+  mutex_lock(&wm);
+  if(fb_ok){
+    mutex_unlock(&wm);
+    return 0;
+  }
+  if(drm_client_acquire(&fbk) < 0){
+    mutex_unlock(&wm);
+    return -1;
+  }
+  uint64 bytes = (uint64)fbk.width * fbk.height * 4;
+  if(!shadow){
+    // Physically contiguous, so the DMA engine can read it directly.
+    for(shadow_order = 0; ((uint64)PGSIZE << shadow_order) < bytes;
+        shadow_order++)
+      ;
+    shadow = __get_free_pages(shadow_order);
+    if(!shadow){
+      mutex_unlock(&wm);
+      drm_client_release();
+      return -1;
+    }
+  }
+  memset(shadow, 0, bytes);
+  front = fbk.front;
+  single_buf = fbk.nbuf < 2;
+  // Neither buffer is known: the first two presents write all of each.
+  struct w32_rect all = { 0, 0, fbk.width, fbk.height };
+  damage = prev_damage = all;
+  swcur_in[0].left = swcur_in[0].right = 0;
+  swcur_in[1] = swcur_in[0];
   for(int r = 0; r < CUR_H; r++)
     for(int c = 0; c < CUR_W; c++){
-      int x = csx + c, y = csy + r;
       char p = cursor_img[r][c];
-      if(x >= fbk.width || y >= fbk.height || p == ' ')
-        continue;
-      fbk.pixels[y * fbk.stride + x] = p == 'X' ? 0x000000 : 0xffffff;
+      cur_argb[r * CUR_W + c] = p == 'X' ? 0xff000000U :
+                                p == '.' ? 0xffffffffU : 0;
     }
-  cursor_drawn = 1;
+  hwcur = drm_client_cursor_set(cur_argb, CUR_W, CUR_H, 0, 0) == 0;
+  if(hwcur)
+    drm_client_cursor_move(mx, my, 0);
+  use_dma = bcm2835_dma_available();
+  fb_ok = 1;
+  printf("win32k: %dx%d on %s KMS, %s, %s cursor, %s copies\n",
+         fbk.width, fbk.height, fbk.backend,
+         single_buf ? "single buffer" : "vblank page flip",
+         hwcur ? "hardware" : "software", use_dma ? "DMA" : "CPU");
+  mutex_unlock(&wm);
+  queue_present();
+  return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -362,25 +581,14 @@ invalidate_screen_on(int i, struct w32_rect s)
     kick(q);
 }
 
-// The frame buffer is mapped non-cacheable, so every pixel written there is
-// a slow uncached store.  compose() therefore layers the windows in the
-// shadow screen (ordinary cached RAM) with the painter's algorithm and then
-// writes each frame-buffer pixel of the area exactly once.
+// compose() layers the windows in the shadow screen (ordinary cached RAM)
+// with the painter's algorithm; the present work later moves each damaged
+// pixel to the scanout buffer exactly once per buffer.
 static void
 shadow_to_fb(struct w32_rect r)
 {
-  for(int y = r.top; y < r.bottom; y++)
-    memmove(fbk.pixels + y * fbk.stride + r.left,
-            shadow + y * fbk.width + r.left, (r.right - r.left) * 4);
-  // The copy may have wiped the cursor: put it back on top.
-  struct w32_rect cur = { csx, csy, csx + CUR_W, csy + CUR_H };
-  if(cursor_drawn){
-    struct w32_rect x = risect(cur, r);
-    if(!rempty(&x)){
-      cursor_drawn = 0;
-      cursor_draw();
-    }
-  }
+  runion(&damage, r);
+  queue_present();
 }
 
 // Recompose screen rectangle s from the backing surfaces: the background,
@@ -411,10 +619,7 @@ compose(struct w32_rect s)
               w->surf + (y - w->rc.top) * w->sw + (r.left - w->rc.left),
               (r.right - r.left) * 4);
   }
-  if(!mouse_seen || nwin == 0)
-    cursor_drawn = 0;
   shadow_to_fb(s);
-  cursor_draw();
 }
 
 // Window i repainted screen area s: copy only the parts of s that no window
@@ -573,13 +778,12 @@ destroy_locked(int i)
     activate_next();
   }
   if(nwin == 0){
-    // Session over: the screen and the keyboard go back to the console.
-    cursor_erase();
+    // Session over: the screen and the keyboard go back to the console;
+    // the present work hands the display back to KMS once it is clean.
     mouse_seen = 0;
     cursor_hide = 0;
-  } else {
-    cursor_draw();
   }
+  cursor_update();
   shell_notify();
 }
 
@@ -654,7 +858,6 @@ mouse_move(int dx, int dy)
   if(my < 0) my = 0;
   if(mx >= fbk.width) mx = fbk.width - 1;
   if(my >= fbk.height) my = fbk.height - 1;
-  cursor_erase();
   if(dragw >= 0){
     struct kwnd *w = &wins[dragw];
     int ww = w->rc.right - w->rc.left, hh = w->rc.bottom - w->rc.top;
@@ -684,7 +887,7 @@ mouse_move(int dx, int dy)
     if(t >= 0)
       post_win(t, W32M_MOUSEMOVE, 0, wpos(t, mx, my));
   }
-  cursor_draw();
+  cursor_update();
 }
 
 static void
@@ -913,13 +1116,15 @@ sys_create(uint64 uarg)
   c.title[sizeof(c.title) - 1] = 0;
   if(c.w <= 0 || c.h <= 0 || c.w > 4096 || c.h > 4096)
     return 0;
-  if(!fb_ok){
-    if(fb_kernel_info(&fbk) < 0 ||
-       (!shadow && !(shadow = kmalloc((uint64)fbk.width * fbk.height * 4))))
-      return 0;
-    fb_ok = 1;
-  }
+  if(ensure_display() < 0)
+    return 0;
   mutex_lock(&wm);
+  if(!fb_ok){                   // released in between: try once more
+    mutex_unlock(&wm);
+    if(ensure_display() < 0)
+      return 0;
+    mutex_lock(&wm);
+  }
   int i;
   for(i = 0; i < MAXW && wins[i].used; i++)
     ;
@@ -954,6 +1159,7 @@ sys_create(uint64 uarg)
   w->rc.bottom = c.y + c.h;
   safestrcpy(w->title, c.title, sizeof(w->title));
   w->seq = ++seqno;
+  had_windows = 1;
   if(nwin++ == 0){
     struct w32_rect all = { 0, 0, fbk.width, fbk.height };
     cursor_hide = 0;
@@ -1214,12 +1420,8 @@ sys_win32k(void)
   case W32_BLIT:
     return sys_blit((uint32)a1, a2);
   case W32_SCREEN:
-    if(!fb_ok){
-      if(fb_kernel_info(&fbk) < 0 ||
-         (!shadow && !(shadow = kmalloc((uint64)fbk.width * fbk.height * 4))))
-        return -1;
-      fb_ok = 1;
-    }
+    if(ensure_display() < 0)
+      return -1;
     return fbk.width | (fbk.height << 16);
   case W32_POST: {
     struct w32_msg m;
@@ -1467,6 +1669,8 @@ win32k_init(void)
   initlock(&rawlk, "win32k-input");
   init_workqueue(&w32wq, "win32k", 1);
   init_work(&input_work, input_work_fn);
+  init_workqueue(&presentwq, "win32k-present", 1);
+  init_work(&present_work, present_fn);
   for(int i = 0; i < MAXQ; i++)
     init_delayed_work(&queues[i].timer, timer_fn);
 }

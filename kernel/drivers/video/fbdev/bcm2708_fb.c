@@ -5,9 +5,7 @@
 // (on QEMU raspi3b too), outside the kernel's direct map.  Userspace draws
 // into it through mmap(): f_op->mmap maps the frames write-combining
 // (Normal non-cacheable, Linux pgprot_writecombine) with remap_pfn_range().
-// ioctl(FBIOGET_[VF]SCREENINFO) reports the geometry and, like Linux, where
-// red/green/blue sit in a 32-bit pixel, so user space never has to guess the
-// firmware's pixel order.
+// ioctl(FBIOGET_[VF]SCREENINFO) reports the geometry.
 
 #include <kernel/types.h>
 #include <kernel/param.h>
@@ -24,29 +22,31 @@
 #include <kernel/bcm2708_fb.h>
 #include <kernel/mm.h>
 #include <uapi/fb.h>
-#include <kernel/win32k.h>
 
 #define FB_WIDTH   640
 #define FB_HEIGHT  480
 #define FB_DEPTH   32
+// Kernel mapping of the firmware allocation (GPU memory at the top of RAM,
+// outside the kernel's direct map), write-combining, for in-kernel KMS
+// clients such as win32k.  Above the direct map and below MAXVA.
+#define FB_KVA     (KERNBASE + 0x80000000UL)
+
+#define MBOX_TAG_SET_CURSOR_INFO  0x00008010U
+#define MBOX_TAG_SET_CURSOR_STATE 0x00008011U
 
 static struct {
   struct sleeplock lock;
   int ready;
   uint32 width, height, virtual_height, depth, pitch;
-  uint32 rgb;                   // firmware pixel order: 1 = RGB, 0 = BGR
   uint64 base;                  // ARM physical address
   uint32 size;
   uint32 frame_bytes;
   uint32 buffer_count;
   uint32 front_buffer;
   uint64 sequence;
-  uint32 *kva;                  // kernel mapping (win32k), 0 until needed
+  uint32 pixel_order;           // firmware reply: 1 = RGB, 0 = BGR
+  void *kva;                    // FB_KVA once bcm2708_fb_kernel_map() ran
 } fb;
-
-// A fixed kernel window for the frame buffer, far above the linear map and
-// the peripherals, so mapping it can never collide with an existing entry.
-#define FB_KVA (KERNBASE + 0x80000000UL)
 
 // Configure and allocate in one property message; the firmware ignores a
 // separate ALLOCATE_BUFFER that follows the geometry in another message.
@@ -71,7 +71,7 @@ fb_alloc(void)
   fb.height = t[4];
   fb.virtual_height = t[9];
   fb.depth = t[18];
-  fb.rgb = t[22] == 1;
+  fb.pixel_order = t[22];
   fb.base = t[26] & 0x3fffffffU;             // VC bus address -> ARM PA
   fb.size = t[27];
   fb.pitch = t[31];
@@ -95,10 +95,9 @@ fb_ensure(void)
   if(!fb.ready){
     if(fb_alloc() == 0){
       fb.ready = 1;
-      printf("fb0: %dx%d (virtual %dx%d) %d bpp %s pitch %d, %d bytes "
+      printf("fb0: %dx%d (virtual %dx%d) %d bpp pitch %d, %d bytes "
              "at pa %p\n", fb.width, fb.height, fb.width,
-             fb.virtual_height, fb.depth, fb.rgb ? "RGB" : "BGR", fb.pitch,
-             fb.size, fb.base);
+             fb.virtual_height, fb.depth, fb.pitch, fb.size, fb.base);
     } else {
       printf("fb0: firmware did not allocate two scanout buffers\n");
       r = -1;
@@ -132,7 +131,59 @@ bcm2708_fb_get_info(struct bcm2708_fb_info *info)
   info->buffer_count = fb.buffer_count;
   info->front_buffer = fb.front_buffer;
   info->sequence = fb.sequence;
+  info->pixel_order = fb.pixel_order;
   releasesleep(&fb.lock);
+  return 0;
+}
+
+// Map the whole firmware allocation into the kernel once, Normal
+// non-cacheable, so an in-kernel KMS client can draw without cache upkeep.
+void *
+bcm2708_fb_kernel_map(void)
+{
+  extern pagetable_t kernel_pagetable;
+  void *kva;
+
+  if(fb_ensure() < 0)
+    return 0;
+  acquiresleep(&fb.lock);
+  if(fb.kva == 0){
+    if(mappages(kernel_pagetable, FB_KVA, PGROUNDUP(fb.size), fb.base,
+                PTE_NORMAL_NC | PTE_XN) == 0){
+      flush_tlb();
+      fb.kva = (void *)FB_KVA;
+    }
+  }
+  kva = fb.kva;
+  releasesleep(&fb.lock);
+  return kva;
+}
+
+// Firmware hardware cursor (Linux rpi_firmware SET_CURSOR_INFO/STATE, used
+// by the downstream vc4_firmware_kms driver).  image_bus is the VC bus
+// address of a w x h ARGB8888 image.  Returns 0 only when the firmware
+// answered the tag itself; QEMU and old firmware leave the response bit clear.
+int
+bcm2708_fb_cursor_info(uint32 w, uint32 h, uint32 image_bus,
+                       uint32 hotx, uint32 hoty)
+{
+  uint32 t[] = { MBOX_TAG_SET_CURSOR_INFO, 24, 0, w, h, 0, image_bus,
+                 hotx, hoty };
+
+  if(mbox_property_list(t, NELEM(t)) < 0 || !(t[2] & 0x80000000U) || t[3])
+    return -1;
+  return 0;
+}
+
+int
+bcm2708_fb_cursor_state(int enable, int x, int y)
+{
+  // flags bit 0: x, y are frame-buffer (not display) coordinates.
+  uint32 t[] = { MBOX_TAG_SET_CURSOR_STATE, 16, 0, enable ? 1 : 0,
+                 (uint32)x, (uint32)y, 1 };
+
+  if(mbox_property_list(t, NELEM(t)) < 0 || !(t[2] & 0x80000000U) || t[3])
+    return -1;
   return 0;
 }
 
@@ -229,42 +280,9 @@ fb_ioctl(struct file *f, uint64 cmd, uint64 arg)
     var.yres = fb.height;
     var.yres_virtual = fb.virtual_height;
     var.bits_per_pixel = fb.depth;
-    var.red.length = var.green.length = var.blue.length = 8;
-    var.red.offset = fb.rgb ? 0 : 16;   // pixel order RGB: bytes R,G,B,A
-    var.green.offset = 8;
-    var.blue.offset = fb.rgb ? 16 : 0;
     return either_copyout(1, arg, &var, sizeof(var));
   }
   return -1;
-}
-
-// The frame buffer for the kernel window manager (win32k): allocate it if no
-// one has opened /dev/fb0 yet and map it once, write-combining, at FB_KVA.
-// win32k draws into scanout buffer 0.
-int
-fb_kernel_info(struct fb_kinfo *ki)
-{
-  extern pagetable_t kernel_pagetable;
-
-  if(fb_ensure() < 0)
-    return -1;
-  acquiresleep(&fb.lock);
-  if(fb.kva == 0){
-    if(mappages(kernel_pagetable, FB_KVA, PGROUNDUP(fb.size), fb.base,
-                PTE_NORMAL_NC | PTE_XN) < 0){
-      releasesleep(&fb.lock);
-      return -1;
-    }
-    flush_tlb();
-    fb.kva = (uint32 *)FB_KVA;
-  }
-  ki->pixels = fb.kva;
-  ki->width = fb.width;
-  ki->height = fb.height;
-  ki->stride = fb.pitch / 4;
-  ki->rgb = fb.rgb;
-  releasesleep(&fb.lock);
-  return 0;
 }
 
 static void

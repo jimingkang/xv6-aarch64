@@ -15,10 +15,15 @@ struct bcm2708_fb_info {
   uint32 buffer_count;
   uint32 front_buffer;
   uint64 sequence;
+  uint32 pixel_order;           // 1: 0x00BBGGRR in memory, 0: 0x00RRGGBB
 };
 
 int bcm2708_fb_get_info(struct bcm2708_fb_info *info);
 int bcm2708_fb_page_flip(uint32 index, uint64 *sequence);
 int bcm2708_fb_wait_vsync(uint64 *sequence);
+void *bcm2708_fb_kernel_map(void);
+int bcm2708_fb_cursor_info(uint32 w, uint32 h, uint32 image_bus,
+                           uint32 hotx, uint32 hoty);
+int bcm2708_fb_cursor_state(int enable, int x, int y);
 
 #endif
