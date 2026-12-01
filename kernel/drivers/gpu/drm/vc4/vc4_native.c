@@ -362,6 +362,16 @@ vc4_dump_display_regs(void)
     { "HVS_LIST1", 0x400024 }, { "HVS_CTRL1", 0x400050 },
     { "HVS_BKGND1", 0x400054 }, { "HVS_STAT1", 0x400058 },
     { "HVS_BASE1", 0x40005c },
+    // Power domains and clocks around the HDMI core, to compare vpu-boot
+    // with start.elf while the core still reads back "dbus".
+    { "PM_USB", 0x10005c }, { "PM_IMAGE", 0x100108 },
+    { "PM_GRAFX", 0x10010c }, { "PM_PROC", 0x100110 },
+    { "CM_VPUCTL", 0x101008 }, { "CM_VPUDIV", 0x10100c },
+    { "CM_PERIICTL", 0x101020 }, { "CM_PERIIDIV", 0x101024 },
+    { "CM_PLLC", 0x101108 }, { "CM_PLLD", 0x10110c },
+    { "PLLC_PER", 0x102520 }, { "PLLD_PER", 0x102540 },
+    { "PLLD_CTRL", 0x102140 }, { "PLLC_CORE0", 0x102620 },
+    { "HD_HOTPLUG?", 0x808008 }, { "HD_MAI_CTL", 0x808014 },
   };
 
   printf("vc4-regs (%s):", mbox_is_vpu_boot() ? "vpu-boot" : "start.elf");
