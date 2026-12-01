@@ -20,6 +20,7 @@
 #include <kernel/module.h>
 #include <kernel/mbox.h>
 #include <kernel/bcm2708_fb.h>
+#include <kernel/vc4_native.h>
 #include <kernel/mm.h>
 #include <uapi/fb.h>
 
@@ -245,17 +246,44 @@ bcm2708_fb_page_flip(uint32 index, uint64 *sequence)
   return r;
 }
 
+// fbdev emulation: once the native KMS backend owns scanout, the HVS no
+// longer reads the firmware framebuffer, so /dev/fb0 exposes the native
+// scanout buffers instead (buf0 then buf1, contiguous, same mode).  Buffer 0
+// is what is shown after takeover and after a DRM master closes, so legacy
+// fb0 clients (gui, mmaptest, ...) stay visible.  As with Linux's DRM fbdev
+// emulation, a DRM master that is flipping draws over the same memory.
+static void
+fb_scan(uint64 *base, uint64 *size, uint32 *pitch)
+{
+  uint64 pa = vc4_native_is_active() ? vc4_native_buffer_pa(0) : 0;
+
+  if(pa){
+    *pitch = fb.width * 4;
+    *base = pa;
+    *size = (uint64)*pitch * fb.height * 2;
+  } else {
+    *pitch = fb.pitch;
+    *base = fb.base;
+    *size = fb.size;
+  }
+}
+
 static int
 fb_mmap(struct file *f, struct vm_area_struct *vma)
 {
   uint64 size = vma->vm_end - vma->vm_start;
-  uint64 len = PGROUNDUP(fb.size);
+  uint64 base, len;
+  uint32 pitch;
 
-  if(!fb.ready || vma->vm_pgoff > len / PGSIZE ||
+  if(!fb.ready)
+    return -1;
+  fb_scan(&base, &len, &pitch);
+  len = PGROUNDUP(len);
+  if(vma->vm_pgoff > len / PGSIZE ||
      size > len - vma->vm_pgoff * PGSIZE || (vma->vm_flags & VM_EXEC))
     return -1;
   return remap_pfn_range(vma, vma->vm_start,
-                         (fb.base >> PGSHIFT) + vma->vm_pgoff, size,
+                         (base >> PGSHIFT) + vma->vm_pgoff, size,
                          PTE_NORMAL_NC);
 }
 
@@ -268,9 +296,12 @@ fb_ioctl(struct file *f, uint64 cmd, uint64 arg)
     struct fb_fix_screeninfo fix;
     memset(&fix, 0, sizeof(fix));
     safestrcpy(fix.id, "BCM2708 FB", sizeof(fix.id));
-    fix.smem_start = fb.base;
-    fix.smem_len = fb.size;
-    fix.line_length = fb.pitch;
+    uint64 base, size;
+    uint32 pitch;
+    fb_scan(&base, &size, &pitch);
+    fix.smem_start = base;
+    fix.smem_len = size;
+    fix.line_length = pitch;
     return either_copyout(1, arg, &fix, sizeof(fix));
   }
   if(cmd == FBIOGET_VSCREENINFO){
