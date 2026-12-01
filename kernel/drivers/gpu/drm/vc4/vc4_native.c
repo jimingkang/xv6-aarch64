@@ -56,6 +56,7 @@
 #define PV_VERTA           0x14
 #define PV_VERTB           0x18
 #define PV_INTEN           0x24
+#define PV_STAT            0x2c
 #define PV_INTSTAT         0x28
 
 #define PV_EN              (1U << 0)
@@ -171,7 +172,9 @@ wait_frame_change(uint32 before)
 static int
 wait_pv_clear(uint32 off, uint32 mask)
 {
-  uint64 deadline = r_cntvct_el0() + r_cntfrq_el0() / 100;
+  // VIDEN only drops at the end of the current frame: allow three 60 Hz
+  // frames (10 ms was shorter than one frame and failed on real hardware).
+  uint64 deadline = r_cntvct_el0() + r_cntfrq_el0() / 20;
 
   while(pv_read(off) & mask){
     if(r_cntvct_el0() >= deadline)
@@ -307,11 +310,14 @@ program_pixel_valve(void)
   // now programmed directly by the kernel.
   pv_write(PV_V_CONTROL, native.old_pv_vcontrol & ~PV_VIDEN);
   pv_write(PV_CONTROL, native.old_pv_control & ~PV_EN);
-  if(wait_pv_clear(PV_V_CONTROL, PV_VIDEN) < 0)
+  if(wait_pv_clear(PV_V_CONTROL, PV_VIDEN) < 0){
+    printf("vc4-native: PV2 VIDEN did not clear (VCTL=%x)\n",
+           pv_read(PV_V_CONTROL));
     return -1;
+  }
   pv_write(PV_CONTROL, (native.old_pv_control & ~PV_EN) | PV_FIFO_CLR);
-  if(wait_pv_clear(PV_CONTROL, PV_FIFO_CLR) < 0)
-    return -1;
+  // Linux does not wait for FIFO_CLR; the write below drops it anyway.
+  (void)wait_pv_clear(PV_CONTROL, PV_FIFO_CLR);
   pv_write(PV_HORZA, (48U << 16) | 96U);  // back porch | hsync
   pv_write(PV_HORZB, (16U << 16) | VC4_WIDTH); // front porch | active
   pv_write(PV_VERTA, (33U << 16) | 2U);  // back porch | vsync
@@ -431,9 +437,14 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   hvs_write(HVS_DISPSTAT, 0xffffffffU);
   before = hvs_frame_count();
   program_hvs();
-  if(program_pixel_valve() < 0 || wait_frame_change(before) < 0 ||
-     (hvs_read(HVS_DISPSTAT) &
-      (HVS_DMA_ERROR | HVS_SLAVE_ERRORS | HVS_RESPONSE_ERROR))){
+  int pv = program_pixel_valve();
+  int frame = pv < 0 ? -1 : wait_frame_change(before);
+  uint32 dispstat = hvs_read(HVS_DISPSTAT);
+  if(pv < 0 || frame < 0 ||
+     (dispstat & (HVS_DMA_ERROR | HVS_SLAVE_ERRORS | HVS_RESPONSE_ERROR))){
+    printf("vc4-native: takeover check pv=%d frame=%d DISPSTAT=%x "
+           "DISPSTAT1=%x PV_STAT=%x\n", pv, frame, dispstat,
+           hvs_read(HVS_DISPSTAT1), pv_read(PV_STAT));
     restore_registers();
     free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
     native.scanout_kva = 0;
