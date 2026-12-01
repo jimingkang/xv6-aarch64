@@ -209,6 +209,12 @@ endif
 ifneq ($(filter nodl,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_LIGHT -DVC4_NATIVE_NODL
 endif
+ifneq ($(filter probe,$(VC4NATIVE)),)
+CFLAGS += -DVC4_NATIVE_PROBE
+endif
+ifneq ($(filter noclear,$(VC4NATIVE)),)
+CFLAGS += -DVC4_NATIVE_NOCLEAR
+endif
 ifneq ($(filter fwmem,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_LIGHT -DVC4_NATIVE_FWMEM
 endif

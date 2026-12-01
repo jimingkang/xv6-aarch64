@@ -433,8 +433,21 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     return -1;
   }
   native.scanout_pa = V2P(native.scanout_kva);
+#ifdef VC4_NATIVE_NOCLEAR
+  printf("vc4-native: scanout block not cleared (VC4NATIVE=noclear)\n");
+#else
   memset(native.scanout_kva, 0, VC4_SCANOUT_BYTES);
   cache_clean_range(native.scanout_kva, VC4_SCANOUT_BYTES);
+#endif
+#ifdef VC4_NATIVE_PROBE
+  // make VC4NATIVE=probe (debug): allocate and clear the scanout block as a
+  // takeover would, then give it back and stay on the firmware backend.
+  free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
+  native.scanout_kva = 0;
+  printf("vc4-native: probe only (alloc+clear pa=%p), firmware backend\n",
+         native.scanout_pa);
+  return -1;
+#endif
 
 #ifdef VC4_NATIVE_FWMEM
   // make VC4NATIVE=fwmem (debug): light takeover, but the lists scan the
