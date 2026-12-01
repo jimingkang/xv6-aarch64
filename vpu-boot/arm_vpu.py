@@ -54,6 +54,13 @@ CM_PLL_ANARST, CM_LOCK_FLOCKD = 0x100, 1 << 11
 CM_PLLD_LOADPER, CM_PLLD_HOLDPER = 0x10, 0x20
 A2W_PLL_CTRL_PWRDN, A2W_XOSC_DDREN = 0x10000, 0x10
 CM_SRC_PLLD_PER = 6
+# PLLA, with the values start.elf leaves (kernel vc4-regs dump, 2026-12-01):
+# CM_PLLA=0x8a, A2W_PLLA_CTRL=0x2103a (NDIV 58, PDIV 1, PRSTN), FRAC 0x98000,
+# ANA0..3 = 0, 0x144000, 0, 0x100, CORE channel /3, DSI0/PER/CCP2 off.
+A2W_PLLA_ANA = (0x7e102010, 0x7e102014, 0x7e102018, 0x7e10201c)
+A2W_PLLA_CTRL, A2W_PLLA_FRAC = 0x7e102100, 0x7e102200
+A2W_PLLA_DSI0, A2W_PLLA_CORE, A2W_PLLA_PER, A2W_PLLA_CCP2 = 0x7e102300, 0x7e102400, 0x7e102500, 0x7e102600
+CM_PLLA, CM_LOCK_FLOCKA, CM_PLLA_LOADCORE, CM_PLLA_HOLDS = 0x7e101104, 1 << 8, 0x10, 0x8a
 # power
 PM_PROC, PM_PROC_ARMRSTN = 0x7e100110, 0x40
 PM_POWUP, PM_POWOK, PM_ISPOW, PM_MEMREP, PM_MRDONE, PM_ISFUNC = 0x1, 0x2, 0x4, 0x8, 0x10, 0x20
@@ -95,7 +102,7 @@ AVAR = 0x8001f200
 (A_STEP, A_MU16, A_BAUD, A_PROC, A_ID, A_C0, A_DIG0, A_DIG1, A_DIG2,
  A_DIG3, A_PWR, A_IMAGE, A_USB, A_GPWR, A_GRAFX, A_ASBS, A_ASBM, A_V3DCTL, A_EMMC,
  A_EXP, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT, A_PLLD, A_PLLDLOCK,
- A_HDREV0, A_HDMCTL, A_HDREV1) = range(30)
+ A_HDREV0, A_HDMCTL, A_HDREV1, A_PLLA, A_PLLALOCK) = range(32)
 
 
 class ARM:
@@ -257,6 +264,37 @@ class ARM:
         a.label(done)
         self.save(10, A_PLLD)
         a.mov(1, CM_LOCK); a.ld(0, 1); self.save(0, A_PLLDLOCK)
+
+    def plla(self):
+        """PLLA as start.elf leaves it: VCO 19.2 * (58 + 0x98000/2^20) = 1125
+        MHz, CORE channel /3 = 375 MHz, the other channels held off.  vpu-boot
+        never started PLLA, and it is the one PLL start.elf has locked
+        (CM_LOCK 0x1f1f vs 0x1e1e) while the HDMI core still reads "dbus".
+        A_PLLA = 0x431 if FLOCKA does not come within 100 ms."""
+        a = self.a
+        ok, done = self.tag('pllaok'), self.tag('pllaend')
+        self.w(CM_PLLA, PASS | CM_PLL_ANARST)
+        ctrl = 58 | (1 << 12)
+        self.w(A2W_PLLA_CTRL, PASS | ctrl | A2W_PLL_CTRL_PWRDN)
+        for r, v in zip(reversed(A2W_PLLA_ANA), (0x100, 0x0, 0x144000, 0x0)):
+            self.w(r, PASS | v)
+        self.w(A2W_PLLA_FRAC, PASS | 0x98000)
+        self.w(A2W_PLLA_CTRL, PASS | ctrl)
+        self.w(CM_PLLA, PASS)
+        a.mov(10, 0x431)
+        self.pm_wait(CM_LOCK_FLOCKA, 100000, ok, CM_LOCK)
+        a.b('al', done, short=False)
+        a.label(ok)
+        self.w(A2W_PLLA_CTRL, PASS | ctrl | A2W_PLLC_CTRL_PRSTN)
+        for r in (A2W_PLLA_DSI0, A2W_PLLA_PER, A2W_PLLA_CCP2):
+            self.w(r, PASS | 0x100)                          # channel disabled
+        self.w(A2W_PLLA_CORE, PASS | 3)
+        self.w(CM_PLLA, PASS | CM_PLLA_HOLDS | CM_PLLA_LOADCORE)
+        self.w(CM_PLLA, PASS | CM_PLLA_HOLDS)
+        a.mov(10, 0)
+        a.label(done)
+        self.save(10, A_PLLA)
+        a.mov(1, CM_LOCK); a.ld(0, 1); self.save(0, A_PLLALOCK)
 
     def emmc_clock(self):
         """Arasan EMMC (SDIO WiFi on GPIO34-39): PLLC_PER / 2 = 250 MHz, the
@@ -491,6 +529,7 @@ class ARM:
                           ('\r\n  ASB_V3D_S=0x', A_ASBS), (' ASB_V3D_M=0x', A_ASBM),
                           (' CM_V3DCTL=0x', A_V3DCTL), (' CM_EMMCCTL=0x', A_EMMC),
                           ('\r\n  PLLD step=0x', A_PLLD), (' CM_LOCK=0x', A_PLLDLOCK),
+                          ('\r\n  PLLA step=0x', A_PLLA), (' CM_LOCK=0x', A_PLLALOCK),
                           ('\r\n  FXL6408 WL_ON NACKs=0x', A_EXP),
                           ('\r\n  display step=0x', A_DSTEP), (' CM_LOCK=0x', A_LOCK),
                           (' HDMI_SCHED=0x', A_SCHED), (' PV2_STAT=0x', A_PVSTAT),

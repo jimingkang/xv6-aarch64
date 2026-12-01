@@ -322,6 +322,7 @@ if BOOT:
     arm.power_grafx()
     arm.emmc_clock()
     arm.plld()                   # PLLD_PER 500 MHz: CAM1 and HSM clocks
+    arm.plla()                   # PLLA CORE 375 MHz, as start.elf
     arm.wifi_power()
     if DISPLAY:
         Display(arm, say).init()
