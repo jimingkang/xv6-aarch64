@@ -196,13 +196,14 @@ CFLAGS += -MD
 ifeq ($(VC4NATIVE),0)
 CFLAGS += -DVC4_NATIVE_OFF
 endif
-ifeq ($(VC4NATIVE),noirq)
+# words may be combined: make VC4NATIVE="light noirq fwmem"
+ifneq ($(filter noirq,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_NOIRQ
 endif
-ifeq ($(VC4NATIVE),light)
+ifneq ($(filter light,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_LIGHT
 endif
-ifeq ($(VC4NATIVE),fwmem)
+ifneq ($(filter fwmem,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_LIGHT -DVC4_NATIVE_FWMEM
 endif
 CFLAGS += -ffreestanding -fno-common -nostdlib
