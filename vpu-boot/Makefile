@@ -27,6 +27,8 @@ UART     ?= mini
 DISPLAY  ?= 1
 # HSM=pllc: HDMI state machine clock from PLLC_PER/4 (lk-overlay) instead of PLLD_PER
 HSM      ?=
+# DISP_STOP=hvs|pv2: leave the HVS channel / PV2+HDMI enable out (debug)
+DISP_STOP ?=
 RPI3_BOOTFS ?= /Volumes/bootfs
 TFTPBOOT_DIR ?= /private/tftpboot
 SUDO     ?= sudo
@@ -36,7 +38,7 @@ ARCH_URL  = https://raw.githubusercontent.com/hermanhermitage/videocoreiv/master
 all: bootcode.bin bootcode.dis bootcode.lst
 
 bootcode.bin: stage1.py vpuasm.py FORCE
-	VPU_DISPLAY=$(DISPLAY) VPU_HSM=$(HSM) $(PYTHON) -I stage1.py $@ $(UART)
+	VPU_DISPLAY=$(DISPLAY) VPU_HSM=$(HSM) VPU_DISP_STOP=$(DISP_STOP) $(PYTHON) -I stage1.py $@ $(UART)
 
 $(VC4_ARCH):
 	curl -sSfL -o $@ $(ARCH_URL)

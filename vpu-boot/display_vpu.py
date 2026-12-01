@@ -297,11 +297,17 @@ class Display:
         self.hdmi_configure()
         self.mark(' pv2')
         self.pixel_valve()
-        self.mark(' hvs')
-        self.hvs()
-        self.mark(' enable')
-        self.hdmi_enable()
-        self.mark(' done')
+        # make DISP_STOP=hvs / pv2 (bisecting the hang once the chain runs):
+        # stop before the HVS channel, or before PV2/HDMI are enabled.  PV2
+        # stays disabled in both, so xv6 keeps the firmware backend.
+        stop = os.environ.get('VPU_DISP_STOP', '')
+        if stop != 'hvs':
+            self.mark(' hvs')
+            self.hvs()
+        if stop not in ('hvs', 'pv2'):
+            self.mark(' enable')
+            self.hdmi_enable()
+        self.mark(' done' if not stop else ' stop-' + stop)
         a.label(skip)
         self.wait(HVS_DISPSTAT1, 0x3f << 12, 1, 100000, 0x504)  # frame counter moves
         for reg, idx in ((HDMI_SCHED, A_SCHED), (PV_STAT, A_PVSTAT), (HVS_DISPSTAT1, A_HVSSTAT)):
