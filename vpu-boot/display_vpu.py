@@ -16,7 +16,7 @@ HDMI core reset, PHY reset, HDMI timings, PV2 timings, HVS channel 1,
 CSC/FIFO, PV2 enable, VID_CTL, DVI mode, FIFO recenter.
 """
 import os
-from arm_vpu import (PASS, ST_CLO, CM_SRC_PLLC_PER, CM_ENAB, A2W_XOSC_CTRL,
+from arm_vpu import (PASS, ST_CLO, CM_SRC_PLLC_PER, CM_ENAB, CM_GATE, A2W_XOSC_CTRL,
                      AVAR, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT,
                      A_HDREV0, A_HDMCTL, A_HDREV1, A_PLLD, CM_SRC_PLLD_PER, CM_MASH1)
 
@@ -127,7 +127,10 @@ class Display:
             self.w(reg, PASS | v)
 
     def hsm_clock(self):
-        """HDMI state machine clock.  start.elf leaves CM_HSMCTL = 0x2d6,
+        """HDMI state machine clock.  start.elf leaves CM_HSMCTL = 0x2d6, which
+        includes bit 6 (CM_GATE, as in its CM_VPUCTL 0x245 and CM_PERIICTL
+        0x40); without it we read back 0x296/0x295 and the HDMI core stays
+        "dbus".  Officially CM_HSMCTL = 0x2d6,
         CM_HSMDIV = 0x30e0: PLLD_PER / (3 + 224/4096) = 163.7 MHz, MASH 1.
         Same here when ARM.plld() locked; otherwise PLLC_PER / 4 = 125 MHz
         (Linux asks for at least 120 MHz).  The HDMI core stalls the bus
@@ -137,19 +140,19 @@ class Display:
         if os.environ.get('VPU_HSM') == 'pllc':
             # Experiment (make HSM=pllc): exactly librerpi/lk-overlay's
             # clock_set_hsm(125 MHz, PLLC_PER): divider, then source + ENAB.
-            self.w(CM_HSMCTL, PASS | CM_SRC_PLLC_PER)
+            self.w(CM_HSMCTL, PASS | CM_GATE | CM_SRC_PLLC_PER)
             self.w(CM_HSMDIV, PASS | (4 << 12))
-            self.w(CM_HSMCTL, PASS | CM_SRC_PLLC_PER | CM_ENAB)
+            self.w(CM_HSMCTL, PASS | CM_GATE | CM_SRC_PLLC_PER | CM_ENAB)
             return
         arm.ldv(0, A_PLLD); a.opi('cmp', 0, 0); a.b('ne', pllc, short=False)
-        self.w(CM_HSMCTL, PASS | CM_MASH1 | CM_SRC_PLLD_PER)
+        self.w(CM_HSMCTL, PASS | CM_GATE | CM_MASH1 | CM_SRC_PLLD_PER)
         self.w(CM_HSMDIV, PASS | 0x30e0)
-        self.w(CM_HSMCTL, PASS | CM_MASH1 | CM_SRC_PLLD_PER | CM_ENAB)
+        self.w(CM_HSMCTL, PASS | CM_GATE | CM_MASH1 | CM_SRC_PLLD_PER | CM_ENAB)
         a.b('al', done, short=False)
         a.label(pllc)
-        self.w(CM_HSMCTL, PASS | CM_SRC_PLLC_PER)
+        self.w(CM_HSMCTL, PASS | CM_GATE | CM_SRC_PLLC_PER)
         self.w(CM_HSMDIV, PASS | (4 << 12))
-        self.w(CM_HSMCTL, PASS | CM_SRC_PLLC_PER | CM_ENAB)
+        self.w(CM_HSMCTL, PASS | CM_GATE | CM_SRC_PLLC_PER | CM_ENAB)
         a.label(done)
 
     def pllh(self):
