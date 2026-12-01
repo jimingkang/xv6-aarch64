@@ -248,6 +248,44 @@ drmtest          KMS                 vc4_native.c          HVS（寄存器+dlist
   HSM 时钟来自 PLLD）和 `mbox_vpu.py`（回答 fb 标签 `0x00040001`/`0x00048009`/`0x0004800e` 和电源域标签）。
   内核代码不变。
 
+### 4.4 内存与数据流：GEM、V3D、HVS 的关系
+
+前面的图按“谁调用谁”来画。这一张换一个角度，看**像素放在哪块内存里，谁用 DMA 读写它**。`══>` 表示像素数据（DMA 或 CPU），`──>` 表示控制，`- ->` 表示可选路线（还没实现）。LaTeX 版见书中图 fig:video-dataflow。
+
+```
+传感器 ─CSI-2─> Unicam ══①DMA 写══> CAMDMA 槽 0/1（RAW10 Bayer，vb2_queue 记账）
+                                       ║
+                                       ╠══②mmap 只读══> camserver / camshot
+                                       ║
+                                       ╚══③CPU 读══> camdrm（计划）
+                                                        ║ ④CPU 去马赛克，经 card0 mmap 写后缓冲
+                                                        ▼
+                                          buddy buf 0 / buf 1（GEM handle 1/2，FB 0x100/0x101）
+                                                        ║
+  drmtest / camdrm ─PAGE_FLIP─> vc4_firmware_kms.c      ║ ⑥DMA 读前缓冲
+                                  └─⑤写 DISPLIST1=32/48─┐║
+                                                        ▼▼
+                                                       HVS ══FIFO1══> PV2 ══> HDMI → 显示器
+
+可选（未实现）：CAMDMA 槽 - -TMU 读- -> V3D 的 QPU - -VDW 写- -> buddy 后缓冲
+旁路：/dev/fb0 程序、win32k ══写像素══> 固件 fb（只在固件回退时被 HVS 扫描）
+```
+
+三块内存，三个主人：
+
+| 内存 | 位置 | 谁写 | 谁读 | 记账 |
+|---|---|---|---|---|
+| `CAMDMA` 槽 0/1 + 空页 | 物理 `0x07200000`，2 MiB，不可缓存 | Unicam（DMA） | 用户 `mmap`（只读）、以后可能是 V3D 或 HVS | `vb2_queue` |
+| buddy 扫描内存 buf 0/1 | `__get_free_pages(10)`，4 MiB | 用户经 card0 `mmap`（CPU），以后可能是 V3D | HVS（DMA） | GEM handle 1/2，FB `0x100/0x101` |
+| 固件 framebuffer | mailbox `0x00040001` 分配 | `/dev/fb0` 程序、win32k | HVS，仅固件回退时 | `bcm2708_fb.c` |
+
+要点：
+
+- **三个 DMA 主设备共用一个地址空间。** Unicam 的 `IBSA0`、HVS dlist 里的指针字、V3D 的 `SRQUA`/`SRQPC` 写的都是 `0xC0000000|PA`。它们之间没有 IOMMU，也没有 CPU cache。所以零拷贝在硬件上可行；也正因为没有 IOMMU，V3D 还不能放开用户提交 QPU 代码。
+- **卡住零拷贝的是格式，不是内存。** 摄像头槽里是 RAW10 Bayer，HVS 只认 RGB 和 YUV。今天的路径是 ①→②或③→④→⑤→⑥，由 CPU 转换格式。要去掉 CPU 这一步有两条路：换一个直接输出 YUV 或 RGB 的传感器，再加一个把 `CAMDMA` 槽包成 GEM 对象的 import ioctl，让 HVS 直接扫描槽；或者让 V3D 经 TMU 读槽、经 VDW 写后缓冲。两条都还没实现。
+- **所有权规则。** 缓冲在屏幕上时 HVS 一直在读它，生产者不能写。要等下一次 `PAGE_FLIP` 完成、`DISPLACT1` 已指向新的 dlist，旧缓冲才能还回去。如果 HVS 直接扫描摄像头槽，槽数至少要从 2 增加到 3：一个在显示，一个在采集，一个备用。否则 Unicam 会经常停在空页上，造成丢帧。
+- **win32k 和原生后端。** camview 通过 win32k 合成到固件 fb，但原生后端接管后 HVS 读的是 buddy 内存，所以 camview 的画面可能看不到。这一点还没在真机上验证；确认方法是看日志里有没有 `vc4-native: HVS1/PV2 owns scanout`。
+
 ## 5. 与 Linux 对照
 
 | 概念 | Linux | 本项目 |
