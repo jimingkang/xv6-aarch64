@@ -665,7 +665,7 @@ FE(N) 和 FS(N+1) 只隔一小段消隐期，可能在同一次 `unicam_service(
 
 ### 双缓冲时序
 
-下图是 `camserver` 用两个 fd 轮流读、`jpeg_worker` 比一帧慢的情形（IMX219，`warmup_frames = 5`）：
+下图是 `camserver` 用两个 fd 轮流取帧（每个 fd 各自 `VIDIOC_DQBUF`/`QBUF`）、`jpeg_worker` 比一帧慢的情形（IMX219，`warmup_frames = 5`）：
 
 ![帧状态机的时序（双缓冲）](images/camera-state-timing.png)
 
@@ -1134,8 +1134,8 @@ mailbox 电源域和 GPIO、CAM1 时钟、CSI-2 接收、DMA、中断号。
 - **模式选择**：桥接驱动总是使用 `modes[0]`，还没有让用户选择模式的接口（可以在 `camwrite`
   里加 `mode=N`）；
 - **连续取流仍是 userspace 主动 dequeue**：传感器一直 streaming，内核有双 DMA 槽/DONE 队列，
-  `camserver` 已用两个 fd、mmap 和两级用户队列形成采集/JPEG/发送流水线；字符设备仍没有通用
-  `poll()`/V4L2 buffer queue 接口，其他程序需要主动 `read()`；
+  `camserver` 已用两个 fd、mmap、`VIDIOC_DQBUF`/`QBUF` 和两级用户队列形成采集/JPEG/发送流水线；
+  字符设备仍没有通用 `poll()`，程序需要主动 dequeue；
 - **MJPEG 已经可以通过 `camserver` 用 HTTP 推送，`camshot -v` 可以录成连续 JPEG 文件**；还没有
   AVI/MP4 容器；
 - **曝光完全交给传感器**，没有手动曝光/增益接口；

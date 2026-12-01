@@ -261,8 +261,8 @@
 \paragraph{三种用户接口，同一个账本.} \code{/dev/video0} 同时支持三种取帧方式，背后都是 \code{cam\_grab()} 和同一个 \code{vb2\_queue}：
 \begin{itemize}
   \item \textbf{\code{read()} 整帧拷贝}：读 \code{sizeof(struct cam\_frame\_hdr) + 帧长}，内核把帧头和 RAW10 数据拷出去，槽位当场归还。\code{camshot} 用这种方式。
-  \item \textbf{header-only \code{read()} + \code{mmap}}：进程先把两块槽位只读映射进来，之后只读一个帧头；帧头里的 \code{reserved} 字段就是槽号，槽位留在 \code{USER} 状态直到下一次 \code{read()} 或 \code{close()}。\code{camserver} 用这种方式，省掉每帧 375\,KB 的拷贝。
-  \item \textbf{V4L2 ioctl}：\code{REQBUFS}/\code{QUERYBUF}/\code{QBUF}/\code{DQBUF}/\code{STREAMON}/\code{STREAMOFF}，语义同 Linux（表~\ref{tab:v4l2-ioctl}）。结构体和名字照搬 Linux，命令号是 xv6 自己的紧凑编码，二进制不兼容。
+  \item \textbf{header-only \code{read()} + \code{mmap}}：进程先把两块槽位只读映射进来，之后只读一个帧头；帧头里的 \code{reserved} 字段就是槽号，槽位留在 \code{USER} 状态直到下一次 \code{read()} 或 \code{close()}。省掉每帧 375\,KB 的拷贝；现在没有程序再用这种方式，但接口保留。
+  \item \textbf{V4L2 ioctl}：\code{REQBUFS}/\code{QUERYBUF}/\code{QBUF}/\code{DQBUF}/\code{STREAMON}/\code{STREAMOFF}，语义同 Linux（表~\ref{tab:v4l2-ioctl}）。结构体和名字照搬 Linux，命令号是 xv6 自己的紧凑编码，二进制不兼容。和上一种在内核里走同一段 \code{cam\_grab()}，同样零拷贝；区别是必须显式 \code{QBUF} 还槽，宽高和格式由 \code{G\_FMT} 给出。\code{camserver} 的推流流水线和 \code{camdrm} 用这种方式（共用 \file{user/v4l2cap.h}）。
 \end{itemize}
 
 \begin{table}[htbp]
@@ -485,7 +485,7 @@
     \node[lay] at (-3,67)  {物理内存};
     \node[lay] at (-3,33)  {硬件\\DMA 主设备};
     % 用户空间
-    \node[n=19mm] (cam)  at (13,112)  {\code{camserver}\\\code{camshot}};
+    \node[n=19mm] (cam)  at (13,112)  {\code{camserver}};
     \node[n=18mm] (app) at (48,112) {\code{camdrm}};
     \node[n=14mm] (drmt) at (84,112)  {\code{drmtest}};
     \node[n=18mm] (fbu)  at (116,112) {\code{/dev/fb0}\\程序};
@@ -512,7 +512,7 @@
     \node[h=15mm] (hd)  at (119,30) {HDMI\\$\to$ 显示器};
     % 1：采集
     \draw[dat] (11,34) -- node[num]{1} node[t,left=1.5mm]{DMA 写} (11,60.5);
-    \draw[ctl] (cam.south -| vb2.north) -- node[t,left]{\code{read} 帧头} (vb2.north);
+    \draw[ctl] (cam.south -| vb2.north) -- node[t,left]{DQBUF / QBUF} (vb2.north);
     \draw[ctl] (8,90.5) -- node[t,left]{所有权} (8,67.5);
     % 2、3、4：CPU
     \draw[dat] (24.5,67.5) -- node[num,pos=.4]{2} node[t,pos=.4,left=1.5mm]{\code{mmap}\\只读} (24.5,108.4);
@@ -598,7 +598,7 @@
     程序 & 用到的接口 & 做什么 \\
     \midrule
     \code{camshot} & \code{read()} 整帧；\code{write("pattern=N")} & 拍一帧，RAW10 $\to$ 去黑电平 $\to$ 去马赛克 $\to$ 白平衡 $\to$ gamma $\to$ BMP/JPEG；\code{-v} 连拍 \\
-    \code{camserver} & 只读 \code{mmap} + header-only \code{read()} & HTTP MJPEG 推流；采集、JPEG、发送三级流水线，只有有人看时才开流 \\
+    \code{camserver} & 只读 \code{mmap} + \code{VIDIOC\_DQBUF}/\code{QBUF} & HTTP MJPEG 推流；采集、JPEG、发送三级流水线，只有有人看时才开流 \\
     \code{drmtest} & \code{DRM\_IOCTL\_*}、\code{mmap} & 建两块 dumb buffer，离屏画渐变，在 vblank 交替翻页 \\
     \bottomrule
   \end{tabularx}

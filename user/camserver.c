@@ -34,6 +34,7 @@
 #include "user/user.h"
 #include "user/sync.h"
 #include "user/camproc.h"
+#include "user/v4l2cap.h"
 
 #define BACKLOG         4
 #define MAXCLIENTS      4
@@ -382,6 +383,16 @@ capture_worker(void *arg)
       }
       camera_dma = p;
     }
+    // V4L2 streaming on both files: G_FMT, REQBUFS, STREAMON.
+    struct v4l2cap vc[PIPE_DEPTH];
+    if(v4l2cap_start(&vc[0], fd[0], camera_dma) < 0 ||
+       v4l2cap_start(&vc[1], fd[1], camera_dma) < 0){
+      printf("camserver: VIDIOC_G_FMT/REQBUFS/STREAMON failed\n");
+      raw_push(&failure);
+      close(fd[0]);
+      close(fd[1]);
+      continue;
+    }
     printf("camserver: capture/JPEG/send pipeline started\n");
 
     uint sequence = 0;
@@ -398,11 +409,11 @@ capture_worker(void *arg)
       job.generation = generation;
       job.camera_index = ci;
       uint64 begin = clock_us();
-      int n = read(fd[ci], &job.hdr, sizeof(job.hdr));
+      // camera_free[ci] says the JPEG worker is done with this file's
+      // previous slot, so v4l2cap_dqbuf() may QBUF it before the DQBUF.
+      const uchar *px = v4l2cap_dqbuf(&vc[ci], &job.hdr);
       job.capture_us = clock_us() - begin;
-      if(n != sizeof(job.hdr) || job.hdr.magic != CAM_MAGIC ||
-         job.hdr.reserved >= CAM_BUFFER_COUNT ||
-         job.hdr.data_bytes > CAM_SLOT_BYTES){
+      if(px == 0){
         printf("camserver: pipeline capture failed\n");
         job.error = 1;
       }
@@ -415,6 +426,8 @@ capture_worker(void *arg)
     // the JPEG worker has stopped touching both user mappings first.
     sem_wait(&camera_free[0]);
     sem_wait(&camera_free[1]);
+    v4l2cap_qbuf(&vc[0]);
+    v4l2cap_qbuf(&vc[1]);
     close(fd[0]);
     close(fd[1]);
     sem_post(&camera_free[0]);

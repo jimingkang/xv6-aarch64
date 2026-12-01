@@ -142,8 +142,8 @@ i2c-core    imx219       ov5647       bcm2708_fb    v3d         vc4-kms        u
 | 方式 | 谁在用 | 说明 |
 |---|---|---|
 | `read()` 整帧拷贝 | `camshot` | 读 `cam_frame_hdr` + 帧长，槽当场归还 |
-| 只读 `mmap` + header-only `read()` | `camserver` | 帧头 `reserved` = 槽号；槽留在 `USER` 直到下一次 `read()`/`close()`，省掉每帧 375 KB 拷贝 |
-| V4L2 ioctl | （测试程序） | `QUERYCAP`、`ENUM/G/S_FMT`、`REQBUFS`、`QUERYBUF`、`QBUF/DQBUF`、`STREAMON/OFF`、`G/S_CTRL`（只有测试图）；名字和结构照搬 Linux，命令号是 xv6 的 `0x56xx`，二进制不兼容 |
+| 只读 `mmap` + header-only `read()` | （保留，暂无程序用） | 帧头 `reserved` = 槽号；槽留在 `USER` 直到下一次 `read()`/`close()`，省掉每帧 375 KB 拷贝 |
+| 只读 `mmap` + V4L2 ioctl | `camserver` 推流流水线、`camdrm`（`user/v4l2cap.h`） | `QUERYCAP`、`ENUM/G/S_FMT`、`REQBUFS`、`QUERYBUF`、`QBUF/DQBUF`、`STREAMON/OFF`、`G/S_CTRL`（只有测试图）；名字和结构照搬 Linux，命令号是 xv6 的 `0x56xx`，二进制不兼容。与上一行在内核里是同一段 `cam_grab()`，同样零拷贝；要显式 `QBUF` 还槽，宽高格式来自 `G_FMT` |
 
 `S_FMT` 是协商：请求的尺寸没有就返回当前模式，开流中不改。`REQBUFS` 只支持 MMAP，数量固定 2。
 
@@ -255,7 +255,7 @@ drmtest          KMS                 vc4_native.c          HVS（寄存器+dlist
 ```
 传感器 ─CSI-2─> Unicam ══①DMA 写══> CAMDMA 槽 0/1（RAW10 Bayer，vb2_queue 记账）
                                        ║
-                                       ╠══②mmap 只读══> camserver / camshot
+                                       ╠══②mmap 只读（DQBUF/QBUF）══> camserver
                                        ║
                                        ╚══③CPU 读══> camdrm（user/camdrm.c）
                                                         ║ ④CPU 去马赛克，经 card0 mmap 写后缓冲

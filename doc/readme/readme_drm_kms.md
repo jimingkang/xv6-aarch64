@@ -130,11 +130,11 @@ sequence。屏幕应每秒在两张完整画面间切换，不应出现半帧撕
 
 每帧的流程：
 
-1. `read(/dev/video0, &hdr, sizeof hdr)`：只读帧头，`hdr.reserved` 是这个 fd 现在占着的 DMA 槽。
-2. 原始 RAW10 直接从 `mmap(CAM_MMAP_BYTES)` 映射里读，不拷贝。
+1. `VIDIOC_QBUF` 还上一帧的槽，`VIDIOC_DQBUF` 取下一帧（`user/v4l2cap.h`；开始时 `G_FMT`、`REQBUFS`、`STREAMON` 各一次）。
+2. 原始 RAW10 直接从 `mmap(CAM_MMAP_BYTES)` 映射的 `v4l2_buffer.offset` 处读，不拷贝。
 3. `camproc_rgb_raw()` 去马赛克、白平衡、gamma，逐行写进后缓冲（XRGB8888，GEM dumb buffer 的 mmap）。
 4. `DRM_IOCTL_MODE_PAGE_FLIP` 在 vblank 后返回，另一块缓冲已离屏，可以画下一帧。
-5. 下一次 `read()` 把上一个槽还给 Unicam。
+5. 下一轮的 `QBUF` 把这个槽还给 Unicam；退出时先 `QBUF` 再 `close`，最后一个 close 停传感器。
 
 串口每 2 秒打印一次帧率，以及取帧、转换、翻页各自的平均耗时。card0 只有一个 master：win32k 有窗口时占着它，camdrm 会提示先关窗口。HVS 不认 Bayer，所以 CPU 转换是唯一剩下的一次拷贝。
 

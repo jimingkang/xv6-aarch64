@@ -9,9 +9,9 @@
 //
 // The pipeline, one frame:
 //
-//   read(/dev/video0, &hdr, sizeof hdr)   header-only dequeue: hdr.reserved
-//                                         names the DMA slot this fd now holds
-//   camera_dma + slot * CAM_SLOT_BYTES    the RAW10 frame, read in place
+//   VIDIOC_QBUF + VIDIOC_DQBUF            give the previous slot back, take
+//                                         the next filled one (v4l2cap.h)
+//   camera_dma + v4l2_buffer.offset       the RAW10 frame, read in place
 //                                         through the read-only mmap (no copy)
 //   camproc_rgb_raw() -> put_row()        demosaic, white balance, gamma;
 //                                         rows land as XRGB8888 in the back
@@ -19,8 +19,6 @@
 //   DRM_IOCTL_MODE_PAGE_FLIP              returns after the vblank that made
 //                                         it the front buffer; the other one
 //                                         is now off screen and safe to draw
-//   next read()                           gives the previous slot back to
-//                                         the Unicam receiver
 //
 // The HVS cannot scan Bayer RAW10, so the CPU conversion is the one copy
 // left; see doc/readme/readme_video_framework.md section 4.4.  card0 has a
@@ -35,6 +33,7 @@
 #include <sys/mman.h>
 #include <uapi/drm.h>
 #include "user/camproc.h"
+#include "user/v4l2cap.h"
 
 struct drmbuf {
   struct drm_mode_create_dumb dumb;
@@ -148,19 +147,6 @@ make_buffer(int fd, struct drm_mode_modeinfo *mode, struct drmbuf *b)
   return ioctl(fd, DRM_IOCTL_MODE_ADDFB, &b->fb);
 }
 
-// Header-only dequeue of the next camera frame.  Returns the RAW10 pixels
-// inside the mmap'ed DMA slot, or 0 on failure.
-static const uchar *
-next_frame(int fd, const uchar *dma, struct cam_frame_hdr *hdr)
-{
-  int n = read(fd, hdr, sizeof(*hdr));
-
-  if(n != sizeof(*hdr) || hdr->magic != CAM_MAGIC ||
-     hdr->reserved >= CAM_BUFFER_COUNT || hdr->data_bytes > CAM_SLOT_BYTES)
-    return 0;
-  return dma + hdr->reserved * CAM_SLOT_BYTES;
-}
-
 static void
 usage(void)
 {
@@ -177,6 +163,7 @@ main(int argc, char **argv)
   int demo = 0, half = 0, wb = 1, limit = 0;
   int card, cam = -1, failures = 0;
   const uchar *dma = 0;
+  struct v4l2cap vc;
 
   for(int i = 1; i < argc; i++){
     if(strcmp(argv[i], "-d") == 0)
@@ -228,8 +215,10 @@ main(int argc, char **argv)
         close(cam);
         cam = -1;
         demo = 1;
-      } else {
-        dma = p;
+      } else if(v4l2cap_start(&vc, cam, (dma = p)) < 0){
+        printf("camdrm: VIDIOC_G_FMT/REQBUFS/STREAMON failed, "
+               "showing the demo feed\n");
+        demo = 1;
       }
     }
   }
@@ -249,7 +238,7 @@ main(int argc, char **argv)
       demo_frame(demo_buf, frames);
       hdr = *(struct cam_frame_hdr *)demo_buf;
       raw = demo_buf + sizeof(hdr);
-    } else if((raw = next_frame(cam, dma, &hdr)) == 0){
+    } else if((raw = v4l2cap_dqbuf(&vc, &hdr)) == 0){
       if(frames == 0 && ++failures >= 3){
         printf("camdrm: the camera delivers no frames, "
                "showing the demo feed\n");
@@ -310,10 +299,13 @@ main(int argc, char **argv)
       break;
   }
 
-  // Closing the camera returns the held slot; closing card0 puts scanout
-  // back on buffer 0 and releases the DRM master.
+  // QBUF the held slot, then close: the last close stops the sensor.
+  // Closing card0 puts scanout back on buffer 0 and releases the master.
   if(cam >= 0){
-    munmap((void *)dma, CAM_MMAP_BYTES);
+    if(!demo)
+      v4l2cap_qbuf(&vc);
+    if(dma)
+      munmap((void *)dma, CAM_MMAP_BYTES);
     close(cam);
   }
   for(int i = 0; i < 2; i++)
