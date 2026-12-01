@@ -450,13 +450,21 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
 #endif
   // DISPSTAT is write-one-to-clear.  Do not mistake a stale firmware-side
   // flag for a failure caused by the new display list.
+#ifdef VC4_NATIVE_NOSTAT
+  printf("vc4-native: DISPSTAT not cleared (VC4NATIVE=nostat)\n");
+#else
   hvs_write(HVS_DISPSTAT, 0xffffffffU);
+#endif
   before = hvs_frame_count();
 #ifdef VC4_NATIVE_LIGHT
   // make VC4NATIVE=light (debug): vpu-boot already runs HVS channel 1 and
   // PV2 in this exact mode; only point the channel at our list.
   printf("vc4-native: light takeover (DISPLIST1 only, PV2/HVS untouched)\n");
+#ifdef VC4_NATIVE_NODL
+  printf("vc4-native: DISPLIST1 left on the vpu-boot list (VC4NATIVE=nodl)\n");
+#else
   hvs_write(HVS_DISPLIST1, VC4_DLIST0);
+#endif
   int pv = 0;
   (void)program_hvs;
   (void)program_pixel_valve;

@@ -203,6 +203,12 @@ endif
 ifneq ($(filter light,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_LIGHT
 endif
+ifneq ($(filter nostat,$(VC4NATIVE)),)
+CFLAGS += -DVC4_NATIVE_NOSTAT
+endif
+ifneq ($(filter nodl,$(VC4NATIVE)),)
+CFLAGS += -DVC4_NATIVE_LIGHT -DVC4_NATIVE_NODL
+endif
 ifneq ($(filter fwmem,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_LIGHT -DVC4_NATIVE_FWMEM
 endif
