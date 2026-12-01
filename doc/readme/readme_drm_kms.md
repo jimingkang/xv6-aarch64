@@ -119,6 +119,25 @@ base + 1 * frame_bytes  ├─────────────────�
 测试程序创建两张渐变画面并交替翻页，串口会输出 framebuffer ID 和 vblank
 sequence。屏幕应每秒在两张完整画面间切换，不应出现半帧撕裂。
 
+### camdrm：摄像头全屏走 KMS
+
+```sh
+/bin/camdrm          # 摄像头全屏，640x480 全尺寸去马赛克
+/bin/camdrm -h       # 半尺寸去马赛克再放大 2 倍，CPU 约省 3/4
+/bin/camdrm -d       # 不接摄像头，用移动彩条（无 /dev/video0 时自动切换）
+/bin/camdrm -n 300   # 300 帧后退出；-w 关闭白平衡
+```
+
+每帧的流程：
+
+1. `read(/dev/video0, &hdr, sizeof hdr)`：只读帧头，`hdr.reserved` 是这个 fd 现在占着的 DMA 槽。
+2. 原始 RAW10 直接从 `mmap(CAM_MMAP_BYTES)` 映射里读，不拷贝。
+3. `camproc_rgb_raw()` 去马赛克、白平衡、gamma，逐行写进后缓冲（XRGB8888，GEM dumb buffer 的 mmap）。
+4. `DRM_IOCTL_MODE_PAGE_FLIP` 在 vblank 后返回，另一块缓冲已离屏，可以画下一帧。
+5. 下一次 `read()` 把上一个槽还给 Unicam。
+
+串口每 2 秒打印一次帧率，以及取帧、转换、翻页各自的平均耗时。card0 只有一个 master：win32k 有窗口时占着它，camdrm 会提示先关窗口。HVS 不认 Bayer，所以 CPU 转换是唯一剩下的一次拷贝。
+
 ## 当前边界与后续
 
 - 已完成：原生 GEM scanout、HVS plane/display list、HVS FIFO、PV2 timing、

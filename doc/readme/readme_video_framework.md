@@ -257,7 +257,7 @@ drmtest          KMS                 vc4_native.c          HVS（寄存器+dlist
                                        ║
                                        ╠══②mmap 只读══> camserver / camshot
                                        ║
-                                       ╚══③CPU 读══> camdrm（计划）
+                                       ╚══③CPU 读══> camdrm（user/camdrm.c）
                                                         ║ ④CPU 去马赛克，经 card0 mmap 写后缓冲
                                                         ▼
                                           buddy buf 0 / buf 1（GEM handle 1/2，FB 0x100/0x101）

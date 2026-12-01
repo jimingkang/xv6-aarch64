@@ -655,6 +655,11 @@ $U/_camserver: $U/camserver.o $U/camproc.o $U/jpeg.o $(ULIB) $(USER_LINK_STAMP)
 	$(OBJDUMP) -S $@ > $U/camserver.asm
 	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/camserver.sym
 
+$U/_camdrm: $U/camdrm.o $U/camproc.o $U/jpeg.o $(ULIB) $(USER_LINK_STAMP)
+	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e main -o $@ $(filter-out $(USER_LINK_STAMP),$^)
+	$(OBJDUMP) -S $@ > $U/camdrm.asm
+	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/camdrm.sym
+
 $U/_camview: $U/camview.o $U/camproc.o $U/jpeg.o $U/win32.o $(ULIB) $(USER_LINK_STAMP)
 	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e main -o $@ $(filter-out $(USER_LINK_STAMP),$^)
 	$(OBJDUMP) -S $@ > $U/camview.asm
@@ -736,6 +741,7 @@ UPROGS=\
 	$U/_camshot\
 	$U/_camserver\
 	$U/_camview\
+	$U/_camdrm\
 	$U/_chrt\
 	$U/_taskset\
 	$U/_nice\
