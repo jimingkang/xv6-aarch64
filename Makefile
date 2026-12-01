@@ -230,6 +230,10 @@ endif
 ifneq ($(filter dlend,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_DLEND
 endif
+# any debug word except 0 also forces the takeover under vpu-boot
+ifneq ($(filter-out 0,$(VC4NATIVE)),)
+CFLAGS += -DVC4_NATIVE_FORCE
+endif
 CFLAGS += -ffreestanding -fno-common -nostdlib
 CFLAGS += -I.
 CFLAGS += -Iinclude

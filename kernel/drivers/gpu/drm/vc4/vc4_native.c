@@ -456,6 +456,18 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   printf("vc4-native: disabled at build time (VC4NATIVE=0); using firmware backend\n");
   return -1;
 #endif
+#ifndef VC4_NATIVE_FORCE
+  // Under vpu-boot the VPU already runs HVS channel 1 + PV2 in this exact
+  // 640x480 mode and serves pan (0x48009) and wait-vsync (0x4800E) itself,
+  // so the native backend gains nothing.  Worse, on the board any ARM write
+  // to HVS display-list RAM (even an unused list at word 1024) hard-hangs
+  // the system a few seconds later.  Stay on the mailbox backend;
+  // make VC4NATIVE=force overrides this for debugging.
+  if(mbox_is_vpu_boot()){
+    printf("vc4-native: vpu-boot drives HVS/PV2; using its mailbox backend\n");
+    return -1;
+  }
+#endif
   save_registers();
   // QEMU's raspi3 framebuffer implements the mailbox path but not the VC4
   // HVS/PV blocks.  Zero control registers therefore select the safe firmware
