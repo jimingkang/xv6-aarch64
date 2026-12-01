@@ -30,7 +30,7 @@ struct udp_port {
 static struct udp_port ports[NUDPPORT];
 #define NTCP 16
 #define TCP_BACKLOG_MAX 16
-#define TCP_RX_SIZE 2048
+#define TCP_RX_SIZE 8192
 #define TCP_TXQ_SIZE 8192
 #define TCP_CLOSED 0
 #define TCP_LISTEN 1
@@ -43,6 +43,12 @@ static struct udp_port ports[NUDPPORT];
 #define TCP_RST 0x04
 #define TCP_PSH 0x08
 #define TCP_ACK 0x10
+// Data segments in flight: a few MSS, so a peer that delays its ACKs (BSD
+// stacks such as QEMU's slirp ACK every second segment, or after 200 ms)
+// does not hold each segment for a delayed-ACK timeout.
+#define TCP_MSS   (NET_MTU - 40)
+#define TCP_TXWIN (4 * TCP_MSS)
+
 struct tcp_conn {
   struct spinlock lock;
   int state;
@@ -64,14 +70,17 @@ struct tcp_conn {
   uchar remote_mac[ETH_ADDR_LEN];
   int rxlen;
   uchar rx[TCP_RX_SIZE];
-  uint32 ooo_seq;
-  int ooo_len;
-  uchar ooo[TCP_RX_SIZE];
+  // Segments that arrived ahead of rcv_nxt (Wi-Fi delivers bursts out of
+  // order), merged into rx[] once the gap before them is filled.
+#define TCP_OOO_SEGS 6
+  uint32 ooo_seq[TCP_OOO_SEGS];
+  int ooo_len[TCP_OOO_SEGS];
+  uchar ooo[TCP_OOO_SEGS][TCP_MSS];
   int tx_unacked;
   uint32 tx_seq;
   uint8 tx_flags;
   int tx_len;
-  uchar tx[NET_MTU - 40];
+  uchar tx[TCP_TXWIN];        // unacknowledged data, from tx_seq on
   int txq_len;
   uchar txq[TCP_TXQ_SIZE];
   uint64 tx_deadline;
@@ -410,6 +419,21 @@ tcp_checksum(uint32 src, uint32 dst, void *segment, int len)
   return (uint16)~sum;
 }
 
+// Receive window to advertise.  The full TCP_RX_SIZE on USB Ethernet; at
+// most 2 KB (about one full segment in flight) on Wi-Fi, because when
+// several frames queue in the Broadcom firmware it packs them into SDIO
+// superframes that brcmfmac cannot read one frame at a time.
+static int
+tcp_window(struct tcp_conn *c)
+{
+  int room = TCP_RX_SIZE - c->rxlen;
+  int usb = c->dev && c->dev->dev.name && c->dev->dev.name[0] == 'u' &&
+            c->dev->dev.name[1] == 's' && c->dev->dev.name[2] == 'b';
+  if(!usb && room > 2048)
+    room = 2048;
+  return room;
+}
+
 static int
 tcp_send_at_locked(struct tcp_conn *c, uint32 sequence, uint8 flags,
                    void *data, int len)
@@ -419,9 +443,12 @@ tcp_send_at_locked(struct tcp_conn *c, uint32 sequence, uint8 flags,
   struct iphdr *ip;
   struct tcphdr *tcp;
   int framelen;
+  // SYN and SYN|ACK carry an MSS option.  Without it peers assume 536 (macOS
+  // uses 512), which quadruples the segment count of a transfer.
+  int optlen = (flags & TCP_SYN) ? 4 : 0;
   if(c->dev == 0 || len < 0 || len > NET_MTU - 40)
     return -1;
-  framelen = sizeof(*eth) + sizeof(*ip) + sizeof(*tcp) + len;
+  framelen = sizeof(*eth) + sizeof(*ip) + sizeof(*tcp) + optlen + len;
   packet = kalloc();
   if(packet == 0)
     return -1;
@@ -432,7 +459,7 @@ tcp_send_at_locked(struct tcp_conn *c, uint32 sequence, uint8 flags,
   eth->type = swap16(ETH_TYPE_IP);
   ip = (struct iphdr*)(eth + 1);
   ip->vhl = 0x45;
-  ip->len = swap16(sizeof(*ip) + sizeof(*tcp) + len);
+  ip->len = swap16(sizeof(*ip) + sizeof(*tcp) + optlen + len);
   ip->id = swap16(++ip_id);
   ip->ttl = 64;
   ip->proto = IP_PROTO_TCP;
@@ -444,13 +471,20 @@ tcp_send_at_locked(struct tcp_conn *c, uint32 sequence, uint8 flags,
   tcp->dport = swap16(c->remote_port);
   tcp->seq = swap32(sequence);
   tcp->ack = swap32(c->rcv_nxt);
-  tcp->offset = 5 << 4;
+  tcp->offset = (5 + optlen / 4) << 4;
   tcp->flags = flags;
-  tcp->window = swap16(TCP_RX_SIZE - c->rxlen);
+  tcp->window = swap16(tcp_window(c));
+  if(optlen){
+    uchar *opt = (uchar*)(tcp + 1);
+    opt[0] = 2;                 // kind: maximum segment size
+    opt[1] = 4;
+    opt[2] = TCP_MSS >> 8;
+    opt[3] = TCP_MSS & 0xff;
+  }
   if(len)
-    memmove(tcp + 1, data, len);
+    memmove((uchar*)(tcp + 1) + optlen, data, len);
   tcp->sum = swap16(tcp_checksum(ip->src, ip->dst, tcp,
-                                  sizeof(*tcp) + len));
+                                  sizeof(*tcp) + optlen + len));
   int result = netdev_xmit_on(c->dev, packet, framelen);
   kfree(packet);
   return result < 0 ? -1 : len;
@@ -486,30 +520,77 @@ tcp_track_send_locked(struct tcp_conn *c, uint8 flags, void *data, int len)
   return len;
 }
 
-// Keep one segment in the retransmission slot, while allowing write(2) to
-// queue following bytes without waiting for a round-trip ACK.  Interactive
-// SSH otherwise pays a full RTT for every echoed character.
+// Move queued write(2) bytes into the send window (up to TCP_TXWIN bytes in
+// flight, one MSS per segment).  tx[] keeps them until they are ACKed, and
+// a retransmission timeout resends the whole window (go-back-N).
 static void
 tcp_start_queued_locked(struct tcp_conn *c)
 {
-  int n;
+  int sent = 0;
 
-  if(c->tx_unacked || c->tx_failed || c->txq_len == 0 ||
+  if(c->tx_failed || c->txq_len == 0 ||
      (c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT))
     return;
-  n = c->txq_len;
-  if(n > (int)sizeof(c->tx))
-    n = sizeof(c->tx);
-  if(tcp_track_send_locked(c, TCP_ACK | TCP_PSH, c->txq, n) < 0){
-    c->tx_failed = 1;
+  // A SYN or FIN in the retransmission slot goes first.
+  if(c->tx_unacked && (c->tx_flags & (TCP_SYN | TCP_FIN)))
+    return;
+  while(c->txq_len > 0 && c->tx_len < TCP_TXWIN){
+    int n = c->txq_len;
+    if(n > TCP_MSS)
+      n = TCP_MSS;
+    if(n > TCP_TXWIN - c->tx_len)
+      n = TCP_TXWIN - c->tx_len;
+    if(!c->tx_unacked){
+      c->tx_seq = c->snd_nxt;
+      c->tx_len = 0;
+      c->tx_flags = TCP_ACK | TCP_PSH;
+    }
+    memmove(c->tx + c->tx_len, c->txq, n);
+    // A frame the device could not take now is just a lost segment: it
+    // stays in tx[] and the retransmission timer sends it again.
+    tcp_send_at_locked(c, c->snd_nxt, TCP_ACK | TCP_PSH, c->tx + c->tx_len, n);
+    c->tx_len += n;
+    c->snd_nxt += n;
+    memmove(c->txq, c->txq + n, c->txq_len - n);
+    c->txq_len -= n;
+    sent = 1;
+    if(!c->tx_unacked){
+      c->tx_unacked = 1;
+      c->tx_retries = 0;
+      c->tx_deadline = workqueue_now() + 50;
+      queue_delayed_work(&net_wq, &tcp_retransmit_work, 50);
+    }
+  }
+  if(sent){
     wakeup(c);
     tcp_epollnotify(c);
-    return;
   }
-  memmove(c->txq, c->txq + n, c->txq_len - n);
-  c->txq_len -= n;
-  wakeup(c);
-  tcp_epollnotify(c);
+}
+
+// Move held out-of-order segments that now touch rcv_nxt into rx[].
+static void
+tcp_ooo_merge_locked(struct tcp_conn *c)
+{
+  for(int again = 1; again;){
+    again = 0;
+    for(int i = 0; i < TCP_OOO_SEGS; i++){
+      if(c->ooo_len[i] == 0)
+        continue;
+      int behind = (int)(c->rcv_nxt - c->ooo_seq[i]);
+      if(behind < 0)
+        continue;                       // still beyond a gap
+      if(behind < c->ooo_len[i]){
+        int n = c->ooo_len[i] - behind;
+        if(n > TCP_RX_SIZE - c->rxlen)
+          continue;                     // no room yet; keep it
+        memmove(c->rx + c->rxlen, c->ooo[i] + behind, n);
+        c->rxlen += n;
+        c->rcv_nxt += n;
+        again = 1;
+      }
+      c->ooo_len[i] = 0;                // merged, or entirely old
+    }
+  }
 }
 
 static void
@@ -522,9 +603,15 @@ tcp_rx(struct net_device *dev, struct ethhdr *eth, struct iphdr *ip,
   uint16 dport, sport;
   uint32 seq, ack;
   struct tcp_conn *c = 0;
-  if(dev == 0 || tcplen < (int)sizeof(*tcp) ||
-     tcp_checksum(ip->src, ip->dst, tcp, tcplen) != 0)
+  if(dev == 0 || tcplen < (int)sizeof(*tcp))
     return;
+  if(tcp_checksum(ip->src, ip->dst, tcp, tcplen) != 0){
+    static int logs;
+    if(logs++ < 16)
+      printf("tcpdbg: %s bad checksum tcplen=%d iplen=%d\n",
+             dev->dev.name, tcplen, iplen);
+    return;
+  }
   thlen = (tcp->offset >> 4) * 4;
   if(thlen < 20 || thlen > tcplen)
     return;
@@ -659,39 +746,71 @@ tcp_rx(struct net_device *dev, struct ethhdr *eth, struct iphdr *ip,
     }
     return;
   }
-  if((tcp->flags & TCP_ACK) && c->tx_unacked && ack >= c->snd_nxt){
-    c->tx_unacked = 0;
-    c->tx_retries = 0;
-    tcp_start_queued_locked(c);
-    wakeup(c);
-    tcp_epollnotify(c);
-  }
-  if((c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT) &&
-     datalen > 0){
-    if(seq == c->rcv_nxt){
-      int room = TCP_RX_SIZE - c->rxlen;
-      int n = datalen < room ? datalen : room;
-      if(n > 0){
-        memmove(c->rx + c->rxlen, (uchar*)tcp + thlen, n);
-        c->rxlen += n;
-        c->rcv_nxt += n;
-        // One held out-of-order segment is enough to bridge the common case
-        // where two adjacent Wi-Fi frames arrive in reverse poll order.
-        if(c->ooo_len && c->ooo_seq == c->rcv_nxt &&
-           c->ooo_len <= TCP_RX_SIZE - c->rxlen){
-          memmove(c->rx + c->rxlen, c->ooo, c->ooo_len);
-          c->rxlen += c->ooo_len;
-          c->rcv_nxt += c->ooo_len;
-          c->ooo_len = 0;
-        }
+  if((tcp->flags & TCP_ACK) && c->tx_unacked){
+    if(c->tx_flags & (TCP_SYN | TCP_FIN)){
+      if(ack >= c->snd_nxt){
+        c->tx_unacked = 0;
+        c->tx_retries = 0;
+        tcp_start_queued_locked(c);
         wakeup(c);
         tcp_epollnotify(c);
       }
-    } else if(seq > c->rcv_nxt && datalen <= (int)sizeof(c->ooo) &&
-              (c->ooo_len == 0 || seq < c->ooo_seq)){
-      c->ooo_seq = seq;
-      c->ooo_len = datalen;
-      memmove(c->ooo, (uchar*)tcp + thlen, datalen);
+    } else {
+      // Cumulative ACK: drop what it covers, then refill the window.
+      int acked = (int)(ack - c->tx_seq);
+      if(acked > 0 && acked <= c->tx_len){
+        memmove(c->tx, c->tx + acked, c->tx_len - acked);
+        c->tx_len -= acked;
+        c->tx_seq += acked;
+        c->tx_retries = 0;
+        c->tx_deadline = workqueue_now() + 50;
+        if(c->tx_len == 0)
+          c->tx_unacked = 0;
+        tcp_start_queued_locked(c);
+        wakeup(c);
+        tcp_epollnotify(c);
+      }
+    }
+  }
+  if((c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT) &&
+     datalen > 0){
+    uchar *payload = (uchar*)tcp + thlen;
+    int behind = (int)(c->rcv_nxt - seq);   // bytes of it we already have
+    if(behind >= 0 && behind < datalen){
+      // In order (possibly overlapping what we have): take the new part.
+      int room = TCP_RX_SIZE - c->rxlen;
+      int n = datalen - behind < room ? datalen - behind : room;
+      if(n > 0){
+        memmove(c->rx + c->rxlen, payload + behind, n);
+        c->rxlen += n;
+        c->rcv_nxt += n;
+        tcp_ooo_merge_locked(c);
+        wakeup(c);
+        tcp_epollnotify(c);
+      }
+    } else if(behind < 0 && -behind < TCP_RX_SIZE && datalen <= TCP_MSS){
+      // Ahead of a gap: keep it for later, unless already held.
+      int slot = -1, dup = 0;
+      for(int i = 0; i < TCP_OOO_SEGS; i++){
+        if(c->ooo_len[i] && c->ooo_seq[i] == seq)
+          dup = 1;
+        else if(!c->ooo_len[i] && slot < 0)
+          slot = i;
+      }
+      if(!dup && slot < 0){
+        // Full: give up the farthest segment if this one is nearer.
+        int far = 0;
+        for(int i = 1; i < TCP_OOO_SEGS; i++)
+          if((int)(c->ooo_seq[i] - c->ooo_seq[far]) > 0)
+            far = i;
+        if((int)(seq - c->ooo_seq[far]) < 0)
+          slot = far;
+      }
+      if(!dup && slot >= 0){
+        c->ooo_seq[slot] = seq;
+        c->ooo_len[slot] = datalen;
+        memmove(c->ooo[slot], payload, datalen);
+      }
     }
     // ACK current rcv_nxt for new, duplicate and out-of-order segments.
     tcp_send_locked(c, TCP_ACK, 0, 0);
@@ -1416,7 +1535,11 @@ net_tcp_read(int handle, uint64 uaddr, int maxlen, int nonblock)
     release(&c->lock);
     return -1;
   }
-  int was_full = c->rxlen >= TCP_RX_SIZE / 2;
+  // Window update when this read reopens a window that had (nearly)
+  // closed.  Compare the advertised window, not the buffer: on Wi-Fi it is
+  // capped at 2 KB, so rxlen never reaches TCP_RX_SIZE / 2 and the peer
+  // was left waiting for its persist timer (seconds to a minute).
+  int was_full = tcp_window(c) < TCP_MSS;
   memmove(c->rx, c->rx + n, c->rxlen - n);
   c->rxlen -= n;
   // The receive window is only 2 KB.  When the reader drains a buffer that
@@ -1554,8 +1677,13 @@ net_tcp_tick(void)
         }
       } else {
         c->tx_retries++;
-        tcp_send_at_locked(c, c->tx_seq, c->tx_flags,
-                           c->tx, c->tx_len);
+        if(c->tx_flags & (TCP_SYN | TCP_FIN))
+          tcp_send_at_locked(c, c->tx_seq, c->tx_flags, c->tx, c->tx_len);
+        else
+          // Go back N: resend every segment still unacknowledged.
+          for(int off = 0; off < c->tx_len; off += TCP_MSS)
+            tcp_send_at_locked(c, c->tx_seq + off, c->tx_flags, c->tx + off,
+                               c->tx_len - off < TCP_MSS ? c->tx_len - off : TCP_MSS);
         c->tx_deadline = now + 50;
       }
     }
