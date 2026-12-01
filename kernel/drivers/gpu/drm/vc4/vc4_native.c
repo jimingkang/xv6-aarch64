@@ -440,8 +440,12 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   int pv = program_pixel_valve();
   int frame = pv < 0 ? -1 : wait_frame_change(before);
   uint32 dispstat = hvs_read(HVS_DISPSTAT);
-  if(pv < 0 || frame < 0 ||
-     (dispstat & (HVS_DMA_ERROR | HVS_SLAVE_ERRORS | HVS_RESPONSE_ERROR))){
+  // Only a DMA (scanout fetch) error means the new list is broken.  The
+  // slave-access flags (bits 5/6) and the AXI response field are sticky
+  // register-port events: on the board DISPSTAT read 0x80024 while the
+  // frame counter ran, so they must not undo an otherwise working takeover
+  // (and the restore path has hung the system afterwards).
+  if(pv < 0 || frame < 0 || (dispstat & HVS_DMA_ERROR)){
     printf("vc4-native: takeover check pv=%d frame=%d DISPSTAT=%x "
            "DISPSTAT1=%x PV_STAT=%x\n", pv, frame, dispstat,
            hvs_read(HVS_DISPSTAT1), pv_read(PV_STAT));
@@ -470,6 +474,8 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   scanout->size = VC4_SCANOUT_BYTES;
   scanout->frame_bytes = VC4_FRAME_BYTES;
   scanout->buffer_count = 2;
+  if(dispstat & (HVS_SLAVE_ERRORS | HVS_RESPONSE_ERROR))
+    printf("vc4-native: ignoring HVS DISPSTAT=%x (no DMA error)\n", dispstat);
   printf("vc4-native: HVS1/PV2 owns scanout pa=%p, IRQ %d\n",
          native.scanout_pa, PV2_IRQ);
   return 0;
