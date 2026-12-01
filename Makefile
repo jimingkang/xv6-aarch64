@@ -202,6 +202,9 @@ endif
 ifeq ($(VC4NATIVE),light)
 CFLAGS += -DVC4_NATIVE_LIGHT
 endif
+ifeq ($(VC4NATIVE),fwmem)
+CFLAGS += -DVC4_NATIVE_LIGHT -DVC4_NATIVE_FWMEM
+endif
 CFLAGS += -ffreestanding -fno-common -nostdlib
 CFLAGS += -I.
 CFLAGS += -Iinclude

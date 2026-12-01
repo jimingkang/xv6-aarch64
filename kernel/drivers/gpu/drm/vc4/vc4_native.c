@@ -436,8 +436,18 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   memset(native.scanout_kva, 0, VC4_SCANOUT_BYTES);
   cache_clean_range(native.scanout_kva, VC4_SCANOUT_BYTES);
 
+#ifdef VC4_NATIVE_FWMEM
+  // make VC4NATIVE=fwmem (debug): light takeover, but the lists scan the
+  // firmware framebuffer (VC_MEM) instead of our buddy block, to tell "the
+  // HVS reading ARM memory" from "anything else about the takeover".
+  printf("vc4-native: lists scan firmware fb pa=%p (VC4NATIVE=fwmem)\n",
+         firmware_mode->base);
+  write_dlist(VC4_DLIST0, firmware_mode->base);
+  write_dlist(VC4_DLIST1, firmware_mode->base + VC4_FRAME_BYTES);
+#else
   write_dlist(VC4_DLIST0, native.scanout_pa);
   write_dlist(VC4_DLIST1, native.scanout_pa + VC4_FRAME_BYTES);
+#endif
   // DISPSTAT is write-one-to-clear.  Do not mistake a stale firmware-side
   // flag for a failure caused by the new display list.
   hvs_write(HVS_DISPSTAT, 0xffffffffU);
