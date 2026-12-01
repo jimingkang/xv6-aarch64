@@ -18,7 +18,7 @@ CSC/FIFO, PV2 enable, VID_CTL, DVI mode, FIFO recenter.
 import os
 from arm_vpu import (PASS, ST_CLO, CM_SRC_PLLC_PER, CM_ENAB, CM_GATE, A2W_XOSC_CTRL,
                      AVAR, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT,
-                     A_HDREV0, A_HDMCTL, A_HDREV1, A_PLLD, CM_SRC_PLLD_PER, CM_MASH1)
+                     A_HDREV0, A_HDMCTL, A_HDREV1, A_HVSBASE, A_PLLD, CM_SRC_PLLD_PER, CM_MASH1)
 
 # mode: 640x480@60, 25.2 MHz, -hsync -vsync
 HACT, HFP, HSYNC, HBP = 640, 16, 96, 48
@@ -222,6 +222,11 @@ class Display:
         """Display list 0 on HVS channel 1 (feeds PV2), as vc4-native does."""
         for i, v in enumerate(DLIST):
             self.w(HVS_DLIST + 4 * i, v)
+        # Global HVS enable first, as Linux (vc4_hvs_bind) does long before
+        # any channel is set up: with DISPCTRL.ENABLE still clear the
+        # channel registers below read back 0 (DISPBASE1=0, DISPBKGND1=0)
+        # and channel 1 stays in MODE INIT with a zero-sized FIFO.
+        self.d.rmw(HVS_DISPCTRL, andm=~(3 << 18) & 0xffffffff, orm=(1 << 31) | (3 << 18))
         self.w(HVS_DISPCTRL1, 0)
         self.w(HVS_DISPCTRL1, 1 << 30)                       # channel reset
         self.w(HVS_DISPCTRL1, 0)
@@ -229,8 +234,9 @@ class Display:
         self.w(HVS_DISPBKGND1, 1 << 31)                      # AUTOHS
         self.w(HVS_DISPLIST1, 0)
         self.w(HVS_DISPSTAT, 0xffffffff)
-        self.d.rmw(HVS_DISPCTRL, andm=~(3 << 18) & 0xffffffff, orm=(1 << 31) | (3 << 18))
         self.w(HVS_DISPCTRL1, (1 << 31) | (HACT << 12) | VACT)
+        a = self.a
+        a.mov(1, HVS_DISPBASE1); a.ld(0, 1); self.arm.save(0, A_HVSBASE)
 
     def hdmi_enable(self):
         """pre_crtc_enable (CSC, FIFO), PV2 on, post_crtc_enable (DVI)."""
