@@ -5,7 +5,9 @@
 // (on QEMU raspi3b too), outside the kernel's direct map.  Userspace draws
 // into it through mmap(): f_op->mmap maps the frames write-combining
 // (Normal non-cacheable, Linux pgprot_writecombine) with remap_pfn_range().
-// ioctl(FBIOGET_[VF]SCREENINFO) reports the geometry.
+// ioctl(FBIOGET_[VF]SCREENINFO) reports the geometry and, like Linux, where
+// red/green/blue sit in a 32-bit pixel, so user space never has to guess the
+// firmware's pixel order.
 
 #include <kernel/types.h>
 #include <kernel/param.h>
@@ -22,6 +24,7 @@
 #include <kernel/bcm2708_fb.h>
 #include <kernel/mm.h>
 #include <uapi/fb.h>
+#include <kernel/win32k.h>
 
 #define FB_WIDTH   640
 #define FB_HEIGHT  480
@@ -31,13 +34,19 @@ static struct {
   struct sleeplock lock;
   int ready;
   uint32 width, height, virtual_height, depth, pitch;
+  uint32 rgb;                   // firmware pixel order: 1 = RGB, 0 = BGR
   uint64 base;                  // ARM physical address
   uint32 size;
   uint32 frame_bytes;
   uint32 buffer_count;
   uint32 front_buffer;
   uint64 sequence;
+  uint32 *kva;                  // kernel mapping (win32k), 0 until needed
 } fb;
+
+// A fixed kernel window for the frame buffer, far above the linear map and
+// the peripherals, so mapping it can never collide with an existing entry.
+#define FB_KVA (KERNBASE + 0x80000000UL)
 
 // Configure and allocate in one property message; the firmware ignores a
 // separate ALLOCATE_BUFFER that follows the geometry in another message.
@@ -62,6 +71,7 @@ fb_alloc(void)
   fb.height = t[4];
   fb.virtual_height = t[9];
   fb.depth = t[18];
+  fb.rgb = t[22] == 1;
   fb.base = t[26] & 0x3fffffffU;             // VC bus address -> ARM PA
   fb.size = t[27];
   fb.pitch = t[31];
@@ -85,9 +95,10 @@ fb_ensure(void)
   if(!fb.ready){
     if(fb_alloc() == 0){
       fb.ready = 1;
-      printf("fb0: %dx%d (virtual %dx%d) %d bpp pitch %d, %d bytes "
+      printf("fb0: %dx%d (virtual %dx%d) %d bpp %s pitch %d, %d bytes "
              "at pa %p\n", fb.width, fb.height, fb.width,
-             fb.virtual_height, fb.depth, fb.pitch, fb.size, fb.base);
+             fb.virtual_height, fb.depth, fb.rgb ? "RGB" : "BGR", fb.pitch,
+             fb.size, fb.base);
     } else {
       printf("fb0: firmware did not allocate two scanout buffers\n");
       r = -1;
@@ -218,9 +229,42 @@ fb_ioctl(struct file *f, uint64 cmd, uint64 arg)
     var.yres = fb.height;
     var.yres_virtual = fb.virtual_height;
     var.bits_per_pixel = fb.depth;
+    var.red.length = var.green.length = var.blue.length = 8;
+    var.red.offset = fb.rgb ? 0 : 16;   // pixel order RGB: bytes R,G,B,A
+    var.green.offset = 8;
+    var.blue.offset = fb.rgb ? 16 : 0;
     return either_copyout(1, arg, &var, sizeof(var));
   }
   return -1;
+}
+
+// The frame buffer for the kernel window manager (win32k): allocate it if no
+// one has opened /dev/fb0 yet and map it once, write-combining, at FB_KVA.
+// win32k draws into scanout buffer 0.
+int
+fb_kernel_info(struct fb_kinfo *ki)
+{
+  extern pagetable_t kernel_pagetable;
+
+  if(fb_ensure() < 0)
+    return -1;
+  acquiresleep(&fb.lock);
+  if(fb.kva == 0){
+    if(mappages(kernel_pagetable, FB_KVA, PGROUNDUP(fb.size), fb.base,
+                PTE_NORMAL_NC | PTE_XN) < 0){
+      releasesleep(&fb.lock);
+      return -1;
+    }
+    flush_tlb();
+    fb.kva = (uint32 *)FB_KVA;
+  }
+  ki->pixels = fb.kva;
+  ki->width = fb.width;
+  ki->height = fb.height;
+  ki->stride = fb.pitch / 4;
+  ki->rgb = fb.rgb;
+  releasesleep(&fb.lock);
+  return 0;
 }
 
 static void
