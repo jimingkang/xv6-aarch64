@@ -479,7 +479,7 @@ GPIO29 设为输出并置高，绿色 ACT 灯常亮，表示 VPU 已走到启动
 
 $$
 \text{fill} \rightarrow \text{HDMI 电源} \rightarrow \text{HSM} \rightarrow \text{PLLH} \rightarrow
-\underbrace{\text{检查}}_{\text{0x505}} \rightarrow \text{HDMI/PHY 复位与时序} \rightarrow \text{PV2} \rightarrow \text{HVS} \rightarrow \text{使能}
+\text{HD\_M\_CTL 复位/使能} \rightarrow \underbrace{\text{检查}}_{\text{0x505}} \rightarrow \text{HDMI/PHY 复位与时序} \rightarrow \text{PV2} \rightarrow \text{HVS} \rightarrow \text{使能}
 $$
 
 每个等待都有超时；第一个超时把步骤码写进 `A_DSTEP`，报告里显示为 `display step`：
@@ -491,7 +491,7 @@ $$
 | `0x502` | 写了 DVI 模式后 `HDMI_SCHED.HDMI_ACTIVE` 没有清零 |
 | `0x503` | FIFO 重新对中 `RECENTER_DONE` 超时 |
 | `0x504` | HVS 帧计数器 100 ms 不动 |
-| `0x505` | HDMI 核心读回 `"dbus"`（`0x64627573`），不响应，后面的步骤全部跳过 |
+| `0x505` | HDMI 核心读回 `"dbus"`（`0x64627573`），不响应，后面的步骤全部跳过。检查放在 `HD_M_CTL` 软复位并置 `ENABLE` 之后（同 Linux 和 lk-overlay 的 `vc4_hdmi_reset`）；报告里另有一行 `HDMI_CORE_REV before HD_M_CTL / HD_M_CTL / after`，可以看出 ENABLE 前后核心是否开始响应 |
 
 **1. 帧缓冲预填。** 用 `0xFF203060`（深蓝）填满两块缓冲：
 $$

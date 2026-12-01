@@ -17,7 +17,7 @@ CSC/FIFO, PV2 enable, VID_CTL, DVI mode, FIFO recenter.
 """
 from arm_vpu import (PASS, ST_CLO, CM_SRC_PLLC_PER, CM_ENAB, A2W_XOSC_CTRL,
                      AVAR, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT,
-                     A_PLLD, CM_SRC_PLLD_PER, CM_MASH1)
+                     A_HDREV0, A_HDMCTL, A_HDREV1, A_PLLD, CM_SRC_PLLD_PER, CM_MASH1)
 
 # mode: 640x480@60, 25.2 MHz, -hsync -vsync
 HACT, HFP, HSYNC, HBP = 640, 16, 96, 48
@@ -167,11 +167,8 @@ class Display:
         a.mov(1, CM_LOCK); a.ld(0, 1); self.arm.save(0, A_LOCK)
 
     def hdmi_configure(self):
-        """vc4_hdmi_reset, vc4_hdmi_phy_init, pre_crtc_configure (DVI)."""
+        """Rest of vc4_hdmi_reset, vc4_hdmi_phy_init, pre_crtc_configure (DVI)."""
         d, sd = self.d, self.sd
-        self.w(HD_M_CTL, 1 << 2); sd.udelay(1)               # SW_RST
-        self.w(HD_M_CTL, 0)
-        self.w(HD_M_CTL, 1 << 0)                             # ENABLE
         self.w(HDMI_SW_RESET, 3); self.w(HDMI_SW_RESET, 0)   # HDMI | FORMAT_DETECT
         self.w(HDMI_TX_PHY_RESET, 0xf << 16); self.w(HDMI_TX_PHY_RESET, 0)
         d.rmw(HDMI_SCHED, orm=(1 << 15) | (1 << 5))          # MANUAL_FORMAT, IGNORE_VSYNC_PREDICTS
@@ -180,6 +177,21 @@ class Display:
         verta = (VSYNC << 20) | (VFP << 13) | VACT
         self.w(HDMI_VERTA0, verta); self.w(HDMI_VERTA1, verta)
         self.w(HDMI_VERTB0, VBP); self.w(HDMI_VERTB1, VBP)
+
+    def hd_reset(self):
+        """First half of vc4_hdmi_reset: HD_M_CTL SW_RST, then ENABLE.  Linux
+        and librerpi/lk-overlay (hdmi.c, vc4_hdmi_reset) do this before any
+        access to the HDMI core at 0x7e902000; lk-overlay does not even need
+        PLLH for it.  Without HD_M_CTL.ENABLE the core reads back "dbus".
+        HDMI_CORE_REV before and after, and HD_M_CTL, go into the report."""
+        a, arm, sd = self.a, self.arm, self.sd
+        a.mov(1, HDMI_CORE_REV); a.ld(0, 1); arm.save(0, A_HDREV0)
+        self.w(HD_M_CTL, 1 << 2); sd.udelay(1)               # SW_RST
+        self.w(HD_M_CTL, 0)
+        self.w(HD_M_CTL, 1 << 0)                             # ENABLE
+        sd.udelay(10)
+        a.mov(1, HD_M_CTL); a.ld(0, 1); arm.save(0, A_HDMCTL)
+        a.mov(1, HDMI_CORE_REV); a.ld(0, 1); arm.save(0, A_HDREV1)
 
     def pixel_valve(self):
         """vc4_crtc_config_pv: PV2 timings, disabled."""
@@ -255,6 +267,8 @@ class Display:
         # leave the scanout off and let the report say why.
         skip = arm.tag('dskip')
         arm.ldv(0, A_DSTEP); a.opi('cmp', 0, 0); a.b('ne', skip, short=False)
+        self.mark(' hd-reset')
+        self.hd_reset()
         # The HDMI core answers "dbus" while it is not clocked/powered: then
         # stop here too (step 0x505), with nothing enabled.
         alive = arm.tag('dalive')
