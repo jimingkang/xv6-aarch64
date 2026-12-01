@@ -411,6 +411,13 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
 
   initlock(&native.lock, "vc4-native");
   vc4_dump_display_regs();
+  {
+    char opt[4];
+    if(cmdline_get("vc4native", opt, sizeof(opt)) && opt[0] == '0'){
+      printf("vc4-native: disabled by vc4native=0; using firmware backend\n");
+      return -1;
+    }
+  }
   save_registers();
   // QEMU's raspi3 framebuffer implements the mailbox path but not the VC4
   // HVS/PV blocks.  Zero control registers therefore select the safe firmware

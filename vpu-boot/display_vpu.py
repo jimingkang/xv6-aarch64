@@ -83,6 +83,10 @@ DLIST = (
     0xc0c0c0c0,                        # pointer context
     PITCH,
     1 << 31)                           # END
+# make DLIST=empty (debug): no plane, the HVS only emits its background colour
+# and never reads SDRAM; tells an HVS fetch problem from a PV2/HDMI one.
+if os.environ.get('VPU_DLIST') == 'empty':
+    DLIST = (1 << 31,)
 
 
 class Display:
