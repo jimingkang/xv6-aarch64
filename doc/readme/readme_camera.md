@@ -1,6 +1,9 @@
 # 树莓派摄像头驱动：Linux V4L2/UVC 风格分层 + Unicam CSI-2
 
-硬件：Raspberry Pi 3B+，Camera Module v1.3（OmniVision OV5647），接在板载 CAMERA 排线口（CSI1）。
+硬件：Raspberry Pi 3B+，Camera Module v1.3（OmniVision OV5647）或 v2（Sony IMX219），接在板载 CAMERA 排线口（CSI1）。
+
+> 整个视频子系统（V4L2 采集、DRM/KMS 显示、V3D）的分层、初始化顺序、缓冲状态机和时序图见
+> [readme_video_framework.md](readme_video_framework.md)；本文只讲摄像头这一条路径的细节。
 
 路线：由 ARM 直接驱动，不经过 GPU 固件的摄像头栈（`start_x.elf`、MMAL/VCHIQ）。
 内核自己完成 I2C 配置传感器、开电源与时钟、用 Unicam 接收 MIPI CSI-2 数据并 DMA 到内存；
@@ -183,6 +186,7 @@ void imx219_init(void) { camsensor_register(&imx219_sensor); }
 | 中断 | `interrupts = <2 7>`，即 GPU IRQ 39 | `bcm270x.dtsi` |
 | 电源域 | `RPI_POWER_DOMAIN_UNICAM1` = 13，固件里的编号是 **14** | `raspberrypi-power.c`：`dom->domain = xlate_index + 1` |
 | lp 时钟 | 时钟管理器 `CM_CAM1CTL/DIV`（`0x7e101048/4c`），100 MHz | `clk-bcm2835.c`；unicam：`clk_set_rate(..., 100 MHz)` |
+| CSI1 PHY 供电 | 电源管理 `PM_CAM1`（`0x7e100048`）的 CTRLEN、LDOLPEN、LDOHPEN | `bcm2835-power.c`；官方固件处理 UNICAM1 域请求时写，本驱动开流时也写 |
 | VPU 时钟 | Unicam 要求至少 250 MHz | unicam：`UNICAM_MIN_VPU_CLOCK_RATE`；本工程 `config.txt` 已有 `core_freq=250` |
 | CSI-2 链路 | 2 条数据 lane，非连续时钟 | overlay：`data-lanes = <1 2>; clock-noncontinuous` |
 
@@ -413,8 +417,8 @@ now=... div=2500 fsel=55 levels=3
 
 | 步骤 | 做什么 |
 |---|---|
-| 1 | `mbox_set_domain(14, on)`：打开 UNICAM1 电源域 |
-| 2 | CAM1 时钟：源 PLLD_PER（500 MHz）÷ 5 = 100 MHz；如果 BUSY 位不置起，就改用 19.2 MHz 晶振并打印提示 |
+| 1 | `mbox_set_domain(14, on)`：打开 UNICAM1 电源域；再把 `PM_CAM1` 的 CTRLEN、LDOLPEN、LDOHPEN 置 1（日志 `unicam: PM_CAM1 0 -> 7`），否则 D-PHY 高速接收器没电 |
+| 2 | CAM1 时钟：PLLD_PER（500 MHz）÷ 5 = 100 MHz；PLLD 未锁定就用 PLLC_PER ÷ 5（同为 100 MHz），两者都不行才退到 19.2 MHz 晶振，并打印用了哪一个 |
 | 3 | `sensor->power_on`：传感器上电，校验 ID，输出使能，进入 LP-11（stream off） |
 | 4 | 清零帧缓冲，状态置为 `WARMUP` |
 | 5 | `unicam_start(&sensor->bus, mode)`：按 Linux `unicam_start_rx()` 配置接收器，DMA 指针先指向 dummy |
@@ -1119,7 +1123,8 @@ mailbox 电源域和 GPIO、CAM1 时钟、CSI-2 接收、DMA、中断号。
    | 有 FS、`state 1`（WARMUP）超时 | 帧开始事件太少，比如只收到了零星几个 |
    | `sta` 含 `0x80`（CRCE）/`0x4`（SBE）/`0x8`（PBE） | CSI-2 链路误码：检查 `CLT/DLT` 的 settle 值和 lp 时钟频率 |
    | `irqs 0` 但拍照成功 | 中断号不对，目前靠轮询工作，可以把实际中断号补上 |
-   | 打印 `CAM1 clock from 19.2 MHz crystal` | PLLD_PER 没有运行，lp 时钟偏低，settle 时间会跟着变 |
+   | 打印 `CAM1 clock from 19.2 MHz crystal` | PLLD_PER 和 PLLC_PER 都没有运行，lp 时钟偏低，settle 时间会跟着变 |
+   | `left LP-stop clk=1 dat0=1` 但 `FS 0 FE 0` | lane 有 LP 状态变化，HS 接收器没电：检查日志里的 `PM_CAM1 ... -> 7` |
 
 ## 11. 已知限制与后续工作
 

@@ -1,5 +1,8 @@
 # Raspberry Pi 3 DRM/KMS：固件兼容层与原生 VC4 扫描输出
 
+> 采集与显示两条路径放在一起的框架总图、初始化顺序和翻页时序见
+> [readme_video_framework.md](readme_video_framework.md)。
+
 ## 两阶段边界
 
 第一阶段保留 VideoCore 固件 framebuffer，不直接编程 VC4 的 HVS 和 Pixel
@@ -124,3 +127,15 @@ sequence。屏幕应每秒在两张完整画面间切换，不应出现半帧撕
 - 尚未原生化：HDMI encoder 的 CPRMAN pixel clock、HDMI PHY、EDID/DDC、
   hot-plug detect 和音频。这些不影响当前固定 640×480 DRM 扫描输出，但若要
   动态 modeset 或完全关闭 mailbox 依赖，需要作为第三阶段补齐。
+
+## 与 fbdev、V3D 和自写 bootcode 的关系
+
+- **fbdev 是 KMS 的前提**：`vc4-kms`（initcall device·20）初始化时调用 `bcm2708_fb_get_info()`，
+  `bcm2708_fb`（device·10）在第一次被用到时才发 mailbox 请固件分配 640×960 的双缓冲。固件因此建立
+  HDMI 链路并启动 PV2，原生后端才有正在运行的管线可接管。接管后屏幕显示的是 buddy 分配的 4 MiB，
+  `/dev/fb0` 映射的固件 framebuffer 不再上屏，两边不要同时画。
+- **V3D 借用 card0**：`vc4_v3d.c` 不参与显示，只通过 `card0` 的私有 ioctl
+  `DRM_IOCTL_VC4_V3D_INFO`（`0x640A`）和 `DRM_IOCTL_VC4_QPU_SELFTEST`（`0x640B`）对外。
+- **自写 bootcode.bin**：这时“固件”是 `vpu-boot/display_vpu.py`（PLLH、HDMI、PV2、HVS，640×480@60；
+  HSM 时钟取自 PLLD_PER）和 `vpu-boot/mbox_vpu.py`（回答 `0x00040001` 分配、`0x00048009` 设偏移、
+  `0x0004800e` 等垂直同步）。内核代码不变，`vc4_dump_display_regs()` 打印的寄存器可用来和官方固件对比。

@@ -1,0 +1,438 @@
+% 视频子系统框架：V4L2 采集、DRM/KMS 显示与 V3D
+% 由 07-drivers.tex 在“CSI-2 摄像头”一节之前 \input
+\section{视频子系统框架：V4L2 采集与 DRM/KMS 显示}
+\label{sec:video-fw}
+
+与“视频”有关的驱动在 rpi3-VideoCore 分支上有三类：\emph{采集}（CSI-2 摄像头，设备节点 \code{/dev/video0}）、\emph{显示}（HVS/Pixel Valve 扫描输出，\code{/dev/dri/card0}，外加兼容的 \code{/dev/fb0}）和 \emph{GPU 计算}（V3D 的 QPU，挂在 \code{card0} 的私有 ioctl 上）。它们是在不同时间写成的，最早每个驱动都自己调用 \code{register\_chrdev()}、自己管缓冲。整理以后它们都按 Linux 的方式分成两层：一层很薄的\emph{核心层}负责设备节点、sysfs 和对象生命周期，\emph{硬件驱动}只填回调、只管寄存器。
+
+本节先给出总图和初始化顺序，再分别看采集路径和显示路径上的对象、状态和时序。摄像头的电气连接、寄存器和调试过程在 \ref{sec:camera} 节展开，这里只讲“框架”：谁调用谁、谁拥有哪块内存、状态在什么时刻改变。
+
+\subsection{总图}
+\label{sec:video-overview}
+
+图~\ref{fig:video-overview} 按层画出了全部文件。左边是采集，中间是显示，右边是 V3D 与 fbdev 兼容层。读这张图有三条线索：
+
+\begin{itemize}
+  \item \textbf{竖着看是调用方向。} 用户程序只认设备节点；设备节点的 \code{file\_operations} 由核心层登记（\code{video\_register\_device()}、\code{drm\_dev\_register()}），实际实现是下面的硬件驱动；硬件驱动再经过子设备接口（\code{sensor\_ops}）、总线（I2C）或 MMIO 碰到硬件。
+  \item \textbf{虚线是反方向的事件。} 帧开始/结束（CSI1，GPU IRQ 39）和垂直消隐（Pixel Valve 2，GPU IRQ 42）从硬件回到驱动，驱动在中断里推进状态并 \code{wakeup()} 睡眠的进程。
+  \item \textbf{最底下是固件。} 电源域、摄像头供电 GPIO、HDMI 链路和像素时钟仍由 VPU 固件经 mailbox 代办；用官方 \code{start.elf} 启动时是它，用本项目自写的 \code{bootcode.bin} 启动时是 \file{vpu-boot/mbox\_vpu.py} 和 \file{display\_vpu.py}（见 \file{vpu-boot/BOOT.md}）。
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,font=\scriptsize,
+      n/.style={box,font=\scriptsize,text width=21mm,minimum height=8mm,inner sep=1.5pt},
+      k/.style={hbox,font=\scriptsize,text width=21mm,minimum height=8mm,inner sep=1.5pt},
+      h/.style={gbox,font=\scriptsize,text width=21mm,minimum height=8mm,inner sep=1.5pt},
+      u/.style={box,fill=green!8,draw=green!50!black,font=\scriptsize,text width=16mm,minimum height=6mm,inner sep=1.5pt},
+      lay/.style={font=\scriptsize,text=gray!70!black,anchor=east,align=right},
+      a/.style={-{Stealth[length=1.6mm]},semithick,draw=structurecolor!70!black},
+      dat/.style={-{Stealth[length=2mm]},line width=1.3pt,draw=orange!85!black},
+      evt/.style={-{Stealth[length=1.6mm]},semithick,dashed,draw=red!70!black},
+      fwa/.style={-{Stealth[length=1.6mm]},semithick,densely dotted,draw=gray!60!black}]
+    % 层
+    \foreach \y in {89,75,61,47,33,20,8} \draw[gray!25] (-16,\y) -- (126,\y);
+    \node[lay] at (-4,96) {用户程序};
+    \node[lay] at (-4,82) {设备节点};
+    \node[lay] at (-4,68) {核心层};
+    \node[lay] at (-4,54) {硬件驱动};
+    \node[lay] at (-4,40) {子设备};
+    \node[lay] at (-4,26.5) {总线};
+    \node[lay] at (-4,14) {SoC 硬件};
+    \node[lay] at (-4,2) {VPU 固件};
+    % ---------------- 采集 ----------------
+    \node[u] (shot) at (6,96) {\code{camshot}};
+    \node[u] (srv)  at (36,96) {\code{camserver}};
+    \node[n] (v0)   at (21,82) {\code{/dev/video0}\\read · mmap · VIDIOC};
+    \node[n] (vdev) at (6,68)  {\code{video\_device}\\\file{v4l2-dev.c}};
+    \node[n] (vb2)  at (36,68) {\code{vb2\_queue}\\\file{videobuf2-core.c}};
+    \node[k] (uni)  at (6,54)  {\file{unicam.c}\\CSI-2 桥接驱动};
+    \node[n,minimum height=10mm] (sens) at (36,40) {\file{imx219.c}\\\file{ov5647.c}\\\code{sensor\_ops}};
+    \node[n] (i2c)  at (36,26.5) {\file{i2c.c}：\code{i2c-0}\\BSC0 / GPIO44,45};
+    \node[h] (csi)  at (6,14)  {Unicam CSI1\\\code{CM\_CAM1}、\code{PM\_CAM1}};
+    \node[h] (sen)  at (36,14) {传感器模块\\IMX219 / OV5647};
+    \draw[a] (shot) -- (v0);
+    \draw[a] (srv) -- (v0);
+    \draw[a] (v0) -- (vdev);
+    \draw[a] (vdev) -- node[lab,left,font=\scriptsize]{fops} (uni);
+    \draw[a] (uni) -- (vb2);
+    \draw[a] (uni) -- (sens);
+    \draw[a] (sens) -- node[lab,right,font=\scriptsize]{\code{i2c\_client}} (i2c);
+    \draw[a] (i2c) -- node[lab,right,font=\scriptsize]{SCCB} (sen);
+    \draw[a] ([xshift=-3mm]uni.south) -- node[lab,left,font=\scriptsize]{MMIO} ([xshift=-3mm]csi.north);
+    \draw[evt] ([xshift=3mm]csi.north) -- node[lab,right,font=\scriptsize,text=red!60!black]{IRQ 39} ([xshift=3mm]uni.south);
+    \draw[dat] (sen) -- node[lab,above,font=\scriptsize,text=orange!50!black]{CSI-2} (csi);
+    % ---------------- 显示 ----------------
+    \node[u] (drmt) at (76,96) {\code{drmtest}};
+    \node[n] (card) at (76,82) {\code{/dev/dri/card0}\\\code{DRM\_IOCTL\_*} · mmap};
+    \node[n] (drm)  at (76,68) {\code{drm\_device}\\\file{drm\_drv.c}};
+    \node[k,text width=25mm] (kms) at (76,54) {\file{vc4\_firmware\_kms.c}\\GEM · FB · CRTC};
+    \node[n] (nat)  at (64,40) {\file{vc4\_native.c}\\原生 HVS / PV2};
+    \node[h] (hvs)  at (64,14) {HVS → PV2 → HDMI};
+    \node[n] (v3d)  at (90,40) {\file{vc4\_v3d.c}\\QPU 作业队列};
+    \node[h] (v3dh) at (90,14) {V3D：12 个 QPU};
+    \node[n] (fb0)  at (116,82) {\code{/dev/fb0}\\mmap · \code{FBIOGET\_*}};
+    \node[k] (fb)   at (116,54) {\file{bcm2708\_fb.c}\\固件 framebuffer};
+    \draw[a] (drmt) -- (card);
+    \draw[a] (card) -- (drm);
+    \draw[a] (drm) -- node[lab,right,font=\scriptsize]{\code{drm\_driver}} (kms);
+    \draw[a] (kms) -- node[lab,left,font=\scriptsize]{首选} (nat);
+    \draw[a] (kms) -- node[lab,right,font=\scriptsize,align=left]{私有\\ioctl} (v3d);
+    \draw[a,dashed] (kms) -- node[lab,above,font=\scriptsize]{回退} (fb);
+    \draw[a] (fb0) -- (fb);
+    \draw[a] ([xshift=-3mm]nat.south) -- node[lab,left,font=\scriptsize]{dlist} ([xshift=-3mm]hvs.north);
+    \draw[evt] ([xshift=3mm]hvs.north) -- node[lab,right,font=\scriptsize,text=red!60!black]{IRQ 42} ([xshift=3mm]nat.south);
+    \draw[a] (v3d) -- node[lab,right,font=\scriptsize]{MMIO} (v3dh);
+    % ---------------- 固件 ----------------
+    \node[gbox,font=\scriptsize,text width=120mm,minimum height=6mm,inner sep=1.5pt] (fw) at (63,2)
+      {mailbox 属性标签：电源域 UNICAM1/V3D、扩展 GPIO（摄像头供电）、framebuffer 分配/平移/等垂直同步；HDMI 链路与像素时钟};
+    \draw[fwa] (csi.south |- fw.north) -- (csi.south);
+    \draw[fwa] (sen.south |- fw.north) -- (sen.south);
+    \draw[fwa] (hvs.south |- fw.north) -- (hvs.south);
+    \draw[fwa] (v3dh.south |- fw.north) -- (v3dh.south);
+    \draw[a] (fb.south) -- node[lab,right,font=\scriptsize]{mailbox} (fb.south |- fw.north);
+  \end{tikzpicture}
+  \caption{视频子系统总图。实线是调用方向，粗线是像素数据，红色虚线是中断，点线是固件对硬件的电源与时钟管理}
+  \label{fig:video-overview}
+\end{figure}
+
+表~\ref{tab:video-files} 是同一张图的文字版，并给出每个文件在 Linux 里的对应物。
+
+\begin{table}[htbp]
+  \centering
+  \caption{视频子系统的文件}
+  \label{tab:video-files}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{44mm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{34mm}}
+    \toprule
+    文件 & 作用 & Linux 对应 \\
+    \midrule
+    \file{media/v4l2-core/v4l2-dev.c} & \code{video\_register\_device()}：一次完成字符设备、\code{/dev/videoN}、\code{/sys/class/video4linux} 三处登记 & \file{v4l2-dev.c} \\
+    \file{media/common/videobuf2-core.c} & 缓冲状态机 \code{vb2\_queue}，无锁，调用者持驱动锁 & \file{videobuf2-core.c} \\
+    \file{media/platform/unicam.c} & CSI-2 接收器、CAM1 时钟、帧状态机、IRQ 39、V4L2 ioctl、mmap & \file{bcm2835-unicam.c} \\
+    \file{include/kernel/camsensor.h} & 桥接驱动与传感器之间的接口 \code{sensor\_ops} & \code{v4l2\_subdev\_ops} \\
+    \file{media/i2c/imx219.c}、\file{ov5647.c} & 传感器寄存器表与上电、出流序列 & 同名驱动 \\
+    \file{media/i2c/i2c.c} & I2C 总线类型、适配器 \code{i2c-0}（BSC0）、软件 SCCB、固件 GPIO 扩展器 & \file{i2c-core}、\file{i2c-bcm2835.c} \\
+    \file{gpu/drm/drm\_drv.c} & \code{drm\_dev\_register()}：\code{/dev/dri/card0} 与 \code{/sys/class/drm} & \file{drm\_drv.c}、\file{drm\_file.c} \\
+    \file{gpu/drm/vc4/vc4\_firmware\_kms.c} & KMS 对象（GEM、framebuffer、CRTC、connector）与 ioctl 分发；选择原生或固件后端 & \file{vc4\_drv.c}、\file{vc4\_kms.c}、\file{vc4\_firmware\_kms.c} \\
+    \file{gpu/drm/vc4/vc4\_native.c} & 写 HVS display list、HVS FIFO 1、Pixel Valve 2 时序，IRQ 42 完成翻页 & \file{vc4\_hvs.c}、\file{vc4\_plane.c}、\file{vc4\_crtc.c} \\
+    \file{gpu/drm/vc4/vc4\_v3d.c} & V3D 上电、QPU 用户程序队列、自检 & \file{vc4\_v3d.c} \\
+    \file{video/fbdev/bcm2708\_fb.c} & \code{/dev/fb0}；也为 KMS 提供固件双缓冲（640$\times$960）& \file{bcm2708\_fb.c} \\
+    \file{firmware/mbox.c} & 带锁的 property mailbox：电源域、扩展 GPIO、framebuffer 标签 & \file{raspberrypi.c} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{初始化顺序与绑定}
+\label{sec:video-init}
+
+这些驱动之间有依赖：传感器驱动要挂到 I2C 适配器上，桥接驱动要在传感器登记之后才能挑选传感器，KMS 要先拿到固件 framebuffer 才知道显示模式。它们都不互相调用初始化函数，而是靠 initcall 的\emph{级别}和同级内的\emph{序号}排好先后（\file{include/kernel/module.h}，\code{module\_init\_ord}/\code{late\_initcall\_ord}）。图~\ref{fig:video-init} 是实际顺序。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,font=\scriptsize,
+      st/.style={hbox,font=\scriptsize,text width=15mm,minimum height=9mm,inner sep=1.5pt},
+      ef/.style={font=\scriptsize,text width=18.5mm,align=left,anchor=north},
+      lv/.style={font=\scriptsize\bfseries,text=structurecolor!70!black}]
+    \draw[-{Stealth[length=2.5mm]},thick,gray!70] (-4,0) -- (144,0) node[right,lab]{时间};
+    \foreach \x/\n/\o [count=\i] in {
+        6/i2c-core/subsys,
+        27/imx219/device·4,
+        48/ov5647/device·5,
+        69/bcm2708\_fb/device·10,
+        90/v3d/device·15,
+        111/vc4-kms/device·20,
+        132/unicam/late·4}{
+      \node[st] (s\i) at (\x,10) {\code{\n}\\[-1pt]{\color{gray!70!black}\o}};
+      \draw[gray!70] (\x,0) -- (s\i.south);
+      \fill[gray!70] (\x,0) circle (0.6);
+    }
+    \node[ef] at (6,-2)   {注册 I2C 总线类型和适配器 \code{i2c-0}（BSC0）};
+    \node[ef] at (27,-2)  {登记客户端 0x10 和 I2C 驱动；按名字匹配后 probe，登记为传感器候选 1};
+    \node[ef] at (48,-2)  {同上，客户端 0x36，候选 2};
+    \node[ef] at (69,-2)  {登记 \code{/dev/fb0}；显存在第一次用到时才向固件申请};
+    \node[ef] at (90,-2)  {打开 V3D 电源域，校验 \code{IDENT0}};
+    \node[ef] at (111,-2) {取固件双缓冲（触发分配 640$\times$960）；尝试原生接管 HVS/PV2；登记 \code{card0}};
+    \node[ef] at (132,-2) {初始化缓冲队列，登记 \code{video0}；依次给候选上电读芯片 ID，绑定第一个应答的};
+    \draw[decorate,decoration={brace,amplitude=3pt}] (17,17) -- node[lab,above=3pt]{传感器先于桥接驱动登记} (58,17);
+    \draw[decorate,decoration={brace,amplitude=3pt}] (59,17) -- node[lab,above=3pt]{先有 framebuffer，KMS 才知道模式} (121,17);
+  \end{tikzpicture}
+  \caption{视频相关驱动的 initcall 顺序。上面是驱动名和“级别·序号”，下面是这一步登记了什么}
+  \label{fig:video-init}
+\end{figure}
+
+几点说明：
+
+\begin{itemize}
+  \item \textbf{传感器走的是 I2C 设备模型。} \file{imx219.c} 和 \file{ov5647.c} 各自登记一个板级描述的 \code{i2c\_client}（地址 0x10、0x36，挂在 \code{i2c-0} 上）和一个 \code{i2c\_driver}。I2C 总线的 \code{match} 按 \code{id\_table} 里的名字配对，配上以后调用驱动的 \code{probe}，\code{probe} 只做一件事：\code{camsensor\_register()}，把自己放进桥接驱动的候选表。卸载时 \code{remove} 调 \code{camsensor\_unregister()}，后者会先拿桥接驱动的 \code{busy} 锁、停流，保证 I2C 驱动消失以后不再有回调。
+  \item \textbf{候选顺序就是序号顺序。} IMX219 的序号是 4、OV5647 是 5，所以 \code{camera\_bind()} 先试 IMX219。“试”就是调用 \code{power\_on}：上电、读芯片 ID，读对了就绑定为 \code{cam.sensor}，再立刻 \code{power\_off}——启动时只认人，不出流。
+  \item \textbf{绑定失败不是终点。} 有些兼容模块第一次上电时 SCCB 不应答，所以 \code{/dev/video0} 无论如何都会登记；第一次 \code{read()}、ioctl 或 \code{pattern=} 写入时，如果还没有绑定，会再跑一次 \code{camera\_bind()}，并且每个候选重试 3 次完整的上下电。
+  \item \textbf{KMS 依赖 fbdev，而不是反过来。} \code{vc4-kms} 调 \code{bcm2708\_fb\_get\_info()}，后者第一次被调用时用一条 mailbox 消息请固件配好 640$\times$480、虚拟高度 960 的 32 位 framebuffer。固件因此建立了 HDMI 链路、启动了 Pixel Valve 2，之后 \code{vc4\_native\_kms\_init()} 才有一个“正在运行的显示管线”可以接管。
+\end{itemize}
+
+\subsection{采集路径：\code{video\_device}、\code{vb2\_queue} 与传感器子设备}
+\label{sec:video-capture}
+
+采集路径上有三个对象，都属于桥接驱动 \file{unicam.c}：
+
+\begin{itemize}
+  \item \textbf{\code{struct video\_device}}：设备节点的身份。驱动填好名字、主次设备号和 \code{file\_operations}，交给 \code{video\_register\_device()}，核心层一次完成三件事：\code{register\_chrdev()}、在 devtmpfs 里生成 \code{/dev/video0}、在 \code{/sys/class/video4linux} 下建对象。驱动本身不再直接碰这三处。
+  \item \textbf{\code{struct vb2\_queue}}：DMA 缓冲的“所有权账本”。两块固定的 512\,KiB 槽位（\code{CAMDMA} 里物理连续、非缓存映射）各有一个状态；队列里还有一个“已完成”的环形队列 \code{doneq}。所有 \code{vb2\_*} 函数都不加锁，调用者必须持有驱动的 \code{cam.lock}——和 Linux 一样，锁的粒度由驱动决定。
+  \item \textbf{\code{struct camsensor}}：绑定的传感器。桥接驱动只通过 \code{sensor\_ops} 的五个回调和两个描述结构（\code{cam\_mode}、\code{camsensor\_bus}）认识它：lane 数、是否非连续时钟、虚拟通道、行字节数、CSI-2 数据类型，Unicam 需要的配置全部从这里来。
+\end{itemize}
+
+\paragraph{缓冲的状态机.} 图~\ref{fig:vb2-states} 是一个槽位一生中经过的状态，以及每一步由谁触发。关键在于“谁拥有这块内存”：\code{QUEUED} 和 \code{ACTIVE} 时属于硬件，CPU 不能读；\code{DONE} 时属于内核的完成队列；\code{USER} 时属于用户进程，硬件不会再写它——这正是零拷贝 \code{mmap} 能安全工作的原因。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,font=\scriptsize,
+      s/.style={hbox,font=\footnotesize\ttfamily,minimum width=22mm,minimum height=8mm},
+      t/.style={-{Stealth[length=2mm]},thick,draw=structurecolor!70!black},
+      tl/.style={font=\scriptsize,align=center,text=black}]
+    \begin{scope}[on background layer]
+      \fill[orange!10,rounded corners=3pt] (32,14) rectangle (108,32);
+      \fill[green!8,rounded corners=3pt] (32,-32) rectangle (68,-14);
+      \fill[gray!8,rounded corners=3pt] (72,-32) rectangle (108,-14);
+    \end{scope}
+    \node[lab,anchor=south east] at (107.5,14.5) {硬件（Unicam DMA）持有};
+    \node[lab,anchor=north west] at (32.5,-14.5) {用户进程持有};
+    \node[lab,anchor=north east] at (107.5,-14.5) {内核完成队列};
+    \node[s] (deq) at (0,23)   {DEQUEUED};
+    \node[s] (que) at (45,23)  {QUEUED};
+    \node[s] (act) at (90,23)  {ACTIVE};
+    \node[s] (don) at (90,-23) {DONE};
+    \node[s] (usr) at (45,-23) {USER};
+    \draw[t] (deq) -- node[tl,above]{\code{queue\_slot\_locked()}\\写 \code{IBSA0/IBEA0}} (que);
+    \draw[t] (que) -- node[tl,above]{FS 中断\\\code{vb2\_buffer\_active()}} (act);
+    \draw[t] (act) -- node[tl,right,align=left]{FE 中断\\\code{vb2\_buffer\_done()}\\填 bytesused、序号、时间戳\\入 \code{doneq}，\code{wakeup()}} (don);
+    \draw[t] (don) -- node[tl,below]{\code{vb2\_dqbuf()}\\read / \code{DQBUF}} (usr);
+    \draw[t] (usr) -| node[tl,pos=0.25,below]{\code{vb2\_buffer\_release()}\\\code{QBUF}、下一次 read、close} (deq);
+    \draw[t,dashed,gray] (act.north) to[out=150,in=30] node[tl,above,text=gray!70!black]{\code{STREAMOFF}/最后一次 close：\code{vb2\_queue\_cancel()} 全部归零} (deq.north);
+  \end{tikzpicture}
+  \caption{一个 DMA 槽位的状态。底色表示这一刻谁拥有这块内存}
+  \label{fig:vb2-states}
+\end{figure}
+
+硬件只有一组影子寄存器（\code{IBSA0}/\code{IBEA0}），而且只在\emph{下一个帧开始}（FS）时才锁存。所以“排队”就是把下一块槽位的地址写进影子寄存器：FS 到来时这块槽位变成 \code{ACTIVE}，驱动立刻把另一块空闲槽位写进去，供再下一帧使用；如果两块都被用户拿着，就写一个长度为 0 的 dummy 缓冲，接收器照常收包但什么都不存（Linux 也是这样“停车”的）。用户归还槽位时，\code{release\_slot\_locked()} 会顺手把它排上，不必等下一次请求。
+
+\paragraph{一次 \code{DQBUF} 的时序.} 图~\ref{fig:cam-dqbuf-seq} 把用户调用、内核两把锁、硬件和中断放在同一条时间线上。第一次请求会先把整条链路拉起来（上电、时钟、接收器、传感器出流、丢弃预热帧），以后每次请求都只剩“排一个槽、等一个 FE”。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,font=\scriptsize,
+      hd/.style={hbox,font=\scriptsize,text width=24mm,minimum height=8mm,inner sep=1.5pt},
+      m/.style={-{Stealth[length=1.8mm]},semithick,draw=structurecolor!70!black},
+      ev/.style={-{Stealth[length=1.8mm]},semithick,dashed,draw=red!70!black},
+      ml/.style={font=\scriptsize,above,align=center},
+      act/.style={fill=structurecolor!15,draw=structurecolor!50}]
+    \node[hd] (U) at (0,0)   {用户进程};
+    \node[hd] (K) at (40,0)  {\code{camioctl}\\持 \code{cam.busy}};
+    \node[hd] (Q) at (80,0)  {\code{cam\_grab}/vb2\\持 \code{cam.lock}};
+    \node[hd] (H) at (120,0) {Unicam + 传感器\\IRQ 39};
+    \foreach \x in {0,40,80,120} \draw[gray!60] (\x,-4) -- (\x,-126);
+    % 首次：拉起链路
+    \draw[m] (0,-10) -- node[ml]{\code{ioctl(VIDIOC\_DQBUF)}} (40,-10);
+    \draw[act] (38.5,-12) rectangle (41.5,-29);
+    \node[font=\scriptsize,align=left,anchor=west,text width=36mm] at (42,-20.5)
+      {仅第一次：\code{cam\_stream\_start()}\\mailbox 开 UNICAM1 域，写 \code{PM\_CAM1}，\code{CM\_CAM1}=100\,MHz，传感器 \code{power\_on}};
+    \draw[m] (40,-35) -- node[ml]{\code{unicam\_start()}：停在 dummy 缓冲；传感器 \code{stream\_on}} (120,-35);
+    \draw[ev] (120,-43) -- node[ml,text=red!60!black]{FS $\times$ \code{warmup\_frames}：WARMUP $\to$ STREAMING} (40,-43);
+    % 每次
+    \draw[m] (40,-52) -- node[ml]{\code{cam\_grab()}} (80,-52);
+    \draw[act] (78.5,-54) rectangle (81.5,-62);
+    \draw[m] (80,-61) -- node[ml]{\code{queue\_slot\_locked()}\\槽 $k$ 写入 \code{IBSA0/IBEA0}，ARMED} (120,-61);
+    \node[font=\scriptsize,anchor=east] at (79,-66) {\code{sleep(\&done\_count)}};
+    \draw[gray!70,line width=1pt,densely dotted] (80,-63) -- (80,-89);
+    \draw[ev] (120,-73) -- node[ml,text=red!60!black]{FS：槽 $k$ $\to$ ACTIVE，排下一槽} (80,-73);
+    \draw[ev] (120,-86) -- node[ml,text=red!60!black]{FE：\code{vb2\_buffer\_done(k)}\\\code{wakeup()}} (80,-86);
+    \draw[act] (78.5,-90) rectangle (81.5,-96);
+    \node[font=\scriptsize,anchor=west] at (82,-93) {\code{vb2\_dqbuf()}：槽 $k$ $\to$ USER};
+    \draw[m] (80,-101) -- node[ml]{槽号 $k$、序号、时间戳} (40,-101);
+    \draw[m] (40,-108) -- node[ml]{\code{struct v4l2\_buffer}} (0,-108);
+    \node[font=\scriptsize,align=left,anchor=west,text width=36mm] at (1,-115) {读 \code{mmap} 区里的槽 $k$（零拷贝）};
+    \draw[m] (0,-123) -- node[ml]{\code{VIDIOC\_QBUF(k)}：USER $\to$ DEQUEUED} (40,-123);
+  \end{tikzpicture}
+  \caption{一次 \code{VIDIOC\_DQBUF}。实线是调用，红色虚线是硬件事件（CSI1 中断，或 10\,ms watchdog 轮询走同一段 \code{unicam\_service()}）}
+  \label{fig:cam-dqbuf-seq}
+\end{figure}
+
+\paragraph{两把锁.} \code{cam.busy} 是睡眠锁，保证同一时刻只有一个进程在配置或取帧——上电、写传感器寄存器都可能睡眠或忙等几十毫秒，不能在自旋锁里做。\code{cam.lock} 是自旋锁，保护槽位状态和帧状态机，中断处理 \code{unicam\_service()} 也要拿它。取帧的进程在 \code{cam.lock} 下 \code{sleep()}，\code{sleep()} 会原子地释放它，FE 中断才能进来改状态。
+
+\paragraph{三种用户接口，同一个账本.} \code{/dev/video0} 同时支持三种取帧方式，背后都是 \code{cam\_grab()} 和同一个 \code{vb2\_queue}：
+\begin{itemize}
+  \item \textbf{\code{read()} 整帧拷贝}：读 \code{sizeof(struct cam\_frame\_hdr) + 帧长}，内核把帧头和 RAW10 数据拷出去，槽位当场归还。\code{camshot} 用这种方式。
+  \item \textbf{header-only \code{read()} + \code{mmap}}：进程先把两块槽位只读映射进来，之后只读一个帧头；帧头里的 \code{reserved} 字段就是槽号，槽位留在 \code{USER} 状态直到下一次 \code{read()} 或 \code{close()}。\code{camserver} 用这种方式，省掉每帧 375\,KB 的拷贝。
+  \item \textbf{V4L2 ioctl}：\code{REQBUFS}/\code{QUERYBUF}/\code{QBUF}/\code{DQBUF}/\code{STREAMON}/\code{STREAMOFF}，语义同 Linux（表~\ref{tab:v4l2-ioctl}）。结构体和名字照搬 Linux，命令号是 xv6 自己的紧凑编码，二进制不兼容。
+\end{itemize}
+
+\begin{table}[htbp]
+  \centering
+  \caption{\code{/dev/video0} 支持的 V4L2 ioctl（\file{include/uapi/videodev2.h}）}
+  \label{tab:v4l2-ioctl}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{32mm} >{\raggedright\arraybackslash}X}
+    \toprule
+    命令 & 在本驱动里做什么 \\
+    \midrule
+    \code{QUERYCAP} & 驱动名 \code{bcm2835-unicam}，能力 CAPTURE | READWRITE | STREAMING \\
+    \code{ENUM\_FMT}、\code{G\_FMT}、\code{S\_FMT} & 列出/返回传感器的模式（640$\times$480，10 位打包 Bayer，排列由传感器决定：OV5647 为 BGGR，IMX219 为 RGGB）；\code{S\_FMT} 是协商：没有请求的尺寸就返回当前模式，开流期间不改 \\
+    \code{REQBUFS} & 只支持 \code{MMAP}；数量固定为 2（\code{CAM\_BUFFER\_COUNT}） \\
+    \code{QUERYBUF} & 返回槽位的 \code{offset}、\code{length} 和状态标志，用于 \code{mmap} \\
+    \code{QBUF} & 归还 \code{DQBUF} 拿到的槽位；开流前的 \code{QBUF} 只是所有权声明 \\
+    \code{DQBUF} & 必要时先绑定传感器、开流，再取一帧；一个文件同时只能持有一块槽位 \\
+    \code{STREAMON}/\code{OFF} & 开流并排上第一块槽位；停流并归零整个队列 \\
+    \code{G\_CTRL}/\code{S\_CTRL} & 只有 \code{V4L2\_CID\_TEST\_PATTERN}，交给 \code{sensor\_ops->set\_ctrl}，下次 \code{stream\_on} 生效 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{电源与时钟的依赖.} 桥接驱动开流前要准备三样东西，其中两样曾经是真机上收不到帧的原因：
+\begin{enumerate}
+  \item \textbf{电源域 UNICAM1}：经 mailbox 发 \code{SET\_DOMAIN\_STATE}，编号 14（设备树里是 13，发给固件要加 1）。
+  \item \textbf{CSI1 PHY 的 LDO}：\code{PM\_CAM1}（\code{0x7e100048}）的 \code{CTRLEN}、\code{LDOLPEN}、\code{LDOHPEN} 三位。官方固件处理上面那条电源域请求时会顺便写它；自写的 \code{bootcode.bin} 最初只回答“成功”而不写寄存器，结果 D-PHY 的低功耗接收器能看到 LP 状态变化，高速接收器却没电，表现为 FS、FE 计数都是 0。现在内核在开流时自己写这三位，\file{vpu-boot/mbox\_vpu.py} 处理该标签时也会写。
+  \item \textbf{lp 时钟 \code{CM\_CAM1} = 100\,MHz}：\code{cam1\_clock\_on()} 依次尝试 PLLD\_PER\,$\div$\,5、PLLC\_PER\,$\div$\,5（两者都是 500\,MHz，先看 \code{CM\_LOCK} 里对应 PLL 是否锁定），都不行才退到 19.2\,MHz 晶振，并打印用了哪一个。lp 时钟决定 D-PHY 的 settle 计数，频率偏低会导致误码。
+\end{enumerate}
+
+\subsection{显示路径：DRM/KMS 与两个后端}
+\label{sec:video-display}
+
+显示这边借用了 Linux DRM/KMS 的对象模型。和摄像头一样，核心层 \file{drm\_drv.c} 只做设备节点：由 \code{drm\_dev\_register()} 登记设备文件 \code{/dev/dri/card0} 和 sysfs 里的 drm 类对象，把 \code{open}/\code{ioctl}/\code{mmap}/\code{poll}/\code{release} 原样转给 \code{struct drm\_driver} 的回调。真正的逻辑在 \file{vc4\_firmware\_kms.c}：它维护 KMS 对象，并在两个“后端”之间二选一。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,font=\scriptsize,
+      o/.style={box,font=\scriptsize,text width=21mm,minimum height=8mm,inner sep=1.5pt},
+      fx/.style={gbox,font=\scriptsize,text width=18mm,minimum height=7mm,inner sep=1.5pt},
+      a/.style={-{Stealth[length=1.6mm]},semithick,draw=structurecolor!70!black},
+      mem/.style={draw=gray!70,fill=white,minimum width=26mm,font=\scriptsize,align=center}]
+    % 对象
+    \node[o,fill=structurecolor!22] (dev) at (0,44) {\code{drm\_device card0}\\\code{driver = vc4}};
+    \node[o] (file) at (0,28) {\code{drm\_file}\\每次 open 一个，仅一个 master};
+    \node[o] (g1) at (-12,12) {GEM handle 1\\slot 0};
+    \node[o] (g2) at (12,12)  {GEM handle 2\\slot 1};
+    \node[o] (f1) at (-12,-4) {framebuffer \code{0x100}};
+    \node[o] (f2) at (12,-4)  {framebuffer \code{0x101}};
+    \draw[a] (dev) -- node[lab,right]{\code{open()}} (file);
+    \draw[a] (file) -- node[lab,left]{\code{CREATE\_DUMB}} (g1);
+    \draw[a] (file) -- (g2);
+    \draw[a] (g1) -- node[lab,left]{\code{ADDFB}} (f1);
+    \draw[a] (g2) -- (f2);
+    \node[fx] (crtc) at (38,44) {CRTC 1};
+    \node[fx] (enc) at (38,30) {encoder 3};
+    \node[fx] (con) at (38,16) {connector 2\\HDMI-A，640$\times$480};
+    \draw[gray!70] (crtc) -- (enc) -- (con);
+    \node[lab,align=center] at (38,52) {固定对象，不可增删};
+    % 内存与 HVS
+    \node[mem,minimum height=12mm] (m0) at (70,40) {slot 0\\$640\times480\times4$};
+    \node[mem,minimum height=12mm,anchor=north] (m1) at (m0.south) {slot 1};
+    \node[mem,minimum height=5mm,anchor=north,fill=gray!10] (m2) at (m1.south) {余量};
+    \node[lab,anchor=south] at (m0.north) {4\,MiB 连续页（order 10）};
+    \node[box,font=\scriptsize,text width=22mm,anchor=west] (d0) at (88,44) {dlist @ word 32\\指向 slot 0};
+    \node[box,font=\scriptsize,text width=22mm,anchor=west] (d1) at (88,30) {dlist @ word 48\\指向 slot 1};
+    \draw[a] (d0.west) -- (m0.east);
+    \draw[a] (d1.west) -- (m1.east);
+    \node[hbox,font=\scriptsize,text width=22mm,anchor=west] (reg) at (88,14) {\code{DISPLIST1}\\选择其中一份};
+    \draw[a] (reg.north) -- (d1.south);
+    \node[gbox,font=\scriptsize,text width=22mm,anchor=west] (pv) at (88,-2) {FIFO 1 → PV2\\→ HDMI};
+    \draw[a] (reg) -- (pv);
+    \draw[a,dashed] (f2.east) -- node[lab,below]{\code{PAGE\_FLIP}：选 slot} (84.5,-4) |- (reg.west);
+    \node[lab,anchor=north,align=center,font=\scriptsize] at (68,16) {GEM 对象即固定的页对齐范围\\\code{mmap} 用 \code{PTE\_NORMAL\_NC}};
+  \end{tikzpicture}
+  \caption{KMS 对象（左）和原生后端的扫描内存（右）。用户只画不在屏幕上的那块，翻页只改 \code{DISPLIST1}}
+  \label{fig:drm-objects}
+\end{figure}
+
+\paragraph{对象.} 图~\ref{fig:drm-objects} 左边是一个进程打开 \code{card0} 后能见到的全部对象。连接器、编码器、CRTC 各只有一个，ID 固定（2、3、1），模式固定为 640$\times$480@60。每次 \code{open()} 新建一个 \code{drm\_file}，handle 和 framebuffer ID 都属于它；同一时刻只允许一个 master，第二个打开者直接失败，避免两个进程抢同一个 CRTC。\code{CREATE\_DUMB} 不是真的分配内存，而是把后端准备好的两块扫描缓冲依次发给调用者，所以最多两个 GEM 对象，尺寸必须和当前模式完全相同。关闭文件时驱动把屏幕翻回 slot 0，再清掉 \code{current\_fb} 和 master。
+
+\paragraph{两个后端.} KMS 初始化时先从 \code{bcm2708\_fb} 拿到固件建立的模式，再调用 \code{vc4\_native\_kms\_init()} 尝试接管：
+
+\begin{itemize}
+  \item \textbf{原生后端}（Pi 3 真机）：保存 HVS 和 PV2 的寄存器；从 buddy 分配器要 4\,MiB 物理连续内存，清零并 clean 数据缓存；在 HVS 的 display list SRAM 第 32、48 字处各写一份 7 字的 plane 描述（XRGB8888、尺寸、pitch、\code{0xC0000000|PA}）；把 HVS 输出缓冲的 6144～12287 像素分给 FIFO 1；直接写 PV2 的 VGA 时序并开连续输出；最后打开 PV2 的 VFP-start 中断（GPU IRQ 42）。200\,ms 内看不到 HVS 帧计数前进、或者 HVS 报 DMA 错误，就恢复保存的寄存器、释放内存，退回固件后端。
+  \item \textbf{固件后端}（QEMU，或接管失败）：两块缓冲就是固件 framebuffer 的上下两半（虚拟高度 960），翻页是一条 mailbox 消息：先 \code{WAIT\_FOR\_VSYNC} 再 \code{SET\_VIRT\_OFFSET}。QEMU 的 raspi3 模型实现了这些 mailbox 标签，却没有模拟 HVS/PV，PV2 的控制寄存器读出来是 0，驱动据此判断不能接管。
+\end{itemize}
+
+\paragraph{翻页的时序.} 图~\ref{fig:drm-flip} 是原生后端的一次 \code{PAGE\_FLIP}。HVS 只在帧边界读 \code{DISPLIST1}，所以“写寄存器”和“新画面上屏”之间隔着一个垂直消隐；驱动在 \code{commit\_lock}（可睡眠的 mutex）下写寄存器、睡到下一个 VFP-start 中断，再核对 \code{DISPLACT1} 确实换成了目标 list，然后返回 vblank 序号。用户在这之后才去画另一块缓冲，所以不会撕裂。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,font=\scriptsize,
+      fr/.style={draw=gray!60,minimum height=6mm,font=\scriptsize},
+      m/.style={-{Stealth[length=1.8mm]},semithick,draw=structurecolor!70!black},
+      ev/.style={-{Stealth[length=1.8mm]},semithick,dashed,draw=red!70!black}]
+    \node[lab,anchor=east] at (-2,24) {屏幕显示};
+    \node[lab,anchor=east] at (-2,12) {用户进程};
+    \node[lab,anchor=east] at (-2,0)  {内核};
+    \node[fr,fill=structurecolor!15,minimum width=40mm,anchor=west] at (0,24) {slot 0（帧 $n$）};
+    \node[fr,fill=structurecolor!15,minimum width=40mm,anchor=west] at (40,24) {slot 0（帧 $n{+}1$）};
+    \node[fr,fill=orange!25,minimum width=40mm,anchor=west] at (80,24) {slot 1（帧 $n{+}2$）};
+    \node[fr,fill=green!15,minimum width=46mm,anchor=west] at (0,12) {画 slot 1（\code{mmap} 写）};
+    \node[fr,fill=green!15,minimum width=34mm,anchor=west] at (86,12) {画 slot 0};
+    \foreach \x in {40,80,120} {\draw[red!60,thick] (\x,18) -- (\x,30); \node[font=\tiny,text=red!60!black,anchor=south] at (\x,30) {VFP 中断};}
+    \draw[m] (48,12) -- node[lab,right,pos=0.5]{\code{PAGE\_FLIP(0x101)}} (48,2);
+    \node[box,font=\scriptsize,anchor=west,text width=30mm] (w) at (49,-4) {写 \code{DISPLIST1}=48，\code{sleep()}};
+    \draw[ev] (80,18) -- (80,2);
+    \node[box,font=\scriptsize,anchor=west,text width=32mm] at (81,-4) {\code{sequence++}，唤醒；核对 \code{DISPLACT1}};
+    \draw[m] (84,2) -- node[lab,right]{返回序号} (84,12);
+  \end{tikzpicture}
+  \caption{原生后端的一次翻页。请求在帧 $n{+}1$ 中间到达，HVS 在下一个帧边界才换 list，调用者一直睡到那一刻}
+  \label{fig:drm-flip}
+\end{figure}
+
+\paragraph{fbdev 兼容层.} \code{/dev/fb0} 仍然存在，给启动控制台和老程序用：\code{mmap} 把整块固件 framebuffer 以 \code{PTE\_NORMAL\_NC}（Linux 的 write-combine）映射进来，\code{FBIOGET\_FSCREENINFO}/\code{VSCREENINFO} 报告几何参数。原生后端接管后，屏幕上显示的是 buddy 分配的那 4\,MiB，而不是固件 framebuffer，所以两边不要同时画。
+
+\paragraph{V3D.} \file{vc4\_v3d.c} 不参与显示，它经 mailbox 打开 V3D 电源域后，直接用 V3D 寄存器向 QPU 提交用户程序（\code{SRQUA}/\code{SRQPC}，等 \code{SRQCS} 的完成计数）。它借 \code{card0} 的两个私有 ioctl 对外：\code{DRM\_IOCTL\_VC4\_V3D\_INFO} 读硬件参数，\code{DRM\_IOCTL\_VC4\_QPU\_SELFTEST} 在每个 QPU 上跑一段手写程序并核对结果。V3D 没有 IOMMU，所以还不允许用户提交任意 QPU 代码。
+
+\paragraph{用自写 \code{bootcode.bin} 启动时.} 上面所说的“固件”在这种情况下是 \file{vpu-boot} 里的 VPU 代码：\file{display\_vpu.py} 自己起 PLLH、HDMI、PV2 和 HVS，输出 640$\times$480@60；\file{mbox\_vpu.py} 回答 framebuffer 标签（\code{0x00040001} 分配、\code{0x00048009} 设偏移、\code{0x0004800e} 等垂直同步）和电源域标签。内核这边的代码完全一样，只是 \code{vc4\_dump\_display\_regs()} 打印的寄存器值可以拿来和官方固件对比。
+
+\subsection{与 Linux 的对照和扩展点}
+\label{sec:video-linux}
+
+表~\ref{tab:video-linux} 把本节出现的对象和 Linux 一一对上。差别主要在“规模”：Linux 的媒体控制器、子设备节点、异步通知链和原子 KMS 提交，在这里都缩成了一个固定的候选表、一组固定对象和一次同步翻页。
+
+\begin{table}[htbp]
+  \centering
+  \caption{视频子系统与 Linux 的对照}
+  \label{tab:video-linux}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{30mm} >{\raggedright\arraybackslash}p{40mm} >{\raggedright\arraybackslash}X}
+    \toprule
+    概念 & Linux & 本项目 \\
+    \midrule
+    视频设备节点 & \code{video\_device}、\code{v4l2\_fh} & \code{video\_device}；每个打开文件一个 \code{cam\_file}（持有的槽号） \\
+    缓冲队列 & \code{vb2\_queue}；MMAP、USERPTR、DMABUF & \code{vb2\_queue}，只有 MMAP，两块固定槽 \\
+    传感器 & \code{v4l2\_subdev}、\code{v4l2\_ctrl\_handler} & \code{camsensor} + \code{sensor\_ops}；控制值缓存，\code{stream\_on} 时写入 \\
+    桥接与传感器配对 & 设备树端点 + \code{v4l2\_async} 通知链 & \code{camsensor\_register()} 候选表，\code{camera\_bind()} 按顺序试 \\
+    传感器所在总线 & \code{i2c\_client}/\code{i2c\_driver}，设备树实例化 & 同名结构，板级代码登记客户端 \\
+    ioctl 编码 & \code{\_IOWR('V', n, type)} & 固定编号 \code{0x56xx}，二进制不兼容 \\
+    DRM 设备 & \code{drm\_device}、\code{drm\_file}、主/次节点 & 同名结构，只有 \code{card0}，一个 master \\
+    显示对象 & plane、CRTC、encoder、connector，可热插拔 & 固定 CRTC 1、encoder 3、connector 2，模式固定 \\
+    缓冲 & GEM（CMA 分配）、dumb buffer & 两个 GEM 对象，指向后端预先准备的两块扫描缓冲 \\
+    提交 & 原子提交、异步翻页事件 & 同步 \code{PAGE\_FLIP}，睡到 vblank 再返回；\code{poll} 只报 \code{POLLOUT} \\
+    fbdev & \code{drm\_fbdev\_generic} 模拟 & 独立的 \file{bcm2708\_fb.c}，同时充当固件后端 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{加一个新传感器.} 只动一个新文件：写好 \code{cam\_mode} 表和 \code{sensor\_ops}（上电读 ID、按模式写寄存器、开/停流、缓存控制值），登记一个 \code{i2c\_client} 和 \code{i2c\_driver}，\code{probe} 里调 \code{camsensor\_register()}，用 \code{module\_init\_ord} 选一个小于 \code{unicam} 的位置。\file{imx219.c} 就是这样加进来的，\file{unicam.c} 一行没改。唯一的限制在 \code{mode\_supported()}：最多 2 条 lane，行字节数是 16 的倍数，一帧不超过 512\,KiB。
+
+\paragraph{加一个新显示模式.} 目前做不到只改一处。模式同时写死在三个地方：\file{bcm2708\_fb.c} 向固件申请的 640$\times$480、\file{vc4\_native.c} 的 PV2 时序和 display list 尺寸、KMS 报告的固定 \code{modeinfo}。要支持别的分辨率，需要先把 HDMI 像素时钟、PHY 和 EDID 也收归内核（Linux 的 \file{vc4\_hdmi.c}），再让 CRTC 接受 \code{SETCRTC}——这是下一阶段的工作。
+
+\paragraph{用户程序.} 表~\ref{tab:video-users} 列出了现有的三个程序各用到哪一套接口。
+
+\begin{table}[htbp]
+  \centering
+  \caption{视频相关的用户程序}
+  \label{tab:video-users}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{20mm} >{\raggedright\arraybackslash}p{46mm} >{\raggedright\arraybackslash}X}
+    \toprule
+    程序 & 用到的接口 & 做什么 \\
+    \midrule
+    \code{camshot} & \code{read()} 整帧；\code{write("pattern=N")} & 拍一帧，RAW10 $\to$ 去黑电平 $\to$ 去马赛克 $\to$ 白平衡 $\to$ gamma $\to$ BMP/JPEG；\code{-v} 连拍 \\
+    \code{camserver} & 只读 \code{mmap} + header-only \code{read()} & HTTP MJPEG 推流；采集、JPEG、发送三级流水线，只有有人看时才开流 \\
+    \code{drmtest} & \code{DRM\_IOCTL\_*}、\code{mmap} & 建两块 dumb buffer，离屏画渐变，在 vblank 交替翻页 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+接下来的 \ref{sec:camera} 节从硬件开始，把摄像头这一条路径完整走一遍。
