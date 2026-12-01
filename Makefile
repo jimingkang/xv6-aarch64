@@ -227,6 +227,9 @@ endif
 ifneq ($(filter dlhigh,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_DLHIGH
 endif
+ifneq ($(filter dlend,$(VC4NATIVE)),)
+CFLAGS += -DVC4_NATIVE_DLEND
+endif
 CFLAGS += -ffreestanding -fno-common -nostdlib
 CFLAGS += -I.
 CFLAGS += -Iinclude

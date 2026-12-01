@@ -212,6 +212,13 @@ write_dlist(uint32 index, uint64 pa)
   volatile uint32 *dlist = (volatile uint32 *)(VC4_HVS_BASE +
                                                HVS_DLIST_START);
 
+#ifdef VC4_NATIVE_DLEND
+  // make VC4NATIVE=dlend (debug): write only an END word, no plane.
+  (void)pa;
+  dlist[index] = HVS_CTL_END;
+  asm volatile("dsb sy" ::: "memory");
+  return;
+#endif
   // XRGB8888 in CPU memory is ABGR byte order from the HVS point of view.
   dlist[index + 0] = HVS_CTL_VALID | HVS_CTL_SIZE(VC4_DLIST_WORDS) |
                      HVS_CTL_ORDER_ABGR | HVS_CTL_EXPAND |
