@@ -268,7 +268,8 @@ drmtest          KMS                 vc4_native.c          HVS（寄存器+dlist
                                                        HVS ══FIFO1══> PV2 ══> HDMI → 显示器
 
 可选（未实现）：CAMDMA 槽 - -TMU 读- -> V3D 的 QPU - -VDW 写- -> buddy 后缓冲
-旁路：/dev/fb0 程序、win32k ══写像素══> 固件 fb（只在固件回退时被 HVS 扫描）
+win32k（含 camview 窗口）─drm_client─> GEM buf 0/1；鼠标 = HVS 第二个平面（硬件光标）
+旁路：/dev/fb0 程序 ══写像素══> 固件 fb（只在固件回退时被 HVS 扫描）
 ```
 
 三块内存，三个主人：
@@ -276,15 +277,15 @@ drmtest          KMS                 vc4_native.c          HVS（寄存器+dlist
 | 内存 | 位置 | 谁写 | 谁读 | 记账 |
 |---|---|---|---|---|
 | `CAMDMA` 槽 0/1 + 空页 | 物理 `0x07200000`，2 MiB，不可缓存 | Unicam（DMA） | 用户 `mmap`（只读）、以后可能是 V3D 或 HVS | `vb2_queue` |
-| buddy 扫描内存 buf 0/1 | `__get_free_pages(10)`，4 MiB | 用户经 card0 `mmap`（CPU），以后可能是 V3D | HVS（DMA） | GEM handle 1/2，FB `0x100/0x101` |
-| 固件 framebuffer | mailbox `0x00040001` 分配 | `/dev/fb0` 程序、win32k | HVS，仅固件回退时 | `bcm2708_fb.c` |
+| buddy 扫描内存 buf 0/1 | `__get_free_pages(10)`，4 MiB | 用户经 card0 `mmap`（CPU）、win32k（内核客户端），以后可能是 V3D | HVS（DMA） | GEM handle 1/2，FB `0x100/0x101` |
+| 固件 framebuffer | mailbox `0x00040001` 分配 | `/dev/fb0` 程序 | HVS，仅固件回退时 | `bcm2708_fb.c` |
 
 要点：
 
 - **三个 DMA 主设备共用一个地址空间。** Unicam 的 `IBSA0`、HVS dlist 里的指针字、V3D 的 `SRQUA`/`SRQPC` 写的都是 `0xC0000000|PA`。它们之间没有 IOMMU，也没有 CPU cache。所以零拷贝在硬件上可行；也正因为没有 IOMMU，V3D 还不能放开用户提交 QPU 代码。
 - **卡住零拷贝的是格式，不是内存。** 摄像头槽里是 RAW10 Bayer，HVS 只认 RGB 和 YUV。今天的路径是 ①→②或③→④→⑤→⑥，由 CPU 转换格式。要去掉 CPU 这一步有两条路：换一个直接输出 YUV 或 RGB 的传感器，再加一个把 `CAMDMA` 槽包成 GEM 对象的 import ioctl，让 HVS 直接扫描槽；或者让 V3D 经 TMU 读槽、经 VDW 写后缓冲。两条都还没实现。
 - **所有权规则。** 缓冲在屏幕上时 HVS 一直在读它，生产者不能写。要等下一次 `PAGE_FLIP` 完成、`DISPLACT1` 已指向新的 dlist，旧缓冲才能还回去。如果 HVS 直接扫描摄像头槽，槽数至少要从 2 增加到 3：一个在显示，一个在采集，一个备用。否则 Unicam 会经常停在空页上，造成丢帧。
-- **win32k 和原生后端。** camview 通过 win32k 合成到固件 fb，但原生后端接管后 HVS 读的是 buddy 内存，所以 camview 的画面可能看不到。这一点还没在真机上验证；确认方法是看日志里有没有 `vc4-native: HVS1/PV2 owns scanout`。
+- **win32k 与 card0 统一。** 合并 rpi3-win32kvc4 后，win32k 是 card0 的内核 DRM 客户端（`include/kernel/drm_client.h`）：拿到 GEM 的两块扫描缓冲（原生后端时就是 buddy 4 MiB），把窗口合成进后缓冲，vblank 翻页。鼠标是 HVS dlist 里的第二个平面（硬件光标，64×64 ARGB，per-pixel alpha，按屏幕裁剪），移动光标只改位置字。camview 经 win32k 合成，所以和 drmtest 走同一套显示驱动；固件 framebuffer 只剩 `/dev/fb0` 在用。win32k 有窗口时是 card0 的 master，drmtest 要等最后一个窗口关闭、win32k 归还显示后才能打开。
 
 ## 5. 与 Linux 对照
 

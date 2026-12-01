@@ -492,7 +492,8 @@
     % 内核对象
     \node[n=13mm] (vb2) at (13,94) {\code{vb2\_queue}};
     \node[n=25mm] (gem) at (82,94) {GEM handle 1 / 2\\FB \code{0x100} / \code{0x101}};
-    \node[n=18mm] (kfb) at (116,94) {\file{bcm2708\_fb.c}\\\file{win32k.c}};
+    \node[n=18mm] (kfb) at (116,94) {\file{bcm2708\_fb.c}};
+    \node[n=15mm] (w32) at (47,94) {\file{win32k.c}\\内核客户端};
     % 物理内存
     \node[m,minimum width=9mm]  (s0) at (6,64)    {槽 0};
     \node[m,minimum width=9mm]  (s1) at (15.5,64) {槽 1};
@@ -506,7 +507,7 @@
     % 硬件
     \node[h=19mm] (uni) at (13,30)  {传感器 $\to$ CSI-2\\$\to$ Unicam};
     \node[h=17mm] (v3d) at (46,30)  {V3D\\12 个 QPU};
-    \node[h=17mm] (hvs) at (76,30)  {HVS\\dlist 32 / 48};
+    \node[h=19mm] (hvs) at (76,30)  {HVS\\主平面 + 光标};
     \node[h=8mm]  (pv)  at (98,30)  {PV2};
     \node[h=15mm] (hd)  at (119,30) {HDMI\\$\to$ 显示器};
     % 1：采集
@@ -516,11 +517,12 @@
     % 2、3、4：CPU
     \draw[dat] (24.5,67.5) -- node[num,pos=.4]{2} node[t,pos=.4,left=1.5mm]{\code{mmap}\\只读} (24.5,108.4);
     \draw[dat] (26.5,67.5) -- node[num,pos=.45]{3} node[t,pos=.45,right=1.5mm]{CPU 读原始帧} (app.south west);
-    \draw[dat] (app.south east) -- node[num,pos=.5]{4} node[t,pos=.5,left=1.5mm]{CPU 去马赛克\\写后缓冲} (b0.north west);
+    \draw[dat] (app.south east) -- node[num,pos=.7]{4} node[t,pos=.7,left=1.5mm]{CPU 去马赛克\\写后缓冲} (b0.north west);
     % 5：翻页
     \draw[ctl] (drmt.south) -- node[t,right]{\code{PAGE\_FLIP}} (drmt.south |- gem.north);
     \draw[ctl] (app.east) -| ([xshift=-9mm]gem.north);
     \draw[ctl] (82,90.5) -- (82,67.5);
+    \draw[ctl] (w32.east) -- node[t,below,pos=.6]{\code{drm\_client}} (gem.west);
     \draw[ctl] (gem.east) -- (100,94) -- node[num,pos=.35]{5} node[t,pos=.35,right=1.5mm]{写\\\code{DISPLIST1}} (100,40) -| ([xshift=4mm]hvs.north);
     % 6：扫描
     \draw[dat] (74.5,60.5) -- node[num,pos=.6]{6} node[t,pos=.6,right=1.5mm]{DMA 读前缓冲} (74.5,34);
@@ -537,14 +539,14 @@
     \draw[ctl] (48,12) -- ++(8,0); \node[t,anchor=west] at (57,12) {控制};
     \draw[opt] (74,12) -- ++(8,0); \node[t,anchor=west] at (83,12) {可选：V3D 去马赛克};
   \end{tikzpicture}
-  \caption{视频数据流与内存归属。三块内存各有主人：\code{CAMDMA} 归 Unicam 和 \code{vb2\_queue}，buddy 的 4\,MiB 归 GEM 和 HVS，固件 framebuffer 归 fbdev。三个 DMA 主设备都用总线地址 \code{0xC0000000|PA} 访问内存，中间没有 IOMMU。数字是“摄像头上屏”的顺序；第 2 到 4 步由 CPU 完成，因为 HVS 不认 Bayer。}
+  \caption{视频数据流与内存归属。三块内存各有主人：\code{CAMDMA} 归 Unicam 和 \code{vb2\_queue}，buddy 的 4\,MiB 归 GEM 和 HVS，固件 framebuffer 只剩 \code{/dev/fb0}。win32k（包括 camview 的窗口）作为 card0 的内核客户端，也画进 buddy 那两块。三个 DMA 主设备都用总线地址 \code{0xC0000000|PA} 访问内存，中间没有 IOMMU。数字是“摄像头上屏”的顺序；第 2 到 4 步由 CPU 完成，因为 HVS 不认 Bayer。}
   \label{fig:video-dataflow}
 \end{figure}
 
 读这张图要抓住三点。
 
 \begin{itemize}
-  \item \textbf{三块内存，三个主人。} \code{CAMDMA} 是链接脚本之外预留的 2\,MiB，不可缓存，放两个帧槽和一个空页；Unicam 往里写，\code{vb2\_queue} 记录每个槽现在归谁。buddy 分配的 4\,MiB 是 GEM 的后备内存，handle 1、2 就是其中的 buf 0、buf 1，HVS 从这里读。固件 framebuffer 是 mailbox 分配的，\code{/dev/fb0} 和 win32k 往里画；原生后端接管以后 HVS 不再读它。
+  \item \textbf{三块内存，三个主人。} \code{CAMDMA} 是链接脚本之外预留的 2\,MiB，不可缓存，放两个帧槽和一个空页；Unicam 往里写，\code{vb2\_queue} 记录每个槽现在归谁。buddy 分配的 4\,MiB 是 GEM 的后备内存，handle 1、2 就是其中的 buf 0、buf 1，HVS 从这里读。固件 framebuffer 是 mailbox 分配的，现在只有 \code{/dev/fb0} 还往里画；原生后端接管以后 HVS 不再读它。win32k 是 card0 的内核客户端（\file{drm\_client.h}）：它拿到 GEM 的两块扫描缓冲，把窗口合成进后缓冲再 vblank 翻页，鼠标是 HVS 的第二个平面（硬件光标，64$\times$64 ARGB，按屏幕裁剪），移动光标只改 dlist 里的位置字，不写像素。camview 的画面经 win32k 合成，所以和 drmtest 走的是同一套显示驱动。
   \item \textbf{三个 DMA 主设备共用一个地址空间。} Unicam 的 \code{IBSA0}、HVS dlist 里的指针字、V3D 的 \code{SRQUA}/\code{SRQPC} 写的都是 \code{0xC0000000|PA}。它们之间没有 IOMMU，也没有 CPU cache；只要知道物理地址，任何一个都能读写另外两个的内存。这就是“零拷贝”在硬件上可行的原因，也是 V3D 不能放开用户代码的原因。
   \item \textbf{卡住零拷贝的是格式，不是内存。} 摄像头槽里是 RAW10 Bayer，HVS 只认 RGB 和 YUV。所以今天的路径是 1$\to$2 或 3$\to$4$\to$5$\to$6：CPU 把 Bayer 转成 XRGB8888 写进后缓冲，再翻页。要去掉 CPU 这一步有两条路：换一个直接输出 YUV 或 RGB 的传感器，加一个把 \code{CAMDMA} 槽包成 GEM 对象的 import ioctl，让 HVS 直接扫描槽；或者让 V3D 的 QPU 经 TMU 读槽、经 VDW 写后缓冲（紫色虚线）。两条都还没实现。
 \end{itemize}
