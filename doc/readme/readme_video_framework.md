@@ -196,7 +196,49 @@ drm_file（每次 open 一个，只允许一个 master）
 
 HVS 只在帧边界读 `DISPLIST1`，调用者睡到下一个 VFP 才返回，之后才去画另一块，所以不撕裂。
 
-### 4.2 fbdev、V3D 与自写 bootcode
+### 4.2 KMS 与 HVS 的完整通信过程
+
+（书中图“KMS 与 HVS 的通信过程”的字符版。`→` 是调用/写寄存器，`⇠` 是读回/返回，`══►` 是像素数据，`~~►` 是 PV2 中断。）
+
+```text
+drmtest          KMS                 vc4_native.c          HVS（寄存器+dlist SRAM）   PV2→HDMI        DRAM(4 MiB)
+   │              │                       │                         │                    │                │
+阶段 1  开机：内核接管 HVS/PV2（一次）
+   │              │ vc4_native_kms_init() →│                         │                    │                │
+   │              │                       │⇠ save_registers()：读原值 │                    │                │
+   │              │                       │ __get_free_pages(10)、清零、dc cvac ─────────────────────────────►│
+   │              │                       │ dlist@32→slot0、dlist@48→slot1 →│                │                │
+   │              │                       │ DISPBASE1、DISPBKGND1 ──►│                    │                │
+   │              │                       │ DISPLIST1=32、DISPCTRL1=EN ──►│                  │                │
+   │              │                       │ HORZA/B、VERTA/B、CONTROL、VIDEN ───────────────►│                │
+   │              │                       │⇠ DISPSTAT1 帧计数前进（≤200 ms，否则恢复并回退） │                │
+   │              │                       │ INTEN=VFP_START、开 IRQ 42 ─────────────────────►│                │
+   │              │⇠ 两块 640x480 ─────────│                         │                    │                │
+阶段 2  用户准备两块缓冲
+   │ open（成为 master）→│                 │                         │                    │                │
+   │ CREATE_DUMB×2 →│ handle 1/2 = slot 0/1 │                         │                    │                │
+   │ MAP_DUMB+mmap →│ remap_pfn_range（非缓存）─────────────────────────────────────────────────────────────►│
+   │ ADDFB×2 ──────→│ fb 0x100 / 0x101      │                         │                    │                │
+阶段 3  每一帧：HVS 自己取像素，CPU 不参与
+   │              │                       │                         │◄══ 按 dlist 第 4 字的地址取像素 ════════│
+   │              │                       │                         │══ FIFO 1 ════════► │                │
+   │              │                       │◄~~ VFP 中断（IRQ 42）：sequence++、wakeup() ~~~│                │
+阶段 4  一次翻页
+   │══ 在后台的 slot 1 画下一帧（mmap 直接写）══════════════════════════════════════════════════════════════►│
+   │ PAGE_FLIP(0x101) →│                    │                         │                    │                │
+   │              │ commit_lock；page_flip(1) →│                     │                    │                │
+   │              │                       │ DISPLIST1=48 ──────────►│ 帧边界才换用 dlist@48 │                │
+   │              │                       │ sleep(&sequence)        │                    │                │
+   │              │                       │◄~~ VFP 中断：sequence++、唤醒 ~~~~~~~~~~~~~~~~~~~│                │
+   │              │                       │⇠ 读 DISPLACT1 == 48      │                    │                │
+   │              │⇠ 返回序号 ──────────────│                         │                    │                │
+   │⇠ current_fb=0x101                     │                         │                    │                │
+```
+
+每条“写寄存器”都对应 `vc4_native.c` 里的一行 `hvs_write()` / `pv_write()`。HDMI 编码器、PHY 和 PLLH
+（像素时钟）不在这张图里：它们由 bootcode（`vpu-boot/display_vpu.py`）或官方固件建立，内核接管后不再改动。
+
+### 4.3 fbdev、V3D 与自写 bootcode
 
 - `/dev/fb0`：给启动控制台和老程序，`mmap` 整块固件 framebuffer（`PTE_NORMAL_NC`），
   `FBIOGET_FSCREENINFO/VSCREENINFO`。原生后端接管后屏幕显示的是 buddy 那 4 MiB，两边别同时画。

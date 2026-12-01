@@ -378,6 +378,78 @@
   \label{fig:drm-flip}
 \end{figure}
 
+\paragraph{KMS 与 HVS 之间的完整通信.} 图~\ref{fig:kms-hvs-seq} 把上面几段串成一条时间线：开机时内核怎样从 VPU 手里接过 HVS 和 PV2，用户程序怎样拿到两块缓冲，接管之后每一帧 HVS 自己怎样取像素，以及一次 \code{PAGE\_FLIP} 在各个部件之间来回了哪几步。图里每一条“写寄存器”都对应 \file{vc4\_native.c} 里的一行 \code{hvs\_write()} 或 \code{pv\_write()}。
+
+\begin{figure}[p]
+  \centering
+  \begin{tikzpicture}[x=0.9mm,y=1mm,font=\scriptsize,
+      hd/.style={hbox,font=\scriptsize,text width=18mm,minimum height=9mm,inner sep=1.5pt},
+      m/.style={-{Stealth[length=1.6mm]},semithick,draw=structurecolor!70!black},
+      r/.style={-{Stealth[length=1.6mm]},semithick,dashed,draw=gray!70!black},
+      px/.style={-{Stealth[length=2mm]},line width=1.2pt,draw=orange!85!black},
+      ev/.style={-{Stealth[length=1.6mm]},semithick,dashed,draw=red!70!black},
+      ml/.style={font=\scriptsize,above=-0.5pt,align=center,inner sep=1pt},
+      ph/.style={font=\scriptsize\bfseries,text=structurecolor!60!black,anchor=north east},
+      nt/.style={font=\scriptsize,align=left,fill=white,inner sep=1pt}]
+    % 阶段底色
+    \begin{scope}[on background layer]
+      \fill[gray!6]   (-12,-4)   rectangle (140,-66);
+      \fill[green!5]  (-12,-68)  rectangle (140,-98);
+      \fill[orange!7] (-12,-100) rectangle (140,-123);
+      \fill[structurecolor!5] (-12,-125) rectangle (140,-175);
+    \end{scope}
+    \node[ph] at (140,-4)   {阶段 1　开机：内核接管 HVS/PV2（一次）};
+    \node[ph] at (140,-68)  {阶段 2　用户准备两块缓冲};
+    \node[ph] at (140,-100) {阶段 3　每一帧：HVS 自己取像素，CPU 不参与};
+    \node[ph] at (140,-125) {阶段 4　一次翻页};
+    % 参与者
+    \node[hd] (U) at (0,4)   {用户程序\\\code{drmtest}};
+    \node[hd] (K) at (25,4)  {KMS\\{\tiny\file{vc4\_firmware\_kms.c}}};
+    \node[hd] (N) at (51,4)  {原生后端\\\file{vc4\_native.c}};
+    \node[hd] (H) at (78,4)  {HVS\\寄存器 + dlist SRAM};
+    \node[hd] (P) at (104,4) {Pixel Valve 2\\$\to$ HDMI};
+    \node[hd,fill=gray!10,draw=gray!70] (D) at (129,4) {DRAM\\4\,MiB 扫描内存};
+    \foreach \x in {0,25,51,78,104,129} \draw[gray!50] (\x,-0.5) -- (\x,-175);
+    % ① 接管
+    \draw[m] (25,-11) -- node[ml]{\code{vc4\_native\_kms\_init()}} (51,-11);
+    \draw[r] (78,-16) -- node[ml]{\code{save\_registers()}：读出原值} (51,-16);
+    \draw[m] (51,-22) -- node[ml]{\code{\_\_get\_free\_pages(10)}，清零，\code{dc cvac}} (129,-22);
+    \draw[m] (51,-30) -- node[ml]{dlist@32 $\to$ slot 0\\dlist@48 $\to$ slot 1} (78,-30);
+    \draw[m] (51,-35) -- node[ml]{\code{DISPBASE1}、\code{DISPBKGND1}} (78,-35);
+    \draw[m] (51,-41) -- node[ml]{\code{DISPLIST1}=32，\code{DISPCTRL1}=EN} (78,-41);
+    \draw[m] (51,-47) -- node[ml]{\code{HORZA/B}、\code{VERTA/B}、\code{CONTROL}、\code{VIDEN}} (104,-47);
+    \draw[r] (78,-53) -- node[ml]{\code{DISPSTAT1} 帧计数前进（$\le$200\,ms）} (51,-53);
+    \draw[m] (51,-59) -- node[ml]{\code{INTEN}=VFP\_START，开 IRQ 42} (104,-59);
+    \draw[r] (51,-64) -- node[ml]{两块 640$\times$480} (25,-64);
+    % ② 用户
+    \draw[m] (0,-75) -- node[ml]{\code{open}：成为 master} (25,-75);
+    \draw[m] (0,-81) -- node[ml]{\code{CREATE\_DUMB}$\times$2} (25,-81);
+    \node[nt,anchor=west] at (26,-81) {handle 1/2 = slot 0/1};
+    \draw[m] (0,-87) -- node[ml]{\code{MAP\_DUMB}+\code{mmap}} (25,-87);
+    \draw[r] (25,-87) -- node[ml]{\code{remap\_pfn\_range}，非缓存映射} (129,-87);
+    \draw[m] (0,-94) -- node[ml]{\code{ADDFB}$\times$2} (25,-94);
+    \node[nt,anchor=west] at (26,-94) {fb \code{0x100}/\code{0x101}};
+    % ③ 每帧
+    \draw[px] (129,-108) -- node[ml,text=orange!50!black]{按 dlist 第 4 字的地址取像素} (78,-108);
+    \draw[px] (78,-114) -- node[ml,text=orange!50!black]{FIFO 1} (104,-114);
+    \draw[ev] (104,-121) -- node[ml,text=red!60!black]{VFP 中断（IRQ 42）：\code{sequence++}，\code{wakeup()}} (51,-121);
+    % ④ 翻页
+    \draw[px] (0,-134) -- node[ml,text=orange!50!black]{在后台的 slot 1 画下一帧（\code{mmap} 直接写）} (129,-134);
+    \draw[m] (0,-140) -- node[ml]{\code{PAGE\_FLIP}(0x101)} (25,-140);
+    \draw[m] (25,-146) -- node[ml]{持 \code{commit\_lock}\\\code{page\_flip(1)}} (51,-146);
+    \draw[m] (51,-152) -- node[ml]{\code{DISPLIST1}=48} (78,-152);
+    \node[nt,anchor=east] at (50,-155) {\code{sleep(\&sequence)}};
+    \draw[gray!70,line width=1pt,densely dotted] (51,-154) -- (51,-160);
+    \node[nt,anchor=west] at (79,-152) {帧边界才换用 dlist@48};
+    \draw[ev] (104,-160) -- node[ml,text=red!60!black]{VFP 中断：\code{sequence++}，唤醒} (51,-160);
+    \draw[r] (78,-166) -- node[ml]{读 \code{DISPLACT1}==48} (51,-166);
+    \draw[r] (51,-171) -- node[ml]{返回序号} (25,-171);
+    \draw[r] (25,-174) -- node[ml]{\code{current\_fb}=0x101} (0,-174);
+  \end{tikzpicture}
+  \caption{KMS 与 HVS 的通信过程。实线是调用或写寄存器，灰色虚线是读回或返回，粗橙线是像素数据，红色虚线是 PV2 中断}
+  \label{fig:kms-hvs-seq}
+\end{figure}
+
 \paragraph{fbdev 兼容层.} \code{/dev/fb0} 仍然存在，给启动控制台和老程序用：\code{mmap} 把整块固件 framebuffer 以 \code{PTE\_NORMAL\_NC}（Linux 的 write-combine）映射进来，\code{FBIOGET\_FSCREENINFO}/\code{VSCREENINFO} 报告几何参数。原生后端接管后，屏幕上显示的是 buddy 分配的那 4\,MiB，而不是固件 framebuffer，所以两边不要同时画。
 
 \paragraph{V3D.} \file{vc4\_v3d.c} 不参与显示，它经 mailbox 打开 V3D 电源域后，直接用 V3D 寄存器向 QPU 提交用户程序（\code{SRQUA}/\code{SRQPC}，等 \code{SRQCS} 的完成计数）。它借 \code{card0} 的两个私有 ioctl 对外：\code{DRM\_IOCTL\_VC4\_V3D\_INFO} 读硬件参数，\code{DRM\_IOCTL\_VC4\_QPU\_SELFTEST} 在每个 QPU 上跑一段手写程序并核对结果。V3D 没有 IOMMU，所以还不允许用户提交任意 QPU 代码。
