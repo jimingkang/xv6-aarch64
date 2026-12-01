@@ -112,7 +112,8 @@ DRIVER_CHAR_OBJS = \
   $K/drivers/gpu/drm/drm_drv.o \
   $K/drivers/gpu/drm/vc4/vc4_native.o \
   $K/drivers/gpu/drm/vc4/vc4_v3d.o \
-  $K/drivers/gpu/drm/vc4/vc4_firmware_kms.o
+  $K/drivers/gpu/drm/vc4/vc4_firmware_kms.o \
+  $K/drivers/video/win32k.o
 
 DRIVER_TTY_OBJS = \
   $K/drivers/tty/console.o \
@@ -653,6 +654,19 @@ $U/_camserver: $U/camserver.o $U/camproc.o $U/jpeg.o $(ULIB) $(USER_LINK_STAMP)
 	$(OBJDUMP) -S $@ > $U/camserver.asm
 	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/camserver.sym
 
+$U/_camview: $U/camview.o $U/camproc.o $U/jpeg.o $U/win32.o $(ULIB) $(USER_LINK_STAMP)
+	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e main -o $@ $(filter-out $(USER_LINK_STAMP),$^)
+	$(OBJDUMP) -S $@ > $U/camview.asm
+	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/camview.sym
+
+# Windowed programs: each is its own process on top of the kernel window
+# manager (win32k), linked with the user32/gdi32 library in win32.c.
+WINPROGS = explorer notepad calc cmd taskmgr
+$(WINPROGS:%=$U/_%): $U/_%: $U/%.o $U/win32.o $(ULIB) $(USER_LINK_STAMP)
+	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e main -o $@ $(filter-out $(USER_LINK_STAMP),$^)
+	$(OBJDUMP) -S $@ > $U/$*.asm
+	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/$*.sym
+
 mkfs/mkfs: mkfs/mkfs.c mkfs/lsdir.c include/kernel/fs.h include/kernel/param.h
 	gcc -Werror -Wall -idirafter include -o mkfs/mkfs mkfs/mkfs.c mkfs/lsdir.c
 
@@ -708,12 +722,19 @@ UPROGS=\
 	$U/_mmaptest\
 	$U/_drmtest\
 	$U/_v3dtest\
+	$U/_gui\
+	$U/_explorer\
+	$U/_notepad\
+	$U/_calc\
+	$U/_cmd\
+	$U/_taskmgr\
 	$U/_cowtest\
 	$U/_grind\
 	$U/_wc\
 	$U/_zombie\
 	$U/_camshot\
 	$U/_camserver\
+	$U/_camview\
 	$U/_chrt\
 	$U/_taskset\
 	$U/_nice\
@@ -894,12 +915,20 @@ else
 QEMU_SD_DEP = $(KERNEL_IMAGE)
 endif
 
-.PHONY: qemu qemu-net qemu-gdb
+.PHONY: qemu qemu-net qemu-gui qemu-gdb
 qemu: $(QEMU_SD_DEP)
 	$(QEMU) $(QEMUOPTS)
 
 qemu-net: $(QEMU_SD_DEP)
 	$(QEMU) $(QEMUOPTS) $(QEMUNETOPTS)
+
+# HDMI desktop: open a QEMU window showing /dev/fb0 and plug a USB keyboard
+# and mouse into the emulated hub.  Log in on the serial console (this
+# terminal) and run "gui"; click into the QEMU window to give it the mouse.
+QEMUGUIOPTS = $(subst -display none,-display default,$(QEMUOPTS))
+QEMUGUIOPTS += -device usb-kbd -device usb-mouse
+qemu-gui: $(QEMU_SD_DEP)
+	$(QEMU) $(QEMUGUIOPTS)
 
 .gdbinit: .gdbinit.tmpl-aarch64
 	sed "s/:1234/:$(GDBPORT)/" < $^ > $@
