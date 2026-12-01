@@ -372,6 +372,13 @@ vc4_dump_display_regs(void)
     { "PLLC_PER", 0x102520 }, { "PLLD_PER", 0x102540 },
     { "PLLD_CTRL", 0x102140 }, { "PLLC_CORE0", 0x102620 },
     { "HD_HOTPLUG?", 0x808008 }, { "HD_MAI_CTL", 0x808014 },
+    // PLLA: locked under start.elf (CM_LOCK bit 0/8), untouched by vpu-boot.
+    { "CM_PLLA", 0x101104 }, { "PLLA_CTRL", 0x102100 },
+    { "PLLA_FRAC", 0x102200 }, { "PLLA_ANA0", 0x102010 },
+    { "PLLA_ANA1", 0x102014 }, { "PLLA_ANA2", 0x102018 },
+    { "PLLA_ANA3", 0x10201c }, { "PLLA_DSI0", 0x102300 },
+    { "PLLA_CORE", 0x102400 }, { "PLLA_PER", 0x102500 },
+    { "PLLA_CCP2", 0x102600 },
   };
 
   printf("vc4-regs (%s):", mbox_is_vpu_boot() ? "vpu-boot" : "start.elf");
