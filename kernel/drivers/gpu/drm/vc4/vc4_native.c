@@ -23,7 +23,9 @@
 #define HVS_DISPCTRL       0x0000
 #define HVS_DISPSTAT       0x0004
 #define HVS_DISPECTRL      0x000c
+#define HVS_DISPLIST0      0x0020
 #define HVS_DISPLIST1      0x0024
+#define HVS_DISPLIST2      0x0028
 #define HVS_DISPLACT1      0x0034
 #define HVS_DISPCTRL1      0x0050
 #define HVS_DISPBKGND1     0x0054
@@ -89,12 +91,19 @@
 #define VC4_SCANOUT_BYTES  ((1UL << VC4_SCANOUT_ORDER) * PGSIZE)
 #ifdef VC4_NATIVE_DLHIGH
 // make VC4NATIVE=dlhigh (debug): our lists far from vpu-boot's list at 0.
-#define VC4_DLIST0         1024U
-#define VC4_DLIST1         1040U
+#define VC4_DLBASE_DEFAULT 1024U
 #else
-#define VC4_DLIST0         32U             // firmware reservation ends here
-#define VC4_DLIST1         48U
+#define VC4_DLBASE_DEFAULT 32U             // firmware reservation ends here
 #endif
+// Under start.elf words 32..62 are not ours alone: on the board (9ac5ddc)
+// they were found overwritten 5-24 times per 5 s.  pick_dlist_base() moves
+// both lists to words the firmware left untouched while sampled
+// (vc4dlbase=N overrides).
+static uint32 vc4_dlbase = VC4_DLBASE_DEFAULT;
+#define VC4_DLIST0         (vc4_dlbase)
+#define VC4_DLIST1         (vc4_dlbase + 16U)
+#define VC4_DLSPAN         31U             // both lists, 0..30 from base
+#define VC4_DL_WORDS       4096U           // HVS display-list SRAM
 #define VC4_DLIST_WORDS    7U              // one unity-scaled RGBA plane
 // Each list: primary plane, cursor plane, END = 15 words, so list 0
 // (32..46) still ends before list 1 (48..62).
@@ -121,6 +130,9 @@ struct vc4_native_state {
   uint32 fw_list[2];
   uint32 stolen_seen, frames;
   uint32 repaired, repaired_seen; // our own lists found overwritten
+  // What we last wrote into our two lists (non-context words checked).
+  uint32 shadow[2][16];
+  int shadow_ok[2];
   uint64 mbox_seen;
   void *scanout_kva;
   uint64 scanout_pa;
@@ -229,6 +241,13 @@ vc4_dump_dlist(const char *when)
       printf("\nvc4-dlist %d:", i);
     printf(" %x", dlist[i]);
   }
+  if(vc4_dlbase >= 64){
+    for(uint32 i = 0; i < VC4_DLSPAN; i++){
+      if(i % 8 == 0)
+        printf("\nvc4-dlist %d:", vc4_dlbase + i);
+      printf(" %x", dlist[vc4_dlbase + i]);
+    }
+  }
   printf("\n");
 }
 
@@ -261,12 +280,170 @@ vwatch(const char *after, int secs)
   }
 }
 
+static uint32
+parse_num(const char *s)
+{
+  uint32 v = 0;
+  int hex = s[0] == '0' && (s[1] == 'x' || s[1] == 'X');
+
+  for(s += hex ? 2 : 0; *s; s++){
+    int d;
+    if(*s >= '0' && *s <= '9')
+      d = *s - '0';
+    else if(hex && *s >= 'a' && *s <= 'f')
+      d = *s - 'a' + 10;
+    else if(hex && *s >= 'A' && *s <= 'F')
+      d = *s - 'A' + 10;
+    else
+      break;
+    v = v * (hex ? 16 : 10) + d;
+  }
+  return v;
+}
+
+// Where our two lists go (31 words from vc4_dlbase).  Under start.elf the
+// firmware writes display-list words we thought were free (32..62 were
+// rewritten 5-24 times per 5 s on the board), so before writing anything
+// sample the whole 4096-word SRAM for `VC4_DL_SAMPLE` frames: every word
+// that changes, and every list DISPLIST0/1/2 points at (128 words from
+// there), is the firmware's.  Pick the highest 16-aligned window that is
+// clear with a 16-word margin either side.  vc4dlbase=N (decimal or 0x..)
+// overrides; vpu-boot keeps the default (its lists are written by us).
+#define VC4_DL_SAMPLE 60
+static uint32 dl_snap[VC4_DL_WORDS];
+static uint32 dl_changed[VC4_DL_WORDS / 32], dl_used[VC4_DL_WORDS / 32];
+
+static void
+dl_mark(uint32 *bm, uint32 from, uint32 n)
+{
+  for(uint32 i = from; i < from + n && i < VC4_DL_WORDS; i++)
+    bm[i / 32] |= 1U << (i % 32);
+}
+
+static int
+dl_bit(uint32 *bm, uint32 i)
+{
+  return (bm[i / 32] >> (i % 32)) & 1;
+}
+
+static void
+dl_mark_lists(void)
+{
+  dl_mark(dl_used, hvs_read(HVS_DISPLIST0) & 0xfff, 128);
+  dl_mark(dl_used, hvs_read(HVS_DISPLIST1) & 0xfff, 128);
+  dl_mark(dl_used, hvs_read(HVS_DISPLIST2) & 0xfff, 128);
+}
+
+static void
+pick_dlist_base(void)
+{
+  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
+  char o[16];
+
+  if(cmdline_get("vc4dlbase", o, sizeof(o))){
+    uint32 v = parse_num(o);
+    if(v >= 32 && v + VC4_DLSPAN <= VC4_DL_WORDS){
+      vc4_dlbase = v;
+      printf("vc4-native: display lists at %x and %x (vc4dlbase)\n",
+             VC4_DLIST0, VC4_DLIST1);
+      return;
+    }
+    printf("vc4-native: vc4dlbase=%s out of range (32..%d), ignored\n", o,
+           VC4_DL_WORDS - VC4_DLSPAN);
+  }
+  if(mbox_is_vpu_boot())
+    return;
+#ifdef VC4_NATIVE_DLHIGH
+  return;
+#endif
+  memset(dl_changed, 0, sizeof(dl_changed));
+  memset(dl_used, 0, sizeof(dl_used));
+  dl_mark(dl_used, 0, 32);                      // firmware reservation
+  for(uint32 i = 0; i < VC4_DL_WORDS; i++)
+    dl_snap[i] = dl[i];
+  dl_mark_lists();
+  int frames = 0;
+  for(; frames < VC4_DL_SAMPLE; frames++){
+    if(wait_frame_change(hvs_frame_count()) < 0)
+      break;
+    for(uint32 i = 0; i < VC4_DL_WORDS; i++){
+      uint32 v = dl[i];
+      if(v != dl_snap[i]){
+        dl_changed[i / 32] |= 1U << (i % 32);
+        dl_snap[i] = v;
+      }
+    }
+    dl_mark_lists();
+  }
+  // Report changed words as ranges.
+  int nchanged = 0, nranges = 0;
+  printf("vc4-native: dlist RAM sampled %d frames; changed words:", frames);
+  for(uint32 i = 0; i < VC4_DL_WORDS; i++){
+    if(!dl_bit(dl_changed, i))
+      continue;
+    uint32 j = i;
+    while(j + 1 < VC4_DL_WORDS && dl_bit(dl_changed, j + 1))
+      j++;
+    nchanged += j - i + 1;
+    if(nranges++ < 12)
+      printf(" %x-%x", i, j);
+    i = j;
+  }
+  printf("%s (%d words, %d ranges); DISPLIST0/1/2 now %x/%x/%x\n",
+         nranges > 12 ? " ..." : "", nchanged, nranges,
+         hvs_read(HVS_DISPLIST0), hvs_read(HVS_DISPLIST1),
+         hvs_read(HVS_DISPLIST2));
+  for(uint32 b = (VC4_DL_WORDS - VC4_DLSPAN - 16) & ~15U; b >= 48; b -= 16){
+    int clear = 1;
+    for(uint32 i = b - 16; i < b + VC4_DLSPAN + 16 && i < VC4_DL_WORDS; i++)
+      if(dl_bit(dl_changed, i) || dl_bit(dl_used, i)){
+        clear = 0;
+        break;
+      }
+    if(clear){
+      vc4_dlbase = b;
+      printf("vc4-native: display lists at %x and %x (auto; vc4dlbase=N "
+             "overrides)\n", VC4_DLIST0, VC4_DLIST1);
+      return;
+    }
+  }
+  printf("vc4-native: no untouched dlist window found; lists stay at %x\n",
+         VC4_DLIST0);
+}
+
 static void
 dl_put(volatile uint32 *dlist, uint32 i, uint32 v)
 {
   vstep("dlist write word", i);
   dlist[i] = v;
   asm volatile("dsb sy" ::: "memory");
+}
+
+static int
+ctx_word(uint32 i)
+{
+  // HVS context words (written by the HVS itself while it scans a plane):
+  // word 3 and 5 of each 7-word unity plane, primary and cursor.
+  return i == 3 || i == 5 || i == VC4_DLIST_WORDS + 3 ||
+         i == VC4_DLIST_WORDS + 5;
+}
+
+// Remember what our list `index` holds now, for repair_own_lists().
+static void
+own_shadow(uint32 index)
+{
+  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
+  int k;
+
+  if(index == VC4_DLIST0)
+    k = 0;
+  else if(index == VC4_DLIST1)
+    k = 1;
+  else
+    return;
+  for(uint32 i = 0; i <= 2 * VC4_DLIST_WORDS; i++)
+    native.shadow[k][i] = dl[index + i];
+  native.shadow_ok[k] = 1;
 }
 
 static void
@@ -292,6 +469,7 @@ write_dlist(uint32 index, uint64 pa)
   dl_put(dlist, index + 5, 0xc0c0c0c0U);  // pointer context word
   dl_put(dlist, index + 6, VC4_PITCH);
   dl_put(dlist, index + VC4_CURSOR_OFF, HVS_CTL_END);  // no cursor plane yet
+  own_shadow(index);
 }
 
 // Cursor plane entry of display list `index`, clipped to the screen the way
@@ -316,6 +494,7 @@ write_cursor(uint32 index)
   if(!native.cursor_on || native.cursor_kva == 0 || w <= 0 || h <= 0){
     e[0] = HVS_CTL_END;
     asm volatile("dsb sy" ::: "memory");
+    own_shadow(index);
     return;
   }
   // Fill the body first and publish the control word last, so the HVS
@@ -331,6 +510,7 @@ write_cursor(uint32 index)
   e[0] = HVS_CTL_VALID | HVS_CTL_SIZE(VC4_DLIST_WORDS) |
          HVS_CTL_ORDER_ABGR | HVS_CTL_UNITY | HVS_FMT_RGBA8888;
   asm volatile("dsb sy" ::: "memory");
+  own_shadow(index);
 }
 
 static void
@@ -792,6 +972,7 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
 #endif
 
   vpu_ectrl_fix();
+  pick_dlist_base();
   // Everything that can fail without touching the firmware's display is
   // checked first: once NOTIFY_DISPLAY_DONE is sent, start.elf stops HVS
   // channel 1, and a failed takeover after that left the TV black (the old
@@ -1070,15 +1251,6 @@ fw_list_ok(uint32 l)
           l >= VC4_DLIST1 + VC4_END_OFF + 1);
 }
 
-// HVS context words (written by the HVS itself while it scans a plane):
-// word 3 and 5 of each 7-word unity plane, for the primary and the cursor.
-static int
-ctx_word(uint32 i)
-{
-  return i == 3 || i == 5 || i == VC4_CURSOR_OFF + 3 ||
-         i == VC4_CURSOR_OFF + 5;
-}
-
 // Copy display list `src` (our 15 words) into start.elf's two lists.
 // Only from the vblank IRQ (VFP: the HVS has finished the frame), because
 // rewriting a list the HVS is walking -- context words included -- broke
@@ -1137,27 +1309,38 @@ mirror_ptrs(uint32 src)
 
 // Our two lists must stay as written.  On the board list@48 read back with
 // a foreign word (word 50 = 4e005807, a 14-word scaled-plane control word)
-// right after it was written: start.elf apparently also uses low dlist
-// words.  Check the fixed words every vblank and rewrite a damaged list.
+// right after it was written, and 9ac5ddc found words 32..62 rewritten
+// 5-24 times per 5 s: start.elf also uses low dlist words.  Compare every
+// non-context word up to the list's END with what we wrote; print the
+// differing words of the first few hits, then rewrite the list.
 static void
 repair_own_lists(void)
 {
   volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
-  uint32 ctl = HVS_CTL_VALID | HVS_CTL_SIZE(VC4_DLIST_WORDS) |
-               HVS_CTL_ORDER_ABGR | HVS_CTL_EXPAND | HVS_CTL_UNITY |
-               HVS_FMT_RGBA8888;
 
   for(int k = 0; k < 2; k++){
     uint32 l = k ? VC4_DLIST1 : VC4_DLIST0;
-    uint32 ptr = 0xc0000000U | (uint32)(native.scanout_pa +
-                                        (k ? VC4_FRAME_BYTES : 0));
-    if(dl[l] == ctl && dl[l + 1] == HVS_POS0_ALPHA &&
-       dl[l + 2] == (HVS_POS2_FIXED | (VC4_HEIGHT << 16) | VC4_WIDTH) &&
-       dl[l + 4] == ptr && dl[l + 6] == VC4_PITCH)
+    uint32 *sh = native.shadow[k];
+    if(!native.shadow_ok[k])
       continue;
-    if(native.repaired++ < 3)
-      printf("vc4-native: list %d overwritten (ctl=%x pos2=%x ptr=%x); "
-             "rewritten\n", l, dl[l], dl[l + 2], dl[l + 4]);
+    uint32 n = sh[VC4_CURSOR_OFF] == HVS_CTL_END ? VC4_CURSOR_OFF
+                                                   : VC4_END_OFF;
+    int bad = 0;
+    for(uint32 i = 0; i <= n; i++)
+      if(!ctx_word(i) && dl[l + i] != sh[i])
+        bad = 1;
+    if(!bad)
+      continue;
+    if(native.repaired++ < 3){
+      printf("vc4-native: list %x overwritten:", l);
+      for(uint32 i = 0; i <= n; i++)
+        if(!ctx_word(i) && dl[l + i] != sh[i])
+          printf(" w%d %x->%x", l + i, sh[i], dl[l + i]);
+      printf("; now:");
+      for(uint32 i = 0; i <= n; i++)
+        printf(" %x", dl[l + i]);
+      printf("; rewritten\n");
+    }
     write_dlist(l, native.scanout_pa + (k ? VC4_FRAME_BYTES : 0));
     write_cursor(l);
   }
