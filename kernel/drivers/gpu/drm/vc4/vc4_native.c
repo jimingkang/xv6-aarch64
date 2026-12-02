@@ -469,6 +469,9 @@ vc4_dump_display_regs(void)
     { "HVS_CTRL2", 0x400060 }, { "HVS_BKGND2", 0x400064 },
     { "HVS_STAT2", 0x400068 }, { "HVS_BASE2", 0x40006c },
     { "HVS_STAT", 0x400004 },
+    // ARM-to-VC bridge set up by the boot code (bus-response mode bits
+    // 2..4): ARM stores to HVS display-list RAM hang under vpu-boot only.
+    { "ARM_C0", 0x00b000 }, { "ARM_C1", 0x00b440 },
   };
 
   printf("vc4-regs (%s):", mbox_is_vpu_boot() ? "vpu-boot" : "start.elf");
@@ -622,6 +625,36 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   return -1;
 #endif
 
+#if defined(VC4_NATIVE_HVSREG) || defined(VC4_NATIVE_DLRW)
+  if(mbox_is_vpu_boot()){
+    // Minimal store experiments under vpu-boot; both store back the value
+    // just read, so nothing changes on screen.  Then fall back to the
+    // VPU-written list.
+#ifdef VC4_NATIVE_HVSREG
+    // make VC4NATIVE=hvsreg: one store to an HVS *register* (DISPBKGND1).
+    uint32 v = hvs_read(HVS_DISPBKGND1);
+    vstep("hvsreg: DISPBKGND1 read", v);
+    hvs_write(HVS_DISPBKGND1, v);
+    asm volatile("dsb sy" ::: "memory");
+    vstep("hvsreg: DISPBKGND1 written back, reads", hvs_read(HVS_DISPBKGND1));
+    vwatch("HVS register store", 5);
+#else
+    // make VC4NATIVE=dlrw: one store to display-list RAM, word 32 (unused
+    // by any channel), of the value it already holds.
+    volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
+    uint32 v = dl[VC4_DLIST0];
+    vstep("dlrw: dlist word 32 read", v);
+    dl[VC4_DLIST0] = v;
+    asm volatile("dsb sy" ::: "memory");
+    vstep("dlrw: word 32 written back, reads", dl[VC4_DLIST0]);
+    vwatch("dlist RAM store", 5);
+#endif
+    free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
+    native.scanout_kva = 0;
+    printf("vc4-native: store test done, no hang; VPU-written list stays\n");
+    return -1;
+  }
+#endif
 #if defined(VC4_NATIVE_NOWRITE)
   // make VC4NATIVE=nowrite (debug): leave HVS display-list memory alone.
   printf("vc4-native: display lists not written (VC4NATIVE=nowrite)\n");

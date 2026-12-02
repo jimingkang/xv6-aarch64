@@ -230,6 +230,12 @@ endif
 ifneq ($(filter dlend,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_DLEND
 endif
+ifneq ($(filter hvsreg,$(VC4NATIVE)),)
+CFLAGS += -DVC4_NATIVE_HVSREG
+endif
+ifneq ($(filter dlrw,$(VC4NATIVE)),)
+CFLAGS += -DVC4_NATIVE_DLRW
+endif
 # any debug word except 0 also forces the takeover under vpu-boot
 ifneq ($(filter-out 0,$(VC4NATIVE)),)
 CFLAGS += -DVC4_NATIVE_FORCE
