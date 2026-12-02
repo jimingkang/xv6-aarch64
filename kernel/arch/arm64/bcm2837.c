@@ -133,16 +133,20 @@ gic_iar(void)
 
 // Debug heartbeat (CPU 0 timer, every ~3 s for the first minute): tells a
 // dead machine (no heartbeat) from one whose user-space console output
-// stalled (heartbeat goes on).
+// stalled (heartbeat goes on).  Off unless cmdline irqhb=1: it interleaved
+// with every shell and camview line.
 void
 bcm2837_heartbeat(void)
 {
   static int n, beats;
+  char o[4];
 
   if(++n < 300 || beats >= 20)
     return;
   n = 0;
   beats++;
+  if(!(cmdline_get("irqhb", o, sizeof(o)) && o[0] == '1'))
+    return;
   printf("hb %d: basic=%x p1=%x p2=%x en1=%x en2=%x local0=%x\n", beats,
          irqread(IRQ_BASIC_PENDING), irqread(IRQ_PENDING_1),
          irqread(IRQ_PENDING_2), irqread(ENABLE_IRQS_1),
