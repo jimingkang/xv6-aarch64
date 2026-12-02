@@ -1,0 +1,417 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1095" viewBox="0 0 2400 1095" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13" xmlns:c2pa="http://c2pa.org/manifest"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="2400" height="1095" fill="#fafbfc"/><text x="1200.0" y="38.0" font-size="24" fill="#111" text-anchor="middle" font-weight="bold">Raspberry Pi 3 摄像头架构：IMX219（Camera v2）→ MIPI CSI-2 → Unicam CSI1 → /dev/video0 → HVS → HDMI 显示器</text>
+<text x="1200.0" y="62.0" font-size="12.5" fill="#555" text-anchor="middle" font-weight="normal">ARM 直接驱动，不经过 GPU 固件摄像头栈 · 边上的圆圈 = camera-comm-steps.svg / camera-flow.mp4 的步骤号 · 边上方 = 传什么，边下方（紫色等宽）= 函数调用</text>
+<line x1="143.0" y1="88.0" x2="225.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<line x1="251.0" y1="88.0" x2="333.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<line x1="359.0" y1="88.0" x2="441.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<line x1="467.0" y1="88.0" x2="549.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<line x1="575.0" y1="88.0" x2="657.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<line x1="683.0" y1="88.0" x2="765.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<line x1="791.0" y1="88.0" x2="873.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<line x1="899.0" y1="88.0" x2="981.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1007.0" y1="88.0" x2="1089.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1115.0" y1="88.0" x2="1197.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1223.0" y1="88.0" x2="1305.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1331.0" y1="88.0" x2="1413.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<circle cx="130.0" cy="88.0" r="12" fill="#666666"/>
+<text x="130.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">0</text>
+<text x="130.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">模块加载</text>
+<circle cx="238.0" cy="88.0" r="12" fill="#2e7d32"/>
+<text x="238.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="238.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">探测 SCCB</text>
+<circle cx="346.0" cy="88.0" r="12" fill="#1f5fae"/>
+<text x="346.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="346.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">open + mmap</text>
+<circle cx="454.0" cy="88.0" r="12" fill="#c25a00"/>
+<text x="454.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="454.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">电源/时钟</text>
+<circle cx="562.0" cy="88.0" r="12" fill="#c25a00"/>
+<text x="562.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="562.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">unicam_start</text>
+<circle cx="670.0" cy="88.0" r="12" fill="#7b3fb3"/>
+<text x="670.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="670.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">stream_on</text>
+<circle cx="778.0" cy="88.0" r="12" fill="#c62828"/>
+<text x="778.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="778.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">CSI-2 → DDR</text>
+<circle cx="886.0" cy="88.0" r="12" fill="#c62828"/>
+<text x="886.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="886.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">预热 FS</text>
+<circle cx="994.0" cy="88.0" r="12" fill="#1f5fae"/>
+<text x="994.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="994.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">arm 槽 NEXT</text>
+<circle cx="1102.0" cy="88.0" r="12" fill="#c62828"/>
+<text x="1102.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="1102.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">FS → ACTIVE</text>
+<circle cx="1210.0" cy="88.0" r="12" fill="#c62828"/>
+<text x="1210.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<text x="1210.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">FE → DONE</text>
+<circle cx="1318.0" cy="88.0" r="12" fill="#00796b"/>
+<text x="1318.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
+<text x="1318.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">取帧 / 还槽</text>
+<circle cx="1426.0" cy="88.0" r="12" fill="#b07d00"/>
+<text x="1426.0" y="92.6" font-size="12.0" fill="#fff" text-anchor="middle" font-weight="bold">12</text>
+<text x="1426.0" y="110.0" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">流水线/关闭</text>
+<rect x="24.0" y="150.0" width="1262.0" height="100.0" rx="12" fill="#d7f2ee" fill-opacity="0.45" stroke="#00796b" stroke-width="1"/>
+<text x="40.0" y="172.0" font-size="14" fill="#00796b" text-anchor="start" font-weight="bold">用户空间</text>
+<text x="40.0" y="190.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">user/</text>
+<rect x="24.0" y="290.0" width="1262.0" height="78.0" rx="12" fill="#dbe9fb" fill-opacity="0.45" stroke="#1f5fae" stroke-width="1"/>
+<text x="40.0" y="312.0" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">VFS / 字符设备</text>
+<text x="40.0" y="330.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">major CAMERA</text>
+<rect x="24.0" y="408.0" width="1262.0" height="152.0" rx="12" fill="#eef4fc" fill-opacity="0.45" stroke="#1f5fae" stroke-width="1"/>
+<text x="40.0" y="430.0" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">unicam.c</text>
+<text x="40.0" y="448.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">桥接驱动</text>
+<text x="40.0" y="464.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">cam.busy 睡眠锁</text>
+<text x="40.0" y="480.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">cam.lock 自旋锁</text>
+<rect x="24.0" y="640.0" width="1262.0" height="118.0" rx="12" fill="#efe3fb" fill-opacity="0.45" stroke="#7b3fb3" stroke-width="1"/>
+<text x="40.0" y="662.0" font-size="14" fill="#7b3fb3" text-anchor="start" font-weight="bold">传感器子设备</text>
+<text x="40.0" y="680.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">camsensor.h</text>
+<text x="40.0" y="696.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">+ 固件</text>
+<rect x="24.0" y="810.0" width="1262.0" height="135.0" rx="12" fill="#fdf1f1" fill-opacity="0.45" stroke="#c62828" stroke-width="1"/>
+<text x="40.0" y="832.0" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">硬件</text>
+<text x="40.0" y="850.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">BCM2837 +</text>
+<text x="40.0" y="866.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">Camera v2</text>
+<rect x="170.0" y="162.0" width="260.0" height="76.0" rx="9" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.6"/>
+<text x="300.0" y="184.0" font-size="14.5" fill="#00796b" text-anchor="middle" font-weight="bold">camserver</text>
+<text x="300.0" y="204.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">2 个 fd 流水线 → JPEG → HTTP</text>
+<text x="300.0" y="221.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">read(fd,&amp;hdr,40) + mmap 零拷贝</text>
+<rect x="470.0" y="162.0" width="220.0" height="76.0" rx="9" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.6"/>
+<text x="580.0" y="184.0" font-size="14.5" fill="#00796b" text-anchor="middle" font-weight="bold">camshot</text>
+<text x="580.0" y="204.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">RAW10 解包 → 去马赛克</text>
+<text x="580.0" y="221.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">→ BMP / JPEG</text>
+<rect x="730.0" y="162.0" width="230.0" height="76.0" rx="9" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.6"/>
+<text x="845.0" y="184.0" font-size="14.5" fill="#00796b" text-anchor="middle" font-weight="bold">camview</text>
+<text x="845.0" y="204.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">guidemo 窗口实时预览</text>
+<text x="845.0" y="221.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">SRGGB10P → RGB</text>
+<rect x="170.0" y="300.0" width="830.0" height="58.0" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="585.0" y="322.0" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">/dev/video0  struct file_operations</text>
+<text x="585.0" y="342.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">camopen · camread · cammmap · camrelease · camwrite("pattern=N")</text>
+<rect x="170.0" y="420.0" width="250.0" height="128.0" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="295.0" y="442.0" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">绑定 / 开流 / 停流</text>
+<text x="295.0" y="462.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">camera_bind()</text>
+<text x="295.0" y="479.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">cam_stream_start()</text>
+<text x="295.0" y="496.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">cam_stream_stop()</text>
+<text x="295.0" y="513.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">cam_power_off()</text>
+<rect x="445.0" y="420.0" width="345.0" height="128.0" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="617.0" y="442.0" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">采集状态机 cam.state</text>
+<rect x="462.0" y="456.0" width="46.4" height="22.0" rx="11" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1.4"/>
+<text x="485.2" y="472.0" font-size="11.5" fill="#888" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">IDLE</text>
+<line x1="510.4" y1="467.0" x2="528.4" y2="467.0" stroke="#888" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="530.4" y="456.0" width="61.6" height="22.0" rx="11" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="561.2" y="472.0" font-size="11.5" fill="#c25a00" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WARMUP</text>
+<line x1="594.0" y1="467.0" x2="612.0" y2="467.0" stroke="#888" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="614.0" y="456.0" width="84.4" height="22.0" rx="11" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="656.2" y="472.0" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">STREAMING</text>
+<rect x="462.0" y="496.0" width="54.0" height="22.0" rx="11" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="489.0" y="512.0" font-size="11.5" fill="#1f5fae" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ARMED</text>
+<line x1="518.0" y1="507.0" x2="536.0" y2="507.0" stroke="#888" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="538.0" y="496.0" width="69.2" height="22.0" rx="11" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.4"/>
+<text x="572.6" y="512.0" font-size="11.5" fill="#c62828" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">CAPTURE</text>
+<line x1="609.2" y1="507.0" x2="627.2" y2="507.0" stroke="#888" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="629.2" y="496.0" width="46.4" height="22.0" rx="11" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="652.4" y="512.0" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DONE</text>
+<text x="617.0" y="538.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="normal">第 30 个 FS → STREAMING；FS 锁存 → CAPTURE；FE → DONE</text>
+<rect x="815.0" y="420.0" width="245.0" height="128.0" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="937.5" y="442.0" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">槽管理（双缓冲）</text>
+<text x="937.5" y="462.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">queue_slot_locked()</text>
+<text x="937.5" y="479.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">park_dummy_locked()</text>
+<text x="937.5" y="496.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">done_push / done_pop</text>
+<text x="937.5" y="513.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">release_slot_locked()</text>
+<rect x="1085.0" y="420.0" width="185.0" height="128.0" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="1177.5" y="442.0" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">中断 + 看门狗</text>
+<text x="1177.5" y="462.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">unicam_irq()</text>
+<text x="1177.5" y="479.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">unicam_service()</text>
+<text x="1177.5" y="496.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">unicam_poll_work()</text>
+<text x="1177.5" y="513.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">camera_wq · 10 ms</text>
+<rect x="170.0" y="652.0" width="165.0" height="94.0" rx="9" fill="#fff" fill-opacity="1" stroke="#666" stroke-width="1.6"/>
+<text x="252.5" y="674.0" font-size="14.5" fill="#666" text-anchor="middle" font-weight="bold">mbox.c</text>
+<text x="252.5" y="694.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">mailbox 属性通道</text>
+<text x="252.5" y="711.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">→ VideoCore 固件</text>
+<rect x="360.0" y="652.0" width="160.0" height="94.0" rx="9" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
+<text x="440.0" y="674.0" font-size="14.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">struct camsensor</text>
+<text x="440.0" y="694.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">sensor_ops</text>
+<text x="440.0" y="711.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">cam_mode 640x480</text>
+<text x="440.0" y="728.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">bus: 2 lane, VC0</text>
+<rect x="575.0" y="652.0" width="225.0" height="94.0" rx="9" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
+<text x="687.5" y="674.0" font-size="14.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">imx219.c</text>
+<text x="687.5" y="694.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">power_on · stream_on</text>
+<text x="687.5" y="711.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">stream_off · set_ctrl</text>
+<text x="687.5" y="728.0" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">chip-id 0x0219</text>
+<rect x="830.0" y="652.0" width="110.0" height="94.0" rx="9" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
+<text x="885.0" y="674.0" font-size="14.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">i2c.c</text>
+<text x="885.0" y="694.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">GPIO44/45</text>
+<text x="885.0" y="711.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">bit-bang</text>
+<text x="885.0" y="728.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">25 kHz</text>
+<rect x="1015.0" y="652.0" width="255.0" height="94.0" rx="9" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
+<text x="1142.5" y="674.0" font-size="14.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">sysfs /sys/devices/imx219</text>
+<text x="1142.5" y="694.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">exposure（行，默认 1600）</text>
+<text x="1142.5" y="711.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">gain（模拟增益码，默认 128）</text>
+<text x="1142.5" y="728.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">test_pattern（0..4）</text>
+<rect x="170.0" y="822.0" width="240.0" height="111.0" rx="9" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="290.0" y="844.0" font-size="14.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">IMX219 模组</text>
+<text x="290.0" y="864.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">CCI 地址 0x10 · 24 MHz 晶振</text>
+<text x="290.0" y="881.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">640x480 = 1280x960 2x2 binning</text>
+<text x="290.0" y="898.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">RAW10 RGGB · ~30 fps</text>
+<text x="290.0" y="915.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">CAM_GPIO0 供电 / XCLR</text>
+<rect x="440.0" y="822.0" width="215.0" height="111.0" rx="9" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<text x="547.5" y="844.0" font-size="14.5" fill="#c62828" text-anchor="middle" font-weight="bold">MIPI CSI-2 D-PHY</text>
+<text x="547.5" y="864.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">clock lane + 2 data lane</text>
+<text x="547.5" y="881.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">912 Mbit/s 每 lane</text>
+<text x="547.5" y="898.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">非连续时钟 LP-11 ⇄ HS</text>
+<rect x="690.0" y="822.0" width="370.0" height="111.0" rx="9" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<text x="875.0" y="844.0" font-size="14.5" fill="#c62828" text-anchor="middle" font-weight="bold">Unicam CSI1 接收器</text>
+<text x="875.0" y="864.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">0x3f801000 · IRQ 39 · 电源域 UNICAM1</text>
+<text x="875.0" y="881.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">D-PHY RX → 包解析（IDI0 = VC0 · DT 0x2b）</text>
+<text x="875.0" y="898.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">→ FIFO → AXI 写主机</text>
+<text x="875.0" y="915.0" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">IBSA0 / IBEA0 影子指针，FS 时锁存</text>
+<rect x="1320.0" y="150.0" width="310.0" height="795.0" rx="12" fill="#fafbfc" fill-opacity="1" stroke="#57606a" stroke-width="1.6"/>
+<text x="1475.0" y="176.0" font-size="16" fill="#111" text-anchor="middle" font-weight="bold">DDR CAMDMA</text>
+<text x="1475.0" y="196.0" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">物理 0x07200000 · 2 MB · PHYSTOP 之上</text>
+<text x="1475.0" y="212.0" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">kalloc 碰不到 · 全部别名 Normal-NC</text>
+<rect x="1340.0" y="230.0" width="270.0" height="96.0" rx="8" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="1354.0" y="254.0" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">槽 0</text>
+<text x="1596.0" y="254.0" font-size="12" fill="#333" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x07200000</text>
+<text x="1354.0" y="278.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">512 KB 槽 · 有效 384000 B</text>
+<text x="1354.0" y="298.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">= 800 B/行 × 480 行 RAW10</text>
+<text x="1354.0" y="316.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">总线 0xC7200000</text>
+<rect x="1340.0" y="340.0" width="270.0" height="96.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="1354.0" y="364.0" font-size="14" fill="#2e7d32" text-anchor="start" font-weight="bold">槽 1</text>
+<text x="1596.0" y="364.0" font-size="12" fill="#333" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x07280000</text>
+<text x="1354.0" y="388.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">512 KB 槽 · 有效 384000 B</text>
+<text x="1354.0" y="408.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">= 800 B/行 × 480 行 RAW10</text>
+<text x="1354.0" y="426.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">总线 0xC7280000</text>
+<rect x="1340.0" y="450.0" width="270.0" height="44.0" rx="8" fill="#eceff1" fill-opacity="1" stroke="#888" stroke-width="1.2"/>
+<text x="1354.0" y="477.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">dummy 0x07300000</text>
+<text x="1596.0" y="477.0" font-size="11" fill="#666" text-anchor="end" font-weight="normal">IBSA0 = IBEA0</text>
+<text x="1475.0" y="520.0" font-size="13" fill="#111" text-anchor="middle" font-weight="bold">槽状态循环</text>
+<rect x="1415.0" y="533.0" width="120.0" height="26.0" rx="13" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1.6"/>
+<text x="1475.0" y="551.0" font-size="12.5" fill="#888" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">FREE</text>
+<line x1="1475.0" y1="560.0" x2="1475.0" y2="571.0" stroke="#888" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="1415.0" y="573.0" width="120.0" height="26.0" rx="13" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="1475.0" y="591.0" font-size="12.5" fill="#1f5fae" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">NEXT</text>
+<line x1="1475.0" y1="600.0" x2="1475.0" y2="611.0" stroke="#888" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="1415.0" y="613.0" width="120.0" height="26.0" rx="13" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<text x="1475.0" y="631.0" font-size="12.5" fill="#c62828" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ACTIVE</text>
+<line x1="1475.0" y1="640.0" x2="1475.0" y2="651.0" stroke="#888" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="1415.0" y="653.0" width="120.0" height="26.0" rx="13" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="1475.0" y="671.0" font-size="12.5" fill="#2e7d32" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DONE</text>
+<line x1="1475.0" y1="680.0" x2="1475.0" y2="691.0" stroke="#888" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="1415.0" y="693.0" width="120.0" height="26.0" rx="13" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.6"/>
+<text x="1475.0" y="711.0" font-size="12.5" fill="#00796b" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">USER</text>
+<text x="1545.0" y="552.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">⑧ arm</text>
+<text x="1545.0" y="592.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">⑨ FS 锁存</text>
+<text x="1545.0" y="632.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">⑩ FE</text>
+<text x="1545.0" y="672.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">⑪ read 帧头</text>
+<text x="1545.0" y="712.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">下一次 read 还槽</text>
+<path d="M1415,708 L1390,708 L1390,548 L1413,548" fill="none" stroke="#888" stroke-width="1.2" marker-end="url(#ar)"/>
+<text x="1475.0" y="800.0" font-size="13" fill="#111" text-anchor="middle" font-weight="bold">三个别名</text>
+<text x="1350.0" y="826.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold">内核</text>
+<text x="1390.0" y="826.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0xffffff8007200000</text>
+<text x="1350.0" y="848.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold">用户</text>
+<text x="1390.0" y="848.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">mmap 1 MB · 只读</text>
+<text x="1350.0" y="870.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold">总线</text>
+<text x="1390.0" y="870.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0xC7200000（绕过 L2）</text>
+<text x="1475.0" y="925.0" font-size="11" fill="#666" text-anchor="middle" font-weight="normal">两个槽都被占 → 指针停 dummy，丢帧</text>
+<line x1="300.0" y1="238.0" x2="300.0" y2="300.0" stroke="#00796b" stroke-width="1.8" marker-end="url(#ar)"/>
+<circle cx="319.0" cy="259.0" r="9.5" fill="#1f5fae"/>
+<text x="319.0" y="262.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<circle cx="340.0" cy="259.0" r="9.5" fill="#00796b"/>
+<text x="340.0" y="262.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
+<text x="361.0" y="264.0" font-size="12.5" fill="#00796b" text-anchor="start" font-weight="bold">open · mmap · read</text>
+<line x1="580.0" y1="238.0" x2="580.0" y2="300.0" stroke="#00796b" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="845.0" y1="238.0" x2="845.0" y2="300.0" stroke="#00796b" stroke-width="1.4" marker-end="url(#ar)"/>
+<line x1="295.0" y1="358.0" x2="295.0" y2="420.0" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
+<circle cx="314.0" cy="379.0" r="9.5" fill="#c25a00"/>
+<text x="314.0" y="382.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<circle cx="335.0" cy="379.0" r="9.5" fill="#b07d00"/>
+<text x="335.0" y="382.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">12</text>
+<text x="356.0" y="384.0" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">第一次 read / 最后 close</text>
+<text x="305.0" y="409.0" font-size="11.5" fill="#6e40c9" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">camread() → cam_stream_start() · camrelease()</text>
+<line x1="1000.0" y1="329.0" x2="1320.0" y2="329.0" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
+<circle cx="1079.0" cy="309.0" r="9.5" fill="#1f5fae"/>
+<text x="1079.0" y="312.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="1100.0" y="314.0" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">cammmap：1 MB 只读映射</text>
+<text x="1160.0" y="339.0" font-size="11.5" fill="#6e40c9" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">remap_pfn_range(…, PTE_NORMAL_NC)</text>
+<path d="M300,162 L300,140 L1475.0,140 L1475.0,150" fill="none" stroke="#00796b" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<circle cx="479.0" cy="121.0" r="9.5" fill="#00796b"/>
+<text x="479.0" y="124.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
+<text x="500.0" y="126.0" font-size="12.5" fill="#00796b" text-anchor="start" font-weight="bold">零拷贝读像素</text>
+<text x="640.0" y="133.0" font-size="11.5" fill="#6e40c9" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">map + hdr.reserved × 512 KB</text>
+<line x1="230.0" y1="548.0" x2="230.0" y2="652.0" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<circle cx="247.0" cy="569.0" r="9.5" fill="#c25a00"/>
+<text x="247.0" y="572.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="268.0" y="574.0" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">电源 + lp 时钟</text>
+<text x="238.0" y="604.0" font-size="11" fill="#6e40c9" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">mbox_set_domain(14,1)</text>
+<text x="238.0" y="620.0" font-size="11" fill="#6e40c9" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">cam1_clock_on()</text>
+<line x1="400.0" y1="548.0" x2="400.0" y2="652.0" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<line x1="520.0" y1="699.0" x2="575.0" y2="699.0" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="547.0" y="690.0" font-size="11" fill="#7b3fb3" text-anchor="middle" font-weight="normal">ops</text>
+<circle cx="419.0" cy="569.0" r="9.5" fill="#2e7d32"/>
+<text x="419.0" y="572.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<circle cx="440.0" cy="569.0" r="9.5" fill="#7b3fb3"/>
+<text x="440.0" y="572.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<circle cx="461.0" cy="569.0" r="9.5" fill="#b07d00"/>
+<text x="461.0" y="572.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">12</text>
+<text x="482.0" y="574.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">ops-&gt;power_on / stream_on / stream_off</text>
+<line x1="800.0" y1="699.0" x2="830.0" y2="699.0" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<line x1="1015.0" y1="699.0" x2="945.0" y2="699.0" stroke="#7b3fb3" stroke-width="1.2" stroke-dasharray="5 3"/>
+<path d="M885,746 L885,782 L370,782 L370,822" fill="none" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ar)"/>
+<circle cx="538.9" cy="763.0" r="9.5" fill="#2e7d32"/>
+<text x="538.9" y="766.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<circle cx="559.9" cy="763.0" r="9.5" fill="#7b3fb3"/>
+<text x="559.9" y="766.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="580.9" y="768.0" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">CCI 写寄存器 · 0x10</text>
+<text x="620.0" y="793.0" font-size="11.5" fill="#6e40c9" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">i2c0_bitbang_write_read(0x10, {reg_hi, reg_lo, val}, 3)</text>
+<line x1="225.0" y1="746.0" x2="225.0" y2="822.0" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<text x="232.0" y="772.0" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">CAM_GPIO0</text>
+<line x1="955.0" y1="548.0" x2="955.0" y2="822.0" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
+<circle cx="741.6" cy="599.0" r="9.5" fill="#c25a00"/>
+<text x="741.6" y="602.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<circle cx="762.6" cy="599.0" r="9.5" fill="#1f5fae"/>
+<text x="762.6" y="602.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="783.6" y="604.0" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">MMIO 配接收器 / 写下一槽</text>
+<text x="945.0" y="629.0" font-size="11.5" fill="#6e40c9" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">unicam_start() · set_image_buffer(slot)</text>
+<path d="M1000,822 L1000,600 L1177,600 L1177,548" fill="none" stroke="#c62828" stroke-width="1.8" marker-end="url(#ar)"/>
+<circle cx="1017.0" cy="771.0" r="9.5" fill="#c62828"/>
+<text x="1017.0" y="774.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<circle cx="1038.0" cy="771.0" r="9.5" fill="#c62828"/>
+<text x="1038.0" y="774.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<circle cx="1059.0" cy="771.0" r="9.5" fill="#c62828"/>
+<text x="1059.0" y="774.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<text x="1080.0" y="776.0" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">IRQ 39（FSI / FEI）</text>
+<text x="1008.0" y="801.0" font-size="11.5" fill="#6e40c9" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">unicam_irq() → unicam_service()</text>
+<line x1="410.0" y1="878.0" x2="440.0" y2="878.0" stroke="#c62828" stroke-width="3.5" marker-end="url(#ar)"/>
+<line x1="655.0" y1="878.0" x2="690.0" y2="878.0" stroke="#c62828" stroke-width="3.5" marker-end="url(#ar)"/>
+<circle cx="450.7" cy="953.0" r="9.5" fill="#c62828"/>
+<text x="450.7" y="956.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="471.7" y="958.0" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">FS · 480 × RAW10 长包 · FE</text>
+<text x="548.0" y="983.0" font-size="11.5" fill="#6e40c9" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">imx219 0x0100 = 1 → LP-11 → HS</text>
+<line x1="1060.0" y1="878.0" x2="1320.0" y2="878.0" stroke="#c62828" stroke-width="3" marker-end="url(#ar)"/>
+<circle cx="1126.5" cy="858.0" r="9.5" fill="#c62828"/>
+<text x="1126.5" y="861.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<circle cx="1147.5" cy="858.0" r="9.5" fill="#c62828"/>
+<text x="1147.5" y="861.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="1168.5" y="863.0" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">AXI 写主机 DMA</text>
+<text x="1190.0" y="888.0" font-size="11.5" fill="#6e40c9" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">IBSA0..IBEA0 → 0xC7200000</text>
+<text x="40.0" y="1015.0" font-size="12" fill="#444" text-anchor="start" font-weight="normal">只保留 IMX219：imx219.c 用 GPIO 软件 I2C 访问 0x10，读 0x0000/0x0001 = 0x0219；曝光 / 增益固定（无片上 AEC），通过 sysfs 调；Unicam、双缓冲、mmap 与传感器无关。</text>
+<text x="40.0" y="1035.0" font-size="11.5" fill="#777" text-anchor="start" font-weight="normal">源码：kernel/drivers/media/i2c/imx219.c · i2c.c · platform/unicam.c · firmware/mbox.c · include/kernel/camsensor.h · user/camserver.c camshot.c camview.c</text><metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo4NjdjZDRmNi0yOWViLTRlN2YtYTNhMS1lZGJmODlhNjBhNjIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaAF5ptPSlTMa7Dnym3r4U7cAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpjZGUzOTg4Mi0xMTI0LTQ2OTAtODdhZS00YjI0YWRmZWJjYWFscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoSdhdljtZR+9wp/YENjZbewAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggyTTp5AqVyAUjB1jyT5IxOm4zJn2LZ0WFEaiGxoeBvYikZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaImUO1SQ+9Db1h7+6gGY1oMAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIAJ8htCcQiV+uTh958Sx1RzHolqLLPSS/l71teEfC4OiZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GZKwZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjg2N2NkNGY2LTI5ZWItNGU3Zi1hM2ExLWVkYmY4OWE2MGE2Mi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmMzNTNiNDQyLWMyN2YtNDBiNC04ZmVjLWU5Nzg4NzUyNDkwZXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDJNOnkCpXIBSMHWPJPkjE6bjMmfYtnRYURqIbGh4G9iKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg4Oa77Whcjm7bH+o3mC3vT+ekxXLjRTGtsTp3Wj6Fs8miY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggIj/G/aUEOwfbmwbcOgjflj6jT9c3mQHaLSyJiemw+8h0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQEM8aBkf55fjFJe22hdtPZaVuaBi9iJE153XPxm1Ur/j2gIe8yGjQCZwH8uK0UIfQoubJ8YQindA9Ne919oxQ5I=</c2pa:manifest></metadata><line x1="1439.0" y1="88.0" x2="1521.0" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<circle cx="1534" cy="88.0" r="12" fill="#e65100"/>
+<text x="1534" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">13</text>
+<text x="1534" y="110" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">去马赛克</text>
+<line x1="1547" y1="88.0" x2="1629" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<circle cx="1642" cy="88.0" r="12" fill="#e65100"/>
+<text x="1642" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">14</text>
+<text x="1642" y="110" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">GDI 送内核</text>
+<line x1="1655" y1="88.0" x2="1737" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<circle cx="1750" cy="88.0" r="12" fill="#e65100"/>
+<text x="1750" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">15</text>
+<text x="1750" y="110" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">合成到 fb0</text>
+<line x1="1763" y1="88.0" x2="1845" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<circle cx="1858" cy="88.0" r="12" fill="#e65100"/>
+<text x="1858" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">16</text>
+<text x="1858" y="110" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">HVS 扫描</text>
+<line x1="1871" y1="88.0" x2="1953" y2="88.0" stroke="#c9ced6" stroke-width="2"/>
+<circle cx="1966" cy="88.0" r="12" fill="#e65100"/>
+<text x="1966" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">17</text>
+<text x="1966" y="110" font-size="11" fill="#555" text-anchor="middle" font-weight="normal">PV2 → HDMI</text>
+<rect x="1650" y="150" width="735" height="905" rx="12" fill="#fff8f1" fill-opacity="1" stroke="#e65100" stroke-width="1.6"/>
+<text x="1668" y="174" font-size="16" fill="#e65100" text-anchor="start" font-weight="bold">显示输出</text>
+<text x="1750" y="174" font-size="11.5" fill="#555" text-anchor="start" font-weight="normal">CAMDMA 里的 RAW10 帧 → CPU 转 RGB → 扫描缓冲 → HVS → PV2 → HDMI</text>
+<text x="1670" y="196" font-size="12" fill="#e65100" text-anchor="start" font-weight="bold">A  现有路径：camview 窗口 → win32k → /dev/fb0</text>
+<text x="2040" y="196" font-size="12" fill="#00838f" text-anchor="start" font-weight="bold">B  DRM/KMS：/dev/dri/card0（drmtest）</text>
+<rect x="1670" y="205" width="300" height="88" rx="9" fill="#fff" fill-opacity="1" stroke="#e65100" stroke-width="1.6"/>
+<text x="1820.0" y="227" font-size="14.5" fill="#e65100" text-anchor="middle" font-weight="bold">camview 采集线程</text>
+<text x="1820.0" y="247" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">mmap 读 CAMDMA 槽 · read 帧头</text>
+<text x="1820.0" y="264" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">camproc_rgb_raw()</text>
+<text x="1820.0" y="281" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">解包 · 去马赛克 · 白平衡 · gamma</text>
+<rect x="1670" y="320" width="300" height="56" rx="9" fill="#fff" fill-opacity="1" stroke="#e65100" stroke-width="1.6"/>
+<text x="1820.0" y="342" font-size="14.5" fill="#e65100" text-anchor="middle" font-weight="bold">W32_GDI 系统调用</text>
+<text x="1820.0" y="362" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">SetDIBitsToDevice() · EndPaint</text>
+<rect x="1670" y="420" width="300" height="128" rx="9" fill="#fff" fill-opacity="1" stroke="#e65100" stroke-width="1.6"/>
+<text x="1820.0" y="442" font-size="14.5" fill="#e65100" text-anchor="middle" font-weight="bold">win32k.c（内核窗口管理）</text>
+<text x="1820.0" y="462" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">每个窗口一块内核表面</text>
+<text x="1820.0" y="479" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">320×240 图像拷进窗口表面</text>
+<text x="1820.0" y="496" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">按 Z 序合成到整屏</text>
+<text x="1820.0" y="513" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">fb_kernel_info() → FB_KVA</text>
+<rect x="1670" y="652" width="300" height="94" rx="9" fill="#f3f4f6" fill-opacity="1" stroke="#57606a" stroke-width="1.6"/>
+<text x="1820.0" y="674" font-size="14.5" fill="#57606a" text-anchor="middle" font-weight="bold">固件 framebuffer · /dev/fb0</text>
+<text x="1820.0" y="694" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">mailbox 0x00040001 分配，双缓冲</text>
+<text x="1820.0" y="711" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">bcm2708_fb.c · Normal-NC</text>
+<text x="1820.0" y="728" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">XRGB8888 640×480</text>
+<rect x="2040" y="205" width="300" height="88" rx="9" fill="#fff" fill-opacity="1" stroke="#00838f" stroke-width="1.6" stroke-dasharray="6 3"/>
+<text x="2190.0" y="227" font-size="14.5" fill="#00838f" text-anchor="middle" font-weight="bold">drmtest / camdrm（计划）</text>
+<text x="2190.0" y="247" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">CPU 读 CAMDMA 槽 → 去马赛克</text>
+<text x="2190.0" y="264" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">写进不在屏幕上的后缓冲</text>
+<text x="2190.0" y="281" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">camdrm 尚未实现</text>
+<rect x="2040" y="320" width="300" height="56" rx="9" fill="#fff" fill-opacity="1" stroke="#00838f" stroke-width="1.6"/>
+<text x="2190.0" y="342" font-size="14.5" fill="#00838f" text-anchor="middle" font-weight="bold">/dev/dri/card0</text>
+<text x="2190.0" y="362" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">CREATE_DUMB · mmap · ADDFB · PAGE_FLIP</text>
+<rect x="2040" y="420" width="300" height="128" rx="9" fill="#fff" fill-opacity="1" stroke="#00838f" stroke-width="1.6"/>
+<text x="2190.0" y="442" font-size="14.5" fill="#00838f" text-anchor="middle" font-weight="bold">vc4_firmware_kms.c + vc4_native.c</text>
+<text x="2190.0" y="462" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">GEM handle 1/2 → FB 0x100/0x101</text>
+<text x="2190.0" y="479" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">PAGE_FLIP：写 DISPLIST1 = 32 / 48</text>
+<text x="2190.0" y="496" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">睡眠到 VFP 中断 IRQ 42</text>
+<text x="2190.0" y="513" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">读 DISPLACT1 确认已切换</text>
+<rect x="2040" y="652" width="300" height="94" rx="9" fill="#e6f6f7" fill-opacity="1" stroke="#00838f" stroke-width="1.6"/>
+<text x="2190.0" y="674" font-size="14.5" fill="#00838f" text-anchor="middle" font-weight="bold">buddy 4 MiB（order 10）</text>
+<text x="2190.0" y="694" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">buf 0 / buf 1 = GEM handle 1 / 2</text>
+<text x="2190.0" y="711" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">XRGB8888 640×480 · pitch 2560</text>
+<text x="2190.0" y="728" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">总线 0xC0000000 | PA</text>
+<rect x="1905" y="822" width="230" height="111" rx="9" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<text x="2020.0" y="844" font-size="14.5" fill="#c62828" text-anchor="middle" font-weight="bold">HVS</text>
+<text x="2020.0" y="864" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">显示列表 dlist</text>
+<text x="2020.0" y="881" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">SRAM 字 32 / 48 各 7 字</text>
+<text x="2020.0" y="898" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">按指针 DMA 读像素</text>
+<text x="2020.0" y="915" font-size="11.5" fill="#3b3b3b" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">FIFO1 → PV2</text>
+<rect x="1670" y="965" width="200" height="82" rx="9" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<text x="1770.0" y="987" font-size="14.5" fill="#c62828" text-anchor="middle" font-weight="bold">Pixel Valve 2</text>
+<text x="1770.0" y="1007" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">640×480@60 时序</text>
+<text x="1770.0" y="1024" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">VFP → IRQ 42</text>
+<rect x="1905" y="965" width="230" height="82" rx="9" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<text x="2020.0" y="987" font-size="14.5" fill="#c62828" text-anchor="middle" font-weight="bold">HDMI</text>
+<text x="2020.0" y="1007" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">PLLH 756 MHz ÷30 = 25.2 MHz</text>
+<text x="2020.0" y="1024" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">DVI 模式 · 自写 bootcode 配好</text>
+<rect x="2170" y="965" width="200" height="82" rx="9" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="2270.0" y="987" font-size="14.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">显示器</text>
+<text x="2270.0" y="1007" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">640×480 · HDMI 输入</text>
+<path d="M1610,268 L1640,268 L1640,236 L1668,236" fill="none" stroke="#e65100" stroke-width="2.2" marker-end="url(#ar)"/>
+<circle cx="1640" cy="252" r="9.5" fill="#e65100"/>
+<text x="1640" y="255.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">13</text>
+<path d="M1820.0,293 L1820.0,318" fill="none" stroke="#e65100" stroke-width="1.8" marker-end="url(#ar)"/>
+<circle cx="1840.0" cy="306" r="9.5" fill="#e65100"/>
+<text x="1840.0" y="309.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">14</text>
+<text x="1856.0" y="310" font-size="11" fill="#e65100" text-anchor="start" font-weight="bold">320×240 COLORREF 位图</text>
+<path d="M1820.0,376 L1820.0,418" fill="none" stroke="#e65100" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="1830.0" y="402" font-size="11" fill="#6e40c9" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">W32_GDI 命令批</text>
+<path d="M1820.0,548 L1820.0,650" fill="none" stroke="#e65100" stroke-width="2.6" marker-end="url(#ar)"/>
+<circle cx="1840.0" cy="580" r="9.5" fill="#e65100"/>
+<text x="1840.0" y="583.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">15</text>
+<text x="1856.0" y="584" font-size="12" fill="#e65100" text-anchor="start" font-weight="bold">合成：逐行拷贝到 fb0</text>
+<text x="1856.0" y="604" font-size="11" fill="#6e40c9" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">compose → FB_KVA</text>
+<path d="M2190.0,293 L2190.0,318" fill="none" stroke="#00838f" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="2200.0" y="310" font-size="11" fill="#6e40c9" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ioctl / mmap</text>
+<path d="M2190.0,376 L2190.0,418" fill="none" stroke="#00838f" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="2200.0" y="402" font-size="11" fill="#6e40c9" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DRM_IOCTL_MODE_PAGE_FLIP</text>
+<path d="M2340,236 L2362,236 L2362,700 L2342,700" fill="none" stroke="#00838f" stroke-width="2.6" marker-end="url(#ar)"/>
+<text x="2377" y="470" font-size="11.5" fill="#00838f" text-anchor="middle" font-weight="bold" transform="rotate(90 2377 470)">CPU 经 mmap 写后缓冲</text>
+<path d="M2090,548 L2090,585 L2005,585 L2005,820" fill="none" stroke="#00838f" stroke-width="1.6" marker-end="url(#ar)"/>
+<text x="2100" y="604" font-size="11" fill="#6e40c9" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">写 DISPLIST1 · 等 IRQ 42</text>
+<path d="M1820,746 L1820,877 L1903,877" fill="none" stroke="#57606a" stroke-width="2.4" stroke-dasharray="7 4" marker-end="url(#ar)"/>
+<text x="1680" y="800" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="bold">固件后端：</text>
+<text x="1680" y="817" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="normal">HVS 扫描 fb0</text>
+<path d="M2190,746 L2190,877 L2137,877" fill="none" stroke="#00838f" stroke-width="3" marker-end="url(#ar)"/>
+<text x="2200" y="800" font-size="11.5" fill="#00838f" text-anchor="start" font-weight="bold">原生后端（接管后）：</text>
+<text x="2200" y="817" font-size="11.5" fill="#00838f" text-anchor="start" font-weight="normal">HVS 扫描 buddy</text>
+<circle cx="1860" cy="862" r="9.5" fill="#e65100"/>
+<text x="1860" y="865.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">16</text>
+<circle cx="2165" cy="862" r="9.5" fill="#e65100"/>
+<text x="2165" y="865.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">16</text>
+<path d="M1950,933 L1950,950 L1770,950 L1770,963" fill="none" stroke="#c62828" stroke-width="3" marker-end="url(#ar)"/>
+<path d="M1870,1006 L1903,1006" fill="none" stroke="#c62828" stroke-width="3" marker-end="url(#ar)"/>
+<path d="M2135,1006 L2168,1006" fill="none" stroke="#c62828" stroke-width="3" marker-end="url(#ar)"/>
+<circle cx="1887" cy="990" r="9.5" fill="#e65100"/>
+<text x="1887" y="993.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">17</text>
+<circle cx="2152" cy="990" r="9.5" fill="#e65100"/>
+<text x="2152" y="993.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">17</text>
+<text x="40" y="1060" font-size="11.5" fill="#b23c00" text-anchor="start" font-weight="normal">显示路径：A 是现有的 camview（win32k 把窗口合成到 /dev/fb0）；B 是 DRM/KMS（GEM 双缓冲 + PAGE_FLIP）。同一时刻 HVS 只扫一个：内核原生后端接管（日志“vc4-native: HVS1/PV2 owns scanout”）后，HVS 读 buddy，fb0 上的 camview 画面看不到（待真机验证）。</text>
+<text x="40" y="1078" font-size="11.5" fill="#777" text-anchor="start" font-weight="normal">HVS 不认 RAW10 Bayer，所以两条路都要 CPU 先转 RGB；V3D 去马赛克或换 YUV 传感器后直接扫描 CAMDMA 槽都还没实现。源码：user/camview.c · camproc.c · kernel/drivers/video/win32k.c · fbdev/bcm2708_fb.c · gpu/drm/vc4/</text>
+</svg>
