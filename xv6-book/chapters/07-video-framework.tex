@@ -344,10 +344,10 @@
 
 \paragraph{对象.} 图~\ref{fig:drm-objects} 左边是一个进程打开 \code{card0} 后能见到的全部对象。连接器、编码器、CRTC 各只有一个，ID 固定（2、3、1），模式固定为 640$\times$480@60。每次 \code{open()} 新建一个 \code{drm\_file}，handle 和 framebuffer ID 都属于它；同一时刻只允许一个 master，第二个打开者直接失败，避免两个进程抢同一个 CRTC。\code{CREATE\_DUMB} 不是真的分配内存，而是把后端准备好的两块扫描缓冲依次发给调用者，所以最多两个 GEM 对象，尺寸必须和当前模式完全相同。关闭文件时驱动把屏幕翻回 slot 0，再清掉 \code{current\_fb} 和 master。
 
-\paragraph{两个后端.} KMS 初始化时先从 \code{bcm2708\_fb} 拿到固件建立的模式，再调用 \code{vc4\_native\_kms\_init()} 尝试接管：
+\paragraph{两个后端.} KMS 初始化时先从 \code{bcm2708\_fb} 拿到固件建立的模式，再调用 \code{vc4\_native\_kms\_init()} 决定是否接管。接管只在三个条件都满足时才进行：没有用 \code{make VC4NATIVE=0} 关掉；不是自写的 \file{vpu-boot} 启动（\code{mbox\_is\_vpu\_boot()}，原因见后文）；PV2 当前正在输出 640$\times$480（读 \code{PV\_HORZB}/\code{PV\_VERTB}）。官方 \file{start.elf} 按电视的 EDID 选了别的模式（例如 1280$\times$720）时，串口打印 “\code{PV2 runs 1280x720, not 640x480; using firmware backend}”，内核不去重配 PV2，而是留在固件后端，否则屏幕会黑。满足条件后：
 
 \begin{itemize}
-  \item \textbf{原生后端}（Pi 3 真机）：保存 HVS 和 PV2 的寄存器；从 buddy 分配器要 4\,MiB 物理连续内存，清零并 clean 数据缓存；在 HVS 的 display list SRAM 第 32、48 字处各写一份 7 字的 plane 描述（XRGB8888、尺寸、pitch、\code{0xC0000000|PA}）；把 HVS 输出缓冲的 6144～12287 像素分给 FIFO 1；直接写 PV2 的 VGA 时序并开连续输出；最后打开 PV2 的 VFP-start 中断（GPU IRQ 42）。200\,ms 内看不到 HVS 帧计数前进、或者 HVS 报 DMA 错误，就恢复保存的寄存器、释放内存，退回固件后端。
+  \item \textbf{原生后端}（Pi 3 真机）：保存 HVS 和 PV2 的寄存器；从 buddy 分配器要 4\,MiB 物理连续内存，清零并 clean 数据缓存；在 HVS 的 display list SRAM 第 32、48 字处各写一份 7 字的 plane 描述（XRGB8888、尺寸、pitch、\code{0xC0000000|PA}）；把 HVS 输出缓冲的 6144～12287 像素分给 FIFO 1；直接写 PV2 的 VGA 时序并开连续输出；最后打开 PV2 的 VFP-start 中断（GPU IRQ 42）。200\,ms 内看不到 HVS 帧计数前进、或者 HVS 报 DMA 错误（\code{DISPSTAT} 的其他位是正常状态位，不算失败），就恢复保存的寄存器、释放内存，退回固件后端。
   \item \textbf{固件后端}（QEMU，或接管失败）：两块缓冲就是固件 framebuffer 的上下两半（虚拟高度 960），翻页是一条 mailbox 消息：先 \code{WAIT\_FOR\_VSYNC} 再 \code{SET\_VIRT\_OFFSET}。QEMU 的 raspi3 模型实现了这些 mailbox 标签，却没有模拟 HVS/PV，PV2 的控制寄存器读出来是 0，驱动据此判断不能接管。
 \end{itemize}
 
@@ -450,11 +450,11 @@
   \label{fig:kms-hvs-seq}
 \end{figure}
 
-\paragraph{fbdev 兼容层.} \code{/dev/fb0} 仍然存在，给启动控制台和老程序用：\code{mmap} 把整块固件 framebuffer 以 \code{PTE\_NORMAL\_NC}（Linux 的 write-combine）映射进来，\code{FBIOGET\_FSCREENINFO}/\code{VSCREENINFO} 报告几何参数。原生后端接管后，屏幕上显示的是 buddy 分配的那 4\,MiB，而不是固件 framebuffer，所以两边不要同时画。
+\paragraph{fbdev 兼容层.} \code{/dev/fb0} 仍然存在，给启动控制台和老程序用：\code{mmap} 把整块固件 framebuffer 以 \code{PTE\_NORMAL\_NC}（Linux 的 write-combine）映射进来，\code{FBIOGET\_FSCREENINFO}/\code{VSCREENINFO} 报告几何参数。原生后端接管后，HVS 扫描的是 buddy 分配的那 4\,MiB，不再读固件 framebuffer，所以 \code{fb\_scan()} 把 \code{/dev/fb0} 改成映射原生的扫描缓冲 0 和 1（与 Linux 的 DRM fbdev 模拟相同），\code{gui} 这类老程序画的东西仍然可见。没有接管时（QEMU、vpu-boot、官方固件非 640$\times$480），\code{/dev/fb0} 就是固件 framebuffer，buddy 的 4\,MiB 根本不会分配。DRM master 翻页时和 fb0 画的是同一块内存，两边同时画会互相覆盖。
 
 \paragraph{V3D.} \file{vc4\_v3d.c} 不参与显示，它经 mailbox 打开 V3D 电源域后，直接用 V3D 寄存器向 QPU 提交用户程序（\code{SRQUA}/\code{SRQPC}，等 \code{SRQCS} 的完成计数）。它借 \code{card0} 的两个私有 ioctl 对外：\code{DRM\_IOCTL\_VC4\_V3D\_INFO} 读硬件参数，\code{DRM\_IOCTL\_VC4\_QPU\_SELFTEST} 在每个 QPU 上跑一段手写程序并核对结果。V3D 没有 IOMMU，所以还不允许用户提交任意 QPU 代码。
 
-\paragraph{用自写 \code{bootcode.bin} 启动时.} 上面所说的“固件”在这种情况下是 \file{vpu-boot} 里的 VPU 代码：\file{display\_vpu.py} 自己起 PLLH、HDMI、PV2 和 HVS，输出 640$\times$480@60；\file{mbox\_vpu.py} 回答 framebuffer 标签（\code{0x00040001} 分配、\code{0x00048009} 设偏移、\code{0x0004800e} 等垂直同步）和电源域标签。内核这边的代码完全一样，只是 \code{vc4\_dump\_display\_regs()} 打印的寄存器值可以拿来和官方固件对比。
+\paragraph{用自写 \code{bootcode.bin} 启动时.} 上面所说的“固件”在这种情况下是 \file{vpu-boot} 里的 VPU 代码：\file{display\_vpu.py} 自己起 PLLH、HDMI、PV2 和 HVS，默认照官方固件对日立电视的输出配成 1280$\times$720p60 HDMI 模式（带 AVI 信息帧，\code{make MODE=vga} 退回 640$\times$480），帧缓冲在 VC 内存开头 \code{0x3C000000}，1280$\times$720，两帧；\file{mbox\_vpu.py} 回答 framebuffer 标签（\code{0x00040001} 分配、\code{0x00048009} 设偏移、\code{0x0004800e} 等垂直同步）和电源域标签。内核这边不接管：vpu-boot 下只要 ARM 往 HVS 的 display list SRAM 写一个字，几秒后整机就挂死（用 \code{VC4NATIVE} 的一组开关二分得到，根因还没查清，见 \file{vpu-boot/doc/bootcode.tex} 的调试一节）。所以 KMS 和 \code{/dev/fb0} 都走固件后端，翻页由 VPU 回答 mailbox 的 \code{SET\_VIRT\_OFFSET} 完成。\code{vc4\_dump\_display\_regs()} 打印的寄存器值可以拿来和官方固件在同一模式下对比。
 
 \subsection{内存与数据流：GEM、V3D、HVS 的关系}
 \label{sec:video-dataflow}

@@ -422,7 +422,7 @@ ARM 一侧经过 ARM\_TRANSLATE 表把物理地址翻译成总线地址。这张
 \node[font=\small\bfseries] at (95,104) {ARM 物理地址};
 \node[mem,minimum height=56mm,fill=vcgreen!10,anchor=south] (ram) at (95,44) {\texttt{0x00000000}--\texttt{0x3BFFFFFF}\\ARM 内存 960 MB\\[2mm]
   \texttt{0x0} armstub \quad \texttt{0xF00} mailbox 调试块\\ \texttt{0x80000} xv6 内核};
-\node[mem,minimum height=12mm,fill=vcorange!20,anchor=south] (vcm) at (95,32) {\texttt{0x3C000000} VC 内存 48 MB\\帧缓冲 640×480×2 在开头};
+\node[mem,minimum height=12mm,fill=vcorange!20,anchor=south] (vcm) at (95,32) {\texttt{0x3C000000} VC 内存 48 MB\\帧缓冲 1280×720×2 在开头};
 \node[mem,minimum height=6mm,fill=white,anchor=south] (gap) at (95,26) {\texttt{0x3E000000} 未映射};
 \node[mem,minimum height=10mm,fill=vcgreen!15,anchor=south] (per) at (95,16) {\texttt{0x3F000000} 外设};
 \node[mem,minimum height=8mm,fill=vcgray!10,anchor=south] (loc) at (95,8) {\texttt{0x40000000} ARM 本地外设\\（不经 TRANSLATE）};
@@ -750,7 +750,7 @@ arm_dw_41:                          // Display.wait(CM_LOCK, 1<<12, ..., 0x501)
 f_\text{VCO}=19.2\times(39+0.375)=756\ \text{MHz},\qquad
 f_\text{pixel}=\frac{756}{3}\cdot\frac{1}{10}=25.2\ \text{MHz}=800\times525\times60\ \text{Hz}.
 \]
-随后 \code{Display.init} 读 \reg{HDMI\_CORE\_REV}（\hex{7E902000}）。如果读回 \hex{64627573}（ASCII “dbus”），说明 HDMI 核心没有应答，就写入 \hex{505} 并跳过 HDMI/PV2/HVS 的使能。目前的板子正停在这里，原因见 \code{BOOT.md} 6.6.1。
+随后 \code{Display.init} 读 \reg{HDMI\_CORE\_REV}（\hex{7E902000}）。如果读回 \hex{64627573}（ASCII “dbus”），说明 HDMI 核心没有应答，就写入 \hex{505} 并跳过 HDMI/PV2/HVS 的使能。这一步曾经卡住，原因是 HSM 时钟缺 \code{CM\_GATE}，修好后读回 \hex{600}（第 \ref{sec:debug} 节）。上面的清单是 640×480（\code{MODE=vga}）的数值；现在默认是 720p，PLLH 取 NDIV=38、FRAC=\hex{AC000}、PIX ÷1，$19.2\times(38+0.671875)=742.5$~MHz，像素时钟 74.25~MHz（第 \ref{sec:hdmi} 节）。
 
 \subsection{启动 ARM}\label{sec:armstart}
 
@@ -1914,7 +1914,21 @@ xv6 在每个 initcall 之后检查 $\text{ST\_CLO}_\text{now}-d[7]$。超过 50
 \section{HDMI 显示通路的配置}\label{sec:hdmi}
 %======================================================================
 
-官方 \code{start.elf} 会在放开 ARM 之前把显示打开，内核拿到的是一块已经在扫描输出的帧缓冲。我们的 bootcode 要做同样的事，代码在 \code{display\_vpu.py}，从 \hex{800049be}（\code{Display.init}）开始。顺序照抄 Linux vc4 驱动的 \code{vc4\_crtc\_atomic\_enable}；模式固定为 640×480@60（CEA VIC 1），32 bpp，两块缓冲上下叠放。
+官方 \code{start.elf} 会在放开 ARM 之前把显示打开，内核拿到的是一块已经在扫描输出的帧缓冲。我们的 bootcode 要做同样的事，代码在 \code{display\_vpu.py}（\code{Display.init}）。顺序照抄 Linux vc4 驱动的 \code{vc4\_crtc\_atomic\_enable}，寄存器数值则逐个对齐官方 \code{start.elf} 在同一模式下留下的值（第 \ref{sec:hdmi-cmp} 节）。
+
+默认模式是 \textbf{1280×720@60，HDMI 模式}（CEA VIC 4），32 bpp，两块缓冲上下叠放在 \hex{3C000000}。这正是 \code{start.elf} 读台架上那台日立电视的 EDID 后选的模式；这台电视对 640×480 无论 DVI 还是 HDMI 都不出图（第 \ref{sec:debug} 节）。两个构建开关保留旧行为：
+
+\begin{center}\small
+\begin{tabular}{ll}
+\toprule
+命令 & 输出 \\ \midrule
+\code{make -C vpu-boot -B bootcode.bin} & 1280×720@60，HDMI 模式，发 GCP/AVI/SPD 信息包（默认） \\
+\code{make -C vpu-boot -B MODE=vga bootcode.bin} & 640×480@60（VIC 1），HDMI 模式，只发 AVI \\
+\code{make -C vpu-boot -B DVI=1 bootcode.bin} & DVI：不开 \code{MODE\_HDMI}，不发任何信息包 \\
+\bottomrule
+\end{tabular}
+\end{center}
+改了这些变量一定要加 \code{-B}：\code{make} 只看时间戳，不知道环境变量变了。
 
 \subsection{通路与时钟树}
 
@@ -1922,10 +1936,10 @@ xv6 在每个 initcall 之后检查 $\text{ST\_CLO}_\text{now}-d[7]$。超过 50
 \centering
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[node distance=7mm,font=\footnotesize]
-\node[ext,minimum height=14mm,text width=24mm] (fb) {帧缓冲\\ARM \texttt{0x3C000000}\\总线 \texttt{0xFC000000}\\640×960×4 B};
+\node[ext,minimum height=14mm,text width=24mm] (fb) {帧缓冲\\ARM \texttt{0x3C000000}\\总线 \texttt{0xFC000000}\\1280×1440×4 B};
 \node[blk,right=of fb,minimum height=14mm,text width=24mm] (hvs) {HVS\\\texttt{0x7E400000}\\显示列表\\通道 1};
 \node[blk,right=of hvs,minimum height=14mm,text width=24mm] (pv) {PixelValve 2\\\texttt{0x7E807000}\\产生行场时序};
-\node[blk,right=of pv,minimum height=14mm,text width=26mm] (hd) {HD \texttt{0x7E808000}\\HDMI 核心 \texttt{0x7E902000}\\TMDS 编码};
+\node[blk,right=of pv,minimum height=14mm,text width=26mm] (hd) {HD \texttt{0x7E808000}\\HDMI 核心 \texttt{0x7E902000}\\TMDS 编码、信息包};
 \node[blk,right=of hd,minimum height=14mm,text width=18mm] (phy) {HDMI PHY\\\texttt{+0x2C0}};
 \node[ext,right=of phy,minimum height=14mm] (con) {HDMI\\接口};
 \draw[lnk] (fb) -- node[above,lab]{DMA 读} (hvs);
@@ -1934,8 +1948,8 @@ xv6 在每个 initcall 之后检查 $\text{ST\_CLO}_\text{now}-d[7]$。超过 50
 \draw[lnk] (hd) -- (phy);
 \draw[lnk] (phy) -- node[above,lab]{TMDS} (con);
 % clocks
-\node[vpu,below=16mm of pv,text width=40mm] (pllh) {PLLH\\VCO 756 MHz → PIX ÷3 → ÷10\\\textbf{像素时钟 25.2 MHz}};
-\node[vpu,below=16mm of hd,xshift=26mm,text width=36mm] (hsm) {HSM 时钟\\PLLC\_PER 500 ÷4 = 125 MHz\\（官方：PLLD\_PER ≈164 MHz）};
+\node[vpu,below=16mm of pv,text width=40mm] (pllh) {PLLH\\VCO 742.5 MHz → PIX ÷1 → ÷10\\\textbf{像素时钟 74.25 MHz}};
+\node[vpu,below=16mm of hd,xshift=26mm,text width=36mm] (hsm) {HSM 时钟\\PLLD\_PER ÷3.0547 ≈ 163.7 MHz\\\texttt{CM\_HSMCTL=0x2D6}（含 GATE）};
 \node[per,below=16mm of hvs,text width=30mm] (core) {核心时钟\\PLLC\_CORE0 ÷4 = 250 MHz};
 \node[blk,above=10mm of hd,text width=50mm,fill=vcorange!12,draw=vcorange!80!black] (pm) {电源：\texttt{PM\_HDMI} \texttt{0x7E100058}\\模拟：\texttt{A2W\_HDMI\_CTL0..3}};
 \draw[lnk,vcred] (pllh) -- (pv);
@@ -1945,46 +1959,36 @@ xv6 在每个 initcall 之后检查 $\text{ST\_CLO}_\text{now}-d[7]$。超过 50
 \draw[lnk,vcorange!80!black] (pm) -- (hd);
 \draw[lnk,vcorange!80!black] (pm) -| (phy);
 \end{tikzpicture}}
-\caption{显示通路（上）与它需要的时钟、电源（下）。HVS 从内存读像素，PV2 加上行场时序，HDMI 核心编码成 TMDS 由 PHY 发出。}
+\caption{显示通路（上）与它需要的时钟、电源（下），按 720p 默认模式标注。HVS 从内存读像素，PV2 加上行场时序，HDMI 核心编码成 TMDS、插入信息包，由 PHY 发出。}
 \label{fig:hdmi}
 \end{figure}
 
 三个时钟缺一不可：
 \begin{itemize}
 \item \textbf{像素时钟}（PLLH）驱动 PV2 和 HDMI 的数据通路。没有它，PV2 一打开就会卡住总线。
-\item \textbf{HSM 时钟}驱动 HDMI 的状态机和寄存器接口。没有它，访问 HDMI 寄存器会卡死总线，或者读回 \hex{64627573}（ASCII “dbus”），表示总线上没有应答。
+\item \textbf{HSM 时钟}驱动 HDMI 的状态机和寄存器接口。没有它，HDMI 核心的寄存器读回 \hex{64627573}（ASCII “dbus”），表示总线上没有应答。\reg{CM\_HSMCTL} 除了源和 \code{ENAB}，还必须置 bit6（\code{GATE}）：官方值 \hex{2D6} 里有这一位，少了它（\hex{296}）HDMI 核心就一直是 “dbus”。
 \item \textbf{核心时钟}驱动 HVS。它在按键后已经是 250~MHz。
 \end{itemize}
 
-\subsection{640×480@60 的时序}
+\subsection{两种模式的时序}
 
-\begin{figure}[htbp]
-\centering
-\begin{tikzpicture}[x=0.13mm,y=1mm,font=\scriptsize]
-\draw[fill=vcblue!12] (0,0) rectangle (640,8) node[midway]{有效 640};
-\draw[fill=vcgray!10] (640,0) rectangle (656,8);
-\draw[fill=vcred!20] (656,0) rectangle (752,8) node[midway]{HSYNC 96};
-\draw[fill=vcgray!10] (752,0) rectangle (800,8) node[midway]{HBP 48};
-\node[above] at (648,8) {HFP 16};
-\draw[decorate,decoration={brace,amplitude=3pt,mirror}] (0,-1) -- node[below=3pt]{一行 800 个像素时钟 = 31.75 µs} (800,-1);
-\begin{scope}[yshift=-22mm]
-\draw[fill=vcblue!12] (0,0) rectangle (480,8) node[midway]{有效 480 行};
-\draw[fill=vcgray!10] (480,0) rectangle (490,8);
-\draw[fill=vcred!20] (490,0) rectangle (492,8);
-\draw[fill=vcgray!10] (492,0) rectangle (525,8) node[midway]{VBP 33};
-\node[above] at (486,8) {VFP 10，VSYNC 2};
-\draw[decorate,decoration={brace,amplitude=3pt,mirror}] (0,-1) -- node[below=3pt]{一帧 525 行 = 16.67 ms} (525,-1);
-\end{scope}
-\end{tikzpicture}
-\caption{行（上）与场（下）时序。同步脉冲为负极性。}
-\end{figure}
+\begin{center}\small
+\begin{tabular}{lrrrrrrl}
+\toprule
+模式 & 有效 & 前肩 & 同步 & 后肩 & 总计 & 极性 & 像素时钟 \\ \midrule
+720p 行 & 1280 & 110 & 40 & 220 & 1650 & 正 & \multirow{2}{*}{$1650\times750\times60=74.25$~MHz} \\
+720p 场 & 720 & 5 & 5 & 20 & 750 & 正 & \\ \midrule
+VGA 行 & 640 & 16 & 96 & 48 & 800 & 负 & \multirow{2}{*}{$800\times525\times60=25.2$~MHz} \\
+VGA 场 & 480 & 10 & 2 & 33 & 525 & 负 & \\
+\bottomrule
+\end{tabular}
+\end{center}
 
-\[
-f_\text{pixel}=800\times525\times60=25.2\ \text{MHz},\qquad
-f_\text{VCO}=19.2\times\Big(39+\frac{393216}{2^{20}}\Big)=756\ \text{MHz},\qquad
-\frac{756}{3}\cdot\frac{1}{10}=25.2 .
-\]
-PIX 通道后面还有一个固定的 ÷10，对应 HDMI 每个像素的 10 位 TMDS 字符。
+\begin{align*}
+\text{720p：}\ & f_\text{VCO}=19.2\times\Big(38+\frac{704512}{2^{20}}\Big)=742.5\ \text{MHz}, & f_\text{pixel}&=\frac{742.5}{1}\cdot\frac{1}{10}=74.25\ \text{MHz};\\
+\text{VGA：}\ & f_\text{VCO}=19.2\times\Big(39+\frac{393216}{2^{20}}\Big)=756\ \text{MHz}, & f_\text{pixel}&=\frac{756}{3}\cdot\frac{1}{10}=25.2\ \text{MHz}.
+\end{align*}
+PIX 通道后面还有一个固定的 ÷10，对应 HDMI 每个像素的 10 位 TMDS 字符。720p 的三组 PLLH 值（\reg{A2W\_PLLH\_CTRL}$=\hex{21026}$、\reg{FRAC}$=\hex{AC000}$、\reg{PIX}$=1$）与官方完全相同。
 
 \subsection{逐步配置}
 
@@ -1996,15 +2000,19 @@ PIX 通道后面还有一个固定的 ÷10，对应 HDMI 每个像素的 10 位 
 步骤码 & 含义 \\ \midrule
 \hex{000} & 全部完成 \\
 \hex{501} & PLLH 100~ms 内没有锁定（\reg{CM\_LOCK} bit12） \\
-\hex{502} & 写入 DVI 模式后 \reg{HDMI\_SCHED.HDMI\_ACTIVE} 没有清零 \\
+\hex{502} & （仅 DVI）清 \code{MODE\_HDMI} 后 \reg{HDMI\_SCHED.HDMI\_ACTIVE} 没有清零 \\
 \hex{503} & FIFO 重新对中 \code{RECENTER\_DONE} 超时 \\
 \hex{504} & HVS 帧计数器 100~ms 不动 \\
 \hex{505} & HDMI 核心读回 “dbus”，后面的使能全部跳过 \\
+\hex{506} & （HDMI 模式）置 \code{MODE\_HDMI} 后 \code{HDMI\_ACTIVE} 没有置位 \\
+\hex{507} & （HDMI 模式）\reg{RAM\_PACKET\_STATUS} 里 AVI 包没有发出 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\paragraph{第 0 步：预填帧缓冲。} 两块缓冲都填成 \hex{FF203060}（深蓝），一共 $2560\times480\times2=2\,457\,600$ 字节，写的是不缓存的总线地址 \hex{FC000000}。链路一旦接通，屏幕先显示蓝色。
+报告的 \code{display:} 行按顺序列出各步：\code{fill hdmi-power hsm pllh hd-reset hdmi pv2 hvs enable}。
+
+\paragraph{第 0 步：预填帧缓冲。} 两块缓冲都填成 \hex{FF203060}（深蓝），720p 一共 $5120\times720\times2=7\,372\,800$ 字节，写的是不缓存的总线地址 \hex{FC000000}。链路一旦接通，屏幕先显示蓝色。
 
 \paragraph{第 1 步：HDMI 电源域与模拟部分}（\code{hdmi\_power}，同 Linux \code{bcm2835-power.c}）。
 
@@ -2016,53 +2024,55 @@ PIX 通道后面还有一个固定的 ÷10，对应 HDMI 每个像素的 10 位 
  & \code{|= CTRLEN}（bit0） & 打开控制 \\
  & \code{\&= \~{}LDOPD}（bit1） & 打开 LDO \\
  & 等 200~µs，\code{\&= \~{}RSTDR} & 放开复位，读回 \hex{1}，与官方一致 \\
-\reg{A2W\_HDMI\_CTL3} \hex{7E10208C} & \hex{40} & 模拟部分（数值取自 librerpi/lk-overlay） \\
-\reg{A2W\_HDMI\_CTL2} \hex{7E102088} & \hex{18008E} & 按 3→0 的顺序写 \\
-\reg{A2W\_HDMI\_CTL1} \hex{7E102084} & \hex{11C00} & \\
-\reg{A2W\_HDMI\_CTL0} \hex{7E102080} & \hex{470238} & \\
+\reg{A2W\_HDMI\_CTL3} \hex{7E10208C} & \hex{40} & 模拟驱动，按 3→0 的顺序写 \\
+\reg{A2W\_HDMI\_CTL2} \hex{7E102088} & \hex{180086} & 官方值；原先取自 lk-overlay 的 \hex{18008E} \\
+\reg{A2W\_HDMI\_CTL1} \hex{7E102084} & \hex{10C00} & 官方值；原先 \hex{11C00} \\
+\reg{A2W\_HDMI\_CTL0} \hex{7E102080} & \hex{430218} & 官方值；原先 \hex{470238} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\paragraph{第 2 步：HSM 时钟}（\code{hsm\_clock}）。\reg{CM\_HSMCTL}=源 5（PLLC\_PER），\reg{CM\_HSMDIV}$=4\ll12$，得到 $500/4=125$~MHz。Linux 要求它至少 120~MHz。
+\paragraph{第 2 步：HSM 时钟}（\code{hsm\_clock}）。先由 \code{ARM.plld()} 把 PLLD 起来，然后照官方：\reg{CM\_HSMCTL}$=\hex{2D6}$（源 6 PLLD\_PER、\code{GATE}、\code{ENAB}、MASH~1），\reg{CM\_HSMDIV}$=\hex{30E0}$，即 $500/(3+224/4096)\approx163.7$~MHz。PLLD 没锁定时退回 PLLC\_PER÷4 = 125~MHz（同样带 \code{GATE}）。Linux 要求它至少 120~MHz。
 
 \paragraph{第 3 步：PLLH}（\code{pllh}，同 Linux \code{bcm2835\_pll\_off/set\_rate/on}）。
 
 \begin{center}\small
-\begin{tabular}{rlll}
+\begin{tabular}{rllll}
 \toprule
- & 寄存器 & 写入值 & 说明 \\ \midrule
-1 & \reg{A2W\_XOSC\_CTRL} & \code{|= 0x3} & 晶振送给 PLL 和 HDMI \\
-2 & \reg{CM\_PLLH} \hex{7E101110} & \hex{100} & \code{ANARST}，模拟部分复位 \\
-3 & \reg{A2W\_PLLH\_CTRL} \hex{7E102160} & \hex{11027} & NDIV=39，PDIV=1，\code{PWRDN} \\
-4 & \reg{A2W\_PLLH\_ANA3..0} & \code{0, 0, 0xC, 0x900000} & 按 3→0 写，写 ANA0 时整组生效 \\
-5 & \reg{A2W\_PLLH\_FRAC} \hex{7E102260} & \hex{60000} & 393216 \\
-6 & \reg{A2W\_PLLH\_CTRL} & \hex{11027}→\hex{1027} & 清 \code{PWRDN}，上电 \\
-7 & \reg{CM\_PLLH} & \hex{0} & 放开 \code{ANARST} \\
-8 & 等 \reg{CM\_LOCK} bit12 & --- & 超时 100~ms → \hex{501} \\
-9 & \reg{A2W\_PLLH\_CTRL} & \hex{21027} & \code{PRST\_DISABLE} \\
-10 & \reg{A2W\_PLLH\_PIX} \hex{7E102560} & \hex{3} & PIX 通道 ÷3 \\
-11 & \reg{CM\_PLLH} & \hex{1}→\hex{0} & \code{LOADPIX} 脉冲，装载分频 \\
+ & 寄存器 & 720p & VGA & 说明 \\ \midrule
+1 & \reg{A2W\_XOSC\_CTRL} & \multicolumn{2}{c}{\code{|= 0x3}} & 晶振送给 PLL 和 HDMI \\
+2 & \reg{CM\_PLLH} \hex{7E101110} & \multicolumn{2}{c}{\hex{100}} & \code{ANARST}，模拟部分复位 \\
+3 & \reg{A2W\_PLLH\_CTRL} & \hex{11026} & \hex{11027} & NDIV，PDIV=1，\code{PWRDN} \\
+4 & \reg{A2W\_PLLH\_ANA3..0} & \multicolumn{2}{c}{\code{0, 0, 0xC, 0x900000}} & 按 3→0 写，写 ANA0 时整组生效 \\
+5 & \reg{A2W\_PLLH\_FRAC} & \hex{AC000} & \hex{60000} & 小数部分 \\
+6 & \reg{A2W\_PLLH\_CTRL} & 清 \code{PWRDN} & 同左 & 上电 \\
+7 & \reg{CM\_PLLH} & \multicolumn{2}{c}{\hex{0}} & 放开 \code{ANARST} \\
+8 & 等 \reg{CM\_LOCK} bit12 & \multicolumn{2}{c}{---} & 超时 100~ms → \hex{501} \\
+9 & \reg{A2W\_PLLH\_CTRL} & \hex{21026} & \hex{21027} & \code{PRST\_DISABLE} \\
+10 & \reg{A2W\_PLLH\_PIX} & \hex{1} & \hex{3} & PIX 通道分频 \\
+11 & \reg{CM\_PLLH} & \multicolumn{2}{c}{\hex{1}→\hex{0}} & \code{LOADPIX} 脉冲，装载分频 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\paragraph{检查点。} PLLH 没有锁定（\code{A\_DSTEP}$\ne0$），或者 \reg{HDMI\_CORE\_REV} 读回 “dbus”，就跳过后面所有步骤（\hex{505}），不打开 PV2 和 HVS。
+\paragraph{第 3.5 步：HD 复位}（\code{hd\_reset}）。Linux 和 librerpi/lk-overlay 都在碰 HDMI 核心 \hex{7E902000} 之前先做 \code{vc4\_hdmi\_reset} 的前半段：\reg{HD\_M\_CTL}$=\code{SW\_RST}$（\hex{4}），等 1~µs，写 0，再写 \code{ENABLE}（\hex{1}）。前后各读一次 \reg{HDMI\_CORE\_REV}，存进报告。
 
-\paragraph{第 4 步：HDMI 核心与 PHY}（\code{hdmi\_configure}，同 \code{vc4\_hdmi\_reset}、\code{vc4\_hdmi\_phy\_init}）。
+\paragraph{检查点。} PLLH 没有锁定（\code{A\_DSTEP}$\ne0$），或者 \reg{HDMI\_CORE\_REV} 读回 “dbus”，就跳过后面所有步骤（\hex{505}），不打开 PV2 和 HVS。正常时读回 \hex{600}。
+
+\paragraph{第 4 步：HDMI 核心与 PHY}（\code{hdmi\_configure}，同 \code{vc4\_hdmi\_reset} 后半段、\code{vc4\_hdmi\_phy\_init}）。
 
 \begin{center}\small
 \begin{tabular}{llll}
 \toprule
-寄存器 & 地址 & 值 & 说明 \\ \midrule
-\reg{HD\_M\_CTL} & \hex{7E80800C} & \hex{4}→\hex{0}→\hex{1} & 软复位，然后 \code{ENABLE} \\
-\reg{HDMI\_SW\_RESET} & \hex{7E902004} & \hex{3}→\hex{0} & HDMI 与格式检测复位 \\
-\reg{HDMI\_TX\_PHY\_RESET} & \hex{7E9022C0} & \hex{F0000}→\hex{0} & PHY 复位 \\
-\reg{HDMI\_SCHED} & \hex{7E9020C0} & \code{|= (1<<15)|(1<<5)} & \code{MANUAL\_FORMAT}、\code{IGNORE\_VSYNC\_PREDICTS} \\
-\reg{HDMI\_HORZA} & \code{+0xC4} & $640$ & 有效宽度；负极性，不设 POS 位 \\
-\reg{HDMI\_HORZB} & \code{+0xC8} & \hex{03018010} & $(48\ll20)|(96\ll10)|16$：HBP、HSYNC、HFP \\
-\reg{HDMI\_VERTA0/1} & \code{+0xCC/D4} & \hex{002141E0} & $(2\ll20)|(10\ll13)|480$ \\
-\reg{HDMI\_VERTB0/1} & \code{+0xD0/D8} & $33$ & VBP \\
+寄存器 & 偏移 & 720p 值 & 说明 \\ \midrule
+\reg{HDMI\_SW\_RESET} & \code{+0x04} & \hex{3}→\hex{0} & HDMI 与格式检测复位 \\
+\reg{HDMI\_TX\_PHY\_RESET} & \code{+0x2C0} & \hex{F0000}→\hex{0} & PHY 复位 \\
+\reg{HDMI\_TX\_PHY\_CTL0} & \code{+0x2C4} & 清 bit25 & \code{RNG\_PWRDN}；官方 \hex{8C000000} \\
+\reg{HDMI\_SCHED} & \code{+0xC0} & \code{|= (1<<15)|(1<<5)} & \code{MANUAL\_FORMAT}、\code{IGNORE\_VSYNC\_PREDICTS} \\
+\reg{HDMI\_HORZA} & \code{+0xC4} & \hex{6500} & $1280\,|\,$\code{VPOS}（bit13）$|$\code{HPOS}（bit14）：正极性 \\
+\reg{HDMI\_HORZB} & \code{+0xC8} & \hex{0DC0A06E} & $(220\ll20)|(40\ll10)|110$：HBP、HSYNC、HFP \\
+\reg{HDMI\_VERTA0/1} & \code{+0xCC/D4} & \hex{0050A2D0} & $(5\ll20)|(5\ll13)|720$ \\
+\reg{HDMI\_VERTB0/1} & \code{+0xD0/D8} & $20$ & VBP \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -2072,92 +2082,120 @@ PIX 通道后面还有一个固定的 ÷10，对应 HDMI 每个像素的 10 位 
 \begin{center}\small
 \begin{tabular}{lll}
 \toprule
-寄存器 & 偏移 & 值 \\ \midrule
-\reg{PV\_V\_CONTROL} & \code{+0x04} & \hex{0}；最后设 \code{CONTINUOUS}（bit1） \\
-\reg{PV\_CONTROL} & \code{+0x00} & \hex{0} → \code{FIFO\_CLR} → \code{FIFO\_CLR|0x16F004} \\
-\reg{PV\_HORZA} & \code{+0x0C} & $(48\ll16)|96=\hex{00300060}$ \\
-\reg{PV\_HORZB} & \code{+0x10} & $(16\ll16)|640=\hex{00100280}$ \\
-\reg{PV\_VERTA} & \code{+0x14} & $(33\ll16)|2=\hex{00210002}$ \\
-\reg{PV\_VERTB} & \code{+0x18} & $(10\ll16)|480=\hex{000A01E0}$ \\
+寄存器 & 偏移 & 720p 值 \\ \midrule
+\reg{PV\_V\_CONTROL} & \code{+0x04} & \hex{0}；然后 \code{CONTINUOUS}（bit1） \\
+\reg{PV\_CONTROL} & \code{+0x00} & \hex{0} → \code{FIFO\_CLR} → \code{FIFO\_CLR|0x177004} \\
+\reg{PV\_HORZA} & \code{+0x0C} & $(220\ll16)|40=\hex{00DC0028}$ \\
+\reg{PV\_HORZB} & \code{+0x10} & $(110\ll16)|1280=\hex{006E0500}$ \\
+\reg{PV\_VERTA} & \code{+0x14} & $(20\ll16)|5=\hex{00140005}$ \\
+\reg{PV\_VERTB} & \code{+0x18} & $(5\ll16)|720=\hex{000502D0}$ \\
 \reg{PV\_INTEN} & \code{+0x24} & \hex{0} \\
 \bottomrule
 \end{tabular}
 \end{center}
-其中 $\hex{16F004}=(45\ll15)\,|\,\text{CLR\_AT\_START}\,|\,\text{TRIGGER\_UNDERFLOW}\,|\,\text{WAIT\_HSTART}\,|\,(1\ll2)$：FIFO 阈值 $64-3\times6-1=45$，时钟选 HDMI。
+其中 $\hex{177004}=(46\ll15)\,|\,\text{CLR\_AT\_START}\,|\,\text{TRIGGER\_UNDERFLOW}\,|\,\text{WAIT\_HSTART}\,|\,(1\ll2)$：FIFO 阈值 46（官方 \reg{PV2\_CTL}$=\hex{177005}$，原先按 Linux 公式算的 45），时钟选 HDMI。
 
-\paragraph{第 6 步：HVS}（\code{hvs}）。显示列表写在 \hex{7E402000}，接到通道 1（通道 1 输出给 PV2）：
+\paragraph{第 6 步：HVS}（\code{hvs}）。\textbf{顺序很关键}：先给 \reg{DISPCTRL} 置全局 \code{ENABLE}，再写显示列表和通道寄存器。\code{ENABLE} 为 0 时，通道寄存器写不进去（\reg{DISPBASE1}、\reg{DISPBKGND1} 读回 0，通道 1 停在 INIT），显示列表 SRAM 也不接受写入（读回上电时的随机值）。显示列表写在 \hex{7E402000}，接到通道 1（通道 1 输出给 PV2）：
 
 \begin{center}\small
 \begin{tabular}{cll}
 \toprule
-字 & 值 & 含义 \\ \midrule
+字 & 720p 值 & 含义 \\ \midrule
 0 & \hex{47007817} & VALID，7 个字，ABGR 顺序，unity 缩放，RGBA8888 \\
 1 & \hex{FF000000} & 位置 (0,0)，固定 alpha 255 \\
-2 & \hex{41E00280} & 固定 alpha，高 480、宽 640 \\
-3 & \hex{C0C0C0C0} & 上下文，HVS 自用 \\
+2 & \hex{42D00500} & 固定 alpha，高 720、宽 1280 \\
+3 & \hex{C0C0C0C0} & 上下文，HVS 自用（运行时会变） \\
 4 & \hex{FC000000} & 帧缓冲指针；翻页（tag \hex{48009}）只改这一个字 \\
-5 & \hex{C0C0C0C0} & 指针上下文 \\
-6 & $2560$ & PITCH \\
+5 & \hex{C0C0C0C0} & 指针上下文（运行时会变） \\
+6 & $5120$ & PITCH \\
 7 & \hex{80000000} & END \\
 \bottomrule
 \end{tabular}
 \end{center}
-接着复位通道 1，\reg{DISPBASE1}$=\hex{2FFF1800}$（输出 FIFO 的划分，同 Linux），\reg{DISPBKGND1}$=$\code{AUTOHS}，\reg{DISPLIST1}$=0$，\reg{DISPCTRL} 置 \code{ENABLE}，最后 \reg{DISPCTRL1}$=(1\ll31)|(640\ll12)|480=\hex{802801E0}$。
+接着复位通道 1，\reg{DISPBASE1}$=\hex{2FFF1800}$（输出 FIFO 的划分，同 Linux），\reg{DISPBKGND1}$=$\code{AUTOHS}，\reg{DISPLIST1}$=0$，最后 \reg{DISPCTRL1}$=(1\ll31)|(1280\ll12)|720=\hex{805002D0}$。
 
 \paragraph{第 7 步：使能}（\code{hdmi\_enable}）。
 \begin{enumerate}
-\item \reg{HD\_CSC\_CTL}$=$\code{ORDER\_BGR}，不做色彩空间转换（全范围 RGB）；\reg{HDMI\_FIFO\_CTL}$=$\code{MASTER\_SLAVE\_N}。
-\item PV2 置 \code{EN} 和 \code{VIDEN}。
-\item \reg{HD\_VID\_CTL}$=\hex{F8800000}$（ENABLE、UNDERFLOW、帧计数复位、同步低有效、CLRRGB），再清 \code{BLANKPIX}。
-\item 关闭 RAM 包，清 \reg{HDMI\_SCHED.MODE\_HDMI}：DVI 模式，不发音频和信息帧。
-\item 等 \code{HDMI\_ACTIVE} 清零（\hex{502}），两次 FIFO 重新对中（\hex{503}），最后等 HVS 帧计数器走动（\hex{504}）。
+\item 色彩空间：720p 属于 CE 模式，按惯例送限幅 RGB（16--235）。照官方写 \reg{HD\_CSC\_12\_11..34\_33}（HD \code{+0x44..0x58}）$=0,\ \hex{010006E0},\ \hex{06E00000},\ \hex{01000000},\ \hex{000006E0},\ \hex{01000000}$，再写 \reg{HD\_CSC\_CTL}$=\hex{2F}$。VGA 模式仍是 \hex{20}（不转换）。
+\item \reg{HDMI\_FIFO\_CTL}$=$\code{MASTER\_SLAVE\_N}；PV2 置 \code{EN} 和 \code{VIDEN}。
+\item \reg{HD\_VID\_CTL}$=$\code{ENABLE|FRAME\_COUNTER\_RESET}，读回 \hex{80000000}，与官方相同（正极性，不设 \code{VSYNC\_LOW/HSYNC\_LOW}，也不设 \code{UNDERFLOW\_ENABLE}）；再清 \code{BLANKPIX}。
+\item HDMI 模式：\reg{HDMI\_SCHED} 置 \code{MODE\_HDMI}（bit0），等 \code{HDMI\_ACTIVE}（bit1）置位（\hex{506}），读回 \hex{CB02B}。
+\item 信息包：先把 \reg{RAM\_PACKET\_CONFIG} 清零，把三个包写进包 RAM（HDMI \code{+0x400}，每个包号占 \hex{24} 字节），再写 \reg{RAM\_PACKET\_CONFIG}$=\hex{10015}$（\code{ENABLE} 加包 0、2、4），等 \reg{RAM\_PACKET\_STATUS} 里 AVI 那一位（\hex{507}）。
+\item 两次 FIFO 重新对中（\hex{503}），HDMI 模式下 \reg{HDMI\_FIFO\_CTL} 留在 \hex{4041}，与官方相同；最后等 HVS 帧计数器走动（\hex{504}）。
 \end{enumerate}
+
+包 RAM 的布局照 Linux \code{vc4\_hdmi\_write\_infoframe()}：第一个字放 3 字节包头，之后每个 7 字节子包拆成一个 32 位字加一个 24 位字。三个包都照抄官方 \code{start.elf} 留下的内容：
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{cl>{\raggedright\arraybackslash}p{0.33\linewidth}X}
+\toprule
+包号 & 类型 & 写入的 9 个字（非零部分） & 说明 \\ \midrule
+0 & GCP（\hex{03}） & \hex{3}, \hex{10}, 0, \hex{10}, 0, \hex{10}, 0, \hex{10} & General Control Packet \\
+2 & AVI（\hex{82}） & \hex{000D0282}, \hex{00A810B3}, \hex{4} & PB0 校验和 \hex{B3}，PB1=\hex{10}（A0），PB2=\hex{A8}（16:9），PB4=VIC 4 \\
+4 & SPD（\hex{83}） & \hex{00190183}, \hex{6F72428F}, … & 厂商 “Broadcom”、产品 “Videocore” \\
+\bottomrule
+\end{tabularx}
+\end{center}
+校验和满足 $\sum(\text{HB}_{0..2}+\text{PB}_{0..13})\equiv0 \pmod{256}$。
 
 \subsection{交给内核：mailbox 帧缓冲 tag}
 
 \begin{center}\small
 \begin{tabular}{ll}
 \toprule
-tag & VPU 的回答 \\ \midrule
-\hex{40001} 分配 & 总线地址 \hex{FC000000}，长度 2457600 \\
-\hex{40008} pitch & 2560 \\
-\hex{40003}/\hex{48003} 物理尺寸 & 640×480 \\
-\hex{40004}/\hex{48004} 虚拟尺寸 & 640×960（两块缓冲） \\
+tag & VPU 的回答（720p） \\ \midrule
+\hex{40001} 分配 & 总线地址 \hex{FC000000}，长度 7372800 \\
+\hex{40008} pitch & 5120 \\
+\hex{40003}/\hex{48003} 物理尺寸 & 1280×720 \\
+\hex{40004}/\hex{48004} 虚拟尺寸 & 1280×1440（两块缓冲） \\
 \hex{40005}/\hex{48005} 色深 & 32 \\
 \hex{40006}/\hex{48006} 像素顺序 & 1（RGB） \\
-\hex{40009}/\hex{48009} 虚拟偏移 & 设：$y$ 夹到 0..480，dlist 第 4 字 $=\hex{FC000000}+y\cdot2560$；读：反算 $y$ \\
+\hex{40009}/\hex{48009} 虚拟偏移 & 设：$y$ 夹到 0..720，dlist 第 4 字 $=\hex{FC000000}+y\cdot5120$；读：反算 $y$ \\
 \hex{4800E} 等 vsync & 轮询 PV2 \code{INTSTAT.VFP\_START}，最多 50~ms \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-xv6 的 vc4-drm 先尝试直接驱动 PV2/HVS（vc4-native）。发现它们不可用时，退回 firmware KMS，也就是用上面这些 tag。要注意：KMS 只是内核的接口，屏幕上能不能出图像，取决于 HVS → PV2 → HDMI 这条硬件链路有没有工作。
+内核的 \code{bcm2708\_fb} 用的是 tag 回答的尺寸，所以 \code{/dev/fb0}、\code{card0} 的两个 GEM 缓冲和 win32k 自动变成 1280×720。帧缓冲在 VC 内存（\hex{3C000000}）里，不占内核的 buddy 内存。
 
-\subsection{现状：与官方 start.elf 的寄存器对比}
+\textbf{内核不接管。} vc4-drm 在 vpu-boot 下不再尝试原生后端（\code{vc4\_native\_kms\_init()} 遇到 \code{mbox\_is\_vpu\_boot()} 直接返回），一直用 firmware KMS：内核只往帧缓冲里画，翻页和等 vsync 都经上表的 tag 交给 VPU。原因是 ARM 只要写一次 HVS 的显示列表 SRAM，几秒后整机就会硬死（第 \ref{sec:debug} 节）；HVS 的寄存器和显示列表只由 VPU 来写，正好绕开这个问题。\code{make VC4NATIVE=force} 可以强制接管，仅用于调试。
 
-两边都启动到 xv6，用 \code{vc4\_dump\_display\_regs()} 打印同一组寄存器（没有接显示器）：
+\subsection{与官方 start.elf 的寄存器对比}\label{sec:hdmi-cmp}
+
+对比方法：同一个内核分别在官方 \code{start.elf}（\code{config.txt} 不写任何 \code{hdmi\_*}，让它按 EDID 选模式）和 vpu-boot 下启动，用 \code{vc4\_dump\_display\_regs()} 打印同一组寄存器，再用 \code{vc4-win} 把 HD（\hex{7E808000}，\hex{100} 字节）、HDMI 核心（\hex{7E902000}，\hex{400} 字节）、包 RAM（\code{+0x400}，\hex{B4} 字节）、PV2、HVS 前 \hex{80} 字节里的非零字全部打出来逐字比对。
 
 \begin{center}\small
-\begin{tabular}{llll}
+\begin{tabular}{lll}
 \toprule
-寄存器 & 官方 start.elf & 自写 bootcode & 结论 \\ \midrule
-\reg{PM\_HDMI} & \code{1} & \code{1} & 一致 \\
-\reg{A2W\_XOSC\_CTRL} & \code{ff0ff} & \code{ff0ff} & 一致 \\
-\reg{CM\_HSMCTL/DIV} & \code{2d6/30e0} & \code{295/4000} & \textbf{不同} \\
-\reg{A2W\_PLLH\_CTRL} & \code{2102d}（864 MHz） & \code{21027}（756 MHz） & 都锁定 \\
-\reg{PLLH\_ANA0..3} & \code{900000,c,0,0} & \code{900000,c,0,0} & 一致 \\
-\reg{PLLH\_PIX} & \code{100}（关闭） & \code{3} & 官方输出走复合视频 \\
-\reg{CM\_LOCK} & \code{1f1f} & \code{1616} & PLLH 已锁定 \\
-\reg{A2W\_HDMI0..3} & --- & \code{470238,11c00,18008e,40} & 待对比 \\
-\reg{HD\_M\_CTL} & \code{f0} & \code{f0} & 一致 \\
-\reg{HDMI\_REV} & \code{600} & \textbf{\code{64627573}} & HDMI 核心不应答 \\
+寄存器 & 官方 start.elf（720p） & vpu-boot 写入值 \\ \midrule
+\reg{CM\_HSMCTL/DIV} & \code{2d6/30e0} & \code{2d6/30e0} \\
+\reg{A2W\_PLLH\_CTRL/FRAC/PIX} & \code{21026/ac000/1} & \code{21026/ac000/1} \\
+\reg{PLLH\_ANA0..3} & \code{900000,c,0,0} & 同左 \\
+\reg{A2W\_HDMI0..3} & \code{430218,10c00,180086,40} & 同左 \\
+\reg{HD\_M\_CTL} & \code{201} & \code{201} \\
+\reg{HD\_VID\_CTL} & \code{80000000} & \code{80000000} \\
+\reg{HD\_CSC\_CTL} 与系数 & \code{2f}，\code{10006e0 6e00000 …} & 同左 \\
+\reg{HDMI\_REV} & \code{600} & \code{600} \\
+\reg{HDMI\_SCHED} & \code{cb02b} & \code{cb02b} \\
+\reg{HDMI\_HORZA/HORZB} & \code{6500/dc0a06e} & 同左 \\
+\reg{HDMI\_VERTA0/VERTB0} & \code{50a2d0/14} & 同左 \\
+\reg{HDMI\_FIFO} & \code{4041} & \code{4041} \\
+\reg{RAM\_PACKET\_CONFIG} 与包 RAM & \code{10015}，包 0/2/4 & 同左 \\
+\reg{PHY\_CTL0} 与 \code{+0x2C8..0x2DC} & \code{8c000000}，\code{404a808 a63004 27f80112 1f 0 3c00} & 同左 \\
+\reg{PV2\_CTL/VCTL} & \code{177005/3} & 同左 \\
+\reg{PV2\_HORZA..VERTB} & \code{dc0028 6e0500 140005 502d0} & 同左 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-官方的 HSM 设置：\reg{CM\_HSMCTL}$=\hex{2D6}$ 是源 6（PLLD\_PER）、MASH~1、ENAB；分频 $3+\hex{0E0}/4096=3.0547$，得到 $500/3.0547\approx164$~MHz。我们用的是 PLLC\_PER/4 = 125~MHz。
+剩下的差别都不影响出图：
+\begin{itemize}
+\item \textbf{HVS。} 官方用自己的显示列表（\reg{DISPLIST1}$=\hex{664}$/\hex{994} 来回翻）、带缩放（把 640×480 的帧缓冲放大到 720p）、\reg{DISPBKGND1}$=$\code{FILL}、开了中断；vpu-boot 用 1280×720 原生平面、不缩放。
+\item \textbf{计数器和状态位。} HD \code{+0x68/0xE8}、HDMI \code{+0xE8..0xFC}（CEC）、\code{+0x10C/0x110/0x148/0x340..0x358}、PV2 \code{+0x30} 两次读之间就会变。\reg{HD\_VID\_CTL} 的 bit19 也是这样：同一次启动里先后读到 \hex{98080000} 和 \hex{98000000}。
+\item \textbf{HDMI \code{+0x4C} 的 bit17。} 官方在 HDMI 模式下读回 \hex{50CB1C00}，我们写不进去，读回 \hex{50C91C00}，看来是状态位。
+\end{itemize}
 
-\textbf{结论与下一步。} 电源、晶振、PLLH、HD 块都已经和官方一致，HDMI 核心仍然读回 “dbus”，剩下的明显差别只有 HSM 时钟的来源。下一步把 HSM 改为 PLLD\_PER（如果 PLLD 还没起来，就先启动它），然后看 \reg{HDMI\_REV} 能不能读到 \hex{600}。在此之前，检查点让显示步骤安全地跳过：系统能进入 shell，屏幕上没有图像。
+在这台电视上，vpu-boot 的 720p HDMI 已经能出图，gui 和 win32k 正常显示。
 
 %======================================================================
 \section{调试过程中遇到的问题与解决}\label{sec:debug}
@@ -2266,12 +2304,88 @@ xv6 的 vc4-drm 先尝试直接驱动 PV2/HVS（vc4-native）。发现它们不�
 {\code{Display.init} 先读 \reg{HDMI\_CORE\_REV}，是 “dbus” 就记 \hex{505}，跳过所有使能步骤（提交 923783c）。}
 {不再死机，能登录 shell；vc4-drm 退回 firmware KMS。}
 
-\issue{HDMI 核心不应答（未解决）}
+\issue{HDMI 核心不应答（已解决）}
 {\reg{HDMI\_REV} 读回 “dbus”，屏幕没有图像。}
-{与官方逐个寄存器对比（第 \ref{sec:hdmi} 节最后的表）：电源、晶振、PLLH、HD 都一致。}
-{剩下的差别是 HSM 时钟：官方用 PLLD\_PER 约 164~MHz，我们用 PLLC\_PER 125~MHz。这是目前的推测。}
-{下一步：HSM 改用 PLLD\_PER，必要时先启动 PLLD。}
-{待上板：看 \reg{HDMI\_REV} 是否变成 \hex{600}。}
+{与官方逐个寄存器对比（第 \ref{sec:hdmi-cmp} 节）：电源、晶振、PLLH、HD 都一致，差别在 HSM 时钟控制寄存器：官方 \reg{CM\_HSMCTL}$=\hex{2D6}$，我们的值缺 bit6。}
+{两处：一是 HSM 时钟少了 \code{CM\_GATE}（bit6），HDMI 核心的总线接口没有时钟；二是读 \reg{HDMI\_REV} 之前没有先对 HD 块做 \reg{HD\_M\_CTL} 软复位再使能。时钟源（PLLD\_PER 还是 PLLC\_PER）不是关键。}
+{\code{hd\_reset}：\reg{HD\_M\_CTL} 先置复位位再放开并使能（提交 f7b0340）；\reg{CM\_HSMCTL} 加上 bit6，与官方的 \hex{2D6} 一致（提交 f938d31）。}
+{\reg{HDMI\_REV}$=\hex{600}$，显示步骤码 0，PV2/HVS 正常打开。}
+
+\issue{HVS 通道寄存器读回 0，通道停在 INIT}
+{bootcode 报告的 \reg{DISPBASE1}、\reg{DISPCTRL1} 都是 0，\reg{DISPSTAT1} 的状态一直是 INIT，不出帧。}
+{在报告里加上通道寄存器的读回值（提交 63aea5a），并和 Linux \code{vc4\_hvs\_bind} 的顺序对比。}
+{HVS 的全局使能 \reg{DISPCTRL.ENABLE} 没有置位时，通道寄存器和 dlist SRAM 都不接受写入，写进去的值被丢掉。}
+{先写 \reg{DISPCTRL}（ENABLE），再配通道 1 的 \reg{DISPBASE1}/\reg{DISPCTRL1}。}
+{读回值与写入值一致，通道进入 RUN。}
+
+\issue{display list 是上电垃圾（word0 = 0xDFF72FFE）}
+{内核打印的 dlist 前几个字不是我们写的控制字，而是 \hex{DFF72FFE} 这类随机值；HVS 报告 dlist 错误。}
+{\code{vc4\_dump\_dlist()} 打印 dlist 0..63 字（提交 a7ac32e），与 \code{display\_vpu.py} 写入的值对比。}
+{和上一条同一个原因：bootcode 在 \reg{DISPCTRL.ENABLE} 之前写 dlist，SRAM 还没打开，写入全部丢失，读到的是上电时的内容。}
+{dlist 改到 \reg{DISPCTRL} 使能之后再写（提交 32b7ee0）。}
+{内核读回的 dlist 就是 bootcode 写入的 7 个字加 END。}
+
+\issue{接管检查误判 DISPSTAT}
+{原生后端接管时报告 HVS 出错，退回 firmware 后端，而屏幕其实正常。}
+{打印出 \reg{DISPSTAT}$=\hex{80024}$，逐位对照：bit2、bit5、bit19 都是正常运行时的状态位。}
+{旧代码把 \reg{DISPSTAT} 任何非零位都当成失败。}
+{只把 HVS DMA 错误位当失败；PV2 的等待放宽到 50~ms，失败时打印原因（提交 3f524d9、d79ec27）。}
+{官方固件下接管成功。}
+
+\issue{内核接管 HVS 后整机死机（根因未明）}
+{vpu-boot 启动后，内核原生后端接管显示，几秒后整机停住，串口不再输出，CPU0 心跳也停止。}
+{做了一组编译开关 \code{make VC4NATIVE=...}，每次只改一个因素，在板上二分，结果见表 \ref{tab:vc4bisect}。关键在于：只要 ARM 往 HVS 的 dlist SRAM（\hex{7E402000}）写一次，就会死机；连只写一个 END 字到第 1024 字（\code{dlend}）也会死。写入那一刻 \reg{DISPSTAT} 的 bit5（IRQSLVRD）置位。不写 dlist 的组合（\code{probe}、\code{keep}、\code{nowrite}）都不死机。}
+{目前不知道。推测与 VPU 侧仍在访问 HVS（mailbox 翻页、\code{Display} 状态）有关，或者 vpu-boot 没有完成官方固件做的某个 HVS 初始化，导致 ARM 的从口写引起总线挂死。官方固件下同样的写入不会死机。}
+{规避：检测到 vpu-boot（\code{mbox\_is\_vpu\_boot()}）时内核不接管，继续用 VPU 的 mailbox 帧缓冲后端；\code{VC4NATIVE} 设成非 0 才强制接管，用于继续排查（提交 6095c2a）。}
+{vpu-boot 下进入 shell 和 gui，不再死机。}
+
+\begin{table}[htbp]\centering\small
+\caption{VC4NATIVE 开关二分结果（vpu-boot 启动）}\label{tab:vc4bisect}
+\begin{tabular}{lll}
+\toprule
+开关 & 做什么 & 结果\\
+\midrule
+\code{0} & 完全不接管，连寄存器也不打印 & 不死机\\
+\code{probe} & 只读寄存器、判断能否接管 & 不死机\\
+\code{keep} & 接管但沿用 VPU 的 dlist 和缓冲 & 不死机\\
+\code{nowrite} & 接管流程照走，但不写 dlist & 不死机\\
+\code{light} & 只写 dlist 和 \reg{DISPLIST1} & 死机\\
+\code{noirq} & 不开 HVS/PV 中断 & 死机\\
+\code{fwmem} & 帧缓冲沿用固件那块 & 死机\\
+\code{nodl}/\code{nostat} & 不清 dlist、不清 \reg{DISPSTAT} & 死机\\
+\code{dlhigh} & dlist 写到 1024/1040 字处 & 死机\\
+\code{dlend} & 只往第 1024 字写一个 END & 死机\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\issue{日立电视无信号}
+{HDMI 核心、PV2、HVS 都正常，内核也能进 shell，但电视提示无信号。}
+{用 \code{vc4-win} 整段打印 HD、HDMI、PV2、HVS 的非零寄存器（提交 100cef0），分别在官方固件和 vpu-boot 下各跑一遍对比。再让官方固件也输出 640×480：电视同样无信号。官方固件不加设置时，从 EDID 选的是 1280×720p60 HDMI 模式，并把 640×480 的帧缓冲缩放上去。}
+{这台电视不接受 640×480，DVI 和 HDMI 模式都不接受；java 分支能出图，是因为那里的固件按 EDID 选了 720p。}
+{三步：寄存器先对齐官方 640×480 DVI（提交 4b438a5）；改为 HDMI 模式并发送 AVI 信息帧（提交 76d1c82）；最后默认改成 1280×720p60，PLLH、HDMI、PV2、CSC、信息包全部照官方的值（提交 4dc82e7）。\code{make MODE=vga} 可以退回 640×480。}
+{电视显示 720p 画面，gui 正常。}
+
+\issue{官方固件下内核接管导致黑屏}
+{换回官方 \code{bootcode.bin}+\code{start.elf} 后屏幕黑了，而之前是好的。}
+{串口显示原生后端接管成功；此时官方固件输出的是 1280×720，而内核按 640×480 重配了 PV2。}
+{内核接管的前提是 PV2 正在跑 640×480，但旧代码没检查这一点。}
+{接管前读 \reg{PV\_HORZB}/\reg{PV\_VERTB}，不是 640×480 就打印 “PV2 runs W×H … using firmware backend” 并退回（提交 b2e2862）。}
+{官方固件下屏幕恢复，内核用 firmware 后端。}
+
+\issue{“没画面”其实是电视的 HDMI 电源}
+{有一段时间，不论哪个分支、哪个固件都没有画面，包括之前肯定能出图的 java 分支。}
+{连已知正常的组合也不亮，说明问题不在软件。}
+{电视那一侧 HDMI 的电源问题。}
+{恢复电视电源。}
+{教训：先用已知正常的组合确认显示设备可用，再分析寄存器；这段时间的几次“没画面”结论都不可靠，要重测。}
+
+\issue{HD\_VID\_CTL 的 bit19 对不上}
+{和官方对比时 \reg{HD\_VID\_CTL} 差一个 bit19。}
+{多次读回发现这一位时有时无。}
+{bit19 是 FIFO 下溢之类的瞬时状态位，不是配置位。}
+{不写这一位；对比时忽略它。}
+{对比表里不再算作差异。}
 
 \issue{大块 CMD53 数据 CRC 错误（未解决）}
 {WiFi 传大块数据时出现 \code{irq=0x208000}（数据 CRC 错）。}
@@ -2290,6 +2404,11 @@ xv6 的 vc4-drm 先尝试直接驱动 PV2/HVS（vc4-native）。发现它们不�
 \item \textbf{二分镜像。} 怀疑某次修改导致启动失败时，做几个只差一个因素的映像逐个上板，先排除烧录、大小、布局等因素。
 \item \textbf{确认跑的是哪个版本。} 看内核横幅 “kernel image built …（提交号）”，以及 VPU 横幅和固件版本 \hex{5F1E7C00}，就知道当前跑的是哪个内核、哪个 bootcode。有几次“没修好”，其实是板子上跑的还是旧版本。
 \item \textbf{逐行清单。} \code{bootcode.lst} 把每条机器码对应到 Python 源码行，看反汇编就能定位到源码。
+\item \textbf{内核编译开关。} \code{make VC4NATIVE=0|probe|keep|nowrite|light|...} 把原生后端的每一步做成可单独关掉的开关，组合使用做二分。开关改了要先 \code{touch} 相关源文件再 \code{make}；命令行参数读得太晚，来不及控制早期的接管。
+\item \textbf{CPU0 心跳。} \code{bcm2837\_heartbeat} 定时打印，用来区分“整机挂死”和“只是某个进程卡住”。
+\item \textbf{整段寄存器窗口。} \code{vc4-win} 打印 HD、HDMI、HDMI 信息包 RAM、PV2、HVS 的所有非零字，\code{vc4-dlist} 打印 dlist 0..63 字，两份日志用 \code{diff} 对比。
+\item \textbf{同一模式下和官方对比。} 对比之前先让官方固件输出完全相同的模式；模式不同时寄存器差别太多，看不出关键的那一个。
+\item \textbf{先确认显示设备。} 先用已知能出图的组合（官方固件、旧分支）确认电视和线缆正常，再去查寄存器。
 \end{itemize}
 
 %======================================================================
