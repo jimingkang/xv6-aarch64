@@ -433,6 +433,25 @@ vc4_dump_display_regs(void)
            *(volatile uint32 *)(PERIPHERAL_BASE + r[i].off));
   }
   printf("\n");
+  // Whole register windows, nonzero words only, to diff vpu-boot against
+  // start.elf: HD (0x7e808000), HDMI core (0x7e902000), PV2, HVS.
+  static const struct { const char *name; uint32 off, len; } win[] = {
+    { "HD", 0x808000, 0x100 }, { "HDMI", 0x902000, 0x400 },
+    { "PV2", 0x807000, 0x40 }, { "HVS", 0x400000, 0x80 },
+  };
+  for(int w = 0; w < NELEM(win); w++){
+    int n = 0;
+    printf("vc4-win %s:", win[w].name);
+    for(uint32 o = 0; o < win[w].len; o += 4){
+      uint32 v = *(volatile uint32 *)(PERIPHERAL_BASE + win[w].off + o);
+      if(v == 0)
+        continue;
+      if(n++ % 6 == 0)
+        printf("\nvc4-win %s:", win[w].name);
+      printf(" %x=%x", o, v);
+    }
+    printf("\n");
+  }
   vc4_dump_dlist("before");
 }
 
