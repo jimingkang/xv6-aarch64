@@ -51,12 +51,15 @@ HDMI_SW_RESET, HDMI_FIFO_CTL, HDMI_RAM_PACKET = HDMI + 0x04, HDMI + 0x5c, HDMI +
 HDMI_SCHED, HDMI_HORZA, HDMI_HORZB = HDMI + 0xc0, HDMI + 0xc4, HDMI + 0xc8
 HDMI_VERTA0, HDMI_VERTB0, HDMI_VERTA1, HDMI_VERTB1 = HDMI + 0xcc, HDMI + 0xd0, HDMI + 0xd4, HDMI + 0xd8
 HDMI_TX_PHY_RESET = HDMI + 0x2c0
+HDMI_TX_PHY_CTL0 = HDMI + 0x2c4      # bit 25 RNG_PWRDN: start.elf 0x8c000000, ours was 0x8e000000
 HDMI_CORE_REV = HDMI + 0x000         # 0x600 on BCM2837; "dbus" when the core is dead
 DBUS = 0x64627573
 # HDMI analog (A2W), "related to hdmi boost" in librerpi/lk-overlay
 # platform/bcm28xx/vc4-hdmi/hdmi.c; written 3..0 like the PLL ANA registers
-A2W_HDMI_CTL = ((0x7e10208c, 0x40), (0x7e102088, 0x18008e),
-                (0x7e102084, 0x11c00), (0x7e102080, 0x470238))
+# Values as start.elf leaves them in 640x480 DVI (hdmi_group=1 hdmi_mode=1);
+# we used to write 0x18008e / 0x11c00 / 0x470238 and the monitor stayed dark.
+A2W_HDMI_CTL = ((0x7e10208c, 0x40), (0x7e102088, 0x180086),
+                (0x7e102084, 0x10c00), (0x7e102080, 0x430218))
 # PixelValve 2 (HDMI)
 PV = 0x7e807000
 PV_CONTROL, PV_V_CONTROL, PV_VSYNCD_EVEN = PV + 0x00, PV + 0x04, PV + 0x08
@@ -64,9 +67,10 @@ PV_HORZA, PV_HORZB, PV_VERTA, PV_VERTB = PV + 0x0c, PV + 0x10, PV + 0x14, PV + 0
 PV_INTEN, PV_INTSTAT, PV_STAT = PV + 0x24, PV + 0x28, PV + 0x2c
 PV_EN, PV_FIFO_CLR, PV_VIDEN, PV_CONTINUOUS = 1 << 0, 1 << 1, 1 << 0, 1 << 1
 PV_INT_VFP_START = 1 << 7
-PV_CTL = ((45 << 15) | (1 << 14) | (1 << 13) | (1 << 12)   # FIFO level 64-3*6-1,
+PV_CTL = ((46 << 15) | (1 << 14) | (1 << 13) | (1 << 12)   # FIFO level 64-3*6-1,
           | (1 << 2))                                    # CLR_AT_START, UNDERFLOW,
                                                          # WAIT_HSTART, CLK = HDMI
+                                                         # (level 46: start.elf PV2_CTL=0x177005)
 # HVS
 HVS = 0x7e400000
 HVS_DISPCTRL, HVS_DISPSTAT, HVS_DISPLIST1 = HVS + 0x00, HVS + 0x04, HVS + 0x24
@@ -186,6 +190,7 @@ class Display:
         d, sd = self.d, self.sd
         self.w(HDMI_SW_RESET, 3); self.w(HDMI_SW_RESET, 0)   # HDMI | FORMAT_DETECT
         self.w(HDMI_TX_PHY_RESET, 0xf << 16); self.w(HDMI_TX_PHY_RESET, 0)
+        d.rmw(HDMI_TX_PHY_CTL0, andm=~(1 << 25) & 0xffffffff)  # RNG on, as start.elf
         d.rmw(HDMI_SCHED, orm=(1 << 15) | (1 << 5))          # MANUAL_FORMAT, IGNORE_VSYNC_PREDICTS
         self.w(HDMI_HORZA, HACT)                             # -hsync -vsync: no POS bits
         self.w(HDMI_HORZB, (HBP << 20) | (HSYNC << 10) | HFP)
@@ -252,8 +257,9 @@ class Display:
         self.w(HDMI_FIFO_CTL, 1 << 0)                        # MASTER_SLAVE_N
         d.rmw(PV_CONTROL, orm=PV_EN)
         d.rmw(PV_V_CONTROL, orm=PV_VIDEN)
-        # ENABLE, UNDERFLOW_ENABLE, FRAME_COUNTER_RESET, VSYNC_LOW, HSYNC_LOW, CLRRGB
-        self.w(HD_VID_CTL, (1 << 31) | (1 << 30) | (1 << 29) | (1 << 28) | (1 << 27) | (1 << 23))
+        # ENABLE, FRAME_COUNTER_RESET, VSYNC_LOW, HSYNC_LOW, CLRRGB.  No
+        # UNDERFLOW_ENABLE: start.elf leaves HD_VID_CTL = 0x98000000.
+        self.w(HD_VID_CTL, (1 << 31) | (1 << 29) | (1 << 28) | (1 << 27) | (1 << 23))
         d.rmw(HD_VID_CTL, andm=~(1 << 18) & 0xffffffff)      # BLANKPIX off
         d.rmw(HDMI_RAM_PACKET, andm=~(1 << 16) & 0xffffffff) # DVI: no packets
         d.rmw(HDMI_SCHED, andm=~1 & 0xffffffff)              # MODE_HDMI off
@@ -265,6 +271,7 @@ class Display:
             if _ == 0:
                 sd.udelay(1000)
         self.wait(HDMI_FIFO_CTL, 1 << 14, 1, 10000, 0x503)   # RECENTER_DONE
+        self.w(HDMI_FIFO_CTL, 1 << 0)                        # start.elf leaves 0x1
 
     def fill(self):
         """Both buffers to FB_FILL, so a working link shows as a blue screen."""
