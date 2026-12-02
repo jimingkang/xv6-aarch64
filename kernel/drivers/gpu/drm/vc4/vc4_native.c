@@ -22,6 +22,7 @@
 
 #define HVS_DISPCTRL       0x0000
 #define HVS_DISPSTAT       0x0004
+#define HVS_DISPECTRL      0x000c
 #define HVS_DISPLIST1      0x0024
 #define HVS_DISPLACT1      0x0034
 #define HVS_DISPCTRL1      0x0050
@@ -504,12 +505,75 @@ vc4_dump_display_regs(void)
   vc4_dump_dlist("before");
 }
 
+// start.elf's display manager keeps running after boot and repoints
+// DISPLIST1 at its own lists (0x664/0x994 at 720p) whenever it updates the
+// screen, which undid our switch: the log said "owns scanout" but the TV
+// kept showing the firmware fb, and every flip failed.  Linux vc4 tells the
+// firmware first (RPI_FIRMWARE_NOTIFY_DISPLAY_DONE, vc4_drv.c); do the same.
+static void
+firmware_display_done(void)
+{
+  uint32 t[] = { 0x00030066, 0, 0 };     // NOTIFY_DISPLAY_DONE, no value
+  char opt[4];
+
+  if(cmdline_get("vc4fwdone", opt, sizeof(opt)) && opt[0] == '0'){
+    printf("vc4-native: vc4fwdone=0, firmware display driver left running\n");
+    return;
+  }
+  if(mbox_property_list(t, NELEM(t)) == 0 && (t[2] & 0x80000000U))
+    printf("vc4-native: firmware display driver stopped (NOTIFY_DISPLAY_DONE)\n");
+  else
+    printf("vc4-native: firmware did not answer NOTIFY_DISPLAY_DONE\n");
+}
+
+// Watch DISPLIST1 for a few frames after the switch: something else (the
+// firmware) writing it back means the takeover did not stick.
+static int
+list_sticks(uint32 want)
+{
+  for(int i = 0; i < 8; i++){
+    uint32 before = hvs_frame_count();
+    (void)wait_frame_change(before);
+    uint32 l = hvs_read(HVS_DISPLIST1);
+    if(l != want){
+      printf("vc4-native: DISPLIST1 rewritten to %x after %d frames "
+             "(LACT1=%x); firmware still drives the HVS\n", l, i + 1,
+             hvs_read(HVS_DISPLACT1));
+      return -1;
+    }
+  }
+  return 0;
+}
+
 static int native_vpu_ok;        // vpunative=1: take over under vpu-boot
+static int native_vpu_ectrl;     // vpuectrl=: DISPECTRL fix before the list
 
 void
-vc4_native_allow_vpu_boot(void)
+vc4_native_allow_vpu_boot(int ectrl)
 {
   native_vpu_ok = 1;
+  native_vpu_ectrl = ectrl;
+}
+
+// start.elf leaves DISPECTRL = 0x71bf0000; vpu-boot leaves the reset value
+// 0x813f0000.  Bit 31 is SCALER_DISPECTRL_SECURE_MODE in Linux vc4_regs.h:
+// suspected to make the HVS refuse the ARM's (non-secure) stores to
+// display-list RAM, which then never complete.  1: clear bit 31 only;
+// 2: the whole start.elf value.  Called before the first list store.
+static void
+vpu_ectrl_fix(void)
+{
+  uint32 v = hvs_read(HVS_DISPECTRL), nv;
+
+  if(!mbox_is_vpu_boot() || native_vpu_ectrl == 0)
+    return;
+  nv = native_vpu_ectrl == 2 ? 0x71bf0000U : (v & ~(1U << 31));
+  vstep("DISPECTRL was", v);
+  vstep("writing DISPECTRL", nv);
+  hvs_write(HVS_DISPECTRL, nv);
+  asm volatile("dsb sy" ::: "memory");
+  vstep("DISPECTRL now", hvs_read(HVS_DISPECTRL));
+  vwatch("DISPECTRL write", 2);
 }
 
 int
@@ -625,6 +689,9 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   return -1;
 #endif
 
+  vpu_ectrl_fix();
+  if(!mbox_is_vpu_boot())
+    firmware_display_done();
 #if defined(VC4_NATIVE_HVSREG) || defined(VC4_NATIVE_DLRW)
   if(mbox_is_vpu_boot()){
     // Minimal store experiments under vpu-boot; both store back the value
@@ -732,6 +799,9 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   uint32 dispstat = hvs_read(HVS_DISPSTAT);
   vstep("frame changed (0 = yes), DISPSTAT", dispstat);
   vstep(frame == 0 ? "frame ok" : "no new frame", hvs_frame_count());
+  if(frame == 0 && native.light && list_sticks(VC4_DLIST0) < 0)
+    frame = -1;
+
   vwatch("DISPLIST1 switch", 5);
   // Only a DMA (scanout fetch) error means the new list is broken.  The
   // slave-access flags (bits 5/6) and the AXI response field are sticky
@@ -913,7 +983,17 @@ vc4_native_page_flip(uint32 slot, uint64 *sequence)
   asm volatile("dsb sy" ::: "memory");
   while(native.sequence < target)
     sleep(&native.sequence, &native.lock);
-  if(hvs_read(HVS_DISPLACT1) != dlist){
+  // DISPLACT1 is the HVS's position in the list it is walking, not just
+  // the list start: under start.elf at 720p it read past our list start
+  // (e.g. start.elf's own list: DISPLIST1=0x664, DISPLACT1=0x994) and every
+  // flip was reported failed ("win32k: page flip failed").  Accept any
+  // position inside the list we switched to.
+  uint32 act = hvs_read(HVS_DISPLACT1);
+  if(act < dlist || act > dlist + VC4_END_OFF + 1){
+    static int logged;
+    if(logged++ < 3)
+      printf("vc4-native: page flip to list %d, HVS still in list at %d\n",
+             dlist, act);
     release(&native.lock);
     return -1;
   }

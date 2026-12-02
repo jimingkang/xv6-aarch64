@@ -154,7 +154,11 @@ vc4_try_native_locked(struct vc4_firmware_kms *kms)
     // ARM store to dlist RAM (6095c2a); if it still does, drop vpunative=1
     // from cmdline.txt to get the default below back.
     printf("vc4-native: vpunative=1, ARM writes the HVS list under vpu-boot\n");
-    vc4_native_allow_vpu_boot();
+    int ectrl = 1;
+    if(cmdline_get("vpuectrl", opt, sizeof(opt)) && opt[0] >= '0' &&
+       opt[0] <= '2')
+      ectrl = opt[0] - '0';
+    vc4_native_allow_vpu_boot(ectrl);
     fw = kms->scanout;
     if(vc4_native_kms_init(&fw, &ns) == 0)
       goto native;

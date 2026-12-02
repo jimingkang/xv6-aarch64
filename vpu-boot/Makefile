@@ -35,6 +35,8 @@ DVI ?=
 MODE ?=
 # DLIST=empty: HVS list with no plane (background only, no SDRAM fetch; debug)
 DLIST    ?=
+# ECTRL=1|se: HVS DISPECTRL bit 31 cleared / start.elf's 0x71bf0000 (experiment)
+ECTRL    ?=
 RPI3_BOOTFS ?= /Volumes/bootfs
 TFTPBOOT_DIR ?= /private/tftpboot
 SUDO     ?= sudo
@@ -44,7 +46,7 @@ ARCH_URL  = https://raw.githubusercontent.com/hermanhermitage/videocoreiv/master
 all: bootcode.bin bootcode.dis bootcode.lst
 
 bootcode.bin: stage1.py vpuasm.py FORCE
-	VPU_DISPLAY=$(DISPLAY) VPU_HSM=$(HSM) VPU_DISP_STOP=$(DISP_STOP) VPU_DLIST=$(DLIST) VPU_DVI=$(DVI) VPU_MODE=$(MODE) $(PYTHON) -I stage1.py $@ $(UART)
+	VPU_DISPLAY=$(DISPLAY) VPU_HSM=$(HSM) VPU_DISP_STOP=$(DISP_STOP) VPU_DLIST=$(DLIST) VPU_DVI=$(DVI) VPU_MODE=$(MODE) VPU_ECTRL=$(ECTRL) $(PYTHON) -I stage1.py $@ $(UART)
 
 $(VC4_ARCH):
 	curl -sSfL -o $@ $(ARCH_URL)

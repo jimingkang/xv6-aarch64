@@ -118,6 +118,8 @@ PV_CTL = ((46 << 15) | (1 << 14) | (1 << 13) | (1 << 12)   # FIFO level 64-3*6-1
 # HVS
 HVS = 0x7e400000
 HVS_DISPCTRL, HVS_DISPSTAT, HVS_DISPLIST1 = HVS + 0x00, HVS + 0x04, HVS + 0x24
+HVS_DISPECTRL = HVS + 0x0c
+ECTRL = os.environ.get('VPU_ECTRL', '')
 HVS_DISPCTRL1, HVS_DISPBKGND1, HVS_DISPSTAT1, HVS_DISPBASE1 = HVS + 0x50, HVS + 0x54, HVS + 0x58, HVS + 0x5c
 HVS_DLIST = HVS + 0x2000               # dlist word 0; xv6 vc4-native uses 32 and 48
 HVS_DLIST_PTR = HVS_DLIST + 4 * 4      # word 4: framebuffer pointer (page flip)
@@ -279,6 +281,14 @@ class Display:
         # channel registers below read back 0 (DISPBASE1=0, DISPBKGND1=0)
         # and channel 1 stays in MODE INIT with a zero-sized FIFO.
         self.d.rmw(HVS_DISPCTRL, andm=~(3 << 18) & 0xffffffff, orm=(1 << 31) | (3 << 18))
+        # make ECTRL=1|se (experiment): DISPECTRL is left at its reset value
+        # 0x813f0000, start.elf leaves 0x71bf0000.  Bit 31 (SECURE_MODE in
+        # Linux vc4_regs.h) is the suspect for ARM stores to display-list
+        # RAM hanging the board: 1 clears bit 31, se writes start.elf's value.
+        if ECTRL == '1':
+            self.d.rmw(HVS_DISPECTRL, andm=0x7fffffff)
+        elif ECTRL == 'se':
+            self.w(HVS_DISPECTRL, 0x71bf0000)
         # The display-list RAM ignores writes while DISPCTRL.ENABLE is clear
         # too: written before the enable, the board read back power-on junk
         # in words 0..31 (word 0 = 0xdff72ffe) and channel 1 scanned that.
