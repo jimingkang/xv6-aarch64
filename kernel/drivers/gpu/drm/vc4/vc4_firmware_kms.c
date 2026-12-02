@@ -474,6 +474,20 @@ drm_client_acquire(struct drm_client_scanout *out)
   out->height = kms->scanout.height;
   out->stride = kms->scanout.pitch / 4;
   out->nbuf = kms->scanout.buffer_count < 2 ? kms->scanout.buffer_count : 2;
+  // Firmware backend: no page flips for the kernel client unless asked
+  // (cmdline fwflip=1).  On a real Pi under start.elf every flip is a
+  // WAIT_FOR_VSYNC + SET_VIRTUAL_OFFSET mailbox round trip, and when the
+  // 640x480 fb is scaled to the TV mode (720p) the firmware re-applies the
+  // panned element each time: a static desktop (no flips -- the cursor is
+  // a firmware plane) looks fine, but a video window flipping every camera
+  // frame flashes continuously.  The hdmi branch drew straight into the
+  // visible fb and camview was steady there, so do the same: win32k then
+  // copies its shadow into the buffer on screen (single_buf).
+  if(!kms->native && out->nbuf > 1){
+    char opt[8];
+    if(!(cmdline_get("fwflip", opt, sizeof(opt)) && opt[0] == '1'))
+      out->nbuf = 1;
+  }
   for(int i = 0; i < out->nbuf; i++){
     out->buf_pa[i] = kms->scanout.base + (uint64)i * kms->scanout.frame_bytes;
     out->buf[i] = kms->native ? (uint32 *)P2V(out->buf_pa[i]) :

@@ -135,6 +135,11 @@ capture_main(void *arg)
     struct cam_frame_hdr *h = (struct cam_frame_hdr *)c->frame;
     if(n < (int)sizeof(*h) || h->magic != CAM_MAGIC ||
        n != (int)(sizeof(*h) + h->data_bytes)){
+      static int bad;
+      if(++bad <= 5 || bad % 60 == 0)
+        printf("camview: bad read #%d: n=%d magic=%x data=%d\n", bad, n,
+               n >= (int)sizeof(*h) ? h->magic : 0,
+               n >= (int)sizeof(*h) ? (int)h->data_bytes : 0);
       // /dev/video0 exists but no sensor answered (QEMU, unplugged
       // camera): fall back to the test feed rather than stay black.
       if(!c->demo && c->frames == 0 && ++failures >= 3){
@@ -150,6 +155,25 @@ capture_main(void *arg)
                        put_row, &rc) < 0){
       usleep(200000);
       continue;
+    }
+    // Diagnostics: first 5 frames, then every 60th.  Mean of the raw
+    // bytes (8 MSBs) and of the decoded picture tell a black sensor from
+    // a display problem.
+    uint nf = c->frames + 1;
+    if(nf <= 5 || nf % 60 == 0){
+      const uchar *raw = c->frame + sizeof(*h);
+      uint64 rs = 0, ps = 0;
+      int cnt = 0;
+      for(uint o = 0; o + 5 <= h->data_bytes; o += 5 * 97, cnt++)
+        rs += raw[o];
+      for(int k = 0; k < IMG_W * IMG_H; k += 101){
+        COLORREF v = c->pic[back][k];
+        ps += (v & 0xff) + ((v >> 8) & 0xff) + ((v >> 16) & 0xff);
+      }
+      printf("camview: frame %d seq %d %dx%d fmt %d bytes %d raw-mean %d "
+             "rgb-mean %d up %d\n", nf, h->sequence, h->width, h->height,
+             h->format, h->data_bytes, cnt ? (int)(rs / cnt) : -1,
+             (int)(ps / 3 / ((IMG_W * IMG_H + 100) / 101)), uptime());
     }
     __atomic_store_n(&c->latest, back, __ATOMIC_RELEASE);
     back ^= 1;
