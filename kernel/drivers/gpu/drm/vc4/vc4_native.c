@@ -114,6 +114,13 @@ struct vc4_native_state {
   int sticky;
   uint32 want_list;             // list DISPLIST1 must point at
   uint32 stolen;                // times the firmware repointed it
+  // start.elf flips DISPLIST1 between two lists of its own (0x664/0x994 at
+  // 720p) without rebuilding them.  Mirroring our list into both means a
+  // frame the firmware wins still shows our planes (vc4mirror=0: off).
+  int mirror;
+  uint32 fw_list[2];
+  uint32 stolen_seen, frames;
+  uint64 mbox_seen;
   void *scanout_kva;
   uint64 scanout_pa;
   uint32 front;
@@ -932,6 +939,14 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
       vstep("DISPLIST1 now", hvs_read(HVS_DISPLIST1));
       native.sticky = 1;
       native.want_list = VC4_DLIST0;
+      {
+        char o[4];
+        native.mirror = !(cmdline_get("vc4mirror", o, sizeof(o)) &&
+                          o[0] == '0');
+      }
+      native.fw_list[0] = native.old_displist;
+      native.fw_list[1] = 0;
+      native.mbox_seen = mbox_display_calls;
     }
   } else {
     program_hvs();
@@ -1032,6 +1047,61 @@ vc4_native_is_active(void)
   return native.active;
 }
 
+// A list start that is not ours and leaves room for a copy of our list
+// (dlist RAM is 4096 words).
+static int
+fw_list_ok(uint32 l)
+{
+  return l + VC4_END_OFF + 1 <= 4096 &&
+         (l + VC4_END_OFF + 1 <= VC4_DLIST0 ||
+          l >= VC4_DLIST1 + VC4_END_OFF + 1);
+}
+
+// Called from the PV2 vblank IRQ with native.lock held (vc4native=3).
+static void
+sticky_vblank(void)
+{
+  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
+  uint32 cur = hvs_read(HVS_DISPLIST1);
+
+  if(cur != native.want_list){
+    if(cur != VC4_DLIST0 && cur != VC4_DLIST1 && fw_list_ok(cur) &&
+       cur != native.fw_list[0] && cur != native.fw_list[1]){
+      if(native.fw_list[1] == 0)
+        native.fw_list[1] = cur;
+      else
+        native.fw_list[0] = cur;
+      printf("vc4-native: firmware lists at %x and %x%s\n",
+             native.fw_list[0], native.fw_list[1],
+             native.mirror ? "; mirroring ours into them" : "");
+    }
+    hvs_write(HVS_DISPLIST1, native.want_list);
+    native.stolen++;
+  }
+  if(native.mirror){
+    for(int k = 0; k < 2; k++){
+      uint32 f = native.fw_list[k];
+      if(f == 0 || !fw_list_ok(f))
+        continue;
+      // Body first, control word last, as write_cursor() does.
+      for(uint32 i = 1; i <= VC4_END_OFF; i++)
+        dl[f + i] = dl[native.want_list + i];
+      dl[f] = dl[native.want_list];
+    }
+  }
+  // Every 5 s: how often the firmware took DISPLIST1 back, and whether the
+  // ARM sent display mailbox calls meanwhile.
+  if(++native.frames % 300 == 0 && native.stolen != native.stolen_seen){
+    printf("vc4-native: firmware repointed DISPLIST1 %d times in 5 s (total "
+           "%d); display mailbox calls %d (last tag %x)\n",
+           native.stolen - native.stolen_seen, native.stolen,
+           (int)(mbox_display_calls - native.mbox_seen),
+           mbox_last_display_tag);
+    native.stolen_seen = native.stolen;
+    native.mbox_seen = mbox_display_calls;
+  }
+}
+
 void
 vc4_native_irq(void)
 {
@@ -1041,12 +1111,8 @@ vc4_native_irq(void)
     return;
   pv_write(PV_INTSTAT, PV_INT_VFP_START);
   acquire(&native.lock);
-  if(native.sticky && hvs_read(HVS_DISPLIST1) != native.want_list){
-    hvs_write(HVS_DISPLIST1, native.want_list);
-    if(native.stolen++ < 3)
-      printf("vc4-native: firmware repointed DISPLIST1; restored list %d\n",
-             native.want_list);
-  }
+  if(native.sticky)
+    sticky_vblank();
   native.sequence++;
   release(&native.lock);
   wakeup(&native.sequence);

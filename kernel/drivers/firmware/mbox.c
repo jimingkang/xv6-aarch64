@@ -108,10 +108,26 @@ mbox_vpu_watch(const char *after)
 
 // Post msg[] (already filled) on the property channel and wait for its
 // reply.  Caller holds mbox_lock.  Returns 0 when our reply arrived.
+// Diagnostics for vc4-native: how many property messages the ARM sent, and
+// how many of them were display related (framebuffer 0x4xxxx, cursor
+// 0x801x, display notify 0x30066): each may make start.elf resubmit its
+// HVS display list.
+uint64 mbox_calls;
+uint64 mbox_display_calls;
+uint32 mbox_last_display_tag;
+
 static int
 mbox_call_locked(void)
 {
   uint64 deadline;
+  uint32 tag = msg[2];
+
+  mbox_calls++;
+  if((tag & 0xffff0000U) == 0x00040000U || tag == 0x00008010U ||
+     tag == 0x00008011U || tag == 0x00030066U){
+    mbox_display_calls++;
+    mbox_last_display_tag = tag;
+  }
 
   msg_sync(1);
   deadline = r_cntvct_el0() + r_cntfrq_el0();      // 1 s

@@ -45,6 +45,8 @@ struct mbox_result {
   uint stale;                  // stale/foreign replies discarded so far
 };
 
+extern uint64 mbox_calls, mbox_display_calls;   // diagnostics (vc4-native)
+extern uint32 mbox_last_display_tag;
 int    mbox_property(uint32 tag, uint32 *value, int value_bytes);
 int    mbox_property_list(uint32 *tags, int words);
 void   mbox_last_result(struct mbox_result *r);
