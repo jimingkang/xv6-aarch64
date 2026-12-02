@@ -120,6 +120,7 @@ struct vc4_native_state {
   int mirror;
   uint32 fw_list[2];
   uint32 stolen_seen, frames;
+  uint32 repaired, repaired_seen; // our own lists found overwritten
   uint64 mbox_seen;
   void *scanout_kva;
   uint64 scanout_pa;
@@ -1069,8 +1070,22 @@ fw_list_ok(uint32 l)
           l >= VC4_DLIST1 + VC4_END_OFF + 1);
 }
 
-// Copy display list `src` (our 15 words) into start.elf's two lists, body
-// first and control word last.  native.lock held.
+// HVS context words (written by the HVS itself while it scans a plane):
+// word 3 and 5 of each 7-word unity plane, for the primary and the cursor.
+static int
+ctx_word(uint32 i)
+{
+  return i == 3 || i == 5 || i == VC4_CURSOR_OFF + 3 ||
+         i == VC4_CURSOR_OFF + 5;
+}
+
+// Copy display list `src` (our 15 words) into start.elf's two lists.
+// Only from the vblank IRQ (VFP: the HVS has finished the frame), because
+// rewriting a list the HVS is walking -- context words included -- broke
+// that frame: 99cd7e0 did this from page_flip() at any point of the frame
+// and the whole desktop flickered.  Words that already match are not
+// rewritten; context words only when a plane is (re)installed.  Body first,
+// control word last.  native.lock held.
 static void
 mirror_lists(uint32 src)
 {
@@ -1080,11 +1095,72 @@ mirror_lists(uint32 src)
     uint32 f = native.fw_list[k];
     if(f == 0 || !fw_list_ok(f))
       continue;
-    for(uint32 i = 1; i <= VC4_END_OFF; i++)
-      dl[f + i] = dl[src + i];
-    dl[f] = dl[src];
+    int fresh = dl[f] != dl[src];                    // primary (re)installed
+    int cfresh = dl[f + VC4_CURSOR_OFF] != dl[src + VC4_CURSOR_OFF];
+    for(uint32 i = 1; i <= VC4_END_OFF; i++){
+      if(ctx_word(i)){
+        int mine = i < VC4_CURSOR_OFF ? fresh : cfresh;
+        if(mine)
+          dl[f + i] = 0xc0c0c0c0U;
+        continue;
+      }
+      if(i == VC4_CURSOR_OFF)
+        continue;                                    // cursor control: below
+      if(dl[f + i] != dl[src + i])
+        dl[f + i] = dl[src + i];
+    }
+    if(cfresh)
+      dl[f + VC4_CURSOR_OFF] = dl[src + VC4_CURSOR_OFF];
+    if(fresh)
+      dl[f] = dl[src];
   }
   asm volatile("dsb sy" ::: "memory");
+}
+
+// Page flip: only the pixel-pointer word of the firmware's lists, as Linux
+// vc4_plane_async_set_fb() does -- the HVS picks up a new pointer at the
+// next frame start and never sees a half-written list.  So a frame the
+// firmware wins after the flip already scans the new front buffer.
+static void
+mirror_ptrs(uint32 src)
+{
+  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
+
+  for(int k = 0; k < 2; k++){
+    uint32 f = native.fw_list[k];
+    if(f == 0 || !fw_list_ok(f) || dl[f] != dl[src])
+      continue;                                      // not installed yet
+    dl[f + 4] = dl[src + 4];
+  }
+  asm volatile("dsb sy" ::: "memory");
+}
+
+// Our two lists must stay as written.  On the board list@48 read back with
+// a foreign word (word 50 = 4e005807, a 14-word scaled-plane control word)
+// right after it was written: start.elf apparently also uses low dlist
+// words.  Check the fixed words every vblank and rewrite a damaged list.
+static void
+repair_own_lists(void)
+{
+  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
+  uint32 ctl = HVS_CTL_VALID | HVS_CTL_SIZE(VC4_DLIST_WORDS) |
+               HVS_CTL_ORDER_ABGR | HVS_CTL_EXPAND | HVS_CTL_UNITY |
+               HVS_FMT_RGBA8888;
+
+  for(int k = 0; k < 2; k++){
+    uint32 l = k ? VC4_DLIST1 : VC4_DLIST0;
+    uint32 ptr = 0xc0000000U | (uint32)(native.scanout_pa +
+                                        (k ? VC4_FRAME_BYTES : 0));
+    if(dl[l] == ctl && dl[l + 1] == HVS_POS0_ALPHA &&
+       dl[l + 2] == (HVS_POS2_FIXED | (VC4_HEIGHT << 16) | VC4_WIDTH) &&
+       dl[l + 4] == ptr && dl[l + 6] == VC4_PITCH)
+      continue;
+    if(native.repaired++ < 3)
+      printf("vc4-native: list %d overwritten (ctl=%x pos2=%x ptr=%x); "
+             "rewritten\n", l, dl[l], dl[l + 2], dl[l + 4]);
+    write_dlist(l, native.scanout_pa + (k ? VC4_FRAME_BYTES : 0));
+    write_cursor(l);
+  }
 }
 
 // Called from the PV2 vblank IRQ with native.lock held (vc4native=3).
@@ -1107,16 +1183,20 @@ sticky_vblank(void)
     hvs_write(HVS_DISPLIST1, native.want_list);
     native.stolen++;
   }
+  repair_own_lists();
   if(native.mirror)
     mirror_lists(native.want_list);
   // Every 5 s: how often the firmware took DISPLIST1 back, and whether the
   // ARM sent display mailbox calls meanwhile.
-  if(++native.frames % 300 == 0 && native.stolen != native.stolen_seen){
+  if(++native.frames % 300 == 0 && (native.stolen != native.stolen_seen ||
+                                     native.repaired != native.repaired_seen)){
     printf("vc4-native: firmware repointed DISPLIST1 %d times in 5 s (total "
-           "%d); display mailbox calls %d (last tag %x)\n",
-           native.stolen - native.stolen_seen, native.stolen,
+           "%d); own lists repaired %d; display mailbox calls %d (last tag "
+           "%x)\n", native.stolen - native.stolen_seen, native.stolen,
+           native.repaired - native.repaired_seen,
            (int)(mbox_display_calls - native.mbox_seen),
            mbox_last_display_tag);
+    native.repaired_seen = native.repaired;
     native.stolen_seen = native.stolen;
     native.mbox_seen = mbox_display_calls;
   }
@@ -1243,11 +1323,12 @@ vc4_native_page_flip(uint32 slot, uint64 *sequence)
   target = native.sequence + 1;
   native.want_list = dlist;
   // The firmware's lists must show the new front buffer from the same
-  // frame on: mirrored only at the next vblank, a frame the firmware won
-  // still scanned the old front -- now the back buffer being drawn into --
-  // and camview/explorer flickered on every flip.
+  // frame on, or a frame the firmware wins scans the old front -- now the
+  // back buffer being drawn into (camview flicker, 6b8994b).  Only their
+  // pointer words, though: rewriting whole lists mid-frame (99cd7e0) made
+  // the desktop flicker too.
   if(native.sticky && native.mirror)
-    mirror_lists(dlist);
+    mirror_ptrs(dlist);
   hvs_write(HVS_DISPLIST1, dlist);
   asm volatile("dsb sy" ::: "memory");
   while(native.sequence < target)
