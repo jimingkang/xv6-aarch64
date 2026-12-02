@@ -468,13 +468,15 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     return -1;
 
   initlock(&native.lock, "vc4-native");
-  vc4_dump_display_regs();
 #ifdef VC4_NATIVE_OFF
-  // make VC4NATIVE=0 (debug).  A cmdline.txt switch cannot work here: the
-  // command line is read by rootdev at initcall level 7, after vc4-kms.
-  printf("vc4-native: disabled at build time (VC4NATIVE=0); using firmware backend\n");
+  // make VC4NATIVE=0 (debug): no takeover and no register reads at all (the
+  // dump reads whole HDMI windows; rule out read side effects).  A
+  // cmdline.txt switch cannot work here: the command line is read by rootdev
+  // at initcall level 7, after vc4-kms.
+  printf("vc4-native: disabled at build time (VC4NATIVE=0); no register access, firmware backend\n");
   return -1;
 #endif
+  vc4_dump_display_regs();
 #ifndef VC4_NATIVE_FORCE
   // Under vpu-boot the VPU already runs HVS channel 1 + PV2 in this exact
   // 640x480 mode and serves pan (0x48009) and wait-vsync (0x4800E) itself,
