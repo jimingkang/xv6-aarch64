@@ -20,6 +20,9 @@ static ushort *px;                    // unpacked 10-bit mosaic, W*H
 static int px_size;                   // W*H for which px is allocated
 static uint hist[1024];               // green histogram for auto level
 static uchar tone[3][1024];           // per-frame WB/level/gamma lookup
+// Last frame's black level, white level (10-bit) and R/B gains (8.8),
+// for diagnostics (camview prints them).
+uint camproc_lo, camproc_hi, camproc_gain_r, camproc_gain_b;
 
 static const uchar gamma22[256] = {
     0,  21,  28,  34,  39,  43,  46,  50,  53,  56,  59,  61,  64,  66,  68,  70,
@@ -169,40 +172,61 @@ output_pixel(void *arg, int x, int y, uchar *red, uchar *green, uchar *blue)
 }
 
 static void
-build_tone(uint gain_r, uint gain_b, uint level)
+build_tone(uint gain_r, uint gain_b, uint level, uint lo)
 {
-  for(uint v = 0; v < 1024; v++){
+  for(uint v0 = 0; v0 < 1024; v0++){
+    uint v = v0 > lo ? v0 - lo : 0;
     uint lr = (v * gain_r / 256) * level / 256 / 4;
     uint lg = v * level / 256 / 4;
     uint lb = (v * gain_b / 256) * level / 256 / 4;
-    tone[R][v] = gamma22[lr > 255 ? 255 : lr];
-    tone[G][v] = gamma22[lg > 255 ? 255 : lg];
-    tone[B][v] = gamma22[lb > 255 ? 255 : lb];
+    tone[R][v0] = gamma22[lr > 255 ? 255 : lr];
+    tone[G][v0] = gamma22[lg > 255 ? 255 : lg];
+    tone[B][v0] = gamma22[lb > 255 ? 255 : lb];
   }
 }
 
 static void
 compute_wb_level(int wb, const uint64 sum[3],
-                 uint *gain_r, uint *gain_b, uint *level)
+                 uint *gain_r, uint *gain_b, uint *level, uint *lo)
 {
   *gain_r = *gain_b = 256;
   *level = 256;
-  uint64 sum_r = sum[R], sum_g = sum[G], sum_b = sum[B];
+  uint want = (W * H / 2) / 100, seen = 0;
+  int p99 = 1023;
+  while(p99 > 0 && seen + hist[p99] < want)
+    seen += hist[p99--];
+  // Auto black: BLACK above is the OV5647's 16, but the IMX219 pedestal is
+  // 64 (10-bit), which left every picture grey and washed out.  Take the
+  // darkest 0.5% of green as black (bounded, so a dark scene keeps its
+  // shadows) and stretch the range between it and the 99th percentile.
+  uint low_want = (W * H / 2) / 200, low_seen = 0;
+  int p0 = 0;
+  while(p0 < 1023 && low_seen + hist[p0] <= low_want)
+    low_seen += hist[p0++];
+  if(p0 > 96)
+    p0 = 96;
+  if(p99 - p0 < 128)
+    p99 = p0 + 128;
+  *lo = p0;
+  camproc_lo = p0;
+  camproc_hi = p99;
+  *level = 1023 * 256 / (p99 - p0);               // 8.8
+  // Gray world on the signal above black: R and B are W*H/4 pixels each,
+  // G is W*H/2 (hence the 128 = 256/2 below).
+  uint64 n = (uint64)W * H / 4, ped = (uint64)p0 * n;
+  uint64 sum_r = sum[R] > ped ? sum[R] - ped : 0;
+  uint64 sum_b = sum[B] > ped ? sum[B] - ped : 0;
+  uint64 sum_g = sum[G] > 2 * ped ? sum[G] - 2 * ped : 0;
   if(wb && sum_r && sum_b){
-    *gain_r = (uint)(sum_g * 128 / sum_r);        // G counts 2 pixels
+    *gain_r = (uint)(sum_g * 128 / sum_r);
     *gain_b = (uint)(sum_g * 128 / sum_b);
     if(*gain_r < 128) *gain_r = 128;
     if(*gain_r > 1024) *gain_r = 1024;
     if(*gain_b < 128) *gain_b = 128;
     if(*gain_b > 1024) *gain_b = 1024;
   }
-  uint want = (W * H / 2) / 100, seen = 0;
-  int p99 = 1023;
-  while(p99 > 0 && seen + hist[p99] < want)
-    seen += hist[p99--];
-  if(p99 < 128)
-    p99 = 128;
-  *level = 1023 * 256 / p99;                      // 8.8
+  camproc_gain_r = *gain_r;
+  camproc_gain_b = *gain_b;
 }
 
 int
@@ -232,9 +256,9 @@ camproc_jpeg_raw(uchar *dst, int cap, const struct cam_frame_hdr *hdr,
 
   uint64 sum[3];
   unpack_raw10_analyze(raw, hdr->bytesperline, sum);
-  uint gain_r, gain_b, level;
-  compute_wb_level(wb, sum, &gain_r, &gain_b, &level);
-  build_tone(gain_r, gain_b, level);
+  uint gain_r, gain_b, level, lo;
+  compute_wb_level(wb, sum, &gain_r, &gain_b, &level, &lo);
+  build_tone(gain_r, gain_b, level, lo);
   int ow = half ? W / 2 : W, oh = half ? H / 2 : H;
   struct convert conversion = { half };
   return jpeg_encode_mem(dst, cap, ow, oh, quality, output_pixel,
@@ -279,9 +303,9 @@ camproc_rgb_raw(const struct cam_frame_hdr *hdr, const uchar *raw, int half,
 
   uint64 sum[3];
   unpack_raw10_analyze(raw, hdr->bytesperline, sum);
-  uint gain_r, gain_b, level;
-  compute_wb_level(wb, sum, &gain_r, &gain_b, &level);
-  build_tone(gain_r, gain_b, level);
+  uint gain_r, gain_b, level, lo;
+  compute_wb_level(wb, sum, &gain_r, &gain_b, &level, &lo);
+  build_tone(gain_r, gain_b, level, lo);
   struct convert conversion = { half };
   for(int y = 0; y < oh; y++){
     uchar *p = line;

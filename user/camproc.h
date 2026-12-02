@@ -26,4 +26,6 @@ int camproc_rgb_raw(const struct cam_frame_hdr *hdr, const uchar *raw,
                     void (*row)(void *arg, int y, const uchar *rgb, int w),
                     void *arg);
 
+extern uint camproc_lo, camproc_hi, camproc_gain_r, camproc_gain_b;
+
 #endif

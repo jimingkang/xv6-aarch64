@@ -73,6 +73,12 @@ fb_alloc(void)
   fb.virtual_height = t[9];
   fb.depth = t[18];
   fb.pixel_order = t[22];
+  // vpu-boot answers "RGB" (1) but its HVS plane is RGBA8888 in ABGR
+  // order, i.e. XRGB8888 = 0x00RRGGBB in memory (display_vpu.py, FB_FILL):
+  // what start.elf calls BGR (0).  Trusting the reply swapped red and blue
+  // in win32k (the blue desktop came out tan) and in camview.
+  if(mbox_is_vpu_boot())
+    fb.pixel_order = 0;
   fb.base = t[26] & 0x3fffffffU;             // VC bus address -> ARM PA
   fb.size = t[27];
   fb.pitch = t[31];

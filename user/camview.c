@@ -174,6 +174,8 @@ capture_main(void *arg)
              "rgb-mean %d up %d\n", nf, h->sequence, h->width, h->height,
              h->format, h->data_bytes, cnt ? (int)(rs / cnt) : -1,
              (int)(ps / 3 / ((IMG_W * IMG_H + 100) / 101)), uptime());
+      printf("camview:   black %d white %d gain r %d b %d (/256)\n",
+             camproc_lo, camproc_hi, camproc_gain_r, camproc_gain_b);
     }
     __atomic_store_n(&c->latest, back, __ATOMIC_RELEASE);
     back ^= 1;
