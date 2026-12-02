@@ -130,6 +130,7 @@ struct vc4_native_state {
   uint32 fw_list[2];
   uint32 stolen_seen, frames;
   uint32 repaired, repaired_seen; // our own lists found overwritten
+  uint32 misread, misread_seen;   // mismatches that a re-read did not confirm
   // What we last wrote into our two lists (non-context words checked).
   uint32 shadow[2][16];
   int shadow_ok[2];
@@ -499,16 +500,23 @@ write_cursor(uint32 index)
   }
   // Fill the body first and publish the control word last, so the HVS
   // never parses a half-written entry.
+  // Context words (3, 5) are the HVS's own scan state: writing them while
+  // the plane is being scanned corrupts that frame, so only seed them when
+  // the cursor plane is being (re)installed.
+  uint32 cctl = HVS_CTL_VALID | HVS_CTL_SIZE(VC4_DLIST_WORDS) |
+                HVS_CTL_ORDER_ABGR | HVS_CTL_UNITY | HVS_FMT_RGBA8888;
+  int fresh = e[0] != cctl;
   e[1] = HVS_POS0_ALPHA | ((uint32)y << 12) | (uint32)x;
   e[2] = HVS_POS2_PREMULT | ((uint32)h << 16) | (uint32)w;
-  e[3] = 0xc0c0c0c0U;
+  if(fresh)
+    e[3] = 0xc0c0c0c0U;
   e[4] = 0xc0000000U | (uint32)native.cursor_pa;
-  e[5] = 0xc0c0c0c0U;
+  if(fresh)
+    e[5] = 0xc0c0c0c0U;
   e[6] = native.cursor_w * 4;
   e[VC4_DLIST_WORDS] = HVS_CTL_END;
   asm volatile("dsb sy" ::: "memory");
-  e[0] = HVS_CTL_VALID | HVS_CTL_SIZE(VC4_DLIST_WORDS) |
-         HVS_CTL_ORDER_ABGR | HVS_CTL_UNITY | HVS_FMT_RGBA8888;
+  e[0] = cctl;
   asm volatile("dsb sy" ::: "memory");
   own_shadow(index);
 }
@@ -1270,13 +1278,9 @@ mirror_lists(uint32 src)
     int fresh = dl[f] != dl[src];                    // primary (re)installed
     int cfresh = dl[f + VC4_CURSOR_OFF] != dl[src + VC4_CURSOR_OFF];
     for(uint32 i = 1; i <= VC4_END_OFF; i++){
-      if(ctx_word(i)){
-        int mine = i < VC4_CURSOR_OFF ? fresh : cfresh;
-        if(mine)
-          dl[f + i] = 0xc0c0c0c0U;
-        continue;
-      }
-      if(i == VC4_CURSOR_OFF)
+      // Context words belong to the HVS (it fills them at frame start);
+      // writing them while it may scan this list broke that frame.
+      if(ctx_word(i) || i == VC4_CURSOR_OFF)
         continue;                                    // cursor control: below
       if(dl[f + i] != dl[src + i])
         dl[f + i] = dl[src + i];
@@ -1307,12 +1311,15 @@ mirror_ptrs(uint32 src)
   asm volatile("dsb sy" ::: "memory");
 }
 
-// Our two lists must stay as written.  On the board list@48 read back with
-// a foreign word (word 50 = 4e005807, a 14-word scaled-plane control word)
-// right after it was written, and 9ac5ddc found words 32..62 rewritten
-// 5-24 times per 5 s: start.elf also uses low dlist words.  Compare every
-// non-context word up to the list's END with what we wrote; print the
-// differing words of the first few hits, then rewrite the list.
+// Our two lists must stay as written.  start.elf does write low dlist
+// words (sampling on the board: 0xa..0x73 change while it runs), hence
+// pick_dlist_base().  At fd0/fe0 the check still fired ~4 times a second
+// with no word differing when printed: a read of dlist SRAM while the HVS
+// works on it can return a wrong value.  So a mismatch is re-read twice and
+// only counts when both re-reads agree it is wrong; the repair then writes
+// just those words -- never the context words 3/5, which the HVS owns while
+// it scans (rewriting them with c0c0c0c0 every repair made the whole plane
+// flicker).  Control words last.
 static void
 repair_own_lists(void)
 {
@@ -1321,28 +1328,43 @@ repair_own_lists(void)
   for(int k = 0; k < 2; k++){
     uint32 l = k ? VC4_DLIST1 : VC4_DLIST0;
     uint32 *sh = native.shadow[k];
+    uint32 v[16], bad = 0;
     if(!native.shadow_ok[k])
       continue;
     uint32 n = sh[VC4_CURSOR_OFF] == HVS_CTL_END ? VC4_CURSOR_OFF
                                                    : VC4_END_OFF;
-    int bad = 0;
     for(uint32 i = 0; i <= n; i++)
-      if(!ctx_word(i) && dl[l + i] != sh[i])
-        bad = 1;
-    if(!bad)
+      v[i] = dl[l + i];
+    for(uint32 i = 0; i <= n; i++){
+      if(ctx_word(i) || v[i] == sh[i])
+        continue;
+      uint32 r1 = dl[l + i], r2 = dl[l + i];
+      if(r1 == sh[i] || r2 == sh[i]){
+        if(native.misread++ < 3)
+          printf("vc4-native: list %x w%d misread %x (expected %x, re-read "
+                 "%x %x); not rewritten\n", l, l + i, v[i], sh[i], r1, r2);
+        continue;
+      }
+      bad |= 1U << i;
+    }
+    if(bad == 0)
       continue;
     if(native.repaired++ < 3){
       printf("vc4-native: list %x overwritten:", l);
       for(uint32 i = 0; i <= n; i++)
-        if(!ctx_word(i) && dl[l + i] != sh[i])
-          printf(" w%d %x->%x", l + i, sh[i], dl[l + i]);
-      printf("; now:");
-      for(uint32 i = 0; i <= n; i++)
-        printf(" %x", dl[l + i]);
-      printf("; rewritten\n");
+        if(bad & (1U << i))
+          printf(" w%d %x->%x", l + i, sh[i], v[i]);
+      printf("; rewriting those words\n");
     }
-    write_dlist(l, native.scanout_pa + (k ? VC4_FRAME_BYTES : 0));
-    write_cursor(l);
+    for(uint32 i = 1; i <= n; i++)
+      if((bad & (1U << i)) && i != VC4_CURSOR_OFF)
+        dl[l + i] = sh[i];
+    asm volatile("dsb sy" ::: "memory");
+    if(bad & (1U << VC4_CURSOR_OFF))
+      dl[l + VC4_CURSOR_OFF] = sh[VC4_CURSOR_OFF];
+    if(bad & 1U)
+      dl[l] = sh[0];
+    asm volatile("dsb sy" ::: "memory");
   }
 }
 
@@ -1374,12 +1396,14 @@ sticky_vblank(void)
   if(++native.frames % 300 == 0 && (native.stolen != native.stolen_seen ||
                                      native.repaired != native.repaired_seen)){
     printf("vc4-native: firmware repointed DISPLIST1 %d times in 5 s (total "
-           "%d); own lists repaired %d; display mailbox calls %d (last tag "
-           "%x)\n", native.stolen - native.stolen_seen, native.stolen,
-           native.repaired - native.repaired_seen,
+           "%d); own lists repaired %d, misreads %d; display mailbox calls %d "
+           "(last tag %x)\n", native.stolen - native.stolen_seen,
+           native.stolen, native.repaired - native.repaired_seen,
+           native.misread - native.misread_seen,
            (int)(mbox_display_calls - native.mbox_seen),
            mbox_last_display_tag);
     native.repaired_seen = native.repaired;
+    native.misread_seen = native.misread;
     native.stolen_seen = native.stolen;
     native.mbox_seen = mbox_display_calls;
   }
