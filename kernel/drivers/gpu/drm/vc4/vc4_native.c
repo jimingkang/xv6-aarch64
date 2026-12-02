@@ -554,6 +554,7 @@ list_sticks(uint32 want)
   return 0;
 }
 
+static int native_probe;        // vc4native=2
 static int native_vpu_ok;        // vpunative=1: take over under vpu-boot
 static int native_vpu_ectrl;     // vpuectrl=: DISPECTRL fix before the list
 
@@ -607,7 +608,21 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   printf("vc4-native: disabled at build time (VC4NATIVE=0); no register access, firmware backend\n");
   return -1;
 #endif
-  vc4_dump_display_regs();
+  // Staged switch for the board (vc4native=0 never gets here):
+  //   vc4native=2  probe: checks, scanout alloc and our own (unused) dlist
+  //                words only, then the firmware backend; no register write,
+  //                no NOTIFY_DISPLAY_DONE.
+  //   vc4regs=1    also dump ~100 PLL/HDMI/PV/HVS registers (was always on;
+  //                reads of the HDMI block are suspected of side effects).
+  {
+    char o[4];
+    native_probe = cmdline_get("vc4native", o, sizeof(o)) && o[0] == '2';
+    if((cmdline_get("vc4regs", o, sizeof(o)) && o[0] == '1') ||
+       (mbox_is_vpu_boot() && native_vpu_ok))
+      vc4_dump_display_regs();
+    if(native_probe)
+      printf("vc4-native: vc4native=2, probe only (no register writes)\n");
+  }
 #ifndef VC4_NATIVE_FORCE
   // Under vpu-boot the VPU already runs HVS channel 1 + PV2 in this exact
   // 640x480 mode and serves pan (0x48009) and wait-vsync (0x4800E) itself,
@@ -800,6 +815,14 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     }
   }
 #endif
+  if(native_probe){
+    free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
+    native.scanout_kva = 0;
+    printf("vc4-native: probe ok (%dx%d, firmware list %x, lists read back);"
+           " no takeover, firmware backend\n", native.width, native.height,
+           native.old_displist);
+    return -1;
+  }
   // Point of no return: tell start.elf to let go of the display.
   fw_done = !mbox_is_vpu_boot() && firmware_display_done();
   // DISPSTAT is write-one-to-clear.  Do not mistake a stale firmware-side
