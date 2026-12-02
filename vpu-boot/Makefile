@@ -35,7 +35,7 @@ DVI ?=
 MODE ?=
 # DLIST=empty: HVS list with no plane (background only, no SDRAM fetch; debug)
 DLIST    ?=
-# ECTRL=1|se: HVS DISPECTRL bit 31 cleared / start.elf's 0x71bf0000 (experiment)
+# ECTRL=1|se: HVS DISPECTRL bit 31 cleared / start.elf's 0x71bf0000 (see make nosecure)
 ECTRL    ?=
 RPI3_BOOTFS ?= /Volumes/bootfs
 TFTPBOOT_DIR ?= /private/tftpboot
@@ -57,6 +57,21 @@ bootcode.dis: bootcode.bin vc4dis.py $(VC4_ARCH)
 # stage1.py writes bootcode.map.json next to bootcode.bin
 bootcode.lst: bootcode.bin vpulist.py vc4dis.py $(VC4_ARCH)
 	$(PYTHON) -I vpulist.py $(VC4_ARCH) bootcode.bin bootcode.map.json > $@
+
+# make nosecure -> out/bootcode-nosecure.bin (DISPECTRL bit 31 cleared) and
+# out/bootcode-nosecure-se.bin (start.elf's 0x71bf0000).  With bit 31
+# (SECURE_MODE) set, as the default bootcode.bin leaves it, every ARM store
+# to the HVS stalls the CPU that issues it (board, ab82595), so these are
+# the bootcodes for vpunative=1.  bootcode.bin itself is not touched.
+nosecure: out/bootcode-nosecure.bin out/bootcode-nosecure-se.bin
+
+out/bootcode-nosecure.bin: stage1.py vpuasm.py display_vpu.py FORCE
+	@mkdir -p out
+	VPU_DISPLAY=$(DISPLAY) VPU_HSM=$(HSM) VPU_DLIST=$(DLIST) VPU_DVI=$(DVI) VPU_MODE=$(MODE) VPU_ECTRL=1 $(PYTHON) -I stage1.py $@ $(UART)
+
+out/bootcode-nosecure-se.bin: stage1.py vpuasm.py display_vpu.py FORCE
+	@mkdir -p out
+	VPU_DISPLAY=$(DISPLAY) VPU_HSM=$(HSM) VPU_DLIST=$(DLIST) VPU_DVI=$(DVI) VPU_MODE=$(MODE) VPU_ECTRL=se $(PYTHON) -I stage1.py $@ $(UART)
 
 install: bootcode.bin bootcode.dis bootcode.lst
 	@test -d "$(RPI3_BOOTFS)" || { \
@@ -107,6 +122,6 @@ doc/bootcode.pdf: doc/bootcode.tex
 clean:
 	rm -f bootcode.bin bootcode.dis bootcode.lst bootcode.map.json
 
-.PHONY: all doc install install-tftp restore clean FORCE
+.PHONY: all nosecure doc install install-tftp restore clean FORCE
 
 FORCE:
