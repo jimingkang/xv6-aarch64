@@ -109,6 +109,11 @@ struct vc4_native_state {
   uint32 width, height;         // PV2 active area = scanout size
   int order;                    // buddy order of the two-frame block
   int light;                    // PV2/HVS channel kept as the firmware set it
+  // Firmware still running (no NOTIFY_DISPLAY_DONE): start.elf repoints
+  // DISPLIST1 at its own lists now and then; the vblank IRQ puts ours back.
+  int sticky;
+  uint32 want_list;             // list DISPLIST1 must point at
+  uint32 stolen;                // times the firmware repointed it
   void *scanout_kva;
   uint64 scanout_pa;
   uint32 front;
@@ -516,8 +521,10 @@ firmware_display_done(void)
   uint32 t[] = { 0x00030066, 0, 0 };     // NOTIFY_DISPLAY_DONE, no value
   char opt[4];
 
-  if(cmdline_get("vc4fwdone", opt, sizeof(opt)) && opt[0] == '0'){
-    printf("vc4-native: vc4fwdone=0, firmware display driver left running\n");
+  if((cmdline_get("vc4fwdone", opt, sizeof(opt)) && opt[0] == '0') ||
+     (cmdline_get("vc4native", opt, sizeof(opt)) && opt[0] == '3')){
+    printf("vc4-native: no NOTIFY_DISPLAY_DONE (vc4native=3/vc4fwdone=0); "
+           "firmware left running, DISPLIST1 re-asserted every vblank\n");
     return 0;
   }
   int r = mbox_property_list(t, NELEM(t));
@@ -868,6 +875,8 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
       vstep("write DISPLIST1 =", VC4_DLIST0);
       hvs_write(HVS_DISPLIST1, VC4_DLIST0);
       vstep("DISPLIST1 now", hvs_read(HVS_DISPLIST1));
+      native.sticky = 1;
+      native.want_list = VC4_DLIST0;
     }
   } else {
     program_hvs();
@@ -878,7 +887,10 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   uint32 dispstat = hvs_read(HVS_DISPSTAT);
   vstep("frame changed (0 = yes), DISPSTAT", dispstat);
   vstep(frame == 0 ? "frame ok" : "no new frame", hvs_frame_count());
-  if(frame == 0 && native.light && list_sticks(VC4_DLIST0) < 0)
+  // With the firmware left running it may repoint DISPLIST1; that is not
+  // a failure any more (the vblank IRQ re-asserts ours), just report it.
+  if(frame == 0 && native.light && list_sticks(VC4_DLIST0) < 0 &&
+     !native.sticky)
     frame = -1;
 
   vwatch("DISPLIST1 switch", 5);
@@ -917,6 +929,7 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
       restore_registers();
     free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
     native.scanout_kva = 0;
+    native.sticky = 0;
     printf("vc4-native: takeover failed; restored firmware scanout\n");
     return -1;
   }
@@ -970,6 +983,12 @@ vc4_native_irq(void)
     return;
   pv_write(PV_INTSTAT, PV_INT_VFP_START);
   acquire(&native.lock);
+  if(native.sticky && hvs_read(HVS_DISPLIST1) != native.want_list){
+    hvs_write(HVS_DISPLIST1, native.want_list);
+    if(native.stolen++ < 3)
+      printf("vc4-native: firmware repointed DISPLIST1; restored list %d\n",
+             native.want_list);
+  }
   native.sequence++;
   release(&native.lock);
   wakeup(&native.sequence);
@@ -1078,10 +1097,20 @@ vc4_native_page_flip(uint32 slot, uint64 *sequence)
   }
   acquire(&native.lock);
   target = native.sequence + 1;
+  native.want_list = dlist;
   hvs_write(HVS_DISPLIST1, dlist);
   asm volatile("dsb sy" ::: "memory");
   while(native.sequence < target)
     sleep(&native.sequence, &native.lock);
+  if(native.sticky && hvs_read(HVS_DISPLIST1) == dlist){
+    // The firmware may have had DISPLIST1 for part of that frame; the list
+    // pointer is ours now, so the flip is done (the IRQ keeps it there).
+    native.front = slot;
+    if(sequence)
+      *sequence = native.sequence;
+    release(&native.lock);
+    return 0;
+  }
   // DISPLACT1 is the HVS's position in the list it is walking, not just
   // the list start: under start.elf at 720p it read past our list start
   // (e.g. start.elf's own list: DISPLIST1=0x664, DISPLACT1=0x994) and every
