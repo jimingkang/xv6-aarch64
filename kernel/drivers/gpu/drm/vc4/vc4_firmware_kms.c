@@ -158,6 +158,9 @@ vc4_try_native_locked(struct vc4_firmware_kms *kms)
     if(cmdline_get("vpuectrl", opt, sizeof(opt)) && opt[0] >= '0' &&
        opt[0] <= '2')
       ectrl = opt[0] - '0';
+    printf("vc4-native: vpuectrl=%d (%s)\n", ectrl,
+           cmdline_get("vpuectrl", opt, sizeof(opt)) ? "from cmdline" :
+           "not on cmdline, default");
     vc4_native_allow_vpu_boot(ectrl);
     fw = kms->scanout;
     if(vc4_native_kms_init(&fw, &ns) == 0)

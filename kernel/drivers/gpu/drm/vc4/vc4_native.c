@@ -843,20 +843,45 @@ vc4_native_allow_vpu_boot(int ectrl)
 // suspected to make the HVS refuse the ARM's (non-secure) stores to
 // display-list RAM, which then never complete.  1: clear bit 31 only;
 // 2: the whole start.elf value.  Called before the first list store.
-static void
+//
+// Board, ab82595 (vpu-boot, DISPECTRL=0x813f0000): the ARM store to
+// DISPECTRL itself never completed -- that CPU stopped on it while the other
+// cores (shell) went on.  So with bit 31 set the HVS takes no ARM store at
+// all, registers included, and the ARM cannot clear the bit: only the VPU
+// can (vpu-boot/bisect/bootcode-ectrl.bin).  Hence: with bit 31 set and
+// vpuectrl=0 the takeover is refused before any store (returns -1, the
+// VPU-written list stays); vpuectrl=1/2 still try the store, to confirm.
+static int
 vpu_ectrl_fix(void)
 {
-  uint32 v = hvs_read(HVS_DISPECTRL), nv;
+  uint32 v, nv;
 
-  if(!mbox_is_vpu_boot() || native_vpu_ectrl == 0)
-    return;
-  nv = native_vpu_ectrl == 2 ? 0x71bf0000U : (v & ~(1U << 31));
+  if(!mbox_is_vpu_boot())
+    return 0;
+  v = hvs_read(HVS_DISPECTRL);
   vstep("DISPECTRL was", v);
+  printf("vc4-native: vpu-boot DISPECTRL=%x (bit31 SECURE_MODE %s), "
+         "vpuectrl=%d\n", v, (v >> 31) ? "set" : "clear", native_vpu_ectrl);
+  if(native_vpu_ectrl == 0){
+#if !defined(VC4_NATIVE_DLRW) && !defined(VC4_NATIVE_HVSREG) && \
+    !defined(VC4_NATIVE_NOWRITE)
+    if(v >> 31){
+      printf("vc4-native: HVS in secure mode: ARM stores to it hang; not "
+             "taking over (use bootcode-ectrl.bin, or vpuectrl=1/2 to try)\n");
+      return -1;
+    }
+#endif
+    return 0;
+  }
+  nv = native_vpu_ectrl == 2 ? 0x71bf0000U : (v & ~(1U << 31));
   vstep("writing DISPECTRL", nv);
   hvs_write(HVS_DISPECTRL, nv);
+  vstep("DISPECTRL store issued", 0);
   asm volatile("dsb sy" ::: "memory");
+  vstep("DISPECTRL store completed (dsb)", 0);
   vstep("DISPECTRL now", hvs_read(HVS_DISPECTRL));
   vwatch("DISPECTRL write", 2);
+  return 0;
 }
 
 static void fwlists_sync(void);
@@ -988,7 +1013,11 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   return -1;
 #endif
 
-  vpu_ectrl_fix();
+  if(vpu_ectrl_fix() < 0){
+    free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
+    native.scanout_kva = 0;
+    return -1;
+  }
   pick_dlist_base();
   // Everything that can fail without touching the firmware's display is
   // checked first: once NOTIFY_DISPLAY_DONE is sent, start.elf stops HVS
