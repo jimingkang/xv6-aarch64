@@ -587,6 +587,12 @@ firmware_display_done(void)
          t[2], hvs_read(HVS_DISPCTRL1), hvs_read(HVS_DISPSTAT1),
          hvs_read(HVS_DISPLIST1), pv_read(PV_CONTROL), pv_read(PV_V_CONTROL),
          pv_read(PV_STAT), *(volatile uint32 *)VC4_HDMI_FIFO_CTL);
+  // What else did the firmware switch off (pixel clock, HDMI core, PHY)?
+  // Compare with the dump taken before the notify.
+  if(cmdline_get("vc4regs", opt, sizeof(opt)) && opt[0] == '1'){
+    printf("vc4-native: registers after NOTIFY_DISPLAY_DONE:\n");
+    vc4_dump_display_regs();
+  }
   return 1;
 }
 
@@ -950,8 +956,10 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   // (and the restore path has hung the system afterwards).
   if(pv < 0 || frame < 0 || (dispstat & HVS_DMA_ERROR)){
     printf("vc4-native: takeover check pv=%d frame=%d DISPSTAT=%x "
-           "DISPSTAT1=%x PV_STAT=%x\n", pv, frame, dispstat,
-           hvs_read(HVS_DISPSTAT1), pv_read(PV_STAT));
+           "DISPSTAT1=%x PV_STAT=%x DISPCTRL=%x DISPCTRL1=%x LIST1=%x\n",
+           pv, frame, dispstat, hvs_read(HVS_DISPSTAT1), pv_read(PV_STAT),
+           hvs_read(HVS_DISPCTRL), hvs_read(HVS_DISPCTRL1),
+           hvs_read(HVS_DISPLIST1));
     if(native.light && fw_done){
       // The firmware no longer drives HVS channel 1, so bring it back
       // ourselves exactly as it was before the takeover (enabled, scanning
