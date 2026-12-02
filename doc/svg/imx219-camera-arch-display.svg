@@ -355,20 +355,20 @@
 <rect x="2082.1044921875" y="486" width="10" height="30" rx="2" fill="#fff2e2" fill-opacity="1" stroke="#e65100" stroke-width="1.4"/>
 <text x="2087.1044921875" y="480" font-size="11" fill="#e65100" text-anchor="middle" font-weight="bold">固件 list 0x994</text>
 <rect x="1695.1171875" y="486" width="9" height="30" rx="2" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1.8"/>
-<rect x="2334.765625" y="486" width="9" height="30" rx="2" fill="#bfe3c7" fill-opacity="1" stroke="#2e7d32" stroke-width="1.8"/>
+<rect x="2337.32421875" y="486" width="9" height="30" rx="2" fill="#bfe3c7" fill-opacity="1" stroke="#2e7d32" stroke-width="1.8"/>
 <text x="1690.0" y="530" font-size="10" fill="#57606a" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0</text>
 <text x="2017.5" y="530" font-size="10" fill="#57606a" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">2048</text>
 <text x="1690" y="546" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold">✗ 旧：list 32 / 48</text>
-<text x="1690" y="562" font-size="11" fill="#c62828" text-anchor="start" font-weight="normal">固件后台改写 32..62 → 竖纹</text>
-<text x="2345" y="546" font-size="11.5" fill="#2e7d32" text-anchor="end" font-weight="bold">新：≈0xFC0（3f9ac7f 采样自动选）</text>
-<text x="2345" y="562" font-size="11" fill="#2e7d32" text-anchor="end" font-weight="normal">vc4dlbase=0xNNN 可指定 · 待上板验证</text>
-<text x="1684" y="588" font-size="11" fill="#333" text-anchor="start" font-weight="normal">每张 list 15 字：+0 控制 · +1 位置 · +2 尺寸 · +3 ctx · +4 像素指针 → buf0/buf1 · +5 ctx · +6 pitch · +7 光标/END</text>
+<text x="1690" y="562" font-size="11" fill="#c62828" text-anchor="start" font-weight="normal">采样：固件在写 0xa..0x73</text>
+<text x="2345" y="546" font-size="11.5" fill="#2e7d32" text-anchor="end" font-weight="bold">新：0xFD0 / 0xFE0（3f9ac7f 采样自动选）</text>
+<text x="2345" y="562" font-size="11" fill="#2e7d32" text-anchor="end" font-weight="normal">板上已选中；vc4dlbase=0xNNN 可指定</text>
+<text x="1684" y="588" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal">每张 list 15 字：+0 控制 · +1 位置 · +2 尺寸 · +3 ctx · +4 像素指针 → buf0/buf1 · +5 ctx · +6 pitch · +7 光标/END（ctx=HVS 自写）</text>
 <path d="M1820,416 L1820,432" fill="none" stroke="#00838f" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ar)"/>
 <rect x="1670" y="620" width="215" height="96" rx="9" fill="#f3f4f6" fill-opacity="1" stroke="#57606a" stroke-width="1.6"/>
 <text x="1777.5" y="642" font-size="14.5" fill="#57606a" text-anchor="middle" font-weight="bold">start.elf（VPU）</text>
 <text x="1777.5" y="662" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">约每秒 10 次把 DISPLIST1</text>
 <text x="1777.5" y="679" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">切到 0x664 / 0x994</text>
-<text x="1777.5" y="696" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">还在后台写 dlist 其他字</text>
+<text x="1777.5" y="696" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">还在写低地址 dlist 字</text>
 <rect x="1925" y="632" width="205" height="72" rx="9" fill="#f3ecfb" fill-opacity="1" stroke="#6d3aa6" stroke-width="1.6"/>
 <text x="2027" y="656" font-size="14.5" fill="#6d3aa6" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DISPLIST1</text>
 <text x="2027" y="676" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">帧开始锁存：本帧从哪张</text>
@@ -376,8 +376,8 @@
 <rect x="2170" y="620" width="195" height="96" rx="9" fill="#e6f6f7" fill-opacity="1" stroke="#00838f" stroke-width="1.6"/>
 <text x="2267.5" y="642" font-size="14.5" fill="#00838f" text-anchor="middle" font-weight="bold">vblank IRQ 42</text>
 <text x="2267.5" y="662" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">抢回 DISPLIST1</text>
-<text x="2267.5" y="679" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">修复自有 list（shadow）</text>
-<text x="2267.5" y="696" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">整表镜像进固件 list</text>
+<text x="2267.5" y="679" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">复核/修复自有 list</text>
+<text x="2267.5" y="696" font-size="12" fill="#333" text-anchor="middle" font-weight="normal">镜像进固件 list（不写 ctx）</text>
 <path d="M1885,668 L1923,668" fill="none" stroke="#57606a" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#ar)"/>
 <path d="M2170,668 L2132,668" fill="none" stroke="#00838f" stroke-width="2.2" marker-end="url(#ar)"/>
 <path d="M2027,602 L2027,630" fill="none" stroke="#6d3aa6" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ar)"/>
@@ -400,25 +400,26 @@
 <text x="1668" y="826" font-size="12" fill="#c62828" text-anchor="start" font-weight="bold">闪烁的三个成因与修复（HVS 每帧可能从四张 list 之一进入，四张都必须完整、且指向同一前缓冲）</text>
 <rect x="1670" y="838" width="225" height="205" rx="9" fill="#fdeaea" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
 <text x="1782" y="862" font-size="13.5" fill="#c62828" text-anchor="middle" font-weight="bold">① 固件切回自己的 list</text>
-<text x="1682" y="888" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">0x664/0x994 仍指 fb0</text>
-<text x="1682" y="910" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">→ 整帧闪回 640×480</text>
-<text x="1682" y="932" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">修复：vblank 把我们的</text>
-<text x="1682" y="954" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">list 镜像进固件 list</text>
+<text x="1682" y="886" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">0x664/0x994 仍指 fb0</text>
+<text x="1682" y="907" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">→ 整帧闪回 640×480</text>
+<text x="1682" y="928" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">修复：vblank 把我们的</text>
+<text x="1682" y="949" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">list 镜像进固件 list</text>
 <text x="1782" y="1028" font-size="12.5" fill="#c62828" text-anchor="middle" font-weight="bold">✓ 6b8994b 板测不闪</text>
 <rect x="1905" y="838" width="225" height="205" rx="9" fill="#fff2e2" fill-opacity="1" stroke="#e65100" stroke-width="1.6"/>
 <text x="2017" y="862" font-size="13.5" fill="#e65100" text-anchor="middle" font-weight="bold">② 镜像时机</text>
-<text x="1917" y="888" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">只在 vblank 镜像：滞后</text>
-<text x="1917" y="910" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">99cd7e0 翻页整表重写：撕裂</text>
-<text x="1917" y="932" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">修复：翻页只改 +4 指针</text>
-<text x="1917" y="954" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">整表镜像只在 vblank</text>
+<text x="1917" y="886" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">只在 vblank 镜像：滞后</text>
+<text x="1917" y="907" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">99cd7e0 翻页整表重写：撕裂</text>
+<text x="1917" y="928" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">修复：翻页只改 +4 指针</text>
+<text x="1917" y="949" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">整表镜像只在 vblank</text>
 <text x="2017" y="1028" font-size="12.5" fill="#e65100" text-anchor="middle" font-weight="bold">✓ 9ac5ddc 整帧闪消失</text>
 <rect x="2140" y="838" width="225" height="205" rx="9" fill="#f3ecfb" fill-opacity="1" stroke="#6d3aa6" stroke-width="1.6"/>
-<text x="2252" y="862" font-size="13.5" fill="#6d3aa6" text-anchor="middle" font-weight="bold">③ 固件改写我们的 list</text>
-<text x="2152" y="888" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">list 在 32..62，固件也写</text>
-<text x="2152" y="910" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">repaired 每 5 s 5–24 次 → 竖纹</text>
-<text x="2152" y="932" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">修复：采样 dlist RAM</text>
-<text x="2152" y="954" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">挪到空闲高地址</text>
-<text x="2252" y="1028" font-size="12.5" fill="#6d3aa6" text-anchor="middle" font-weight="bold">△ 3f9ac7f 待上板验证</text>
+<text x="2252" y="862" font-size="13.5" fill="#6d3aa6" text-anchor="middle" font-weight="bold">③ 修复本身在扫描中写 list</text>
+<text x="2152" y="886" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">32..62 固件确实在写（采样证实）</text>
+<text x="2152" y="907" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">“修复”把上下文字 3/5 写回</text>
+<text x="2152" y="928" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">c0c0c0c0 → 竖纹/整块闪</text>
+<text x="2152" y="949" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">修复：挪到 fd0/fe0（3f9ac7f）</text>
+<text x="2152" y="970" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">+ 不碰上下文字、复核误读</text>
+<text x="2252" y="1028" font-size="12.5" fill="#6d3aa6" text-anchor="middle" font-weight="bold">△ 50e724d 待上板验证</text>
 <path d="M1610,268 L1640,268 L1640,236 L1668,236" fill="none" stroke="#e65100" stroke-width="2.2" marker-end="url(#ar)"/>
 <circle cx="1640" cy="252" r="9.5" fill="#e65100"/>
 <text x="1640" y="255.6" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="bold">13</text>

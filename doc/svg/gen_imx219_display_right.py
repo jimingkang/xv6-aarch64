@@ -115,28 +115,28 @@ for w0, lab in ((0x664, "0x664"), (0x994, "0x994")):
     rect(mx(w0), 486, 10, 30, OR, "#fff2e2", 1.4, 2)
     text(mx(w0) + 5, 480, "固件 list " + lab, 11, OR, "middle", True)
 rect(mx(32), 486, 9, 30, RED, "#fde0e0", 1.8, 2)
-rect(mx(0xFC0), 486, 9, 30, GREEN, "#bfe3c7", 1.8, 2)
+rect(mx(0xFD0), 486, 9, 30, GREEN, "#bfe3c7", 1.8, 2)
 text(mx(0), 530, "0", 10, GRAY, "middle", mono=True)
 text(mx(2048), 530, "2048", 10, GRAY, "middle", mono=True)
 text(BX, 546, "✗ 旧：list 32 / 48", 11.5, RED, bold=True)
-text(BX, 562, "固件后台改写 32..62 → 竖纹", 11, RED)
-text(BX + BW, 546, "新：≈0xFC0（3f9ac7f 采样自动选）", 11.5, GREEN, "end", True)
-text(BX + BW, 562, "vc4dlbase=0xNNN 可指定 · 待上板验证", 11, GREEN, "end")
+text(BX, 562, "采样：固件在写 0xa..0x73", 11, RED)
+text(BX + BW, 546, "新：0xFD0 / 0xFE0（3f9ac7f 采样自动选）", 11.5, GREEN, "end", True)
+text(BX + BW, 562, "板上已选中；vc4dlbase=0xNNN 可指定", 11, GREEN, "end")
 text(1684, 588, "每张 list 15 字：+0 控制 · +1 位置 · +2 尺寸 · +3 ctx · +4 像素指针 → buf0/buf1 · "
-     "+5 ctx · +6 pitch · +7 光标/END", 11, "#333")
+     "+5 ctx · +6 pitch · +7 光标/END（ctx=HVS 自写）", 10.5, "#333")
 path("M1820,416 L1820,432", TEAL, 1.6, "4 3")
 
 # Row 4: who writes DISPLIST1
 box(1670, 620, 215, 96, "start.elf（VPU）", [
     "约每秒 10 次把 DISPLIST1", "切到 0x664 / 0x994",
-    "还在后台写 dlist 其他字"], GRAY, "#f3f4f6")
+    "还在写低地址 dlist 字"], GRAY, "#f3f4f6")
 rect(1925, 632, 205, 72, "#6d3aa6", "#f3ecfb")
 text(2027, 656, "DISPLIST1", 14.5, "#6d3aa6", "middle", True, mono=True)
 text(2027, 676, "帧开始锁存：本帧从哪张", 11.5, "#333", "middle")
 text(2027, 693, "list 开始解释", 11.5, "#333", "middle")
 box(2170, 620, 195, 96, "vblank IRQ 42", [
-    "抢回 DISPLIST1", "修复自有 list（shadow）",
-    "整表镜像进固件 list"], TEAL, "#e6f6f7")
+    "抢回 DISPLIST1", "复核/修复自有 list",
+    "镜像进固件 list（不写 ctx）"], TEAL, "#e6f6f7")
 path("M1885,668 L1923,668", GRAY, 2.2, "6 4")
 path("M2170,668 L2132,668", TEAL, 2.2)
 path("M2027,602 L2027,630", "#6d3aa6", 1.6, "4 3")
@@ -165,17 +165,17 @@ cases = [
      ["只在 vblank 镜像：滞后", "99cd7e0 翻页整表重写：撕裂", "修复：翻页只改 +4 指针",
       "整表镜像只在 vblank"],
      "✓ 9ac5ddc 整帧闪消失"),
-    ("③ 固件改写我们的 list", "#6d3aa6", "#f3ecfb",
-     ["list 在 32..62，固件也写", "repaired 每 5 s 5–24 次 → 竖纹", "修复：采样 dlist RAM",
-      "挪到空闲高地址"],
-     "△ 3f9ac7f 待上板验证"),
+    ("③ 修复本身在扫描中写 list", "#6d3aa6", "#f3ecfb",
+     ["32..62 固件确实在写（采样证实）", "“修复”把上下文字 3/5 写回", "c0c0c0c0 → 竖纹/整块闪",
+      "修复：挪到 fd0/fe0（3f9ac7f）", "+ 不碰上下文字、复核误读"],
+     "△ 50e724d 待上板验证"),
 ]
 for k, (t, c, f, lines, verdict) in enumerate(cases):
     x = 1670 + k * 235
     rect(x, 838, 225, 205, c, f)
     text(x + 112, 862, t, 13.5, c, "middle", True)
     for i, s in enumerate(lines):
-        text(x + 12, 888 + i * 22, s, 11.5, "#333")
+        text(x + 12, 886 + i * 21, s, 11.5, "#333")
     text(x + 112, 1028, verdict, 12.5, c, "middle", True)
 
 new = L[:start] + out + keep_inside + L[end:]
