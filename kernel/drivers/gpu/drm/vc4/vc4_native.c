@@ -496,6 +496,18 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     printf("vc4-native: PV2/HVS unavailable; using firmware backend\n");
     return -1;
   }
+  // The firmware fb may be 640x480 while start.elf scans it out scaled to
+  // the TV's own mode (720p on the Hitachi): reprogramming PV2 for 640x480
+  // would then drop the picture.  Take over only when PV2 already runs
+  // exactly our mode.
+  {
+    uint32 hact = pv_read(PV_HORZB) & 0xffff, vact = pv_read(PV_VERTB) & 0xffff;
+    if(hact != VC4_WIDTH || vact != VC4_HEIGHT){
+      printf("vc4-native: PV2 runs %dx%d, not %dx%d; using firmware backend\n",
+             hact, vact, VC4_WIDTH, VC4_HEIGHT);
+      return -1;
+    }
+  }
 
   native.scanout_kva = __get_free_pages(VC4_SCANOUT_ORDER);
   if(native.scanout_kva == 0){
