@@ -131,6 +131,13 @@ struct vc4_native_state {
   uint32 stolen_seen, frames;
   uint32 repaired, repaired_seen; // our own lists found overwritten
   uint32 misread, misread_seen;   // mismatches that a re-read did not confirm
+  // vc4fwlists=1: no lists of our own on screen.  Our plane lives only in
+  // start.elf's two lists; it flips DISPLIST1 between them as it likes.
+  int fwlists;
+  uint32 want_slot;               // front buffer the firmware lists show
+  uint32 fwshadow[2][16];         // what we last wrote into fw_list[k]
+  int fw_installed[2];
+  uint32 reinstalled, reinstalled_seen;  // firmware rewrote one of them
   // What we last wrote into our two lists (non-context words checked).
   uint32 shadow[2][16];
   int shadow_ok[2];
@@ -852,6 +859,8 @@ vpu_ectrl_fix(void)
   vwatch("DISPECTRL write", 2);
 }
 
+static void fwlists_sync(void);
+
 int
 vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
                     struct bcm2708_fb_info *scanout)
@@ -1131,23 +1140,42 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
       // after it, or a reset alone would read as "a new frame".
       before = hvs_frame_count();
     } else {
+      char fo[4];
+      native.fwlists = !mbox_is_vpu_boot() &&
+                       cmdline_get("vc4fwlists", fo, sizeof(fo)) &&
+                       fo[0] == '1';
+      if(native.fwlists){
+        // Install our plane into the list the firmware is scanning now;
+        // DISPLIST1 itself is never written.  One frame may come out
+        // mixed (we are somewhere inside a frame here).
+        printf("vc4-native: %dx%d kept from the firmware; vc4fwlists=1: "
+               "our plane goes into the firmware's own lists only\n",
+               native.width, native.height);
+        native.want_slot = 0;
+        native.fw_list[0] = native.old_displist;
+        native.fw_list[1] = 0;
+        fwlists_sync();
+      } else {
       printf("vc4-native: %dx%d kept from the firmware; switching the HVS "
              "list only\n", native.width, native.height);
       vstep("write DISPLIST1 =", VC4_DLIST0);
       hvs_write(HVS_DISPLIST1, VC4_DLIST0);
       vstep("DISPLIST1 now", hvs_read(HVS_DISPLIST1));
+      }
       // Only start.elf fights over DISPLIST1; under vpu-boot (vpunative=1)
       // the VPU leaves it alone, and mirroring would add dlist stores to
       // the very experiment that tests them.
       native.sticky = !mbox_is_vpu_boot();
-      native.want_list = VC4_DLIST0;
+      native.want_list = native.fwlists ? native.old_displist : VC4_DLIST0;
       {
         char o[4];
         native.mirror = !(cmdline_get("vc4mirror", o, sizeof(o)) &&
                           o[0] == '0');
       }
-      native.fw_list[0] = native.old_displist;
-      native.fw_list[1] = 0;
+      if(!native.fwlists){
+        native.fw_list[0] = native.old_displist;
+        native.fw_list[1] = 0;
+      }
       native.mbox_seen = mbox_display_calls;
     }
   } else {
@@ -1161,8 +1189,8 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   vstep(frame == 0 ? "frame ok" : "no new frame", hvs_frame_count());
   // With the firmware left running it may repoint DISPLIST1; that is not
   // a failure any more (the vblank IRQ re-asserts ours), just report it.
-  if(frame == 0 && native.light && list_sticks(VC4_DLIST0) < 0 &&
-     !native.sticky)
+  if(frame == 0 && native.light && !native.fwlists &&
+     list_sticks(VC4_DLIST0) < 0 && !native.sticky)
     frame = -1;
 
   vwatch("DISPLIST1 switch", 5);
@@ -1368,10 +1396,127 @@ repair_own_lists(void)
   }
 }
 
+// vc4fwlists=1.  Last list word to look at: the END after the primary,
+// or after the cursor plane when there is one.
+static uint32
+list_last(const uint32 *w)
+{
+  return w[VC4_CURSOR_OFF] == HVS_CTL_END ? VC4_CURSOR_OFF : VC4_END_OFF;
+}
+
+// Bring both firmware lists to our plane for the current front buffer
+// (template: our own list for that slot, as last written -- shadow[]).
+// First check whether start.elf rewrote what we had put there; then write
+// only the words that differ from the template.  Context words (3/5) are
+// never written.  Body first, cursor control, primary control last.
+// native.lock held (or before the IRQ is enabled).
+static void
+fwlists_sync(void)
+{
+  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
+  uint32 *t = native.shadow[native.want_slot];
+
+  for(int k = 0; k < 2; k++){
+    uint32 f = native.fw_list[k], *fs = native.fwshadow[k];
+    if(f == 0 || !fw_list_ok(f))
+      continue;
+    if(!native.fw_installed[k]){
+      // Still the firmware's own content: write every non-context word up
+      // to our END (marked "differs" below).
+      for(uint32 i = 0; i <= VC4_END_OFF; i++)
+        fs[i] = ~t[i];
+      native.fw_installed[k] = 1;
+      printf("vc4-native: installing our plane into firmware list %x\n", f);
+    } else {
+      uint32 n = list_last(fs), bad = 0;
+      for(uint32 i = 0; i <= n; i++){
+        if(ctx_word(i))
+          continue;
+        uint32 v = dl[f + i];
+        if(v == fs[i])
+          continue;
+        uint32 r1 = dl[f + i], r2 = dl[f + i];
+        if(r1 == fs[i] || r2 == fs[i]){
+          native.misread++;
+          continue;
+        }
+        if(native.reinstalled < 3)
+          printf("%s w%d %x->%x", bad ? "" :
+                 "vc4-native: firmware rewrote its list:", f + i, fs[i], v);
+        bad |= 1U << i;
+        fs[i] = v;                          // rewrite it below
+      }
+      if(bad){
+        if(native.reinstalled < 3)
+          printf("; reinstalling ours\n");
+        native.reinstalled++;
+      }
+    }
+    uint32 n = list_last(t);
+    int put = 0;
+    for(uint32 i = 1; i <= n; i++)
+      if(!ctx_word(i) && i != VC4_CURSOR_OFF && fs[i] != t[i]){
+        dl[f + i] = t[i];
+        fs[i] = t[i];
+        put = 1;
+      }
+    if(put)
+      asm volatile("dsb sy" ::: "memory");
+    if(fs[VC4_CURSOR_OFF] != t[VC4_CURSOR_OFF]){
+      dl[f + VC4_CURSOR_OFF] = t[VC4_CURSOR_OFF];
+      fs[VC4_CURSOR_OFF] = t[VC4_CURSOR_OFF];
+      asm volatile("dsb sy" ::: "memory");
+    }
+    if(fs[0] != t[0]){
+      dl[f] = t[0];
+      fs[0] = t[0];
+      asm volatile("dsb sy" ::: "memory");
+    }
+  }
+}
+
+// vc4fwlists=1 vblank: learn the firmware's second list when it flips to
+// it, count the flips, keep both lists on our plane.
+static void
+fwlists_vblank(void)
+{
+  uint32 cur = hvs_read(HVS_DISPLIST1);
+
+  if(cur != native.want_list){
+    native.want_list = cur;                 // here: the list last seen
+    native.stolen++;
+    if(fw_list_ok(cur) && cur != native.fw_list[0] &&
+       cur != native.fw_list[1]){
+      int k = native.fw_list[1] == 0 ? 1 : 0;
+      native.fw_list[k] = cur;
+      native.fw_installed[k] = 0;
+      printf("vc4-native: firmware lists at %x and %x (vc4fwlists=1)\n",
+             native.fw_list[0], native.fw_list[1]);
+    }
+  }
+  fwlists_sync();
+  if(++native.frames % 300 == 0){
+    printf("vc4-native: firmware flipped DISPLIST1 %d times in 5 s; fw lists "
+           "reinstalled %d (total %d), misreads %d; display mailbox calls "
+           "%d\n", native.stolen - native.stolen_seen,
+           native.reinstalled - native.reinstalled_seen, native.reinstalled,
+           native.misread - native.misread_seen,
+           (int)(mbox_display_calls - native.mbox_seen));
+    native.stolen_seen = native.stolen;
+    native.reinstalled_seen = native.reinstalled;
+    native.misread_seen = native.misread;
+    native.mbox_seen = mbox_display_calls;
+  }
+}
+
 // Called from the PV2 vblank IRQ with native.lock held (vc4native=3).
 static void
 sticky_vblank(void)
 {
+  if(native.fwlists){
+    fwlists_vblank();
+    return;
+  }
   uint32 cur = hvs_read(HVS_DISPLIST1);
 
   if(cur != native.want_list){
@@ -1528,6 +1673,27 @@ vc4_native_page_flip(uint32 slot, uint64 *sequence)
   }
   acquire(&native.lock);
   target = native.sequence + 1;
+  if(native.fwlists){
+    // Only the pixel pointer of both firmware lists; the HVS latches it at
+    // the next frame start whichever of the two the firmware picks.
+    volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE +
+                                              HVS_DLIST_START);
+    native.want_slot = slot;
+    for(int k = 0; k < 2; k++)
+      if(native.fw_list[k] && native.fw_installed[k] &&
+         native.fwshadow[k][0] == native.shadow[slot][0]){
+        dl[native.fw_list[k] + 4] = native.shadow[slot][4];
+        native.fwshadow[k][4] = native.shadow[slot][4];
+      }
+    asm volatile("dsb sy" ::: "memory");
+    while(native.sequence < target)
+      sleep(&native.sequence, &native.lock);
+    native.front = slot;
+    if(sequence)
+      *sequence = native.sequence;
+    release(&native.lock);
+    return 0;
+  }
   native.want_list = dlist;
   // The firmware's lists must show the new front buffer from the same
   // frame on, or a frame the firmware wins scans the old front -- now the
