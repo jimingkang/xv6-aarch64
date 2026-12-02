@@ -1,0 +1,270 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="1250" viewBox="0 0 1700 1250" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13"><rect width="1700" height="1250" fill="#fafbfc"/>
+<text x="850.0" y="36" font-size="22" fill="#111" text-anchor="middle" font-weight="bold">start.elf 轻接管下的闪烁：逐帧看 DISPLIST1、固件 list 和屏幕</text>
+<text x="850.0" y="60" font-size="12.5" fill="#555" text-anchor="middle">camview 运行时 win32k 每帧翻页（前缓冲在 buf0 / buf1 之间交替）；固件约每秒 10 次自己把 DISPLIST1 切到 0x664/0x994（这里画在第 3、6 帧）</text>
+<text x="336.0" y="98" font-size="13" fill="#333" text-anchor="middle" font-weight="bold">帧 1</text>
+<text x="336.0" y="115" font-size="11.5" fill="#2e7d32" text-anchor="middle">前缓冲 buf0</text>
+<text x="508.0" y="98" font-size="13" fill="#333" text-anchor="middle" font-weight="bold">帧 2</text>
+<text x="508.0" y="115" font-size="11.5" fill="#2e7d32" text-anchor="middle">前缓冲 buf1</text>
+<text x="680.0" y="98" font-size="13" fill="#333" text-anchor="middle" font-weight="bold">帧 3</text>
+<text x="680.0" y="115" font-size="11.5" fill="#2e7d32" text-anchor="middle">前缓冲 buf0</text>
+<text x="680.0" y="131" font-size="11.5" fill="#c25a00" text-anchor="middle" font-weight="bold">↯ 固件写 DISPLIST1=0x664</text>
+<text x="852.0" y="98" font-size="13" fill="#333" text-anchor="middle" font-weight="bold">帧 4</text>
+<text x="852.0" y="115" font-size="11.5" fill="#2e7d32" text-anchor="middle">前缓冲 buf1</text>
+<text x="1024.0" y="98" font-size="13" fill="#333" text-anchor="middle" font-weight="bold">帧 5</text>
+<text x="1024.0" y="115" font-size="11.5" fill="#2e7d32" text-anchor="middle">前缓冲 buf0</text>
+<text x="1196.0" y="98" font-size="13" fill="#333" text-anchor="middle" font-weight="bold">帧 6</text>
+<text x="1196.0" y="115" font-size="11.5" fill="#2e7d32" text-anchor="middle">前缓冲 buf1</text>
+<text x="1196.0" y="131" font-size="11.5" fill="#c25a00" text-anchor="middle" font-weight="bold">↯ 固件写 DISPLIST1=0x994</text>
+<text x="1368.0" y="98" font-size="13" fill="#333" text-anchor="middle" font-weight="bold">帧 7</text>
+<text x="1368.0" y="115" font-size="11.5" fill="#2e7d32" text-anchor="middle">前缓冲 buf0</text>
+<text x="1540.0" y="98" font-size="13" fill="#333" text-anchor="middle" font-weight="bold">帧 8</text>
+<text x="1540.0" y="115" font-size="11.5" fill="#2e7d32" text-anchor="middle">前缓冲 buf1</text>
+<line x1="250" y1="138" x2="250" y2="1000" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="422" y1="138" x2="422" y2="1000" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="594" y1="138" x2="594" y2="1000" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="766" y1="138" x2="766" y2="1000" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="938" y1="138" x2="938" y2="1000" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="1110" y1="138" x2="1110" y2="1000" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="1282" y1="138" x2="1282" y2="1000" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="1454" y1="138" x2="1454" y2="1000" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<line x1="1626" y1="138" x2="1626" y2="1000" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="242" y="115" font-size="11" fill="#777" text-anchor="end">vblank（帧边界）│</text>
+<rect x="20" y="150" width="1660" height="262" rx="10" fill="#ffffff" stroke="#c62828" stroke-width="2.2"/>
+<text x="36" y="176" font-size="15.5" fill="#c62828" text-anchor="start" font-weight="bold">① 只切 DISPLIST1，不镜像（69677a0 的 vc4native=3）</text>
+<text x="36" y="196" font-size="12" fill="#444" text-anchor="start">固件的两张 list 仍是它自己的缩放平面 → fb0；固件一切过去，那一帧就是 640×480 的固件画面，下一个 vblank ARM 才改回</text>
+<text x="238" y="232" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">DISPLIST1（帧开始锁存）</text>
+<text x="238" y="274" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">固件 list 0x664/0x994 指向</text>
+<text x="238" y="316" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">win32k 正在画</text>
+<text x="238" y="358" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">屏幕显示</text>
+<rect x="256" y="212" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="336.0" y="231.5" font-size="12" fill="#2e7d32" text-anchor="middle">32（我们，buf0）</text>
+<rect x="256" y="254" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="336.0" y="273.5" font-size="12" fill="#c25a00" text-anchor="middle">fb0（固件原内容）</text>
+<rect x="256" y="296" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="336.0" y="315.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="256" y="338" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="336.0" y="357.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0 ✓</text>
+<rect x="428" y="212" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="508.0" y="231.5" font-size="12" fill="#2e7d32" text-anchor="middle">48（我们，buf1）</text>
+<rect x="428" y="254" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="508.0" y="273.5" font-size="12" fill="#c25a00" text-anchor="middle">fb0（固件原内容）</text>
+<rect x="428" y="296" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="508.0" y="315.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="428" y="338" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="508.0" y="357.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1 ✓</text>
+<rect x="600" y="212" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="680.0" y="231.5" font-size="12" fill="#c25a00" text-anchor="middle">0x664（固件）</text>
+<rect x="600" y="254" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="680.0" y="273.5" font-size="12" fill="#c25a00" text-anchor="middle">fb0（固件原内容）</text>
+<rect x="600" y="296" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="680.0" y="315.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="600" y="338" width="160" height="30" rx="5" fill="#fde8e8" stroke="#c62828" stroke-width="2.2"/>
+<text x="680.0" y="357.5" font-size="12" fill="#c62828" text-anchor="middle" font-weight="bold">fb0 640×480 蓝桌面 ✗</text>
+<rect x="772" y="212" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="852.0" y="231.5" font-size="12" fill="#2e7d32" text-anchor="middle">48（我们，buf1）</text>
+<rect x="772" y="254" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="852.0" y="273.5" font-size="12" fill="#c25a00" text-anchor="middle">fb0（固件原内容）</text>
+<rect x="772" y="296" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="852.0" y="315.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="772" y="338" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="852.0" y="357.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1 ✓</text>
+<rect x="944" y="212" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1024.0" y="231.5" font-size="12" fill="#2e7d32" text-anchor="middle">32（我们，buf0）</text>
+<rect x="944" y="254" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="1024.0" y="273.5" font-size="12" fill="#c25a00" text-anchor="middle">fb0（固件原内容）</text>
+<rect x="944" y="296" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1024.0" y="315.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="944" y="338" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1024.0" y="357.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0 ✓</text>
+<rect x="1116" y="212" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="1196.0" y="231.5" font-size="12" fill="#c25a00" text-anchor="middle">0x994（固件）</text>
+<rect x="1116" y="254" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="1196.0" y="273.5" font-size="12" fill="#c25a00" text-anchor="middle">fb0（固件原内容）</text>
+<rect x="1116" y="296" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1196.0" y="315.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="1116" y="338" width="160" height="30" rx="5" fill="#fde8e8" stroke="#c62828" stroke-width="2.2"/>
+<text x="1196.0" y="357.5" font-size="12" fill="#c62828" text-anchor="middle" font-weight="bold">fb0 640×480 蓝桌面 ✗</text>
+<rect x="1288" y="212" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1368.0" y="231.5" font-size="12" fill="#2e7d32" text-anchor="middle">32（我们，buf0）</text>
+<rect x="1288" y="254" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="1368.0" y="273.5" font-size="12" fill="#c25a00" text-anchor="middle">fb0（固件原内容）</text>
+<rect x="1288" y="296" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1368.0" y="315.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="1288" y="338" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1368.0" y="357.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0 ✓</text>
+<rect x="1460" y="212" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1540.0" y="231.5" font-size="12" fill="#2e7d32" text-anchor="middle">48（我们，buf1）</text>
+<rect x="1460" y="254" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="1540.0" y="273.5" font-size="12" fill="#c25a00" text-anchor="middle">fb0（固件原内容）</text>
+<rect x="1460" y="296" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1540.0" y="315.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="1460" y="338" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1540.0" y="357.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1 ✓</text>
+<text x="36" y="400" font-size="13" fill="#c62828" text-anchor="start" font-weight="bold">结果：静态桌面也闪（约每秒 10 次闪回固件画面）</text>
+<rect x="20" y="428" width="1660" height="262" rx="10" fill="#ffffff" stroke="#c25a00" stroke-width="2.2"/>
+<text x="36" y="454" font-size="15.5" fill="#c25a00" text-anchor="start" font-weight="bold">② 只在 vblank 中断里镜像（6b8994b / 8b634af）</text>
+<text x="36" y="474" font-size="12" fill="#444" text-anchor="start">VFP 中断里把当前 list 复制进固件 list；VFP 到下一帧开始只有 5 行（约 0.1 ms），中断稍晚，新帧已用上一帧的内容锁存</text>
+<text x="238" y="510" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">DISPLIST1（帧开始锁存）</text>
+<text x="238" y="552" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">固件 list 0x664/0x994 指向</text>
+<text x="238" y="594" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">win32k 正在画</text>
+<text x="238" y="636" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">屏幕显示</text>
+<rect x="256" y="490" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="336.0" y="509.5" font-size="12" fill="#2e7d32" text-anchor="middle">32（我们，buf0）</text>
+<rect x="256" y="532" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="336.0" y="551.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0（上一帧的前缓冲）</text>
+<rect x="256" y="574" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="336.0" y="593.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="256" y="616" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="336.0" y="635.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0 ✓</text>
+<rect x="428" y="490" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="508.0" y="509.5" font-size="12" fill="#2e7d32" text-anchor="middle">48（我们，buf1）</text>
+<rect x="428" y="532" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="508.0" y="551.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0（上一帧的前缓冲）</text>
+<rect x="428" y="574" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="508.0" y="593.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="428" y="616" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="508.0" y="635.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1 ✓</text>
+<rect x="600" y="490" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="680.0" y="509.5" font-size="12" fill="#c25a00" text-anchor="middle">0x664（固件）</text>
+<rect x="600" y="532" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="680.0" y="551.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1（上一帧的前缓冲）</text>
+<rect x="600" y="574" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="680.0" y="593.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="600" y="616" width="160" height="30" rx="5" fill="#fde8e8" stroke="#c62828" stroke-width="2.2"/>
+<text x="680.0" y="635.5" font-size="12" fill="#c62828" text-anchor="middle" font-weight="bold">buf1 画到一半 ✗</text>
+<rect x="772" y="490" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="852.0" y="509.5" font-size="12" fill="#2e7d32" text-anchor="middle">48（我们，buf1）</text>
+<rect x="772" y="532" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="852.0" y="551.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0（上一帧的前缓冲）</text>
+<rect x="772" y="574" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="852.0" y="593.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="772" y="616" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="852.0" y="635.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1 ✓</text>
+<rect x="944" y="490" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1024.0" y="509.5" font-size="12" fill="#2e7d32" text-anchor="middle">32（我们，buf0）</text>
+<rect x="944" y="532" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1024.0" y="551.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1（上一帧的前缓冲）</text>
+<rect x="944" y="574" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1024.0" y="593.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="944" y="616" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1024.0" y="635.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0 ✓</text>
+<rect x="1116" y="490" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="1196.0" y="509.5" font-size="12" fill="#c25a00" text-anchor="middle">0x994（固件）</text>
+<rect x="1116" y="532" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1196.0" y="551.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0（上一帧的前缓冲）</text>
+<rect x="1116" y="574" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1196.0" y="593.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="1116" y="616" width="160" height="30" rx="5" fill="#fde8e8" stroke="#c62828" stroke-width="2.2"/>
+<text x="1196.0" y="635.5" font-size="12" fill="#c62828" text-anchor="middle" font-weight="bold">buf0 画到一半 ✗</text>
+<rect x="1288" y="490" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1368.0" y="509.5" font-size="12" fill="#2e7d32" text-anchor="middle">32（我们，buf0）</text>
+<rect x="1288" y="532" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1368.0" y="551.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1（上一帧的前缓冲）</text>
+<rect x="1288" y="574" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1368.0" y="593.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="1288" y="616" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1368.0" y="635.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0 ✓</text>
+<rect x="1460" y="490" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1540.0" y="509.5" font-size="12" fill="#2e7d32" text-anchor="middle">48（我们，buf1）</text>
+<rect x="1460" y="532" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1540.0" y="551.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0（上一帧的前缓冲）</text>
+<rect x="1460" y="574" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1540.0" y="593.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="1460" y="616" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1540.0" y="635.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1 ✓</text>
+<text x="36" y="678" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">结果：静态桌面两帧一样看不出；camview 翻页时，固件抢到的帧显示正在重画的后缓冲 → 闪</text>
+<rect x="20" y="706" width="1660" height="262" rx="10" fill="#ffffff" stroke="#2e7d32" stroke-width="2.2"/>
+<text x="36" y="732" font-size="15.5" fill="#2e7d32" text-anchor="start" font-weight="bold">③ 翻页时同步镜像（99cd7e0）</text>
+<text x="36" y="752" font-size="12" fill="#444" text-anchor="start">page_flip()：先 mirror_lists(新前缓冲) 写进 0x664/0x994，再写 DISPLIST1；vblank 里再镜像一次（光标）</text>
+<text x="238" y="788" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">DISPLIST1（帧开始锁存）</text>
+<text x="238" y="830" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">固件 list 0x664/0x994 指向</text>
+<text x="238" y="872" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">win32k 正在画</text>
+<text x="238" y="914" font-size="12.5" fill="#333" text-anchor="end" font-weight="bold">屏幕显示</text>
+<rect x="256" y="768" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="336.0" y="787.5" font-size="12" fill="#2e7d32" text-anchor="middle">32（我们，buf0）</text>
+<rect x="256" y="810" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="336.0" y="829.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0（与前缓冲相同）</text>
+<rect x="256" y="852" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="336.0" y="871.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="256" y="894" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="336.0" y="913.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0 ✓</text>
+<rect x="428" y="768" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="508.0" y="787.5" font-size="12" fill="#2e7d32" text-anchor="middle">48（我们，buf1）</text>
+<rect x="428" y="810" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="508.0" y="829.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1（与前缓冲相同）</text>
+<rect x="428" y="852" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="508.0" y="871.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="428" y="894" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="508.0" y="913.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1 ✓</text>
+<rect x="600" y="768" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="680.0" y="787.5" font-size="12" fill="#c25a00" text-anchor="middle">0x664（固件）</text>
+<rect x="600" y="810" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="680.0" y="829.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0（与前缓冲相同）</text>
+<rect x="600" y="852" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="680.0" y="871.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="600" y="894" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="680.0" y="913.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0 完整 ✓</text>
+<rect x="772" y="768" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="852.0" y="787.5" font-size="12" fill="#2e7d32" text-anchor="middle">48（我们，buf1）</text>
+<rect x="772" y="810" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="852.0" y="829.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1（与前缓冲相同）</text>
+<rect x="772" y="852" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="852.0" y="871.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="772" y="894" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="852.0" y="913.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1 ✓</text>
+<rect x="944" y="768" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1024.0" y="787.5" font-size="12" fill="#2e7d32" text-anchor="middle">32（我们，buf0）</text>
+<rect x="944" y="810" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1024.0" y="829.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0（与前缓冲相同）</text>
+<rect x="944" y="852" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1024.0" y="871.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="944" y="894" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1024.0" y="913.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0 ✓</text>
+<rect x="1116" y="768" width="160" height="30" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.4"/>
+<text x="1196.0" y="787.5" font-size="12" fill="#c25a00" text-anchor="middle">0x994（固件）</text>
+<rect x="1116" y="810" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1196.0" y="829.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1（与前缓冲相同）</text>
+<rect x="1116" y="852" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1196.0" y="871.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="1116" y="894" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1196.0" y="913.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1 完整 ✓</text>
+<rect x="1288" y="768" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1368.0" y="787.5" font-size="12" fill="#2e7d32" text-anchor="middle">32（我们，buf0）</text>
+<rect x="1288" y="810" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1368.0" y="829.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0（与前缓冲相同）</text>
+<rect x="1288" y="852" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1368.0" y="871.5" font-size="12" fill="#333" text-anchor="middle">buf1（后缓冲）</text>
+<rect x="1288" y="894" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1368.0" y="913.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf0 ✓</text>
+<rect x="1460" y="768" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1540.0" y="787.5" font-size="12" fill="#2e7d32" text-anchor="middle">48（我们，buf1）</text>
+<rect x="1460" y="810" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1540.0" y="829.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1（与前缓冲相同）</text>
+<rect x="1460" y="852" width="160" height="30" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="1540.0" y="871.5" font-size="12" fill="#333" text-anchor="middle">buf0（后缓冲）</text>
+<rect x="1460" y="894" width="160" height="30" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1540.0" y="913.5" font-size="12" fill="#2e7d32" text-anchor="middle">buf1 ✓</text>
+<text x="36" y="956" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">结果：四张 list 从同一帧起指向同一前缓冲，固件怎么切都一样 → 不闪</text>
+<rect x="20" y="990" width="1660" height="170" rx="10" fill="#ffffff" stroke="#888" stroke-width="1.5"/>
+<text x="36" y="1016" font-size="14.5" fill="#333" text-anchor="start" font-weight="bold">③ 中一次翻页的写入顺序（vc4_native_page_flip，持 native.lock）</text>
+<circle cx="52" cy="1044" r="11" fill="#1f5fae"/>
+<text x="52" y="1048.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="72" y="1048" font-size="12.5" fill="#222" text-anchor="start">want_list = 新 list（32 或 48）</text>
+<circle cx="592" cy="1044" r="11" fill="#2e7d32"/>
+<text x="592" y="1048.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="612" y="1048" font-size="12.5" fill="#222" text-anchor="start">mirror_lists()：固件 list 先写正文 15 字，最后写控制字</text>
+<circle cx="1132" cy="1044" r="11" fill="#6a3d9a"/>
+<text x="1132" y="1048.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="1152" y="1048" font-size="12.5" fill="#222" text-anchor="start">写 DISPLIST1 = 新 list</text>
+<circle cx="52" cy="1088" r="11" fill="#1f5fae"/>
+<text x="52" y="1092.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="72" y="1092" font-size="12.5" fill="#222" text-anchor="start">睡到 VFP 中断（IRQ 42）</text>
+<circle cx="592" cy="1088" r="11" fill="#2e7d32"/>
+<text x="592" y="1092.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="612" y="1092" font-size="12.5" fill="#222" text-anchor="start">中断：DISPLIST1 被固件改了就改回，并再镜像一次</text>
+<circle cx="1132" cy="1088" r="11" fill="#1f5fae"/>
+<text x="1132" y="1092.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="1152" y="1092" font-size="12.5" fill="#222" text-anchor="start">返回 → win32k 开始画旧前缓冲（现在的后缓冲）</text>
+<text x="36" y="1146" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">关键：任何一帧开始时，HVS 不论读 32/48 还是 0x664/0x994，像素指针都已是新前缓冲；win32k 只在翻页返回后才去画旧前缓冲。</text>
+<text x="36" y="1198" font-size="12" fill="#555" text-anchor="start">更早的 camview 闪烁（另一个问题，已处理）：固件后端只有单缓冲、经 mailbox 平移翻页，camview 画面和桌面合成争用同一块 → 见 5d6267b（fwflip=1）。</text>
+<text x="36" y="1220" font-size="12" fill="#555" text-anchor="start">统计行（板上，ARM 不发显示 mailbox）：vc4-native: firmware repointed DISPLIST1 48 times in 5 s; display mailbox calls 0</text></svg>

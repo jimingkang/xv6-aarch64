@@ -1,0 +1,229 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="1300" viewBox="0 0 1700 1300" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1700" height="1300" fill="#fafbfc"/>
+<text x="850.0" y="36" font-size="22" fill="#111" text-anchor="middle" font-weight="bold">显示输出（官方 bootcode.bin + start.elf，1280×720）：buddy 帧、HVS display list、DISPLIST1</text>
+<text x="850.0" y="60" font-size="12.5" fill="#555" text-anchor="middle">替换原图右侧“显示输出”：原图写的 640×480 / buddy 4 MiB / 自写 bootcode 的 DVI 只适用于 vpu-boot；官方固件下 PV2 跑 1280×720，两帧共 8 MiB。寄存器值取自 2026-12-02 板上日志</text>
+<text x="210" y="98" font-size="15" fill="#1f5fae" text-anchor="middle" font-weight="bold">ARM（xv6 内核）</text>
+<rect x="30" y="108" width="360" height="74" rx="8" fill="#f3f7fd" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="210.0" y="130" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">win32k（card0 内核客户端）</text>
+<text x="210.0" y="150" font-size="12" fill="#333" text-anchor="middle">窗口按 Z 序合成到后缓冲 · camview 画面也在里面</text>
+<text x="210.0" y="168" font-size="12" fill="#333" text-anchor="middle">drm_client_flip()：vblank 翻页</text>
+<rect x="30" y="196" width="360" height="172" rx="8" fill="#f3f7fd" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="210" y="218" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">vc4_native.c（轻接管）</text>
+<text x="42" y="240" font-size="12" fill="#333" text-anchor="start">翻页 page_flip(slot)：</text>
+<text x="42" y="258" font-size="12" fill="#333" text-anchor="start">  ① mirror_lists(新前缓冲的 list) → 写进 0x664/0x994</text>
+<text x="42" y="276" font-size="12" fill="#333" text-anchor="start">  ② 写 DISPLIST1 = 32 或 48</text>
+<text x="42" y="294" font-size="12" fill="#333" text-anchor="start">  ③ 睡到下一个 VFP 中断（IRQ 42）</text>
+<text x="42" y="312" font-size="12" fill="#333" text-anchor="start">vblank 中断 sticky_vblank()：</text>
+<text x="42" y="330" font-size="12" fill="#333" text-anchor="start">  DISPLIST1 ≠ 我们的 → 改回；再镜像一次（光标）</text>
+<text x="42" y="348" font-size="12" fill="#333" text-anchor="start">光标移动：只改 list 里光标平面的位置字</text>
+<rect x="30" y="384" width="360" height="300" rx="8" fill="#ffffff" stroke="#777" stroke-width="1.5"/>
+<text x="210" y="406" font-size="14.5" fill="#444" text-anchor="middle" font-weight="bold">DDR（SDRAM）</text>
+<rect x="44" y="418" width="332" height="158" rx="8" fill="#eef7ee" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="210" y="438" font-size="13" fill="#2e7d32" text-anchor="middle" font-weight="bold">buddy 8 MiB（order 11，物理连续）</text>
+<rect x="56" y="448" width="308" height="52" rx="8" fill="#ffffff" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="66" y="468" font-size="12.5" fill="#222" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">buf 0  PA 0x06000000</text>
+<text x="66" y="488" font-size="11.5" fill="#555" text-anchor="start">总线 0xC6000000 · 1280×720 XRGB8888</text>
+<rect x="56" y="508" width="308" height="52" rx="8" fill="#ffffff" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="66" y="528" font-size="12.5" fill="#222" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">buf 1  PA 0x06384000</text>
+<text x="66" y="548" font-size="11.5" fill="#555" text-anchor="start">总线 0xC6384000（+1280×720×4）</text>
+<text x="210" y="571" font-size="11" fill="#555" text-anchor="middle">另：64×64 ARGB 光标图（buddy，另一块）</text>
+<rect x="44" y="588" width="332" height="84" rx="8" fill="#fff6ee" stroke="#c25a00" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="210" y="608" font-size="13" fill="#c25a00" text-anchor="middle" font-weight="bold">VC 内存（gpu_mem）：固件 fb0</text>
+<text x="210" y="627" font-size="11.5" fill="#555" text-anchor="middle">640×480 ×2，mailbox 0x00040001 分配</text>
+<text x="210" y="645" font-size="11.5" fill="#555" text-anchor="middle">原本由固件 list 缩放到 720p 显示；</text>
+<text x="210" y="663" font-size="11.5" fill="#555" text-anchor="middle">接管后只剩 /dev/fb0 老程序在画，不上屏</text>
+<text x="735" y="98" font-size="15" fill="#6a3d9a" text-anchor="middle" font-weight="bold">HVS（0x7E400000）</text>
+<rect x="440" y="108" width="590" height="576" rx="8" fill="#faf7fd" stroke="#6a3d9a" stroke-width="1.5"/>
+<rect x="600" y="120" width="270" height="56" rx="8" fill="#efe6f8" stroke="#6a3d9a" stroke-width="2"/>
+<text x="735" y="142" font-size="14" fill="#6a3d9a" text-anchor="middle" font-weight="bold">DISPLIST1（+0x24）</text>
+<text x="735" y="162" font-size="11.5" fill="#333" text-anchor="middle">= 通道 1 这一帧从第几个字开始读 list</text>
+<rect x="452" y="190" width="566" height="404" rx="8" fill="#ffffff" stroke="#6a3d9a" stroke-width="1.5"/>
+<text x="735" y="210" font-size="13.5" fill="#6a3d9a" text-anchor="middle" font-weight="bold">display list SRAM（0x7E402000，4096 个 32 位字）</text>
+<rect x="464" y="220" width="300" height="196" rx="8" fill="#eef7ee" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="614" y="238" font-size="13" fill="#2e7d32" text-anchor="middle" font-weight="bold">我们的 list @32（→ buf 0）</text>
+<text x="476" y="256" font-size="11.5" fill="#555" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">32</text>
+<text x="500" y="256" font-size="11.5" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">47007817</text>
+<text x="572" y="256" font-size="11" fill="#333" text-anchor="start">控制：有效·7 字·RGBA8888·1:1</text>
+<text x="476" y="275" font-size="11.5" fill="#555" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">33</text>
+<text x="500" y="275" font-size="11.5" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">ff000000</text>
+<text x="572" y="275" font-size="11" fill="#333" text-anchor="start">位置 x=0 y=0 · α=255</text>
+<text x="476" y="294" font-size="11.5" fill="#555" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">34</text>
+<text x="500" y="294" font-size="11.5" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">42d00500</text>
+<text x="572" y="294" font-size="11" fill="#333" text-anchor="start">高 720 · 宽 1280</text>
+<text x="476" y="313" font-size="11.5" fill="#555" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">35</text>
+<text x="500" y="313" font-size="11.5" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="572" y="313" font-size="11" fill="#333" text-anchor="start">上下文（HVS 用）</text>
+<rect x="470" y="319" width="288" height="17" rx="3" fill="#d4ecd4" stroke="#2e7d32" stroke-width="1"/>
+<text x="476" y="332" font-size="11.5" fill="#555" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">36</text>
+<text x="500" y="332" font-size="11.5" fill="#000" text-anchor="start" font-weight="bold" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">c6000000</text>
+<text x="572" y="332" font-size="11" fill="#333" text-anchor="start">像素指针 → buf 0</text>
+<text x="476" y="351" font-size="11.5" fill="#555" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">37</text>
+<text x="500" y="351" font-size="11.5" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="572" y="351" font-size="11" fill="#333" text-anchor="start">指针上下文</text>
+<text x="476" y="370" font-size="11.5" fill="#555" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">38</text>
+<text x="500" y="370" font-size="11.5" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">00001400</text>
+<text x="572" y="370" font-size="11" fill="#333" text-anchor="start">行跨度 5120 B</text>
+<text x="476" y="389" font-size="11.5" fill="#555" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">39</text>
+<text x="500" y="389" font-size="11.5" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">80000000</text>
+<text x="572" y="389" font-size="11" fill="#333" text-anchor="start">END（开光标则是光标平面）</text>
+<rect x="464" y="426" width="300" height="46" rx="8" fill="#eef7ee" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="614" y="444" font-size="13" fill="#2e7d32" text-anchor="middle" font-weight="bold">我们的 list @48（→ buf 1）</text>
+<text x="614" y="462" font-size="11.5" fill="#333" text-anchor="middle">同上，只有指针字 52 = c6384000</text>
+<rect x="780" y="220" width="226" height="120" rx="8" fill="#fff6ee" stroke="#c25a00" stroke-width="1.5"/>
+<text x="893" y="238" font-size="13" fill="#c25a00" text-anchor="middle" font-weight="bold">固件 list @0x664</text>
+<text x="893" y="258" font-size="11.5" fill="#333" text-anchor="middle">原内容：缩放平面 → fb0</text>
+<text x="893" y="276" font-size="11.5" fill="#333" text-anchor="middle">（640×480 放大到 1280×720）</text>
+<text x="893" y="294" font-size="11.5" fill="#333" text-anchor="middle">轻接管：每次翻页和每个 vblank</text>
+<text x="893" y="312" font-size="11.5" fill="#333" text-anchor="middle">被覆盖成当前前缓冲的 15 字</text>
+<rect x="780" y="352" width="226" height="120" rx="8" fill="#fff6ee" stroke="#c25a00" stroke-width="1.5"/>
+<text x="893" y="370" font-size="13" fill="#c25a00" text-anchor="middle" font-weight="bold">固件 list @0x994</text>
+<text x="893" y="390" font-size="11.5" fill="#333" text-anchor="middle">与 0x664 成对，固件在两者</text>
+<text x="893" y="408" font-size="11.5" fill="#333" text-anchor="middle">之间来回翻（日志：5 s 内 48 次，</text>
+<text x="893" y="426" font-size="11.5" fill="#333" text-anchor="middle">同期 ARM 显示类 mailbox 0 次）</text>
+<text x="893" y="444" font-size="11.5" fill="#333" text-anchor="middle">也被镜像成我们的内容</text>
+<text x="735" y="498" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">不管 DISPLIST1 此刻指向 32/48 还是 0x664/0x994，</text>
+<text x="735" y="517" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">四张 list 的像素指针都是同一个 buddy 前缓冲</text>
+<text x="735" y="544" font-size="11.5" fill="#444" text-anchor="middle">HVS 每帧开始锁存 DISPLIST1 → 读 list → 按指针经总线 0xC… 取像素</text>
+<text x="735" y="563" font-size="11.5" fill="#444" text-anchor="middle">→ 合成主平面 + 光标平面 → 输出 FIFO 1</text>
+<rect x="452" y="604" width="566" height="70" rx="8" fill="#efe6f8" stroke="#6a3d9a" stroke-width="1.5"/>
+<text x="735" y="624" font-size="13.5" fill="#6a3d9a" text-anchor="middle" font-weight="bold">HVS 通道 1</text>
+<text x="735" y="643" font-size="12" fill="#222" text-anchor="middle" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">DISPCTRL1 = 805002d0（bit31 EN · 1280×720）</text>
+<text x="735" y="662" font-size="11.5" fill="#333" text-anchor="middle">DISPSTAT1 帧计数（bit17:12）每帧 +1 = 正在出帧</text>
+<text x="1350" y="98" font-size="15" fill="#c25a00" text-anchor="middle" font-weight="bold">固件与显示输出</text>
+<rect x="1080" y="108" width="590" height="108" rx="8" fill="#fff6ee" stroke="#c25a00" stroke-width="2"/>
+<text x="1375" y="130" font-size="14.5" fill="#c25a00" text-anchor="middle" font-weight="bold">start.elf（VPU）显示管理器</text>
+<text x="1375" y="152" font-size="12" fill="#333" text-anchor="middle">轻接管时仍在运行：自己周期性把 DISPLIST1 切到 0x664 / 0x994</text>
+<text x="1375" y="171" font-size="12" fill="#333" text-anchor="middle">并一直维持 PV2、HDMI、像素时钟（这些内核都不碰）</text>
+<text x="1375" y="190" font-size="12" fill="#333" text-anchor="middle">全接管时收到 NOTIFY_DISPLAY_DONE 后会把这些拆掉（见下方 B）</text>
+<rect x="1080" y="300" width="280" height="104" rx="8" fill="#f3f7fd" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="1220.0" y="322" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">Pixel Valve 2（0x7E807000）</text>
+<text x="1220.0" y="342" font-size="12" fill="#333" text-anchor="middle">1280×720@60 时序（固件设置）</text>
+<text x="1220.0" y="360" font-size="12" fill="#333" text-anchor="middle">CTL=177005  VCTL=3（VIDEN）</text>
+<text x="1220.0" y="378" font-size="12" fill="#333" text-anchor="middle">STAT=444 · VFP → IRQ 42</text>
+<rect x="1390" y="300" width="280" height="104" rx="8" fill="#f3f7fd" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="1530.0" y="322" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">HDMI 核心 + PHY</text>
+<text x="1530.0" y="342" font-size="12" fill="#333" text-anchor="middle">HD_VID_CTL=80000000</text>
+<text x="1530.0" y="360" font-size="12" fill="#333" text-anchor="middle">HDMI_FIFO_CTL=4041</text>
+<text x="1530.0" y="378" font-size="12" fill="#333" text-anchor="middle">固件配好，内核不碰</text>
+<rect x="1080" y="440" width="280" height="104" rx="8" fill="#f3f7fd" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="1220.0" y="462" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">像素时钟</text>
+<text x="1220.0" y="482" font-size="12" fill="#333" text-anchor="middle">PLLH CTRL=21026 · PLLH_PIX=1</text>
+<text x="1220.0" y="500" font-size="12" fill="#333" text-anchor="middle">CM_HSMCTL=2d6（HDMI 状态机）</text>
+<text x="1220.0" y="518" font-size="12" fill="#333" text-anchor="middle">74.25 MHz（720p60）</text>
+<rect x="1390" y="440" width="280" height="104" rx="8" fill="#ffffff" stroke="#444" stroke-width="1.5"/>
+<text x="1530.0" y="462" font-size="14.5" fill="#444" text-anchor="middle" font-weight="bold">电视</text>
+<text x="1530.0" y="482" font-size="12" fill="#333" text-anchor="middle">1280×720 HDMI 输入</text>
+<text x="1530.0" y="500" font-size="12" fill="#333" text-anchor="middle">（EDID 选 720p，不接受 640×480）</text>
+<rect x="1080" y="570" width="590" height="104" rx="8" fill="#ffffff" stroke="#777" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1375" y="592" font-size="13.5" fill="#444" text-anchor="middle" font-weight="bold">数据流（每帧）</text>
+<text x="1375" y="614" font-size="12" fill="#333" text-anchor="middle">buddy 前缓冲 ─(HVS 按 list 指针取)→ HVS 通道 1 ─FIFO 1→ PV2</text>
+<text x="1375" y="633" font-size="12" fill="#333" text-anchor="middle">─(像素时钟驱动时序)→ HDMI ─TMDS→ 电视</text>
+<text x="1375" y="652" font-size="12" fill="#333" text-anchor="middle">缺任何一环（尤其 PV2 的像素时钟）都不会出帧</text>
+<polyline points="210,182 210,196" fill="none" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
+<polyline points="390,230 425,230 425,148 600,148" fill="none" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="512" y="142" font-size="11.5" fill="#1f5fae" text-anchor="middle">写 32/48</text>
+<polyline points="390,300 430,300 430,690 1040,690 1040,280 1006,280" fill="none" stroke="#2e7d32" stroke-width="1.8" stroke-dasharray="6 3" marker-end="url(#ar)"/>
+<text x="735" y="703" font-size="11.5" fill="#2e7d32" text-anchor="middle">镜像：翻页时先写、每个 vblank 再写（vc4_native.c mirror_lists）</text>
+<polyline points="1080,150 870,150" fill="none" stroke="#c25a00" stroke-width="2" stroke-dasharray="7 4" marker-end="url(#ar)"/>
+<text x="975" y="143" font-size="11.5" fill="#c25a00" text-anchor="middle">约 10 次/秒 写 0x664/0x994</text>
+<polyline points="735,176 735,190" fill="none" stroke="#6a3d9a" stroke-width="2" marker-end="url(#ar)"/>
+<polyline points="470,331 456,331 456,474 364,474" fill="none" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ar)"/>
+<polyline points="470,455 446,455 446,534 364,534" fill="none" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ar)"/>
+<polyline points="893,472 893,586 420,586 420,630 376,630" fill="none" stroke="#c25a00" stroke-width="1.3" stroke-dasharray="3 3" marker-end="url(#ar)"/>
+<text x="660" y="581" font-size="11" fill="#c25a00" text-anchor="middle">原本（vc4native=0）：固件 list → fb0</text>
+<polyline points="1018,640 1060,640 1060,352 1080,352" fill="none" stroke="#6a3d9a" stroke-width="2.2" marker-end="url(#ar)"/>
+<text x="1050" y="628" font-size="11" fill="#6a3d9a" text-anchor="end">FIFO 1</text>
+<polyline points="1360,352 1390,352" fill="none" stroke="#1f5fae" stroke-width="2.2" marker-end="url(#ar)"/>
+<polyline points="1530,404 1530,440" fill="none" stroke="#1f5fae" stroke-width="2.2" marker-end="url(#ar)"/>
+<polyline points="1220,440 1220,404" fill="none" stroke="#1f5fae" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+<polyline points="1360,470 1376,470 1376,390 1390,390" fill="none" stroke="#1f5fae" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+<polyline points="1220,216 1220,300" fill="none" stroke="#c25a00" stroke-width="1.6" stroke-dasharray="7 4" marker-end="url(#ar)"/>
+<text x="1240" y="262" font-size="11.5" fill="#c25a00" text-anchor="start">维持</text>
+<polyline points="1530,216 1530,300" fill="none" stroke="#c25a00" stroke-width="1.6" stroke-dasharray="7 4" marker-end="url(#ar)"/>
+<text x="850.0" y="736" font-size="18" fill="#111" text-anchor="middle" font-weight="bold">两种接管方式的区别</text>
+<rect x="30" y="750" width="805" height="520" rx="10" fill="#f4faf4" stroke="#2e7d32" stroke-width="2.5"/>
+<text x="432" y="778" font-size="16" fill="#2e7d32" text-anchor="middle" font-weight="bold">A  轻接管（默认 / vc4native=3）：有画面、不闪</text>
+<text x="50" y="806" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">做法</text>
+<text x="58" y="827" font-size="12.5" fill="#222" text-anchor="start">1. 不发 NOTIFY_DISPLAY_DONE，固件显示管理器照常运行</text>
+<text x="58" y="848" font-size="12.5" fill="#222" text-anchor="start">2. PV2、HDMI、PLLH/HSM 像素时钟、HVS 通道 1 全部保持固件的配置</text>
+<text x="58" y="869" font-size="12.5" fill="#222" text-anchor="start">3. 内核只做三件事：写 list@32/@48（指向 buddy 两帧）、</text>
+<text x="58" y="890" font-size="12.5" fill="#222" text-anchor="start">   改 DISPLIST1、把我们的 list 镜像进固件的 0x664/0x994</text>
+<text x="50" y="911" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">为什么可行</text>
+<text x="58" y="932" font-size="12.5" fill="#222" text-anchor="start">· 固件每秒约 10 次把 DISPLIST1 切回 0x664/0x994，</text>
+<text x="58" y="953" font-size="12.5" fill="#222" text-anchor="start">  但那两张 list 的内容已被换成我们的平面 → 照样扫 buddy 前缓冲</text>
+<text x="58" y="974" font-size="12.5" fill="#222" text-anchor="start">· 镜像在翻页时就写（99cd7e0）：否则固件抢到的那帧会扫到</text>
+<text x="58" y="995" font-size="12.5" fill="#222" text-anchor="start">  旧前缓冲（此时正被当后缓冲重画）→ camview / 背景闪烁</text>
+<text x="58" y="1016" font-size="12.5" fill="#222" text-anchor="start">· 整条输出链（时钟→PV2→HDMI）一直在跑，内核只换“画什么”</text>
+<text x="50" y="1037" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">代价与局限</text>
+<text x="58" y="1058" font-size="12.5" fill="#222" text-anchor="start">· 每个 vblank 写 2×15 个字，开销可忽略</text>
+<text x="58" y="1079" font-size="12.5" fill="#222" text-anchor="start">· 若固件重建 list（换模式、热插拔），最多一帧显示固件画面</text>
+<text x="50" y="1100" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">日志</text>
+<text x="58" y="1121" font-size="12.5" fill="#222" text-anchor="start">firmware lists at 994 and 664; mirroring ours into them</text>
+<text x="58" y="1142" font-size="12.5" fill="#222" text-anchor="start">win32k: 1280x720 on native HVS/PV2 KMS, vblank page flip</text>
+<rect x="48" y="1168" width="112" height="46" rx="8" fill="#e3f2e3" stroke="#2e7d32" stroke-width="2"/>
+<text x="104.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">buddy 前缓冲</text>
+<text x="104.0" y="1206" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">运行</text>
+<polyline points="160,1191 180,1191" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="180" y="1168" width="112" height="46" rx="8" fill="#e3f2e3" stroke="#2e7d32" stroke-width="2"/>
+<text x="236.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">HVS 通道 1</text>
+<text x="236.0" y="1206" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">运行</text>
+<polyline points="292,1191 312,1191" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="312" y="1168" width="112" height="46" rx="8" fill="#e3f2e3" stroke="#2e7d32" stroke-width="2"/>
+<text x="368.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">PV2</text>
+<text x="368.0" y="1206" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">运行</text>
+<polyline points="424,1191 444,1191" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="444" y="1168" width="112" height="46" rx="8" fill="#e3f2e3" stroke="#2e7d32" stroke-width="2"/>
+<text x="500.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">像素时钟</text>
+<text x="500.0" y="1206" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">运行</text>
+<polyline points="556,1191 576,1191" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="576" y="1168" width="112" height="46" rx="8" fill="#e3f2e3" stroke="#2e7d32" stroke-width="2"/>
+<text x="632.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">HDMI</text>
+<text x="632.0" y="1206" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">运行</text>
+<polyline points="688,1191 708,1191" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="708" y="1168" width="112" height="46" rx="8" fill="#e3f2e3" stroke="#2e7d32" stroke-width="2"/>
+<text x="764.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">电视</text>
+<text x="764.0" y="1206" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">运行</text>
+<text x="432" y="1250" font-size="15" fill="#2e7d32" text-anchor="middle" font-weight="bold">✓ 只换 HVS 读的“内容”，不动输出链</text>
+<rect x="865" y="750" width="805" height="520" rx="10" fill="#fdf5f5" stroke="#c62828" stroke-width="2.5"/>
+<text x="1267" y="778" font-size="16" fill="#c62828" text-anchor="middle" font-weight="bold">B  全接管（vc4native=4，实验）：黑屏，恢复不了</text>
+<text x="885" y="806" font-size="13" fill="#c62828" text-anchor="start" font-weight="bold">做法（照 Linux vc4：先通知固件放手，再自己管）</text>
+<text x="893" y="827" font-size="12.5" fill="#222" text-anchor="start">1. 发 NOTIFY_DISPLAY_DONE（mailbox tag 0x30066），r=0</text>
+<text x="893" y="848" font-size="12.5" fill="#222" text-anchor="start">2. 固件随即：DISPCTRL1 805002d0 → 405002d0（EN=0，RESET=1）</text>
+<text x="893" y="869" font-size="12.5" fill="#222" text-anchor="start">   DISPSTAT1 停在 42d0（第 720 行）；PV2 VCTL 3 → 2（VIDEN 清）</text>
+<text x="893" y="890" font-size="12.5" fill="#222" text-anchor="start">3. 内核 program_hvs()：复位并重配通道 1（1280×720，list@32）</text>
+<text x="893" y="911" font-size="12.5" fill="#222" text-anchor="start">4. 内核 pv_restart()：FIFO_CLR → EN → VIDEN；HDMI FIFO recenter ok</text>
+<text x="885" y="932" font-size="13" fill="#c62828" text-anchor="start" font-weight="bold">结果</text>
+<text x="893" y="953" font-size="12.5" fill="#222" text-anchor="start">· PV2 寄存器看似恢复（CTL=177005 VCTL=3），但 PV_STAT 444 → 100</text>
+<text x="893" y="974" font-size="12.5" fill="#222" text-anchor="start">· HVS 帧计数不动：takeover check frame=-1 DISPSTAT1=42d0</text>
+<text x="893" y="995" font-size="12.5" fill="#222" text-anchor="start">· 写回固件原值也救不回：channel still stopped → 黑屏</text>
+<text x="885" y="1016" font-size="13" fill="#c62828" text-anchor="start" font-weight="bold">原因（推断）</text>
+<text x="893" y="1037" font-size="12.5" fill="#222" text-anchor="start">· 固件放手时还关掉了 PV2 的上游：像素时钟（PLLH_PIX / CM_HSM）</text>
+<text x="893" y="1058" font-size="12.5" fill="#222" text-anchor="start">  或 HDMI 状态机，PV2 没有像素时钟就不出帧</text>
+<text x="893" y="1079" font-size="12.5" fill="#222" text-anchor="start">· Linux full-KMS 能这样做，是因为它有 clk-bcm2835 / vc4_hdmi 驱动</text>
+<text x="893" y="1100" font-size="12.5" fill="#222" text-anchor="start">  自己从头点亮时钟和 PHY；xv6 只会配 HVS 和 PV2</text>
+<text x="885" y="1121" font-size="13" fill="#c62828" text-anchor="start" font-weight="bold">要走这条路需要</text>
+<text x="893" y="1142" font-size="12.5" fill="#222" text-anchor="start">· 自己配 PLLH/HSM 时钟、HDMI 核心和 PHY（类似 vpu-boot 的 display_vpu.py）</text>
+<rect x="883" y="1168" width="112" height="46" rx="8" fill="#e3f2e3" stroke="#2e7d32" stroke-width="2"/>
+<text x="939.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">buddy 前缓冲</text>
+<text x="939.0" y="1206" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">运行</text>
+<polyline points="995,1191 1015,1191" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1015" y="1168" width="112" height="46" rx="8" fill="#fff3e0" stroke="#c25a00" stroke-width="2"/>
+<text x="1071.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">HVS 通道 1</text>
+<text x="1071.0" y="1206" font-size="11.5" fill="#c25a00" text-anchor="middle" font-weight="bold">被固件关掉?</text>
+<polyline points="1127,1191 1147,1191" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1147" y="1168" width="112" height="46" rx="8" fill="#fde8e8" stroke="#c62828" stroke-width="2"/>
+<text x="1203.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">PV2</text>
+<text x="1203.0" y="1206" font-size="11.5" fill="#c62828" text-anchor="middle" font-weight="bold">停止</text>
+<polyline points="1259,1191 1279,1191" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1279" y="1168" width="112" height="46" rx="8" fill="#fff3e0" stroke="#c25a00" stroke-width="2"/>
+<text x="1335.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">像素时钟</text>
+<text x="1335.0" y="1206" font-size="11.5" fill="#c25a00" text-anchor="middle" font-weight="bold">被固件关掉?</text>
+<polyline points="1391,1191 1411,1191" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1411" y="1168" width="112" height="46" rx="8" fill="#fff3e0" stroke="#c25a00" stroke-width="2"/>
+<text x="1467.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">HDMI</text>
+<text x="1467.0" y="1206" font-size="11.5" fill="#c25a00" text-anchor="middle" font-weight="bold">被固件关掉?</text>
+<polyline points="1523,1191 1543,1191" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1543" y="1168" width="112" height="46" rx="8" fill="#fde8e8" stroke="#c62828" stroke-width="2"/>
+<text x="1599.0" y="1188" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">电视</text>
+<text x="1599.0" y="1206" font-size="11.5" fill="#c62828" text-anchor="middle" font-weight="bold">停止</text>
+<text x="1267" y="1250" font-size="15" fill="#c62828" text-anchor="middle" font-weight="bold">✗ 拆掉了输出链，内核只补了 HVS 和 PV2 两环</text>
+<text x="850.0" y="1286" font-size="12" fill="#555" text-anchor="middle">开关：vc4native=0 不接管（固件 fb0 640×480）· 2 只探测 · 3/不写 轻接管 · 4 全接管（实验） · vc4mirror=0 关镜像 · vc4regs=1 打印寄存器</text></svg>
