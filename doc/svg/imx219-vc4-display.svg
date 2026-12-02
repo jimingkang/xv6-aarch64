@@ -1,0 +1,279 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1510" viewBox="0 0 2400 1510">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect width="2400" height="1510" fill="#f7f9fc"/>
+<text x="1200.0" y="38" font-size="24" fill="#17212b" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">IMX219 摄像头到 VC4 显示：vc4_dlbase、HVS dlist、start.elf 轻接管与闪烁修复</text>
+<text x="1200.0" y="64" font-size="13" fill="#52606d" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">对应 rpi3-VideoCore 3f9ac7f：采样 display-list SRAM 选 vc4_dlbase（待上板验证）；翻页只改像素指针；完整镜像与修复只在 PV2 vblank</text>
+<rect x="24" y="82" width="2352" height="154" rx="11" fill="#ffffff" stroke="#9aa8b5" stroke-width="1.5"/>
+<text x="42" y="108" font-size="17" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">一、端到端数据流</text>
+<rect x="50" y="126" width="250" height="78" rx="9" fill="#f2eafa" stroke="#6d3aa6" stroke-width="1.7"/>
+<text x="175.0" y="149" font-size="14" fill="#6d3aa6" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">IMX219</text>
+<text x="175.0" y="171" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">RAW10 Bayer · 2-lane CSI-2</text>
+<text x="175.0" y="189" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">640×480 采集</text>
+<rect x="350" y="126" width="250" height="78" rx="9" fill="#fdeaea" stroke="#bd2c2c" stroke-width="1.7"/>
+<text x="475.0" y="149" font-size="14" fill="#bd2c2c" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">Unicam CSI1</text>
+<text x="475.0" y="171" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">D-PHY RX · FIFO · AXI</text>
+<text x="475.0" y="189" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">写 CAMDMA 双槽</text>
+<rect x="650" y="126" width="250" height="78" rx="9" fill="#e2f5f3" stroke="#007c78" stroke-width="1.7"/>
+<text x="775.0" y="149" font-size="14" fill="#007c78" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">camview / camproc</text>
+<text x="775.0" y="171" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">mmap 零拷贝读 RAW10</text>
+<text x="775.0" y="189" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">CPU 去马赛克 → XRGB8888</text>
+<rect x="950" y="126" width="250" height="78" rx="9" fill="#eaf2fd" stroke="#1f5fae" stroke-width="1.7"/>
+<text x="1075.0" y="149" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">win32k</text>
+<text x="1075.0" y="171" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">合成到后缓冲</text>
+<text x="1075.0" y="189" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">page_flip → 换前缓冲</text>
+<rect x="1250" y="126" width="250" height="78" rx="9" fill="#e8f5eb" stroke="#247a3b" stroke-width="1.7"/>
+<text x="1375.0" y="149" font-size="14" fill="#247a3b" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">buddy 扫描缓冲</text>
+<text x="1375.0" y="171" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">buf0 / buf1 · 1280×720</text>
+<text x="1375.0" y="189" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">PA → 0xC… bus alias</text>
+<rect x="1550" y="126" width="250" height="78" rx="9" fill="#f2eafa" stroke="#6d3aa6" stroke-width="1.7"/>
+<text x="1675.0" y="149" font-size="14" fill="#6d3aa6" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HVS channel 1</text>
+<text x="1675.0" y="171" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">DISPLIST1 → list@vc4_dlbase</text>
+<text x="1675.0" y="189" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">或固件 list 0x664/0x994</text>
+<rect x="1850" y="126" width="220" height="78" rx="9" fill="#eaf2fd" stroke="#1f5fae" stroke-width="1.7"/>
+<text x="1960.0" y="149" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">PV2</text>
+<text x="1960.0" y="171" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">视频时序 · VFP IRQ 42</text>
+<text x="1960.0" y="189" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">帧边界/vblank</text>
+<rect x="2120" y="126" width="230" height="78" rx="9" fill="#fff2e2" stroke="#b85b00" stroke-width="1.7"/>
+<text x="2235.0" y="149" font-size="14" fill="#b85b00" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HDMI / 电视</text>
+<text x="2235.0" y="171" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">start.elf 维持时钟/PHY</text>
+<text x="2235.0" y="189" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">720p60 输出</text>
+<polyline points="304,165 346,165" fill="none" stroke="#52606d" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="604,165 646,165" fill="none" stroke="#52606d" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="904,165 946,165" fill="none" stroke="#52606d" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="1204,165 1246,165" fill="none" stroke="#52606d" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="1504,165 1546,165" fill="none" stroke="#52606d" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="1804,165 1846,165" fill="none" stroke="#52606d" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="2074,165 2116,165" fill="none" stroke="#52606d" stroke-width="1.8" marker-end="url(#arrow)"/>
+<rect x="24" y="254" width="1088" height="694" rx="11" fill="#fbf9fe" stroke="#6d3aa6" stroke-width="1.8"/>
+<text x="42" y="282" font-size="17" fill="#6d3aa6" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">二、vc4_dlbase 与 HVS display-list SRAM</text>
+<text x="42" y="303" font-size="12" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">dlist 不是像素缓冲；它是 HVS 的“平面描述程序”。DISPLIST1 保存字索引，HVS 再从该字开始解释。</text>
+<rect x="42" y="320" width="430" height="154" rx="9" fill="#eaf2fd" stroke="#1f5fae" stroke-width="1.7"/>
+<text x="56" y="343" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">pick_dlist_base()：动态找安全的 31 字窗口</text>
+<text x="56" y="365" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">1. 标记正在变化的 dlist 字</text>
+<text x="56" y="383" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">2. 标记 DISPLIST0/1/2 当前引用区</text>
+<text x="56" y="401" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">3. 避开 start.elf 仍会改写的低地址区域</text>
+<text x="56" y="419" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">4. 取最高的空闲 16 对齐窗口（两侧留 16 字）</text>
+<text x="56" y="437" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">vc4dlbase=0xNNN 手动指定；32/48 已证实不安全</text>
+<rect x="500" y="320" width="592" height="154" rx="8" fill="#ffffff" stroke="#6d3aa6" stroke-width="1.5"/>
+<text x="516" y="343" font-size="14" fill="#6d3aa6" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HVS dlist SRAM：4096 × 32-bit word</text>
+<rect x="516" y="372" width="560" height="30" rx="4" fill="#eef2f6" stroke="#c5ced7" stroke-width="1"/>
+<rect x="516.0" y="372" width="6.375" height="30" rx="2" fill="#dde3e9" stroke="#52606d" stroke-width="1"/>
+<rect x="739.671875" y="372" width="10" height="30" rx="2" fill="#fff2e2" stroke="#b85b00" stroke-width="1.4"/>
+<text x="744.671875" y="366" font-size="10.5" fill="#b85b00" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">固件 list 0x664</text>
+<rect x="851.234375" y="372" width="10" height="30" rx="2" fill="#fff2e2" stroke="#b85b00" stroke-width="1.4"/>
+<text x="856.234375" y="366" font-size="10.5" fill="#b85b00" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">固件 list 0x994</text>
+<rect x="520.375" y="372" width="9" height="30" rx="2" fill="#fdeaea" stroke="#bd2c2c" stroke-width="1.6"/>
+<text x="522.375" y="420" font-size="10.5" fill="#bd2c2c" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">✗ 旧 list 32/48</text>
+<text x="522.375" y="434" font-size="10.5" fill="#bd2c2c" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">固件后台改写→竖纹</text>
+<rect x="1067.25" y="372" width="9" height="30" rx="2" fill="#bfe3c7" stroke="#247a3b" stroke-width="1.6"/>
+<text x="1075.25" y="420" font-size="10.5" fill="#247a3b" text-anchor="end" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">新 list ≈0xFC0 ✓</text>
+<text x="1075.25" y="434" font-size="10.5" fill="#247a3b" text-anchor="end" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">3f9ac7f 采样自动选（待验证）</text>
+<text x="516.0" y="414" font-size="9.5" fill="#52606d" text-anchor="middle" font-weight="400" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0</text>
+<text x="796.0" y="414" font-size="9.5" fill="#52606d" text-anchor="middle" font-weight="400" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">2048</text>
+<text x="516" y="455" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">list0 = vc4_dlbase；list1 = vc4_dlbase + 16；总跨度 31 字（地址按比例画）</text>
+<rect x="42" y="494" width="1050" height="314" rx="8" fill="#ffffff" stroke="#6d3aa6" stroke-width="1.5"/>
+<text x="58" y="518" font-size="14" fill="#6d3aa6" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">一张 15 字 dlist 的结构（list0/list1 同构）</text>
+<rect x="58" y="534" width="80" height="22" rx="3" fill="#e8f5eb" stroke="#247a3b" stroke-width="1"/>
+<text x="98" y="549" font-size="11" fill="#247a3b" text-anchor="middle" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">+0</text>
+<text x="154" y="549" font-size="11.5" fill="#247a3b" text-anchor="start" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">primary control</text>
+<text x="382" y="549" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">有效、长度、RGBA8888、缩放模式</text>
+<rect x="58" y="562" width="80" height="22" rx="3" fill="#e8f5eb" stroke="#247a3b" stroke-width="1"/>
+<text x="98" y="577" font-size="11" fill="#247a3b" text-anchor="middle" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">+1</text>
+<text x="154" y="577" font-size="11.5" fill="#247a3b" text-anchor="start" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">primary position/alpha</text>
+<text x="382" y="577" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">屏幕位置、全局 α</text>
+<rect x="58" y="590" width="80" height="22" rx="3" fill="#e8f5eb" stroke="#247a3b" stroke-width="1"/>
+<text x="98" y="605" font-size="11" fill="#247a3b" text-anchor="middle" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">+2</text>
+<text x="154" y="605" font-size="11.5" fill="#247a3b" text-anchor="start" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">primary size</text>
+<text x="382" y="605" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">height / width</text>
+<rect x="58" y="618" width="80" height="22" rx="3" fill="#f1f3f5" stroke="#52606d" stroke-width="1"/>
+<text x="98" y="633" font-size="11" fill="#52606d" text-anchor="middle" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">+3</text>
+<text x="154" y="633" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">context</text>
+<text x="382" y="633" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HVS 运行时上下文；不可在扫描中乱写</text>
+<rect x="58" y="646" width="80" height="22" rx="3" fill="#d8efdc" stroke="#247a3b" stroke-width="1"/>
+<text x="98" y="661" font-size="11" fill="#247a3b" text-anchor="middle" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">+4</text>
+<text x="154" y="661" font-size="11.5" fill="#247a3b" text-anchor="start" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">PIXEL POINTER</text>
+<text x="382" y="661" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">0xC0000000 | front-buffer PA；翻页真正要改的字</text>
+<rect x="58" y="674" width="80" height="22" rx="3" fill="#f1f3f5" stroke="#52606d" stroke-width="1"/>
+<text x="98" y="689" font-size="11" fill="#52606d" text-anchor="middle" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">+5</text>
+<text x="154" y="689" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">context</text>
+<text x="382" y="689" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HVS 运行时上下文</text>
+<rect x="58" y="702" width="80" height="22" rx="3" fill="#e8f5eb" stroke="#247a3b" stroke-width="1"/>
+<text x="98" y="717" font-size="11" fill="#247a3b" text-anchor="middle" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">+6</text>
+<text x="154" y="717" font-size="11.5" fill="#247a3b" text-anchor="start" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">pitch</text>
+<text x="382" y="717" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">width × 4 bytes</text>
+<rect x="58" y="730" width="80" height="22" rx="3" fill="#f2eafa" stroke="#6d3aa6" stroke-width="1"/>
+<text x="98" y="745" font-size="11" fill="#6d3aa6" text-anchor="middle" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">+7..+13</text>
+<text x="154" y="745" font-size="11.5" fill="#6d3aa6" text-anchor="start" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">cursor plane</text>
+<text x="382" y="745" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">第二个 7 字平面；关闭时 +7 就是 END</text>
+<rect x="58" y="758" width="80" height="22" rx="3" fill="#fdeaea" stroke="#bd2c2c" stroke-width="1"/>
+<text x="98" y="773" font-size="11" fill="#bd2c2c" text-anchor="middle" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">+14</text>
+<text x="154" y="773" font-size="11.5" fill="#bd2c2c" text-anchor="start" font-weight="600" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">END</text>
+<text x="382" y="773" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">0x80000000</text>
+<rect x="688" y="534" width="386" height="246" rx="7" fill="#eaf2fd" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="881" y="557" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">寄存器与内存的关系</text>
+<text x="706" y="584" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DISPLIST1 = vc4_dlbase / vc4_dlbase+16</text>
+<text x="706" y="607" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">  ↓ HVS 在帧开始锁存 list 起点</text>
+<text x="706" y="630" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DISPLACT1 = 当前正在解释的 word</text>
+<text x="706" y="653" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">  ↓ 因此它通常不是 list 起点</text>
+<text x="706" y="676" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">dlist[base+4] = 0xC… 像素总线地址</text>
+<text x="706" y="699" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">  ↓ HVS DMA 从 DDR 读取 XRGB 像素</text>
+<text x="706" y="722" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DISPBASE1 = HVS channel 1 FIFO 区间</text>
+<text x="706" y="745" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">  ↓ FIFO1 → PV2；不是 dlist 基地址</text>
+<rect x="42" y="826" width="1050" height="102" rx="8" fill="#fdeaea" stroke="#bd2c2c" stroke-width="1.4"/>
+<text x="58" y="850" font-size="14" fill="#bd2c2c" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">为什么不能再把 vc4_dlbase 固定为 32？</text>
+<text x="58" y="873" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">真机：32..62 上电时是随机值（固件没用），接管后却每 5 s 被改写 5–24 次（own lists repaired），无任何显示 mailbox；</text>
+<text x="58" y="894" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HVS 在下一个 vblank 修复前读到被改坏的 list → 竖纹。3f9ac7f：接管前采样 60 帧选空闲高地址，vblank 仍用 shadow[] 检查并逐字打印差异。</text>
+<text x="58" y="915" font-size="11.8" fill="#bd2c2c" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">因此 vc4_dlbase 是“我们的两张 list 放在哪里”，不是 HVS 寄存器，也不是 framebuffer 地址。</text>
+<rect x="1130" y="254" width="1246" height="694" rx="11" fill="#fffdfa" stroke="#b85b00" stroke-width="1.8"/>
+<text x="1148" y="282" font-size="17" fill="#b85b00" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">三、官方 start.elf 下的轻接管：固件仍活着，ARM 只接管“画什么”</text>
+<text x="1148" y="303" font-size="12" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">不发送 NOTIFY_DISPLAY_DONE；保留固件设置的 PLLH/HSM 像素时钟、HVS channel 1、PV2、HDMI/PHY。</text>
+<rect x="1148" y="322" width="300" height="112" rx="9" fill="#fff2e2" stroke="#b85b00" stroke-width="1.7"/>
+<text x="1298.0" y="345" font-size="14" fill="#b85b00" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">start.elf（VPU）</text>
+<text x="1298.0" y="367" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">继续维持完整显示输出链</text>
+<text x="1298.0" y="385" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">约每秒 10 次切 DISPLIST1（≈49 次/5 s）</text>
+<text x="1298.0" y="403" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">还会在后台写 dlist 其他字（32..62）</text>
+<rect x="1510" y="322" width="330" height="112" rx="9" fill="#eaf2fd" stroke="#1f5fae" stroke-width="1.7"/>
+<text x="1675.0" y="345" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">xv6 vc4_native.c</text>
+<text x="1675.0" y="367" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">want_list = 自有 list0/list1</text>
+<text x="1675.0" y="385" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">sticky_vblank() 每帧仲裁</text>
+<text x="1675.0" y="403" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">不重配时钟、PV2、HDMI</text>
+<rect x="1902" y="322" width="444" height="112" rx="9" fill="#f2eafa" stroke="#6d3aa6" stroke-width="1.7"/>
+<text x="2124.0" y="345" font-size="14" fill="#6d3aa6" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HVS channel 1</text>
+<text x="2124.0" y="367" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">DISPLIST1 可被两边写</text>
+<text x="2124.0" y="385" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">锁存 list → 读平面 → 取 DDR 像素</text>
+<text x="2124.0" y="403" font-size="11.5" fill="#17212b" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">输出 FIFO1 → PV2 → HDMI</text>
+<polyline points="1448,379 1510,379" fill="none" stroke="#b85b00" stroke-width="1.8" stroke-dasharray="6 4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<polyline points="1840,379 1902,379" fill="none" stroke="#1f5fae" stroke-width="1.8" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<rect x="1148" y="452" width="1198" height="276" rx="8" fill="#ffffff" stroke="#b7c2cc" stroke-width="1.4"/>
+<text x="1164" y="476" font-size="14.5" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">轻接管初始化</text>
+<circle cx="1179" cy="506" r="13" fill="#1f5fae"/>
+<text x="1179" y="510.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">1</text>
+<text x="1202" y="504" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">读取固件现状</text>
+<text x="1202" y="523" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">保存 DISPLIST1/HVS/PV2；从 PV2 取当前 720p 模式</text>
+<circle cx="1179" cy="552" r="13" fill="#1f5fae"/>
+<text x="1179" y="556.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">2</text>
+<text x="1202" y="550" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">采样选择 vc4_dlbase</text>
+<text x="1202" y="569" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">pick_dlist_base()：读 4096 字 × 60 帧，避开变化字和 DISPLIST0/1/2 引用区</text>
+<circle cx="1179" cy="598" r="13" fill="#247a3b"/>
+<text x="1179" y="602.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">3</text>
+<text x="1202" y="596" font-size="13.5" fill="#247a3b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">建立两张自有 list</text>
+<text x="1202" y="615" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">主平面指向 buddy buf0/buf1；可追加硬件光标平面</text>
+<circle cx="1179" cy="644" r="13" fill="#6d3aa6"/>
+<text x="1179" y="648.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">4</text>
+<text x="1202" y="642" font-size="13.5" fill="#6d3aa6" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">只切 list</text>
+<text x="1202" y="661" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">DISPLIST1 = list0；打开 PV2 VFP-start IRQ 42</text>
+<text x="1740" y="476" font-size="14.5" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">一次 page flip(slot)</text>
+<circle cx="1755" cy="506" r="13" fill="#1f5fae"/>
+<text x="1755" y="510.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">A</text>
+<text x="1778" y="504" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">设置目标</text>
+<text x="1778" y="523" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">want_list = list0 或 list1；记录下个 vblank 序号</text>
+<circle cx="1755" cy="552" r="13" fill="#247a3b"/>
+<text x="1755" y="556.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">B</text>
+<text x="1778" y="550" font-size="13.5" fill="#247a3b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">只镜像两个指针字</text>
+<text x="1778" y="569" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">mirror_ptrs()：固件 list 的 +4 → 新前缓冲</text>
+<circle cx="1755" cy="598" r="13" fill="#6d3aa6"/>
+<text x="1755" y="602.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">C</text>
+<text x="1778" y="596" font-size="13.5" fill="#6d3aa6" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">请求切换</text>
+<text x="1778" y="615" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">写 DISPLIST1 = want_list；dsb sy</text>
+<circle cx="1755" cy="644" r="13" fill="#1f5fae"/>
+<text x="1755" y="648.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">D</text>
+<text x="1778" y="642" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">睡眠等待</text>
+<text x="1778" y="661" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">PV2 VFP IRQ 唤醒；确认 list 已在新帧生效</text>
+<rect x="1148" y="746" width="1198" height="180" rx="8" fill="#e8f5eb" stroke="#247a3b" stroke-width="1.8"/>
+<text x="1164" y="771" font-size="14.5" fill="#247a3b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">PV2 VFP-start / vblank IRQ：唯一允许完整改写 list 的安全窗口</text>
+<circle cx="1179" cy="802" r="13" fill="#247a3b"/>
+<text x="1179" y="806.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">①</text>
+<text x="1202" y="800" font-size="13.5" fill="#247a3b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">夺回 DISPLIST1</text>
+<text x="1202" y="819" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">若 start.elf 指向固件 list，就改回 want_list，并记 stolen++</text>
+<circle cx="1179" cy="848" r="13" fill="#247a3b"/>
+<text x="1179" y="852.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">②</text>
+<text x="1202" y="846" font-size="13.5" fill="#247a3b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">修复自有 list</text>
+<text x="1202" y="865" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">repair_own_lists() 对照 shadow[]；损坏则重写 primary/cursor/END</text>
+<circle cx="1179" cy="894" r="13" fill="#247a3b"/>
+<text x="1179" y="898.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">③</text>
+<text x="1202" y="892" font-size="13.5" fill="#247a3b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">完整镜像固件 list</text>
+<text x="1202" y="911" font-size="11.5" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">mirror_lists()：正文先写、context 必要时重置、control 最后写</text>
+<text x="1888" y="810" font-size="12" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">这一步完成后，无论下一帧 start.elf</text>
+<text x="1888" y="831" font-size="12" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">把 DISPLIST1 指到自有 list 还是固件 list，</text>
+<text x="1888" y="852" font-size="12" fill="#247a3b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">所有可选 list 都指向同一个“当前前缓冲”。</text>
+<text x="1888" y="883" font-size="12" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">页面翻转返回后，win32k 才开始重画旧前缓冲；</text>
+<text x="1888" y="904" font-size="12" fill="#247a3b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">所以 HVS 永远不会扫描正在绘制的后缓冲。</text>
+<rect x="24" y="968" width="2352" height="454" rx="11" fill="#ffffff" stroke="#bd2c2c" stroke-width="1.8"/>
+<text x="42" y="996" font-size="17" fill="#bd2c2c" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">四、闪烁的三个成因与对应修复（按出现顺序）</text>
+<text x="42" y="1018" font-size="12" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">每一帧开始时 HVS 可能从四张 list 之一进入（自有 32/48 或 vc4_dlbase 处两张 + 固件 0x664/0x994）；四个入口都必须完整、且指向同一前缓冲。</text>
+<rect x="42" y="1040" width="552" height="288" rx="9" fill="#fdeaea" stroke="#bd2c2c" stroke-width="1.8"/>
+<text x="318" y="1065" font-size="14.5" fill="#bd2c2c" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">① 固件切回自己的 list</text>
+<circle cx="70" cy="1095" r="13" fill="#bd2c2c"/>
+<text x="70" y="1099.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">1</text>
+<text x="92" y="1100" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">start.elf 每秒约 10 次把 DISPLIST1 切到 0x664/0x994</text>
+<circle cx="70" cy="1140" r="13" fill="#bd2c2c"/>
+<text x="70" y="1144.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">2</text>
+<text x="92" y="1145" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">这两张 list 仍指 fb0（640×480 固件画面）</text>
+<circle cx="70" cy="1185" r="13" fill="#bd2c2c"/>
+<text x="70" y="1189.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">3</text>
+<text x="92" y="1190" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">现象：静态桌面也整帧闪回固件画面</text>
+<circle cx="70" cy="1230" r="13" fill="#bd2c2c"/>
+<text x="70" y="1234.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">4</text>
+<text x="92" y="1235" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">修复 6b8994b：vblank 把我们的 list 镜像进固件 list</text>
+<text x="318" y="1312" font-size="13.5" fill="#bd2c2c" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">✓ 6b8994b 板测不闪</text>
+<rect x="630" y="1040" width="552" height="288" rx="9" fill="#fff2e2" stroke="#b85b00" stroke-width="1.8"/>
+<text x="906" y="1065" font-size="14.5" fill="#b85b00" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">② 镜像时机：滞后或撕裂</text>
+<circle cx="658" cy="1095" r="13" fill="#b85b00"/>
+<text x="658" y="1099.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">1</text>
+<text x="680" y="1100" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">只在 vblank 镜像：翻页后固件 list 仍指旧前缓冲</text>
+<circle cx="658" cy="1140" r="13" fill="#b85b00"/>
+<text x="658" y="1144.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">2</text>
+<text x="680" y="1145" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">（= 正在重画的后缓冲）→ camview 闪</text>
+<circle cx="658" cy="1185" r="13" fill="#b85b00"/>
+<text x="658" y="1189.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">3</text>
+<text x="680" y="1190" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">99cd7e0 翻页时整表重写 → 扫描中撕裂，桌面也闪</text>
+<circle cx="658" cy="1230" r="13" fill="#b85b00"/>
+<text x="658" y="1234.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">4</text>
+<text x="680" y="1235" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">修复 9ac5ddc：翻页只改 +4 指针字，整表只在 vblank</text>
+<text x="906" y="1312" font-size="13.5" fill="#b85b00" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">✓ 9ac5ddc 整帧闪消失</text>
+<rect x="1218" y="1040" width="552" height="288" rx="9" fill="#f2eafa" stroke="#6d3aa6" stroke-width="1.8"/>
+<text x="1494" y="1065" font-size="14.5" fill="#6d3aa6" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">③ 固件后台改写我们的 list</text>
+<circle cx="1246" cy="1095" r="13" fill="#6d3aa6"/>
+<text x="1246" y="1099.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">1</text>
+<text x="1268" y="1100" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">vc4_dlbase=32：list 在 32..62，固件也在用</text>
+<circle cx="1246" cy="1140" r="13" fill="#6d3aa6"/>
+<text x="1246" y="1144.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">2</text>
+<text x="1268" y="1145" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">own lists repaired 每 5 s 5–24 次</text>
+<circle cx="1246" cy="1185" r="13" fill="#6d3aa6"/>
+<text x="1246" y="1189.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">3</text>
+<text x="1268" y="1190" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">现象：静态桌面出现竖纹闪烁（9ac5ddc 板测）</text>
+<circle cx="1246" cy="1230" r="13" fill="#6d3aa6"/>
+<text x="1246" y="1234.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">4</text>
+<text x="1268" y="1235" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">修复 3f9ac7f：采样选空闲高地址；vc4dlbase=N</text>
+<text x="1494" y="1312" font-size="13.5" fill="#6d3aa6" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">△ 3f9ac7f 待上板验证</text>
+<rect x="1806" y="1040" width="552" height="288" rx="9" fill="#f1f3f5" stroke="#52606d" stroke-width="1.8"/>
+<text x="2082" y="1065" font-size="14.5" fill="#52606d" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">附：全接管为何不用</text>
+<circle cx="1834" cy="1095" r="13" fill="#52606d"/>
+<text x="1834" y="1099.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">1</text>
+<text x="1856" y="1100" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">vc4native=4 发 NOTIFY_DISPLAY_DONE</text>
+<circle cx="1834" cy="1140" r="13" fill="#52606d"/>
+<text x="1834" y="1144.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">2</text>
+<text x="1856" y="1145" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">start.elf 关 HVS/PV2/上游时钟</text>
+<circle cx="1834" cy="1185" r="13" fill="#52606d"/>
+<text x="1834" y="1189.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">3</text>
+<text x="1856" y="1190" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">xv6 只重启 HVS/PV2 不足以恢复</text>
+<circle cx="1834" cy="1230" r="13" fill="#52606d"/>
+<text x="1834" y="1234.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">4</text>
+<text x="1856" y="1235" font-size="11.8" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">结果：黑屏；默认走轻接管 vc4native=3</text>
+<text x="2082" y="1312" font-size="13.5" fill="#52606d" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">△ 需原生时钟/HDMI 驱动</text>
+<text x="42" y="1353" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">帧 n 绘制后缓冲</text>
+<polyline points="165,1349 420,1349" fill="none" stroke="#1f5fae" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="450" y="1353" font-size="12" fill="#247a3b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">page_flip：pointer-only</text>
+<polyline points="625,1349 830,1349" fill="none" stroke="#247a3b" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="860" y="1353" font-size="12" fill="#6d3aa6" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">VFP / vblank</text>
+<polyline points="970,1349 1160,1349" fill="none" stroke="#6d3aa6" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="1190" y="1353" font-size="12" fill="#247a3b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">完整镜像 + 修复</text>
+<polyline points="1355,1349 1570,1349" fill="none" stroke="#247a3b" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="1600" y="1353" font-size="12" fill="#b85b00" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">帧 n+1 锁存任意 list</text>
+<polyline points="1790,1349 2050,1349" fill="none" stroke="#b85b00" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="2080" y="1353" font-size="12" fill="#247a3b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">显示新前缓冲 ✓</text>
+<text x="42" y="1392" font-size="11.8" fill="#52606d" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">配置：默认/ vc4native=3 = start.elf 轻接管；vc4dlbase=N 强制 list 基址；vc4mirror=0 关闭固件 list 镜像（仅用于对比）；vc4regs=1 转储寄存器。</text>
+<rect x="24" y="1438" width="2352" height="48" rx="7" fill="#eef2f6" stroke="#c5ced7" stroke-width="1"/>
+<text x="1200.0" y="1458" font-size="12.5" fill="#17212b" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">一句话：vc4_dlbase 决定“描述表放哪”（要放在固件不碰的地方）；DISPLIST1 决定“本帧从哪张表开始”；dlist[+4] 决定“HVS 本帧从哪块 DDR 取像素”。</text>
+<text x="1200.0" y="1478" font-size="11.5" fill="#52606d" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">数据帧与显示帧通过 CPU 转换相连；HVS 不识别 IMX219 RAW10，当前仍需 camproc 去马赛克后写入 XRGB8888 扫描缓冲。</text>
+</svg>
