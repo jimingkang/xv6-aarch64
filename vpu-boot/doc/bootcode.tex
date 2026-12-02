@@ -2373,6 +2373,13 @@ tag & VPU 的回答（720p） \\ \midrule
 {接管前读 \reg{PV\_HORZB}/\reg{PV\_VERTB}，不是 640×480 就打印 “PV2 runs W×H … using firmware backend” 并退回（提交 b2e2862）。}
 {官方固件下屏幕恢复，内核用 firmware 后端。}
 
+\issue{官方固件 720p 下原生接管：黑屏与闪烁}
+{官方固件输出 1280×720 时，内核接管后屏幕要么全黑（接管失败后也恢复不了），要么出图但蓝色背景一直闪。}
+{先加 \code{vc4native=2}（只检查、写空闲 list 字，不写寄存器）和 \code{vc4regs=1}：屏幕正常，说明读寄存器、写 list 都无害。完整接管时发 \code{NOTIFY\_DISPLAY\_DONE}，之后 \reg{DISPCTRL1}$=\hex{405002D0}$（通道复位）、PV2 的 VIDEN 被清；重配 HVS、按 Linux 顺序重启 PV2 并 recenter HDMI FIFO 后 \reg{PV\_STAT}$=\hex{100}$，帧计数仍不动。不发通知只切 \reg{DISPLIST1} 时能出图，但固件隔几帧就把 \reg{DISPLIST1} 切回自己的 \hex{664}/\hex{994}。}
+{\code{NOTIFY\_DISPLAY\_DONE} 让固件关掉了 PV2 上游（推测是像素时钟或 HDMI），内核没有办法再点亮；固件的显示管理器一直在两份 list 之间翻页，抢到的帧显示固件画面。}
+{默认不通知固件，vblank 中断里把 \reg{DISPLIST1} 改回内核的 list，并把内核 list 的 15 个字镜像进固件的两份 list（提交 6b8994b，默认化见其后提交）；完整接管留作 \code{vc4native=4}。}
+{1280×720 原生显示，不闪烁，翻页和硬件光标正常。}
+
 \issue{“没画面”其实是电视的 HDMI 电源}
 {有一段时间，不论哪个分支、哪个固件都没有画面，包括之前肯定能出图的 java 分支。}
 {连已知正常的组合也不亮，说明问题不在软件。}

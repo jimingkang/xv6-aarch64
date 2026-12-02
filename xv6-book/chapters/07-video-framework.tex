@@ -344,12 +344,20 @@
 
 \paragraph{对象.} 图~\ref{fig:drm-objects} 左边是一个进程打开 \code{card0} 后能见到的全部对象。连接器、编码器、CRTC 各只有一个，ID 固定（2、3、1），模式固定为 640$\times$480@60。每次 \code{open()} 新建一个 \code{drm\_file}，handle 和 framebuffer ID 都属于它；同一时刻只允许一个 master，第二个打开者直接失败，避免两个进程抢同一个 CRTC。\code{CREATE\_DUMB} 不是真的分配内存，而是把后端准备好的两块扫描缓冲依次发给调用者，所以最多两个 GEM 对象，尺寸必须和当前模式完全相同。关闭文件时驱动把屏幕翻回 slot 0，再清掉 \code{current\_fb} 和 master。
 
-\paragraph{两个后端.} KMS 初始化时先从 \code{bcm2708\_fb} 拿到固件建立的模式，再调用 \code{vc4\_native\_kms\_init()} 决定是否接管。接管只在三个条件都满足时才进行：没有用 \code{make VC4NATIVE=0} 关掉；不是自写的 \file{vpu-boot} 启动（\code{mbox\_is\_vpu\_boot()}，原因见后文）；PV2 当前正在输出 640$\times$480（读 \code{PV\_HORZB}/\code{PV\_VERTB}）。官方 \file{start.elf} 按电视的 EDID 选了别的模式（例如 1280$\times$720）时，串口打印 “\code{PV2 runs 1280x720, not 640x480; using firmware backend}”，内核不去重配 PV2，而是留在固件后端，否则屏幕会黑。满足条件后：
+\paragraph{两个后端.} KMS 初始化时先从 \code{bcm2708\_fb} 拿到固件建立的模式，再调用 \code{vc4\_native\_kms\_init()} 决定是否接管。接管只在三个条件都满足时才进行：没有用 \code{make VC4NATIVE=0} 关掉；不是自写的 \file{vpu-boot} 启动（\code{mbox\_is\_vpu\_boot()}，原因见后文）；PV2 当前正在输出一个支持的模式（读 \code{PV\_HORZB}/\code{PV\_VERTB}）。640$\times$480 时内核重配 PV2 和 HVS 通道；官方 \file{start.elf} 按电视的 EDID 选了别的模式（例如 1280$\times$720）时改走“轻接管”，见下文。满足条件后：
 
 \begin{itemize}
   \item \textbf{原生后端}（Pi 3 真机）：保存 HVS 和 PV2 的寄存器；从 buddy 分配器要 4\,MiB 物理连续内存，清零并 clean 数据缓存；在 HVS 的 display list SRAM 第 32、48 字处各写一份 7 字的 plane 描述（XRGB8888、尺寸、pitch、\code{0xC0000000|PA}）；把 HVS 输出缓冲的 6144～12287 像素分给 FIFO 1；直接写 PV2 的 VGA 时序并开连续输出；最后打开 PV2 的 VFP-start 中断（GPU IRQ 42）。200\,ms 内看不到 HVS 帧计数前进、或者 HVS 报 DMA 错误（\code{DISPSTAT} 的其他位是正常状态位，不算失败），就恢复保存的寄存器、释放内存，退回固件后端。
   \item \textbf{固件后端}（QEMU，或接管失败）：两块缓冲就是固件 framebuffer 的上下两半（虚拟高度 960），翻页是一条 mailbox 消息：先 \code{WAIT\_FOR\_VSYNC} 再 \code{SET\_VIRT\_OFFSET}。QEMU 的 raspi3 模型实现了这些 mailbox 标签，却没有模拟 HVS/PV，PV2 的控制寄存器读出来是 0，驱动据此判断不能接管。
 \end{itemize}
+
+\paragraph{官方 \file{start.elf} 下的轻接管.} 官方固件在 720p 下用自己的两份 display list（\code{0x664}/\code{0x994}）把 640$\times$480 的固件 framebuffer 缩放上屏，它的显示管理器在启动后一直运行，隔几帧就把 \code{DISPLIST1} 在这两份 list 之间来回切。内核的做法（cmdline 不写 \code{vc4native} 或写 \code{vc4native=3}）：
+\begin{itemize}
+  \item PV2、HDMI、像素时钟和 HVS 通道 1 全部保持固件的设置，按 PV2 当前的尺寸从 buddy 分两帧（1280$\times$720 两帧约 7.2\,MB，取 8\,MiB 块），只把 \code{DISPLIST1} 指向第 32 字的 list。
+  \item 不发 \code{NOTIFY\_DISPLAY\_DONE}。Linux vc4 会发这条 mailbox 通知让固件放手；但在板上，固件收到后把 HVS 通道 1 置为复位、清掉 PV2 的 VIDEN，此后即使内核按 Linux 的顺序重配通道、重启 PV2 并 recenter HDMI FIFO，PV2 也不再出帧（\code{PV\_STAT}=\code{0x100}，帧计数不动），推测像素时钟或 HDMI 上游也被关了，只能黑屏。这条路留作实验开关 \code{vc4native=4}。
+  \item 固件抢走 \code{DISPLIST1} 的那些帧会显示它自己的画面，表现为背景闪烁。所以 PV2 的 vblank 中断里除了把 \code{DISPLIST1} 改回当前前缓冲的 list，还把这份 list（主平面、光标平面、END，共 15 字）复制进固件的两份 list，先写正文、后写控制字。固件只翻指针、不重建内容，HVS 扫到的总是内核的画面，板上验证不再闪烁。\code{vc4mirror=0} 关掉复制，用于对比。每 5 秒打印一次固件改写次数和同期 ARM 发出的显示类 mailbox 数。
+\end{itemize}
+其他开关：\code{vc4native=0} 完全不接管，用固件的 640$\times$480 framebuffer；\code{vc4native=2} 只做检查和写空闲 list 字，不写任何寄存器；\code{vc4regs=1} 打印整段 PLL/HDMI/PV/HVS 寄存器。
 
 \paragraph{翻页的时序.} 图~\ref{fig:drm-flip} 是原生后端的一次 \code{PAGE\_FLIP}。HVS 只在帧边界读 \code{DISPLIST1}，所以“写寄存器”和“新画面上屏”之间隔着一个垂直消隐；驱动在 \code{commit\_lock}（可睡眠的 mutex）下写寄存器、睡到下一个 VFP-start 中断，再核对 \code{DISPLACT1} 确实换成了目标 list，然后返回 vblank 序号。用户在这之后才去画另一块缓冲，所以不会撕裂。
 

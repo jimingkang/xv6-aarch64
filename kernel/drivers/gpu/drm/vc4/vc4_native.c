@@ -564,23 +564,28 @@ vc4_dump_display_regs(void)
   vc4_dump_dlist("before");
 }
 
-// start.elf's display manager keeps running after boot and repoints
-// DISPLIST1 at its own lists (0x664/0x994 at 720p) whenever it updates the
-// screen, which undid our switch: the log said "owns scanout" but the TV
-// kept showing the firmware fb, and every flip failed.  Linux vc4 tells the
-// firmware first (RPI_FIRMWARE_NOTIFY_DISPLAY_DONE, vc4_drv.c); do the same.
+// start.elf's display manager keeps running after boot and flips
+// DISPLIST1 between its own lists (0x664/0x994 at 720p).  Default (and
+// vc4native=3): leave it running, take DISPLIST1 back every vblank and
+// mirror our list into its two lists -- verified on the board (6b8994b:
+// 1280x720, no flicker).
+// vc4native=4 (experimental): tell the firmware first, as Linux vc4 does
+// (RPI_FIRMWARE_NOTIFY_DISPLAY_DONE).  On the board start.elf then stops
+// HVS channel 1 and PV2 never produces a frame again even after a PV2
+// restart (PV_STAT=100): black screen.
 static int
 firmware_display_done(void)
 {
   uint32 t[] = { 0x00030066, 0, 0 };     // NOTIFY_DISPLAY_DONE, no value
   char opt[4];
 
-  if((cmdline_get("vc4fwdone", opt, sizeof(opt)) && opt[0] == '0') ||
-     (cmdline_get("vc4native", opt, sizeof(opt)) && opt[0] == '3')){
-    printf("vc4-native: no NOTIFY_DISPLAY_DONE (vc4native=3/vc4fwdone=0); "
-           "firmware left running, DISPLIST1 re-asserted every vblank\n");
+  if(!(cmdline_get("vc4native", opt, sizeof(opt)) && opt[0] == '4') ||
+     (cmdline_get("vc4fwdone", opt, sizeof(opt)) && opt[0] == '0')){
+    printf("vc4-native: firmware display left running (no "
+           "NOTIFY_DISPLAY_DONE); DISPLIST1 re-asserted every vblank\n");
     return 0;
   }
+  printf("vc4-native: vc4native=4 (experimental): NOTIFY_DISPLAY_DONE\n");
   int r = mbox_property_list(t, NELEM(t));
   // The firmware acts on it even when the reply looks odd: on the board the
   // check below failed, yet HVS channel 1 was disabled right after
@@ -613,9 +618,13 @@ list_sticks(uint32 want)
     (void)wait_frame_change(before);
     uint32 l = hvs_read(HVS_DISPLIST1);
     if(l != want){
-      printf("vc4-native: DISPLIST1 rewritten to %x after %d frames "
-             "(LACT1=%x); firmware still drives the HVS\n", l, i + 1,
-             hvs_read(HVS_DISPLACT1));
+      if(native.sticky)
+        printf("vc4-native: firmware flipped DISPLIST1 to %x after %d "
+               "frames (expected; taken back every vblank)\n", l, i + 1);
+      else
+        printf("vc4-native: DISPLIST1 rewritten to %x after %d frames "
+               "(LACT1=%x); firmware still drives the HVS\n", l, i + 1,
+               hvs_read(HVS_DISPLACT1));
       return -1;
     }
   }
