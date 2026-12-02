@@ -158,6 +158,11 @@ auto_exposure(struct cam *c, uint nf)
   int sig = (int)camproc_mean - ped;
   if(sig < 1)
     sig = 1;
+  if(!synced && changes == 0 && nf == AE_EVERY)
+    printf("camview: AE on: mean %d (10-bit, black level %d removed), "
+           "band %d..%d -> %s; exposure %d gain %d\n", sig, ped, AE_LOW,
+           AE_HIGH, sig >= AE_LOW && sig <= AE_HIGH ? "keep" : "adjust",
+           c->exposure, c->gain);
   if(sig >= AE_LOW && sig <= AE_HIGH)
     return;
   int e = c->exposure, g = c->gain;

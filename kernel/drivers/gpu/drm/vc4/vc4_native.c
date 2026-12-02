@@ -1066,11 +1066,28 @@ fw_list_ok(uint32 l)
           l >= VC4_DLIST1 + VC4_END_OFF + 1);
 }
 
+// Copy display list `src` (our 15 words) into start.elf's two lists, body
+// first and control word last.  native.lock held.
+static void
+mirror_lists(uint32 src)
+{
+  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
+
+  for(int k = 0; k < 2; k++){
+    uint32 f = native.fw_list[k];
+    if(f == 0 || !fw_list_ok(f))
+      continue;
+    for(uint32 i = 1; i <= VC4_END_OFF; i++)
+      dl[f + i] = dl[src + i];
+    dl[f] = dl[src];
+  }
+  asm volatile("dsb sy" ::: "memory");
+}
+
 // Called from the PV2 vblank IRQ with native.lock held (vc4native=3).
 static void
 sticky_vblank(void)
 {
-  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
   uint32 cur = hvs_read(HVS_DISPLIST1);
 
   if(cur != native.want_list){
@@ -1087,17 +1104,8 @@ sticky_vblank(void)
     hvs_write(HVS_DISPLIST1, native.want_list);
     native.stolen++;
   }
-  if(native.mirror){
-    for(int k = 0; k < 2; k++){
-      uint32 f = native.fw_list[k];
-      if(f == 0 || !fw_list_ok(f))
-        continue;
-      // Body first, control word last, as write_cursor() does.
-      for(uint32 i = 1; i <= VC4_END_OFF; i++)
-        dl[f + i] = dl[native.want_list + i];
-      dl[f] = dl[native.want_list];
-    }
-  }
+  if(native.mirror)
+    mirror_lists(native.want_list);
   // Every 5 s: how often the firmware took DISPLIST1 back, and whether the
   // ARM sent display mailbox calls meanwhile.
   if(++native.frames % 300 == 0 && native.stolen != native.stolen_seen){
@@ -1231,6 +1239,12 @@ vc4_native_page_flip(uint32 slot, uint64 *sequence)
   acquire(&native.lock);
   target = native.sequence + 1;
   native.want_list = dlist;
+  // The firmware's lists must show the new front buffer from the same
+  // frame on: mirrored only at the next vblank, a frame the firmware won
+  // still scanned the old front -- now the back buffer being drawn into --
+  // and camview/explorer flickered on every flip.
+  if(native.sticky && native.mirror)
+    mirror_lists(dlist);
   hvs_write(HVS_DISPLIST1, dlist);
   asm volatile("dsb sy" ::: "memory");
   while(native.sequence < target)
