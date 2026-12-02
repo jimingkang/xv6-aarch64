@@ -27,6 +27,7 @@ struct aux_regs {
 
 #define MU_LSR_DATA_READY  (1U << 0)
 #define MU_LSR_TX_SPACE    (1U << 5)
+#define MU_LSR_TX_IDLE     (1U << 6)   // FIFO empty and shifter idle
 #define MU_IER_RX_ENABLE   (1U << 0)
 #define MU_IER_TX_ENABLE   (1U << 1)
 

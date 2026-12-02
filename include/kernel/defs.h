@@ -476,6 +476,7 @@ void            uartinit(void);
 void            uartintr(void);
 void            uartputc(int);
 void            uartputc_sync(int);
+void            uart_drain(void);
 int             uartgetc(void);
 
 // vm.c

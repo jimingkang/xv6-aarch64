@@ -166,6 +166,18 @@ uartputc_sync(int c)
   pop_off();
 }
 
+// Wait (at most 100 ms) until the mini UART has shifted out every byte
+// already handed to it, so a line printed just before a bus hang reaches
+// the terminal.  For step-by-step hang tracing (vc4_native.c).
+void
+uart_drain(void)
+{
+  uint64 deadline = r_cntvct_el0() + r_cntfrq_el0() / 10;
+
+  while(!(REGS_AUX->mu_lsr & MU_LSR_TX_IDLE) && r_cntvct_el0() < deadline)
+    ;
+}
+
 // if the UART is idle, and a character is waiting
 // in the transmit buffer, send it.
 // caller must hold uart_tx_lock.

@@ -218,6 +218,43 @@ vc4_dump_dlist(const char *when)
   printf("\n");
 }
 
+// vpu-boot hang trace (vpunative=1): every step prints one line and waits
+// for the UART to drain, so the last line before a hang names the step.
+static void
+vstep(const char *what, uint32 arg)
+{
+  if(!mbox_is_vpu_boot())
+    return;
+  printf("vc4-step: %s %x (t=%d ms)\n", what, arg,
+         (int)(r_cntvct_el0() / (r_cntfrq_el0() / 1000)));
+  uart_drain();
+}
+
+// The 6095c2a hang came "a few seconds" after the write: stay here for
+// `secs` seconds with a line per second, so a delayed hang is seen too.
+static void
+vwatch(const char *after, int secs)
+{
+  if(!mbox_is_vpu_boot())
+    return;
+  for(int i = 1; i <= secs; i++){
+    uint64 end = r_cntvct_el0() + r_cntfrq_el0();
+    while(r_cntvct_el0() < end)
+      ;
+    printf("vc4-step: alive %ds after %s, DISPSTAT=%x DISPSTAT1=%x\n", i,
+           after, hvs_read(HVS_DISPSTAT), hvs_read(HVS_DISPSTAT1));
+    uart_drain();
+  }
+}
+
+static void
+dl_put(volatile uint32 *dlist, uint32 i, uint32 v)
+{
+  vstep("dlist write word", i);
+  dlist[i] = v;
+  asm volatile("dsb sy" ::: "memory");
+}
+
 static void
 write_dlist(uint32 index, uint64 pa)
 {
@@ -227,23 +264,20 @@ write_dlist(uint32 index, uint64 pa)
 #ifdef VC4_NATIVE_DLEND
   // make VC4NATIVE=dlend (debug): write only an END word, no plane.
   (void)pa;
-  dlist[index] = HVS_CTL_END;
-  asm volatile("dsb sy" ::: "memory");
+  dl_put(dlist, index, HVS_CTL_END);
   return;
 #endif
   // XRGB8888 in CPU memory is ABGR byte order from the HVS point of view.
-  dlist[index + 0] = HVS_CTL_VALID | HVS_CTL_SIZE(VC4_DLIST_WORDS) |
-                     HVS_CTL_ORDER_ABGR | HVS_CTL_EXPAND |
-                     HVS_CTL_UNITY | HVS_FMT_RGBA8888;
-  dlist[index + 1] = HVS_POS0_ALPHA; // x=0, y=0, fixed alpha=255
-  dlist[index + 2] = HVS_POS2_FIXED |
-                     (VC4_HEIGHT << 16) | VC4_WIDTH;
-  dlist[index + 3] = 0xc0c0c0c0U;  // context word, owned by the HVS
-  dlist[index + 4] = 0xc0000000U | (uint32)pa;
-  dlist[index + 5] = 0xc0c0c0c0U;  // pointer context word
-  dlist[index + 6] = VC4_PITCH;
-  dlist[index + VC4_CURSOR_OFF] = HVS_CTL_END;   // no cursor plane yet
-  asm volatile("dsb sy" ::: "memory");
+  dl_put(dlist, index + 0, HVS_CTL_VALID | HVS_CTL_SIZE(VC4_DLIST_WORDS) |
+                           HVS_CTL_ORDER_ABGR | HVS_CTL_EXPAND |
+                           HVS_CTL_UNITY | HVS_FMT_RGBA8888);
+  dl_put(dlist, index + 1, HVS_POS0_ALPHA); // x=0, y=0, fixed alpha=255
+  dl_put(dlist, index + 2, HVS_POS2_FIXED | (VC4_HEIGHT << 16) | VC4_WIDTH);
+  dl_put(dlist, index + 3, 0xc0c0c0c0U);  // context word, owned by the HVS
+  dl_put(dlist, index + 4, 0xc0000000U | (uint32)pa);
+  dl_put(dlist, index + 5, 0xc0c0c0c0U);  // pointer context word
+  dl_put(dlist, index + 6, VC4_PITCH);
+  dl_put(dlist, index + VC4_CURSOR_OFF, HVS_CTL_END);  // no cursor plane yet
 }
 
 // Cursor plane entry of display list `index`, clipped to the screen the way
@@ -512,7 +546,9 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
 #endif
   if(mbox_is_vpu_boot())
     printf("vc4-native: taking over under vpu-boot (experimental)\n");
+  vstep("save_registers (reads HVS/PV2)", 0);
   save_registers();
+  vstep("registers saved, DISPLIST1 was", native.old_displist);
   // QEMU's raspi3 framebuffer implements the mailbox path but not the VC4
   // HVS/PV blocks.  Zero control registers therefore select the safe firmware
   // fallback instead of writing into an unmodelled device.
@@ -551,6 +587,7 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
       ;
   }
 
+  vstep("alloc scanout, order", native.order);
   native.scanout_kva = __get_free_pages(VC4_SCANOUT_ORDER);
   if(native.scanout_kva == 0){
     printf("vc4-native: no %d KiB contiguous scanout block for %dx%d\n",
@@ -561,7 +598,9 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
 #ifdef VC4_NATIVE_NOCLEAR
   printf("vc4-native: scanout block not cleared (VC4NATIVE=noclear)\n");
 #else
+  vstep("clear scanout pa", (uint32)native.scanout_pa);
   memset(native.scanout_kva, 0, VC4_SCANOUT_BYTES);
+  vstep("clean scanout from dcache", 0);
   cache_clean_range(native.scanout_kva, VC4_SCANOUT_BYTES);
 #endif
 #ifdef VC4_NATIVE_PROBE
@@ -587,6 +626,15 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   // make VC4NATIVE=nowrite (debug): leave HVS display-list memory alone.
   printf("vc4-native: display lists not written (VC4NATIVE=nowrite)\n");
   (void)write_dlist;
+  if(mbox_is_vpu_boot()){
+    // Under vpu-boot stop here: DISPLIST1 would point at words we did not
+    // write.  Tests everything up to (not including) the first dlist store.
+    vwatch("nowrite (no dlist store)", 5);
+    free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
+    native.scanout_kva = 0;
+    printf("vc4-native: nowrite test done, no hang; VPU-written list stays\n");
+    return -1;
+  }
 #elif defined(VC4_NATIVE_FWMEM)
   // make VC4NATIVE=fwmem (debug): light takeover, but the lists scan the
   // firmware framebuffer (VC_MEM) instead of our buddy block, to tell "the
@@ -599,15 +647,28 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   write_dlist(VC4_DLIST0, native.scanout_pa);
   write_dlist(VC4_DLIST1, native.scanout_pa + VC4_FRAME_BYTES);
 #endif
+  vstep("dlist written; reading back", 0);
   vc4_dump_dlist("after write");
+  vwatch("dlist write", 5);
+#ifdef VC4_NATIVE_DLEND
+  if(mbox_is_vpu_boot()){
+    // Only END words were stored, DISPLIST1 still points at the VPU list.
+    free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
+    native.scanout_kva = 0;
+    printf("vc4-native: dlend test done, no hang; VPU-written list stays\n");
+    return -1;
+  }
+#endif
   // DISPSTAT is write-one-to-clear.  Do not mistake a stale firmware-side
   // flag for a failure caused by the new display list.
 #ifdef VC4_NATIVE_NOSTAT
   printf("vc4-native: DISPSTAT not cleared (VC4NATIVE=nostat)\n");
 #else
+  vstep("clear DISPSTAT, was", hvs_read(HVS_DISPSTAT));
   hvs_write(HVS_DISPSTAT, 0xffffffffU);
 #endif
   before = hvs_frame_count();
+  vstep("frame count", before);
 #ifdef VC4_NATIVE_LIGHT
   // make VC4NATIVE=light (debug): vpu-boot already runs HVS channel 1 and
   // PV2 in this exact mode; only point the channel at our list.
@@ -626,7 +687,9 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     // Firmware-set mode: PV2 and the HVS channel keep running untouched.
     printf("vc4-native: %dx%d kept from the firmware; switching the HVS "
            "list only\n", native.width, native.height);
+    vstep("write DISPLIST1 =", VC4_DLIST0);
     hvs_write(HVS_DISPLIST1, VC4_DLIST0);
+    vstep("DISPLIST1 now", hvs_read(HVS_DISPLIST1));
   } else {
     program_hvs();
     pv = program_pixel_valve();
@@ -634,6 +697,9 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
 #endif
   int frame = pv < 0 ? -1 : wait_frame_change(before);
   uint32 dispstat = hvs_read(HVS_DISPSTAT);
+  vstep("frame changed (0 = yes), DISPSTAT", dispstat);
+  vstep(frame == 0 ? "frame ok" : "no new frame", hvs_frame_count());
+  vwatch("DISPLIST1 switch", 5);
   // Only a DMA (scanout fetch) error means the new list is broken.  The
   // slave-access flags (bits 5/6) and the AXI response field are sticky
   // register-port events: on the board DISPSTAT read 0x80024 while the
@@ -662,9 +728,11 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   // block, but boot does not flip.
   printf("vc4-native: PV2 vblank IRQ left off (VC4NATIVE=noirq)\n");
 #else
+  vstep("enable PV2 vblank IRQ", PV2_IRQ);
   pv_write(PV_INTSTAT, PV_INT_VFP_START);
   pv_write(PV_INTEN, PV_INT_VFP_START);
   bcm2837_enable_irq(PV2_IRQ);
+  vwatch("vblank IRQ on", 3);
 #endif
 
   memset(scanout, 0, sizeof(*scanout));
@@ -770,6 +838,7 @@ vc4_native_cursor_set(const uint32 *argb, uint32 w, uint32 h)
   cache_clean_range(img, w * h * 4);
   native.cursor_w = w;
   native.cursor_h = h;
+  vstep("cursor image set, writing cursor planes", w);
   write_cursor(VC4_DLIST0);
   write_cursor(VC4_DLIST1);
   release(&native.lock);
@@ -800,6 +869,11 @@ vc4_native_page_flip(uint32 slot, uint64 *sequence)
   if(!native.active || slot >= 2)
     return -1;
   dlist = slot ? VC4_DLIST1 : VC4_DLIST0;
+  {
+    static int flips;
+    if(flips++ < 2)
+      vstep("page flip, DISPLIST1 =", dlist);
+  }
   acquire(&native.lock);
   target = native.sequence + 1;
   hvs_write(HVS_DISPLIST1, dlist);
