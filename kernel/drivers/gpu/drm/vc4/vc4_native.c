@@ -946,7 +946,10 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
       vstep("write DISPLIST1 =", VC4_DLIST0);
       hvs_write(HVS_DISPLIST1, VC4_DLIST0);
       vstep("DISPLIST1 now", hvs_read(HVS_DISPLIST1));
-      native.sticky = 1;
+      // Only start.elf fights over DISPLIST1; under vpu-boot (vpunative=1)
+      // the VPU leaves it alone, and mirroring would add dlist stores to
+      // the very experiment that tests them.
+      native.sticky = !mbox_is_vpu_boot();
       native.want_list = VC4_DLIST0;
       {
         char o[4];
