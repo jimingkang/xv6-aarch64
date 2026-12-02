@@ -97,20 +97,30 @@ gic_iar(void)
     return TIMER0_IRQ;
   if(local & CORE_MBOX0)
     return IPI_RESCHED_IRQ;
-  if(irqread(IRQ_PENDING_1) & (1U << UART0_IRQ))
+  // One snapshot of the pending registers.  Reading them again for every
+  // source let an interrupt that became pending between two reads (the
+  // DWC2 USB IRQ during enumeration/hotplug) be seen only by the final
+  // "unhandled" read below, which then masked it: USB went silent for good
+  // (keyboard and mouse dead, no cursor).
+  uint32 p1 = irqread(IRQ_PENDING_1), p2 = irqread(IRQ_PENDING_2);
+  uint32 basic = irqread(IRQ_BASIC_PENDING) & 0xff;
+  if(p1 & (1U << UART0_IRQ))
     return UART0_IRQ;
-  if(irqread(IRQ_PENDING_1) & (1U << DWC2_IRQ))
+  if(p1 & (1U << DWC2_IRQ))
     return DWC2_IRQ;
-  if(irqread(IRQ_PENDING_2) & (1U << (SDIO_IRQ - 32)))
+  if(p2 & (1U << (SDIO_IRQ - 32)))
     return SDIO_IRQ;
-  if(irqread(IRQ_PENDING_2) & (1U << (CSI1_IRQ - 32)))
+  if(p2 & (1U << (CSI1_IRQ - 32)))
     return CSI1_IRQ;
-  if(irqread(IRQ_PENDING_2) & (1U << (PV2_IRQ - 32)))
+  if(p2 & (1U << (PV2_IRQ - 32)))
     return PV2_IRQ;
   // Anything else pending here is enabled but has no handler: it would
   // re-enter forever and look like a hard hang.  Name it once and mask it.
-  uint32 p1 = irqread(IRQ_PENDING_1), p2 = irqread(IRQ_PENDING_2);
-  uint32 basic = irqread(IRQ_BASIC_PENDING) & 0xff;
+  // Basic-pending bits 8/9 only say "something in pending 1/2"; never mask
+  // a source that has a handler.
+  p1 &= ~((1U << UART0_IRQ) | (1U << DWC2_IRQ));
+  p2 &= ~((1U << (SDIO_IRQ - 32)) | (1U << (CSI1_IRQ - 32)) |
+          (1U << (PV2_IRQ - 32)));
   if(p1 | p2 | basic){
     printf("irq: unhandled basic=%x p1=%x p2=%x local=%x, masking\n",
            basic, p1, p2, local);
