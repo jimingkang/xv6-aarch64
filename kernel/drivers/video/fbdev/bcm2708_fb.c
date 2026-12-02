@@ -22,6 +22,7 @@
 #include <kernel/bcm2708_fb.h>
 #include <kernel/vc4_native.h>
 #include <kernel/mm.h>
+#include <kernel/page.h>
 #include <uapi/fb.h>
 
 #define FB_WIDTH   640
@@ -34,6 +35,10 @@
 
 #define MBOX_TAG_SET_CURSOR_INFO  0x00008010U
 #define MBOX_TAG_SET_CURSOR_STATE 0x00008011U
+// xv6's own vpu-boot only: point the scanout at a bus address the ARM chose
+// (vpu-boot/mbox_vpu.py fb_scanout_set).  The VPU rewrites its display-list
+// pointer; the ARM never touches HVS memory.
+#define MBOX_TAG_XV6_SET_SCANOUT  0x00048020U
 
 static struct {
   struct sleeplock lock;
@@ -47,6 +52,10 @@ static struct {
   uint64 sequence;
   uint32 pixel_order;           // firmware reply: 1 = RGB, 0 = BGR
   void *kva;                    // FB_KVA once bcm2708_fb_kernel_map() ran
+  // vpu-boot + buddy: two frames the ARM allocated (bcm2708_fb_vpu_buddy())
+  void *buddy_kva;              // direct map (cacheable), 0 when unused
+  uint64 buddy_pa;
+  int buddy_order;
 } fb;
 
 // Configure and allocate in one property message; the firmware ignores a
@@ -236,6 +245,26 @@ bcm2708_fb_page_flip(uint32 index, uint64 *sequence)
     releasesleep(&fb.lock);
     return -1;
   }
+  if(fb.buddy_kva){
+    // vpu-boot scanning our buddy frames: wait for the vertical front
+    // porch, then have the VPU repoint the plane (latched at frame start).
+    uint32 v[] = {
+      MBOX_TAG_WAIT_FOR_VSYNC,   4, 0, 0,
+      MBOX_TAG_XV6_SET_SCANOUT,  4, 0,
+      0xc0000000U | (uint32)(fb.buddy_pa + (uint64)index * fb.frame_bytes),
+    };
+    r = mbox_property_list(v, NELEM(v));
+    if(r == 0 && !(v[6] & 0x80000000U))
+      r = -1;
+    if(r == 0){
+      fb.front_buffer = index;
+      fb.sequence++;
+      if(sequence)
+        *sequence = fb.sequence;
+    }
+    releasesleep(&fb.lock);
+    return r;
+  }
   t[8] = index * fb.height;
   // The firmware processes tags in order: wait for vertical sync, then pan
   // the virtual framebuffer.  Older firmware may reject the combined list;
@@ -263,6 +292,84 @@ bcm2708_fb_page_flip(uint32 index, uint64 *sequence)
 // is what is shown after takeover and after a DRM master closes, so legacy
 // fb0 clients (gui, mmaptest, ...) stay visible.  As with Linux's DRM fbdev
 // emulation, a DRM master that is flipping draws over the same memory.
+// vpu-boot only: allocate the two scanout frames from the buddy allocator
+// (same geometry and pitch vpu-boot reported) and ask the VPU to scan them
+// (tag 0x48020).  On success *info describes the buddy frames and every
+// later page flip goes through the same tag.  An older bootcode.bin leaves
+// the tag unanswered: then the frames are freed and -1 returned, and the
+// VPU's own framebuffer stays in use.
+int
+bcm2708_fb_vpu_buddy(struct bcm2708_fb_info *info)
+{
+  uint64 need, p;
+  int order;
+  void *kva;
+
+  if(info == 0 || !mbox_is_vpu_boot() || fb_ensure() < 0)
+    return -1;
+  acquiresleep(&fb.lock);
+  if(fb.buddy_kva){
+    releasesleep(&fb.lock);
+    return -1;
+  }
+  need = 2ULL * fb.frame_bytes;
+  for(order = 0; ((uint64)PGSIZE << order) < need; order++)
+    ;
+  if((fb.frame_bytes & (PGSIZE - 1)) || (kva = __get_free_pages(order)) == 0){
+    releasesleep(&fb.lock);
+    printf("fb0: no %d KiB block for vpu-boot buddy scanout\n",
+           (int)(((uint64)PGSIZE << order) / 1024));
+    return -1;
+  }
+  // Start from what is on screen now, so the switch is invisible.
+  memset(kva, 0, (uint64)PGSIZE << order);
+  if(fb.kva)
+    memmove(kva, (char *)fb.kva + (uint64)fb.front_buffer * fb.frame_bytes,
+            fb.frame_bytes);
+  for(p = (uint64)kva; p < (uint64)kva + ((uint64)PGSIZE << order); p += 64)
+    asm volatile("dc cvac, %0" :: "r"(p) : "memory");
+  asm volatile("dsb sy" ::: "memory");
+
+  uint32 v[] = {
+    MBOX_TAG_WAIT_FOR_VSYNC,   4, 0, 0,
+    MBOX_TAG_XV6_SET_SCANOUT,  4, 0, 0xc0000000U | (uint32)V2P(kva),
+  };
+  if(mbox_property_list(v, NELEM(v)) < 0 || !(v[6] & 0x80000000U)){
+    releasesleep(&fb.lock);
+    free_pages(kva, order);
+    printf("fb0: vpu-boot does not answer tag 0x48020 (old bootcode.bin?); "
+           "keeping its framebuffer\n");
+    return -1;
+  }
+  fb.buddy_kva = kva;
+  fb.buddy_pa = V2P(kva);
+  fb.buddy_order = order;
+  fb.front_buffer = 0;
+  memset(info, 0, sizeof(*info));
+  info->width = fb.width;
+  info->height = fb.height;
+  info->virtual_height = fb.height * 2;
+  info->depth = fb.depth;
+  info->pitch = fb.pitch;
+  info->base = fb.buddy_pa;
+  info->size = (uint32)((uint64)PGSIZE << order);
+  info->frame_bytes = fb.frame_bytes;
+  info->buffer_count = 2;
+  info->pixel_order = fb.pixel_order;
+  releasesleep(&fb.lock);
+  printf("fb0: vpu-boot scans ARM buddy frames %dx%d pa=%p (%d KiB)\n",
+         fb.width, fb.height, fb.buddy_pa,
+         (int)(((uint64)PGSIZE << order) / 1024));
+  return 0;
+}
+
+// Kernel address of the buddy frames (cacheable direct map), 0 if unused.
+void *
+bcm2708_fb_buddy_kva(void)
+{
+  return fb.buddy_kva;
+}
+
 static void
 fb_scan(uint64 *base, uint64 *size, uint32 *pitch, uint32 *w, uint32 *h)
 {
@@ -277,6 +384,12 @@ fb_scan(uint64 *base, uint64 *size, uint32 *pitch, uint32 *w, uint32 *h)
     *size = (uint64)*pitch * nh * 2;
     *w = nw;
     *h = nh;
+  } else if(fb.buddy_kva){
+    *w = fb.width;
+    *h = fb.height;
+    *pitch = fb.pitch;
+    *base = fb.buddy_pa;
+    *size = 2ULL * fb.frame_bytes;
   } else {
     *w = fb.width;
     *h = fb.height;
@@ -330,7 +443,8 @@ fb_ioctl(struct file *f, uint64 cmd, uint64 arg)
     fb_scan(&base, &size, &pitch, &w, &h);
     var.xres = var.xres_virtual = w;
     var.yres = h;
-    var.yres_virtual = vc4_native_is_active() ? 2 * h : fb.virtual_height;
+    var.yres_virtual = vc4_native_is_active() || fb.buddy_kva ?
+                       2 * h : fb.virtual_height;
     var.bits_per_pixel = fb.depth;
     return either_copyout(1, arg, &var, sizeof(var));
   }

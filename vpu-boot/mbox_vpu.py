@@ -78,6 +78,16 @@ class MBOX:
         a.mov(3, dv.PITCH); a.op('mul', 2, 3); a.mov(3, dv.FB_BUS); a.op('add', 2, 3)
         a.mov(1, dv.HVS_DLIST_PTR); a.st(2, 1)
 
+    def fb_scanout_set(self):          # xv6 tag 0x48020: scan this bus address
+        # The ARM allocated the frames itself (buddy) with our HACT x VACT
+        # geometry and PITCH; it passes a frame's bus address (0xC alias) and
+        # we repoint list 0's plane at it, exactly like a pan.  Only the VPU
+        # writes HVS display-list memory: ARM stores to it hung the board.
+        a = self.a
+        self.val(2, 0)
+        a.mov(1, dv.HVS_DLIST_PTR); a.st(2, 1)
+        self.setval(0, ('r', 2))
+
     def fb_offset_get(self):           # y back from the dlist pointer
         a = self.a; t, done = self.tag('yg'), self.tag('ygd')
         a.mov(1, dv.HVS_DLIST_PTR); a.ld(2, 1); a.mov(3, dv.FB_BUS); a.op('sub', 2, 3)
@@ -219,6 +229,7 @@ class MBOX:
         on(0x00040009, lambda: (self.fb_offset_get(), self.respond(8)))
         on(0x00048009, lambda: (self.fb_offset_set(), self.respond(8)))
         on(0x0004800e, lambda: (self.fb_wait_vsync(), self.respond(4)))
+        on(0x00048020, lambda: (self.fb_scanout_set(), self.respond(4)))     # xv6: scanout base
         a.b('al', 'mb_next', short=False)                  # unknown: leave untouched
         for lab, fn in handlers:
             a.label(lab); fn()

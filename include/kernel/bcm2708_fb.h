@@ -25,5 +25,8 @@ void *bcm2708_fb_kernel_map(void);
 int bcm2708_fb_cursor_info(uint32 w, uint32 h, uint32 image_bus,
                            uint32 hotx, uint32 hoty);
 int bcm2708_fb_cursor_state(int enable, int x, int y);
+// xv6 vpu-boot: scan two ARM buddy frames instead of the VPU's framebuffer.
+int bcm2708_fb_vpu_buddy(struct bcm2708_fb_info *info);
+void *bcm2708_fb_buddy_kva(void);
 
 #endif

@@ -21,6 +21,7 @@
 #include <kernel/v3d.h>
 #include <kernel/bcm2708_fb.h>
 #include <kernel/vc4_native.h>
+#include <kernel/mbox.h>
 #include <kernel/mm.h>
 #include <kernel/module.h>
 #include <uapi/device.h>
@@ -42,6 +43,8 @@ struct vc4_firmware_kms {
   uint32 current_fb;
   int native;
   int native_tried;             // vc4_kms_try_native() ran
+  int vpu_buddy;                // vpu-boot scans ARM buddy frames (mailbox
+                                // flips through tag 0x48020)
   // In-kernel client (drm_client_*): holds master like an open card0.
   int kclient;
   int fw_cursor;                // firmware cursor tags answered
@@ -140,6 +143,21 @@ vc4_try_native_locked(struct vc4_firmware_kms *kms)
   kms->native_tried = 1;
   if(cmdline_get("vc4native", opt, sizeof(opt)) && opt[0] == '0'){
     printf("vc4-native: disabled by vc4native=0; firmware backend\n");
+    return;
+  }
+  if(mbox_is_vpu_boot()){
+    // Our own vpu-boot: ARM stores to HVS display-list RAM hung the board
+    // (6095c2a), so the VPU keeps writing the list.  The frames still come
+    // from the ARM's buddy allocator; the VPU just points its plane at
+    // them (tag 0x48020) and flips the same way.
+    if(bcm2708_fb_vpu_buddy(&ns) < 0)
+      return;
+    acquire(&kms->lock);
+    kms->scanout = ns;
+    kms->vpu_buddy = 1;
+    release(&kms->lock);
+    printf("vc4-drm: card0 vpu-boot KMS on ARM buddy frames, %dx%d, "
+           "2 scanout buffers, vblank page-flip\n", ns.width, ns.height);
     return;
   }
   fw = kms->scanout;
@@ -523,7 +541,8 @@ drm_client_acquire(struct drm_client_scanout *out)
     return -1;
   vc4_kms_try_native();
   // Map the firmware buffers before taking master: it may sleep.
-  if(!kms->native && (fwkva = bcm2708_fb_kernel_map()) == 0)
+  if(!kms->native && !kms->vpu_buddy &&
+     (fwkva = bcm2708_fb_kernel_map()) == 0)
     return -1;
   mutex_lock(&kms->commit_lock);
   acquire(&kms->lock);
@@ -550,14 +569,15 @@ drm_client_acquire(struct drm_client_scanout *out)
   // frame flashes continuously.  The hdmi branch drew straight into the
   // visible fb and camview was steady there, so do the same: win32k then
   // copies its shadow into the buffer on screen (single_buf).
-  if(!kms->native && out->nbuf > 1){
+  if(!kms->native && !kms->vpu_buddy && out->nbuf > 1){
     char opt[8];
     if(!(cmdline_get("fwflip", opt, sizeof(opt)) && opt[0] == '1'))
       out->nbuf = 1;
   }
   for(int i = 0; i < out->nbuf; i++){
     out->buf_pa[i] = kms->scanout.base + (uint64)i * kms->scanout.frame_bytes;
-    out->buf[i] = kms->native ? (uint32 *)P2V(out->buf_pa[i]) :
+    out->buf[i] = kms->native || kms->vpu_buddy ?
+                  (uint32 *)P2V(out->buf_pa[i]) :
                   (uint32 *)((char *)fwkva + (uint64)i *
                              kms->scanout.frame_bytes);
   }
@@ -568,6 +588,12 @@ drm_client_acquire(struct drm_client_scanout *out)
     out->cached = 1;
     out->hw_cursor = 1;
     out->backend = "native HVS/PV2";
+  } else if(kms->vpu_buddy){
+    // Buddy frames in the cacheable direct map; vpu-boot's plane is XRGB.
+    out->rgb = kms->scanout.pixel_order == 1;
+    out->cached = 1;
+    out->hw_cursor = 0;
+    out->backend = "vpu-boot buddy";
   } else {
     out->rgb = kms->scanout.pixel_order == 1;
     out->cached = 0;
