@@ -128,6 +128,14 @@ put_row(void *arg, int y, const uchar *rgb, int w)
 #define AE_TARGET   200         // 10-bit above black: ~21% of 959
 #define AE_LOW      160         // dead band, so the picture does not pump
 #define AE_HIGH     250
+// Damping (a hand waved in front of the lens made AE hunt: mean 85 -> 2x
+// up, hand gone -> 329 -> down, brightness pumping for a second or two).
+// The mean is averaged over the AE_EVERY frames between evaluations; once
+// AE has reached the band, it must be left on AE_CONFIRM evaluations in a
+// row before anything changes, and a step is at most +25% / -20%.
+#define AE_CONFIRM  2
+#define AE_STEP_UP  320         // 1.25 x 256
+#define AE_STEP_DN  205         // 0.80 x 256
 #define PEDESTAL    48          // IMX219 black 64 minus camproc's BLACK 16
 #define EXP_MIN     4
 #define EXP_MAX     (1763 - 4)  // VTS_640x480 - 4
@@ -151,25 +159,42 @@ cam_ctrl(struct cam *c, const char *key, int v)
 static void
 auto_exposure(struct cam *c, uint nf)
 {
-  static int changes, synced;
-  if(!c->ae || c->demo || nf % AE_EVERY)
+  static int changes, synced, acc, accn, outside, locked;
+  if(!c->ae || c->demo)
     return;
   int ped = camproc_lo < PEDESTAL ? (int)camproc_lo : PEDESTAL;
-  int sig = (int)camproc_mean - ped;
-  if(sig < 1)
-    sig = 1;
+  int one = (int)camproc_mean - ped;
+  acc += one < 1 ? 1 : one;
+  accn++;
+  if(nf % AE_EVERY)
+    return;
+  int sig = acc / accn;
+  acc = accn = 0;
   if(!synced && changes == 0 && nf == AE_EVERY)
     printf("camview: AE on: mean %d (10-bit, black level %d removed), "
-           "band %d..%d -> %s; exposure %d gain %d\n", sig, ped, AE_LOW,
-           AE_HIGH, sig >= AE_LOW && sig <= AE_HIGH ? "keep" : "adjust",
-           c->exposure, c->gain);
-  if(sig >= AE_LOW && sig <= AE_HIGH)
+           "band %d..%d -> %s; exposure %d gain %d; damped: %d-frame mean, "
+           "%d evaluations to confirm, step +25%%/-20%% once locked\n", sig,
+           ped, AE_LOW, AE_HIGH,
+           sig >= AE_LOW && sig <= AE_HIGH ? "keep" : "adjust", c->exposure,
+           c->gain, AE_EVERY, AE_CONFIRM);
+  if(sig >= AE_LOW && sig <= AE_HIGH){
+    outside = 0;
+    if(!locked && changes)
+      printf("camview: AE locked at frame %d: mean %d, exposure %d gain %d\n",
+             nf, sig, c->exposure, c->gain);
+    locked = 1;
     return;
+  }
+  if(locked && ++outside < AE_CONFIRM)
+    return;                     // a passing hand: wait for it to persist
+  outside = 0;
   int e = c->exposure, g = c->gain;
-  // Wanted change, in 1/256, at most 2x up or 1/2 down per step.
+  // Wanted change, in 1/256: up to 2x / 0.5x while first converging, then
+  // at most +25% / -20% per step.
   int ratio = AE_TARGET * 256 / sig;
-  if(ratio > 512) ratio = 512;
-  if(ratio < 128) ratio = 128;
+  int hi = locked ? AE_STEP_UP : 512, lo = locked ? AE_STEP_DN : 128;
+  if(ratio > hi) ratio = hi;
+  if(ratio < lo) ratio = lo;
   if(ratio > 256){
     if(e < EXP_MAX){
       e = e * ratio / 256;

@@ -247,13 +247,30 @@ bcm2708_fb_page_flip(uint32 index, uint64 *sequence)
   }
   if(fb.buddy_kva){
     // vpu-boot scanning our buddy frames: wait for the vertical front
-    // porch, then have the VPU repoint the plane (latched at frame start).
+    // porch, have the VPU repoint the plane, then wait for the next front
+    // porch before returning.  The HVS latches the pointer at its frame
+    // start, which comes a few lines (its FIFO) *before* PV2's front porch;
+    // a pointer written at the porch is therefore picked up one frame
+    // late, and returning right away let win32k draw into the buffer the
+    // HVS was still scanning for that frame: thick horizontal bands in
+    // camview whenever the picture moved.  The second wait makes the flip
+    // complete like the native path's (vblank after the write).
+    // vpuflip=1: old behaviour (single wait before the write).
+    static int waits = -1;
+    if(waits < 0){
+      char o[4];
+      waits = cmdline_get("vpuflip", o, sizeof(o)) && o[0] == '1' ? 1 : 2;
+      printf("fb0: vpu-boot page flip waits for vsync %s the scanout write%s\n",
+             waits == 2 ? "before and after" : "before",
+             waits == 2 ? "" : " (vpuflip=1)");
+    }
     uint32 v[] = {
       MBOX_TAG_WAIT_FOR_VSYNC,   4, 0, 0,
       MBOX_TAG_XV6_SET_SCANOUT,  4, 0,
       0xc0000000U | (uint32)(fb.buddy_pa + (uint64)index * fb.frame_bytes),
+      MBOX_TAG_WAIT_FOR_VSYNC,   4, 0, 0,
     };
-    r = mbox_property_list(v, NELEM(v));
+    r = mbox_property_list(v, waits == 2 ? NELEM(v) : NELEM(v) - 4);
     if(r == 0 && !(v[6] & 0x80000000U))
       r = -1;
     if(r == 0){
