@@ -52,13 +52,17 @@ struct sensor_ops {
   // Program `mode` plus the cached controls and start transmitting.
   int  (*stream_on)(struct camsensor *s, const struct cam_mode *mode);
   int  (*stream_off)(struct camsensor *s);
-  // Cache a control value; it takes effect at the next stream_on.
-  // Returns -1 for an unsupported control or value.  May be 0.
+  // Cache a control value; it takes effect at the next stream_on, or at
+  // once while streaming when the sensor can change it on the fly
+  // (exposure, gain).  Out-of-range values are clamped where that makes
+  // sense.  Returns -1 for an unsupported control or value.  May be 0.
   int  (*set_ctrl)(struct camsensor *s, int id, int value);
 };
 
 // Controls (Linux V4L2_CID_* equivalents).
 #define CAM_CTRL_TEST_PATTERN  1    // 0 off, sensor-specific patterns 1..n
+#define CAM_CTRL_EXPOSURE      2    // integration time in lines
+#define CAM_CTRL_GAIN          3    // analogue gain code (IMX219: 0..232)
 
 struct camsensor {
   char *name;

@@ -23,6 +23,8 @@ static uchar tone[3][1024];           // per-frame WB/level/gamma lookup
 // Last frame's black level, white level (10-bit) and R/B gains (8.8),
 // for diagnostics (camview prints them).
 uint camproc_lo, camproc_hi, camproc_gain_r, camproc_gain_b;
+// Mean green of the last frame (10-bit, after BLACK), for auto exposure.
+uint camproc_mean;
 
 static const uchar gamma22[256] = {
     0,  21,  28,  34,  39,  43,  46,  50,  53,  56,  59,  61,  64,  66,  68,  70,
@@ -191,6 +193,7 @@ compute_wb_level(int wb, const uint64 sum[3],
 {
   *gain_r = *gain_b = 256;
   *level = 256;
+  camproc_mean = (uint)(sum[G] / ((uint64)W * H / 2));
   uint want = (W * H / 2) / 100, seen = 0;
   int p99 = 1023;
   while(p99 > 0 && seen + hist[p99] < want)
@@ -205,8 +208,14 @@ compute_wb_level(int wb, const uint64 sum[3],
     low_seen += hist[p0++];
   if(p0 > 96)
     p0 = 96;
-  if(p99 - p0 < 128)
-    p99 = p0 + 128;
+  // Stretch floor: a dim, under-exposed frame (white - black of only ~130)
+  // was stretched ~8x, which turned the sensor's column noise into
+  // vertical stripes.  Never amplify more than 1023/300 ~ 3.4x; a dark
+  // picture stays dark and auto exposure (camview) brings the signal up.
+  if(p99 - p0 < 300)
+    p99 = p0 + 300;
+  if(p99 > 1023)
+    p99 = 1023;
   *lo = p0;
   camproc_lo = p0;
   camproc_hi = p99;

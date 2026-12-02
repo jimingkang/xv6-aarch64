@@ -135,6 +135,7 @@ struct imx219_state {
   int test_pattern;                 // cached controls, applied at stream_on
   int exposure;                     // lines
   int gain;                         // analogue gain code 0..232
+  int vts;                          // frame length while streaming, else 0
 };
 
 static struct imx219_state imx219_state = {
@@ -206,7 +207,7 @@ imx219_write_array(const struct regval *r, int n)
 static int
 imx219_stream_off(struct camsensor *s)
 {
-  (void)s;
+  ((struct imx219_state *)s->priv)->vts = 0;
   return imx219_write(REG_MODE_SELECT, MODE_STANDBY);
 }
 
@@ -325,6 +326,7 @@ imx219_stream_on(struct camsensor *s, const struct cam_mode *mode)
     return -1;
   if(imx219_write(REG_MODE_SELECT, MODE_STREAMING) < 0)
     return -1;
+  st->vts = m->vts;
   uint8 mode_select;
   if(imx219_read(REG_MODE_SELECT, &mode_select, 1) == 0)
     printf("imx219: mode-select=%x after stream-on\n", mode_select);
@@ -343,7 +345,24 @@ imx219_set_ctrl(struct camsensor *s, int id, int value)
   if(id == CAM_CTRL_TEST_PATTERN &&
      value >= 0 && value < NELEM(test_pattern_val)){
     st->test_pattern = value;
+    if(st->vts)                     // streaming: switch now
+      return imx219_write16(REG_TEST_PATTERN, test_pattern_val[value]);
     return 0;
+  }
+  // Exposure and analogue gain may change while streaming (Linux
+  // imx219_set_ctrl does the same); they apply from the next frame or so.
+  if(id == CAM_CTRL_EXPOSURE){
+    int max = (st->vts ? st->vts : VTS_640x480) - EXPOSURE_OFFSET;
+    if(value < EXPOSURE_MIN) value = EXPOSURE_MIN;
+    if(value > max) value = max;
+    st->exposure = value;
+    return st->vts ? imx219_write16(REG_EXPOSURE, value) : 0;
+  }
+  if(id == CAM_CTRL_GAIN){
+    if(value < 0) value = 0;
+    if(value > ANA_GAIN_MAX) value = ANA_GAIN_MAX;
+    st->gain = value;
+    return st->vts ? imx219_write(REG_ANALOG_GAIN, value) : 0;
   }
   return -1;
 }

@@ -934,11 +934,13 @@ camrelease(struct file *f)
   f->private_data = 0;
 }
 
-// "pattern=N" selects a sensor test pattern for later captures.  The value
-// is checked and cached by the sensor (set_ctrl) and applied at stream_on.
+// "pattern=N" selects a sensor test pattern; "exposure=N" (lines) and
+// "gain=N" (analogue gain code) set the exposure, e.g. from camview's auto
+// exposure.  Values are checked or clamped and cached by the sensor
+// (set_ctrl); while streaming the sensor applies them at once.
 // cam.busy is held by the caller.
 static int
-cam_set_test_pattern_locked(int value)
+cam_set_ctrl_locked(int id, int value)
 {
   int r;
 
@@ -948,31 +950,49 @@ cam_set_test_pattern_locked(int value)
       return -1;
   }
   r = cam.sensor->ops->set_ctrl ?
-      cam.sensor->ops->set_ctrl(cam.sensor, CAM_CTRL_TEST_PATTERN, value) : -1;
-  if(r == 0)
+      cam.sensor->ops->set_ctrl(cam.sensor, id, value) : -1;
+  if(r == 0 && id == CAM_CTRL_TEST_PATTERN)
     cam.test_pattern = value;
   return r;
 }
 
 static int
+cam_set_test_pattern_locked(int value)
+{
+  return cam_set_ctrl_locked(CAM_CTRL_TEST_PATTERN, value);
+}
+
+static int
 camwrite(struct file *f, int user_src, uint64 src, int n)
 {
-  char buf[16];
-  int value = 0, i, r;
+  static const struct { char *key; int id; } keys[] = {
+    { "pattern=", CAM_CTRL_TEST_PATTERN },
+    { "exposure=", CAM_CTRL_EXPOSURE },
+    { "gain=", CAM_CTRL_GAIN },
+  };
+  char buf[24];
+  int value = 0, i, k, len, r;
 
   (void)f;
   if(n <= 0 || n >= (int)sizeof(buf) ||
      either_copyin(buf, user_src, src, n) < 0)
     return -1;
   buf[n] = 0;
-  if(strncmp(buf, "pattern=", 8) != 0 || buf[8] == 0)
+  for(k = 0; k < (int)NELEM(keys); k++){
+    len = strlen(keys[k].key);
+    if(strncmp(buf, keys[k].key, len) == 0)
+      break;
+  }
+  if(k == (int)NELEM(keys) || buf[len] == 0)
     return -1;
-  for(i = 8; buf[i] >= '0' && buf[i] <= '9' && value < 1000; i++)
+  for(i = len; buf[i] >= '0' && buf[i] <= '9' && value < 100000; i++)
     value = value * 10 + buf[i] - '0';
-  if(buf[i] != 0 && buf[i] != '\n')
+  if(i == len || (buf[i] != 0 && buf[i] != '\n'))
     return -1;
-  acquiresleep(&cam.busy);            // never change controls mid-capture
-  r = cam_set_test_pattern_locked(value);
+  // cam.busy serialises with the capture path: a control never changes
+  // in the middle of dequeuing a frame.
+  acquiresleep(&cam.busy);
+  r = cam_set_ctrl_locked(keys[k].id, value);
   releasesleep(&cam.busy);
   return r < 0 ? -1 : n;
 }

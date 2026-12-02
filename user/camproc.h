@@ -27,5 +27,6 @@ int camproc_rgb_raw(const struct cam_frame_hdr *hdr, const uchar *raw,
                     void *arg);
 
 extern uint camproc_lo, camproc_hi, camproc_gain_r, camproc_gain_b;
+extern uint camproc_mean;      // mean green, 10-bit above BLACK
 
 #endif

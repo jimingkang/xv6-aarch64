@@ -1,7 +1,8 @@
 // camview: the CSI camera in a window.
 //
-//   camview [-d]      -d: synthetic moving test frames instead of the camera
+//   camview [-d] [-m] -d: synthetic moving test frames instead of the camera
 //                     (also used automatically when /dev/video0 is missing)
+//                     -m: no auto exposure (keep the sensor's exposure/gain)
 //
 // A windowed program on the kernel window manager (win32k):
 //
@@ -44,6 +45,8 @@ struct cam {
   int paused, wb;
   int pending;                  // a WM_FDREADY is queued
   uint frames;
+  int ae;                       // auto exposure on (off with -m)
+  int exposure, gain;           // last values sent to the sensor
 };
 
 static struct cam cam;
@@ -112,6 +115,89 @@ put_row(void *arg, int y, const uchar *rgb, int w)
     d[x] = RGB(rgb[0], rgb[1], rgb[2]);
 }
 
+// ---------------------------------------------------------------------------
+// Auto exposure.  The IMX219 has none of its own and the driver starts at a
+// fixed 1600 lines and 2x gain, which indoors gives a mean of ~20/255: the
+// level stretch then amplified column noise into stripes.  Every AE_EVERY
+// frames, steer the mean green above black toward AE_TARGET (10-bit, ~21%
+// of full scale): exposure lines first (up to the frame length), then
+// analogue gain; on the way down, gain first.  Written through /dev/video0
+// ("exposure=N", "gain=N"), which applies them while streaming.
+
+#define AE_EVERY    4           // frames between adjustments (lets it settle)
+#define AE_TARGET   200         // 10-bit above black: ~21% of 959
+#define AE_LOW      160         // dead band, so the picture does not pump
+#define AE_HIGH     250
+#define PEDESTAL    48          // IMX219 black 64 minus camproc's BLACK 16
+#define EXP_MIN     4
+#define EXP_MAX     (1763 - 4)  // VTS_640x480 - 4
+#define GAIN_MAX    232         // 256 / (256 - 232) = 10.7x
+
+static void
+cam_ctrl(struct cam *c, const char *key, int v)
+{
+  char buf[24], tmp[8];
+  int n = strlen(key), k = 0;
+
+  memmove(buf, key, n);
+  do { tmp[k++] = '0' + v % 10; v /= 10; } while(v && k < 7);
+  while(k)
+    buf[n++] = tmp[--k];
+  buf[n++] = '\n';
+  if(write(c->fd, buf, n) != n)
+    printf("camview: cannot set %s\n", key);
+}
+
+static void
+auto_exposure(struct cam *c, uint nf)
+{
+  static int changes, synced;
+  if(!c->ae || c->demo || nf % AE_EVERY)
+    return;
+  int ped = camproc_lo < PEDESTAL ? (int)camproc_lo : PEDESTAL;
+  int sig = (int)camproc_mean - ped;
+  if(sig < 1)
+    sig = 1;
+  if(sig >= AE_LOW && sig <= AE_HIGH)
+    return;
+  int e = c->exposure, g = c->gain;
+  // Wanted change, in 1/256, at most 2x up or 1/2 down per step.
+  int ratio = AE_TARGET * 256 / sig;
+  if(ratio > 512) ratio = 512;
+  if(ratio < 128) ratio = 128;
+  if(ratio > 256){
+    if(e < EXP_MAX){
+      e = e * ratio / 256;
+      if(e > EXP_MAX) e = EXP_MAX;
+    } else if(g < GAIN_MAX){
+      // gain = 256 / (256 - code): scaling the gain by ratio divides
+      // (256 - code) by it.
+      g = 256 - (256 - g) * 256 / ratio;
+      if(g > GAIN_MAX) g = GAIN_MAX;
+    }
+  } else {
+    if(g > 0){
+      g = 256 - (256 - g) * 256 / ratio;
+      if(g < 0) g = 0;
+    } else {
+      e = e * ratio / 256;
+      if(e < EXP_MIN) e = EXP_MIN;
+    }
+  }
+  if(e == c->exposure && g == c->gain)
+    return;                     // already at a limit
+  if(e != c->exposure || !synced)
+    cam_ctrl(c, "exposure=", e);
+  if(g != c->gain || !synced)
+    cam_ctrl(c, "gain=", g);
+  synced = 1;
+  if(++changes <= 20 || changes % 50 == 0)
+    printf("camview: AE frame %d mean %d -> exposure %d gain %d\n", nf, sig,
+           e, g);
+  c->exposure = e;
+  c->gain = g;
+}
+
 static void
 capture_main(void *arg)
 {
@@ -156,6 +242,7 @@ capture_main(void *arg)
       usleep(200000);
       continue;
     }
+    auto_exposure(c, c->frames + 1);
     // Diagnostics: first 5 frames, then every 60th.  Mean of the raw
     // bytes (8 MSBs) and of the decoded picture tell a black sensor from
     // a display problem.
@@ -272,9 +359,19 @@ main(int argc, char **argv)
   cam.latest = -1;
   cam.wb = 1;
   cam.fd = -1;
-  cam.demo = argc > 1 && strcmp(argv[1], "-d") == 0;
+  cam.ae = 1;
+  for(int i = 1; i < argc; i++){
+    if(strcmp(argv[i], "-d") == 0)
+      cam.demo = 1;             // synthetic feed
+    else if(strcmp(argv[i], "-m") == 0)
+      cam.ae = 0;               // manual exposure: leave the sensor as set
+  }
   if(!cam.demo && (cam.fd = open("/dev/video0", O_RDWR)) < 0)
     cam.demo = 1;               // no camera here (QEMU): show the test feed
+  // Assume the driver's defaults (imx219_state); the first AE step writes
+  // both values, so AE and the sensor agree even after an earlier run.
+  cam.exposure = 1600;
+  cam.gain = 128;
   cam.frame = malloc(CAM_READ_MAX);
   cam.pic[0] = malloc(IMG_W * IMG_H * sizeof(COLORREF));
   cam.pic[1] = malloc(IMG_W * IMG_H * sizeof(COLORREF));
