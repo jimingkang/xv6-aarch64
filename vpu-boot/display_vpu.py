@@ -2,7 +2,7 @@
 
 SPDX-License-Identifier: GPL-2.0-or-later
 
-A fixed 640x480@60 (CEA VIC 1 / DMT) DVI mode, 32 bpp, two buffers stacked
+A fixed 1280x720@60 HDMI mode (or 640x480 with MODE=vga), 32 bpp, two buffers stacked
 vertically at FB_PA, the layout bcm2708_fb.c asks the firmware for.  The
 sequence follows the Linux vc4 driver for BCM2835 (drivers/gpu/drm/vc4:
 vc4_hdmi.c, vc4_hdmi_phy.c, vc4_crtc.c, vc4_hvs.c), the HDMI power domain from
@@ -20,9 +20,20 @@ from arm_vpu import (PASS, ST_CLO, CM_SRC_PLLC_PER, CM_ENAB, CM_GATE, A2W_XOSC_C
                      AVAR, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT,
                      A_HDREV0, A_HDMCTL, A_HDREV1, A_HVSBASE, A_PLLD, CM_SRC_PLLD_PER, CM_MASH1)
 
-# mode: 640x480@60, 25.2 MHz, -hsync -vsync
-HACT, HFP, HSYNC, HBP = 640, 16, 96, 48
-VACT, VFP, VSYNC, VBP = 480, 10, 2, 33
+# mode.  Default 1280x720@60 (CEA VIC 4, 74.25 MHz, +hsync +vsync): what
+# start.elf picks from the EDID of the Hitachi TV on the bench, which shows
+# nothing at all for 640x480.  make MODE=vga (VPU_MODE=vga): 640x480@60,
+# 25.2 MHz, -hsync -vsync (CEA VIC 1).
+MODE = os.environ.get('VPU_MODE') or '720p'
+if MODE == 'vga':
+    HACT, HFP, HSYNC, HBP = 640, 16, 96, 48
+    VACT, VFP, VSYNC, VBP = 480, 10, 2, 33
+    SYNC_POS = False
+else:
+    assert MODE == '720p', MODE
+    HACT, HFP, HSYNC, HBP = 1280, 110, 40, 220
+    VACT, VFP, VSYNC, VBP = 720, 5, 5, 20
+    SYNC_POS = True
 PITCH = HACT * 4
 FB_PA = 0x3c000000                     # start of VC_MEM (mbox_vpu.VC_MEM)
 FB_BUS = 0xc0000000 | FB_PA            # uncached alias, as the firmware returns
@@ -43,6 +54,10 @@ A2W_PLL_CTRL_PWRDN, A2W_PLL_CTRL_PRST_DISABLE = 1 << 16, 1 << 17
 # start.elf runs PLLH at 864 MHz (NDIV 45) with ANA0..3 = 900000, c, 0, 0;
 # a 1510.5 MHz VCO with the same analog settings never locked.
 PLLH_NDIV, PLLH_FRAC, PLLH_PIXDIV = 39, 393216, 3
+if MODE == '720p':
+    # start.elf for 720p: PLLH_CTRL=0x21026, FRAC=0xac000, PIX=1:
+    # 19.2 MHz * (38 + 704512/2^20) = 742.5 MHz, /1, fixed /10 = 74.25 MHz
+    PLLH_NDIV, PLLH_FRAC, PLLH_PIXDIV = 38, 0xac000, 1
 PLLH_ANA_VALUES = (0x900000, 0xc, 0x0, 0x0)    # as start.elf leaves them
 # HDMI: HD block and HDMI core
 HD, HDMI = 0x7e808000, 0x7e902000
@@ -72,6 +87,23 @@ HDMI_MODE = os.environ.get('VPU_DVI') != '1'
 #   HB = 82 02 0d, PB0 = checksum, PB2 = 0x18 (4:3, R = same), PB4 = VIC 1
 AVI_ID = 2                           # InfoFrame type 0x82 - 0x80
 AVI_WORDS = (0x000d0282, 0x00180056, 0x00000001, 0, 0, 0, 0, 0, 0)
+# Packet RAM as start.elf leaves it for 720p (RAM_PACKET_CONFIG=0x10015):
+#   id 0: General Control Packet, id 2: AVI (PB1=0x10 A0, PB2=0xa8 16:9,
+#   VIC 4), id 4: SPD InfoFrame "Broadcom" / "Videocore".
+PACKETS = {2: AVI_WORDS}
+if MODE == '720p':
+    PACKETS = {
+        0: (0x3, 0x10, 0, 0x10, 0, 0x10, 0, 0x10, 0),
+        2: (0x000d0282, 0x00a810b3, 0x00000004, 0, 0, 0, 0, 0, 0),
+        4: (0x00190183, 0x6f72428f, 0x00636461, 0x69566d6f, 0x006f6564,
+            0x65726f63, 0, 0, 0xd),
+    }
+# HD CSC: 720p is a CE mode, so start.elf converts to limited range RGB
+# (CSC_CTL=0x2f and these coefficients at HD+0x44..0x58).
+CSC_CTL, CSC_COEF = 1 << 5, ()
+if MODE == '720p':
+    CSC_CTL = 0x2f
+    CSC_COEF = (0, 0x010006e0, 0x06e00000, 0x01000000, 0x000006e0, 0x01000000)
 # PixelValve 2 (HDMI)
 PV = 0x7e807000
 PV_CONTROL, PV_V_CONTROL, PV_VSYNCD_EVEN = PV + 0x00, PV + 0x04, PV + 0x08
@@ -204,7 +236,8 @@ class Display:
         self.w(HDMI_TX_PHY_RESET, 0xf << 16); self.w(HDMI_TX_PHY_RESET, 0)
         d.rmw(HDMI_TX_PHY_CTL0, andm=~(1 << 25) & 0xffffffff)  # RNG on, as start.elf
         d.rmw(HDMI_SCHED, orm=(1 << 15) | (1 << 5))          # MANUAL_FORMAT, IGNORE_VSYNC_PREDICTS
-        self.w(HDMI_HORZA, HACT)                             # -hsync -vsync: no POS bits
+        # VPOS (bit 13) / HPOS (bit 14) for +vsync/+hsync (start.elf 720p: 0x6500)
+        self.w(HDMI_HORZA, HACT | ((3 << 13) if SYNC_POS else 0))
         self.w(HDMI_HORZB, (HBP << 20) | (HSYNC << 10) | HFP)
         verta = (VSYNC << 20) | (VFP << 13) | VACT
         self.w(HDMI_VERTA0, verta); self.w(HDMI_VERTA1, verta)
@@ -265,13 +298,18 @@ class Display:
     def hdmi_enable(self):
         """pre_crtc_enable (CSC, FIFO), PV2 on, post_crtc_enable (DVI)."""
         d, sd = self.d, self.sd
-        self.w(HD_CSC_CTL, 1 << 5)                           # ORDER_BGR, CSC off (full range)
+        for i, v in enumerate(CSC_COEF):                     # HD+0x44..0x58
+            self.w(HD_CSC_CTL + 4 + 4 * i, v)
+        self.w(HD_CSC_CTL, CSC_CTL)                          # 0x20 VGA: CSC off; 0x2f 720p
         self.w(HDMI_FIFO_CTL, 1 << 0)                        # MASTER_SLAVE_N
         d.rmw(PV_CONTROL, orm=PV_EN)
         d.rmw(PV_V_CONTROL, orm=PV_VIDEN)
         # ENABLE, FRAME_COUNTER_RESET, VSYNC_LOW, HSYNC_LOW, CLRRGB.  No
         # UNDERFLOW_ENABLE: start.elf leaves HD_VID_CTL = 0x98000000.
-        self.w(HD_VID_CTL, (1 << 31) | (1 << 29) | (1 << 28) | (1 << 27) | (1 << 23))
+        if SYNC_POS:                                         # start.elf 720p: 0x80000000
+            self.w(HD_VID_CTL, (1 << 31) | (1 << 29))
+        else:
+            self.w(HD_VID_CTL, (1 << 31) | (1 << 29) | (1 << 28) | (1 << 27) | (1 << 23))
         d.rmw(HD_VID_CTL, andm=~(1 << 18) & 0xffffffff)      # BLANKPIX off
         if HDMI_MODE:
             # vc4_hdmi_encoder_post_crtc_enable, is_hdmi branch; start.elf
@@ -281,10 +319,13 @@ class Display:
             d.rmw(HDMI_SCHED, orm=1)                         # MODE_HDMI
             self.wait(HDMI_SCHED, 1 << 1, 1, 100000, 0x506)  # HDMI_ACTIVE sets
             self.w(HDMI_RAM_PACKET, 0)
-            base = HDMI_RAM_PACKET_START + 0x24 * AVI_ID
-            for i, v in enumerate(AVI_WORDS):
-                self.w(base + 4 * i, v)
-            self.w(HDMI_RAM_PACKET, (1 << 16) | (1 << AVI_ID))   # ENABLE | AVI
+            ids = 0
+            for pid, words in sorted(PACKETS.items()):
+                base = HDMI_RAM_PACKET_START + 0x24 * pid
+                for i, v in enumerate(words):
+                    self.w(base + 4 * i, v)
+                ids |= 1 << pid
+            self.w(HDMI_RAM_PACKET, (1 << 16) | ids)         # ENABLE | packets
             self.wait(HDMI_RAM_PACKET_STATUS, 1 << AVI_ID, 1, 100000, 0x507)
         else:
             d.rmw(HDMI_RAM_PACKET, andm=~(1 << 16) & 0xffffffff) # DVI: no packets

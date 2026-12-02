@@ -31,6 +31,8 @@ HSM      ?=
 DISP_STOP ?=
 # DVI=1: DVI output as before (no MODE_HDMI, no AVI InfoFrame)
 DVI ?=
+# MODE=vga: 640x480 instead of the default 1280x720 HDMI mode
+MODE ?=
 # DLIST=empty: HVS list with no plane (background only, no SDRAM fetch; debug)
 DLIST    ?=
 RPI3_BOOTFS ?= /Volumes/bootfs
@@ -42,7 +44,7 @@ ARCH_URL  = https://raw.githubusercontent.com/hermanhermitage/videocoreiv/master
 all: bootcode.bin bootcode.dis bootcode.lst
 
 bootcode.bin: stage1.py vpuasm.py FORCE
-	VPU_DISPLAY=$(DISPLAY) VPU_HSM=$(HSM) VPU_DISP_STOP=$(DISP_STOP) VPU_DLIST=$(DLIST) VPU_DVI=$(DVI) $(PYTHON) -I stage1.py $@ $(UART)
+	VPU_DISPLAY=$(DISPLAY) VPU_HSM=$(HSM) VPU_DISP_STOP=$(DISP_STOP) VPU_DLIST=$(DLIST) VPU_DVI=$(DVI) VPU_MODE=$(MODE) $(PYTHON) -I stage1.py $@ $(UART)
 
 $(VC4_ARCH):
 	curl -sSfL -o $@ $(ARCH_URL)
