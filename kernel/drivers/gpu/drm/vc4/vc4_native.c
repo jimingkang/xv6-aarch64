@@ -510,7 +510,7 @@ vc4_dump_display_regs(void)
 // screen, which undid our switch: the log said "owns scanout" but the TV
 // kept showing the firmware fb, and every flip failed.  Linux vc4 tells the
 // firmware first (RPI_FIRMWARE_NOTIFY_DISPLAY_DONE, vc4_drv.c); do the same.
-static void
+static int
 firmware_display_done(void)
 {
   uint32 t[] = { 0x00030066, 0, 0 };     // NOTIFY_DISPLAY_DONE, no value
@@ -518,12 +518,21 @@ firmware_display_done(void)
 
   if(cmdline_get("vc4fwdone", opt, sizeof(opt)) && opt[0] == '0'){
     printf("vc4-native: vc4fwdone=0, firmware display driver left running\n");
-    return;
+    return 0;
   }
-  if(mbox_property_list(t, NELEM(t)) == 0 && (t[2] & 0x80000000U))
-    printf("vc4-native: firmware display driver stopped (NOTIFY_DISPLAY_DONE)\n");
-  else
-    printf("vc4-native: firmware did not answer NOTIFY_DISPLAY_DONE\n");
+  int r = mbox_property_list(t, NELEM(t));
+  // The firmware acts on it even when the reply looks odd: on the board the
+  // check below failed, yet HVS channel 1 was disabled right after
+  // (DISPSTAT1=0x32d0: mode 0, stopped at line 720).  Give it two frames,
+  // then report what it left running.
+  uint64 end = r_cntvct_el0() + r_cntfrq_el0() / 25;
+  while(r_cntvct_el0() < end)
+    ;
+  printf("vc4-native: NOTIFY_DISPLAY_DONE r=%d resp=%x; HVS ch1 ctrl=%x "
+         "stat=%x list=%x, PV2 ctl=%x stat=%x\n", r, t[2],
+         hvs_read(HVS_DISPCTRL1), hvs_read(HVS_DISPSTAT1),
+         hvs_read(HVS_DISPLIST1), pv_read(PV_CONTROL), pv_read(PV_STAT));
+  return 1;
 }
 
 // Watch DISPLIST1 for a few frames after the switch: something else (the
@@ -690,8 +699,20 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
 #endif
 
   vpu_ectrl_fix();
-  if(!mbox_is_vpu_boot())
-    firmware_display_done();
+  // Everything that can fail without touching the firmware's display is
+  // checked first: once NOTIFY_DISPLAY_DONE is sent, start.elf stops HVS
+  // channel 1, and a failed takeover after that left the TV black (the old
+  // restore only put DISPLIST1 back).  Our lists must not overlap the one
+  // the firmware is scanning.
+  int fw_done = 0;
+  if(native.old_displist < VC4_DLIST1 + VC4_END_OFF + 1 &&
+     native.old_displist + 2 * VC4_DLIST_WORDS + 1 > VC4_DLIST0){
+    printf("vc4-native: firmware list at %x overlaps ours at %x; firmware "
+           "backend\n", native.old_displist, VC4_DLIST0);
+    free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
+    native.scanout_kva = 0;
+    return -1;
+  }
 #if defined(VC4_NATIVE_HVSREG) || defined(VC4_NATIVE_DLRW)
   if(mbox_is_vpu_boot()){
     // Minimal store experiments under vpu-boot; both store back the value
@@ -759,6 +780,28 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     return -1;
   }
 #endif
+#if !defined(VC4_NATIVE_NOWRITE) && !defined(VC4_NATIVE_FWMEM)
+  // Read our lists back before committing: only unused display-list words
+  // have been written so far, so failing here leaves the firmware's display
+  // exactly as it was.
+  {
+    volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
+    uint32 want0 = 0xc0000000U | (uint32)native.scanout_pa;
+    if(dl[VC4_DLIST0 + 4] != want0 ||
+       dl[VC4_DLIST1 + 4] != want0 + VC4_FRAME_BYTES ||
+       dl[VC4_DLIST0 + VC4_CURSOR_OFF] != HVS_CTL_END ||
+       dl[VC4_DLIST1 + VC4_CURSOR_OFF] != HVS_CTL_END){
+      printf("vc4-native: display lists did not read back (ptr %x/%x); "
+             "firmware display untouched, firmware backend\n",
+             dl[VC4_DLIST0 + 4], dl[VC4_DLIST1 + 4]);
+      free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
+      native.scanout_kva = 0;
+      return -1;
+    }
+  }
+#endif
+  // Point of no return: tell start.elf to let go of the display.
+  fw_done = !mbox_is_vpu_boot() && firmware_display_done();
   // DISPSTAT is write-one-to-clear.  Do not mistake a stale firmware-side
   // flag for a failure caused by the new display list.
 #ifdef VC4_NATIVE_NOSTAT
@@ -785,11 +828,24 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   int pv = 0;
   if(native.light){
     // Firmware-set mode: PV2 and the HVS channel keep running untouched.
-    printf("vc4-native: %dx%d kept from the firmware; switching the HVS "
-           "list only\n", native.width, native.height);
-    vstep("write DISPLIST1 =", VC4_DLIST0);
-    hvs_write(HVS_DISPLIST1, VC4_DLIST0);
-    vstep("DISPLIST1 now", hvs_read(HVS_DISPLIST1));
+    if(fw_done){
+      // The firmware has let go of the display (and may have disabled HVS
+      // channel 1).  Own the channel like Linux does: reset it and set it
+      // up again at the size PV2 runs, scanning our list.  PV2, HDMI and
+      // the clocks stay as the firmware set them.
+      printf("vc4-native: %dx%d: firmware released the display; "
+             "reprogramming HVS channel 1\n", native.width, native.height);
+      program_hvs();
+      // A channel reset may restart the frame counter: take the reference
+      // after it, or a reset alone would read as "a new frame".
+      before = hvs_frame_count();
+    } else {
+      printf("vc4-native: %dx%d kept from the firmware; switching the HVS "
+             "list only\n", native.width, native.height);
+      vstep("write DISPLIST1 =", VC4_DLIST0);
+      hvs_write(HVS_DISPLIST1, VC4_DLIST0);
+      vstep("DISPLIST1 now", hvs_read(HVS_DISPLIST1));
+    }
   } else {
     program_hvs();
     pv = program_pixel_valve();
@@ -812,7 +868,27 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     printf("vc4-native: takeover check pv=%d frame=%d DISPSTAT=%x "
            "DISPSTAT1=%x PV_STAT=%x\n", pv, frame, dispstat,
            hvs_read(HVS_DISPSTAT1), pv_read(PV_STAT));
-    if(native.light)
+    if(native.light && fw_done){
+      // The firmware no longer drives HVS channel 1, so bring it back
+      // ourselves exactly as it was before the takeover (enabled, scanning
+      // the firmware's list, which we never wrote); PV2 untouched.
+      hvs_write(HVS_DISPCTRL1, 0);
+      hvs_write(HVS_DISPCTRL1, HVS_CH_RESET);
+      hvs_write(HVS_DISPCTRL1, 0);
+      hvs_write(HVS_DISPBASE1, native.old_base);
+      hvs_write(HVS_DISPBKGND1, native.old_bkgnd);
+      hvs_write(HVS_DISPLIST1, native.old_displist);
+      hvs_write(HVS_DISPCTRL, native.old_dispctrl);
+      hvs_write(HVS_DISPCTRL1, native.old_chctrl);
+      asm volatile("dsb sy" ::: "memory");
+      uint32 f = hvs_frame_count();
+      int ok = wait_frame_change(f) == 0;
+      printf("vc4-native: HVS channel 1 restored: ctrl=%x list=%x stat=%x "
+             "(%s)\n", hvs_read(HVS_DISPCTRL1), hvs_read(HVS_DISPLIST1),
+             hvs_read(HVS_DISPSTAT1),
+             ok ? "frames running, firmware fb shown" :
+                  "channel still stopped; boot with vc4native=0");
+    } else if(native.light)
       hvs_write(HVS_DISPLIST1, native.old_displist);
     else
       restore_registers();
