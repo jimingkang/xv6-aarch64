@@ -436,7 +436,7 @@ vc4_dump_display_regs(void)
   // Whole register windows, nonzero words only, to diff vpu-boot against
   // start.elf: HD (0x7e808000), HDMI core (0x7e902000), PV2, HVS.
   static const struct { const char *name; uint32 off, len; } win[] = {
-    { "HD", 0x808000, 0x100 }, { "HDMI", 0x902000, 0x400 },
+    { "HD", 0x808000, 0x100 }, { "HDMI", 0x902000, 0x400 }, { "HDMIPKT", 0x902400, 0xb4 },
     { "PV2", 0x807000, 0x40 }, { "HVS", 0x400000, 0x80 },
   };
   for(int w = 0; w < NELEM(win); w++){

@@ -50,6 +50,9 @@ HD_M_CTL, HD_VID_CTL, HD_CSC_CTL = HD + 0x0c, HD + 0x38, HD + 0x40
 HDMI_SW_RESET, HDMI_FIFO_CTL, HDMI_RAM_PACKET = HDMI + 0x04, HDMI + 0x5c, HDMI + 0xa0
 HDMI_SCHED, HDMI_HORZA, HDMI_HORZB = HDMI + 0xc0, HDMI + 0xc4, HDMI + 0xc8
 HDMI_VERTA0, HDMI_VERTB0, HDMI_VERTA1, HDMI_VERTB1 = HDMI + 0xcc, HDMI + 0xd0, HDMI + 0xd4, HDMI + 0xd8
+HDMI_RAM_PACKET_STATUS = HDMI + 0xa4
+HDMI_RAM_PACKET_START = HDMI + 0x400  # packet RAM, 0x24 bytes per packet id
+HDMI_4C = HDMI + 0x4c                # bit 17 set by start.elf in HDMI mode only
 HDMI_TX_PHY_RESET = HDMI + 0x2c0
 HDMI_TX_PHY_CTL0 = HDMI + 0x2c4      # bit 25 RNG_PWRDN: start.elf 0x8c000000, ours was 0x8e000000
 HDMI_CORE_REV = HDMI + 0x000         # 0x600 on BCM2837; "dbus" when the core is dead
@@ -60,6 +63,15 @@ DBUS = 0x64627573
 # we used to write 0x18008e / 0x11c00 / 0x470238 and the monitor stayed dark.
 A2W_HDMI_CTL = ((0x7e10208c, 0x40), (0x7e102088, 0x180086),
                 (0x7e102084, 0x10c00), (0x7e102080, 0x430218))
+# HDMI (not DVI) output: TVs such as the Hitachi on the bench show "no
+# signal" for DVI.  make DVI=1 (VPU_DVI=1) restores the old DVI output.
+HDMI_MODE = os.environ.get('VPU_DVI') != '1'
+# AVI InfoFrame, CEA VIC 1 (640x480p60), RGB full range, 4:3, packed the way
+# Linux vc4_hdmi_write_infoframe() lays it into packet RAM: a 24-bit header
+# word, then 32-bit / 24-bit words per 7-byte subpacket.
+#   HB = 82 02 0d, PB0 = checksum, PB2 = 0x18 (4:3, R = same), PB4 = VIC 1
+AVI_ID = 2                           # InfoFrame type 0x82 - 0x80
+AVI_WORDS = (0x000d0282, 0x00180056, 0x00000001, 0, 0, 0, 0, 0, 0)
 # PixelValve 2 (HDMI)
 PV = 0x7e807000
 PV_CONTROL, PV_V_CONTROL, PV_VSYNCD_EVEN = PV + 0x00, PV + 0x04, PV + 0x08
@@ -261,9 +273,23 @@ class Display:
         # UNDERFLOW_ENABLE: start.elf leaves HD_VID_CTL = 0x98000000.
         self.w(HD_VID_CTL, (1 << 31) | (1 << 29) | (1 << 28) | (1 << 27) | (1 << 23))
         d.rmw(HD_VID_CTL, andm=~(1 << 18) & 0xffffffff)      # BLANKPIX off
-        d.rmw(HDMI_RAM_PACKET, andm=~(1 << 16) & 0xffffffff) # DVI: no packets
-        d.rmw(HDMI_SCHED, andm=~1 & 0xffffffff)              # MODE_HDMI off
-        self.wait(HDMI_SCHED, 1 << 1, 0, 100000, 0x502)      # HDMI_ACTIVE clears
+        if HDMI_MODE:
+            # vc4_hdmi_encoder_post_crtc_enable, is_hdmi branch; start.elf
+            # (hdmi_mode=1, no hdmi_drive) leaves SCHED=0xcb02b,
+            # RAM_PACKET_CONFIG=0x10015, register 0x4c bit 17 set.
+            d.rmw(HDMI_4C, orm=1 << 17)
+            d.rmw(HDMI_SCHED, orm=1)                         # MODE_HDMI
+            self.wait(HDMI_SCHED, 1 << 1, 1, 100000, 0x506)  # HDMI_ACTIVE sets
+            self.w(HDMI_RAM_PACKET, 0)
+            base = HDMI_RAM_PACKET_START + 0x24 * AVI_ID
+            for i, v in enumerate(AVI_WORDS):
+                self.w(base + 4 * i, v)
+            self.w(HDMI_RAM_PACKET, (1 << 16) | (1 << AVI_ID))   # ENABLE | AVI
+            self.wait(HDMI_RAM_PACKET_STATUS, 1 << AVI_ID, 1, 100000, 0x507)
+        else:
+            d.rmw(HDMI_RAM_PACKET, andm=~(1 << 16) & 0xffffffff) # DVI: no packets
+            d.rmw(HDMI_SCHED, andm=~1 & 0xffffffff)              # MODE_HDMI off
+            self.wait(HDMI_SCHED, 1 << 1, 0, 100000, 0x502)      # HDMI_ACTIVE clears
         # vc4_hdmi_recenter_fifo, twice
         for _ in range(2):
             d.rmw(HDMI_FIFO_CTL, andm=0xefff & ~(1 << 6))
@@ -271,7 +297,8 @@ class Display:
             if _ == 0:
                 sd.udelay(1000)
         self.wait(HDMI_FIFO_CTL, 1 << 14, 1, 10000, 0x503)   # RECENTER_DONE
-        self.w(HDMI_FIFO_CTL, 1 << 0)                        # start.elf leaves 0x1
+        if not HDMI_MODE:
+            self.w(HDMI_FIFO_CTL, 1 << 0)                    # start.elf DVI leaves 0x1
 
     def fill(self):
         """Both buffers to FB_FILL, so a working link shows as a blue screen."""
