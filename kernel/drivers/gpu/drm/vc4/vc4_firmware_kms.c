@@ -145,6 +145,21 @@ vc4_try_native_locked(struct vc4_firmware_kms *kms)
     printf("vc4-native: disabled by vc4native=0; firmware backend\n");
     return;
   }
+  if(mbox_is_vpu_boot() &&
+     cmdline_get("vpunative", opt, sizeof(opt)) && opt[0] == '1'){
+    // vpunative=1 (experimental): the ARM writes the HVS list itself, the
+    // light takeover of 6fdb75e (PV2/HVS channel 1 as vpu-boot set them,
+    // DISPLIST1 switched to our list) with ARM buddy frames and the HVS
+    // cursor plane.  On the board this hung a few seconds after the first
+    // ARM store to dlist RAM (6095c2a); if it still does, drop vpunative=1
+    // from cmdline.txt to get the default below back.
+    printf("vc4-native: vpunative=1, ARM writes the HVS list under vpu-boot\n");
+    vc4_native_allow_vpu_boot();
+    fw = kms->scanout;
+    if(vc4_native_kms_init(&fw, &ns) == 0)
+      goto native;
+    printf("vc4-native: vpunative takeover failed; VPU-written list instead\n");
+  }
   if(mbox_is_vpu_boot()){
     // Our own vpu-boot: ARM stores to HVS display-list RAM hung the board
     // (6095c2a), so the VPU keeps writing the list.  The frames still come
@@ -163,6 +178,7 @@ vc4_try_native_locked(struct vc4_firmware_kms *kms)
   fw = kms->scanout;
   if(vc4_native_kms_init(&fw, &ns) < 0)
     return;
+native:
   if((ns.base & (PGSIZE - 1)) || (ns.frame_bytes & (PGSIZE - 1))){
     // Not page aligned: neither mmap nor the dumb objects could cover it.
     // The takeover itself already happened, so say so loudly.

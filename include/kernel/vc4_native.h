@@ -7,6 +7,9 @@
 // Native BCM2837 display backend.  The firmware is used only to establish the
 // HDMI link/mode; scanout memory, HVS display lists, Pixel Valve 2 and vblank
 // delivery are owned by this driver after vc4_native_kms_init() succeeds.
+// Let the next vc4_native_kms_init() take over under the xv6 vpu-boot too
+// (cmdline vpunative=1); by default it refuses there (6095c2a).
+void vc4_native_allow_vpu_boot(void);
 int vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
                         struct bcm2708_fb_info *scanout);
 int vc4_native_page_flip(uint32 slot, uint64 *sequence);

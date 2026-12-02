@@ -467,6 +467,14 @@ vc4_dump_display_regs(void)
   vc4_dump_dlist("before");
 }
 
+static int native_vpu_ok;        // vpunative=1: take over under vpu-boot
+
+void
+vc4_native_allow_vpu_boot(void)
+{
+  native_vpu_ok = 1;
+}
+
 int
 vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
                     struct bcm2708_fb_info *scanout)
@@ -497,11 +505,13 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   // to HVS display-list RAM (even an unused list at word 1024) hard-hangs
   // the system a few seconds later.  Stay on the mailbox backend;
   // make VC4NATIVE=force overrides this for debugging.
-  if(mbox_is_vpu_boot()){
+  if(mbox_is_vpu_boot() && !native_vpu_ok){
     printf("vc4-native: vpu-boot drives HVS/PV2; using its mailbox backend\n");
     return -1;
   }
 #endif
+  if(mbox_is_vpu_boot())
+    printf("vc4-native: taking over under vpu-boot (experimental)\n");
   save_registers();
   // QEMU's raspi3 framebuffer implements the mailbox path but not the VC4
   // HVS/PV blocks.  Zero control registers therefore select the safe firmware
