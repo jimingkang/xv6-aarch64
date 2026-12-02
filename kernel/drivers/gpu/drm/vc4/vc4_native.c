@@ -383,6 +383,53 @@ program_hvs(void)
                               (VC4_WIDTH << 12) | VC4_HEIGHT);
 }
 
+// HDMI_FIFO_CTL (HDMI core + 0x5c), Linux vc4_hdmi_recenter_fifo().
+#define VC4_HDMI_FIFO_CTL  (PERIPHERAL_BASE + 0x0090205cUL)
+#define HDMI_FIFO_RECENTER      (1U << 6)
+#define HDMI_FIFO_RECENTER_DONE (1U << 14)
+
+static int
+hdmi_recenter_fifo(void)
+{
+  volatile uint32 *r = (volatile uint32 *)VC4_HDMI_FIFO_CTL;
+  uint32 v = *r & ~HDMI_FIFO_RECENTER;
+  uint64 end = r_cntvct_el0() + r_cntfrq_el0() / 50;
+
+  *r = v;
+  *r = v | HDMI_FIFO_RECENTER;
+  asm volatile("dsb sy" ::: "memory");
+  while((*r & HDMI_FIFO_RECENTER_DONE) == 0)
+    if(r_cntvct_el0() >= end)
+      return -1;
+  return 0;
+}
+
+// Restart PV2 in the mode it already has (timings and pixel clock as the
+// firmware left them), in the order Linux vc4_crtc_atomic_enable() uses
+// around an HVS channel (re)start: video off, FIFO cleared, the HVS channel
+// already enabled by the caller, then PV enable and VIDEN, then the HDMI
+// pixel FIFO recentred.  After NOTIFY_DISPLAY_DONE start.elf puts HVS
+// channel 1 into reset (DISPCTRL1 bit 30); reprogramming only the HVS left
+// it stopped with its FIFO full (DISPSTAT1=0x200260ac) and no PV2 vblank.
+static void
+pv_restart(const char *why)
+{
+  uint32 ctl = native.old_pv_control, vctl = native.old_pv_vcontrol;
+
+  pv_write(PV_V_CONTROL, vctl & ~PV_VIDEN);
+  pv_write(PV_CONTROL, ctl & ~PV_EN);
+  (void)wait_pv_clear(PV_V_CONTROL, PV_VIDEN);
+  pv_write(PV_CONTROL, (ctl & ~PV_EN) | PV_FIFO_CLR);
+  pv_write(PV_CONTROL, (ctl & ~PV_FIFO_CLR) | PV_EN);
+  pv_write(PV_V_CONTROL, vctl | PV_VIDEN);
+  asm volatile("dsb sy" ::: "memory");
+  int rc = hdmi_recenter_fifo();
+  printf("vc4-native: PV2 restarted (%s): ctl=%x vctl=%x stat=%x, HDMI "
+         "FIFO recenter %s (%x)\n", why, pv_read(PV_CONTROL),
+         pv_read(PV_V_CONTROL), pv_read(PV_STAT), rc == 0 ? "ok" : "timeout",
+         *(volatile uint32 *)VC4_HDMI_FIFO_CTL);
+}
+
 static int
 program_pixel_valve(void)
 {
@@ -536,9 +583,10 @@ firmware_display_done(void)
   while(r_cntvct_el0() < end)
     ;
   printf("vc4-native: NOTIFY_DISPLAY_DONE r=%d resp=%x; HVS ch1 ctrl=%x "
-         "stat=%x list=%x, PV2 ctl=%x stat=%x\n", r, t[2],
-         hvs_read(HVS_DISPCTRL1), hvs_read(HVS_DISPSTAT1),
-         hvs_read(HVS_DISPLIST1), pv_read(PV_CONTROL), pv_read(PV_STAT));
+         "stat=%x list=%x, PV2 ctl=%x vctl=%x stat=%x, HDMI fifo=%x\n", r,
+         t[2], hvs_read(HVS_DISPCTRL1), hvs_read(HVS_DISPSTAT1),
+         hvs_read(HVS_DISPLIST1), pv_read(PV_CONTROL), pv_read(PV_V_CONTROL),
+         pv_read(PV_STAT), *(volatile uint32 *)VC4_HDMI_FIFO_CTL);
   return 1;
 }
 
@@ -866,6 +914,7 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
       printf("vc4-native: %dx%d: firmware released the display; "
              "reprogramming HVS channel 1\n", native.width, native.height);
       program_hvs();
+      pv_restart("takeover");
       // A channel reset may restart the frame counter: take the reference
       // after it, or a reset alone would read as "a new frame".
       before = hvs_frame_count();
@@ -916,6 +965,7 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
       hvs_write(HVS_DISPCTRL, native.old_dispctrl);
       hvs_write(HVS_DISPCTRL1, native.old_chctrl);
       asm volatile("dsb sy" ::: "memory");
+      pv_restart("restore");
       uint32 f = hvs_frame_count();
       int ok = wait_frame_change(f) == 0;
       printf("vc4-native: HVS channel 1 restored: ctrl=%x list=%x stat=%x "
