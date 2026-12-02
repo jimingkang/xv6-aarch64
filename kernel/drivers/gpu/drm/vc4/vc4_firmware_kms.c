@@ -41,6 +41,7 @@ struct vc4_firmware_kms {
   struct drm_file *master;
   uint32 current_fb;
   int native;
+  int native_tried;             // vc4_kms_try_native() ran
   // In-kernel client (drm_client_*): holds master like an open card0.
   int kclient;
   int fw_cursor;                // firmware cursor tags answered
@@ -67,6 +68,21 @@ vc4_fill_mode(struct drm_mode_modeinfo *mode,
               const struct bcm2708_fb_info *info)
 {
   memset(mode, 0, sizeof(*mode));
+  if(info->width == 1280 && info->height == 720){
+    // CEA-861 VIC 4, what start.elf sends the 720p TV.
+    mode->clock = 74250;
+    mode->hdisplay = 1280;
+    mode->hsync_start = 1390;
+    mode->hsync_end = 1430;
+    mode->htotal = 1650;
+    mode->vdisplay = 720;
+    mode->vsync_start = 725;
+    mode->vsync_end = 730;
+    mode->vtotal = 750;
+    mode->vrefresh = 60;
+    safestrcpy(mode->name, "1280x720", sizeof(mode->name));
+    return;
+  }
   mode->clock = 25175;
   mode->hdisplay = info->width;
   mode->hsync_start = 656;
@@ -77,7 +93,8 @@ vc4_fill_mode(struct drm_mode_modeinfo *mode,
   mode->vsync_end = 492;
   mode->vtotal = 525;
   mode->vrefresh = 60;
-  safestrcpy(mode->name, "640x480", sizeof(mode->name));
+  safestrcpy(mode->name, info->width == 640 && info->height == 480 ?
+             "640x480" : "native", sizeof(mode->name));
 }
 
 static struct drm_gem_object *
@@ -107,6 +124,54 @@ vc4_fb_by_id(struct drm_file *file, uint32 id)
   return 0;
 }
 
+// Native HVS/PV2 takeover, deferred from boot to the first client (card0
+// open, win32k, /dev/fb0 open) so that cmdline.txt -- read after the root
+// device is mounted -- can switch it off with vc4native=0.  Runs once; on
+// any failure the firmware backend stays.  Caller holds commit_lock and no
+// master exists yet.
+static void
+vc4_try_native_locked(struct vc4_firmware_kms *kms)
+{
+  struct bcm2708_fb_info fw, ns;
+  char opt[8];
+
+  if(kms->native_tried || !kms->drm.registered)
+    return;
+  kms->native_tried = 1;
+  if(cmdline_get("vc4native", opt, sizeof(opt)) && opt[0] == '0'){
+    printf("vc4-native: disabled by vc4native=0; firmware backend\n");
+    return;
+  }
+  fw = kms->scanout;
+  if(vc4_native_kms_init(&fw, &ns) < 0)
+    return;
+  if((ns.base & (PGSIZE - 1)) || (ns.frame_bytes & (PGSIZE - 1))){
+    // Not page aligned: neither mmap nor the dumb objects could cover it.
+    // The takeover itself already happened, so say so loudly.
+    printf("vc4-native: scanout %dx%d frames are not page aligned\n",
+           ns.width, ns.height);
+  }
+  acquire(&kms->lock);
+  kms->scanout = ns;
+  kms->native = 1;
+  release(&kms->lock);
+  printf("vc4-drm: card0 native HVS/PV2 KMS, %dx%d, 2 scanout buffers, "
+         "vblank page-flip\n", ns.width, ns.height);
+}
+
+void
+vc4_kms_try_native(void)
+{
+  struct vc4_firmware_kms *kms = &vc4;
+
+  if(kms->native_tried || !kms->drm.registered)
+    return;
+  mutex_lock(&kms->commit_lock);
+  if(!kms->master)
+    vc4_try_native_locked(kms);
+  mutex_unlock(&kms->commit_lock);
+}
+
 static int
 vc4_open(struct drm_device *dev, struct file *f)
 {
@@ -118,6 +183,7 @@ vc4_open(struct drm_device *dev, struct file *f)
     return -1;
   memset(file, 0, sizeof(*file));
   file->dev = dev;
+  vc4_kms_try_native();
   acquire(&kms->lock);
   // KMS has one scanout owner.  fbdev remains available for the
   // boot console, but two independent DRM masters cannot race page flips.
@@ -455,6 +521,7 @@ drm_client_acquire(struct drm_client_scanout *out)
 
   if(out == 0 || !kms->drm.registered)
     return -1;
+  vc4_kms_try_native();
   // Map the firmware buffers before taking master: it may sleep.
   if(!kms->native && (fwkva = bcm2708_fb_kernel_map()) == 0)
     return -1;
@@ -615,10 +682,9 @@ vc4_firmware_kms_init(void)
     printf("vc4-drm: firmware double-buffer scanout unavailable\n");
     return;
   }
-  if(vc4_native_kms_init(&firmware, &vc4.scanout) == 0)
-    vc4.native = 1;
-  else
-    vc4.scanout = firmware;
+  // The native takeover waits for the first client (vc4_kms_try_native),
+  // when the command line is known.
+  vc4.scanout = firmware;
   if((vc4.scanout.base & (PGSIZE - 1)) ||
      (vc4.scanout.frame_bytes & (PGSIZE - 1))){
     printf("vc4-drm: scanout buffers are not page aligned\n");
@@ -634,9 +700,9 @@ vc4_firmware_kms_init(void)
     printf("vc4-drm: cannot register /dev/dri/card0\n");
     return;
   }
-  printf("vc4-drm: card0 %s KMS, %dx%d, 2 GEM scanout buffers, "
-         "vblank page-flip\n", vc4.native ? "native HVS/PV2" : "firmware",
-         vc4.scanout.width, vc4.scanout.height);
+  printf("vc4-drm: card0 firmware KMS, %dx%d, 2 GEM scanout buffers, "
+         "vblank page-flip (native takeover at first use unless "
+         "vc4native=0)\n", vc4.scanout.width, vc4.scanout.height);
 }
 
 module_init_ord("vc4-kms", vc4_firmware_kms_init, 20);

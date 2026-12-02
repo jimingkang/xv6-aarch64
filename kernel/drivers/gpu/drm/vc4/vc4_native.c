@@ -1,9 +1,10 @@
 // Native VC4 scanout for BCM2837 / Raspberry Pi 3.
 //
-// The boot firmware still establishes the HDMI link and 640x480 pixel clock.
+// The boot firmware still establishes the HDMI link, mode and pixel clock.
 // From this point on, however, pixels come from normal ARM RAM allocated by
-// the buddy allocator.  The kernel writes HVS display lists itself, programs
-// HVS FIFO 1 and Pixel Valve 2, and completes flips from the PV2 vblank IRQ.
+// the buddy allocator, two frames of whatever size PV2 is running.  The
+// kernel writes HVS display lists itself (and for 640x480 also programs HVS
+// FIFO 1 and Pixel Valve 2), and completes flips from the PV2 vblank IRQ.
 
 #include <kernel/types.h>
 #include <kernel/param.h>
@@ -70,12 +71,20 @@
 #define PV_CONTINUOUS      (1U << 1)
 #define PV_INT_VFP_START   (1U << 7)
 
-#define VC4_WIDTH          640U
-#define VC4_HEIGHT         480U
+// The mode is whatever PV2 already runs (start.elf picks it from the TV's
+// EDID: 640x480, 1280x720, ...).  Only 640x480 is reprogrammed in full;
+// any other mode keeps the firmware's PV2/HVS channel setup and pixel clock
+// and only points HVS channel 1 at our display list.
+#define VC4_VGA_WIDTH      640U
+#define VC4_VGA_HEIGHT     480U
 #define VC4_DEPTH          32U
-#define VC4_PITCH          (VC4_WIDTH * 4U)
-#define VC4_FRAME_BYTES    (VC4_PITCH * VC4_HEIGHT)
-#define VC4_SCANOUT_ORDER  10              // 4 MiB, physically contiguous
+#define VC4_MAX_WIDTH      1920U
+#define VC4_MAX_HEIGHT     1080U     // 2 frames of 1920x1080 fit 16 MiB (MAX_ORDER)
+#define VC4_WIDTH          (native.width)
+#define VC4_HEIGHT         (native.height)
+#define VC4_PITCH          (native.width * 4U)
+#define VC4_FRAME_BYTES    (VC4_PITCH * native.height)
+#define VC4_SCANOUT_ORDER  (native.order)  // two frames, physically contiguous
 #define VC4_SCANOUT_BYTES  ((1UL << VC4_SCANOUT_ORDER) * PGSIZE)
 #ifdef VC4_NATIVE_DLHIGH
 // make VC4NATIVE=dlhigh (debug): our lists far from vpu-boot's list at 0.
@@ -96,6 +105,9 @@
 struct vc4_native_state {
   struct spinlock lock;
   int active;
+  uint32 width, height;         // PV2 active area = scanout size
+  int order;                    // buddy order of the two-frame block
+  int light;                    // PV2/HVS channel kept as the firmware set it
   void *scanout_kva;
   uint64 scanout_pa;
   uint32 front;
@@ -461,9 +473,10 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
 {
   uint32 before;
 
+  // The firmware fb only has to be 32 bpp: its size may differ from the
+  // TV mode (start.elf scales a 640x480 fb up to 720p).  The scanout we
+  // allocate follows PV2, not the firmware fb.
   if(firmware_mode == 0 || scanout == 0 ||
-     firmware_mode->width != VC4_WIDTH ||
-     firmware_mode->height != VC4_HEIGHT ||
      firmware_mode->depth != VC4_DEPTH)
     return -1;
 
@@ -498,22 +511,40 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     printf("vc4-native: PV2/HVS unavailable; using firmware backend\n");
     return -1;
   }
-  // The firmware fb may be 640x480 while start.elf scans it out scaled to
-  // the TV's own mode (720p on the Hitachi): reprogramming PV2 for 640x480
-  // would then drop the picture.  Take over only when PV2 already runs
-  // exactly our mode.
+  // Take over in the mode PV2 already runs.  start.elf drives the TV in
+  // its own mode (720p on the Hitachi) and scales the 640x480 firmware fb:
+  // rewriting PV2 for 640x480 there dropped the picture (the pixel clock in
+  // PLLH stays at 74.25 MHz), so any mode other than 640x480 keeps PV2, the
+  // HVS channel setup and the clocks, and only swaps the display list.
   {
     uint32 hact = pv_read(PV_HORZB) & 0xffff, vact = pv_read(PV_VERTB) & 0xffff;
-    if(hact != VC4_WIDTH || vact != VC4_HEIGHT){
-      printf("vc4-native: PV2 runs %dx%d, not %dx%d; using firmware backend\n",
-             hact, vact, VC4_WIDTH, VC4_HEIGHT);
+    uint32 chdim = hvs_read(HVS_DISPCTRL1);
+    if(hact < 64 || vact < 64 || hact > VC4_MAX_WIDTH ||
+       vact > VC4_MAX_HEIGHT || (hact & 1)){
+      printf("vc4-native: PV2 runs %dx%d, not supported; using firmware "
+             "backend\n", hact, vact);
       return -1;
     }
+    native.width = hact;
+    native.height = vact;
+    native.light = hact != VC4_VGA_WIDTH || vact != VC4_VGA_HEIGHT;
+    if(native.light &&
+       (!(chdim & HVS_CH_ENABLE) || ((chdim >> 12) & 0xfff) != hact ||
+        (chdim & 0xfff) != vact)){
+      printf("vc4-native: HVS channel 1 is %x, not an enabled %dx%d channel;"
+             " using firmware backend\n", chdim, hact, vact);
+      return -1;
+    }
+    uint64 need = 2ULL * hact * 4 * vact;
+    for(native.order = 0; ((uint64)PGSIZE << native.order) < need;
+        native.order++)
+      ;
   }
 
   native.scanout_kva = __get_free_pages(VC4_SCANOUT_ORDER);
   if(native.scanout_kva == 0){
-    printf("vc4-native: no 4 MiB contiguous scanout block\n");
+    printf("vc4-native: no %d KiB contiguous scanout block for %dx%d\n",
+           (int)(VC4_SCANOUT_BYTES / 1024), native.width, native.height);
     return -1;
   }
   native.scanout_pa = V2P(native.scanout_kva);
@@ -580,8 +611,16 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   (void)program_hvs;
   (void)program_pixel_valve;
 #else
-  program_hvs();
-  int pv = program_pixel_valve();
+  int pv = 0;
+  if(native.light){
+    // Firmware-set mode: PV2 and the HVS channel keep running untouched.
+    printf("vc4-native: %dx%d kept from the firmware; switching the HVS "
+           "list only\n", native.width, native.height);
+    hvs_write(HVS_DISPLIST1, VC4_DLIST0);
+  } else {
+    program_hvs();
+    pv = program_pixel_valve();
+  }
 #endif
   int frame = pv < 0 ? -1 : wait_frame_change(before);
   uint32 dispstat = hvs_read(HVS_DISPSTAT);
@@ -594,7 +633,10 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     printf("vc4-native: takeover check pv=%d frame=%d DISPSTAT=%x "
            "DISPSTAT1=%x PV_STAT=%x\n", pv, frame, dispstat,
            hvs_read(HVS_DISPSTAT1), pv_read(PV_STAT));
-    restore_registers();
+    if(native.light)
+      hvs_write(HVS_DISPLIST1, native.old_displist);
+    else
+      restore_registers();
     free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
     native.scanout_kva = 0;
     printf("vc4-native: takeover failed; restored firmware scanout\n");
@@ -627,8 +669,9 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   scanout->buffer_count = 2;
   if(dispstat & (HVS_SLAVE_ERRORS | HVS_RESPONSE_ERROR))
     printf("vc4-native: ignoring HVS DISPSTAT=%x (no DMA error)\n", dispstat);
-  printf("vc4-native: HVS1/PV2 owns scanout pa=%p, IRQ %d\n",
-         native.scanout_pa, PV2_IRQ);
+  printf("vc4-native: HVS1/PV2 owns scanout %dx%d pa=%p (%d KiB), IRQ %d\n",
+         native.width, native.height, native.scanout_pa,
+         (int)(VC4_SCANOUT_BYTES / 1024), PV2_IRQ);
   return 0;
 }
 
@@ -666,6 +709,16 @@ vc4_native_wait_vblank(uint64 *sequence)
   if(sequence)
     *sequence = native.sequence;
   release(&native.lock);
+  return 0;
+}
+
+int
+vc4_native_mode(uint32 *width, uint32 *height)
+{
+  if(!native.active)
+    return -1;
+  *width = native.width;
+  *height = native.height;
   return 0;
 }
 

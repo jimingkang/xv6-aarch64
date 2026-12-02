@@ -118,7 +118,12 @@ static int
 fb_open(struct file *f)
 {
   (void)f;
-  return fb_ensure();
+  if(fb_ensure() < 0)
+    return -1;
+  // A legacy fb0 client should see the scanout that will stay on screen:
+  // let the vc4 driver decide on the native takeover before fb_mmap().
+  vc4_kms_try_native();
+  return 0;
 }
 
 int
@@ -259,15 +264,22 @@ bcm2708_fb_page_flip(uint32 index, uint64 *sequence)
 // fb0 clients (gui, mmaptest, ...) stay visible.  As with Linux's DRM fbdev
 // emulation, a DRM master that is flipping draws over the same memory.
 static void
-fb_scan(uint64 *base, uint64 *size, uint32 *pitch)
+fb_scan(uint64 *base, uint64 *size, uint32 *pitch, uint32 *w, uint32 *h)
 {
   uint64 pa = vc4_native_is_active() ? vc4_native_buffer_pa(0) : 0;
+  uint32 nw, nh;
 
-  if(pa){
-    *pitch = fb.width * 4;
+  // The native scanout has PV2's size (1280x720 on a 720p TV), which need
+  // not be the firmware fb's (640x480, scaled by start.elf).
+  if(pa && vc4_native_mode(&nw, &nh) == 0){
+    *pitch = nw * 4;
     *base = pa;
-    *size = (uint64)*pitch * fb.height * 2;
+    *size = (uint64)*pitch * nh * 2;
+    *w = nw;
+    *h = nh;
   } else {
+    *w = fb.width;
+    *h = fb.height;
     *pitch = fb.pitch;
     *base = fb.base;
     *size = fb.size;
@@ -279,11 +291,11 @@ fb_mmap(struct file *f, struct vm_area_struct *vma)
 {
   uint64 size = vma->vm_end - vma->vm_start;
   uint64 base, len;
-  uint32 pitch;
+  uint32 pitch, w, h;
 
   if(!fb.ready)
     return -1;
-  fb_scan(&base, &len, &pitch);
+  fb_scan(&base, &len, &pitch, &w, &h);
   len = PGROUNDUP(len);
   if(vma->vm_pgoff > len / PGSIZE ||
      size > len - vma->vm_pgoff * PGSIZE || (vma->vm_flags & VM_EXEC))
@@ -303,8 +315,8 @@ fb_ioctl(struct file *f, uint64 cmd, uint64 arg)
     memset(&fix, 0, sizeof(fix));
     safestrcpy(fix.id, "BCM2708 FB", sizeof(fix.id));
     uint64 base, size;
-    uint32 pitch;
-    fb_scan(&base, &size, &pitch);
+    uint32 pitch, w, h;
+    fb_scan(&base, &size, &pitch, &w, &h);
     fix.smem_start = base;
     fix.smem_len = size;
     fix.line_length = pitch;
@@ -313,9 +325,12 @@ fb_ioctl(struct file *f, uint64 cmd, uint64 arg)
   if(cmd == FBIOGET_VSCREENINFO){
     struct fb_var_screeninfo var;
     memset(&var, 0, sizeof(var));
-    var.xres = var.xres_virtual = fb.width;
-    var.yres = fb.height;
-    var.yres_virtual = fb.virtual_height;
+    uint64 base, size;
+    uint32 pitch, w, h;
+    fb_scan(&base, &size, &pitch, &w, &h);
+    var.xres = var.xres_virtual = w;
+    var.yres = h;
+    var.yres_virtual = vc4_native_is_active() ? 2 * h : fb.virtual_height;
     var.bits_per_pixel = fb.depth;
     return either_copyout(1, arg, &var, sizeof(var));
   }

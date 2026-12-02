@@ -55,7 +55,7 @@ struct dma_cb {
   uint32 ti, src, dst, len, stride, next, pad[2];
 } __attribute__((aligned(32)));
 
-#define CB_ORDER        3            // 32 KiB = 1024 control blocks
+#define CB_ORDER        4            // 64 KiB = 2048 control blocks (1080 rows)
 #define CB_MAX          ((int)((PGSIZE << CB_ORDER) / sizeof(struct dma_cb)))
 
 static struct mutex dma_lock;

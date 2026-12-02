@@ -13,6 +13,12 @@ int vc4_native_page_flip(uint32 slot, uint64 *sequence);
 int vc4_native_wait_vblank(uint64 *sequence);
 int vc4_native_is_active(void);
 uint64 vc4_native_buffer_pa(uint32 slot);
+// Scanout size once active (PV2's active area); -1 when not active.
+int vc4_native_mode(uint32 *width, uint32 *height);
+// vc4 KMS (vc4_firmware_kms.c): attempt the native takeover now, once,
+// unless the command line says vc4native=0.  Called on the first DRM or
+// fbdev client, after cmdline.txt has been read.
+void vc4_kms_try_native(void);
 // Cursor plane (a second HVS plane in both display lists).
 int vc4_native_cursor_set(const uint32 *argb, uint32 w, uint32 h);
 int vc4_native_cursor_move(int x, int y, int visible);
