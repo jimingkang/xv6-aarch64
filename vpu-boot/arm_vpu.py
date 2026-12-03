@@ -98,11 +98,24 @@ ARMSTUB = (
     0x00080000, 0x00000000)
 ARM_RAM = 0xc0000000                  # ARM physical 0, uncached alias
 
+import os
+import subprocess
+
+
+def _git_rev():
+    try:
+        return subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], capture_output=True,
+                              text=True, timeout=5).stdout.strip() or '?'
+    except Exception:
+        return '?'
+
+
 AVAR = 0x8001f200
 (A_STEP, A_MU16, A_BAUD, A_PROC, A_ID, A_C0, A_DIG0, A_DIG1, A_DIG2,
  A_DIG3, A_PWR, A_IMAGE, A_USB, A_GPWR, A_GRAFX, A_ASBS, A_ASBM, A_V3DCTL, A_EMMC,
  A_EXP, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT, A_PLLD, A_PLLDLOCK,
- A_HDREV0, A_HDMCTL, A_HDREV1, A_PLLA, A_PLLALOCK, A_HVSBASE) = range(33)
+ A_HDREV0, A_HDMCTL, A_HDREV1, A_PLLA, A_PLLALOCK, A_HVSBASE,
+ A_ECTRL0, A_ECTRL1, A_ECTRL2) = range(36)
 
 
 class ARM:
@@ -536,5 +549,8 @@ class ARM:
                           (' HVS_DISPSTAT1=0x', A_HVSSTAT),
                           ('\r\n  HDMI_CORE_REV before HD_M_CTL=0x', A_HDREV0),
                           (' HD_M_CTL=0x', A_HDMCTL), (' after=0x', A_HDREV1),
-                          (' HVS_DISPBASE1=0x', A_HVSBASE)):
+                          (' HVS_DISPBASE1=0x', A_HVSBASE),
+                          ('\r\n  vpu-boot ECTRL=%s build %s: DISPECTRL before=0x'
+                           % (os.environ.get('VPU_ECTRL') or '0', _git_rev()), A_ECTRL0),
+                          (' after=0x', A_ECTRL1), (' at ARM release=0x', A_ECTRL2)):
             puts_hex(text, AVAR + 4 * idx)

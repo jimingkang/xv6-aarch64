@@ -18,7 +18,7 @@ CSC/FIFO, PV2 enable, VID_CTL, DVI mode, FIFO recenter.
 import os
 from arm_vpu import (PASS, ST_CLO, CM_SRC_PLLC_PER, CM_ENAB, CM_GATE, A2W_XOSC_CTRL,
                      AVAR, A_DSTEP, A_LOCK, A_SCHED, A_PVSTAT, A_HVSSTAT,
-                     A_HDREV0, A_HDMCTL, A_HDREV1, A_HVSBASE, A_PLLD, CM_SRC_PLLD_PER, CM_MASH1)
+                     A_HDREV0, A_HDMCTL, A_HDREV1, A_HVSBASE, A_ECTRL0, A_ECTRL1, A_ECTRL2, A_PLLD, CM_SRC_PLLD_PER, CM_MASH1)
 
 # mode.  Default 1280x720@60 (CEA VIC 4, 74.25 MHz, +hsync +vsync): what
 # start.elf picks from the EDID of the Hitachi TV on the bench, which shows
@@ -280,15 +280,24 @@ class Display:
         # any channel is set up: with DISPCTRL.ENABLE still clear the
         # channel registers below read back 0 (DISPBASE1=0, DISPBKGND1=0)
         # and channel 1 stays in MODE INIT with a zero-sized FIFO.
+        # DISPECTRL as found (reported on the UART: "vpu-boot ECTRL=...").
+        a = self.a
+        a.mov(1, HVS_DISPECTRL); a.ld(0, 1); self.arm.save(0, A_ECTRL0)
+        # make ECTRL=pre (experiment): clear bit 31 while the HVS is still
+        # disabled, in case the bit only takes a write before DISPCTRL.ENABLE.
+        if ECTRL == 'pre':
+            self.d.rmw(HVS_DISPECTRL, andm=0x7fffffff)
         self.d.rmw(HVS_DISPCTRL, andm=~(3 << 18) & 0xffffffff, orm=(1 << 31) | (3 << 18))
-        # make ECTRL=1|se (experiment): DISPECTRL is left at its reset value
-        # 0x813f0000, start.elf leaves 0x71bf0000.  Bit 31 (SECURE_MODE in
-        # Linux vc4_regs.h) is the suspect for ARM stores to display-list
-        # RAM hanging the board: 1 clears bit 31, se writes start.elf's value.
-        if ECTRL == '1':
+        # make ECTRL=1|se|pre (make nosecure): DISPECTRL is left at its reset
+        # value 0x813f0000, start.elf leaves 0x71bf0000.  Bit 31 (SECURE_MODE
+        # in Linux vc4_regs.h): with it set, ARM stores to the HVS stall the
+        # CPU that issues them (board, ab82595).  1 and pre clear bit 31
+        # (pre also before the enable above), se writes start.elf's value.
+        if ECTRL in ('1', 'pre'):
             self.d.rmw(HVS_DISPECTRL, andm=0x7fffffff)
         elif ECTRL == 'se':
             self.w(HVS_DISPECTRL, 0x71bf0000)
+        a.mov(1, HVS_DISPECTRL); a.ld(0, 1); self.arm.save(0, A_ECTRL1)
         # The display-list RAM ignores writes while DISPCTRL.ENABLE is clear
         # too: written before the enable, the board read back power-on junk
         # in words 0..31 (word 0 = 0xdff72ffe) and channel 1 scanned that.
@@ -402,5 +411,6 @@ class Display:
         self.mark(' done' if not stop else ' stop-' + stop)
         a.label(skip)
         self.wait(HVS_DISPSTAT1, 0x3f << 12, 1, 100000, 0x504)  # frame counter moves
-        for reg, idx in ((HDMI_SCHED, A_SCHED), (PV_STAT, A_PVSTAT), (HVS_DISPSTAT1, A_HVSSTAT)):
+        for reg, idx in ((HDMI_SCHED, A_SCHED), (PV_STAT, A_PVSTAT), (HVS_DISPSTAT1, A_HVSSTAT),
+                         (HVS_DISPECTRL, A_ECTRL2)):
             a.mov(1, reg); a.ld(0, 1); arm.save(0, idx)
