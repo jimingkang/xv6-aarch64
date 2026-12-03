@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1080" viewBox="0 0 1600 1080" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1600" height="1080" fill="#fafbfc"/>
+<text x="800.0" y="36" font-size="22" fill="#111" text-anchor="middle" font-weight="bold">两个平面的 list 0：桌面 + 硬件光标（vpu-boot，vpunative=1，ARM 经 DMA 通道 5 写）</text>
+<text x="800.0" y="60" font-size="12.5" fill="#555" text-anchor="middle">按 vc4_native.c 的 build_list() / plane_words() 画；list 0 在字 32，list 1 在字 48，每张 16 字，DISPLIST1 在两者间切换；光标位置取屏幕中心 (640,360) 为例</text>
+<rect x="30" y="90" width="640" height="600" rx="8" fill="#faf7fd" stroke="#6a3d9a" stroke-width="2"/>
+<text x="350" y="116" font-size="16" fill="#6a3d9a" text-anchor="middle" font-weight="bold">dlist SRAM（0x7E402000）· list 0 = 字 32..46</text>
+<text x="350" y="136" font-size="12" fill="#555" text-anchor="middle">DISPLIST1 = 32 时，HVS 每一行都从字 32 走到 END</text>
+<rect x="100" y="156" width="556" height="28" rx="4" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="90" y="175" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">32</text>
+<text x="112" y="175" font-size="13" fill="#000" text-anchor="start" font-weight="bold" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">47007817</text>
+<text x="202" y="175" font-size="12" fill="#333" text-anchor="start">控制：有效·7 字·RGBA8888·1:1·扩展</text>
+<rect x="100" y="190" width="556" height="28" rx="4" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="90" y="209" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">33</text>
+<text x="112" y="209" font-size="13" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">ff000000</text>
+<text x="202" y="209" font-size="12" fill="#333" text-anchor="start">pos0：x=0 y=0 · α=255</text>
+<rect x="100" y="224" width="556" height="28" rx="4" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="90" y="243" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">34</text>
+<text x="112" y="243" font-size="13" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">42d00500</text>
+<text x="202" y="243" font-size="12" fill="#333" text-anchor="start">pos2：固定 α · 高 720 · 宽 1280</text>
+<rect x="100" y="258" width="556" height="28" rx="4" fill="#f2f2f2" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="90" y="277" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">35</text>
+<text x="112" y="277" font-size="13" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="202" y="277" font-size="12" fill="#888" text-anchor="start">上下文（HVS 自己写，扫描中不碰）</text>
+<rect x="100" y="292" width="556" height="28" rx="4" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="90" y="311" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">36</text>
+<text x="112" y="311" font-size="13" fill="#000" text-anchor="start" font-weight="bold" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">c6000000</text>
+<text x="202" y="311" font-size="12" fill="#333" text-anchor="start">像素指针 → buf 0（翻页时另一张是 c6384000）</text>
+<rect x="100" y="326" width="556" height="28" rx="4" fill="#f2f2f2" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="90" y="345" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">37</text>
+<text x="112" y="345" font-size="13" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="202" y="345" font-size="12" fill="#888" text-anchor="start">指针上下文（HVS 自己写）</text>
+<rect x="100" y="360" width="556" height="28" rx="4" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="90" y="379" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">38</text>
+<text x="112" y="379" font-size="13" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">00001400</text>
+<text x="202" y="379" font-size="12" fill="#333" text-anchor="start">行跨度 5120 B（1280×4）</text>
+<rect x="100" y="394" width="556" height="28" rx="4" fill="#e3ecfa" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="90" y="413" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">39</text>
+<text x="112" y="413" font-size="13" fill="#000" text-anchor="start" font-weight="bold" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">47006017</text>
+<text x="202" y="413" font-size="12" fill="#333" text-anchor="start">控制：同上但不扩展（预乘 ARGB）</text>
+<rect x="100" y="428" width="556" height="28" rx="4" fill="#e3ecfa" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="90" y="447" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">40</text>
+<text x="112" y="447" font-size="13" fill="#000" text-anchor="start" font-weight="bold" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">ff168280</text>
+<text x="202" y="447" font-size="12" fill="#333" text-anchor="start">pos0：x=640 y=360 · α=255</text>
+<rect x="626" y="433" width="24" height="18" rx="3" fill="#fff3e0" stroke="#c25a00" stroke-width="1.2"/>
+<text x="638" y="446" font-size="11" fill="#c25a00" text-anchor="middle" font-weight="bold">移</text>
+<rect x="100" y="462" width="556" height="28" rx="4" fill="#e3ecfa" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="90" y="481" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">41</text>
+<text x="112" y="481" font-size="13" fill="#000" text-anchor="start" font-weight="bold" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">2013000c</text>
+<text x="202" y="481" font-size="12" fill="#333" text-anchor="start">pos2：逐像素预乘 α · 高 19 · 宽 12</text>
+<rect x="626" y="467" width="24" height="18" rx="3" fill="#fff3e0" stroke="#c25a00" stroke-width="1.2"/>
+<text x="638" y="480" font-size="11" fill="#c25a00" text-anchor="middle" font-weight="bold">移</text>
+<rect x="100" y="496" width="556" height="28" rx="4" fill="#f2f2f2" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="90" y="515" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">42</text>
+<text x="112" y="515" font-size="13" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="202" y="515" font-size="12" fill="#888" text-anchor="start">上下文（HVS 自己写）</text>
+<rect x="100" y="530" width="556" height="28" rx="4" fill="#e3ecfa" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="90" y="549" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">43</text>
+<text x="112" y="549" font-size="13" fill="#000" text-anchor="start" font-weight="bold" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">c0xxxxxx</text>
+<text x="202" y="549" font-size="12" fill="#333" text-anchor="start">像素指针 → 光标图（64×64 页，cursor_pa）</text>
+<rect x="626" y="535" width="24" height="18" rx="3" fill="#fff3e0" stroke="#c25a00" stroke-width="1.2"/>
+<text x="638" y="548" font-size="11" fill="#c25a00" text-anchor="middle" font-weight="bold">移</text>
+<rect x="100" y="564" width="556" height="28" rx="4" fill="#f2f2f2" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="90" y="583" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">44</text>
+<text x="112" y="583" font-size="13" fill="#000" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="202" y="583" font-size="12" fill="#888" text-anchor="start">指针上下文（HVS 自己写）</text>
+<rect x="100" y="598" width="556" height="28" rx="4" fill="#e3ecfa" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="90" y="617" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">45</text>
+<text x="112" y="617" font-size="13" fill="#000" text-anchor="start" font-weight="bold" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">00000030</text>
+<text x="202" y="617" font-size="12" fill="#333" text-anchor="start">行跨度 48 B（12×4）</text>
+<rect x="626" y="603" width="24" height="18" rx="3" fill="#fff3e0" stroke="#c25a00" stroke-width="1.2"/>
+<text x="638" y="616" font-size="11" fill="#c25a00" text-anchor="middle" font-weight="bold">移</text>
+<rect x="100" y="632" width="556" height="28" rx="4" fill="#ffffff" stroke="#444" stroke-width="1.2"/>
+<text x="90" y="651" font-size="12.5" fill="#555" text-anchor="end" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">46</text>
+<text x="112" y="651" font-size="13" fill="#000" text-anchor="start" font-weight="bold" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">80000000</text>
+<text x="202" y="651" font-size="12" fill="#333" text-anchor="start">END：两个平面到此为止</text>
+<polyline points="52,156 44,156 44,388 52,388" fill="none" stroke="#2e7d32" stroke-width="2"/>
+<text x="38" y="252.0" font-size="13" fill="#2e7d32" text-anchor="middle" font-weight="bold">平</text>
+<text x="38" y="268.0" font-size="13" fill="#2e7d32" text-anchor="middle" font-weight="bold">面</text>
+<text x="38" y="284.0" font-size="13" fill="#2e7d32" text-anchor="middle" font-weight="bold">0</text>
+<text x="38" y="300.0" font-size="13" fill="#2e7d32" text-anchor="middle" font-weight="bold">桌</text>
+<text x="38" y="316.0" font-size="13" fill="#2e7d32" text-anchor="middle" font-weight="bold">面</text>
+<polyline points="52,394 44,394 44,626 52,626" fill="none" stroke="#1f5fae" stroke-width="2"/>
+<text x="38" y="490.0" font-size="13" fill="#1f5fae" text-anchor="middle" font-weight="bold">平</text>
+<text x="38" y="506.0" font-size="13" fill="#1f5fae" text-anchor="middle" font-weight="bold">面</text>
+<text x="38" y="522.0" font-size="13" fill="#1f5fae" text-anchor="middle" font-weight="bold">1</text>
+<text x="38" y="538.0" font-size="13" fill="#1f5fae" text-anchor="middle" font-weight="bold">光</text>
+<text x="38" y="554.0" font-size="13" fill="#1f5fae" text-anchor="middle" font-weight="bold">标</text>
+<text x="350" y="680" font-size="12" fill="#555" text-anchor="middle">字 47 空闲；字 48..62 是 list 1（同样两个平面，字 52 = c6384000）</text>
+<rect x="710" y="90" width="300" height="150" rx="8" fill="#efe6f8" stroke="#6a3d9a" stroke-width="2"/>
+<text x="860" y="114" font-size="14.5" fill="#6a3d9a" text-anchor="middle" font-weight="bold">HVS 寄存器（DMA 写）</text>
+<text x="728" y="142" font-size="13.5" fill="#000" text-anchor="start" font-weight="bold" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">DISPLIST1 = 32  ⇄  48</text>
+<text x="728" y="166" font-size="12" fill="#333" text-anchor="start">翻页 / 增删平面：先在另一张</text>
+<text x="728" y="184" font-size="12" fill="#333" text-anchor="start">list 建好，再切这一个字，</text>
+<text x="728" y="202" font-size="12" fill="#333" text-anchor="start">HVS 下一帧开始才换过去</text>
+<text x="728" y="226" font-size="12" fill="#555" text-anchor="start">DISPCTRL1：通道 1 · 1280×720</text>
+<polyline points="710,150 674,150" fill="none" stroke="#6a3d9a" stroke-width="2.2" marker-end="url(#ar)"/>
+<rect x="710" y="270" width="300" height="300" rx="8" fill="#ffffff" stroke="#777" stroke-width="1.5"/>
+<text x="860" y="294" font-size="14" fill="#444" text-anchor="middle" font-weight="bold">DDR（像素数据，HVS 自己读）</text>
+<rect x="726" y="308" width="268" height="70" rx="8" fill="#eef7ee" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="736" y="330" font-size="12.5" fill="#222" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">buf 0  PA 0x06000000</text>
+<text x="736" y="350" font-size="11.5" fill="#555" text-anchor="start">1280×720 XRGB · 字 36 指这里</text>
+<text x="736" y="368" font-size="11.5" fill="#555" text-anchor="start">（buf 1 = 0x06384000，给 list 1）</text>
+<rect x="726" y="392" width="268" height="80" rx="8" fill="#eef3fb" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="736" y="414" font-size="12.5" fill="#222" text-anchor="start">光标页 cursor_pa（16 KiB）</text>
+<text x="736" y="434" font-size="11.5" fill="#555" text-anchor="start">win32k 的 12×19 箭头，预乘 ARGB</text>
+<text x="736" y="452" font-size="11.5" fill="#555" text-anchor="start">透明处 α=0，HVS 逐像素混合</text>
+<text x="860" y="500" font-size="12" fill="#333" text-anchor="middle">HVS 按每个平面的指针 + 跨度</text>
+<text x="860" y="518" font-size="12" fill="#333" text-anchor="middle">取它在当前行的那一段像素</text>
+<text x="860" y="548" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">ARM 只管 list 里的字，不搬像素</text>
+<polyline points="670,306 726,340" fill="none" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ar)"/>
+<polyline points="670,544 726,430" fill="none" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="1310.0" y="88" font-size="14" fill="#6a3d9a" text-anchor="middle" font-weight="bold">HVS 通道 1 合成结果 → FIFO 1 → PV2 → HDMI</text>
+<rect x="1050" y="98" width="520" height="292" rx="2" fill="#cfe3f7" stroke="#333" stroke-width="2"/>
+<text x="1060" y="118" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">plane 0：桌面（buf 0 全帧）</text>
+<rect x="1090" y="140" width="200" height="120" rx="2" fill="#ffffff" stroke="#666" stroke-width="1"/>
+<rect x="1090" y="140" width="200" height="18" rx="2" fill="#3b6db3" stroke="#666" stroke-width="1"/>
+<rect x="1330" y="180" width="190" height="150" rx="2" fill="#ffffff" stroke="#666" stroke-width="1"/>
+<rect x="1330" y="180" width="190" height="18" rx="2" fill="#3b6db3" stroke="#666" stroke-width="1"/>
+<text x="1425" y="260" font-size="11" fill="#555" text-anchor="middle">camview 窗口</text>
+<text x="1425" y="276" font-size="11" fill="#555" text-anchor="middle">（也在 plane 0 里）</text>
+<polygon points="1310.0,244.0 1310.0,263.0 1315.0,258.0 1318.0,265.0 1321.0,263.0 1318.0,257.0 1323.0,257.0" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<rect x="1307.0" y="241.0" width="19" height="27" rx="2" fill="none" stroke="#1f5fae" stroke-width="1.5" stroke-dasharray="3 2"/>
+<polyline points="1250.0,306.0 1306.0,264.0" fill="none" stroke="#1f5fae" stroke-width="1.6" marker-end="url(#ar)"/>
+<text x="1246.0" y="320.0" font-size="12" fill="#1f5fae" text-anchor="middle" font-weight="bold">plane 1：光标 12×19 @ (640,360)</text>
+<line x1="1050" y1="247.24444444444444" x2="1570" y2="247.24444444444444" stroke="#c62828" stroke-width="1.6" stroke-dasharray="6 3"/>
+<text x="1574" y="251.24444444444444" font-size="11" fill="#c62828" text-anchor="start">行 y</text>
+<rect x="1050" y="412" width="520" height="196" rx="8" fill="#fff7f7" stroke="#c62828" stroke-width="1.5"/>
+<text x="1310.0" y="434" font-size="14" fill="#c62828" text-anchor="middle" font-weight="bold">HVS 合成一行（例如 y = 368）</text>
+<text x="1068" y="460" font-size="12" fill="#333" text-anchor="start">① 从 DISPLIST1=32 开始，读 plane 0 的 7 个字</text>
+<text x="1068" y="480" font-size="12" fill="#333" text-anchor="start">   y 在 0..719 内 → 从 buf 0 取这一行 1280 个像素，铺底</text>
+<text x="1068" y="500" font-size="12" fill="#333" text-anchor="start">② 读字 39 的 plane 1：y 在 360..378 内</text>
+<text x="1068" y="520" font-size="12" fill="#333" text-anchor="start">   → 从光标页取这一行 12 个像素，按 α 叠在 x=640..651</text>
+<text x="1068" y="540" font-size="12" fill="#333" text-anchor="start">③ 读到字 46 END，这一行完成，送 FIFO 1</text>
+<text x="1068" y="560" font-size="12" fill="#333" text-anchor="start">不在光标那 19 行时，plane 1 这一行什么都不贡献</text>
+<text x="1068" y="580" font-size="12" fill="#333" text-anchor="start">上下文字 35/37/42/44 = HVS 记录每个平面读到哪</text>
+<text x="800.0" y="720" font-size="17" fill="#111" text-anchor="middle" font-weight="bold">什么时候写哪些字（全部经 DMA 通道 5：bcm2835_dma_store，同步，控制字最后）</text>
+<rect x="30" y="736" width="500" height="290" rx="10" fill="#fff8f0" stroke="#c25a00" stroke-width="2"/>
+<text x="280.0" y="762" font-size="15" fill="#c25a00" text-anchor="middle" font-weight="bold">① 光标移动（最常见）</text>
+<text x="48" y="790" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">cursor_apply_locked()，光标已在屏上</text>
+<text x="48" y="812" font-size="12.5" fill="#222" text-anchor="start">只改当前在扫描的那张 list，原地改 4 个字：</text>
+<text x="48" y="834" font-size="12.5" fill="#222" text-anchor="start">  字 40、41（pos0、pos2）：一次 dl_wn 写 2 个字</text>
+<text x="48" y="856" font-size="12.5" fill="#222" text-anchor="start">  字 43（指针）、字 45（跨度）：各一次 dl_w</text>
+<text x="48" y="878" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">不写</text>
+<text x="48" y="900" font-size="12.5" fill="#222" text-anchor="start">  控制字 39、上下文字 42/44、END</text>
+<text x="48" y="922" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">生效</text>
+<text x="48" y="944" font-size="12.5" fill="#222" text-anchor="start">  HVS 下一帧开始重新读这些字</text>
+<text x="48" y="966" font-size="12.5" fill="#222" text-anchor="start">  不用切 DISPLIST1，不用重画桌面</text>
+<text x="48" y="988" font-size="12.5" fill="#222" text-anchor="start">  移出屏幕边：像 Linux 一样裁剪 → 改指针/宽高</text>
+<rect x="550" y="736" width="500" height="290" rx="10" fill="#f3f7fd" stroke="#1f5fae" stroke-width="2"/>
+<text x="800.0" y="762" font-size="15" fill="#1f5fae" text-anchor="middle" font-weight="bold">② 光标出现 / 消失（list 结构变了）</text>
+<text x="568" y="790" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">commit_locked()</text>
+<text x="568" y="812" font-size="12.5" fill="#222" text-anchor="start">在另一张 list（如字 48）按平面表重建：</text>
+<text x="568" y="834" font-size="12.5" fill="#222" text-anchor="start">  先写各平面的非控制字，再从后往前写控制字</text>
+<text x="568" y="856" font-size="12.5" fill="#222" text-anchor="start">  有光标：桌面 7 字 + 光标 7 字 + END</text>
+<text x="568" y="878" font-size="12.5" fill="#222" text-anchor="start">  没光标：桌面 7 字 + END（字 55）</text>
+<text x="568" y="900" font-size="12.5" fill="#222" text-anchor="start">然后写 DISPLIST1 = 48，等一帧，act 换过去</text>
+<text x="568" y="922" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">串口</text>
+<text x="568" y="944" font-size="12.5" fill="#222" text-anchor="start">  vc4-native: cursor plane on: new list,</text>
+<text x="568" y="966" font-size="12.5" fill="#222" text-anchor="start">  DISPLIST1 switch（前 4 次打印）</text>
+<rect x="1070" y="736" width="500" height="290" rx="10" fill="#f4faf4" stroke="#2e7d32" stroke-width="2"/>
+<text x="1320.0" y="762" font-size="15" fill="#2e7d32" text-anchor="middle" font-weight="bold">③ 翻页（win32k 每帧）</text>
+<text x="1088" y="790" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">commit_locked(slot)</text>
+<text x="1088" y="812" font-size="12.5" fill="#222" text-anchor="start">在另一张 list 重建：字 36/52 指向新前缓冲</text>
+<text x="1088" y="834" font-size="12.5" fill="#222" text-anchor="start">  buf 0 = c6000000，buf 1 = c6384000</text>
+<text x="1088" y="856" font-size="12.5" fill="#222" text-anchor="start">  光标平面原样带过去（位置是平面表里的）</text>
+<text x="1088" y="878" font-size="12.5" fill="#222" text-anchor="start">写 DISPLIST1 切过去，等 vblank</text>
+<text x="1088" y="900" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">确认</text>
+<text x="1088" y="922" font-size="12.5" fill="#222" text-anchor="start">  DISPLACT1 落在新 list 里才算完成</text>
+<text x="1088" y="944" font-size="12.5" fill="#222" text-anchor="start">  没落进去就再等，最多 3 帧（2353a46）</text>
+<text x="1088" y="966" font-size="12.5" fill="#222" text-anchor="start">  否则 win32k 会退回直接画前缓冲 → 撕裂</text>
+<text x="800.0" y="1064" font-size="12" fill="#555" text-anchor="middle">相关提交：5e066d4 平面表 + list 双缓冲 · 9aa46a3 HVS 写走 DMA 通道 5 · 2353a46 翻页确认多等几帧 · 源码 kernel/drivers/gpu/drm/vc4/vc4_native.c</text></svg>
