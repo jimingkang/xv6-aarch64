@@ -4,6 +4,7 @@
 
 - **图 A**：`~/Downloads/imx219_camera-arch-imx219-display.svg` 右侧的“显示输出”面板，仓库里是 `doc/images/imx219-camera-arch-native.png`。下文的“①生产者、②DDR、③vc4_native/DMA、④HVS、⑤输出链、⑥三张卡片”指的就是这个面板从上到下的各块。
 - **图 B**：时序图 `doc/images/vc4-native-flow.png`。
+- **动画**：`doc/readme/videos/vc4-native-steps.mp4`，按本文 0–8 步播放（左：串口日志；中：dlist SRAM 字 0–63、DISPLIST1 和“HVS 正在扫”的黄框；右：DDR、屏幕、win32k / vc4_native / DMA 通道 5）。源码 `tools/manim/vc4_native_steps_anim.py`。
 
 运行条件：bootcode 是 `bootcode-nosecure-fw.bin`，cmdline 带 `vpunative=1 vpuectrl=0 vc4regs=1`，内核在 9aa46a3 之后（HVS 的写全部走 DMA 通道 5）。
 
@@ -41,7 +42,7 @@ vc4-dlist 48: 757ebeff 6ffff9f2 …
 - `HVS_LIST1=0`：当前 HVS 读的是字 0 起的 VPU 表。
 - `HVS_ECTRL=71bf0000`：bit31 已经清掉，这是 fw bootcode 的作用。
 
-dlist 字 0–7 就是 VPU 的单平面表：控制字 47007817、尺寸 42d00500、指针 c6000000、END。其中字 3、5 是上下文字（1960000、fc24f400），HVS 正在扫这张表，所以它们一直在变。字 32 和 48 往后是随机值。
+dlist 字 0–7 就是 VPU 的单平面表：控制字 47007817、尺寸 42d00500、指针 fc000000（字 4，即 VPU 自己的帧缓冲，物理地址 0x3c000000）、END。其中字 3、5 是上下文字（1960000、fc24f400），HVS 正在扫这张表，所以它们一直在变。字 32 和 48 往后是随机值。
 
 对应图 A ④ 的 SRAM 放大条：0–7 是“旧”，8–31 是随机值，32 和 48 还没有我们的表。
 
@@ -124,7 +125,7 @@ vc4-step: frame ok 35
 3. **经 DMA 写 DISPLIST1 = 0x20**，回读也是 20。
 4. 等到帧号变成 0x35，说明 HVS 至少开始了新的一帧。新的一帧开始时，HVS 锁存了 DISPLIST1=32，从这一帧起每一行都从字 32 走到 END。
 
-**这就是画面切换的那一刻**：上一帧来自 VPU 表（字 0，指向 c6000000），这一帧来自我们的 list 0（字 32，也指向 c6000000）。两张表都指向 slot 0，但 slot 0 刚被清零，所以屏幕在这一刻变黑，直到 win32k 画出第一帧桌面。
+**这就是画面切换的那一刻**：上一帧来自 VPU 表（字 0，指向 VPU 的帧缓冲 fc000000），这一帧来自我们的 list 0（字 32，指向 slot 0 = c6000000）。slot 0 刚被清零，所以屏幕在这一刻变黑，直到 win32k 画出第一帧桌面。
 
 对应图 A ④：DISPLIST1 的箭头从“0–7 旧”移到“32–46 list 0”（实线框）。
 
@@ -192,7 +193,7 @@ camview: frame 120 seq 414 … up 709
 
 | 时刻 | DISPLIST1 | HVS 读哪张表 | 屏幕显示什么 |
 |---|---|---|---|
-| 接管前 | 0 | 字 0–7（VPU 写的） | slot 0（vpu-boot 拷过来的启动帧） |
+| 接管前 | 0 | 字 0–7（VPU 写的）→ fc000000 | VPU 帧缓冲 0x3c000000 里的启动画面 |
 | 写完两张新表 | 0 | 仍是字 0–7 | 不变（新表写在别处） |
 | `write DISPLIST1 = 20` 之后的下一帧 | 32 | list 0 → c6000000 | slot 0（刚清零，变黑） |
 | `page flip, DISPLIST1 = 30` | 48 | list 1 → c6384000 | slot 1：win32k 画的第一帧桌面 |
