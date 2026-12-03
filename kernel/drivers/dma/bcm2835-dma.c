@@ -58,6 +58,16 @@ struct dma_cb {
 #define CB_ORDER        4            // 64 KiB = 2048 control blocks (1080 rows)
 #define CB_MAX          ((int)((PGSIZE << CB_ORDER) / sizeof(struct dma_cb)))
 
+// Store channel (bcm2835_dma_store): a second full channel in the ARM's
+// share of the mask, so a store never waits behind a blit.
+#define STORE_CHAN      5
+#define STORE_CH(off)   (DMA_BASE + STORE_CHAN * 0x100UL + (off))
+
+static struct spinlock store_lock;
+static struct dma_cb *store_cb;      // cb at 0, source words from +64
+static uint64 store_pa;
+static int store_ok, store_fail;
+
 static struct mutex dma_lock;
 static struct dma_cb *cbs;
 static uint64 cbs_pa;
@@ -224,12 +234,79 @@ bcm2835_dma_poke(uint32 bus_dst, uint32 val, int ms, uint32 *csp, uint32 *dbgp)
   return r;
 }
 
+int
+bcm2835_dma_store_available(void)
+{
+  return store_ok;
+}
+
+int
+bcm2835_dma_store(uint32 bus_dst, const uint32 *src, int n)
+{
+  volatile uint32 *data;
+  uint64 deadline;
+  uint32 cs = 0;
+  int r = 0;
+
+  if(!store_ok || n <= 0 || n > BCM2835_STORE_MAX)
+    return -1;
+  acquire(&store_lock);
+  data = (volatile uint32 *)((char *)store_cb + 64);
+  for(int i = 0; i < n; i++)
+    data[i] = src[i];
+  store_cb->ti = TI_WAIT_RESP | (n > 1 ? TI_SRC_INC | TI_DEST_INC : 0);
+  store_cb->src = BUS(store_pa + 64);
+  store_cb->dst = bus_dst;
+  store_cb->len = 4 * n;
+  store_cb->stride = store_cb->next = 0;
+  store_cb->pad[0] = store_cb->pad[1] = 0;
+  clean_range(store_cb, 64 + 4 * n);
+
+  wr(STORE_CH(DMA_CS), CS_END | CS_INT);
+  wr(STORE_CH(DMA_DEBUG), DEBUG_ERRORS);
+  wr(STORE_CH(DMA_CONBLK_AD), BUS(store_pa));
+  wr(STORE_CH(DMA_CS), CS_ACTIVE | CS_WAIT_WRITES | CS_PRIORITY(15) |
+                       CS_PANIC(15));
+  deadline = r_cntvct_el0() + r_cntfrq_el0() / 500;     // 2 ms
+  while(((cs = rd(STORE_CH(DMA_CS))) & CS_END) == 0){
+    if((cs & CS_ERROR) || r_cntvct_el0() >= deadline){
+      r = -1;
+      break;
+    }
+  }
+  if(cs & CS_ERROR)
+    r = -1;
+  if(r < 0){
+    if(store_fail++ < 4)
+      printf("bcm2835-dma: ch%d store of %d words to %x failed cs=%x "
+             "debug=%x\n", STORE_CHAN, n, bus_dst, cs,
+             rd(STORE_CH(DMA_DEBUG)));
+    wr(STORE_CH(DMA_CS), CS_RESET);
+    for(int i = 0; i < 1000 && (rd(STORE_CH(DMA_CS)) & CS_RESET); i++)
+      ;
+    wr(STORE_CH(DMA_DEBUG), DEBUG_ERRORS);
+  } else
+    wr(STORE_CH(DMA_CS), CS_END | CS_INT);
+  release(&store_lock);
+  return r;
+}
+
 static void
 bcm2835_dma_init(void)
 {
   char opt[8];
 
   mutex_init(&dma_lock, "bcm2835-dma");
+  initlock(&store_lock, "bcm2835-dma-store");
+  if((store_cb = __get_free_pages(0)) != 0){
+    store_pa = V2P(store_cb);
+    wr(DMA_ENABLE_REG, rd(DMA_ENABLE_REG) | (1U << STORE_CHAN));
+    wr(STORE_CH(DMA_CS), CS_RESET);
+    for(int i = 0; i < 1000 && (rd(STORE_CH(DMA_CS)) & CS_RESET); i++)
+      ;
+    wr(STORE_CH(DMA_DEBUG), DEBUG_ERRORS);
+    store_ok = 1;
+  }
   if(cmdline_get("dma2d", opt, sizeof(opt)) && opt[0] == '0'){
     printf("bcm2835-dma: disabled by dma2d=0\n");
     return;

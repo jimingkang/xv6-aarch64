@@ -195,10 +195,53 @@ hvs_read(uint32 off)
   return *(volatile uint32 *)(VC4_HVS_BASE + off);
 }
 
+// Under vpu-boot every ARM CPU store to the HVS (registers and display-list
+// RAM alike) stalls the core for good, while reads work, CPU stores to
+// PV2/HDMI work, and DMA stores to the HVS work (board probe, 21855f8).
+// hvsdma=1 (the default under vpu-boot) sends every HVS store through a DMA
+// channel (bcm2835_dma_store); hvsdma=0 keeps CPU stores.  Each store is
+// synchronous, so the order of stores (control words last) is kept.
+static int hvs_dma;
+static int hvs_dma_fail;
+
+static void
+hvs_store(uint32 off, const uint32 *v, int n)
+{
+  if(bcm2835_dma_store(0x7e400000U + off, v, n) < 0)
+    hvs_dma_fail++;
+}
+
 static inline void
 hvs_write(uint32 off, uint32 value)
 {
+  if(hvs_dma){
+    hvs_store(off, &value, 1);
+    return;
+  }
   *(volatile uint32 *)(VC4_HVS_BASE + off) = value;
+}
+
+// Display-list RAM word `i` (0..4095).
+static inline void
+dl_w(uint32 i, uint32 v)
+{
+  if(hvs_dma){
+    hvs_store(HVS_DLIST_START + 4 * i, &v, 1);
+    return;
+  }
+  ((volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START))[i] = v;
+}
+
+// `n` consecutive display-list words from `i`; one DMA transfer.
+static void
+dl_wn(uint32 i, const uint32 *v, int n)
+{
+  if(hvs_dma){
+    hvs_store(HVS_DLIST_START + 4 * i, v, n);
+    return;
+  }
+  for(int k = 0; k < n; k++)
+    ((volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START))[i + k] = v[k];
 }
 
 static inline uint32
@@ -446,7 +489,10 @@ static void
 dl_put(volatile uint32 *dlist, uint32 i, uint32 v)
 {
   vstep("dlist write word", i);
-  dlist[i] = v;
+  if(hvs_dma)
+    dl_w((uint32)(dlist - (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START)) + i, v);
+  else
+    dlist[i] = v;
   asm volatile("dsb sy" ::: "memory");
 }
 
@@ -579,7 +625,6 @@ list_base(uint32 k)
 static void
 build_list(uint32 k, uint32 slot)
 {
-  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
   uint32 w[VC4_LIST_PLANES * VC4_DLIST_WORDS + 1], n = 0, index = list_base(k);
 
   for(int i = 0; i < VC4_LIST_PLANES; i++)
@@ -588,10 +633,10 @@ build_list(uint32 k, uint32 slot)
   w[n] = HVS_CTL_END;
   for(uint32 i = 0; i <= n; i++)
     if(i == n || i % VC4_DLIST_WORDS != 0)
-      dl[index + i] = w[i];
+      dl_w(index + i, w[i]);
   asm volatile("dsb sy" ::: "memory");
   for(uint32 i = n; i >= VC4_DLIST_WORDS; i -= VC4_DLIST_WORDS)
-    dl[index + i - VC4_DLIST_WORDS] = w[i - VC4_DLIST_WORDS];
+    dl_w(index + i - VC4_DLIST_WORDS, w[i - VC4_DLIST_WORDS]);
   asm volatile("dsb sy" ::: "memory");
   own_shadow(index);
 }
@@ -1003,8 +1048,19 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     return -1;
   }
 #endif
-  if(mbox_is_vpu_boot())
+  if(mbox_is_vpu_boot()){
+    char o[4];
     printf("vc4-native: taking over under vpu-boot (experimental)\n");
+#if !defined(VC4_NATIVE_DLRW) && !defined(VC4_NATIVE_HVSREG)
+    hvs_dma = !(cmdline_get("hvsdma", o, sizeof(o)) && o[0] == '0');
+#endif
+    if(hvs_dma && !bcm2835_dma_store_available()){
+      printf("vc4-native: no DMA store channel; HVS stores by the CPU\n");
+      hvs_dma = 0;
+    }
+    printf("vc4-native: HVS stores by %s (hvsdma=%d)\n",
+           hvs_dma ? "DMA channel 5" : "the CPU", hvs_dma);
+  }
   vstep("save_registers (reads HVS/PV2)", 0);
   save_registers();
   vstep("registers saved, DISPLIST1 was", native.old_displist);
@@ -1086,6 +1142,20 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     native.scanout_kva = 0;
     return -1;
   }
+  if(hvs_dma){
+    // One harmless store (DISPBKGND1, its own value) before anything that
+    // matters: if DMA cannot store to the HVS either, stay on the VPU list.
+    uint32 v = hvs_read(HVS_DISPBKGND1);
+    hvs_write(HVS_DISPBKGND1, v);
+    vstep("DMA store test DISPBKGND1, reads", hvs_read(HVS_DISPBKGND1));
+    if(hvs_dma_fail){
+      printf("vc4-native: DMA store to the HVS failed; not taking over\n");
+      hvs_dma = 0;
+      free_pages(native.scanout_kva, VC4_SCANOUT_ORDER);
+      native.scanout_kva = 0;
+      return -1;
+    }
+  }
   pick_dlist_base();
   // Everything that can fail without touching the firmware's display is
   // checked first: once NOTIFY_DISPLAY_DONE is sent, start.elf stops HVS
@@ -1143,7 +1213,7 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     }
     v = hvs_read(HVS_DISPBKGND1);
     vstep("hvsreg: DISPBKGND1 read", v);
-    hvs_write(HVS_DISPBKGND1, v);
+    *(volatile uint32 *)(VC4_HVS_BASE + HVS_DISPBKGND1) = v;   // CPU store
     asm volatile("dsb sy" ::: "memory");
     vstep("hvsreg: DISPBKGND1 written back, reads", hvs_read(HVS_DISPBKGND1));
     vwatch("HVS register store", 5);
@@ -1445,12 +1515,12 @@ mirror_lists(uint32 src)
       if(ctx_word(i) || i == VC4_CURSOR_OFF)
         continue;                                    // cursor control: below
       if(dl[f + i] != dl[src + i])
-        dl[f + i] = dl[src + i];
+        dl_w(f + i, dl[src + i]);
     }
     if(cfresh)
-      dl[f + VC4_CURSOR_OFF] = dl[src + VC4_CURSOR_OFF];
+      dl_w(f + VC4_CURSOR_OFF, dl[src + VC4_CURSOR_OFF]);
     if(fresh)
-      dl[f] = dl[src];
+      dl_w(f, dl[src]);
   }
   asm volatile("dsb sy" ::: "memory");
 }
@@ -1468,7 +1538,7 @@ mirror_ptrs(uint32 src)
     uint32 f = native.fw_list[k];
     if(f == 0 || !fw_list_ok(f) || dl[f] != dl[src])
       continue;                                      // not installed yet
-    dl[f + 4] = dl[src + 4];
+    dl_w(f + 4, dl[src + 4]);
   }
   asm volatile("dsb sy" ::: "memory");
 }
@@ -1520,12 +1590,12 @@ repair_own_lists(void)
     }
     for(uint32 i = 1; i <= n; i++)
       if((bad & (1U << i)) && i != VC4_CURSOR_OFF)
-        dl[l + i] = sh[i];
+        dl_w(l + i, sh[i]);
     asm volatile("dsb sy" ::: "memory");
     if(bad & (1U << VC4_CURSOR_OFF))
-      dl[l + VC4_CURSOR_OFF] = sh[VC4_CURSOR_OFF];
+      dl_w(l + VC4_CURSOR_OFF, sh[VC4_CURSOR_OFF]);
     if(bad & 1U)
-      dl[l] = sh[0];
+      dl_w(l, sh[0]);
     asm volatile("dsb sy" ::: "memory");
   }
 }
@@ -1590,19 +1660,19 @@ fwlists_sync(void)
     int put = 0;
     for(uint32 i = 1; i <= n; i++)
       if(!ctx_word(i) && i != VC4_CURSOR_OFF && fs[i] != t[i]){
-        dl[f + i] = t[i];
+        dl_w(f + i, t[i]);
         fs[i] = t[i];
         put = 1;
       }
     if(put)
       asm volatile("dsb sy" ::: "memory");
     if(fs[VC4_CURSOR_OFF] != t[VC4_CURSOR_OFF]){
-      dl[f + VC4_CURSOR_OFF] = t[VC4_CURSOR_OFF];
+      dl_w(f + VC4_CURSOR_OFF, t[VC4_CURSOR_OFF]);
       fs[VC4_CURSOR_OFF] = t[VC4_CURSOR_OFF];
       asm volatile("dsb sy" ::: "memory");
     }
     if(fs[0] != t[0]){
-      dl[f] = t[0];
+      dl_w(f, t[0]);
       fs[0] = t[0];
       asm volatile("dsb sy" ::: "memory");
     }
@@ -1751,7 +1821,6 @@ static int commit_locked(uint32 slot, uint64 *sequence);
 static int
 cursor_apply_locked(void)
 {
-  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
   struct vc4_plane *p = &native.planes[VC4_PLANE_CURSOR];
   uint32 e[VC4_DLIST_WORDS], k = native.act, index = list_base(k);
   int vis = plane_words(p, 0, e);
@@ -1759,11 +1828,10 @@ cursor_apply_locked(void)
               native.shadow[k][VC4_CURSOR_OFF] == p->ctl;
 
   if(vis && shown){
-    volatile uint32 *c = dl + index + VC4_CURSOR_OFF;
-    c[1] = e[1];
-    c[2] = e[2];
-    c[4] = e[4];
-    c[6] = e[6];
+    uint32 c = index + VC4_CURSOR_OFF;
+    dl_wn(c + 1, &e[1], 2);
+    dl_w(c + 4, e[4]);
+    dl_w(c + 6, e[6]);
     asm volatile("dsb sy" ::: "memory");
     own_shadow(index);
     return 0;
@@ -1887,13 +1955,11 @@ commit_locked(uint32 slot, uint64 *sequence)
     // (fwlists_sync() at vblank brings them to it).  The pixel pointer
     // goes in now; the HVS latches it at the next frame start whichever
     // of the two the firmware picks.
-    volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE +
-                                              HVS_DLIST_START);
     native.want_slot = k;
     for(int f = 0; f < 2; f++)
       if(native.fw_list[f] && native.fw_installed[f] &&
          native.fwshadow[f][0] == native.shadow[k][0]){
-        dl[native.fw_list[f] + 4] = native.shadow[k][4];
+        dl_w(native.fw_list[f] + 4, native.shadow[k][4]);
         native.fwshadow[f][4] = native.shadow[k][4];
       }
     asm volatile("dsb sy" ::: "memory");
