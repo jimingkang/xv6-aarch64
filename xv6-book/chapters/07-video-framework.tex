@@ -359,6 +359,26 @@
 \end{itemize}
 其他开关：\code{vc4native=0} 完全不接管，用固件的 640$\times$480 framebuffer；\code{vc4native=2} 只做检查和写空闲 list 字，不写任何寄存器；\code{vc4regs=1} 打印整段 PLL/HDMI/PV/HVS 寄存器。
 
+\paragraph{display list 的两份副本与硬件光标.}
+图~\ref{fig:hvs-cursor-list} 把当前通道 1 的列表按 word 展开。这里的
+\code{DISPLIST1} 是 HVS 输出通道 1 的硬件寄存器；驱动所称的 list 0/list 1 则是两份
+软件列表，分别从 SRAM 的 word 32 和 48 开始。vpu-boot 原先写在 word 0～7 的单平面
+列表没有被搬走：内核接管后只是把 \code{DISPLIST1} 改为 32 或 48，旧列表因不再被引用
+而失效，word 8～31 留作启动代码与内核之间的安全间隔。每份新列表由 7-word 桌面
+plane、7-word cursor plane 和一个 \code{END} 组成，共 15 word；第 16 个 word 用作对齐
+空位。16\,KiB display-list SRAM 总共 4096 word，由三个 HVS 输出通道共享，而不是每个
+通道各有一份。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=\linewidth,height=0.91\textheight,keepaspectratio]{figure/hvs-cursor-list.pdf}
+  \caption{HVS 通道 1 的 display-list 双缓冲。list 0（word 32～46）和 list 1
+    （word 48～62）都包含桌面与硬件光标两个 plane；\code{DISPLIST1} 在 32/48 之间
+    切换。普通光标移动只更新位置、尺寸、像素指针和 pitch，增删 plane 或翻页才在
+    非活动列表中重建并切换起点}
+  \label{fig:hvs-cursor-list}
+\end{sidewaysfigure}
+
 \paragraph{翻页的时序.} 图~\ref{fig:drm-flip} 是原生后端的一次 \code{PAGE\_FLIP}。HVS 只在帧边界读 \code{DISPLIST1}，所以“写寄存器”和“新画面上屏”之间隔着一个垂直消隐；驱动在 \code{commit\_lock}（可睡眠的 mutex）下写寄存器、睡到下一个 VFP-start 中断，再核对 \code{DISPLACT1} 确实换成了目标 list，然后返回 vblank 序号。用户在这之后才去画另一块缓冲，所以不会撕裂。
 
 \begin{figure}[htbp]

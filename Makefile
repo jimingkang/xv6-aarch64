@@ -713,6 +713,14 @@ $U/_camview: $U/camview.o $U/camproc.o $U/jpeg.o $U/win32.o $(ULIB) $(USER_LINK_
 	$(OBJDUMP) -S $@ > $U/camview.asm
 	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/camview.sym
 
+# Retained-mode GUI framework demo.  lvgl.c is a compact LVGL-style object
+# tree and widget renderer; win32.o supplies the user32/GDI transport to the
+# kernel win32k compositor and /dev/dri/card0 KMS backend.
+$U/_lvgldemo: $U/lvgldemo.o $U/lvgl/lvgl.o $U/win32.o $(ULIB) $(USER_LINK_STAMP)
+	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e main -o $@ $(filter-out $(USER_LINK_STAMP),$^)
+	$(OBJDUMP) -S $@ > $U/lvgldemo.asm
+	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/lvgldemo.sym
+
 # Windowed programs: each is its own process on top of the kernel window
 # manager (win32k), linked with the user32/gdi32 library in win32.c.
 WINPROGS = explorer notepad calc cmd taskmgr
@@ -790,6 +798,7 @@ UPROGS=\
 	$U/_camserver\
 	$U/_camview\
 	$U/_camdrm\
+	$U/_lvgldemo\
 	$U/_chrt\
 	$U/_taskset\
 	$U/_nice\

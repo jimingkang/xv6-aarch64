@@ -5,8 +5,9 @@
 
 前面各小节以 OV5647 为例，一层一层地讲。换成 Camera v2 的 IMX219 以后，只有传感器驱动这一层变了（\file{imx219.c}：CCI 地址 \code{0x10}，芯片 ID \code{0x0219}，
 640$\times$480 RAW10、RGGB，\code{warmup\_frames} = 5），\file{unicam.c}、DMA 槽和 \code{/dev/video0} 的接口都不变。
-本小节用两张大图把整条路径放在一起看：图~\ref{fig:cam-arch-imx219} 是静态的分层结构，图~\ref{fig:cam-steps-1}～\ref{fig:cam-steps-6} 是一次
-\code{camserver} 从加载模块到关闭设备的动态过程，按 0–12 步排列。
+本小节用三组图把整条路径放在一起看：图~\ref{fig:cam-arch-imx219} 是采集侧的静态分层结构，
+图~\ref{fig:cam-arch-imx219-display} 把路径延伸到 HVS/HDMI 显示端，图~\ref{fig:cam-steps-1}～\ref{fig:cam-steps-6}
+则是一次 \code{camserver} 从加载模块到关闭设备的动态过程，按 0–12 步排列。
 
 \begin{sidewaysfigure}
   \centering
@@ -15,6 +16,22 @@
     传感器驱动 \file{imx219.c} 与总线（mailbox、GPIO44/45 软件 I$^2$C），以及硬件（IMX219、CSI-2 D-PHY、Unicam、DDR 里的 \code{CAMDMA}）。
     每条边上方写“做什么”，下方写调用的函数；底部的步骤条对应图~\ref{fig:cam-steps-1}～\ref{fig:cam-steps-6} 的 0–12 步}
   \label{fig:cam-arch-imx219}
+\end{sidewaysfigure}
+
+图~\ref{fig:cam-arch-imx219-display} 把同一条采集链继续延伸到显示端。Unicam 把
+RAW10 写入固定的 \code{CAMDMA} 槽；用户态或窗口系统完成 RAW10 解包、去马赛克和
+RGB 转换后，把结果写入 DRM scanout buffer。HVS 不理解 Bayer RAW10，只能读取 RGB
+或受支持的 YUV plane，因此图中两组 DMA 内存不能直接等同：左侧是摄像头采集槽，
+右侧是 HVS 扫描的显示缓冲。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=\linewidth,height=0.90\textheight,keepaspectratio]{figure/imx219-camera-arch-hvs.pdf}
+  \caption{IMX219 从曝光、CSI-2 传输、Unicam DMA、\code{/dev/video0} 和用户态处理，
+    一直到 DRM/KMS、HVS 多平面合成、Pixel Valve 2 与 HDMI 的端到端路径。圆圈中的
+    0～12 对应一次采集的阶段；采集缓冲保存 RAW10，HVS plane 指向的是转换后的 RGB
+    scanout，二者当前由 CPU 转换步骤连接}
+  \label{fig:cam-arch-imx219-display}
 \end{sidewaysfigure}
 
 每一步画成一张卡片：标题说这一步做什么，左上角注明运行的上下文和持有的锁；中间是一条小时序图，泳道从左到右是

@@ -1,1 +1,1 @@
-root=/dev/mmcblk0p3 rootfstype=ext2
+root=/dev/mmcblk0p3 rootfstype=ext2 vpunative=1 vpuectrl=0 vc4native=3 vc4regs=1

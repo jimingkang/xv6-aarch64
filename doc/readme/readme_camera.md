@@ -19,6 +19,14 @@ IMX219/OV5647 的像素仍通过 MIPI CSI-2 进入 Unicam，不能经过 USB UVC
 已验证的真机路径使用轮询完成帧。当前版本进一步加入 CSI1 IRQ 主路径、10 ms watchdog、DMA
 双缓冲及只读 mmap，已通过完整构建，IRQ 主路径仍需烧录后以真机日志确认。
 
+下面这张总图把采集和显示连成一条完整路径。左半边是 IMX219 经 CSI-2、Unicam 和
+`/dev/video0` 产生 RAW10 帧；右半边是用户态或 win32k 把转换后的 RGB 图像放进 DRM
+scanout buffer，再由 HVS 的 display list 合成桌面、摄像头画面和硬件光标，最后经
+Pixel Valve 2 输出到 HDMI。Unicam 与 HVS 都是 DMA 主设备，但前者写入 `CAMDMA`，后者
+读取 RGB scanout；RAW10 不能直接作为 HVS plane，中间仍需要 Bayer 到 RGB 的转换。
+
+![IMX219 从 CSI-2 采集到 HVS/HDMI 显示的完整路径](../svg/imx219-camera-arch-hvs.svg)
+
 ## 0. 文件
 
 | 文件 | 内容 | 对应的 Linux 代码 |

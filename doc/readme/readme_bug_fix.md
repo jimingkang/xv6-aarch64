@@ -1178,3 +1178,217 @@ surface 时，就会把“只有背景色、还没贴图”的半成品显示出
 
 QEMU：camview 在终端之上/之下两种 Z 序下连续截屏，重叠区无变化帧；回归测试通过。
 **真机效果待用户确认。**
+
+## Pi 3 显示链：camview/Explorer 闪烁、条纹与 VC4 接管失败
+
+### 问题范围
+
+这一轮排查同时跨越了四条路径，不能用一个“翻页 bug”概括：
+
+```text
+IMX219 -> Unicam -> RAW10/camproc -> camview 窗口 surface
+                                      |
+                                      v
+                                 win32k 合成
+                                      |
+                                      v
+                  buddy 双缓冲 -> HVS dlist -> PV2 -> HDMI
+                                      ^
+                                      |
+                         start.elf 或 vpu-boot
+```
+
+实测出现过的现象包括：
+
+- `explorer` 与 `camview` 整屏闪烁；
+- 静态桌面正常，启动 `camview` 后闪烁；
+- 静态桌面出现竖纹；
+- 快速移动镜头前物体时出现粗横条；
+- `vpunative=1` 后运行 `explorer` 卡住，`Ctrl-C` 无法结束；
+- start.elf 日志声称接管成功，但显示器仍黑屏。
+
+这些现象最后对应到不同根因。下面按最终证据整理，不采用排查过程中已被后续日志
+推翻的猜测。
+
+### 1. 两套 GUI 同时写显示缓冲
+
+早期测试同时运行了旧 `gui` 和 win32k 的 `explorer/camview`。`gui` 直接写 fb 映射，
+win32k 则维护自己的桌面、窗口 surface 和扫描缓冲；两者写同一显示内存时，屏幕会在
+两套内容间跳变。
+
+验证规则：测试 win32k 时只运行：
+
+```sh
+explorer &
+camview &
+```
+
+不要同时启动旧 `gui`。这只解释最初的“两幅桌面交替”，不能解释后来的 HVS dlist
+闪烁。
+
+### 2. start.elf 全接管导致黑屏
+
+`vc4native=4` 会先发 `NOTIFY_DISPLAY_DONE`。原厂固件收到通知后不只是停止改
+`DISPLIST1`，还会拆掉部分显示链：HVS channel/PV2 乃至上游时钟状态发生变化。
+当时内核只恢复了 HVS/PV2 的一部分，日志可以打印“owns scanout”，但像素并没有真正
+送到 HDMI。因此“驱动状态成功”不等于“物理显示链仍然工作”。
+
+最终策略：
+
+- start.elf 下默认采用 `vc4native=3` 轻接管；
+- `vc4native=0` 保留为固件 fb 回退；
+- `vc4native=2` 仅探测；
+- `vc4native=4` 仅保留作实验，不作为正常模式。
+
+轻接管不关闭固件已经点亮的 PLLH、HDMI PHY、PV2 和 HVS channel，只替换扫描用的
+dlist/缓冲，因而能够稳定输出 1280x720。
+
+### 3. start.elf 周期性抢回 `DISPLIST1`
+
+真机统计显示，即使 ARM 不再发显示 mailbox，start.elf 仍约每秒 10 次把
+`DISPLIST1` 切回固件自己的 list（板上观察到的起点为 `0x664`/`0x994`）。ARM 的
+自有 list 则指向 8 MiB buddy 区中的两张 1280x720 XRGB8888 帧：
+
+```text
+buddy buf0 PA 0x06000000 -> bus 0xc6000000
+buddy buf1 PA 0x06384000 -> bus 0xc6384000
+
+DISPLIST1 -> ARM list A/B ----> buddy buf0/buf1
+          -> firmware list A/B -> 原固件 fb（未镜像时）
+```
+
+只在下一个 vblank 把 `DISPLIST1` 抢回来，会让中间一帧重新显示固件 fb，表现为整屏
+闪烁。修复是把当前平面描述同步到固件两张 list，使固件即使切回自己的 list，也仍然
+扫描同一个 buddy 前缓冲。
+
+### 4. 翻页时整张重写 dlist 引入回归
+
+第一次修复在翻页时整张重写固件 list。翻页可能发生在 HVS 正在解析该 list 时，整表
+更新会让 HVS 看到一半旧值、一半新值；同时还会覆盖 HVS 自己维护的 context word。
+结果是静态 Explorer 也开始闪烁，甚至出现错误宽度/pitch 造成的竖纹。
+
+后续修复把两类更新分开：
+
+1. 翻页关键路径只原子地更新固件 list 的像素指针字；
+2. 整表镜像只在 vblank 窗口执行，并把控制字最后写；
+3. 不再写 HVS context word；
+4. 自有 list 仅比较和修复软件拥有的字段。
+
+这里的原则是：dlist 是 HVS 正在消费的硬件描述符，不能像普通内存结构一样随时整块
+覆盖。
+
+### 5. 自有 list 地址与固件使用区冲突
+
+最初把 ARM 自有 list 放在 word 32/48。真机日志表明 start.elf 会写 dlist SRAM 的
+低地址区域，因此该位置会被覆盖，产生竖纹和闪烁。驱动后来采样整块 dlist RAM，自动
+选择固件没有改动的高地址区（实际使用过 `0xfd0`/`0xfe0`），并保留
+`vc4dlbase=N` 作为诊断覆盖项。
+
+但“读回值变化”不一定表示固件破坏了 list：HVS 扫描期间会更新 context word。早期
+修复把这种硬件写回误判为破坏，又主动把 context 改回 `0xc0c0c0c0`，反而造成周期性
+整块闪烁。最终版本忽略这些硬件拥有的字，并在判定覆盖前重读确认，只改真正不一致的
+软件字段。
+
+### 6. vpu-boot 翻页只等一次 vsync 仍会撕裂
+
+vpu-boot 默认模式已经使用 buddy 双缓冲和 vblank 翻页，但旧实现只在改 dlist 指针前
+等待一次 vsync。HVS 的取数进度比 PV2 的可见输出超前数行：指针写入后，当前扫描周期
+仍可能使用旧前缓冲；函数却立即返回，win32k 随即开始在该缓冲上绘制下一帧。快速运动
+时就会出现粗横条，静态画面则不明显。
+
+修复后的顺序：
+
+```text
+等待 vsync
+  -> 写新扫描指针
+  -> 再等待一次 vsync，确认旧前缓冲已完全离屏
+  -> 返回给 win32k，允许重用旧缓冲
+```
+
+`vpuflip=1` 只用于恢复旧单次等待行为做对照，不应作为正常配置。
+
+### 7. 自动曝光抖动与显示撕裂是两件事
+
+IMX219 室内画面最初严重欠曝，camproc 又把很窄的黑白范围强行拉满，列噪声被放大成
+条纹。加入自动曝光后，快速遮挡镜头会使 AE 大步增减曝光/增益，亮度来回跳，看起来像
+“闪一阵后稳定”。这与上一节的粗横向撕裂同时存在，但根因不同。
+
+最终处理：
+
+- 限制黑白电平拉伸倍数，避免把低动态范围噪声放大；
+- 亮度按 4 帧平均；
+- 进入目标区间后，连续两次评估越界才调整；
+- 锁定后限制单次增益/曝光步长；
+- 保留启动阶段较快的初次收敛。
+
+因此，粗横条由双缓冲归还时序修复，亮度呼吸由 AE 阻尼修复，不能只做其中一项。
+
+### 8. vpu-boot 下 ARM 直接写 HVS 会卡住一个 CPU
+
+`vpunative=1` 让 ARM 绕过 VPU mailbox，直接写 HVS dlist。逐步日志证明：
+
+- 8 MiB buddy 分配、清零、dcache clean 均成功；
+- 同一 buddy 缓冲在 VPU 代写 dlist 的默认模式下能够正常扫描；
+- 最小测试在第一次 ARM dlist store 处停止；
+- 后续更精确的日志显示，尝试写 `HVS_DISPECTRL` 本身也可能不返回；
+- 运行该路径的 CPU 被卡在 MMIO store，其他 CPU 仍可处理中断/串口，所以表面上像
+  “部分系统仍活着”，但 `explorer` 不能收到信号，`Ctrl-C` 无效。
+
+start.elf 下 `DISPECTRL=0x71bf0000`，vpu-boot 下观察到
+`DISPECTRL=0x813f0000`；bit 31 是 `SECURE_MODE`。当前证据支持“vpu-boot 把 HVS
+留在 ARM 非安全访问不能写的状态”。由于清 bit31 本身也需要一次被阻塞的 ARM store，
+不能靠内核超时或回滚解决，必须由 VPU/bootcode 在交出控制前清除。
+
+当前安全行为（HEAD `8f4352b`）：当 `vpunative=1`、`vpuectrl=0` 且 bit31 仍为 1
+时，驱动在任何 HVS store 之前拒绝接管，继续使用“ARM 管 buddy、VPU 代写 dlist”
+的稳定模式。`vpuectrl=1/2` 仍是危险实验选项；`bootcode-ectrl.bin` 的最终真机验证
+尚未完成。因此不能在文档中把“ARM 原生接管 vpu-boot”标成已解决。
+
+### 排查过程中被推翻的判断
+
+这次线程中多次出现“日志不足时先给出单一根因，后续又更正”的情况，保留记录可避免
+以后重复走弯路：
+
+| 早期判断 | 后续证据与正确结论 |
+|---|---|
+| 所有闪烁都是固件 framebuffer 翻页 | 先有旧 `gui` 与 win32k 竞争，后来又有 start.elf 抢 `DISPLIST1`、dlist 并发修改和 vpu-boot 归还缓冲过早，必须分场景判断 |
+| 粗横条主要是 AE 在半帧更新增益 | 双缓冲日志已证明 vblank 翻页存在；最终确认主要是写指针后少等一次 vsync 的 tearing，AE 只解释亮度呼吸 |
+| 自有 list 被固件反复覆盖 | 部分变化是 HVS 自己写 context；错误“修复”这些字才会制造闪烁 |
+| 给接管等待增加超时即可恢复 | CPU 卡在 MMIO store 指令本身，代码无法执行到超时检查 |
+| vpu-boot 下 `vc4native=3/4` 都等价 | `4` 会发送 vpu-boot 不支持的 `NOTIFY_DISPLAY_DONE`；稳定配置是不加 `vpunative=1`，`vc4native=3` 仅用于兼容共用 cmdline |
+| 固件一定会重建两张 list 内容 | 当时没有证据；只能通过逐字采样和重装计数验证，不能把推测写成事实 |
+
+### 当前推荐配置与验证
+
+#### vpu-boot（日常稳定模式）
+
+不要加 `vpunative=1`。正常日志应包含：
+
+```text
+fb0: vpu-boot scans ARM buddy frames 1280x720 ... (8192 KiB)
+vc4-drm: card0 vpu-boot KMS on ARM buddy frames, 1280x720,
+         2 scanout buffers, vblank page-flip
+win32k: 1280x720 on vpu-boot buddy KMS, vblank page flip,
+        software cursor, DMA copies
+```
+
+此模式下 ARM 分配并绘制 buddy 双缓冲，VPU 只按 mailbox 请求更新 dlist 指针。
+
+#### start.elf（兼容模式）
+
+使用默认轻接管或显式 `vc4native=3`。正常日志应表示：
+
+- 1280x720 buddy 双缓冲；
+- native HVS/PV2 KMS；
+- vblank page flip；
+- 固件 list 已镜像；
+- 自有 list 的实际修复次数在稳定状态下不持续增长。
+
+#### 真机回归项目
+
+1. 静态 Explorer 桌面至少运行 5 分钟，无整屏闪烁、竖纹；
+2. `camview` 连续运行并快速移动镜头前物体，无粗横向 tearing；
+3. AE 收敛后亮度不来回跳，`raw-mean`/曝光/增益趋于稳定；
+4. 鼠标光标和窗口拖动持续可用；
+5. `vc4native=0` 能安全回退到固件 framebuffer；
+6. 未使用专门实验 bootcode 时，禁止把 `vpunative=1` 作为默认启动参数。

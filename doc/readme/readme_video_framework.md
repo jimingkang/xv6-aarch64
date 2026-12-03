@@ -39,6 +39,13 @@
          （官方 start.elf，或自写 bootcode.bin 的 vpu-boot/mbox_vpu.py + display_vpu.py）
 ```
 
+下图是同一结构在当前 IMX219 + 1280×720 显示配置下的展开图。编号 0～12 表示从驱动
+注册、传感器出流、Unicam DMA 完成，到用户态处理和 HVS 扫描输出的顺序；采集侧的
+`CAMDMA` 与显示侧的两块 scanout buffer 是不同的物理内存，二者之间目前仍由 CPU 完成
+RAW10 解包、去马赛克和 RGB 写入。
+
+![IMX219、Unicam、V4L2、DRM/KMS、HVS 与 HDMI 的端到端路径](../svg/imx219-camera-arch-hvs.svg)
+
 | 文件 | 作用 | Linux 对应 |
 |---|---|---|
 | `media/v4l2-core/v4l2-dev.c` | `video_register_device()`：一次完成字符设备、`/dev/videoN`、`/sys/class/video4linux` | `v4l2-dev.c` |

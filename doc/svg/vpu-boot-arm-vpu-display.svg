@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1350" viewBox="0 0 1800 1350" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect width="1800" height="1350" fill="#fafbfc"/>
+<text x="900.0" y="34" font-size="23" fill="#17212b" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">自写 vpu-boot 下的显示控制：ARM 通过 property mailbox 命令 VPU 翻页</text>
+<text x="900.0" y="58" font-size="12.5" fill="#52606d" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">vpunative=0 · vc4native=3：ARM 只分配/绘制 buddy 双缓冲；VPU 独占 HVS display-list 写入并维持 PV2、HDMI 与像素时钟</text>
+<text x="220" y="94" font-size="15" fill="#1f5fae" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM（xv6 / Cortex-A53）</text>
+<text x="680" y="94" font-size="15" fill="#b85b00" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM↔VPU property mailbox</text>
+<text x="1090" y="94" font-size="15" fill="#2e7d32" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">VideoCore IV（自写 stage-1）</text>
+<text x="1510" y="94" font-size="15" fill="#6a3d9a" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">显示硬件流水线</text>
+<rect x="30" y="110" width="380" height="82" rx="8" fill="#f3f7fd" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="220.0" y="132" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">win32k / camview</text>
+<text x="42" y="154" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">camera 帧 → 窗口后备 surface → Z 序合成</text>
+<text x="42" y="172" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">drm_client_flip(back)：请求把后缓冲变为前缓冲</text>
+<rect x="30" y="210" width="380" height="116" rx="8" fill="#f3f7fd" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="220.0" y="232" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">vc4_firmware_kms.c</text>
+<text x="42" y="254" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">检测 mbox_is_vpu_boot() = 1</text>
+<text x="42" y="272" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">vpunative≠1 → 不进入 vc4_native.c</text>
+<text x="42" y="290" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">bcm2708_fb_vpu_buddy() 建立 ARM buddy scanout</text>
+<text x="42" y="308" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">运行时 PAGE_FLIP → bcm2708_fb_page_flip(slot)</text>
+<rect x="30" y="344" width="380" height="156" rx="8" fill="#f3f7fd" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="220.0" y="366" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">bcm2708_fb.c（稳定后端）</text>
+<text x="42" y="388" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">首次：WAIT_VSYNC + XV6_SET_SCANOUT(0x48020)</text>
+<text x="42" y="406" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">翻页：WAIT_VSYNC → SET_SCANOUT → WAIT_VSYNC</text>
+<text x="42" y="424" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">总线地址 = 0xC0000000 | frame_pa</text>
+<text x="42" y="442" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">第二次等待确保 HVS 已锁存新指针，旧前缓冲才可重画</text>
+<text x="42" y="460" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">vpuflip=1 只等一次：运动画面可能出现粗横条/撕裂</text>
+<path d="M220,192 L220,210" fill="none" stroke="#1f5fae" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M220,326 L220,344" fill="none" stroke="#1f5fae" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="470" y="110" width="420" height="138" rx="8" fill="#fff6ee" stroke="#b85b00" stroke-width="1.5"/>
+<text x="680.0" y="132" font-size="14" fill="#b85b00" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">共享 property message（16 B 对齐）</text>
+<text x="482" y="154" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">word 0: 总长度     word 1: request / response</text>
+<text x="482" y="172" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">tag: 0x0004800e  WAIT_FOR_VSYNC</text>
+<text x="482" y="190" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">tag: 0x00048020  XV6_SET_SCANOUT(bus address)</text>
+<text x="482" y="208" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">一个 property list 中按顺序执行：wait → set → wait</text>
+<rect x="470" y="268" width="420" height="132" rx="8" fill="#fff6ee" stroke="#b85b00" stroke-width="1.5"/>
+<text x="680.0" y="290" font-size="14" fill="#b85b00" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">Mailbox 外设（property channel 8）</text>
+<text x="482" y="312" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM：cache clean + dsb sy → MBOX_WRITE</text>
+<text x="482" y="330" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">写入：message_bus_address | channel 8</text>
+<text x="482" y="348" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">VPU：轮询 MBOX0_READ，处理后写 MBOX0_WRITE</text>
+<text x="482" y="366" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM：等待同一个 word 返回，再 invalidate message cache</text>
+<path d="M410,392 C440,392 440,179 470,179" fill="none" stroke="#b85b00" stroke-width="1.8" marker-end="url(#arrow)"/>
+<path d="M680,248 L680,268" fill="none" stroke="#b85b00" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="950" y="110" width="390" height="118" rx="8" fill="#eef7ee" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1145.0" y="132" font-size="14" fill="#2e7d32" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">mbox_vpu.py → stage-1 机器码</text>
+<text x="962" y="154" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">常驻轮询 property mailbox，不是 start.elf</text>
+<text x="962" y="172" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">按 tag 分派 fb_wait_vsync() / fb_scanout_set()</text>
+<text x="962" y="190" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">设置 response bit 和返回长度，再敲回 mailbox</text>
+<rect x="950" y="246" width="390" height="110" rx="8" fill="#eef7ee" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1145.0" y="268" font-size="14" fill="#2e7d32" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">fb_wait_vsync()：0x4800e</text>
+<text x="962" y="290" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">清 PV2.INTSTAT.VFP_START</text>
+<text x="962" y="308" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">轮询到下一次 vertical front porch（最多 50 ms）</text>
+<text x="962" y="326" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">只负责同步，不改 display list</text>
+<rect x="950" y="374" width="390" height="110" rx="8" fill="#eef7ee" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1145.0" y="396" font-size="14" fill="#2e7d32" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">fb_scanout_set()：0x48020</text>
+<text x="962" y="418" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">读取 ARM 传来的 0xC… buddy frame 总线地址</text>
+<text x="962" y="436" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">VPU store → HVS display-list word 4</text>
+<text x="962" y="454" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">返回实际使用的指针；ARM 从不写 dlist SRAM</text>
+<path d="M890,179 C920,179 920,169 950,169" fill="none" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#arrow)"/>
+<path d="M1145,228 L1145,246" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M1145,356 L1145,374" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="1400" y="110" width="370" height="172" rx="8" fill="#faf7fd" stroke="#6a3d9a" stroke-width="1.5"/>
+<text x="1585.0" y="132" font-size="14" fill="#6a3d9a" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HVS channel 1</text>
+<text x="1412" y="154" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">DISPLIST1 = 0（固定，不在两张 list 间切换）</text>
+<text x="1412" y="172" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">dlist@word 0：8 字、XRGB8888、1:1、不缩放</text>
+<text x="1412" y="190" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">word 4：当前 buddy frame 的 0xC… 总线指针</text>
+<text x="1412" y="208" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">word 6：pitch = 5120 B     word 7：END</text>
+<text x="1412" y="226" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">每帧开始锁存 list，再从 DDR 取像素 → FIFO 1</text>
+<rect x="1400" y="302" width="370" height="100" rx="8" fill="#faf7fd" stroke="#6a3d9a" stroke-width="1.5"/>
+<text x="1585.0" y="324" font-size="14" fill="#6a3d9a" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">Pixel Valve 2</text>
+<text x="1412" y="346" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">1280×720@60 时序；VFP_START 是翻页同步点</text>
+<text x="1412" y="364" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">消费 HVS FIFO 1，产生 HSYNC / VSYNC / DE</text>
+<rect x="1400" y="422" width="370" height="100" rx="8" fill="#faf7fd" stroke="#6a3d9a" stroke-width="1.5"/>
+<text x="1585.0" y="444" font-size="14" fill="#6a3d9a" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HDMI + PLLH/HSM</text>
+<text x="1412" y="466" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">vpu-boot 初始化 PHY、像素时钟和 HDMI infoframe</text>
+<text x="1412" y="484" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">TMDS → 电视；运行中 ARM 不改这些寄存器</text>
+<path d="M1340,429 C1370,429 1370,196 1400,196" fill="none" stroke="#6a3d9a" stroke-width="1.8" marker-end="url(#arrow)"/>
+<path d="M1585,282 L1585,302" fill="none" stroke="#6a3d9a" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M1585,402 L1585,422" fill="none" stroke="#6a3d9a" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="30" y="540" width="1740" height="250" rx="8" fill="#ffffff" stroke="#667085" stroke-width="1.4"/>
+<text x="52" y="566" font-size="15" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">DDR / SDRAM：像素在哪里，谁能改</text>
+<rect x="52" y="584" width="500" height="178" rx="8" fill="#eef7ee" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="302" y="608" font-size="14" fill="#2e7d32" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM buddy scanout（8 MiB，cacheable）</text>
+<rect x="70" y="624" width="464" height="48" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="84" y="644" font-size="12.5" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">buf 0</text>
+<text x="152" y="644" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">PA 0x06000000</text>
+<text x="302" y="644" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">→ bus 0xC6000000</text>
+<rect x="70" y="686" width="464" height="48" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="84" y="706" font-size="12.5" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">buf 1</text>
+<text x="152" y="706" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">PA 0x06384000</text>
+<text x="302" y="706" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">→ bus 0xC6384000</text>
+<text x="302" y="752" font-size="11.5" fill="#52606d" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM 绘制；cache clean / DMA copy 后 VPU/HVS 才能可靠读取</text>
+<rect x="582" y="584" width="500" height="178" rx="8" fill="#fff6ee" stroke="#b85b00" stroke-width="1.4"/>
+<text x="832" y="608" font-size="14" fill="#b85b00" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">Mailbox message + doorbell</text>
+<text x="602" y="636" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">共享消息内容在 ARM DDR；ARM 与 VPU 都能访问</text>
+<text x="602" y="660" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">请求方向：ARM → mailbox → VPU handler</text>
+<text x="602" y="684" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">返回方向：VPU response bit → mailbox → 唤醒 ARM</text>
+<text x="602" y="708" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">传的是控制信息/总线指针，不复制整帧像素</text>
+<text x="602" y="732" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">mutex 串行化；调用发生在进程上下文，可以 sleep</text>
+<rect x="1112" y="584" width="638" height="178" rx="8" fill="#faf7fd" stroke="#6a3d9a" stroke-width="1.4"/>
+<text x="1431" y="608" font-size="14" fill="#6a3d9a" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">VPU 所有的显示状态</text>
+<text x="1132" y="636" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">dlist SRAM：只有 VPU 写 word 4；ARM 直写会触发当前已知的真机硬死</text>
+<text x="1132" y="660" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HVS/PV2/HDMI/PLLH：由 display_vpu.py 在启动阶段一次性配置</text>
+<text x="1132" y="684" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">DISPLIST1 固定为 0：没有 start.elf 的 0x664 / 0x994 竞争与镜像</text>
+<text x="1132" y="708" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">VPU 初始 framebuffer 0x3C000000 只用于开机；buddy 接入后不再上屏</text>
+<text x="1132" y="732" font-size="12" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">像素始终由 HVS DMA 从当前 0xC… buddy 地址读取</text>
+<text x="30" y="830" font-size="16" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">一次运行时 page flip 的完整时序</text>
+<rect x="54" y="864" width="300" height="112" rx="8" fill="#fff" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="76" cy="888" r="12" fill="#1f5fae"/>
+<text x="76" y="892" font-size="11" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">1</text>
+<text x="98" y="893" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM 合成</text>
+<text x="68" y="922" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">win32k 把下一帧画入 back buffer</text>
+<text x="68" y="943" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">完成 cache clean / DMA copy</text>
+<path d="M354,920 L384,920" fill="none" stroke="#667085" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="394" y="864" width="300" height="112" rx="8" fill="#fff" stroke="#b85b00" stroke-width="1.4"/>
+<circle cx="416" cy="888" r="12" fill="#b85b00"/>
+<text x="416" y="892" font-size="11" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">2</text>
+<text x="438" y="893" font-size="13.5" fill="#b85b00" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">第一次同步</text>
+<text x="408" y="922" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM 发 0x4800e</text>
+<text x="408" y="943" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">VPU 等 PV2.VFP_START 后回复</text>
+<path d="M694,920 L724,920" fill="none" stroke="#667085" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="734" y="864" width="300" height="112" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="1.4"/>
+<circle cx="756" cy="888" r="12" fill="#2e7d32"/>
+<text x="756" y="892" font-size="11" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">3</text>
+<text x="778" y="893" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">切换指针</text>
+<text x="748" y="922" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM 发 0x48020(bus)</text>
+<text x="748" y="943" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">VPU 只写 dlist word 4</text>
+<path d="M1034,920 L1064,920" fill="none" stroke="#667085" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="1074" y="864" width="300" height="112" rx="8" fill="#fff" stroke="#6a3d9a" stroke-width="1.4"/>
+<circle cx="1096" cy="888" r="12" fill="#6a3d9a"/>
+<text x="1096" y="892" font-size="11" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">4</text>
+<text x="1118" y="893" font-size="13.5" fill="#6a3d9a" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HVS 锁存</text>
+<text x="1088" y="922" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">下一帧开始时读取新 word 4</text>
+<text x="1088" y="943" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">从新的 buddy frame 取像素</text>
+<path d="M1374,920 L1404,920" fill="none" stroke="#667085" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="1414" y="864" width="300" height="112" rx="8" fill="#fff" stroke="#b85b00" stroke-width="1.4"/>
+<circle cx="1436" cy="888" r="12" fill="#b85b00"/>
+<text x="1436" y="892" font-size="11" fill="#fff" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">5</text>
+<text x="1458" y="893" font-size="13.5" fill="#b85b00" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">第二次同步</text>
+<text x="1428" y="922" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">VPU 再等一个 VFP_START</text>
+<text x="1428" y="943" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM 此后才重用旧 front</text>
+<rect x="30" y="1010" width="1120" height="290" rx="8" fill="#fff" stroke="#667085" stroke-width="1.4"/>
+<text x="50" y="1038" font-size="15" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">和官方 start.elf 轻接管的关键区别</text>
+<rect x="50" y="1052" width="272" height="38" rx="0" fill="#f7f8fa" stroke="#667085" stroke-width="1.0"/>
+<text x="60" y="1077" font-size="12" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">项目</text>
+<rect x="322" y="1052" width="382" height="38" rx="0" fill="#f7f8fa" stroke="#667085" stroke-width="1.0"/>
+<text x="332" y="1077" font-size="12" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">官方 start.elf + vc4native=3</text>
+<rect x="704" y="1052" width="426" height="38" rx="0" fill="#f7f8fa" stroke="#667085" stroke-width="1.0"/>
+<text x="714" y="1077" font-size="12" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">自写 vpu-boot + vpunative=0</text>
+<rect x="50" y="1090" width="272" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<rect x="322" y="1090" width="382" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<rect x="704" y="1090" width="426" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<text x="60" y="1115" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">谁写 HVS dlist</text>
+<text x="332" y="1115" font-size="11.2" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM 写自有 list，并镜像固件 list</text>
+<text x="714" y="1115" font-size="11.2" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">只有 VPU 写固定 list@0 的 word 4</text>
+<rect x="50" y="1130" width="272" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<rect x="322" y="1130" width="382" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<rect x="704" y="1130" width="426" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<text x="60" y="1155" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">DISPLIST1</text>
+<text x="332" y="1155" font-size="11.2" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM 与 start.elf 会竞争，需要 vblank 修复</text>
+<text x="714" y="1155" font-size="11.2" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">固定为 0，没有竞争</text>
+<rect x="50" y="1170" width="272" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<rect x="322" y="1170" width="382" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<rect x="704" y="1170" width="426" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<text x="60" y="1195" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">翻页接口</text>
+<text x="332" y="1195" font-size="11.2" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM 直接改 DISPLIST1</text>
+<text x="714" y="1195" font-size="11.2" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM mailbox 0x48020 → VPU 改指针</text>
+<rect x="50" y="1210" width="272" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<rect x="322" y="1210" width="382" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<rect x="704" y="1210" width="426" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<text x="60" y="1235" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">输出链所有权</text>
+<text x="332" y="1235" font-size="11.2" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">start.elf 维持时钟/PV2/HDMI</text>
+<text x="714" y="1235" font-size="11.2" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">display_vpu.py 维持时钟/PV2/HDMI</text>
+<rect x="50" y="1250" width="272" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<rect x="322" y="1250" width="382" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<rect x="704" y="1250" width="426" height="40" rx="0" fill="#fff" stroke="#d0d5dd" stroke-width="0.8"/>
+<text x="60" y="1275" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">稳定性策略</text>
+<text x="332" y="1275" font-size="11.2" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">不发 NOTIFY_DISPLAY_DONE</text>
+<text x="714" y="1275" font-size="11.2" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM 禁止直写 dlist SRAM</text>
+<rect x="1180" y="1010" width="590" height="290" rx="8" fill="#f3f7fd" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="1475" y="1038" font-size="15" fill="#1f5fae" text-anchor="middle" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">当前推荐启动参数与日志判据</text>
+<text x="1202" y="1070" font-size="12" fill="#52606d" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">cmdline</text>
+<text x="1274" y="1070" font-size="12.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">vpunative=0 vc4native=3</text>
+<text x="1202" y="1102" font-size="12" fill="#52606d" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">含义</text>
+<text x="1274" y="1102" font-size="12.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">VPU 托管 KMS，不是 start.elf 轻接管</text>
+<text x="1202" y="1138" font-size="12" fill="#52606d" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">应看到</text>
+<text x="1274" y="1138" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">fb0: vpu-boot scans ARM buddy frames ...</text>
+<text x="1274" y="1162" font-size="11.5" fill="#17212b" text-anchor="start" font-weight="400" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">vc4-drm: card0 vpu-boot KMS on ARM buddy frames ...</text>
+<text x="1202" y="1198" font-size="12" fill="#52606d" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">不应看到</text>
+<text x="1274" y="1198" font-size="11.5" fill="#b42318" text-anchor="start" font-weight="400" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">vc4-native: vpunative=1, ARM writes the HVS list ...</text>
+<text x="1202" y="1234" font-size="12" fill="#52606d" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">一句话</text>
+<text x="1274" y="1234" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">ARM 决定“画哪帧”，VPU 执行“何时切换、写哪条 dlist”。</text>
+<text x="1274" y="1262" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="600" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">HVS/PV2/HDMI 始终由 VPU 保持运行。</text>
+<text x="900.0" y="1328" font-size="11.5" fill="#52606d" text-anchor="middle" font-weight="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif">代码链：win32k → drm_client_flip → bcm2708_fb_page_flip → mbox_property_list → vpu-boot/mbox_vpu.py → HVS dlist[4] → PV2 → HDMI</text>
+</svg>

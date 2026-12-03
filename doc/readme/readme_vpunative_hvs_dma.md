@@ -155,6 +155,35 @@ explorer: desktop up
 
 vpu-boot 下第一次由 ARM 完整接管显示：720p，list 双缓冲翻页，HVS 硬件光标平面。
 
+### 6.1 display list 双缓冲与硬件光标
+
+下图逐字展开当前 HVS 通道 1 使用的一份列表。`DISPLIST1` 是“通道 1 的列表起点
+寄存器”，而图中的 list 0/list 1 是驱动维护的两份软件列表，不能把这两组编号混为一谈。
+
+![HVS 通道1的桌面平面、硬件光标和平面列表双缓冲](../svg/hvs-cursor-list.svg)
+
+16 KiB dlist SRAM 由 HVS 的三个输出通道共享，共 4096 个 32 位 word。vpu-boot 启动时
+在 word 0～7 留下一份单桌面列表，并令 `DISPLIST1=0`；内核接管后这八个 word 仍然存在，
+但寄存器不再指向它，所以不会继续参与扫描。word 8～31 是给启动代码留下的安全间隔。
+当前驱动使用两个按 16-word 对齐的区域：
+
+```text
+word  0.. 6  vpu-boot 的旧桌面 plane
+word       7  END；内核接管后不再激活
+word  8..31  保留
+word 32..38  list 0：桌面 plane
+word 39..45  list 0：cursor plane
+word      46  END；word 47 为对齐空位
+word 48..54  list 1：桌面 plane
+word 55..61  list 1：cursor plane
+word      62  END；word 63 为对齐空位
+```
+
+显示 list 0 时 `DISPLIST1=32`（日志以十六进制打印为 `0x20`）；显示 list 1 时为 48
+（`0x30`）。翻页或增删平面先在未扫描的区域构造完整列表，再只切换这个起点寄存器；
+普通光标移动不改变列表结构，只原地更新当前光标 plane 的位置、尺寸、指针和 pitch，
+HVS 从下一帧开始使用新值。
+
 ## 7. 每次实验的组合和结论
 
 | # | bootcode | 内核 | 结果 | 结论 |
