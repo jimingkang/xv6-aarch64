@@ -677,6 +677,14 @@ drm_client_cursor_set(const uint32 *argb, int w, int h, int hotx, int hoty)
   if(!kms->kclient || w <= 0 || h <= 0 ||
      w > DRM_CLIENT_CURSOR_MAX || h > DRM_CLIENT_CURSOR_MAX)
     return -1;
+  {
+    // hwcursor=0: no cursor plane, win32k draws the cursor itself.
+    char o[4];
+    if(cmdline_get("hwcursor", o, sizeof(o)) && o[0] == '0'){
+      printf("vc4-drm: hwcursor=0, software cursor\n");
+      return -1;
+    }
+  }
   if(kms->native){
     // The HVS has no hotspot: the client offsets the position itself.
     (void)hotx;
