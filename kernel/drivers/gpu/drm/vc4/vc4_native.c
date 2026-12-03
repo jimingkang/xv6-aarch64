@@ -1994,12 +1994,29 @@ commit_locked(uint32 slot, uint64 *sequence)
   // (e.g. start.elf's own list: DISPLIST1=0x664, DISPLACT1=0x994) and every
   // flip was reported failed ("win32k: page flip failed").  Accept any
   // position inside the list we switched to.
+  // The vblank IRQ (PV2 VFP start) can come before the HVS has latched the
+  // new DISPLIST1 -- under vpu-boot the store goes through DMA and lands a
+  // few microseconds later -- so DISPLACT1 may still be in the old list for
+  // one more frame (board: "page flip to list 48, HVS still in list at 32",
+  // after which win32k gave up flipping for good and camview tore).  Give it
+  // up to three more frames before calling the flip failed.
   uint32 at = hvs_read(HVS_DISPLACT1);
+  for(int extra = 0; (at < dlist || at > dlist + VC4_END_OFF + 1) &&
+                     extra < 3; extra++){
+    static int late;
+    if(late++ < 3)
+      printf("vc4-native: flip to list %d not latched yet (DISPLACT1 %d); "
+             "waiting a frame\n", dlist, at);
+    target = native.sequence + 1;
+    while(native.sequence < target)
+      sleep(&native.sequence, &native.lock);
+    at = hvs_read(HVS_DISPLACT1);
+  }
   if(at < dlist || at > dlist + VC4_END_OFF + 1){
     static int logged;
     if(logged++ < 3)
-      printf("vc4-native: page flip to list %d, HVS still in list at %d\n",
-             dlist, at);
+      printf("vc4-native: page flip to list %d, HVS still in list at %d "
+             "after 4 frames\n", dlist, at);
     r = -1;
     goto out;
   }
