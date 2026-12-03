@@ -352,6 +352,12 @@ input_register_device(struct input_dev *dev)
   }
   printf("input: %s registered as event%d\n", dev->name,
          dev->event_number);
+  // An attached relative pointer commonly sends an all-zero first HID
+  // report.  That no-change frame is correctly filtered from evdev, but the
+  // window manager still needs device presence to reveal its cursor.
+  if((dev->relbit & ((1U << REL_X) | (1U << REL_Y))) ==
+     ((1U << REL_X) | (1U << REL_Y)))
+    win32k_pointer_device(1);
   return 0;
 }
 
@@ -361,9 +367,14 @@ void
 input_unregister_device(struct input_dev *dev)
 {
   int event_number;
+  int pointer;
+  int was_registered;
   if(dev == 0)
     return;
-  if(dev->registered)
+  was_registered = dev->registered;
+  pointer = (dev->relbit & ((1U << REL_X) | (1U << REL_Y))) ==
+            ((1U << REL_X) | (1U << REL_Y));
+  if(was_registered)
     device_unregister(&dev->dev);
   acquire(&input_devices_lock);
   for(int i = 0; i < INPUT_MAX_DEVICES; i++)
@@ -379,6 +390,8 @@ input_unregister_device(struct input_dev *dev)
   release(&dev->lock);
   release(&input_devices_lock);
   printf("input: %s event%d disconnected\n", dev->name, event_number);
+  if(was_registered && pointer)
+    win32k_pointer_device(0);
 }
 
 void

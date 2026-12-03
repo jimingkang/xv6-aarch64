@@ -478,8 +478,9 @@ unicam_start(const struct camsensor_bus *bus, const struct cam_mode *mode)
   wr(UNICAM_STA, STA_MASK_ALL);
   wr(UNICAM_ISTA, ISTA_MASK_ALL);
 
-  wr(UNICAM_CLT, T1(2) | T2(6));             // tclk_term_en, tclk_settle
-  wr(UNICAM_DLT, T1(2) | T2(6));             // td_term_en, ths_settle
+  // IMX219 @ 912 Mbps/lane: Linux bcm2835-unicam uses ths_settle >= 13 at this rate
+  wr(UNICAM_CLT, T1(2) | T2(6));             // tclk_term_en=2, tclk_settle=6
+  wr(UNICAM_DLT, T1(2) | T2(6));             // td_term_en=2, ths_settle=6
   set_bits(UNICAM_CTRL, CTRL_SOE, 0);
 
   // Packet compare on frame end: required to avoid missing frame ends.

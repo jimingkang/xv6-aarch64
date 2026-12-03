@@ -188,6 +188,7 @@ int             rootdev_dev(void);
 struct blkdev*  rootdev_xv6_part(void);
 int             rootdev_fstype(void);
 int             rootdev_ext2_part(void);
+int             rootdev_early_cmdline(void);
 #define ROOTFS_XV6  0
 #define ROOTFS_EXT2 1
 struct fat32_file;
@@ -455,6 +456,7 @@ char*           safestrcpy(char*, const char*, int);
 int             strlen(const char*);
 int             strncmp(const char*, const char*, uint);
 char*           strncpy(char*, const char*, int);
+int             atoi(const char*);
 
 // syscall.c
 int             argint(int, int*);

@@ -270,6 +270,30 @@ rootdev_init(void)
   printf("rootdev: ROOT_DEV = %d (%s)\n", root_dev, blkdev_get(root_dev)->name);
 }
 
+// cmdline.txt is normally read by rootdev_init() (late initcall), after
+// drivers such as dwc2 have already initialised.  A driver that needs its
+// boot switches earlier calls this: if the SD card is already a block
+// device, mount the FAT boot partition and read cmdline.txt now.  Returns 1
+// if the command line was loaded.  rootdev_init() later reads it again.
+int
+rootdev_early_cmdline(void)
+{
+  struct blkdev *disk = blkdev_get(BLKDEV_MMC);
+
+  if(disk == 0)
+    return 0;
+  for(int n = 1; n < disk->minors; n++){
+    struct blkdev *p = disk_part(disk, n);
+    if(p && (p->ptype == 0x0b || p->ptype == 0x0c) &&
+       fat32mount(p->start, p->nsect) == 0){
+      printf("rootdev: early cmdline from %s\n", p->name);
+      cmdline_init();
+      return 1;
+    }
+  }
+  return 0;
+}
+
 // Level late: mounting the root is what Linux does after do_initcalls(),
 // by which time every block driver above has had its probe run.
 late_initcall("rootdev", rootdev_init);

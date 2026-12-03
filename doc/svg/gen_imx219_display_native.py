@@ -14,6 +14,12 @@ import sys
 
 base, dst = sys.argv[1], sys.argv[2]
 L = open(base, encoding="utf-8").read().split("\n")
+# The base diagram predates win32k's DRM-client scanout path.  Keep the
+# camera half byte-for-byte, but correct the step label and the two footer
+# lines so the generated diagram no longer claims that camview draws to the
+# legacy firmware fb0.
+L = [l.replace(">合成到 fb0<", ">KMS 双缓冲<")
+     .replace(">GDI 送内核<", ">消息 / GDI 进内核<") for l in L]
 start = next(i for i, l in enumerate(L) if 'x="1650" y="150"' in l)
 end = next(i for i, l in enumerate(L) if l.startswith('<text x="40" y="1060"'))
 keep_inside = [l for l in L[start:end]
@@ -58,11 +64,13 @@ def badge(x, y, n, color=OR):
     text(x, y + 3.6, n, 9.5, "#fff", "middle", True)
 
 
-def box(x, y, w, h, title, lines, color, fill="#fff", mono=()):
+def box(x, y, w, h, title, lines, color, fill="#fff", mono=(),
+        line_step=17):
     rect(x, y, w, h, color, fill)
     text(x + w / 2, y + 22, title, 14.5, color, "middle", True)
     for i, s in enumerate(lines):
-        text(x + w / 2, y + 42 + i * 17, s, 11.5 if i in mono else 12,
+        text(x + w / 2, y + 42 + i * line_step, s,
+             11.5 if i in mono else 12,
              "#3b3b3b" if i in mono else "#333", "middle", mono=i in mono)
 
 
@@ -71,38 +79,54 @@ BLUE, PUR = "#1f5fae", "#6d3aa6"
 # ------------------------------------------------------------ frame
 rect(1650, 150, 735, 905, OR, "#fff8f1", 1.6, 12)
 text(1668, 174, "显示输出", 16, OR, bold=True)
-text(1750, 174, "vpu-boot + vpunative=1：vc4_native 自己建 list，所有 HVS 写经 DMA 通道 5（CPU 直接写会卡死）",
+text(1750, 174, "camview 向 win32k 提交 RGB（非 CAMDMA）；vpu-boot + vpunative=1：vc4_native 建 list，HVS 写经 DMA 通道 5",
      11, "#555")
 
 # ------------------------------------------------------------ row A producers
-box(1670, 192, 220, 58, "camview 采集线程", ["去马赛克 → RGB 窗口"], OR)
-box(1960, 192, 200, 58, "win32k 合成", ["后缓冲 slot N → flip(N)"], OR)
-box(2190, 192, 180, 58, "鼠标（USB HID）", ["dx,dy → cursor_move"], BLUE, "#eef3fb")
-path("M1890,221 L1958,221", OR, 2.2)
-badge(1924, 210, "14")
-path("M2190,221 L2162,221", BLUE, 1.8)
+# There are two independent double buffers in the windowed path: every
+# window has back/surf, and the DRM client has two full-screen scanout slots.
+# camview itself uses three RGB pictures between its capture and paint
+# threads; calling all three layers simply "double buffering" hid the real
+# ownership hand-off that matters for tearing.
+box(1670, 192, 200, 58, "camview 采集线程",
+    ["V4L2 mmap RAW10→RGB pic[3]", "PostMessage(WM_FDREADY)"], OR,
+    mono=(0, 1), line_step=13)
+box(1900, 192, 215, 58, "win32k 消息队列",
+    ["W32_POST→queue→GetMessage", "Invalidate→WM_PAINT"], OR,
+    mono=(0, 1), line_step=13)
+box(2145, 192, 225, 58, "win32k GDI / KMS",
+    ["SetDIBits→W32_BLIT→window back", "EndPaint→shadow→KMS flip"], OR,
+    mono=(0, 1), line_step=13)
+path("M1870,221 L1898,221", OR, 2.2)
+badge(1884, 210, "14")
+path("M2115,221 L2143,221", OR, 2.2)
 
 # ------------------------------------------------------------ row B DDR
 rect(1670, 262, 700, 92, TEAL, "#f4fbfb", 1.4)
-text(1684, 280, "DDR（像素，HVS 自己读）", 12.5, TEAL, bold=True)
-for i, (t, a, b) in enumerate([("slot 0 = buf 0", "pa 0x06000000", "总线 c6000000"),
-                               ("slot 1 = buf 1", "pa 0x06384000", "总线 c6384000"),
-                               ("光标页（16 KiB）", "12×19 预乘 ARGB", "cursor_pa")]):
-    x = 1684 + i * 228
-    c = BLUE if i == 2 else TEAL
-    rect(x, 288, 214, 58, c, "#e6f6f7" if i < 2 else "#eef3fb", 1.3, 6)
-    text(x + 107, 306, t, 12.5, c, "middle", True)
-    text(x + 107, 323, a, 11, "#333", "middle", mono=True)
-    text(x + 107, 339, b, 11, "#555", "middle", mono=True)
-path("M2060,250 L2060,262", OR, 1.6, "4 3")
+text(1684, 280, "像素缓冲链：camview 采集线程 mmap 只读 CAMDMA；win32k 收 RGB，不读相机槽",
+     12.5,
+     TEAL, bold=True)
+bufs = [("CAMDMA slots", "2×RAW10", "V4L2 mmap · RO", OR, "#fff3e6"),
+        ("pic[0..2]", "320×240 RGB", "用户态三缓冲", OR, "#fff3e6"),
+        ("window back/surf", "EndPaint 发布", "窗口双缓冲", OR, "#fff3e6"),
+        ("desktop shadow", "1280×720 cached", "Z 序合成", TEAL, "#e6f6f7"),
+        ("KMS slot 0/1", "c600…/c638…", "buddy 双缓冲", BLUE, "#eef3fb")]
+for i, (t, a, b, c, fill) in enumerate(bufs):
+    x = 1684 + i * 138
+    rect(x, 288, 131, 58, c, fill, 1.3, 6)
+    text(x + 65.5, 306, t, 10.5, c, "middle", True)
+    text(x + 65.5, 323, a, 10, "#333", "middle", mono=True)
+    text(x + 65.5, 339, b, 9.5, "#555", "middle")
+for x0, x1 in ((1784, 1887), (2015, 2025), (2230, 2163), (2295, 2301)):
+    path(f"M{x0},250 L{x0},256 L{x1},256 L{x1},286", OR, 1.3, "4 3")
 
 # ------------------------------------------------------------ row C vc4_native + DMA
 rect(1670, 366, 470, 96, PUR, "#fff3e6", 1.6)
-text(1684, 386, "vc4_native（ARM 内核）", 13, OR, bold=True)
-for i, s in enumerate(["平面表 planes[]：桌面 / 光标（/ 将来 camera）",
-                       "plane_words() → 每平面 7 字；build_list() → 一张 list",
-                       "commit_locked()：写另一张 list → 切 DISPLIST1 → 等 vblank",
-                       "cursor_apply_locked()：光标移动只改 4 个字"]):
+text(1684, 386, "win32k → drm_client → vc4_native", 13, OR, bold=True)
+for i, s in enumerate(["present_fn()：damage∪prev_damage；shadow → 离屏 slot",
+                       "drm_client_flip(back)：vblank 后 front/back 交换",
+                       "vc4_native：另一张 list 的桌面指针改为新 front slot",
+                       "planes[]：桌面 + 16 KiB 硬件光标页"]):
     text(1684, 405 + i * 17, s, 11, "#333")
 rect(2160, 366, 210, 96, TEAL, "#e6f6f7", 1.8)
 text(2265, 386, "DMA 通道 5", 13, TEAL, "middle", True)
@@ -210,6 +234,23 @@ for i, (t, c, ls) in enumerate(cards):
     text(x + 112, FY + 18, t, 12.5, c, "middle", True)
     for k, l in enumerate(ls):
         text(x + 12, FY + 38 + k * 17, l, 10.8, "#333")
+
+for i, l in enumerate(L):
+    if l.startswith('<text x="40" y="1060"'):
+        L[i] = ('<text x="40" y="1060" font-size="11.5" fill="#b23c00" '
+                'text-anchor="start" font-weight="normal">camview：Unicam→CAMDMA；'
+                'V4L2 DQBUF 取 slot 元数据，mmap 只读 RAW10（不可用时 read()）'
+                '→camproc 转 RGB→pic[0..2]；'
+                'PostMessage(WM_FDREADY)→win32k 队列→WM_PAINT/SetDIBits(W32_BLIT)'
+                '→window back/surf→desktop shadow→KMS slot→HVS（不直接写 /dev/fb0）。'
+                '</text>')
+    elif l.startswith('<text x="40" y="1078"'):
+        L[i] = ('<text x="40" y="1078" font-size="11.5" fill="#777" '
+                'text-anchor="start" font-weight="normal">WM_FDREADY 仅通知、不携带像素；'
+                'win32k 不读 CAMDMA。W32_ENDPAINT 发布窗口 surface 并触发合成；'
+                'damage 拷至离屏 scanout，vblank flip 后旧 slot 才可重用。'
+                'HVS 不读 RAW10；源码：camview.c · win32k.c · drm_client.h · '
+                'vc4_native.c</text>')
 
 new = L[:start] + out + keep_inside + L[end:]
 open(dst, "w", encoding="utf-8").write("\n".join(new))

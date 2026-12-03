@@ -106,6 +106,16 @@ static uint seqno;
 static struct drm_client_scanout fbk;  // the two KMS scanout buffers
 static int fb_ok;               // display acquired (under wm)
 static int mx, my, mouse_seen, pdx, pdy;
+static int pointer_devices;     // registered EV_REL X/Y devices
+// Board A/B switches for the camview band hunt (cmdline):
+//   w32dmacopy=0     shadow -> back slot with the CPU (memmove + dc cvac)
+//                    instead of the bcm2835 DMA engine
+//   w32fullpresent=1 copy the whole screen on every present instead of
+//                    damage U prev_damage
+static int w32_dmacopy = 1, w32_fullpresent;
+static int present_diag;        // first presents are logged
+int vc4_native_scan_info(uint32 *list, uint32 *displact, uint32 *ptr,
+                         uint32 *front);
 static int cursor_hide;
 static uint32 *shadow;          // composed screen, cached RAM (see compose)
 static int shadow_order;        // shadow is __get_free_pages(shadow_order)
@@ -449,6 +459,10 @@ present_fn(struct work_struct *work)
     struct w32_rect reg = damage;
     if(!single_buf)
       runion(&reg, prev_damage);
+    if(w32_fullpresent){
+      struct w32_rect all = { 0, 0, fbk.width, fbk.height };
+      reg = all;
+    }
     int vis = !hwcur && cursor_visible();
     struct w32_rect cur = cursor_rect();
     if(!hwcur){
@@ -457,6 +471,19 @@ present_fn(struct work_struct *work)
         runion(&reg, cur);
     }
     copy_to_buffer(b, reg);
+    if(present_diag < 8){
+      uint32 l = 0, at = 0, ptr = 0, fr = 0;
+      int ok = vc4_native_scan_info(&l, &at, &ptr, &fr) == 0;
+      present_diag++;
+      printf("win32k: present #%d wrote slot %d pa=%p rect=(%d,%d)-(%d,%d) "
+             "%s; ", present_diag, b, (void *)fbk.buf_pa[b], reg.left,
+             reg.top, reg.right, reg.bottom, use_dma ? "DMA" : "CPU");
+      if(ok)
+        printf("HVS walking list %d (DISPLACT1 %d) ptr=%x, vc4 front slot "
+               "%d\n", l, at, ptr, fr);
+      else
+        printf("scan info n/a (not vc4_native)\n");
+    }
     swcur_in[b].left = swcur_in[b].right = 0;
     if(vis && !rempty(&cur)){
       draw_sw_cursor(b, cur);
@@ -527,9 +554,24 @@ ensure_display(void)
                                 p == '.' ? 0xffffffffU : 0;
     }
   hwcur = drm_client_cursor_set(cur_argb, CUR_W, CUR_H, 0, 0) == 0;
+  if(pointer_devices > 0 && !mouse_seen){
+    mx = fbk.width / 2;
+    my = fbk.height / 2;
+    mouse_seen = 1;
+  }
   if(hwcur)
     drm_client_cursor_move(mx, my, 0);
-  use_dma = bcm2835_dma_available();
+  {
+    char o[4];
+    w32_dmacopy = !(cmdline_get("w32dmacopy", o, sizeof(o)) && o[0] == '0');
+    w32_fullpresent = cmdline_get("w32fullpresent", o, sizeof(o)) &&
+                      o[0] == '1';
+  }
+  use_dma = w32_dmacopy && bcm2835_dma_available();
+  present_diag = 0;
+  printf("win32k: present switches w32dmacopy=%d w32fullpresent=%d "
+         "(slot pa %p / %p)\n", w32_dmacopy, w32_fullpresent,
+         (void *)fbk.buf_pa[0], (void *)fbk.buf_pa[1]);
   fb_ok = 1;
   printf("win32k: %dx%d on %s KMS, %s, %s cursor, %s copies\n",
          fbk.width, fbk.height, fbk.backend,
@@ -804,6 +846,33 @@ int
 win32k_owns_input(void)
 {
   return nwin > 0;
+}
+
+// Device presence is separate from pointer motion.  A boot mouse's first
+// report is usually all zeroes, and the input core intentionally suppresses
+// that no-change report.  Track registration so a GUI session can show the
+// cursor immediately instead of waiting for a non-zero movement.
+void
+win32k_pointer_device(int present)
+{
+  mutex_lock(&wm);
+  if(present){
+    pointer_devices++;
+    if(!mouse_seen && fb_ok){
+      mx = fbk.width / 2;
+      my = fbk.height / 2;
+      mouse_seen = 1;
+    }
+  } else {
+    if(pointer_devices > 0)
+      pointer_devices--;
+    if(pointer_devices == 0)
+      mouse_seen = 0;
+  }
+  printf("win32k: pointer device %s (%d present)\n",
+         present ? "connected" : "disconnected", pointer_devices);
+  cursor_update();
+  mutex_unlock(&wm);
 }
 
 void
@@ -1164,6 +1233,7 @@ sys_create(uint64 uarg)
     struct w32_rect all = { 0, 0, fbk.width, fbk.height };
     cursor_hide = 0;
     compose(all);               // the session starts on a clean desktop
+    cursor_update();            // reveal an already-attached pointer
   }
   z[nz++] = i;
   raise_win(i);
@@ -1379,6 +1449,22 @@ sys_blit(uint32 h, uint64 uarg)
   int x0 = b.x > cl ? b.x : cl, x1 = b.x + b.w < cr ? b.x + b.w : cr;
   if(x1 <= x0)
     return 0;
+  // The native RGB scanout order is numerically identical to COLORREF.
+  // Copy directly into the private back surface in that common case; the
+  // old path allocated a row, walked the user page table into it, then ran
+  // one conversion loop per pixel even though gdi_pixel() was an identity.
+  if(fbk.rgb){
+    for(int r = 0; r < b.h; r++){
+      int y = b.y + r;
+      if(y < ct || y >= cb)
+        continue;
+      uint64 src = b.pixels + ((uint64)r * b.pitch + (x0 - b.x)) * 4;
+      uint32 *d = surf + y * sw + x0;
+      if(copyin(p->vm->pagetable, (char *)d, src, (x1 - x0) * 4) < 0)
+        return -1;
+    }
+    return 0;
+  }
   uint32 *row = kmalloc((x1 - x0) * 4);
   if(!row)
     return -1;

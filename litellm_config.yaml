@@ -1,0 +1,53 @@
+model_list:
+  # 1. Opus 系列（包含最新 5.5 及 4.6）
+  - model_name: claude-opus-5-5
+    litellm_params:
+      model: anthropic/claude-opus-5-5
+      api_base: "http://127.0.0.1:8082"
+      api_key: "freecc"
+
+  - model_name: claude-opus-4-6
+    litellm_params:
+      model: anthropic/claude-opus-4-6
+      api_base: "http://127.0.0.1:8082"
+      api_key: "freecc"
+
+  # 2. Sonnet 系列（包含最新 5.5 及 4.6）
+  - model_name: claude-sonnet-5-5
+    litellm_params:
+      model: anthropic/claude-sonnet-5-5
+      api_base: "http://127.0.0.1:8082"
+      api_key: "freecc"
+
+  - model_name: claude-sonnet-4-6
+    litellm_params:
+      model: anthropic/claude-sonnet-4-6
+      api_base: "http://127.0.0.1:8082"
+      api_key: "freecc"
+
+  # 3. Haiku 系列（Claude Code 后台快速总结/标题生成常用）
+  - model_name: claude-haiku-4-5
+    litellm_params:
+      model: anthropic/claude-haiku-4-5
+      api_base: "http://127.0.0.1:8082"
+      api_key: "freecc"
+
+  - model_name: claude-haiku-4-5-20251001
+    litellm_params:
+      model: anthropic/claude-haiku-4-5-20251001
+      api_base: "http://127.0.0.1:8082"
+      api_key: "freecc"
+
+  # 4. 全局通配符兜底（任何其他版本的 claude 模型全部转给 FCC）
+  - model_name: "claude-*"
+    litellm_params:
+      model: "anthropic/*"
+      api_base: "http://127.0.0.1:8082"
+      api_key: "freecc"
+
+router_settings:
+  routing_strategy: simple-shuffle
+  num_retries: 2
+
+general_settings:
+  master_key: "sk-local-router"

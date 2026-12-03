@@ -14,6 +14,7 @@
 #include <kernel/module.h>
 #include <kernel/usbkbd_trace.h>
 #include <kernel/mbox.h>
+#include <kernel/i2c.h>
 
 #define DWC2_BASE (PERIPHERAL_BASE + 0x00980000UL)
 #define USB_MBOX_BASE (PERIPHERAL_BASE + 0x0000b880UL)
@@ -41,6 +42,7 @@
 #define GINTSTS_HCHINT       (1U << 25)
 #define GUSBCFG_FORCEHOST    (1U << 29)
 #define GUSBCFG_FORCEDEV     (1U << 30)
+#define GUSBCFG_TERMSELDLPULSE (1U << 22)
 #define GRSTCTL_AHBIDLE      (1U << 31)
 #define GRSTCTL_CSFTRST      (1U << 0)
 #define GINTSTS_CURMODE_HOST (1U << 0)
@@ -309,6 +311,297 @@ udelay(uint32 us)
     asm volatile("yield" ::: "memory");
 }
 
+// ---------------------------------------------------------------------------
+// USB PHY bring-up that start.elf does before the ARM runs (rpi-open-firmware
+// drivers/BCM2708UsbPhy.cc, librerpi lk-overlay platform/bcm28xx/usb-phy).
+// vpu-boot powers the USB domain and gives the PHY its clock but never
+// programs the PHY over the core's MDIO port; the root port then comes up at
+// full speed and the hub's first SETUP times out.  Run only under vpu-boot.
+#define USB_GMDIOCSR  0x080
+#define USB_GMDIOGEN  0x084
+#define USB_GVBUSDRV  0x088
+#define MDIO_BUSY     (1U << 31)
+#define MDIO_READ     0x60020000U
+#define MDIO_WRITE    0x50020000U
+
+static int
+mdio_wait(void)
+{
+  for(int i = 0; i < 100000; i++)
+    if((rd(USB_GMDIOCSR) & MDIO_BUSY) == 0)
+      return 0;
+  return -1;
+}
+
+static int
+mdio_frame(int reg, uint32 value, uint32 type)
+{
+  int r = 0;
+
+  reg &= 0x1f;
+  wr(USB_GMDIOGEN, 0xffffffffU);          // preamble
+  r |= mdio_wait();
+  wr(USB_GMDIOGEN, type | ((uint32)reg << 18) | (value & 0xffff));
+  r |= mdio_wait();
+  wr(USB_GMDIOGEN, 0);                    // BCM2835 errata: dummy write
+  r |= mdio_wait();
+  return r;
+}
+
+static void
+mdio_write(int reg, uint32 value)
+{
+  if(mdio_frame(reg, value, MDIO_WRITE) < 0)
+    printf("dwc2: phy mdio write reg %x timed out\n", reg);
+}
+
+static int
+mdio_read(int reg)
+{
+  if(mdio_frame(reg, 0, MDIO_READ) < 0)
+    return -1;
+  return rd(USB_GMDIOCSR) & 0xfffff;
+}
+
+// Registers that decide how the core talks to its PHY, plus the PHY's own
+// MDIO registers that usb_phy_mdio_init() programs.  Printed under both
+// start.elf (where USB works) and vpu-boot so the two can be compared.
+static void
+dwc2_phy_dump(const char *when)
+{
+  static const int regs[] = { 0x15, 0x17, 0x18, 0x19, 0x1b, 0x1d, 0x1e,
+                              0x20, 0x22, 0x24 };
+  printf("dwc2: phy %s: GUSBCFG=%x GOTGCTL=%x GAHBCFG=%x GRSTCTL=%x "
+         "HCFG=%x HPRT=%x\n", when, rd(GUSBCFG), rd(0x000), rd(0x008),
+         rd(0x010), rd(HCFG), rd(HPRT0));
+  printf("dwc2: phy %s: GVBUSDRV=%x GMDIOCSR=%x GHWCFG2=%x GHWCFG4=%x\n",
+         when, rd(USB_GVBUSDRV), rd(USB_GMDIOCSR), rd(0x048), rd(0x050));
+  printf("dwc2: phy %s mdio:", when);
+  for(int i = 0; i < (int)(sizeof(regs) / sizeof(regs[0])); i++)
+    printf(" %x=%x", regs[i], mdio_read(regs[i]));
+  printf("\n");
+  // Wider net (start.elf vs vpu-boot still differ somewhere): every PHY
+  // register 0..1f (low 16 bits), the remaining DWC2 globals, the vendor
+  // block after GVBUSDRV, HFIR and PCGCCTL.
+  for(int i = 0; i < 32; i++){
+    if(i % 8 == 0)
+      printf("%sdwc2: phy %s mdio-all %x:", i ? "\n" : "", when, i);
+    printf(" %x", mdio_read(i) & 0xffff);
+  }
+  printf("\n");
+  printf("dwc2: phy %s: GGPIO=%x GUID=%x GLPMCFG=%x GPWRDN=%x GDFIFOCFG=%x "
+         "HFIR=%x PCGCCTL=%x\n", when, rd(0x038), rd(0x03c), rd(0x054),
+         rd(0x058), rd(0x05c), rd(0x404), rd(0xe00));
+  for(int o = 0x8c; o < 0x100; o += 4){
+    if((o - 0x8c) % 32 == 0)
+      printf("%sdwc2: phy %s vendor %x:", o != 0x8c ? "\n" : "", when, o);
+    printf(" %x", rd(o));
+  }
+  printf("\n");
+}
+
+// SoC clock/power state that USB depends on, printed at dwc2_init under
+// both start.elf and vpu-boot (read only) to find what start.elf sets up
+// beyond the DWC2/PHY registers.  Offsets as Linux clk-bcm2835.c /
+// bcm2835-power.c and vpu-boot/arm_vpu.py.
+static uint32
+soc_rd(uint32 bus)
+{
+  return *(volatile uint32 *)(PERIPHERAL_BASE + (bus - 0x7e000000U));
+}
+
+static void
+soc_wr(uint32 bus, uint32 v)
+{
+  *(volatile uint32 *)(PERIPHERAL_BASE + (bus - 0x7e000000U)) = v;
+}
+
+// start.elf vs vpu-boot SoC dump (board, 2026-12-03): the only USB-related
+// differences are CM_TDCLKEN (start.elf 0, vpu-boot 0x800 = USBDFT, the USB
+// design-for-test clock) and PM_IMAGE (start.elf 0x107f, vpu-boot 0x3107f:
+// CFG bits 17:16 left at 3).  Under vpu-boot, before the PHY setup:
+//   dwc2tdclk=1  keep USBDFT (default: clear it, as start.elf leaves it)
+//   dwc2pmimg=1  also clear PM_IMAGE bits 17:16 (default: leave them)
+//   usbplld=1    PLLD_CORE/CM_PLLD as start.elf (default: leave them)
+static void
+dwc2_soc_match_firmware(void)
+{
+  char o[4];
+  uint32 v;
+
+  if(!(cmdline_get("dwc2tdclk", o, sizeof(o)) && o[0] == '1')){
+    v = soc_rd(0x7e101144);
+    soc_wr(0x7e101144, 0x5a000000U | (v & 0x00fff7ffU));
+    udelay(100);
+    printf("dwc2: CM_TDCLKEN %x -> %x (USBDFT cleared as start.elf)\n", v,
+           soc_rd(0x7e101144));
+  } else {
+    printf("dwc2: CM_TDCLKEN kept at %x (dwc2tdclk=1)\n", soc_rd(0x7e101144));
+  }
+  // usbplld=1: PLLD_CORE divider 4 enabled and CM_PLLD 0x20a, the values
+  // start.elf leaves (vpu-boot: PLLD_CORE 0x100 = channel disabled,
+  // CM_PLLD 0).  Divider first, then the CM hold/load word.
+  if(cmdline_get("usbplld", o, sizeof(o)) && o[0] == '1'){
+    uint32 c0 = soc_rd(0x7e102440), m0 = soc_rd(0x7e10110c);
+    soc_wr(0x7e102440, 0x5a000000U | 4);
+    udelay(10);
+    soc_wr(0x7e10110c, 0x5a000000U | 0x20a);
+    udelay(100);
+    printf("dwc2: usbplld=1: PLLD_CORE %x -> %x, CM_PLLD %x -> %x\n", c0,
+           soc_rd(0x7e102440), m0, soc_rd(0x7e10110c));
+  }
+  if(cmdline_get("dwc2pmimg", o, sizeof(o)) && o[0] == '1'){
+    v = soc_rd(0x7e100108);
+    soc_wr(0x7e100108, 0x5a000000U | (v & 0x00fcffffU));
+    udelay(100);
+    printf("dwc2: PM_IMAGE %x -> %x (dwc2pmimg=1)\n", v, soc_rd(0x7e100108));
+  }
+}
+
+static void
+dwc2_soc_dump(const char *when)
+{
+  static const struct { const char *n; uint32 a; } r[] = {
+    { "PM_USB", 0x7e10005c }, { "PM_IMAGE", 0x7e100108 },
+    { "PM_PROC", 0x7e100110 },
+    { "A2W_XOSC_CTRL", 0x7e102190 },
+    { "CM_VPUCTL", 0x7e101008 }, { "CM_VPUDIV", 0x7e10100c },
+    { "CM_PERIICTL", 0x7e101020 }, { "CM_PERIIDIV", 0x7e101024 },
+    { "CM_TDCLKEN", 0x7e101144 },
+    { "CM_PLLA", 0x7e101104 }, { "CM_PLLC", 0x7e101108 },
+    { "CM_PLLD", 0x7e10110c }, { "CM_PLLH", 0x7e101110 },
+    { "CM_LOCK", 0x7e101114 },
+    { "PLLA_CTRL", 0x7e102100 }, { "PLLA_FRAC", 0x7e102200 },
+    { "PLLA_PER", 0x7e102500 },
+    { "PLLC_CTRL", 0x7e102120 }, { "PLLC_FRAC", 0x7e102220 },
+    { "PLLC_PER", 0x7e102560 }, { "PLLC_CORE0", 0x7e102620 },
+    { "PLLC_CORE1", 0x7e102420 }, { "PLLC_CORE2", 0x7e102320 },
+    { "PLLD_CTRL", 0x7e102140 }, { "PLLD_FRAC", 0x7e102240 },
+    { "PLLD_PER", 0x7e102540 }, { "PLLD_CORE", 0x7e102440 },
+    { "PLLB_CTRL", 0x7e1021e0 },
+  };
+  for(int i = 0; i < (int)(sizeof(r) / sizeof(r[0])); i++){
+    if(i % 6 == 0)
+      printf("%sdwc2: soc %s:", i ? "\n" : "", when);
+    printf(" %s=%x", r[i].n, soc_rd(r[i].a));
+  }
+  printf("\n");
+  if(!mbox_is_vpu_boot()){
+    // Same rule as fwexp_wifi_power(): the firmware drives that I2C bus.
+    printf("dwc2: soc %s: FXL6408 not read (start.elf owns the bus)\n", when);
+    return;
+  }
+  int dir = 0, hiz = 0, out = 0, in = 0, ok = 1;
+  for(int l = 0; l < 8; l++){
+    int d, z, o = fwexp_get_output(l), v = fwexp_get(l);
+    if(fwexp_get_config(l, &d, &z) < 0 || o < 0 || v < 0){
+      ok = 0;
+      break;
+    }
+    dir |= (d ? 1 : 0) << l;
+    hiz |= (z ? 1 : 0) << l;
+    out |= (o ? 1 : 0) << l;
+    in |= (v ? 1 : 0) << l;
+  }
+  if(ok)
+    printf("dwc2: soc %s: FXL6408 dir=%x hiz=%x out=%x in=%x "
+           "(bit3 LAN_RUN, bit1 WL_ON)\n", when, dir, hiz, out, in);
+  else
+    printf("dwc2: soc %s: FXL6408 no answer\n", when);
+}
+
+static void
+usb_phy_mdio_init(void)
+{
+  int v = -1;
+  char o[4];
+
+  // dwc2hsphy=0 skips the new HS host mode PHY register writes (experiment)
+  int hs_phy = 1;
+  if(cmdline_get("dwc2hsphy", o, sizeof(o)) && o[0] == '0'){
+    hs_phy = 0;
+    printf("dwc2: HS host mode PHY writes skipped (dwc2hsphy=0)\n");
+  }
+
+  wr(USB_GMDIOCSR, 1U << 18);              // MDIO port enable
+  udelay(1000);
+
+  // Original sequence from reverse-engineered start.elf PHY init
+  mdio_write(0x15, 272);        // PHYCTRL: common lane config
+  mdio_write(0x19, 0x4);        // PLLCTRL2: PLL power down clear
+  mdio_write(0x18, 0x10);       // PLLCTRL1: PLL enable
+  mdio_write(0x1d, 0x4);        // PLLCTRL3: PLL bandwidth
+  mdio_write(0x17, 0x1632);     // PHYCTRL2: HS driver strength, slew, etc.
+
+  // Wait for PLL to NOT be locked yet (bit 7 clear) - transient state
+  for(int i = 0; i < 20; i++){
+    v = mdio_read(0x1b);
+    if(v >= 0 && (v & (1 << 7)) == 0)
+      break;
+    udelay(1000);
+  }
+
+  wr(USB_GVBUSDRV, rd(USB_GVBUSDRV) & ~(1U << 7));
+
+  // HS host mode PHY configuration - critical for HS signaling to hub
+  mdio_write(0x1e, 0x8000);     // PLLCTRL4: HS TX enable
+  mdio_write(0x1d, 0x5000);     // PLLCTRL3: HS mode, PLL lock detect
+  mdio_write(0x19, 0xc004);     // PLLCTRL2: HS host mode, PLL ref clock
+
+  // rpi-open-firmware/librerpi write 0x20=0x1c2f, 0x22=0x0100, 0x24=0x0010
+  // here, but under start.elf (where high speed works) all three read back
+  // 0, so match the firmware instead.
+  mdio_write(0x20, 0x0000);     // HS TX amplitude/pre-emphasis
+  mdio_write(0x22, 0x0000);     // HS TX rise/fall time
+  mdio_write(0x24, 0x0000);     // HS TX voltage level
+  mdio_write(0x19, 0x0004);     // PLLCTRL2: finalize
+
+  // Additional HS host mode registers (per Synopsys DWC2 PHY databook)
+  if(hs_phy){
+    mdio_write(0x15, 0x8110);     // PHYCTRL: HS host mode, common lane, TX enable
+    mdio_write(0x16, 0x0005);     // PHYCTRL3: HS disconnect threshold
+    mdio_write(0x17, 0x9632);     // PHYCTRL2: HS driver strength=9, slew, pre-emphasis
+    printf("dwc2: HS host mode PHY registers written\n");
+  }
+
+  wr(USB_GVBUSDRV, (rd(USB_GVBUSDRV) & 0xfff0ffffU) | 0xd0000U);
+  udelay(300);
+  printf("dwc2: vpu-boot USB PHY MDIO init done (reg 1b=%x, GVBUSDRV=%x)\n",
+         v, rd(USB_GVBUSDRV));
+  // Under start.elf (high speed works) PHY reg 1b reads 0x3285: bit 7 set.
+  // Right after the writes above it is still 0x3205, so wait for bit 7 to
+  // come up (likely PHY PLL lock) before the core soft reset, the LAN_RUN
+  // pulse and the root port reset.
+  int ms = 0;
+  for(; ms < 200; ms++){
+    v = mdio_read(0x1b);
+    if(v >= 0 && (v & (1 << 7)))
+      break;
+    udelay(1000);
+  }
+  printf("dwc2: PHY reg 1b bit7 %s after %d ms (1b=%x)\n",
+         (v >= 0 && (v & (1 << 7))) ? "set" : "STILL CLEAR", ms, v);
+  // Dump key PHY registers for diagnostics
+  printf("dwc2: PHY regs: 15=%x 16=%x 17=%x 18=%x 19=%x 1d=%x 1e=%x 1b=%x\n",
+         mdio_read(0x15), mdio_read(0x16), mdio_read(0x17),
+         mdio_read(0x18), mdio_read(0x19), mdio_read(0x1d),
+         mdio_read(0x1e), mdio_read(0x1b));
+  // Pi 3B+: the LAN7515 hub's reset is FXL6408 line 3 (LAN_RUN).  Restart
+  // it now that the PHY is configured, so it chirps up at high speed.
+  // dwc2lanrun=0 skips the pulse (experiment).
+  if(cmdline_get("dwc2lanrun", o, sizeof(o)) && o[0] == '0'){
+    printf("dwc2: LAN_RUN pulse skipped (dwc2lanrun=0)\n");
+  } else if(fwexp_set(3, 0) == 0){
+    udelay(10000);
+    fwexp_set(3, 1);
+    udelay(1000000);
+    printf("dwc2: LAN_RUN (expander line 3) pulsed low 10 ms, waited 1 s; "
+           "HPRT=%x\n", rd(HPRT0));
+  } else {
+    printf("dwc2: LAN_RUN not driven (no FXL6408 answer)\n");
+  }
+}
+
 static void
 cache_clean_range(void *buf, int len)
 {
@@ -569,6 +862,12 @@ control(int addr, uint8 type, uint8 request, uint16 value, uint16 index,
   s->length = len;
   int mps = addr >= 0 && addr < 128 && usb_ep0_mps[addr] ?
             usb_ep0_mps[addr] : ep0_mps;
+
+  // Diagnostic: dump channel registers before each control stage
+  printf("dwc2: control stage SETUP addr=%d req=%d mps=%d split=%d HCCHAR=%x HCSPLT=%x HCTSIZ=%x\n",
+         addr, request, mps, (addr >= 0 && addr < 128 && usb_route[addr].hub != 0),
+         rd(HCCHAR(0)), rd(HCSPLT(0)), rd(HCTSIZ(0)));
+
   r = channel_xfer(0, addr, 0, 0, EPTYPE_CONTROL, mps,
                    s, sizeof(*s), PID_SETUP, 100000);
   if(r != sizeof(*s)){
@@ -578,6 +877,9 @@ control(int addr, uint8 type, uint8 request, uint16 value, uint16 index,
   }
   int data_r = 0;
   if(len){
+    printf("dwc2: control stage DATA %s addr=%d req=%d len=%d HCCHAR=%x HCSPLT=%x HCTSIZ=%x\n",
+           in ? "IN" : "OUT", addr, request, len,
+           rd(HCCHAR(0)), rd(HCSPLT(0)), rd(HCTSIZ(0)));
     r = channel_xfer(0, addr, 0, in, EPTYPE_CONTROL, mps,
                      data, len, PID_DATA1, 100000);
     data_r = r;
@@ -587,6 +889,9 @@ control(int addr, uint8 type, uint8 request, uint16 value, uint16 index,
       return -1;
     }
   }
+  printf("dwc2: control stage STATUS %s addr=%d req=%d HCCHAR=%x HCSPLT=%x HCTSIZ=%x\n",
+         in ? "OUT" : "IN", addr, request,
+         rd(HCCHAR(0)), rd(HCSPLT(0)), rd(HCTSIZ(0)));
   r = channel_xfer(0, addr, 0, !in, EPTYPE_CONTROL, mps,
                    ctrl_buf, 0, PID_DATA1, 100000);
   if(r < 0)
@@ -624,6 +929,14 @@ get_device_descriptor(int addr, uchar *descriptor)
   // tells us the real bMaxPacketSize0 for the complete descriptor request.
   ep0_mps = 8;
   memset(descriptor, 0, 18);
+
+  // Diagnostic: dump channel 0 registers before first control transfer
+  printf("dwc2: get_device_descriptor addr=%d: HCCHAR0=%x HCSPLT0=%x HCTSIZ0=%x HFNUM=%x HPRT0=%x\n",
+         addr, rd(HCCHAR(0)), rd(HCSPLT(0)), rd(HCTSIZ(0)), rd(HFNUM), rd(HPRT0));
+  if(addr >= 0 && addr < 128 && usb_route[addr].hub != 0)
+    printf("dwc2:   split route: hub=%d port=%d low_speed=%d\n",
+           usb_route[addr].hub, usb_route[addr].port, usb_route[addr].low_speed);
+
   if(control(addr, 0x80, USB_GET_DESCRIPTOR, USB_DT_DEVICE << 8, 0,
              descriptor, 8) < 0 || descriptor[0] != 18 ||
      descriptor[1] != USB_DT_DEVICE)
@@ -2153,6 +2466,17 @@ dwc2_init(void)
     printf("dwc2: no DWC2 controller id=%x\n", id);
     return;
   }
+  dwc2_phy_dump("before");
+  dwc2_soc_dump("before");
+  if(mbox_is_vpu_boot()){
+    // dwc2 runs before rootdev reads cmdline.txt: load it now so that the
+    // dwc2tdclk/usbplld/dwc2pmimg/dwc2lanrun switches are seen.
+    static int early_cmdline;
+    if(!early_cmdline++ && !rootdev_early_cmdline())
+      printf("dwc2: cmdline.txt not readable yet; dwc2 switches default\n");
+    dwc2_soc_match_firmware();
+    usb_phy_mdio_init();
+  }
 
   wr(GAHBCFG, 0);
   // Reset the core before selecting host mode.  Selecting FORCEHOST first is
@@ -2173,6 +2497,9 @@ dwc2_init(void)
   uint32 gusbcfg = rd(GUSBCFG);
   gusbcfg &= ~GUSBCFG_FORCEDEV;
   gusbcfg |= GUSBCFG_FORCEHOST;
+  // start.elf leaves bit 22 (TermSelDLPulse) set and high speed works there;
+  // vpu-boot leaves it clear.  Match the firmware.
+  gusbcfg |= GUSBCFG_TERMSELDLPULSE;
   wr(GUSBCFG, gusbcfg);
   for(int i = 0; i < 100; i++){
     if(rd(GINTSTS) & GINTSTS_CURMODE_HOST)
@@ -2217,18 +2544,58 @@ dwc2_init(void)
            p, rd(GINTSTS));
     return;
   }
-  p &= ~HPRT_W1C;
-  wr(HPRT0, p | HPRT_PWR | HPRT_RST);
-  udelay(50000);
-  p = rd(HPRT0) & ~HPRT_W1C;
-  wr(HPRT0, (p | HPRT_PWR) & ~HPRT_RST);
-  udelay(20000);
+  printf("dwc2: root port connected before reset hprt=%x\n", p);
+  // A/B switches (cmdline, loaded early under vpu-boot):
+  //   dwc2rstms=N   root port reset hold time in ms (default 50)
+  //   dwc2hsretry=N if the port comes up full speed, redo the reset up to
+  //                 N times, 100 ms apart, logging HPRT each time
+  int rst_ms = 50, hs_retry = 0;
+  {
+    char o[8];
+    if(cmdline_get("dwc2rstms", o, sizeof(o)) && atoi(o) > 0)
+      rst_ms = atoi(o);
+    if(cmdline_get("dwc2hsretry", o, sizeof(o)) && atoi(o) > 0)
+      hs_retry = atoi(o);
+    if(rst_ms != 50 || hs_retry)
+      printf("dwc2: port reset %d ms, full-speed retries %d\n", rst_ms,
+             hs_retry);
+  }
+  for(int attempt = 0; ; attempt++){
+    p = rd(HPRT0) & ~HPRT_W1C;
+    wr(HPRT0, p | HPRT_PWR | HPRT_RST);
+    // Sample the line state mid-reset: chirp K from a HS device shows as
+    // HPRT bits 11:10 = 2 (K-state) while the reset is held.
+    // HS device chirp K = D+ low, D- high = K state = bits 11:10 = 2
+    uint32 mid = 0;
+    for(int ms = 0; ms < rst_ms; ms++){
+      udelay(1000);
+      if(ms == 5)
+        mid = rd(HPRT0);
+    }
+    p = rd(HPRT0) & ~HPRT_W1C;
+    wr(HPRT0, (p | HPRT_PWR) & ~HPRT_RST);
+    udelay(20000);
+    uint32 h = rd(HPRT0);
+    uint32 mid_ls = (mid >> 10) & 3;
+    uint32 h_spd = (h >> 17) & 3;
+    if(hs_retry || attempt)
+      printf("dwc2: port reset #%d: hprt 5ms in=%x (LS=%s), after=%x (%s)\n",
+             attempt + 1, mid,
+             mid_ls == 0 ? "SE0" : mid_ls == 1 ? "J(FS)" : mid_ls == 2 ? "K(HS chirp)" : "SE1",
+             h, h_spd == 0 ? "high" : h_spd == 1 ? "full" : "low");
+    if(h_spd == 0 || attempt >= hs_retry || !(h & HPRT_CONNSTS))
+      break;
+    udelay(100000);
+  }
   if(!(rd(HPRT0) & HPRT_ENA)){
     printf("dwc2: port reset failed hprt=%x\n", rd(HPRT0));
     return;
   }
-  printf("dwc2: host hprt=%x hcfg=%x hfnum=%x\n",
-         rd(HPRT0), rd(HCFG), rd(HFNUM));
+  printf("dwc2: host hprt=%x hcfg=%x hfnum=%x (%s speed)\n",
+         rd(HPRT0), rd(HCFG), rd(HFNUM),
+         ((rd(HPRT0) >> 17) & 3) == 0 ? "high" :
+         ((rd(HPRT0) >> 17) & 3) == 1 ? "full" : "low");
+  dwc2_phy_dump("after port reset");
   if(KBDTRACE(1))
     printf("kbd1: root port HPRT0: PWR -> CONNSTS -> RST 50ms -> ENA, "
            "speed=%s\n", ((rd(HPRT0) >> 17) & 3) == 0 ? "high" :

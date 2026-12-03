@@ -1,15 +1,17 @@
 // camview: the CSI camera in a window.
 //
-//   camview [-d] [-m] -d: synthetic moving test frames instead of the camera
+//   camview [-d] [-m] [-p]
+//                     -d: synthetic moving test frames instead of the camera
 //                     (also used automatically when /dev/video0 is missing)
 //                     -m: no auto exposure (keep the sensor's exposure/gain)
+//                     -p: print one pipeline timing report per second
 //
 // A windowed program on the kernel window manager (win32k):
 //
-//   capture thread   read(/dev/video0) -> RAW10 frame
+//   capture thread   V4L2 mmap/DQBUF -> RAW10 in the Unicam DMA slot
 //                    camproc_rgb_raw()  -> demosaic, white balance, level,
 //                                          gamma (shared with camshot)
-//                    rows -> COLORREF picture (two, alternating)
+//                    rows -> COLORREF picture (three, rotating)
 //                    PostMessage(WM_FDREADY) -> this process's kernel queue
 //   window thread    WM_FDREADY: invalidate the picture
 //                    WM_PAINT: SetDIBitsToDevice() -> the kernel copies the
@@ -24,8 +26,10 @@
 #include <uapi/camera.h>
 #include "user/user.h"
 #include <fcntl.h>
+#include <sys/mman.h>
 #include "user/winapp.h"
 #include "user/camproc.h"
+#include "user/v4l2cap.h"
 
 #define IMG_W   320             // half-size demosaic of a 640x480 frame
 #define IMG_H   240
@@ -38,14 +42,23 @@
 struct cam {
   HWND hwnd;
   int demo;
+  int profile;
   int fd;
-  uchar *frame;                 // one RAW10 capture
+  uchar *frame;                 // demo/legacy-read RAW10 capture
+  struct v4l2cap vcap;
+  int v4l2;                     // mmap + DQBUF path is active
   COLORREF *pic[3];             // decoded pictures (triple buffered)
+  uint pic_seq[3];              // sensor sequence stored in each picture
   int latest;                   // index of the newest complete picture, -1
   int painting;                 // index WM_PAINT is copying from, -1
   int paused, wb;
   int pending;                  // a WM_FDREADY is queued
   uint frames;
+  uint painted_frames;
+  uint coalesced_frames;
+  uint64 capture_us;
+  uint64 convert_us;
+  uint64 paint_us;
   int ae;                       // auto exposure on (off with -m)
   int exposure, gain;           // last values sent to the sensor
 };
@@ -125,19 +138,19 @@ put_row(void *arg, int y, const uchar *rgb, int w)
 // analogue gain; on the way down, gain first.  Written through /dev/video0
 // ("exposure=N", "gain=N"), which applies them while streaming.
 
-#define AE_EVERY    4           // frames between adjustments (lets it settle)
-#define AE_TARGET   200         // 10-bit above black: ~21% of 959
-#define AE_LOW      160         // dead band, so the picture does not pump
-#define AE_HIGH     250
+#define AE_EVERY    8           // frames between adjustments (lets it settle)
+#define AE_TARGET   140         // 10-bit above black: ~14% of 959 (indoor friendly)
+#define AE_LOW      120         // dead band, so the picture does not pump
+#define AE_HIGH     170
 // Damping (a hand waved in front of the lens made AE hunt: mean 85 -> 2x
 // up, hand gone -> 329 -> down, brightness pumping for a second or two).
 // The mean is averaged over the AE_EVERY frames between evaluations; once
 // AE has reached the band, it must be left on AE_CONFIRM evaluations in a
-// row before anything changes, and a step is at most +25% / -20%.
-#define AE_CONFIRM  2
-#define AE_STEP_UP  320         // 1.25 x 256
-#define AE_STEP_DN  205         // 0.80 x 256
-#define PEDESTAL    48          // IMX219 black 64 minus camproc's BLACK 16
+// row before anything changes, and a step is at most +10% / -10%.
+#define AE_CONFIRM  3
+#define AE_STEP_UP  282         // 1.10 x 256
+#define AE_STEP_DN  230         // 0.90 x 256
+#define PEDESTAL    64          // IMX219 black level 64 (10-bit)
 #define EXP_MIN     4
 #define EXP_MAX     (1763 - 4)  // VTS_640x480 - 4
 #define GAIN_MAX    232         // 256 / (256 - 232) = 10.7x
@@ -240,16 +253,28 @@ capture_main(void *arg)
       usleep(100000);
       continue;
     }
-    int n;
+    int n = 0;
+    struct cam_frame_hdr vh;
+    struct cam_frame_hdr *h;
+    const uchar *raw;
+    uint64 t0 = clock_us();
     if(c->demo){
       demo_frame(c->frame, c->frames);
-      n = sizeof(struct cam_frame_hdr) +
-          ((struct cam_frame_hdr *)c->frame)->data_bytes;
+      h = (struct cam_frame_hdr *)c->frame;
+      raw = c->frame + sizeof(*h);
+      n = sizeof(*h) + h->data_bytes;
       usleep(40000);            // ~25 fps, like a camera would deliver
+    } else if(c->v4l2){
+      h = &vh;
+      raw = v4l2cap_dqbuf(&c->vcap, h);
+      if(raw)
+        n = sizeof(*h) + h->data_bytes;
     } else {
       n = read(c->fd, c->frame, CAM_READ_MAX);
+      h = (struct cam_frame_hdr *)c->frame;
+      raw = c->frame + sizeof(*h);
     }
-    struct cam_frame_hdr *h = (struct cam_frame_hdr *)c->frame;
+    uint64 t1 = clock_us();
     if(n < (int)sizeof(*h) || h->magic != CAM_MAGIC ||
        n != (int)(sizeof(*h) + h->data_bytes)){
       static int bad;
@@ -267,19 +292,23 @@ capture_main(void *arg)
       continue;
     }
     struct rowctx rc = { c->pic[back], IMG_W };
-    if(camproc_rgb_raw(h, c->frame + sizeof(*h), 1,
+    if(camproc_rgb_raw(h, raw, 1,
                        __atomic_load_n(&c->wb, __ATOMIC_ACQUIRE),
                        put_row, &rc) < 0){
       usleep(200000);
       continue;
     }
+    uint64 t2 = clock_us();
+    uint64 total = __atomic_load_n(&c->capture_us, __ATOMIC_RELAXED);
+    __atomic_store_n(&c->capture_us, total + t1 - t0, __ATOMIC_RELEASE);
+    total = __atomic_load_n(&c->convert_us, __ATOMIC_RELAXED);
+    __atomic_store_n(&c->convert_us, total + t2 - t1, __ATOMIC_RELEASE);
     auto_exposure(c, c->frames + 1);
     // Diagnostics: first 5 frames, then every 60th.  Mean of the raw
     // bytes (8 MSBs) and of the decoded picture tell a black sensor from
     // a display problem.
     uint nf = c->frames + 1;
     if(nf <= 5 || nf % 60 == 0){
-      const uchar *raw = c->frame + sizeof(*h);
       uint64 rs = 0, ps = 0;
       int cnt = 0;
       for(uint o = 0; o + 5 <= h->data_bytes; o += 5 * 97, cnt++)
@@ -295,6 +324,7 @@ capture_main(void *arg)
       printf("camview:   black %d white %d gain r %d b %d (/256)\n",
              camproc_lo, camproc_hi, camproc_gain_r, camproc_gain_b);
     }
+    c->pic_seq[back] = h->sequence;
     __atomic_store_n(&c->latest, back, __ATOMIC_SEQ_CST);
     // Next picture goes into a buffer that is neither the newest one nor
     // the one WM_PAINT is copying from.  With only two buffers, a paint of
@@ -315,6 +345,9 @@ capture_main(void *arg)
     if(!__atomic_load_n(&c->pending, __ATOMIC_ACQUIRE)){
       __atomic_store_n(&c->pending, 1, __ATOMIC_RELEASE);
       PostMessage(c->hwnd, WM_FDREADY, 0, 0);
+    } else {
+      uint merged = __atomic_load_n(&c->coalesced_frames, __ATOMIC_RELAXED);
+      __atomic_store_n(&c->coalesced_frames, merged + 1, __ATOMIC_RELEASE);
     }
   }
 }
@@ -345,16 +378,44 @@ CamProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
     return 0;
   }
   case WM_TIMER: {
-    static uint last;
+    static uint last, last_painted;
+    static uint last_merged;
+    static uint64 last_cap, last_conv, last_paint;
     uint now = __atomic_load_n(&cam.frames, __ATOMIC_ACQUIRE);
+    uint painted = cam.painted_frames;
+    uint captured = now - last, shown = painted - last_painted;
+    uint64 cap_total = __atomic_load_n(&cam.capture_us, __ATOMIC_ACQUIRE);
+    uint64 conv_total = __atomic_load_n(&cam.convert_us, __ATOMIC_ACQUIRE);
+    uint64 cap = cap_total - last_cap, conv = conv_total - last_conv;
+    uint64 paint_total = cam.paint_us, paint = paint_total - last_paint;
+    uint merged_total = __atomic_load_n(&cam.coalesced_frames,
+                                        __ATOMIC_ACQUIRE);
+    uint merged = merged_total - last_merged;
     char s[80];
-    strcpy(s, cam.demo ? "demo  " : "OV5647  ");
-    itoa_(s + strlen(s), now - last);
+    strcpy(s, cam.demo ? "demo " : cam.v4l2 ? "DMA " : "read ");
+    itoa_(s + strlen(s), captured);
+    strcpy(s + strlen(s), "/");
+    itoa_(s + strlen(s), shown);
     strcpy(s + strlen(s), " fps");
     if(cam.paused)
       strcpy(s + strlen(s), "  (paused)");
     last = now;
+    last_painted = painted;
+    last_cap = cap_total;
+    last_conv = conv_total;
+    last_paint = paint_total;
+    last_merged = merged_total;
     SetWindowText(GetDlgItem(w, ID_STAT), s);
+    if(cam.profile && (captured || shown))
+      printf("camview: perf capture %d.%d ms, convert %d.%d ms, "
+             "paint %d.%d ms; captured/displayed %d/%d fps, coalesced %d\n",
+             captured ? (int)(cap / captured / 1000) : 0,
+             captured ? (int)(cap / captured / 100 % 10) : 0,
+             captured ? (int)(conv / captured / 1000) : 0,
+             captured ? (int)(conv / captured / 100 % 10) : 0,
+             shown ? (int)(paint / shown / 1000) : 0,
+             shown ? (int)(paint / shown / 100 % 10) : 0,
+             captured, shown, merged);
     return 0;
   }
   case WM_COMMAND:
@@ -369,6 +430,9 @@ CamProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
     }
     return 0;
   case WM_PAINT: {
+    static uint last_seq = ~0U;
+    uint64 t0 = clock_us();
+    int new_frame = 0;
     PAINTSTRUCT ps;
     HDC dc = BeginPaint(w, &ps);
     // Claim the newest picture; re-check so the capture thread, which
@@ -386,11 +450,19 @@ CamProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
       DrawText(dc, "waiting for the camera...", -1, &pic, DT_CENTER);
     } else {
       SetDIBitsToDevice(dc, 0, 0, IMG_W, IMG_H, cam.pic[i]);
+      uint seq = cam.pic_seq[i];
+      if(seq != last_seq){
+        cam.painted_frames++;
+        last_seq = seq;
+        new_frame = 1;
+      }
     }
     __atomic_store_n(&cam.painting, -1, __ATOMIC_SEQ_CST);
     RECT line = { 0, IMG_H, IMG_W, IMG_H + 1 };
     FillRect(dc, &line, CLR_SHADOW);
     EndPaint(w, &ps);
+    if(new_frame)
+      cam.paint_us += clock_us() - t0;
     return 0;
   }
   case WM_DESTROY:
@@ -415,9 +487,23 @@ main(int argc, char **argv)
       cam.demo = 1;             // synthetic feed
     else if(strcmp(argv[i], "-m") == 0)
       cam.ae = 0;               // manual exposure: leave the sensor as set
+    else if(strcmp(argv[i], "-p") == 0)
+      cam.profile = 1;
   }
   if(!cam.demo && (cam.fd = open("/dev/video0", O_RDWR)) < 0)
     cam.demo = 1;               // no camera here (QEMU): show the test feed
+  if(!cam.demo){
+    void *p = mmap(0, CAM_MMAP_BYTES, PROT_READ, MAP_SHARED, cam.fd, 0);
+    if(p != MAP_FAILED && v4l2cap_start(&cam.vcap, cam.fd, p) == 0){
+      cam.v4l2 = 1;
+      printf("camview: zero-copy V4L2 capture, %d-byte DMA mapping\n",
+             CAM_MMAP_BYTES);
+    } else {
+      if(p != MAP_FAILED)
+        munmap(p, CAM_MMAP_BYTES);
+      printf("camview: V4L2 mmap capture unavailable; using read() fallback\n");
+    }
+  }
   // Assume the driver's defaults (imx219_state); the first AE step writes
   // both values, so AE and the sensor agree even after an earlier run.
   cam.exposure = 1600;

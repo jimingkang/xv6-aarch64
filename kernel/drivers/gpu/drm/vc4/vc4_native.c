@@ -139,6 +139,10 @@ struct vc4_native_state {
   // DISPLIST1 at its own lists now and then; the vblank IRQ puts ours back.
   int sticky;
   uint32 want_list;             // list DISPLIST1 must point at
+  // vc4flipvbl=1: commit_locked() only posts the new list here and the PV2
+  // VFP interrupt writes DISPLIST1, so the store never lands mid-frame.
+  uint32 vbl_list;
+  uint32 vbl_line;              // DISPSTAT1 line when the IRQ wrote it
   uint32 stolen;                // times the firmware repointed it
   // start.elf flips DISPLIST1 between two lists of its own (0x664/0x994 at
   // 720p) without rebuilding them.  Mirroring our list into both means a
@@ -203,6 +207,17 @@ hvs_read(uint32 off)
 // synchronous, so the order of stores (control words last) is kept.
 static int hvs_dma;
 static int hvs_dma_fail;
+// vc4flipvbl=1: DISPLIST1 is written in the PV2 VFP IRQ (see commit_locked).
+static int flip_vbl;
+// Flip diagnostics: where in the frame DISPLIST1 was written and whether the
+// HVS was already walking the new list 50 us later (mid-frame switch).
+static uint32 flip_diag_n, flip_diag_mid;
+
+static uint32
+hvs_line(void)
+{
+  return hvs_read(HVS_DISPSTAT1) & 0xfffU;    // HVS4 DISPSTATX_LINE
+}
 
 static void
 hvs_store(uint32 off, const uint32 *v, int n)
@@ -1060,6 +1075,9 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     }
     printf("vc4-native: HVS stores by %s (hvsdma=%d)\n",
            hvs_dma ? "DMA channel 5" : "the CPU", hvs_dma);
+    flip_vbl = cmdline_get("vc4flipvbl", o, sizeof(o)) && o[0] == '1';
+    printf("vc4-native: page flips write DISPLIST1 %s (vc4flipvbl=%d)\n",
+           flip_vbl ? "from the vblank IRQ" : "immediately", flip_vbl);
   }
   vstep("save_registers (reads HVS/PV2)", 0);
   save_registers();
@@ -1481,6 +1499,27 @@ vc4_native_is_active(void)
   return native.active;
 }
 
+// win32k present diagnostics (first presents only): the list the HVS is
+// walking now (from DISPLACT1), that list's scanout pointer word as bus
+// address, and the slot vc4_native last made front.  -1 if not active.
+int
+vc4_native_scan_info(uint32 *list, uint32 *displact, uint32 *ptr,
+                     uint32 *front)
+{
+  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
+
+  if(!native.active)
+    return -1;
+  uint32 at = hvs_read(HVS_DISPLACT1);
+  uint32 l = (at >= VC4_DLIST1 && at <= VC4_DLIST1 + VC4_END_OFF + 1) ?
+             VC4_DLIST1 : VC4_DLIST0;
+  *displact = at;
+  *list = l;
+  *ptr = dl[l + 4];
+  *front = native.front;
+  return 0;
+}
+
 // A list start that is not ours and leaves room for a copy of our list
 // (dlist RAM is 4096 words).
 static int
@@ -1769,6 +1808,11 @@ vc4_native_irq(void)
   acquire(&native.lock);
   if(native.sticky)
     sticky_vblank();
+  if(native.vbl_list){
+    native.vbl_line = hvs_line();
+    hvs_write(HVS_DISPLIST1, native.vbl_list);
+    native.vbl_list = 0;
+  }
   native.sequence++;
   release(&native.lock);
   wakeup(&native.sequence);
@@ -1977,10 +2021,39 @@ commit_locked(uint32 slot, uint64 *sequence)
   // the desktop flicker too.  Cursor changes reach them at vblank.
   if(native.sticky && native.mirror)
     mirror_ptrs(dlist);
-  hvs_write(HVS_DISPLIST1, dlist);
-  asm volatile("dsb sy" ::: "memory");
-  while(native.sequence < target)
-    sleep(&native.sequence, &native.lock);
+  if(flip_vbl && !native.sticky){
+    // The VFP IRQ that ends this frame writes DISPLIST1 (vertical blanking,
+    // before the HVS starts the next frame); the IRQ after that one is the
+    // first vblank by which a whole frame came from the new list.
+    native.vbl_list = dlist;
+    target = native.sequence + 2;
+    while(native.sequence < target)
+      sleep(&native.sequence, &native.lock);
+    if(flip_diag_n++ < 8)
+      printf("vc4-native: flip diag #%d: DISPLIST1=%d written by the vblank "
+             "IRQ at line %d; now line %d, DISPLACT1 %d\n", flip_diag_n,
+             dlist, native.vbl_line, hvs_line(), hvs_read(HVS_DISPLACT1));
+  } else {
+    uint32 l0 = hvs_line();
+    hvs_write(HVS_DISPLIST1, dlist);
+    asm volatile("dsb sy" ::: "memory");
+    uint64 t = r_cntvct_el0() + r_cntfrq_el0() / 20000;   // 50 us
+    while(r_cntvct_el0() < t)
+      ;
+    uint32 at0 = hvs_read(HVS_DISPLACT1), l1 = hvs_line();
+    int in_new = at0 >= dlist && at0 <= dlist + VC4_END_OFF + 1;
+    int mid = in_new && l0 > 0 && l0 < native.height &&
+              l1 > 0 && l1 < native.height;
+    if(mid)
+      flip_diag_mid++;
+    if(flip_diag_n++ < 8 || (flip_diag_n % 300) == 0)
+      printf("vc4-native: flip diag #%d: DISPLIST1=%d written at line %d; "
+             "50 us later line %d, DISPLACT1 %d (%s list)%s; mid-frame "
+             "switches so far %d\n", flip_diag_n, dlist, l0, l1, at0,
+             in_new ? "new" : "old", mid ? " MID-FRAME" : "", flip_diag_mid);
+    while(native.sequence < target)
+      sleep(&native.sequence, &native.lock);
+  }
   // DISPLIST1 points at list k from here on: the other region is free.
   native.act = k;
   if(native.sticky && hvs_read(HVS_DISPLIST1) == dlist){
@@ -2019,6 +2092,24 @@ commit_locked(uint32 slot, uint64 *sequence)
              "after 4 frames\n", dlist, at);
     r = -1;
     goto out;
+  }
+  // Under vpu-boot the HVS list register and DISPLACT1 can already name the
+  // new list while pixels prefetched from the old scanout buffer are still
+  // draining through the HVS/PV FIFO.  Returning at that instant lets
+  // win32k reuse the old front buffer as its next DMA destination, producing
+  // thick horizontal old/new-frame bands in moving camera images.  Retire
+  // the old buffer only after one complete additional VFP interval.  This
+  // costs 16.7 ms at 60 Hz, below the current camera frame period, and makes
+  // page-flip completion a buffer-reuse fence rather than just a list-latch
+  // fence.  start.elf's sticky path keeps its existing timing.
+  if(mbox_is_vpu_boot() && slot != native.front){
+    static int announced;
+    if(!announced++)
+      printf("vc4-native: vpu-boot primary flips retire the old buffer "
+             "after one extra vblank\n");
+    target = native.sequence + 1;
+    while(native.sequence < target)
+      sleep(&native.sequence, &native.lock);
   }
   native.front = slot;
 done:

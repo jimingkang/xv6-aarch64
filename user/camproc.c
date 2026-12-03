@@ -12,6 +12,7 @@
 #include "user/camproc.h"
 
 #define BLACK 16                      // black level, 10-bit units (OV5647)
+#define IMX219_BLACK 64               // IMX219 black level, 10-bit units
 
 enum { R, G, B };
 static int W, H;                      // from the frame header
@@ -206,14 +207,14 @@ compute_wb_level(int wb, const uint64 sum[3],
   int p0 = 0;
   while(p0 < 1023 && low_seen + hist[p0] <= low_want)
     low_seen += hist[p0++];
-  if(p0 > 96)
-    p0 = 96;
+  if(p0 > 64)
+    p0 = 64;
   // Stretch floor: a dim, under-exposed frame (white - black of only ~130)
   // was stretched ~8x, which turned the sensor's column noise into
-  // vertical stripes.  Never amplify more than 1023/300 ~ 3.4x; a dark
+  // vertical stripes.  Never amplify more than 1023/500 ~ 2.0x; a dark
   // picture stays dark and auto exposure (camview) brings the signal up.
-  if(p99 - p0 < 300)
-    p99 = p0 + 300;
+  if(p99 - p0 < 500)
+    p99 = p0 + 500;
   if(p99 > 1023)
     p99 = 1023;
   *lo = p0;

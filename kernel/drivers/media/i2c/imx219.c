@@ -66,7 +66,7 @@
 struct regval { uint16 addr; uint8 val; };
 
 // imx219_common_regs + the undocumented "Access Addresses 3000-5fff" unlock
-// and PLL for a 24 MHz clock on two lanes (912 Mbit/s per lane).
+// and PLL for a 24 MHz clock on two lanes (720 Mbit/s per lane, more stable).
 static const struct regval common_regs[] = {
   {0x0100, 0x00},                                   // standby
   {0x30eb, 0x05}, {0x30eb, 0x0c}, {0x300a, 0xff}, {0x300b, 0xff},
@@ -76,8 +76,8 @@ static const struct regval common_regs[] = {
   {0x012a, 0x18}, {0x012b, 0x00},                   // EXCK 24 MHz
   {0x0301, 0x05}, {0x0303, 0x01},                   // VTPXCK / VTSYCK div
   {0x0304, 0x03}, {0x0305, 0x03},                   // pre-PLL div
-  {0x0306, 0x00}, {0x0307, 0x39},                   // video PLL x57
-  {0x030b, 0x01}, {0x030c, 0x00}, {0x030d, 0x72},   // output PLL x114
+  {0x0306, 0x00}, {0x0307, 0x39},                   // video PLL x57 (VCO=1368 MHz)
+  {0x030b, 0x01}, {0x030c, 0x00}, {0x030d, 0x5a},   // output PLL x90 (pixel clk=684 MHz → 540 MHz)
   {0x455e, 0x00}, {0x471e, 0x4b}, {0x4767, 0x0f}, {0x4750, 0x14},
   {0x4540, 0x00}, {0x47b4, 0x14}, {0x4713, 0x30}, {0x478b, 0x10},
   {0x478f, 0x10}, {0x4793, 0x10}, {0x4797, 0x0e}, {0x479b, 0x0e},
@@ -222,7 +222,7 @@ imx219_power_on(struct camsensor *s)
   (void)s;
   // Clean power edge: XCLR on the v2 board follows CAM_GPIO0.
   (void)mbox_set_expgpio(IMX219_PWR_GPIO, 0, 0);
-  delay_ms(50);
+  delay_ms(100);                       // longer power-down
   struct mbox_result diag[2] = {0};
   if(mbox_set_expgpio(IMX219_PWR_GPIO, 1, diag) < 0){
     if(mbox_is_vpu_boot()){
@@ -240,6 +240,8 @@ imx219_power_on(struct camsensor *s)
   if(mbox_is_vpu_boot())
     printf("imx219: CAM_GPIO0 OUT latch=%d\n",
            fwexp_get_output(IMX219_PWR_GPIO - MBOX_EXPGPIO(0)));
+  // Wait for expander output to settle, then verify pin level
+  delay_ms(20);
   if(mbox_get_expgpio(IMX219_PWR_GPIO, &cam_gpio0) < 0){
     printf("imx219: CAM_GPIO0 pin-level readback failed\n");
   } else if(mbox_get_expgpio_config(IMX219_PWR_GPIO, &cam_gpio0_dir,
@@ -250,10 +252,16 @@ imx219_power_on(struct camsensor *s)
   } else {
     printf("imx219: CAM_GPIO0 pin=%d (config readback failed)\n", cam_gpio0);
   }
-  if(cam_gpio0 == 0)
-    printf("imx219: warning: CAM_GPIO0 is still low after enable\n");
+  if(cam_gpio0 == 0){
+    printf("imx219: ERROR: CAM_GPIO0 still low after enable, retrying...\n");
+    // Retry once with longer delay
+    delay_ms(50);
+    mbox_get_expgpio(IMX219_PWR_GPIO, &cam_gpio0);
+    if(cam_gpio0 == 0)
+      printf("imx219: FATAL: CAM_GPIO0 stuck low, sensor will not power\n");
+  }
   // Linux waits 6.2 ms + 32000 xclk after XCLR; clone boards need longer.
-  delay_ms(30);
+  delay_ms(50);
   i2c0_init_camera_pins();
 
   // One address probe first: with a v1.3 (OV5647) module attached nothing
