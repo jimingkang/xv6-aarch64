@@ -17,5 +17,12 @@ int  bcm2835_dma_available(void);
 // Returns 0, or -1 if the engine is missing, busy or reported an error
 // (the caller then copies with the CPU).
 int  bcm2835_dma_copy(const struct dma_rect *r, int n);
+// Debug: one 32-bit DMA write of `val` to VideoCore bus address `bus_dst`
+// (e.g. 0x7e400054), polled for up to `ms` milliseconds without yielding.
+// Returns 0 when the write completed, -1 on timeout or error; *cs and *dbg
+// get the channel's CS and DEBUG registers seen at the end.  A write that
+// never completes leaves only the DMA channel stuck (it is reset), not the
+// CPU, so it can probe targets whose CPU stores hang.
+int  bcm2835_dma_poke(uint32 bus_dst, uint32 val, int ms, uint32 *cs, uint32 *dbg);
 
 #endif

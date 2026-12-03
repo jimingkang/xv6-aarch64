@@ -16,6 +16,7 @@
 #include <kernel/bcm2708_fb.h>
 #include <kernel/vc4_native.h>
 #include <kernel/mbox.h>
+#include <kernel/bcm2835_dma.h>
 
 #define VC4_HVS_BASE       (PERIPHERAL_BASE + 0x00400000UL)
 #define VC4_PV2_BASE       (PERIPHERAL_BASE + 0x00807000UL)
@@ -1106,8 +1107,41 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
     // just read, so nothing changes on screen.  Then fall back to the
     // VPU-written list.
 #ifdef VC4_NATIVE_HVSREG
-    // make VC4NATIVE=hvsreg: one store to an HVS *register* (DISPBKGND1).
-    uint32 v = hvs_read(HVS_DISPBKGND1);
+    // make VC4NATIVE=hvsreg: bus probe, most harmless first.  Every write
+    // stores back the value just read.  DMA writes come first: a DMA write
+    // that never completes leaves only the DMA channel stuck, not the CPU.
+    uint32 v, cs, dbg;
+    int r;
+    v = hvs_read(HVS_DISPBKGND1);
+    r = bcm2835_dma_poke(0x7e400000U + HVS_DISPBKGND1, v, 100, &cs, &dbg);
+    printf("vc4-probe: DMA write HVS DISPBKGND1=%x: %s cs=%x debug=%x, reads %x\n",
+           v, r == 0 ? "done" : "TIMEOUT/ERROR", cs, dbg,
+           hvs_read(HVS_DISPBKGND1));
+    uart_drain();
+    {
+      volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
+      v = dl[VC4_DLIST0];
+      r = bcm2835_dma_poke(0x7e400000U + HVS_DLIST_START + 4 * VC4_DLIST0, v,
+                           100, &cs, &dbg);
+      printf("vc4-probe: DMA write dlist word %d=%x: %s cs=%x debug=%x, reads %x\n",
+             VC4_DLIST0, v, r == 0 ? "done" : "TIMEOUT/ERROR", cs, dbg,
+             dl[VC4_DLIST0]);
+      uart_drain();
+    }
+    v = pv_read(PV_INTEN);
+    vstep("probe: CPU write PV2 INTEN (0x7e807024), value", v);
+    pv_write(PV_INTEN, v);
+    asm volatile("dsb sy" ::: "memory");
+    vstep("probe: PV2 INTEN written, reads", pv_read(PV_INTEN));
+    {
+      volatile uint32 *hd = (volatile uint32 *)(PERIPHERAL_BASE + 0x808038UL);
+      v = *hd;
+      vstep("probe: CPU write HD VID_CTL (0x7e808038), value", v);
+      *hd = v;
+      asm volatile("dsb sy" ::: "memory");
+      vstep("probe: HD VID_CTL written, reads", *hd);
+    }
+    v = hvs_read(HVS_DISPBKGND1);
     vstep("hvsreg: DISPBKGND1 read", v);
     hvs_write(HVS_DISPBKGND1, v);
     asm volatile("dsb sy" ::: "memory");

@@ -179,6 +179,51 @@ fail:
   return -1;
 }
 
+int
+bcm2835_dma_poke(uint32 bus_dst, uint32 val, int ms, uint32 *csp, uint32 *dbgp)
+{
+  uint64 deadline;
+  uint32 cs;
+  int r = 0;
+
+  if(!dma_ok)
+    return -1;
+  mutex_lock(&dma_lock);
+  cbs[0].ti = TI_WAIT_RESP;              // 32-bit, no increments
+  cbs[0].src = BUS(cbs_pa + sizeof(struct dma_cb));
+  cbs[0].dst = bus_dst;
+  cbs[0].len = 4;
+  cbs[0].stride = cbs[0].next = 0;
+  cbs[0].pad[0] = cbs[0].pad[1] = 0;
+  cbs[1].ti = val;                       // the source word
+  clean_range(cbs, 2 * sizeof(struct dma_cb));
+
+  wr(DMA_CH(DMA_CS), CS_END | CS_INT);
+  wr(DMA_CH(DMA_DEBUG), DEBUG_ERRORS);
+  wr(DMA_CH(DMA_CONBLK_AD), BUS(cbs_pa));
+  wr(DMA_CH(DMA_CS), CS_ACTIVE | CS_WAIT_WRITES | CS_PRIORITY(8) |
+                     CS_PANIC(15));
+  deadline = r_cntvct_el0() + r_cntfrq_el0() / 1000 * ms;
+  while(((cs = rd(DMA_CH(DMA_CS))) & CS_END) == 0){
+    if((cs & CS_ERROR) || r_cntvct_el0() >= deadline){
+      r = -1;
+      break;
+    }
+  }
+  if(cs & CS_ERROR)
+    r = -1;
+  if(csp)
+    *csp = cs;
+  if(dbgp)
+    *dbgp = rd(DMA_CH(DMA_DEBUG));
+  if(r < 0)
+    channel_reset();
+  else
+    wr(DMA_CH(DMA_CS), CS_END | CS_INT);
+  mutex_unlock(&dma_lock);
+  return r;
+}
+
 static void
 bcm2835_dma_init(void)
 {
