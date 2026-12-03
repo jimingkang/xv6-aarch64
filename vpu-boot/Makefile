@@ -84,6 +84,19 @@ out/bootcode-nosecure-se.bin: stage1.py vpuasm.py display_vpu.py FORCE
 	@mkdir -p out
 	VPU_DISPLAY=$(DISPLAY) VPU_HSM=$(HSM) VPU_DLIST=$(DLIST) VPU_DVI=$(DVI) VPU_MODE=$(MODE) VPU_ECTRL=se $(PYTHON) -I stage1.py $@ $(UART)
 
+# make bresp -> out/bootcode-bresp.bin (ECTRL=1) and out/bootcode-bresp-fw.bin
+# (ECTRL=fw) with BRESP=1c: the bridgeStart loop clears ARM_CONTROL0 bits
+# 0x1c instead of 0xc, so bit 4 is not left set when the ARM is released.
+bresp: out/bootcode-bresp.bin out/bootcode-bresp-fw.bin
+
+out/bootcode-bresp.bin: stage1.py vpuasm.py arm_vpu.py display_vpu.py FORCE
+	@mkdir -p out
+	VPU_DISPLAY=$(DISPLAY) VPU_HSM=$(HSM) VPU_DLIST=$(DLIST) VPU_DVI=$(DVI) VPU_MODE=$(MODE) VPU_ECTRL=1 VPU_BRESP=1c $(PYTHON) -I stage1.py $@ $(UART)
+
+out/bootcode-bresp-fw.bin: stage1.py vpuasm.py arm_vpu.py display_vpu.py FORCE
+	@mkdir -p out
+	VPU_DISPLAY=$(DISPLAY) VPU_HSM=$(HSM) VPU_DLIST=$(DLIST) VPU_DVI=$(DVI) VPU_MODE=$(MODE) VPU_ECTRL=fw VPU_BRESP=1c $(PYTHON) -I stage1.py $@ $(UART)
+
 install: bootcode.bin bootcode.dis bootcode.lst
 	@test -d "$(RPI3_BOOTFS)" || { \
 		echo "error: $(RPI3_BOOTFS) is not mounted" 1>&2; exit 1; }
@@ -133,6 +146,6 @@ doc/bootcode.pdf: doc/bootcode.tex
 clean:
 	rm -f bootcode.bin bootcode.dis bootcode.lst bootcode.map.json
 
-.PHONY: all nosecure doc install install-tftp restore clean FORCE
+.PHONY: bresp all nosecure doc install install-tftp restore clean FORCE
 
 FORCE:

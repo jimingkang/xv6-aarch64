@@ -520,8 +520,12 @@ class ARM:
         self.complete_powerup(PM_PROC, 0x402, 'arm_fail')
         # bridgeStart(true): reset, cycle BRESP, reset, release REQSTOP
         d.rmw(PM_PROC, orm=PASS | PM_PROC_ARMRSTN); sd.udelay(300)
+        # BRESP=1c: clear all three bits the table cycles (0x1c), so the
+        # closing 0 entries really leave the field at 0.  With only 0xc in
+        # the mask bit 4 stays set (C0=0xa253 on the board).
+        bmask = 0x1c if os.environ.get('VPU_BRESP') == '1c' else ARM_C0_BRESP12
         for v in BRESP_TAB:
-            d.rmw(ARM_CONTROL0, andm=~ARM_C0_BRESP12 & 0xffffffff, orm=v); sd.udelay(30)
+            d.rmw(ARM_CONTROL0, andm=~bmask & 0xffffffff, orm=v); sd.udelay(30)
         d.rmw(PM_PROC, orm=PASS | PM_PROC_ARMRSTN); sd.udelay(300)
         d.rmw(ARM_CONTROL1, andm=~ARM_C1_REQSTOP & 0xffffffff); sd.udelay(300)
         a.mov(0, 0); self.save(0, A_STEP)
@@ -550,7 +554,8 @@ class ARM:
                           ('\r\n  HDMI_CORE_REV before HD_M_CTL=0x', A_HDREV0),
                           (' HD_M_CTL=0x', A_HDMCTL), (' after=0x', A_HDREV1),
                           (' HVS_DISPBASE1=0x', A_HVSBASE),
-                          ('\r\n  vpu-boot ECTRL=%s build %s: DISPECTRL before=0x'
-                           % (os.environ.get('VPU_ECTRL') or '0', _git_rev()), A_ECTRL0),
+                          ('\r\n  vpu-boot ECTRL=%s BRESP=%s build %s: DISPECTRL before=0x'
+                           % (os.environ.get('VPU_ECTRL') or '0',
+                              os.environ.get('VPU_BRESP') or 'c', _git_rev()), A_ECTRL0),
                           (' after=0x', A_ECTRL1), (' at ARM release=0x', A_ECTRL2)):
             puts_hex(text, AVAR + 4 * idx)
