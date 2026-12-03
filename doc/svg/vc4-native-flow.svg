@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="2180" viewBox="0 0 1720 2180" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1720" height="2180" fill="#fafbfc"/>
+<text x="860.0" y="36" font-size="22" fill="#111" text-anchor="middle" font-weight="bold">vc4_native 在 vpu-boot 下的工作过程（vpunative=1）：接管 · 每帧翻页 · 鼠标 / 光标平面</text>
+<text x="860.0" y="60" font-size="12.5" fill="#555" text-anchor="middle">竖线是参与者，横箭头是调用 / 写入，棕色等宽字是串口里对应的那一行；所有对 HVS 的写都经 DMA 通道 5（CPU 直接写 HVS 会卡死）</text>
+<rect x="20" y="150" width="1680" height="690" rx="10" fill="#fffaf4" stroke="#c25a00" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="34" y="172" font-size="16" fill="#c25a00" text-anchor="start" font-weight="bold">① 接管：第一个 KMS 客户端（win32k）打开 card0 时，一次</text>
+<rect x="20" y="860" width="1680" height="560" rx="10" fill="#f6fbf6" stroke="#2e7d32" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="34" y="882" font-size="16" fill="#2e7d32" text-anchor="start" font-weight="bold">② 每帧翻页：win32k 画完一帧 → drm_client_flip(slot)</text>
+<rect x="20" y="1440" width="1680" height="690" rx="10" fill="#f5f8fd" stroke="#1f5fae" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="34" y="1462" font-size="16" fill="#1f5fae" text-anchor="start" font-weight="bold">③ 鼠标：光标第一次出现（换 list） / 之后每次移动（原地改 4 个字）</text>
+<rect x="5" y="80" width="210" height="50" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="2"/>
+<text x="110" y="101" font-size="14.5" fill="#555" text-anchor="middle" font-weight="bold">鼠标 / USB</text>
+<text x="110" y="119" font-size="10.5" fill="#555" text-anchor="middle">usbmouse 中断</text>
+<line x1="110" y1="130" x2="110" y2="2130" stroke="#bbb" stroke-width="1.2" stroke-dasharray="4 4"/>
+<rect x="265" y="80" width="210" height="50" rx="8" fill="#eef3fb" stroke="#1f5fae" stroke-width="2"/>
+<text x="370" y="101" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">win32k</text>
+<text x="370" y="119" font-size="10.5" fill="#555" text-anchor="middle">合成 + 输入（内核线程）</text>
+<line x1="370" y1="130" x2="370" y2="2130" stroke="#bbb" stroke-width="1.2" stroke-dasharray="4 4"/>
+<rect x="585" y="80" width="210" height="50" rx="8" fill="#fff3e6" stroke="#c25a00" stroke-width="2"/>
+<text x="690" y="101" font-size="14.5" fill="#c25a00" text-anchor="middle" font-weight="bold">vc4_native</text>
+<text x="690" y="119" font-size="10.5" fill="#555" text-anchor="middle">kernel/drivers/gpu/drm/vc4</text>
+<line x1="690" y1="130" x2="690" y2="2130" stroke="#bbb" stroke-width="1.2" stroke-dasharray="4 4"/>
+<rect x="885" y="80" width="210" height="50" rx="8" fill="#e6f6f7" stroke="#00838f" stroke-width="2"/>
+<text x="990" y="101" font-size="14.5" fill="#00838f" text-anchor="middle" font-weight="bold">DMA 通道 5</text>
+<text x="990" y="119" font-size="10.5" fill="#555" text-anchor="middle">bcm2835_dma_store</text>
+<line x1="990" y1="130" x2="990" y2="2130" stroke="#bbb" stroke-width="1.2" stroke-dasharray="4 4"/>
+<rect x="1145" y="80" width="210" height="50" rx="8" fill="#f3ecfa" stroke="#6a3d9a" stroke-width="2"/>
+<text x="1250" y="101" font-size="14.5" fill="#6a3d9a" text-anchor="middle" font-weight="bold">HVS</text>
+<text x="1250" y="119" font-size="10.5" fill="#555" text-anchor="middle">DISPLIST1 + dlist SRAM</text>
+<line x1="1250" y1="130" x2="1250" y2="2130" stroke="#bbb" stroke-width="1.2" stroke-dasharray="4 4"/>
+<rect x="1435" y="80" width="210" height="50" rx="8" fill="#eef7ee" stroke="#2e7d32" stroke-width="2"/>
+<text x="1540" y="101" font-size="14.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">PV2</text>
+<text x="1540" y="119" font-size="10.5" fill="#555" text-anchor="middle">vblank IRQ 42</text>
+<line x1="1540" y1="130" x2="1540" y2="2130" stroke="#bbb" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="378" y1="200" x2="682" y2="200" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="530.0" y="193" font-size="12" fill="#1f5fae" text-anchor="middle" font-weight="bold">drm_client 打开 card0（首个客户端）</text>
+<rect x="683" y="206" width="14" height="614" rx="2" fill="#ffffff" stroke="#c25a00" stroke-width="1.4"/>
+<rect x="704" y="240" width="290" height="59" rx="5" fill="#fffef5" stroke="#c25a00" stroke-width="1"/>
+<text x="712" y="258" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">save_registers()</text>
+<text x="712" y="275" font-size="11" fill="#333" text-anchor="start">读 HVS/PV2：DISPLIST1=0、PV2 1280×720</text>
+<text x="712" y="292" font-size="11" fill="#333" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">$vc4-step: registers saved, DISPLIST1 was 0</text>
+<rect x="704" y="312" width="290" height="59" rx="5" fill="#fffef5" stroke="#c25a00" stroke-width="1"/>
+<text x="712" y="330" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">分配扫描缓冲 8 MiB（buddy order 11）</text>
+<text x="712" y="347" font-size="11" fill="#333" text-anchor="start">buf 0 = 0x06000000，buf 1 = 0x06384000，清零</text>
+<text x="712" y="364" font-size="11" fill="#333" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">$vc4-step: alloc scanout / clear scanout</text>
+<rect x="704" y="384" width="290" height="59" rx="5" fill="#fffef5" stroke="#c25a00" stroke-width="1"/>
+<text x="712" y="402" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">vpu_ectrl_fix()：读 DISPECTRL</text>
+<text x="712" y="419" font-size="11" fill="#333" text-anchor="start">bit31 置位 → 拒绝接管，退回 VPU（不卡）</text>
+<text x="712" y="436" font-size="11" fill="#333" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">$vc4-native: vpu-boot DISPECTRL=71bf0000 …</text>
+<line x1="698" y1="468" x2="982" y2="468" stroke="#00838f" stroke-width="2" marker-end="url(#ar)"/>
+<text x="840.0" y="461" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">试写 DISPBKGND1（原值）</text>
+<line x1="998" y1="498" x2="1242" y2="498" stroke="#00838f" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<text x="1120.0" y="491" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">DMA 写 0x7E400054</text>
+<text x="704" y="520" font-size="10.5" fill="#8a5a00" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">vc4-step: DMA store test DISPBKGND1, reads 80000000</text>
+<line x1="698" y1="552" x2="982" y2="552" stroke="#00838f" stroke-width="2" marker-end="url(#ar)"/>
+<text x="840.0" y="545" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">write_dlist：list 0 / list 1</text>
+<line x1="998" y1="582" x2="1242" y2="582" stroke="#00838f" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<text x="1120.0" y="575" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">DMA 写字 32..39 和 48..55</text>
+<rect x="1036" y="592" width="200" height="76" rx="5" fill="#faf6ff" stroke="#6a3d9a" stroke-width="1"/>
+<text x="1044" y="610" font-size="11" fill="#6a3d9a" text-anchor="start" font-weight="bold">dlist SRAM</text>
+<text x="1044" y="627" font-size="11" fill="#333" text-anchor="start">字 0..7：VPU 旧表（不动）</text>
+<text x="1044" y="644" font-size="11" fill="#333" text-anchor="start">字 32：桌面 → c6000000 · END</text>
+<text x="1044" y="661" font-size="11" fill="#333" text-anchor="start">字 48：桌面 → c6384000 · END</text>
+<text x="704" y="604" font-size="10.5" fill="#8a5a00" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">vc4-step: dlist write word 20 … 37</text>
+<line x1="698" y1="662" x2="982" y2="662" stroke="#00838f" stroke-width="2" marker-end="url(#ar)"/>
+<text x="840.0" y="655" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">DISPLIST1 = 32（0x20）</text>
+<line x1="998" y1="692" x2="1242" y2="692" stroke="#00838f" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<text x="1120.0" y="685" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">DMA 写 0x7E400024</text>
+<rect x="1264" y="702" width="200" height="42" rx="5" fill="#faf6ff" stroke="#6a3d9a" stroke-width="1"/>
+<text x="1272" y="720" font-size="11" fill="#6a3d9a" text-anchor="start" font-weight="bold">下一帧开始锁存 32</text>
+<text x="1272" y="737" font-size="11" fill="#333" text-anchor="start">从此每行都读字 32 起的表</text>
+<text x="704" y="714" font-size="10.5" fill="#8a5a00" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">vc4-step: write DISPLIST1 = 20 … frame ok</text>
+<line x1="698" y1="762" x2="1532" y2="762" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1115.0" y="755" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">使能 PV2 VFP 中断（CPU 写 PV2 正常）</text>
+<text x="704" y="784" font-size="10.5" fill="#8a5a00" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">vc4-drm: card0 native HVS/PV2 KMS, 1280x720 …</text>
+<text x="704" y="802" font-size="10.5" fill="#8a5a00" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">win32k: … on native HVS/PV2 KMS, vblank page flip, hardware cursor</text>
+<rect x="384" y="904" width="220" height="76" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1"/>
+<text x="392" y="922" font-size="11" fill="#1f5fae" text-anchor="start" font-weight="bold">合成一帧</text>
+<text x="392" y="939" font-size="11" fill="#333" text-anchor="start">窗口按 Z 序画进影子缓冲</text>
+<text x="392" y="956" font-size="11" fill="#333" text-anchor="start">DMA 通道 4 拷到后缓冲 slot N</text>
+<text x="392" y="973" font-size="11" fill="#333" text-anchor="start">（camview 也是一个窗口）</text>
+<line x1="378" y1="1006" x2="682" y2="1006" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="530.0" y="999" font-size="12" fill="#1f5fae" text-anchor="middle" font-weight="bold">drm_client_flip(N) → vc4_native_page_flip</text>
+<rect x="683" y="1012" width="14" height="324" rx="2" fill="#ffffff" stroke="#c25a00" stroke-width="1.4"/>
+<rect x="363" y="1012" width="14" height="334" rx="2" fill="#ffffff" stroke="#1f5fae" stroke-width="1.4"/>
+<rect x="704" y="1042" width="270" height="59" rx="5" fill="#fffef5" stroke="#c25a00" stroke-width="1"/>
+<text x="712" y="1060" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">commit_locked(N)</text>
+<text x="712" y="1077" font-size="11" fill="#333" text-anchor="start">k = act ^ 1（当前没在显示的那张）</text>
+<text x="712" y="1094" font-size="11" fill="#333" text-anchor="start">build_list(k, N)：平面表 → 字</text>
+<line x1="698" y1="1126" x2="982" y2="1126" stroke="#00838f" stroke-width="2" marker-end="url(#ar)"/>
+<text x="840.0" y="1119" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">非控制字 → 控制字（从后往前）</text>
+<line x1="998" y1="1154" x2="1242" y2="1154" stroke="#00838f" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<text x="1120.0" y="1147" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">DMA 写 list k（字 48 或 32）</text>
+<line x1="698" y1="1186" x2="982" y2="1186" stroke="#00838f" stroke-width="2" marker-end="url(#ar)"/>
+<text x="840.0" y="1179" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">DISPLIST1 = list k</text>
+<line x1="998" y1="1214" x2="1242" y2="1214" stroke="#00838f" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<text x="1120.0" y="1207" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">DMA 写 DISPLIST1</text>
+<text x="676" y="1238" font-size="11.5" fill="#c25a00" text-anchor="end" font-weight="bold">sleep(&amp;sequence) 等 vblank</text>
+<line x1="1532" y1="1262" x2="698" y2="1262" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1115.0" y="1255" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">VFP 中断 → sequence++ → wakeup</text>
+<rect x="1264" y="1166" width="180" height="42" rx="5" fill="#faf6ff" stroke="#6a3d9a" stroke-width="1"/>
+<text x="1272" y="1184" font-size="11" fill="#6a3d9a" text-anchor="start" font-weight="bold">帧开始锁存新 DISPLIST1</text>
+<text x="1272" y="1201" font-size="11" fill="#333" text-anchor="start">这一帧读 list k</text>
+<rect x="704" y="1292" width="290" height="59" rx="5" fill="#fffef5" stroke="#c25a00" stroke-width="1"/>
+<text x="712" y="1310" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">读 DISPLACT1：在 list k 里？</text>
+<text x="712" y="1327" font-size="11" fill="#333" text-anchor="start">不在 → 再等一帧，最多 3 帧（2353a46）</text>
+<text x="712" y="1344" font-size="11" fill="#333" text-anchor="start">act = k，front = N，返回 0</text>
+<line x1="682" y1="1368" x2="378" y2="1368" stroke="#1f5fae" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<text x="530.0" y="1361" font-size="12" fill="#1f5fae" text-anchor="middle" font-weight="bold">返回：后缓冲变前缓冲</text>
+<text x="384" y="1390" font-size="11.5" fill="#1f5fae" text-anchor="start">下一帧画到另一块 slot</text>
+<text x="384" y="1408" font-size="11" fill="#c62828" text-anchor="start">失败才会退回直接画前缓冲（撕裂）</text>
+<line x1="118" y1="1496" x2="362" y2="1496" stroke="#555" stroke-width="2" marker-end="url(#ar)"/>
+<text x="240.0" y="1489" font-size="12" fill="#555" text-anchor="middle" font-weight="bold">USB HID 报告：dx, dy, 按键</text>
+<rect x="384" y="1508" width="200" height="42" rx="5" fill="#eef3fb" stroke="#1f5fae" stroke-width="1"/>
+<text x="392" y="1526" font-size="11" fill="#1f5fae" text-anchor="start" font-weight="bold">mx += dx，my += dy</text>
+<text x="392" y="1543" font-size="11" fill="#333" text-anchor="start">（hwcur=1：不重画桌面）</text>
+<text x="280" y="1560" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold">光标第一次出现：</text>
+<line x1="378" y1="1580" x2="682" y2="1580" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="530.0" y="1573" font-size="12" fill="#1f5fae" text-anchor="middle" font-weight="bold">drm_client_cursor_set(12×19 ARGB)</text>
+<rect x="704" y="1590" width="300" height="76" rx="5" fill="#fffef5" stroke="#c25a00" stroke-width="1"/>
+<text x="712" y="1608" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">vc4_native_cursor_set</text>
+<text x="712" y="1625" font-size="11" fill="#333" text-anchor="start">图像拷进 16 KiB 光标页（预乘 α），清缓存</text>
+<text x="712" y="1642" font-size="11" fill="#333" text-anchor="start">planes[CURSOR] = 12×19，pitch 48</text>
+<text x="712" y="1659" font-size="11" fill="#333" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">$vc4-step: cursor image set c</text>
+<line x1="378" y1="1684" x2="682" y2="1684" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="530.0" y="1677" font-size="12" fill="#1f5fae" text-anchor="middle" font-weight="bold">cursor_move(mx, my) → 可见</text>
+<rect x="704" y="1694" width="300" height="59" rx="5" fill="#fffef5" stroke="#c25a00" stroke-width="1"/>
+<text x="712" y="1712" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">cursor_apply_locked：表里还没有光标</text>
+<text x="712" y="1729" font-size="11" fill="#333" text-anchor="start">→ 结构变了，走 commit_locked(front)</text>
+<text x="712" y="1746" font-size="11" fill="#333" text-anchor="start">另一张 list：桌面 7 字 + 光标 7 字 + END</text>
+<line x1="698" y1="1776" x2="982" y2="1776" stroke="#00838f" stroke-width="2" marker-end="url(#ar)"/>
+<text x="840.0" y="1769" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">build_list：15 个字</text>
+<line x1="998" y1="1804" x2="1242" y2="1804" stroke="#00838f" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<text x="1120.0" y="1797" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">DMA 写 list k；DISPLIST1 = k</text>
+<text x="704" y="1826" font-size="10.5" fill="#8a5a00" text-anchor="start" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">vc4-native: cursor plane on: new list, DISPLIST1 switch</text>
+<line x1="40" y1="1848" x2="1680" y2="1848" stroke="#9db7dd" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="280" y="1870" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold">之后每次移动（最常见）：</text>
+<line x1="378" y1="1892" x2="682" y2="1892" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="530.0" y="1885" font-size="12" fill="#1f5fae" text-anchor="middle" font-weight="bold">cursor_move(mx, my)</text>
+<rect x="704" y="1902" width="300" height="59" rx="5" fill="#fffef5" stroke="#c25a00" stroke-width="1"/>
+<text x="712" y="1920" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">cursor_apply_locked：光标已在当前 list</text>
+<text x="712" y="1937" font-size="11" fill="#333" text-anchor="start">plane_words() 算新的 pos0/pos2/指针/跨度</text>
+<text x="712" y="1954" font-size="11" fill="#333" text-anchor="start">（出屏幕边像 Linux 一样裁剪）</text>
+<line x1="698" y1="1984" x2="982" y2="1984" stroke="#00838f" stroke-width="2" marker-end="url(#ar)"/>
+<text x="840.0" y="1977" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">只改当前在扫描的 list 的 4 个字</text>
+<line x1="998" y1="2012" x2="1242" y2="2012" stroke="#00838f" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<text x="1120.0" y="2005" font-size="12" fill="#00838f" text-anchor="middle" font-weight="bold">dl_wn(字 40..41) + dl_w(43) + dl_w(45)</text>
+<rect x="1264" y="2024" width="230" height="59" rx="5" fill="#faf6ff" stroke="#6a3d9a" stroke-width="1"/>
+<text x="1272" y="2042" font-size="11" fill="#6a3d9a" text-anchor="start" font-weight="bold">不写：控制字 39、上下文 42/44</text>
+<text x="1272" y="2059" font-size="11" fill="#333" text-anchor="start">不切 DISPLIST1</text>
+<text x="1272" y="2076" font-size="11" fill="#333" text-anchor="start">下一帧开头重读 → 光标到新位置</text>
+<text x="384" y="2056" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">桌面缓冲一个像素都不动，不用翻页</text>
+<text x="384" y="2076" font-size="11" fill="#555" text-anchor="start">（软件光标要恢复背景 + 重画 + 翻页）</text>
+<text x="860.0" y="2158" font-size="12" fill="#555" text-anchor="middle">cmdline：vpunative=1 vpuectrl=0（配 bootcode-nosecure(-fw).bin）· hvsdma=0 改回 CPU 直接写 · hwcursor=0 关硬件光标 · 提交 5e066d4 / 9aa46a3 / 2353a46</text></svg>
