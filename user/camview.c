@@ -40,8 +40,9 @@ struct cam {
   int demo;
   int fd;
   uchar *frame;                 // one RAW10 capture
-  COLORREF *pic[2];             // decoded pictures, alternately written
+  COLORREF *pic[3];             // decoded pictures (triple buffered)
   int latest;                   // index of the newest complete picture, -1
+  int painting;                 // index WM_PAINT is copying from, -1
   int paused, wb;
   int pending;                  // a WM_FDREADY is queued
   uint frames;
@@ -294,8 +295,18 @@ capture_main(void *arg)
       printf("camview:   black %d white %d gain r %d b %d (/256)\n",
              camproc_lo, camproc_hi, camproc_gain_r, camproc_gain_b);
     }
-    __atomic_store_n(&c->latest, back, __ATOMIC_RELEASE);
-    back ^= 1;
+    __atomic_store_n(&c->latest, back, __ATOMIC_SEQ_CST);
+    // Next picture goes into a buffer that is neither the newest one nor
+    // the one WM_PAINT is copying from.  With only two buffers, a paint of
+    // picture i that overlapped the end of the next frame was overwritten
+    // under the copy: the window showed two frames split by a horizontal
+    // line, visible only when the scene moves.
+    int busy = __atomic_load_n(&c->painting, __ATOMIC_SEQ_CST);
+    for(int k = 0; k < 3; k++)
+      if(k != back && k != busy){
+        back = k;
+        break;
+      }
     // Only this thread writes frames and sets pending, so plain atomic
     // loads and stores suffice (no read-modify-write helpers needed).
     __atomic_store_n(&c->frames, c->frames + 1, __ATOMIC_RELEASE);
@@ -360,7 +371,14 @@ CamProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
   case WM_PAINT: {
     PAINTSTRUCT ps;
     HDC dc = BeginPaint(w, &ps);
-    int i = __atomic_load_n(&cam.latest, __ATOMIC_ACQUIRE);
+    // Claim the newest picture; re-check so the capture thread, which
+    // reads painting after publishing latest, cannot pick it to overwrite.
+    int i, again;
+    do {
+      i = __atomic_load_n(&cam.latest, __ATOMIC_SEQ_CST);
+      __atomic_store_n(&cam.painting, i, __ATOMIC_SEQ_CST);
+      again = __atomic_load_n(&cam.latest, __ATOMIC_SEQ_CST);
+    } while(again != i);
     RECT pic = { 0, 0, IMG_W, IMG_H };
     if(i < 0){
       FillRect(dc, &pic, RGB(0, 0, 0));
@@ -369,6 +387,7 @@ CamProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
     } else {
       SetDIBitsToDevice(dc, 0, 0, IMG_W, IMG_H, cam.pic[i]);
     }
+    __atomic_store_n(&cam.painting, -1, __ATOMIC_SEQ_CST);
     RECT line = { 0, IMG_H, IMG_W, IMG_H + 1 };
     FillRect(dc, &line, CLR_SHADOW);
     EndPaint(w, &ps);
@@ -387,6 +406,7 @@ main(int argc, char **argv)
   thread_t th;
 
   cam.latest = -1;
+  cam.painting = -1;
   cam.wb = 1;
   cam.fd = -1;
   cam.ae = 1;
@@ -405,12 +425,14 @@ main(int argc, char **argv)
   cam.frame = malloc(CAM_READ_MAX);
   cam.pic[0] = malloc(IMG_W * IMG_H * sizeof(COLORREF));
   cam.pic[1] = malloc(IMG_W * IMG_H * sizeof(COLORREF));
-  if(!cam.frame || !cam.pic[0] || !cam.pic[1]){
+  cam.pic[2] = malloc(IMG_W * IMG_H * sizeof(COLORREF));
+  if(!cam.frame || !cam.pic[0] || !cam.pic[1] || !cam.pic[2]){
     printf("camview: out of memory\n");
     exit(1);
   }
   memset(cam.pic[0], 0, IMG_W * IMG_H * sizeof(COLORREF));
   memset(cam.pic[1], 0, IMG_W * IMG_H * sizeof(COLORREF));
+  memset(cam.pic[2], 0, IMG_W * IMG_H * sizeof(COLORREF));
 
   if(WinInit() < 0)
     exit(1);
