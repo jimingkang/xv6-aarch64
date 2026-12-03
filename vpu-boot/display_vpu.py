@@ -295,8 +295,13 @@ class Display:
         # (pre also before the enable above), se writes start.elf's value.
         if ECTRL in ('1', 'pre'):
             self.d.rmw(HVS_DISPECTRL, andm=0x7fffffff)
-        elif ECTRL == 'se':
+        elif ECTRL in ('se', 'fw'):
             self.w(HVS_DISPECTRL, 0x71bf0000)
+        if ECTRL == 'fw':
+            # make ECTRL=fw (experiment): DISPCTRL as start.elf leaves it too,
+            # 0x9a0c0fff (panic levels bits 30:25, interrupt enables 11:0);
+            # ARM stores to the HVS work under start.elf.
+            self.w(HVS_DISPCTRL, 0x9a0c0fff)
         a.mov(1, HVS_DISPECTRL); a.ld(0, 1); self.arm.save(0, A_ECTRL1)
         # The display-list RAM ignores writes while DISPCTRL.ENABLE is clear
         # too: written before the enable, the board read back power-on junk
