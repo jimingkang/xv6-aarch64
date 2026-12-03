@@ -56,10 +56,10 @@ GREEN, BLUE, ORANGE, RED, PURPLE, GREY = ("#2e7d32", "#1f5fae", "#c25a00",
 TEAL = "#00838f"
 # ---------------------------------------------------------------- header
 out.append(f'<rect width="{W}" height="{H}" fill="#fafbfc"/>')
-text(W / 2, 36, "显示输出（自写 vpu-boot bootcode.bin，无 start.elf，1280×720）：DISPLIST0/1/2、dlist SRAM、VPU 代写指针",
+text(W / 2, 36, "显示输出（自写 vpu-boot bootcode.bin，无 start.elf，1280×720）：DISPLIST0/1/2、dlist SRAM、VPU 代写 / ARM 经 DMA 写",
      22, "#111", "middle", True)
 text(W / 2, 60, "vpu-boot 下没有固件显示管理器，也没有轻接管：VPU 启动时写一次 list 0，之后只在 ARM 请求时改它的像素指针字；"
-     "寄存器值取自 vpu-boot/display_vpu.py、mbox_vpu.py 与 2026-12-02 板上日志",
+     "vpunative=1 时 ARM 自己建 list，但所有 HVS 写都经 DMA 通道 5（CPU 直接写会卡死）；寄存器值取自 vpu-boot/*.py 与 2026-12-03 板上日志",
      12.5, "#555", "middle")
 
 # ---------------------------------------------------------------- col A: ARM
@@ -67,7 +67,7 @@ text(210, 98, "ARM（xv6 内核）", 15, BLUE, "middle", True)
 box(30, 108, 360, 92, "win32k（card0 内核客户端）",
     ["窗口按 Z 序合成到后缓冲",
      "camview 画面 = 一个窗口，也合成进去（不是叠加平面）",
-     "鼠标 = 软件光标，也画进后缓冲"], BLUE, "#f3f7fd")
+     "鼠标：默认软件光标；vpunative=1 用 HVS 光标平面"], BLUE, "#f3f7fd")
 rect(30, 212, 360, 156, BLUE, "#f3f7fd")
 text(210, 234, "bcm2708_fb.c（vpu_buddy 路径）", 14.5, BLUE, "middle", True)
 for i, l in enumerate([
@@ -75,8 +75,8 @@ for i, l in enumerate([
         "  ① WAIT_FOR_VSYNC",
         "  ② tag 0x48020 = 新前缓冲总线地址",
         "  ③ WAIT_FOR_VSYNC（ded3e47：写后再等一帧）",
-        "ARM 不写任何 HVS 寄存器 / dlist 字",
-        "（vc4_native 不运行；vc4native=3 在这里无效）"]):
+        "默认：ARM 不写 HVS（vc4_native 不运行）",
+        "vpunative=1：vc4_native 经 DMA 通道 5 写 HVS"]):
     text(42, 256 + i * 18, l, 12, "#333")
 
 rect(30, 384, 360, 300, GREY, "#ffffff")
@@ -134,9 +134,10 @@ text(644, 422, "plane 0（桌面全帧）→ END", 11.5, GREEN, "middle", True)
 # rest of SRAM
 rect(836, 216, 170, 214, GREY, "#f6f6f6", dash="4 3")
 text(921, 236, "字 8..4095", 12.5, "#555", "middle", True)
-for i, l in enumerate(["没人用：通道 0/2 没有", "list；也没有 start.elf", "的 0x664/0x994",
-                       "", "", "", "vpunative=1 时 ARM", "想把自己的 list 写在", "字 32/48（见下 B）"]):
+for i, l in enumerate(["默认没人用：通道 0/2", "没有 list；也没有", "start.elf 的 0x664/0x994"]):
     text(921, 258 + i * 18, l, 11, "#555", "middle")
+for i, l in enumerate(["vpunative=1：ARM 经", "DMA 通道 5 写两张 list", "到字 32 / 48，", "切 DISPLIST1 翻页", "（见下 B）"]):
+    text(921, 352 + i * 17, l, 11, ORANGE, "middle", True)
 # map bar
 BX, BW = 464, 542
 def mx(w): return BX + w * BW / 4096
@@ -150,7 +151,7 @@ text(735, 512, "VPU 不再改 DISPLIST1，没有人和它抢 → 背景不闪", 
 text(735, 538, "HVS 每帧开始锁存 DISPLIST1=0 → 读字 0..7 → 按字 4 取一整帧像素",
      11.5, "#444", "middle")
 text(735, 557, "→ 只有一个全屏平面（camview、光标都已在帧里）→ 输出 FIFO 1", 11.5, "#444", "middle")
-text(735, 578, "DISPECTRL = 813f0000：bit31 SECURE_MODE 置位 → ARM 写 HVS 会卡死", 11.5, RED, "middle", True)
+text(735, 578, "ARM CPU 直接写 HVS（寄存器或 dlist）会卡死该核 → vpunative=1 改由 DMA 通道 5 写", 11.5, RED, "middle", True)
 rect(452, 604, 566, 70, PURPLE, "#efe6f8")
 text(735, 624, "HVS 通道 1（通道 0、2 未使能）", 13.5, PURPLE, "middle", True)
 text(735, 643, "DISPCTRL1 = 805002d0（bit31 EN · 1280×720）", 12, "#222",
@@ -190,6 +191,7 @@ for i, l in enumerate([
     text(1375, 614 + i * 19, l, 12, "#333", "middle")
 
 # ---------------------------------------------------------------- arrows
+arrow([(390, 180), (995, 180), (995, 214)], ORANGE, 2.2, dash="7 3")
 arrow([(210, 200), (210, 212)], BLUE)
 arrow([(390, 350), (414, 350), (414, 698), (1072, 698), (1072, 190),
        (1080, 190)], TEAL, 2)
@@ -268,39 +270,50 @@ chain(x + 18, PY + 438, [("buddy 前缓冲", "ok"), ("HVS 通道 1", "ok"),
                          ("FIFO 1", "ok"), ("PV2", "ok"), ("HDMI", "ok"), ("电视", "ok")])
 text(x + 402, PY + 520, "✓ 稳定：一个平面、一张 list、VPU 代写指针", 15, GREEN, "middle", True)
 
-# B: target
+# B: implemented (DMA)
 x = 865
 rect(x, PY + 20, 805, 520, ORANGE, "#fffaf3", sw=2.5, rx=10)
-text(x + 402, PY + 48, "B  vpunative=1 目标：ARM 自己写 list（就是你画的模型）", 16, ORANGE, "middle", True)
+text(x + 402, PY + 48, "B  vpunative=1（9aa46a3，板上已跑通）：ARM 建 list，经 DMA 写进 HVS", 16, ORANGE, "middle", True)
 text(x + 20, PY + 78, "DISPLIST1 → 字 32 / 48（两张，翻页切换）", 13, PURPLE, bold=True)
 stack(x + 20, PY + 90, 300, [
     ("plane 0：桌面（buddy 前缓冲）", GREEN, "#e3f2e3", False),
     ("plane 1：camera 叠加平面（将来）", ORANGE, "#fff3e0", True),
-    ("plane 2：64×64 硬件光标", BLUE, "#e8f0fb", False),
+    ("plane 2：64×64 硬件光标（已用）", BLUE, "#e8f0fb", False),
     ("END", "#444", "#ffffff", False)])
 text(x + 20, PY + 270, "通道 1 → FIFO 1 → PV2 → HDMI 不变", 12, GREY)
+# DMA write path detail
+rect(x + 20, PY + 290, 300, 128, TEAL, "#e6f6f7", sw=1.6, rx=6)
+text(x + 170, PY + 310, "HVS 写路径（vpu-boot 下）", 13, TEAL, "middle", True)
+for i, l in enumerate(["CPU str → 0x7E40xxxx：卡死 ✗",
+                       "CPU str → PV2 / HDMI：正常",
+                       "DMA ch5 → HVS 寄存器：正常 ✓",
+                       "DMA ch5 → dlist SRAM：正常 ✓",
+                       "CPU 读 HVS：正常"]):
+    text(x + 34, PY + 332 + i * 18, l, 12, RED if "✗" in l else "#222", mono=False)
 for i, l in enumerate([
-        "#好处",
-        "· 光标移动只改光标平面位置字，不用重画",
-        "· camera 可作独立平面由 HVS 缩放/合成，",
-        "  不必经 win32k 整窗拷贝",
-        "#卡在哪",
-        "· DISPECTRL=813f0000，bit31 SECURE_MODE",
-        "· ARM 对 HVS 的第一条 store 就卡住该核",
-        "  （ab82595：停在 writing DISPECTRL）",
-        "· ARM 清不掉这一位，只能 VPU 清",
-        "#下一步（68dc9d3）",
-        "· bootcode-nosecure.bin + vpuectrl=0 板测"]):
+        "#排查结论（21855f8 探针）",
+        "· bit31 SECURE_MODE 清掉仍卡（nosecure）",
+        "· DISPCTRL/ECTRL 设成 start.elf 值仍卡（fw）",
+        "· 总线桥 BRESP 清干净仍卡（bresp）",
+        "· 只有 ARM CPU → HVS 这条路不通",
+        "#做法",
+        "· bcm2835_dma_store：通道 5，一个控制块",
+        "  写 1..256 个连续字，同步，≤2 ms",
+        "· hvs_write / dl_w / dl_wn 全走 DMA，",
+        "  控制字最后写、扫描中不写上下文字",
+        "· 接管前 DMA 试写 DISPBKGND1，失败不接管",
+        "· hvsdma=0：回到 CPU 直接写",
+        "#结果：720p 接管 · list 32/48 翻页 · 硬件光标"]):
     if l.startswith("#"):
         text(x + 350, PY + 78 + i * 21, l[1:], 13, ORANGE, bold=True)
     else:
         text(x + 350, PY + 78 + i * 21, l, 12.5, "#222")
-chain(x + 18, PY + 438, [("ARM 写 list", "bad"), ("HVS 通道 1", "ok"),
+chain(x + 18, PY + 438, [("ARM→DMA ch5", "ok"), ("HVS 通道 1", "ok"),
                          ("FIFO 1", "ok"), ("PV2", "ok"), ("HDMI", "ok"), ("电视", "ok")])
-text(x + 402, PY + 520, "△ 输出链已由 VPU 点亮，只差 ARM 能写 HVS", 15, ORANGE, "middle", True)
+text(x + 402, PY + 520, "✓ 多平面 + 硬件光标：ARM 管 list，DMA 代替 CPU 写 HVS", 15, GREEN, "middle", True)
 
-text(W / 2, H - 14, "cmdline：默认（无 vpunative）= A · vpunative=1 vpuectrl=0 = B，"
-     "bit31 置位时自动退回 A（8f4352b）· vc4native=3 在 vpu-boot 下无作用 · vc4regs=1 打印寄存器",
+text(W / 2, H - 14, "cmdline：默认（无 vpunative）= A · vpunative=1 vpuectrl=0 = B（配 bootcode-nosecure(-fw).bin；"
+     "HVS 写走 DMA，hvsdma=0 改回 CPU；bit31 置位时自动退回 A）· vc4regs=1 打印寄存器",
      12, "#555", "middle")
 
 svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '

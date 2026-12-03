@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1700" height="1300" viewBox="0 0 1700 1300" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1700" height="1300" fill="#fafbfc"/>
-<text x="850.0" y="36" font-size="22" fill="#111" text-anchor="middle" font-weight="bold">显示输出（自写 vpu-boot bootcode.bin，无 start.elf，1280×720）：DISPLIST0/1/2、dlist SRAM、VPU 代写指针</text>
-<text x="850.0" y="60" font-size="12.5" fill="#555" text-anchor="middle">vpu-boot 下没有固件显示管理器，也没有轻接管：VPU 启动时写一次 list 0，之后只在 ARM 请求时改它的像素指针字；寄存器值取自 vpu-boot/display_vpu.py、mbox_vpu.py 与 2026-12-02 板上日志</text>
+<text x="850.0" y="36" font-size="22" fill="#111" text-anchor="middle" font-weight="bold">显示输出（自写 vpu-boot bootcode.bin，无 start.elf，1280×720）：DISPLIST0/1/2、dlist SRAM、VPU 代写 / ARM 经 DMA 写</text>
+<text x="850.0" y="60" font-size="12.5" fill="#555" text-anchor="middle">vpu-boot 下没有固件显示管理器，也没有轻接管：VPU 启动时写一次 list 0，之后只在 ARM 请求时改它的像素指针字；vpunative=1 时 ARM 自己建 list，但所有 HVS 写都经 DMA 通道 5（CPU 直接写会卡死）；寄存器值取自 vpu-boot/*.py 与 2026-12-03 板上日志</text>
 <text x="210" y="98" font-size="15" fill="#1f5fae" text-anchor="middle" font-weight="bold">ARM（xv6 内核）</text>
 <rect x="30" y="108" width="360" height="92" rx="8" fill="#f3f7fd" stroke="#1f5fae" stroke-width="1.5"/>
 <text x="210.0" y="130" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">win32k（card0 内核客户端）</text>
 <text x="210.0" y="150" font-size="12" fill="#333" text-anchor="middle">窗口按 Z 序合成到后缓冲</text>
 <text x="210.0" y="168" font-size="12" fill="#333" text-anchor="middle">camview 画面 = 一个窗口，也合成进去（不是叠加平面）</text>
-<text x="210.0" y="186" font-size="12" fill="#333" text-anchor="middle">鼠标 = 软件光标，也画进后缓冲</text>
+<text x="210.0" y="186" font-size="12" fill="#333" text-anchor="middle">鼠标：默认软件光标；vpunative=1 用 HVS 光标平面</text>
 <rect x="30" y="212" width="360" height="156" rx="8" fill="#f3f7fd" stroke="#1f5fae" stroke-width="1.5"/>
 <text x="210" y="234" font-size="14.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">bcm2708_fb.c（vpu_buddy 路径）</text>
 <text x="42" y="256" font-size="12" fill="#333" text-anchor="start">翻页 drm_client_flip(slot) → 一次 mailbox：</text>
 <text x="42" y="274" font-size="12" fill="#333" text-anchor="start">  ① WAIT_FOR_VSYNC</text>
 <text x="42" y="292" font-size="12" fill="#333" text-anchor="start">  ② tag 0x48020 = 新前缓冲总线地址</text>
 <text x="42" y="310" font-size="12" fill="#333" text-anchor="start">  ③ WAIT_FOR_VSYNC（ded3e47：写后再等一帧）</text>
-<text x="42" y="328" font-size="12" fill="#333" text-anchor="start">ARM 不写任何 HVS 寄存器 / dlist 字</text>
-<text x="42" y="346" font-size="12" fill="#333" text-anchor="start">（vc4_native 不运行；vc4native=3 在这里无效）</text>
+<text x="42" y="328" font-size="12" fill="#333" text-anchor="start">默认：ARM 不写 HVS（vc4_native 不运行）</text>
+<text x="42" y="346" font-size="12" fill="#333" text-anchor="start">vpunative=1：vc4_native 经 DMA 通道 5 写 HVS</text>
 <rect x="30" y="384" width="360" height="300" rx="8" fill="#ffffff" stroke="#777" stroke-width="1.5"/>
 <text x="210" y="406" font-size="14.5" fill="#444" text-anchor="middle" font-weight="bold">DDR（SDRAM）</text>
 <rect x="44" y="418" width="332" height="158" rx="8" fill="#eef7ee" stroke="#2e7d32" stroke-width="1.5"/>
@@ -74,15 +74,14 @@
 <text x="644" y="422" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">plane 0（桌面全帧）→ END</text>
 <rect x="836" y="216" width="170" height="214" rx="8" fill="#f6f6f6" stroke="#777" stroke-width="1.5" stroke-dasharray="4 3"/>
 <text x="921" y="236" font-size="12.5" fill="#555" text-anchor="middle" font-weight="bold">字 8..4095</text>
-<text x="921" y="258" font-size="11" fill="#555" text-anchor="middle">没人用：通道 0/2 没有</text>
-<text x="921" y="276" font-size="11" fill="#555" text-anchor="middle">list；也没有 start.elf</text>
-<text x="921" y="294" font-size="11" fill="#555" text-anchor="middle">的 0x664/0x994</text>
-<text x="921" y="312" font-size="11" fill="#555" text-anchor="middle"></text>
-<text x="921" y="330" font-size="11" fill="#555" text-anchor="middle"></text>
-<text x="921" y="348" font-size="11" fill="#555" text-anchor="middle"></text>
-<text x="921" y="366" font-size="11" fill="#555" text-anchor="middle">vpunative=1 时 ARM</text>
-<text x="921" y="384" font-size="11" fill="#555" text-anchor="middle">想把自己的 list 写在</text>
-<text x="921" y="402" font-size="11" fill="#555" text-anchor="middle">字 32/48（见下 B）</text>
+<text x="921" y="258" font-size="11" fill="#555" text-anchor="middle">默认没人用：通道 0/2</text>
+<text x="921" y="276" font-size="11" fill="#555" text-anchor="middle">没有 list；也没有</text>
+<text x="921" y="294" font-size="11" fill="#555" text-anchor="middle">start.elf 的 0x664/0x994</text>
+<text x="921" y="352" font-size="11" fill="#c25a00" text-anchor="middle" font-weight="bold">vpunative=1：ARM 经</text>
+<text x="921" y="369" font-size="11" fill="#c25a00" text-anchor="middle" font-weight="bold">DMA 通道 5 写两张 list</text>
+<text x="921" y="386" font-size="11" fill="#c25a00" text-anchor="middle" font-weight="bold">到字 32 / 48，</text>
+<text x="921" y="403" font-size="11" fill="#c25a00" text-anchor="middle" font-weight="bold">切 DISPLIST1 翻页</text>
+<text x="921" y="420" font-size="11" fill="#c25a00" text-anchor="middle" font-weight="bold">（见下 B）</text>
 <rect x="464" y="446" width="542" height="26" rx="4" fill="#eef2f6" stroke="#c5ced7" stroke-width="1"/>
 <rect x="464.0" y="446" width="8" height="26" rx="2" fill="#bfe3c7" stroke="#2e7d32" stroke-width="1.8"/>
 <text x="468.0" y="486" font-size="10" fill="#2e7d32" text-anchor="middle" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">0</text>
@@ -92,7 +91,7 @@
 <text x="735" y="512" font-size="12.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">VPU 不再改 DISPLIST1，没有人和它抢 → 背景不闪</text>
 <text x="735" y="538" font-size="11.5" fill="#444" text-anchor="middle">HVS 每帧开始锁存 DISPLIST1=0 → 读字 0..7 → 按字 4 取一整帧像素</text>
 <text x="735" y="557" font-size="11.5" fill="#444" text-anchor="middle">→ 只有一个全屏平面（camview、光标都已在帧里）→ 输出 FIFO 1</text>
-<text x="735" y="578" font-size="11.5" fill="#c62828" text-anchor="middle" font-weight="bold">DISPECTRL = 813f0000：bit31 SECURE_MODE 置位 → ARM 写 HVS 会卡死</text>
+<text x="735" y="578" font-size="11.5" fill="#c62828" text-anchor="middle" font-weight="bold">ARM CPU 直接写 HVS（寄存器或 dlist）会卡死该核 → vpunative=1 改由 DMA 通道 5 写</text>
 <rect x="452" y="604" width="566" height="70" rx="8" fill="#efe6f8" stroke="#6a3d9a" stroke-width="1.5"/>
 <text x="735" y="624" font-size="13.5" fill="#6a3d9a" text-anchor="middle" font-weight="bold">HVS 通道 1（通道 0、2 未使能）</text>
 <text x="735" y="643" font-size="12" fill="#222" text-anchor="middle" font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace">DISPCTRL1 = 805002d0（bit31 EN · 1280×720）</text>
@@ -129,6 +128,7 @@
 <text x="1375" y="614" font-size="12" fill="#333" text-anchor="middle">HVS 在帧开始前几行就锁存字 4，比 PV2 的 VFP 中断早；</text>
 <text x="1375" y="633" font-size="12" fill="#333" text-anchor="middle">VPU 在 VFP 后写指针，可能刚好错过本帧 → 返回后 win32k 就去画</text>
 <text x="1375" y="652" font-size="12" fill="#333" text-anchor="middle">仍在上屏的旧前缓冲 → 撕裂横条；多等一帧，指针一定已生效</text>
+<polyline points="390,180 995,180 995,214" fill="none" stroke="#c25a00" stroke-width="2.2" stroke-dasharray="7 3" marker-end="url(#ar)"/>
 <polyline points="210,200 210,212" fill="none" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
 <polyline points="390,350 414,350 414,698 1072,698 1072,190 1080,190" fill="none" stroke="#00838f" stroke-width="2" marker-end="url(#ar)"/>
 <text x="740" y="712" font-size="11.5" fill="#00838f" text-anchor="middle" font-weight="bold">mailbox：0x4800E 等 vsync → 0x48020 新前缓冲地址 → 0x4800E 再等</text>
@@ -191,30 +191,39 @@
 <text x="764.0" y="1193" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">电视</text>
 <text x="432" y="1250" font-size="15" fill="#2e7d32" text-anchor="middle" font-weight="bold">✓ 稳定：一个平面、一张 list、VPU 代写指针</text>
 <rect x="865" y="750" width="805" height="520" rx="10" fill="#fffaf3" stroke="#c25a00" stroke-width="2.5"/>
-<text x="1267" y="778" font-size="16" fill="#c25a00" text-anchor="middle" font-weight="bold">B  vpunative=1 目标：ARM 自己写 list（就是你画的模型）</text>
+<text x="1267" y="778" font-size="16" fill="#c25a00" text-anchor="middle" font-weight="bold">B  vpunative=1（9aa46a3，板上已跑通）：ARM 建 list，经 DMA 写进 HVS</text>
 <text x="885" y="808" font-size="13" fill="#6a3d9a" text-anchor="start" font-weight="bold">DISPLIST1 → 字 32 / 48（两张，翻页切换）</text>
 <rect x="885" y="820" width="300" height="34" rx="5" fill="#e3f2e3" stroke="#2e7d32" stroke-width="1.6"/>
 <text x="1035.0" y="842" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">plane 0：桌面（buddy 前缓冲）</text>
 <rect x="885" y="860" width="300" height="34" rx="5" fill="#fff3e0" stroke="#c25a00" stroke-width="1.6" stroke-dasharray="4 3"/>
 <text x="1035.0" y="882" font-size="12.5" fill="#c25a00" text-anchor="middle" font-weight="bold">plane 1：camera 叠加平面（将来）</text>
 <rect x="885" y="900" width="300" height="34" rx="5" fill="#e8f0fb" stroke="#1f5fae" stroke-width="1.6"/>
-<text x="1035.0" y="922" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">plane 2：64×64 硬件光标</text>
+<text x="1035.0" y="922" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">plane 2：64×64 硬件光标（已用）</text>
 <rect x="885" y="940" width="300" height="34" rx="5" fill="#ffffff" stroke="#444" stroke-width="1.6"/>
 <text x="1035.0" y="962" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">END</text>
 <text x="885" y="1000" font-size="12" fill="#777" text-anchor="start">通道 1 → FIFO 1 → PV2 → HDMI 不变</text>
-<text x="1215" y="808" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">好处</text>
-<text x="1215" y="829" font-size="12.5" fill="#222" text-anchor="start">· 光标移动只改光标平面位置字，不用重画</text>
-<text x="1215" y="850" font-size="12.5" fill="#222" text-anchor="start">· camera 可作独立平面由 HVS 缩放/合成，</text>
-<text x="1215" y="871" font-size="12.5" fill="#222" text-anchor="start">  不必经 win32k 整窗拷贝</text>
-<text x="1215" y="892" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">卡在哪</text>
-<text x="1215" y="913" font-size="12.5" fill="#222" text-anchor="start">· DISPECTRL=813f0000，bit31 SECURE_MODE</text>
-<text x="1215" y="934" font-size="12.5" fill="#222" text-anchor="start">· ARM 对 HVS 的第一条 store 就卡住该核</text>
-<text x="1215" y="955" font-size="12.5" fill="#222" text-anchor="start">  （ab82595：停在 writing DISPECTRL）</text>
-<text x="1215" y="976" font-size="12.5" fill="#222" text-anchor="start">· ARM 清不掉这一位，只能 VPU 清</text>
-<text x="1215" y="997" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">下一步（68dc9d3）</text>
-<text x="1215" y="1018" font-size="12.5" fill="#222" text-anchor="start">· bootcode-nosecure.bin + vpuectrl=0 板测</text>
-<rect x="883" y="1168" width="112" height="40" rx="8" fill="#fde8e8" stroke="#c62828" stroke-width="2"/>
-<text x="939.0" y="1193" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">ARM 写 list</text>
+<rect x="885" y="1020" width="300" height="128" rx="6" fill="#e6f6f7" stroke="#00838f" stroke-width="1.6"/>
+<text x="1035" y="1040" font-size="13" fill="#00838f" text-anchor="middle" font-weight="bold">HVS 写路径（vpu-boot 下）</text>
+<text x="899" y="1062" font-size="12" fill="#c62828" text-anchor="start">CPU str → 0x7E40xxxx：卡死 ✗</text>
+<text x="899" y="1080" font-size="12" fill="#222" text-anchor="start">CPU str → PV2 / HDMI：正常</text>
+<text x="899" y="1098" font-size="12" fill="#222" text-anchor="start">DMA ch5 → HVS 寄存器：正常 ✓</text>
+<text x="899" y="1116" font-size="12" fill="#222" text-anchor="start">DMA ch5 → dlist SRAM：正常 ✓</text>
+<text x="899" y="1134" font-size="12" fill="#222" text-anchor="start">CPU 读 HVS：正常</text>
+<text x="1215" y="808" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">排查结论（21855f8 探针）</text>
+<text x="1215" y="829" font-size="12.5" fill="#222" text-anchor="start">· bit31 SECURE_MODE 清掉仍卡（nosecure）</text>
+<text x="1215" y="850" font-size="12.5" fill="#222" text-anchor="start">· DISPCTRL/ECTRL 设成 start.elf 值仍卡（fw）</text>
+<text x="1215" y="871" font-size="12.5" fill="#222" text-anchor="start">· 总线桥 BRESP 清干净仍卡（bresp）</text>
+<text x="1215" y="892" font-size="12.5" fill="#222" text-anchor="start">· 只有 ARM CPU → HVS 这条路不通</text>
+<text x="1215" y="913" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">做法</text>
+<text x="1215" y="934" font-size="12.5" fill="#222" text-anchor="start">· bcm2835_dma_store：通道 5，一个控制块</text>
+<text x="1215" y="955" font-size="12.5" fill="#222" text-anchor="start">  写 1..256 个连续字，同步，≤2 ms</text>
+<text x="1215" y="976" font-size="12.5" fill="#222" text-anchor="start">· hvs_write / dl_w / dl_wn 全走 DMA，</text>
+<text x="1215" y="997" font-size="12.5" fill="#222" text-anchor="start">  控制字最后写、扫描中不写上下文字</text>
+<text x="1215" y="1018" font-size="12.5" fill="#222" text-anchor="start">· 接管前 DMA 试写 DISPBKGND1，失败不接管</text>
+<text x="1215" y="1039" font-size="12.5" fill="#222" text-anchor="start">· hvsdma=0：回到 CPU 直接写</text>
+<text x="1215" y="1060" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">结果：720p 接管 · list 32/48 翻页 · 硬件光标</text>
+<rect x="883" y="1168" width="112" height="40" rx="8" fill="#e3f2e3" stroke="#2e7d32" stroke-width="2"/>
+<text x="939.0" y="1193" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">ARM→DMA ch5</text>
 <polyline points="995,1188 1015,1188" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
 <rect x="1015" y="1168" width="112" height="40" rx="8" fill="#e3f2e3" stroke="#2e7d32" stroke-width="2"/>
 <text x="1071.0" y="1193" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">HVS 通道 1</text>
@@ -230,5 +239,5 @@
 <polyline points="1523,1188 1543,1188" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
 <rect x="1543" y="1168" width="112" height="40" rx="8" fill="#e3f2e3" stroke="#2e7d32" stroke-width="2"/>
 <text x="1599.0" y="1193" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">电视</text>
-<text x="1267" y="1250" font-size="15" fill="#c25a00" text-anchor="middle" font-weight="bold">△ 输出链已由 VPU 点亮，只差 ARM 能写 HVS</text>
-<text x="850.0" y="1286" font-size="12" fill="#555" text-anchor="middle">cmdline：默认（无 vpunative）= A · vpunative=1 vpuectrl=0 = B，bit31 置位时自动退回 A（8f4352b）· vc4native=3 在 vpu-boot 下无作用 · vc4regs=1 打印寄存器</text></svg>
+<text x="1267" y="1250" font-size="15" fill="#2e7d32" text-anchor="middle" font-weight="bold">✓ 多平面 + 硬件光标：ARM 管 list，DMA 代替 CPU 写 HVS</text>
+<text x="850.0" y="1286" font-size="12" fill="#555" text-anchor="middle">cmdline：默认（无 vpunative）= A · vpunative=1 vpuectrl=0 = B（配 bootcode-nosecure(-fw).bin；HVS 写走 DMA，hvsdma=0 改回 CPU；bit31 置位时自动退回 A）· vc4regs=1 打印寄存器</text></svg>
