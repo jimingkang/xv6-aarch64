@@ -395,6 +395,205 @@ text(40, 1212, "A（-O）：convert 后只多 1 次 copyin + ch5 写 4 个字，
 text(40, 1234, "源码：kernel/drivers/gpu/drm/vc4/vc4_native.c · kernel/drivers/video/win32k.c · kernel/drivers/dma/bcm2835-dma.c · "
      "user/camview.c · user/camproc.c · user/win32.c（OverlayFrame）", 12, "#555")
 
+
+# ------------------------------------------------- per-step call chains
+# One panel per step under the diagram: the functions that run, in call
+# order, with the file at the top and a short note on the right.
+CH = {
+    0: ("win32k.c → vc4_native.c", [
+        ("sys_create → ensure_display", "第一个窗口"),
+        ("└ drm_client_acquire", ""),
+        ("  └ vc4_kms_try_native", ""),
+        ("    └ vc4_try_native_locked", ""),
+        ("      └ vc4_native_kms_init", ""),
+        ("        ├ bcm2835_dma_store_available", "hvsdma=1"),
+        ("        ├ save_registers", "只读 HVS/PV2"),
+        ("        ├ __get_free_pages(order)", "scanout 8 MiB"),
+        ("        ├ vpu_ectrl_fix", "DISPECTRL bit31"),
+        ("        ├ hvs_write(DISPBKGND1, 原值)", "试写一次"),
+        ("        │ └ hvs_store", ""),
+        ("        │   └ bcm2835_dma_store", "→ 0x7e400054"),
+        ("        └ pick_dlist_base", "list 放 32 / 64"),
+    ]),
+    1: ("vc4_native.c", [
+        ("vc4_native_kms_init（续）", ""),
+        ("├ plane_table_init", "3 个平面表"),
+        ("├ write_dlist(32, scanout_pa)", "list0 → 帧 0"),
+        ("├ write_dlist(64, pa+0x384000)", "list1 → 帧 1"),
+        ("│ └ dl_put ×8 → dl_w", "7 字 + END"),
+        ("│   └ hvs_store", ""),
+        ("│     └ bcm2835_dma_store", "→ 0x7e402000+4k"),
+        ("└ own_shadow", "记下 list 内容"),
+    ]),
+    2: ("vc4_native.c", [
+        ("vc4_native_kms_init（续）", ""),
+        ("├ hvs_write(HVS_DISPSTAT, ~0)", "清状态"),
+        ("├ hvs_write(HVS_DISPLIST1, 0x20)", "→ 0x7e400024"),
+        ("├ wait_frame_change", "帧计数在走"),
+        ("├ native.active = 1", ""),
+        ("├ pv_write(PV_INTEN, VFP_START)", ""),
+        ("└ bcm2837_enable_irq(PV2_IRQ)", "IRQ 42 打开"),
+    ]),
+    3: ("user/camview.c → unicam.c", [
+        ("capture_main", "capture 线程"),
+        ("└ v4l2cap_dqbuf", "先 QBUF 上一块"),
+        ("  └ ioctl(VIDIOC_DQBUF)", ""),
+        ("    └ camioctl", ""),
+        ("      ├ cam_grab", "睡到帧结束"),
+        ("      │ └ (IRQ 39) unicam_irq", "slot DONE"),
+        ("      ├ cam_slot_invalidate", "camcache=1"),
+        ("      └ cam_fill_v4l2_buffer", "返回 slot n"),
+    ]),
+    4: ("user/camview.c → user/camproc.c", [
+        ("capture_main", ""),
+        ("├ camproc_rgb_raw(h, raw, 1, wb,", ""),
+        ("│               put_row, &rc)", "≈ 47 ms"),
+        ("│ ├ RAW10 2×2 去马赛克", "640×480→320×240"),
+        ("│ ├ 黑电平 / 白平衡 / 增益", ""),
+        ("│ └ put_row → pic[back]", "cacheable 读 slot"),
+        ("└ auto_exposure(c, n)", "写曝光 / 增益"),
+    ]),
+    5: ("user/win32.c → trap.c → win32k.c", [
+        ("capture_main", ""),
+        ("└ OverlayFrame(hwnd, 0, 0,", ""),
+        ("               320, 240, pic[back])", ""),
+        ("  └ k(W32_OVERLAY) → svc #0", "EL0 → EL1"),
+        ("    └ usertrap → syscall", ""),
+        ("      └ sys_win32k", ""),
+        ("        └ sys_overlay(h, uarg)", ""),
+        ("          └ copyin(struct w32_overlay)", "x,y,w,h,pixels"),
+    ]),
+    6: ("win32k.c", [
+        ("sys_overlay（持 wm）", ""),
+        ("└ overlay_want_locked(&sx, &sy, 0)", ""),
+        ("  ├ shown(i)，整块在屏上", ""),
+        ("  ├ z 序上方无窗口相交", ""),
+        ("  └ hwcur", "要硬件光标"),
+        ("否 → ovl_dirty = 1", ""),
+        ("     queue_present；返回 0", "走 B（12–14）"),
+    ]),
+    7: ("win32k.c → vc4_firmware_kms.c → vc4_native.c", [
+        ("sys_overlay", ""),
+        ("├ drm_client_overlay_buffer(w, h, &kva)", ""),
+        ("│ └ vc4_native_overlay_buffer", ""),
+        ("│   ├ 首次 __get_free_pages ×3", "各 512 KiB"),
+        ("│   └ 找 i ≠ ovl_cur 且", ""),
+        ("│     sequence ≥ ovl_free_at[i]", "否则 sleep"),
+        ("└ copyin ×240 行", "pic → 缓冲 i"),
+    ]),
+    8: ("win32k.c → vc4_native.c → bcm2835-dma.c", [
+        ("drm_client_overlay_set(i, …, 1)", "持 commit_lock"),
+        ("└ vc4_native_overlay_set", ""),
+        ("  ├ cache_clean_range(缓冲 i)", "dc cvac"),
+        ("  ├ commit_wait_locked", ""),
+        ("  ├ ovl_free_at[旧] = sequence + 2", ""),
+        ("  └ plane_apply_locked(OVERLAY)", ""),
+        ("    ├ plane_words → e[0..6]", "裁剪到屏幕"),
+        ("    ├ dl_wn(c+1, 2) / dl_w(c+4)", "位置、大小、指针"),
+        ("    │ / dl_w(c+6) → hvs_store", "pitch"),
+        ("    │ └ bcm2835_dma_store ×3", "每次等 END"),
+        ("    └ 出现 / 消失 → commit_locked", "新 list + 切换"),
+    ]),
+    9: ("硬件（没有软件参与）", [
+        ("帧开始：锁存 DISPLIST1", ""),
+        ("每个输出行 Y：", ""),
+        ("├ 走 list 字 32 → END", ""),
+        ("├ y ≤ Y < y+h 的平面命中", ""),
+        ("├ AXI 读 w×4 字节", "从 ptr ctx"),
+        ("│ 桌面 0xC6000000 / 0xC6384000", ""),
+        ("│ overlay 0xC0000000 | PA(缓冲 i)", ""),
+        ("├ ptr ctx += pitch", ""),
+        ("└ 合成进行缓冲 → FIFO 1", ""),
+    ]),
+    10: ("硬件（vpu-boot 设好，接管不动）", [
+        ("PV2：1280×720@60 时序", "沿用固件的"),
+        ("├ 从 FIFO 1 取像素", ""),
+        ("├ HDMI 编码器 + PHY → TMDS", ""),
+        ("└ 每帧 VFP 开始 → 中断", "接步骤 11"),
+        ("vc4_native 只换 HVS 的 list：", ""),
+        ("“kept from the firmware;", ""),
+        ("  switching the HVS list only”", "板上日志"),
+    ]),
+    11: ("trap.c → vc4_native.c", [
+        ("GPU IRQ 42（PV2 VFP 开始）", ""),
+        ("└ kernelirq / userirq", ""),
+        ("  └ devintr", "irq == PV2_IRQ"),
+        ("    └ vc4_native_irq", ""),
+        ("      ├ pv_write(PV_INTSTAT, VFP)", "清中断"),
+        ("      ├ hvs_write(DISPLIST1, vbl_list)", "仅 vc4flipvbl=1"),
+        ("      ├ native.sequence++", ""),
+        ("      └ wakeup(&native.sequence)", "叫醒 commit"),
+    ]),
+    12: ("user/camview.c → user/win32.c → win32k.c", [
+        ("capture_main：PostMessage(WM_FDREADY)", "没上平面时"),
+        ("CamProc(WM_FDREADY) → InvalidateRect", ""),
+        ("CamProc(WM_PAINT)", ""),
+        ("├ BeginPaint", ""),
+        ("├ SetDIBitsToDevice(pic[i])", ""),
+        ("│ └ W32_BLIT → sys_blit", "copyin → back"),
+        ("└ EndPaint → W32_ENDPAINT", "back → surf"),
+        ("  └ window_to_screen", "接步骤 13"),
+    ]),
+    13: ("win32k.c → vc4_native.c", [
+        ("window_to_screen → compose", "合成到 shadow"),
+        ("└ shadow_to_fb → queue_present", "工作队列"),
+        ("present_fn（presentwq）", ""),
+        ("├ copy_to_buffer(b, damage)", "步骤 14"),
+        ("└ drm_client_flip(b)", ""),
+        ("  └ vc4_native_page_flip", ""),
+        ("    └ commit_locked(b)", ""),
+        ("      ├ build_list(k^1, b) → dl_w", "ctl 字最后写"),
+        ("      ├ hvs_write(HVS_DISPLIST1)", "0x20 / 0x40"),
+        ("      ├ sleep(&native.sequence)", "等步骤 11"),
+        ("      └ 读 DISPLACT1；act = k", "front = b"),
+    ]),
+    14: ("win32k.c → bcm2835-dma.c", [
+        ("copy_to_buffer(b, reg)", ""),
+        ("├ 左右对齐到 16 字节", "128 位突发"),
+        ("├ dcache_range(shadow 行, clean)", ""),
+        ("└ bcm2835_dma_copy(&d, 1)", "通道 4"),
+        ("  ├ 2D CB：YLENGTH = rows-1", "dmatd=1"),
+        ("  ├ CS = ACTIVE", ""),
+        ("  ├ 等 ACTIVE 清零（不是 END）", "横纹修正"),
+        ("  └ 失败 → use_dma = 0", "改 CPU memmove"),
+    ]),
+}
+GROUPS = [("接管（一次）", PURPLE, [0, 1, 2]), ("取帧 / 转换", OR, [3, 4]),
+          ("A：overlay 平面（-O）", TEAL, [5, 6, 7, 8]), ("硬件扫描 / 中断", RED, [9, 10, 11]),
+          ("B：普通窗口路径", IND, [12, 13, 14])]
+SNAME = {n: s for n, s, c in STEPS}
+SCOL = {n: c for n, s, c in STEPS}
+CY0 = 1262
+text(W / 2, CY0 + 28, "每一步的函数调用链（编号与上图步骤条一致；右侧灰字 = 说明）", 20, "#111", "middle", True)
+text(W / 2, CY0 + 50, "从 2026-12-04 的源码逐个核对：user/camview.c · user/win32.c · win32k.c · vc4_firmware_kms.c · "
+     "vc4_native.c · bcm2835-dma.c · unicam.c · trap.c", 12, "#555", "middle")
+GW, GAP = (W - 48 - 4 * 14) / 5, 14
+LH = 15.5
+col_bottom = []
+for g, (gname, gc, steps) in enumerate(GROUPS):
+    gx = 24 + g * (GW + GAP)
+    gy = CY0 + 70
+    rect(gx, gy, GW, 28, gc, gc, 1, 8, 0.12)
+    text(gx + GW / 2, gy + 19, gname, 14, gc, "middle", True)
+    py = gy + 38
+    for n in steps:
+        where, lines = CH[n]
+        ph = 50 + LH * len(lines)
+        rect(gx, py, GW, ph, "#fff", gc, 1.4, 9)
+        badge(gx + 18, py + 18, n, SCOL[n])
+        text(gx + 36, py + 23, SNAME[n], 14, SCOL[n], "start", True)
+        text(gx + GW - 10, py + 23, where, 9.5, GRAY, "end")
+        for k, (code, note) in enumerate(lines):
+            ly = py + 46 + k * LH
+            mono = all(ord(ch) < 128 or ch in "├└│─×→≥≤≠…" for ch in code)
+            ind = len(code) - len(code.lstrip(" "))
+            text(gx + 12 + ind * 6.32, ly, code.lstrip(" ").replace("  ", "\u00a0\u00a0"), 10.5, "#1d1d1d", "start", False, True)
+            if note:
+                text(gx + GW - 10, ly, note, 10, GRAY, "end")
+        py += ph + 10
+    col_bottom.append(py)
+H = int(max(col_bottom) + 16)
+
 svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
        f"font-family=\"'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',"
        f"Arial,sans-serif\" font-size=\"13\"><defs><marker id=\"ar\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" "

@@ -1,0 +1,176 @@
+\documentclass[tikz,border=2mm]{standalone}
+\usepackage[fontset=fandol]{ctex}
+\usepackage{newtxtext,newtxmath}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\definecolor{structurecolor}{RGB}{31,186,190}
+\newcommand{\code}[1]{\texttt{\hyphenchar\font=-1 #1}}
+\newcommand{\file}[1]{\texttt{\color{structurecolor!80!black}#1}}
+\tikzset{
+  box/.style={draw=structurecolor!70!black, rounded corners=2pt, fill=structurecolor!8,
+    align=center, minimum height=7mm, inner sep=3pt, font=\small},
+  hbox/.style={box, fill=structurecolor!22},
+  gbox/.style={box, draw=gray!70, fill=gray!8},
+  lab/.style={font=\footnotesize, text=gray!70!black},
+  call/.style={-{Stealth[length=2mm]}, thick, draw=structurecolor!70!black},
+  ret/.style={-{Stealth[length=2mm]}, thin, dashed, draw=gray!70!black},
+  dma/.style={-{Stealth[length=2.4mm]}, line width=1.5pt, draw=orange!85!black},
+  irq/.style={-{Stealth[length=2mm]}, thick, dashed, draw=red!70!black},
+}
+\begin{document}
+\begin{tikzpicture}[x=1mm,y=1mm]
+\draw[rounded corners=3pt, draw=structurecolor!50, fill=structurecolor!4] (-2,4) rectangle (136,-106.29999999999997);
+\node[font=\small\bfseries, text=structurecolor!60!black, anchor=west] at (0,0) {A　\code{OverlayFrame}：一帧送上 overlay 平面};
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (2,-7) {\code{OverlayFrame(hwnd, 0, 0, 320, 240, pic)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-7) {\file{user/win32.c}};
+\draw[gray!60] (3.5,-9) |- (7.2,-12.6);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (8,-12.6) {\code{k(W32\_OVERLAY)} → \code{svc \#0}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-12.6) {EL0 → EL1};
+\draw[gray!60] (9.5,-14.6) |- (13.2,-18.2);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (14,-18.2) {\code{usertrap} → \code{syscall} → \code{sys\_win32k}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-18.2) {\file{kernel/core/trap.c}};
+\draw[gray!60] (15.5,-20.2) |- (19.2,-23.799999999999997);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (20,-23.799999999999997) {\code{sys\_overlay(h, uarg)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-23.799999999999997) {\file{win32k.c}};
+\draw[gray!60] (21.5,-25.799999999999997) |- (25.2,-29.4);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (26,-29.4) {\code{overlay\_want\_locked}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-29.4) {能否上平面};
+\draw[gray!60] (21.5,-25.799999999999997) |- (25.2,-35.0);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (26,-35.0) {\code{drm\_client\_overlay\_buffer}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-35.0) {\file{vc4\_firmware\_kms.c}};
+\draw[gray!60] (27.5,-37.0) |- (31.2,-40.6);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (32,-40.6) {\code{vc4\_native\_overlay\_buffer}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-40.6) {首次：\code{\_\_get\_free\_pages} ×3};
+\draw[gray!60] (21.5,-25.799999999999997) |- (25.2,-46.2);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (26,-46.2) {\code{copyin} ×240 行};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-46.2) {用户 pic → 缓冲 $i$};
+\draw[gray!60] (21.5,-25.799999999999997) |- (25.2,-51.800000000000004);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (26,-51.800000000000004) {\code{drm\_client\_overlay\_set(i, …, 1)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-51.800000000000004) {持 \code{commit\_lock}};
+\draw[gray!60] (27.5,-53.800000000000004) |- (31.2,-57.400000000000006);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (32,-57.400000000000006) {\code{vc4\_native\_overlay\_set}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-57.400000000000006) {\file{vc4\_native.c}};
+\draw[gray!60] (33.5,-59.400000000000006) |- (37.2,-63.00000000000001);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (38,-63.00000000000001) {\code{cache\_clean\_range}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-63.00000000000001) {dc cvac 缓冲 $i$};
+\draw[gray!60] (33.5,-59.400000000000006) |- (37.2,-68.60000000000001);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (38,-68.60000000000001) {\code{commit\_wait\_locked}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-68.60000000000001) {等正在进行的翻页};
+\draw[gray!60] (33.5,-59.400000000000006) |- (37.2,-74.2);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (38,-74.2) {\code{plane\_apply\_locked(OVERLAY)}};
+\draw[gray!60] (39.5,-76.2) |- (43.2,-79.8);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (44,-79.8) {\code{plane\_words}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-79.8) {算 7 个字（裁剪）};
+\draw[gray!60] (39.5,-76.2) |- (43.2,-85.39999999999999);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (44,-85.39999999999999) {\code{dl\_wn} / \code{dl\_w} → \code{hvs\_store}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-85.39999999999999) {字 1–2、4、6};
+\draw[gray!60] (45.5,-87.39999999999999) |- (49.2,-90.99999999999999);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (50,-90.99999999999999) {\code{bcm2835\_dma\_store}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-90.99999999999999) {\file{bcm2835-dma.c}，通道 5};
+\draw[gray!60] (39.5,-76.2) |- (43.2,-96.59999999999998);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (44,-96.59999999999998) {\code{own\_shadow}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-96.59999999999998) {记下 list 内容};
+\draw[gray!60] (39.5,-76.2) |- (43.2,-102.19999999999997);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (44,-102.19999999999997) {\code{commit\_locked}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-102.19999999999997) {平面出现 / 消失时};
+\draw[rounded corners=3pt, draw=orange!50, fill=orange!4] (-2,-111.79999999999997) rectangle (136,-171.69999999999993);
+\node[font=\small\bfseries, text=orange!60!black, anchor=west] at (0,-115.79999999999997) {B　capture 线程：取帧和转换};
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (2,-122.79999999999997) {\code{capture\_main}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-122.79999999999997) {\file{user/camview.c}};
+\draw[gray!60] (3.5,-124.79999999999997) |- (7.2,-128.39999999999998);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (8,-128.39999999999998) {\code{v4l2cap\_dqbuf}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-128.39999999999998) {\file{user/v4l2cap.h}};
+\draw[gray!60] (9.5,-130.39999999999998) |- (13.2,-133.99999999999997);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (14,-133.99999999999997) {\code{ioctl(VIDIOC\_DQBUF)} → \code{camioctl}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-133.99999999999997) {\file{unicam.c}};
+\draw[gray!60] (15.5,-135.99999999999997) |- (19.2,-139.59999999999997);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (20,-139.59999999999997) {\code{cam\_grab}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-139.59999999999997) {睡到帧结束};
+\draw[gray!60] (15.5,-135.99999999999997) |- (19.2,-145.19999999999996);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (20,-145.19999999999996) {\code{cam\_slot\_invalidate}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-145.19999999999996) {camcache=1 时};
+\draw[gray!60] (15.5,-135.99999999999997) |- (19.2,-150.79999999999995);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (20,-150.79999999999995) {\code{cam\_fill\_v4l2\_buffer}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-150.79999999999995) {slot 号 → 用户};
+\draw[gray!60] (3.5,-124.79999999999997) |- (7.2,-156.39999999999995);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (8,-156.39999999999995) {\code{camproc\_rgb\_raw} → \code{put\_row}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-156.39999999999995) {\file{user/camproc.c}};
+\draw[gray!60] (3.5,-124.79999999999997) |- (7.2,-161.99999999999994);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (8,-161.99999999999994) {\code{OverlayFrame}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-161.99999999999994) {见 A};
+\draw[gray!60] (3.5,-124.79999999999997) |- (7.2,-167.59999999999994);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (8,-167.59999999999994) {\code{PostMessage(WM\_FDREADY)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (92,-167.59999999999994) {没上平面时才发};
+\draw[rounded corners=3pt, draw=orange!50, fill=orange!4] (144,4) rectangle (282,-106.29999999999997);
+\node[font=\small\bfseries, text=orange!60!black, anchor=west] at (146,0) {C　桌面重绘 → 翻页};
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (148,-7) {\code{EndPaint} → \code{W32\_ENDPAINT}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-7) {\file{user/win32.c}};
+\draw[gray!60] (149.5,-9) |- (153.2,-12.6);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (154,-12.6) {\code{window\_to\_screen}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-12.6) {\file{win32k.c}};
+\draw[gray!60] (155.5,-14.6) |- (159.2,-18.2);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (160,-18.2) {\code{compose} → \code{shadow\_to\_fb}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-18.2) {合成到 shadow};
+\draw[gray!60] (161.5,-20.2) |- (165.2,-23.799999999999997);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (166,-23.799999999999997) {\code{queue\_present} → \code{queue\_work}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-23.799999999999997) {\code{presentwq}};
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (148,-29.4) {\code{present\_fn}（工作队列线程）};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-29.4) {\file{win32k.c}};
+\draw[gray!60] (149.5,-31.4) |- (153.2,-35.0);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (154,-35.0) {\code{copy\_to\_buffer(b, reg)}};
+\draw[gray!60] (155.5,-37.0) |- (159.2,-40.6);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (160,-40.6) {\code{dcache\_range}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-40.6) {清 shadow};
+\draw[gray!60] (155.5,-37.0) |- (159.2,-46.2);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (160,-46.2) {\code{bcm2835\_dma\_copy}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-46.2) {通道 4，2D};
+\draw[gray!60] (149.5,-31.4) |- (153.2,-51.800000000000004);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (154,-51.800000000000004) {\code{drm\_client\_overlay\_set(-1, …)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-51.800000000000004) {平面跟窗口走 / 隐藏};
+\draw[gray!60] (149.5,-31.4) |- (153.2,-57.400000000000006);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (154,-57.400000000000006) {\code{drm\_client\_flip(b)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-57.400000000000006) {\file{vc4\_firmware\_kms.c}};
+\draw[gray!60] (155.5,-59.400000000000006) |- (159.2,-63.00000000000001);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (160,-63.00000000000001) {\code{vc4\_native\_page\_flip}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-63.00000000000001) {\file{vc4\_native.c}};
+\draw[gray!60] (161.5,-65.0) |- (165.2,-68.60000000000001);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (166,-68.60000000000001) {\code{commit\_locked(b)}};
+\draw[gray!60] (167.5,-70.60000000000001) |- (171.2,-74.2);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (172,-74.2) {\code{build\_list(k\^{}1, b)}};
+\draw[gray!60] (173.5,-76.2) |- (177.2,-79.8);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (178,-79.8) {\code{plane\_words} ×3};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-79.8) {桌面 / overlay / 光标};
+\draw[gray!60] (173.5,-76.2) |- (177.2,-85.39999999999999);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (178,-85.39999999999999) {\code{dl\_w} → \code{hvs\_store}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-85.39999999999999) {→ \code{bcm2835\_dma\_store}};
+\draw[gray!60] (167.5,-70.60000000000001) |- (171.2,-90.99999999999999);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (172,-90.99999999999999) {\code{hvs\_write(HVS\_DISPLIST1)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-90.99999999999999) {经通道 5};
+\draw[gray!60] (167.5,-70.60000000000001) |- (171.2,-96.59999999999998);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (172,-96.59999999999998) {\code{sleep(\&native.sequence)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-96.59999999999998) {等 IRQ 42};
+\draw[gray!60] (167.5,-70.60000000000001) |- (171.2,-102.19999999999997);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (172,-102.19999999999997) {\code{hvs\_read(HVS\_DISPLACT1)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-102.19999999999997) {确认在新 list};
+\draw[rounded corners=3pt, draw=red!50, fill=red!4] (144,-111.79999999999997) rectangle (282,-160.49999999999994);
+\node[font=\small\bfseries, text=red!60!black, anchor=west] at (146,-115.79999999999997) {D　vblank 中断};
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (148,-122.79999999999997) {IRQ 42（PV2 VFP 开始）};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-122.79999999999997) {GPU IRQ 32+10};
+\draw[gray!60] (149.5,-124.79999999999997) |- (153.2,-128.39999999999998);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (154,-128.39999999999998) {\code{kernelirq} / \code{userirq} → \code{devintr}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-128.39999999999998) {\file{kernel/core/trap.c}};
+\draw[gray!60] (155.5,-130.39999999999998) |- (159.2,-133.99999999999997);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (160,-133.99999999999997) {\code{vc4\_native\_irq}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-133.99999999999997) {\file{vc4\_native.c}};
+\draw[gray!60] (161.5,-135.99999999999997) |- (165.2,-139.59999999999997);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (166,-139.59999999999997) {\code{pv\_write(PV\_INTSTAT)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-139.59999999999997) {清中断};
+\draw[gray!60] (161.5,-135.99999999999997) |- (165.2,-145.19999999999996);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (166,-145.19999999999996) {\code{hvs\_write(DISPLIST1, vbl\_list)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-145.19999999999996) {仅 vc4flipvbl=1};
+\draw[gray!60] (161.5,-135.99999999999997) |- (165.2,-150.79999999999995);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (166,-150.79999999999995) {\code{native.sequence++}};
+\draw[gray!60] (161.5,-135.99999999999997) |- (165.2,-156.39999999999995);
+\node[font=\footnotesize, anchor=west, inner sep=1pt, fill=white] at (166,-156.39999999999995) {\code{wakeup(\&native.sequence)}};
+\node[font=\scriptsize, text=gray!60!black, anchor=west] at (238,-156.39999999999995) {叫醒 \code{commit\_locked}};
+\end{tikzpicture}
+\end{document}

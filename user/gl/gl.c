@@ -737,6 +737,34 @@ void glTexImage2D(GLenum target, GLint level, GLint internalformat,
   t->h = h;
 }
 
+// Replace a rectangle of the bound texture in place (no reallocation): the
+// cheap way to stream video frames into a texture every frame.
+void glTexSubImage2D(GLenum target, GLint level, GLint xoff, GLint yoff,
+                     GLsizei w, GLsizei h, GLenum format, GLenum type,
+                     const GLvoid *pixels)
+{
+  CHECK();
+  if(target != GL_TEXTURE_2D || type != GL_UNSIGNED_BYTE ||
+     (format != GL_RGBA && format != GL_RGB)){ seterr(GL_INVALID_ENUM); return; }
+  if(level != 0)
+    return;
+  Tex *t = &C->tex[C->bound];
+  if(C->bound == 0 || !t->px || xoff < 0 || yoff < 0 || w < 0 || h < 0 ||
+     xoff + w > t->w || yoff + h > t->h){ seterr(GL_INVALID_VALUE); return; }
+  if(!pixels)
+    return;
+  const unsigned char *s = pixels;
+  for(int y = 0; y < h; y++){
+    unsigned *d = t->px + (yoff + y) * t->w + xoff;
+    if(format == GL_RGBA){
+      memcpy(d, s, (unsigned long)w * 4);
+      s += w * 4;
+    } else
+      for(int x = 0; x < w; x++, s += 3)
+        d[x] = s[0] | (s[1] << 8) | (s[2] << 16) | 0xff000000u;
+  }
+}
+
 void glTexParameteri(GLenum target, GLenum pname, GLint param)
 {
   CHECK();

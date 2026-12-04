@@ -766,6 +766,9 @@ $U/_imguidemo: $U/imguidemo.o $(IMGUI_OBJS) $U/win32.o $U/libm.a $(ULIB) $(USER_
 
 # xgl: software OpenGL 1.x subset (user/gl), built -O2 for the rasterizer.
 XGL_OBJS = $U/gl/gl.o $U/gl/glshapes.o
+# camview's capture pipeline as a library (gldemo's camera window/texture)
+CAMFEED_OBJS = $U/camfeed.o $U/camproc.o $U/jpeg.o
+$U/gldemo.o: $U/camfeed.h
 $(XGL_OBJS): $U/gl/%.o: $U/gl/%.c $U/gl/gl.h $U/gl/glshapes.h
 	$(CC) $(filter-out -Os,$(USER_CFLAGS)) -O2 -fno-math-errno -c -o $@ $<
 
@@ -780,9 +783,9 @@ $U/_glgears: $U/glgears.o $(XGL_OBJS) $U/win32.o $U/libm.a $(ULIB) $(USER_LINK_S
 # ImGui::Image() and controls from a side panel.
 $U/gldemo.o: %.o: %.cpp
 	$(CXX) $(IMGUI_CXXFLAGS) -c -o $@ $<
-$U/_gldemo: $U/gldemo.o $(IMGUI_OBJS) $(XGL_OBJS) $U/win32.o $U/libm.a $(ULIB) $(USER_LINK_STAMP)
+$U/_gldemo: $U/gldemo.o $(IMGUI_OBJS) $(XGL_OBJS) $(CAMFEED_OBJS) $U/win32.o $U/libm.a $(ULIB) $(USER_LINK_STAMP)
 	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e _xv6im_start -o $@ $U/gldemo.o \
-	  $(IMGUI_OBJS) $(XGL_OBJS) $U/win32.o $U/libm.a $(ULIB) $(LIBGCC)
+	  $(IMGUI_OBJS) $(XGL_OBJS) $(CAMFEED_OBJS) $U/win32.o $U/libm.a $(ULIB) $(LIBGCC)
 	$(OBJCOPY) --strip-debug $@
 
 EXT2_UPROGS = $U/_imguidemo $U/_gldemo

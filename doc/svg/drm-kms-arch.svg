@@ -1,0 +1,434 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1763" viewBox="0 0 2000 1763" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="2000" height="1763" fill="#fafbfc"/>
+<text x="1000.0" y="38" font-size="23" fill="#111" text-anchor="middle" font-weight="bold">xv6 DRM/KMS 架构：一个极简 DRM 核心 + vc4 KMS 驱动，三类客户端争一个 master，三种后端做翻页</text>
+<text x="1000.0" y="62" font-size="12.5" fill="#555" text-anchor="middle" font-weight="normal">drm_drv.c（94 行）只做 /dev/dri/card0 分发；vc4_firmware_kms.c（798 行）= 对象模型 + ioctl + 内核客户端 API；vc4_native.c / bcm2708_fb.c = 后端 · 板上 2026-12-04：vpu-boot + vpunative=1 → native 后端</text>
+<line x1="163" y1="88" x2="307" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="333" y1="88" x2="477" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="503" y1="88" x2="647" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="673" y1="88" x2="817" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="843" y1="88" x2="987" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1013" y1="88" x2="1157" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1183" y1="88" x2="1327" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1353" y1="88" x2="1497" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1523" y1="88" x2="1667" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1693" y1="88" x2="1837" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<circle cx="150" cy="88" r="12" fill="#7b3fb3"/>
+<text x="150" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">0</text>
+<text x="150" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">注册 card0</text>
+<circle cx="320" cy="88" r="12" fill="#7b3fb3"/>
+<text x="320" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="320" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">选后端</text>
+<circle cx="490" cy="88" r="12" fill="#1f5fae"/>
+<text x="490" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="490" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">open（用户）</text>
+<circle cx="660" cy="88" r="12" fill="#1f5fae"/>
+<text x="660" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="660" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">dumb 缓冲 + mmap</text>
+<circle cx="830" cy="88" r="12" fill="#1f5fae"/>
+<text x="830" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="830" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">PAGE_FLIP</text>
+<circle cx="1000" cy="88" r="12" fill="#1f5fae"/>
+<text x="1000" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="1000" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">close</text>
+<circle cx="1170" cy="88" r="12" fill="#00796b"/>
+<text x="1170" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="1170" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">内核客户端接管</text>
+<circle cx="1340" cy="88" r="12" fill="#00796b"/>
+<text x="1340" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="1340" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">翻页 / 光标 / overlay</text>
+<circle cx="1510" cy="88" r="12" fill="#00796b"/>
+<text x="1510" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="1510" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">释放</text>
+<circle cx="1680" cy="88" r="12" fill="#c25a00"/>
+<text x="1680" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="1680" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">fbdev</text>
+<circle cx="1850" cy="88" r="12" fill="#c62828"/>
+<text x="1850" y="92.6" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<text x="1850" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">三种后端翻页</text>
+<rect x="24" y="128" width="1952" height="222" rx="12" fill="#e4f5f2" fill-opacity="0.45" stroke="#00796b" stroke-width="1"/>
+<text x="40" y="150" font-size="14" fill="#00796b" text-anchor="start" font-weight="bold">客户端</text>
+<text x="40" y="168" font-size="11" fill="#666" text-anchor="start" font-weight="normal">谁要显示</text>
+<text x="40" y="184" font-size="11" fill="#666" text-anchor="start" font-weight="normal">（同一时间</text>
+<text x="40" y="200" font-size="11" fill="#666" text-anchor="start" font-weight="normal">只有一个</text>
+<text x="40" y="216" font-size="11" fill="#666" text-anchor="start" font-weight="normal">master）</text>
+<rect x="24" y="366" width="1952" height="118" rx="12" fill="#e8f4e8" fill-opacity="0.45" stroke="#2e7d32" stroke-width="1"/>
+<text x="40" y="388" font-size="14" fill="#2e7d32" text-anchor="start" font-weight="bold">DRM 核心</text>
+<text x="40" y="406" font-size="11" fill="#666" text-anchor="start" font-weight="normal">drm_drv.c</text>
+<rect x="24" y="500" width="1952" height="258" rx="12" fill="#e3edfb" fill-opacity="0.45" stroke="#1f5fae" stroke-width="1"/>
+<text x="40" y="522" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">vc4 KMS 驱动</text>
+<text x="40" y="540" font-size="11" fill="#666" text-anchor="start" font-weight="normal">vc4_firmware</text>
+<text x="40" y="556" font-size="11" fill="#666" text-anchor="start" font-weight="normal">_kms.c</text>
+<text x="40" y="572" font-size="11" fill="#666" text-anchor="start" font-weight="normal"></text>
+<text x="40" y="588" font-size="11" fill="#666" text-anchor="start" font-weight="normal">struct</text>
+<text x="40" y="604" font-size="11" fill="#666" text-anchor="start" font-weight="normal">vc4_firmware_kms</text>
+<text x="40" y="620" font-size="11" fill="#666" text-anchor="start" font-weight="normal">vc4（全局一个）</text>
+<rect x="24" y="774" width="1952" height="186" rx="12" fill="#ebedf9" fill-opacity="0.45" stroke="#3949ab" stroke-width="1"/>
+<text x="40" y="796" font-size="14" fill="#3949ab" text-anchor="start" font-weight="bold">后端</text>
+<text x="40" y="814" font-size="11" fill="#666" text-anchor="start" font-weight="normal">真正改硬件</text>
+<text x="40" y="830" font-size="11" fill="#666" text-anchor="start" font-weight="normal">的地方</text>
+<rect x="24" y="976" width="1952" height="92" rx="12" fill="#fdf0f0" fill-opacity="0.45" stroke="#c62828" stroke-width="1"/>
+<text x="40" y="998" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">硬件</text>
+<text x="40" y="1016" font-size="11" fill="#666" text-anchor="start" font-weight="normal">BCM2837</text>
+<rect x="190" y="140" width="560" height="162" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="202" y="161" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">用户态 DRM 客户端（drmtest.c · camdrm.c）</text>
+<text x="202" y="180.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">open("/dev/dri/card0")  → 成为 master</text>
+<text x="202" y="196.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">GETRESOURCES / GETCONNECTOR：1 个 CRTC、1 个 HDMI 连接器、1 个模式</text>
+<text x="202" y="213.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">CREATE_DUMB ×2 → MAP_DUMB → mmap（Normal-NC，直接画显存）</text>
+<text x="202" y="229.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">ADDFB ×2 → 画后台那块 → PAGE_FLIP（同步：vblank 之后才返回）</text>
+<text x="202" y="246.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">WAIT_VBLANK · VC4_V3D_INFO / QPU_SELFTEST（v3d）</text>
+<text x="202" y="262.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">close → 回到 buffer 0，释放 master</text>
+<circle cx="736" cy="172" r="8" fill="#1f5fae"/>
+<text x="736" y="176.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<circle cx="736" cy="205" r="8" fill="#1f5fae"/>
+<text x="736" y="209.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<circle cx="736" cy="221" r="8" fill="#1f5fae"/>
+<text x="736" y="225.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<circle cx="736" cy="254" r="8" fill="#1f5fae"/>
+<text x="736" y="258.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<rect x="770" y="140" width="560" height="162" rx="8" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
+<text x="782" y="161" font-size="13.5" fill="#00796b" text-anchor="start" font-weight="bold">内核客户端 win32k（drm_client_*，include/kernel/drm_client.h）</text>
+<text x="782" y="180.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">ensure_display → drm_client_acquire：master = &amp;vc4_kclient_file</text>
+<text x="782" y="196.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">拿到两块 scanout 的 kva / pa、stride、cached、hw_cursor、backend</text>
+<text x="782" y="213.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">present_fn → drm_client_flip(b)：每帧最多一次</text>
+<text x="782" y="229.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">drm_client_cursor_set / move：光标平面（native = HVS 平面）</text>
+<text x="782" y="246.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">drm_client_overlay_buffer / set：camview -O 视频平面（仅 native）</text>
+<text x="782" y="262.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">最后一个窗口关掉 → drm_client_release：用户态才能再 open</text>
+<circle cx="1316" cy="172" r="8" fill="#00796b"/>
+<text x="1316" y="176.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<circle cx="1316" cy="205" r="8" fill="#00796b"/>
+<text x="1316" y="209.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<circle cx="1316" cy="254" r="8" fill="#00796b"/>
+<text x="1316" y="258.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<rect x="1350" y="140" width="610" height="162" rx="8" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.5"/>
+<text x="1362" y="161" font-size="13.5" fill="#c25a00" text-anchor="start" font-weight="bold">旧 fbdev 客户端 /dev/fb0（gui · mmaptest · 控制台）</text>
+<text x="1362" y="180.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">fb_open → vc4_kms_try_native：让 fb0 映射到会留在屏上的那块</text>
+<text x="1362" y="196.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">fb_mmap → fb_scan：native → 两块 native scanout；</text>
+<text x="1362" y="213.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">                    vpu-boot buddy → buddy 帧；否则固件 fb</text>
+<text x="1362" y="229.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">remap_pfn_range（Normal-NC）</text>
+<text x="1362" y="246.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">不是 master：和 master 画同一块显存（Linux fbdev 仿真同理）</text>
+<text x="1362" y="262.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">bcm2708_fb.c 同时也是 firmware / buddy 后端</text>
+<circle cx="1946" cy="172" r="8" fill="#c25a00"/>
+<text x="1946" y="176.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<rect x="190" y="310" width="1770" height="32" rx="6" fill="#fdecea" fill-opacity="1" stroke="#c62828" stroke-width="1.2"/>
+<text x="1075" y="331" font-size="12" fill="#c62828" text-anchor="middle" font-weight="bold">单一 master：kms-&gt;master = 用户的 drm_file 或 &amp;vc4_kclient_file；有 master 时第二个 open / acquire 返回 -1 —— 所以 win32k 运行时 drmtest / camdrm 打不开 card0，反之亦然</text>
+<rect x="190" y="378" width="820" height="96" rx="8" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="202" y="399" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold">drm_drv.c：card0 字符设备，只做分发</text>
+<text x="202" y="418.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">drm_dev_register → register_chrdev(DRM = 10, "dri/card0", &amp;drm_fops) + device_register（class "drm"）</text>
+<text x="202" y="434.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">drm_fops：open / release / ioctl / mmap / poll  →  card0-&gt;driver-&gt;{open, postclose, ioctl, mmap, poll}</text>
+<text x="202" y="451.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">只支持一个设备（static card0）· 没有 master 认证、没有 event 队列、没有 GEM 公共层</text>
+<rect x="1040" y="378" width="920" height="96" rx="8" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1052" y="399" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold">数据结构（include/kernel/drm.h · include/uapi/drm.h）</text>
+<text x="1052" y="418.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">drm_device{name, devnode, major, minor, driver, dev_private}  ·  drm_driver{open, postclose, ioctl, mmap, poll}</text>
+<text x="1052" y="434.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">drm_file{objects[2], framebuffers[2], object_count}：每个打开者最多 2 个 GEM、2 个 FB</text>
+<text x="1052" y="451.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">ioctl 号 0x6400..0x6409（VERSION … WAIT_VBLANK），结构体与 Linux 同名但固定大小</text>
+<rect x="190" y="512" width="520" height="236" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="202" y="533" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">KMS 对象模型（固定，不可配置）</text>
+<text x="202" y="552.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">CRTC id 1  ── encoder id 3 ── connector id 2</text>
+<text x="202" y="568.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">connector：HDMI-A，connected，1 个模式</text>
+<text x="202" y="585.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">  （vc4_fill_mode：scanout 宽高，固定 60 Hz）</text>
+<text x="202" y="601.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">GEM dumb：handle = slot + 1，最多 2 个</text>
+<text x="202" y="618.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">  paddr = scanout.base + slot · frame_bytes</text>
+<text x="202" y="634.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">  不分配内存：就是那两块 scanout</text>
+<text x="202" y="651.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">  mmap_offset = slot · PGROUNDUP(frame_bytes)</text>
+<text x="202" y="667.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">FB：fb_id = 0x100 + slot；宽高 / pitch / bpp</text>
+<text x="202" y="684.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">  必须等于 scanout，depth 24（XRGB8888）</text>
+<text x="202" y="700.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">current_fb：PAGE_FLIP 成功后记下</text>
+<text x="202" y="717.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">没有 plane 对象：光标 / overlay 只给内核客户端</text>
+<rect x="730" y="512" width="480" height="236" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="742" y="533" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">vc4_ioctl（12 个）</text>
+<text x="742" y="552.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VERSION            名字 "vc4"</text>
+<text x="742" y="568.5" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">MODE_GETRESOURCES  1 CRTC / 1 conn / 1 enc</text>
+<text x="742" y="585.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">MODE_GETCONNECTOR  HDMI-A + mode</text>
+<text x="742" y="601.5" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">MODE_GETCRTC       当前 fb_id + mode</text>
+<text x="742" y="618.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">MODE_CREATE_DUMB   取一块 scanout slot</text>
+<text x="742" y="634.5" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">MODE_MAP_DUMB      返回 mmap offset</text>
+<text x="742" y="651.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">MODE_ADDFB / RMFB  fb_id ↔ slot</text>
+<text x="742" y="667.5" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">MODE_PAGE_FLIP     commit_lock → 后端翻页</text>
+<text x="742" y="684.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WAIT_VBLANK        后端 sequence</text>
+<text x="742" y="700.5" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VC4_V3D_INFO / VC4_QPU_SELFTEST（vc4_v3d.c）</text>
+<text x="742" y="717.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">mmap：vc4_mmap → remap_pfn_range NC</text>
+<text x="742" y="733.5" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">poll：总是 POLLOUT（翻页同步，无 event）</text>
+<rect x="1230" y="512" width="730" height="112" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="1242" y="533" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">状态与锁</text>
+<text x="1242" y="552.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">lock（spinlock）：master、current_fb、native / vpu_buddy / kclient 这些标志</text>
+<text x="1242" y="568.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">commit_lock（mutex）：串行化一切会睡的提交：翻页、光标、overlay、后端选择</text>
+<text x="1242" y="585.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">scanout（bcm2708_fb_info）：宽高、pitch、base、frame_bytes —— 后端换了就换这里</text>
+<text x="1242" y="601.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">fw_cursor / fw_cursor_img：固件后端的光标图（SET_CURSOR_INFO）</text>
+<rect x="1230" y="636" width="730" height="112" rx="8" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.5"/>
+<text x="1242" y="657" font-size="13.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">后端选择 vc4_try_native_locked（第一次使用时，只一次）</text>
+<text x="1242" y="676.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">触发：vc4_open · drm_client_acquire · fb_open 都先调 vc4_kms_try_native</text>
+<text x="1242" y="692.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">vc4native=0 → firmware   ·   vpu-boot + vpunative=1 → vc4_native_kms_init（接管 HVS）</text>
+<text x="1242" y="709.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">vpu-boot（或接管失败）→ bcm2708_fb_vpu_buddy   ·   start.elf → vc4_native_kms_init，失败 → firmware</text>
+<text x="1242" y="725.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">注册时（initcall）不接管：等命令行可读、等第一个真正要显示的人</text>
+<circle cx="1946" cy="648" r="8" fill="#7b3fb3"/>
+<text x="1946" y="652.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<rect x="190" y="786" width="560" height="162" rx="8" fill="#fff" fill-opacity="1" stroke="#3949ab" stroke-width="1.5"/>
+<text x="202" y="807" font-size="13.5" fill="#3949ab" text-anchor="start" font-weight="bold">native：vc4_native.c（板上现在用的）</text>
+<text x="202" y="826.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">scanout = buddy 8 MiB（两帧），ARM 自己写 HVS list</text>
+<text x="202" y="842.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">page_flip → commit_locked：通道 5 写另一区 list</text>
+<text x="202" y="859.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">  + DISPLIST1，sleep 等 IRQ 42（PV2 VFP）</text>
+<text x="202" y="875.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">平面：桌面 + overlay + 光标（7 字 / 平面）</text>
+<text x="202" y="892.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">wait_vblank：native.sequence（IRQ 里 ++）</text>
+<text x="202" y="908.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">vpu-boot 下每个 HVS 字都经 DMA 通道 5</text>
+<rect x="770" y="786" width="560" height="162" rx="8" fill="#fff" fill-opacity="1" stroke="#3949ab" stroke-width="1.5"/>
+<text x="782" y="807" font-size="13.5" fill="#3949ab" text-anchor="start" font-weight="bold">vpu_buddy：bcm2708_fb.c（vpu-boot，不接管）</text>
+<text x="782" y="826.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">scanout = ARM buddy 两帧，VPU 自己写 list</text>
+<text x="782" y="842.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">page_flip：一次 mailbox 属性调用</text>
+<text x="782" y="859.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">  WAIT_FOR_VSYNC + XV6_SET_SCANOUT(0x48020)</text>
+<text x="782" y="875.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">  + WAIT_FOR_VSYNC（vpuflip=1 时只等一次）</text>
+<text x="782" y="892.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">VPU 改它 list 里的指针字；无光标平面</text>
+<text x="782" y="908.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">接管失败时的退路</text>
+<rect x="1350" y="786" width="610" height="162" rx="8" fill="#fff" fill-opacity="1" stroke="#3949ab" stroke-width="1.5"/>
+<text x="1362" y="807" font-size="13.5" fill="#3949ab" text-anchor="start" font-weight="bold">firmware：bcm2708_fb.c（start.elf / QEMU）</text>
+<text x="1362" y="826.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">scanout = 固件分配的 fb（虚拟高度 2 屏）</text>
+<text x="1362" y="842.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">page_flip：mailbox WAIT_FOR_VSYNC + SET_VIRT_OFFSET(y = index·height)</text>
+<text x="1362" y="859.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">内核客户端默认单缓冲（fwflip=1 才翻页：固件缩放时会闪）</text>
+<text x="1362" y="875.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">光标：固件 SET_CURSOR_INFO / SET_CURSOR_STATE</text>
+<text x="1362" y="892.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">kva 来自 bcm2708_fb_kernel_map（非缓存）</text>
+<text x="1362" y="908.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">QEMU 没有 HVS / PV2，只能走这里</text>
+<circle cx="736" cy="798" r="8" fill="#c62828"/>
+<text x="736" y="802.2" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<rect x="190" y="990" width="560" height="66" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<text x="202" y="1011" font-size="13.5" fill="#c62828" text-anchor="start" font-weight="bold">HVS → PV2 → HDMI</text>
+<text x="202" y="1030.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">dlist SRAM 0x7E402000 · IRQ 42 vblank</text>
+<rect x="770" y="990" width="560" height="66" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<text x="782" y="1011" font-size="13.5" fill="#c62828" text-anchor="start" font-weight="bold">mailbox → VideoCore 固件（vpu-boot / start.elf）</text>
+<text x="782" y="1030.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">属性标签：VSYNC、SET_SCANOUT、VIRT_OFFSET、光标</text>
+<rect x="1350" y="990" width="610" height="66" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<text x="1362" y="1011" font-size="13.5" fill="#c62828" text-anchor="start" font-weight="bold">DDR：scanout ×2（native：pa 0x06000000，8 MiB）</text>
+<text x="1362" y="1030.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">两块 1280×720×4；用户 mmap = Normal-NC，内核 = cacheable</text>
+<path d="M470,302 L470,376" fill="none" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="492" y="351" width="133.39999999999998" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="482" cy="360" r="10" fill="#1f5fae"/>
+<text x="482" y="364.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="496" y="364" font-size="11" fill="#1f5fae" text-anchor="start" font-weight="bold">open / ioctl / mmap</text>
+<path d="M600,474 L600,510" fill="none" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M1025,302 L1025,492 L1220,492 L1220,560 L1228,560" fill="none" stroke="#00796b" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="1070" y="483" width="234.79999999999998" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="1060" cy="492" r="10" fill="#00796b"/>
+<text x="1060" y="496.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="1074" y="496" font-size="11" fill="#00796b" text-anchor="start" font-weight="bold">drm_client_*（直接调用，不经 card0）</text>
+<path d="M1960,220 L1970,220 L1970,866 L1962,866" fill="none" stroke="#c25a00" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<rect x="1850.0" y="691" width="98.0" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="1958" cy="700" r="10" fill="#c25a00"/>
+<text x="1958" y="704.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="1944" y="704" font-size="11" fill="#c25a00" text-anchor="end" font-weight="bold">fb0 不经 card0</text>
+<path d="M970,748 L970,784" fill="none" stroke="#3949ab" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M1100,748 L1100,770 L470,770 L470,784" fill="none" stroke="#3949ab" stroke-width="1.8" marker-end="url(#ar)"/>
+<path d="M1100,770 L1600,770 L1600,784" fill="none" stroke="#3949ab" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="1120" y="761" width="351.2" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="1110" cy="770" r="10" fill="#c62828"/>
+<text x="1110" y="774.2" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<text x="1124" y="774" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold">native ? vc4_native_page_flip : bcm2708_fb_page_flip</text>
+<path d="M470,948 L470,988" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#ar)"/>
+<text x="480" y="972" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold">通道 5 写 list</text>
+<path d="M1050,948 L1050,988" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1060" y="972" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold">mbox_property_list</text>
+<path d="M1650,948 L1650,970 L1300,970 L1300,988" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1000.0" y="1100" font-size="20" fill="#111" text-anchor="middle" font-weight="bold">每个操作的函数调用链（编号与上图一致；右侧灰字 = 说明）</text>
+<text x="1000.0" y="1122" font-size="12" fill="#555" text-anchor="middle" font-weight="normal">源码：kernel/drivers/gpu/drm/drm_drv.c · vc4/vc4_firmware_kms.c · vc4/vc4_native.c · kernel/drivers/video/fbdev/bcm2708_fb.c · kernel/drivers/video/win32k.c · include/kernel/drm*.h</text>
+<rect x="24.0" y="1142" width="379.2" height="28" rx="8" fill="#7b3fb3" fill-opacity="0.12" stroke="#7b3fb3" stroke-width="1"/>
+<text x="213.6" y="1161" font-size="14" fill="#7b3fb3" text-anchor="middle" font-weight="bold">注册 / 选后端</text>
+<rect x="24.0" y="1180" width="379.2" height="189.5" rx="9" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="42.0" cy="1198" r="11" fill="#7b3fb3"/>
+<text x="42.0" y="1202.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">0</text>
+<text x="60.0" y="1203" font-size="14" fill="#7b3fb3" text-anchor="start" font-weight="bold">注册 card0</text>
+<text x="393.2" y="1203" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">vc4_firmware_kms.c → drm_drv.c</text>
+<text x="36.0" y="1226.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">module_init_ord("vc4-kms", …, 20)</text>
+<text x="393.2" y="1226.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">initcall</text>
+<text x="36.0" y="1241.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ vc4_firmware_kms_init</text>
+<text x="48.64" y="1257.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ initlock(lock) · mutex_init(commit_lock)</text>
+<text x="48.64" y="1272.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ bcm2708_fb_get_info(&amp;firmware)</text>
+<text x="393.2" y="1272.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">固件 fb 几何</text>
+<text x="48.64" y="1288.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ vc4.scanout = firmware</text>
+<text x="393.2" y="1288.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">须页对齐</text>
+<text x="48.64" y="1303.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ drm_dev_register(&amp;vc4.drm)</text>
+<text x="61.28" y="1319.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ register_chrdev(DRM, "dri/card0")</text>
+<text x="393.2" y="1319.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">major 10</text>
+<text x="61.28" y="1334.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ device_register(&amp;dev-&gt;dev)</text>
+<text x="393.2" y="1334.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">class drm</text>
+<text x="36.0" y="1350.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">这里不接管：等第一个客户端</text>
+<rect x="24.0" y="1379.5" width="379.2" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="42.0" cy="1397.5" r="11" fill="#7b3fb3"/>
+<text x="42.0" y="1401.7" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="60.0" y="1402.5" font-size="14" fill="#7b3fb3" text-anchor="start" font-weight="bold">选后端</text>
+<text x="393.2" y="1402.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">vc4_firmware_kms.c</text>
+<text x="36.0" y="1425.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">vc4_kms_try_native</text>
+<text x="393.2" y="1425.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">只跑一次</text>
+<text x="36.0" y="1441.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ commit_lock，且还没有 master</text>
+<text x="48.64" y="1456.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ vc4_try_native_locked</text>
+<text x="61.28" y="1472.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ vc4native=0 → firmware</text>
+<text x="61.28" y="1487.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ vpu-boot &amp;&amp; vpunative=1</text>
+<text x="61.28" y="1503.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ ├ vc4_native_allow_vpu_boot</text>
+<text x="393.2" y="1503.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">vpuectrl</text>
+<text x="61.28" y="1518.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ vc4_native_kms_init → native</text>
+<text x="393.2" y="1518.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">板上现在</text>
+<text x="61.28" y="1534.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ vpu-boot → bcm2708_fb_vpu_buddy</text>
+<text x="393.2" y="1534.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">vpu_buddy</text>
+<text x="61.28" y="1549.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ start.elf → vc4_native_kms_init</text>
+<text x="393.2" y="1549.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">失败 → firmware</text>
+<text x="61.28" y="1565.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">kms-&gt;scanout = ns</text>
+<text x="393.2" y="1565.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">换成后端的帧</text>
+<rect x="417.2" y="1142" width="379.2" height="28" rx="8" fill="#1f5fae" fill-opacity="0.12" stroke="#1f5fae" stroke-width="1"/>
+<text x="606.8" y="1161" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="bold">用户态客户端</text>
+<rect x="417.2" y="1180" width="379.2" height="189.5" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="435.2" cy="1198" r="11" fill="#1f5fae"/>
+<text x="435.2" y="1202.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="453.2" y="1203" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">open（用户）</text>
+<text x="786.4" y="1203" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">drm_drv.c → vc4_firmware_kms.c</text>
+<text x="429.2" y="1226.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">open("/dev/dri/card0", O_RDWR)</text>
+<text x="429.2" y="1241.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ drm_open_file</text>
+<text x="441.84" y="1257.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ vc4_open</text>
+<text x="454.48" y="1272.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ kmalloc(struct drm_file)</text>
+<text x="454.48" y="1288.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ vc4_kms_try_native</text>
+<text x="786.4" y="1288.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 1</text>
+<text x="454.48" y="1303.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ kms-&gt;master ?</text>
+<text x="467.12" y="1319.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 有 → kfree，返回 -1</text>
+<text x="786.4" y="1319.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">单 master</text>
+<text x="467.12" y="1334.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 无 → master = file</text>
+<text x="429.2" y="1350.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ioctl(GETRESOURCES / GETCONNECTOR)</text>
+<text x="786.4" y="1350.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">固定 1/1/1</text>
+<rect x="417.2" y="1379.5" width="379.2" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="435.2" cy="1397.5" r="11" fill="#1f5fae"/>
+<text x="435.2" y="1401.7" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="453.2" y="1402.5" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">dumb 缓冲 + mmap</text>
+<text x="786.4" y="1402.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">vc4_firmware_kms.c</text>
+<text x="429.2" y="1425.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ioctl(CREATE_DUMB) → vc4_create_dumb</text>
+<text x="429.2" y="1441.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 宽高 / bpp 必须等于 scanout</text>
+<text x="429.2" y="1456.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ slot = object_count++</text>
+<text x="786.4" y="1456.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">最多 2</text>
+<text x="429.2" y="1472.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ paddr = base + slot · frame_bytes</text>
+<text x="786.4" y="1472.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">不分配</text>
+<text x="429.2" y="1487.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ioctl(MAP_DUMB) → vc4_map_dumb</text>
+<text x="786.4" y="1487.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">offset</text>
+<text x="429.2" y="1503.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">mmap(fd, offset) → drm_mmap_file</text>
+<text x="429.2" y="1518.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ vc4_mmap → vc4_object_by_offset</text>
+<text x="441.84" y="1534.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ remap_pfn_range(PTE_NORMAL_NC)</text>
+<text x="786.4" y="1534.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">不缓存</text>
+<text x="429.2" y="1549.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ioctl(ADDFB) → vc4_addfb</text>
+<text x="429.2" y="1565.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ fb_id = 0x100 + slot</text>
+<rect x="810.4" y="1142" width="379.2" height="28" rx="8" fill="#1f5fae" fill-opacity="0.12" stroke="#1f5fae" stroke-width="1"/>
+<text x="1000.0" y="1161" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="bold">用户态客户端（续）</text>
+<rect x="810.4" y="1180" width="379.2" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="828.4" cy="1198" r="11" fill="#1f5fae"/>
+<text x="828.4" y="1202.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="846.4" y="1203" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">PAGE_FLIP</text>
+<text x="1179.6" y="1203" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">vc4_firmware_kms.c → 后端</text>
+<text x="822.4" y="1226.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ioctl(PAGE_FLIP) → vc4_page_flip</text>
+<text x="822.4" y="1241.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ vc4_fb_by_id → fb-&gt;obj-&gt;slot</text>
+<text x="822.4" y="1257.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ mutex_lock(commit_lock)</text>
+<text x="822.4" y="1272.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ native ? vc4_native_page_flip</text>
+<text x="1179.6" y="1272.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 10</text>
+<text x="822.4" y="1288.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│        : bcm2708_fb_page_flip</text>
+<text x="1179.6" y="1288.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">睡到 vblank</text>
+<text x="822.4" y="1303.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ current_fb = fb-&gt;id</text>
+<text x="822.4" y="1319.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ copyout(p.sequence)</text>
+<text x="1179.6" y="1319.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">同步，无 event</text>
+<text x="822.4" y="1334.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ioctl(WAIT_VBLANK) → vc4_wait_vblank</text>
+<text x="822.4" y="1350.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ vc4_native_wait_vblank</text>
+<text x="835.04" y="1365.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">/ bcm2708_fb_wait_vsync</text>
+<rect x="810.4" y="1395.0" width="379.2" height="143.0" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="828.4" cy="1413.0" r="11" fill="#1f5fae"/>
+<text x="828.4" y="1417.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="846.4" y="1418.0" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">close</text>
+<text x="1179.6" y="1418.0" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">drm_drv.c → vc4_firmware_kms.c</text>
+<text x="822.4" y="1441.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">close(fd) → drm_release_file</text>
+<text x="822.4" y="1456.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ vc4_postclose</text>
+<text x="835.04" y="1472.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ mutex_lock(commit_lock)</text>
+<text x="835.04" y="1487.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ page_flip(0, 0)</text>
+<text x="1179.6" y="1487.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">回到 buffer 0</text>
+<text x="835.04" y="1503.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ master = 0；current_fb = 0</text>
+<text x="835.04" y="1518.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ kfree(drm_file)</text>
+<rect x="1203.6" y="1142" width="379.2" height="28" rx="8" fill="#00796b" fill-opacity="0.12" stroke="#00796b" stroke-width="1"/>
+<text x="1393.1999999999998" y="1161" font-size="14" fill="#00796b" text-anchor="middle" font-weight="bold">内核客户端 win32k</text>
+<rect x="1203.6" y="1180" width="379.2" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<circle cx="1221.6" cy="1198" r="11" fill="#00796b"/>
+<text x="1221.6" y="1202.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="1239.6" y="1203" font-size="14" fill="#00796b" text-anchor="start" font-weight="bold">内核客户端接管</text>
+<text x="1572.8" y="1203" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32k.c → vc4_firmware_kms.c</text>
+<text x="1215.6" y="1226.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ensure_display（第一个窗口）</text>
+<text x="1572.8" y="1226.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">win32k.c</text>
+<text x="1215.6" y="1241.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ drm_client_acquire(&amp;fbk)</text>
+<text x="1228.24" y="1257.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ vc4_kms_try_native</text>
+<text x="1572.8" y="1257.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 1</text>
+<text x="1228.24" y="1272.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ firmware：bcm2708_fb_kernel_map</text>
+<text x="1228.24" y="1288.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ master 已有 → -1</text>
+<text x="1572.8" y="1288.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">用户占着</text>
+<text x="1228.24" y="1303.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ master = &amp;vc4_kclient_file</text>
+<text x="1572.8" y="1303.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">kclient = 1</text>
+<text x="1228.24" y="1319.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ buf[i] = P2V(base + i·frame)</text>
+<text x="1572.8" y="1319.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">native / buddy</text>
+<text x="1228.24" y="1334.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ rgb · cached · hw_cursor · backend</text>
+<text x="1228.24" y="1350.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ firmware 且无 fwflip=1 → nbuf = 1</text>
+<text x="1572.8" y="1350.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">单缓冲</text>
+<text x="1228.24" y="1365.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ page_flip(0, 0)</text>
+<text x="1572.8" y="1365.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">前台 = 0</text>
+<rect x="1203.6" y="1395.0" width="379.2" height="189.5" rx="9" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<circle cx="1221.6" cy="1413.0" r="11" fill="#00796b"/>
+<text x="1221.6" y="1417.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="1239.6" y="1418.0" font-size="14" fill="#00796b" text-anchor="start" font-weight="bold">翻页 / 光标 / overlay</text>
+<text x="1572.8" y="1418.0" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">vc4_firmware_kms.c → 后端</text>
+<text x="1215.6" y="1441.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">drm_client_flip(b)</text>
+<text x="1572.8" y="1441.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">commit_lock</text>
+<text x="1215.6" y="1456.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ vc4_native_page_flip / bcm2708_fb_…</text>
+<text x="1215.6" y="1472.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">drm_client_cursor_set(argb, w, h)</text>
+<text x="1572.8" y="1472.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">hwcursor=0 关</text>
+<text x="1215.6" y="1487.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ native → vc4_native_cursor_set</text>
+<text x="1572.8" y="1487.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">HVS 平面</text>
+<text x="1215.6" y="1503.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ firmware → bcm2708_fb_cursor_info</text>
+<text x="1215.6" y="1518.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">drm_client_cursor_move(x, y, vis)</text>
+<text x="1215.6" y="1534.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ vc4_native_cursor_move / …_state</text>
+<text x="1215.6" y="1549.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">drm_client_overlay_buffer / _set</text>
+<text x="1572.8" y="1549.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">仅 native</text>
+<text x="1215.6" y="1565.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ vc4_native_overlay_buffer / _set</text>
+<text x="1572.8" y="1565.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">hwoverlay=0 关</text>
+<rect x="1203.6" y="1594.5" width="379.2" height="143.0" rx="9" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<circle cx="1221.6" cy="1612.5" r="11" fill="#00796b"/>
+<text x="1221.6" y="1616.7" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="1239.6" y="1617.5" font-size="14" fill="#00796b" text-anchor="start" font-weight="bold">释放</text>
+<text x="1572.8" y="1617.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32k.c → vc4_firmware_kms.c</text>
+<text x="1215.6" y="1640.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">present_fn：nwin == 0 &amp;&amp; had_windows</text>
+<text x="1215.6" y="1656.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ drm_client_release</text>
+<text x="1228.24" y="1671.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ drm_client_cursor_move(0, 0, 0)</text>
+<text x="1572.8" y="1671.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">藏光标</text>
+<text x="1228.24" y="1687.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ vc4_native_overlay_set(-1, …, 0)</text>
+<text x="1572.8" y="1687.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">去 overlay</text>
+<text x="1228.24" y="1702.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ page_flip(0, 0)</text>
+<text x="1228.24" y="1718.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ master = 0；kclient = 0</text>
+<text x="1572.8" y="1718.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">用户可 open</text>
+<rect x="1596.8" y="1142" width="379.2" height="28" rx="8" fill="#c25a00" fill-opacity="0.12" stroke="#c25a00" stroke-width="1"/>
+<text x="1786.3999999999999" y="1161" font-size="14" fill="#c25a00" text-anchor="middle" font-weight="bold">fbdev / 后端翻页</text>
+<rect x="1596.8" y="1180" width="379.2" height="189.5" rx="9" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<circle cx="1614.8" cy="1198" r="11" fill="#c25a00"/>
+<text x="1614.8" y="1202.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="1632.8" y="1203" font-size="14" fill="#c25a00" text-anchor="start" font-weight="bold">fbdev</text>
+<text x="1966.0" y="1203" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">bcm2708_fb.c</text>
+<text x="1608.8" y="1226.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">open("/dev/fb0") → fb_open</text>
+<text x="1608.8" y="1241.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ fb_ensure</text>
+<text x="1608.8" y="1257.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ vc4_kms_try_native</text>
+<text x="1966.0" y="1257.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 1</text>
+<text x="1608.8" y="1272.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">mmap(fb0) → fb_mmap</text>
+<text x="1608.8" y="1288.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ fb_scan(&amp;base, &amp;len, …)</text>
+<text x="1621.44" y="1303.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ native → 两块 native scanout</text>
+<text x="1621.44" y="1319.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ vpu_buddy → buddy 两帧</text>
+<text x="1621.44" y="1334.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 否则 → 固件 fb</text>
+<text x="1621.44" y="1350.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">remap_pfn_range(PTE_NORMAL_NC)</text>
+<rect x="1596.8" y="1379.5" width="379.2" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<circle cx="1614.8" cy="1397.5" r="11" fill="#c62828"/>
+<text x="1614.8" y="1401.7" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<text x="1632.8" y="1402.5" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">三种后端翻页</text>
+<text x="1966.0" y="1402.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">vc4_native.c · bcm2708_fb.c</text>
+<text x="1608.8" y="1425.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">native：vc4_native_page_flip(slot)</text>
+<text x="1608.8" y="1441.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ commit_locked → build_list</text>
+<text x="1966.0" y="1441.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">通道 5</text>
+<text x="1621.44" y="1456.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">→ hvs_write(DISPLIST1) → sleep</text>
+<text x="1966.0" y="1456.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">IRQ 42 唤醒</text>
+<text x="1608.8" y="1472.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">vpu_buddy：bcm2708_fb_page_flip</text>
+<text x="1608.8" y="1487.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ mbox_property_list：</text>
+<text x="1621.44" y="1503.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WAIT_VSYNC + XV6_SET_SCANOUT</text>
+<text x="1966.0" y="1503.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">tag 0x48020</text>
+<text x="1621.44" y="1518.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">+ WAIT_VSYNC</text>
+<text x="1966.0" y="1518.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">vpuflip≠1</text>
+<text x="1608.8" y="1534.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">firmware：bcm2708_fb_page_flip</text>
+<text x="1608.8" y="1549.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ mbox：WAIT_FOR_VSYNC</text>
+<text x="1621.44" y="1565.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">+ SET_VIRT_OFFSET(y = index·h)</text>
+</svg>

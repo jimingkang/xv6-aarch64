@@ -1,0 +1,544 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1735" viewBox="0 0 2000 1735" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="2000" height="1735" fill="#fafbfc"/>
+<text x="1000.0" y="38" font-size="23" fill="#111" text-anchor="middle" font-weight="bold">camview 架构：窗口线程 + capture 线程，共享 struct cam；V4L2 零拷贝取帧 → 转换 → 窗口重绘或 overlay 平面</text>
+<text x="1000.0" y="62" font-size="12.5" fill="#555" text-anchor="middle" font-weight="normal">user/camview.c（681 行）· 默认路径 = PostMessage → WM_PAINT → SetDIBitsToDevice；-O = OverlayFrame 直上 HVS 平面 · 框里的编号 = 下方调用链面板的编号 · 板上 2026-12-04：convert ≈ 47 ms，≈ 21 fps</text>
+<line x1="163" y1="88" x2="293" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="319" y1="88" x2="449" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="475" y1="88" x2="605" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="631" y1="88" x2="761" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="787" y1="88" x2="917" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="943" y1="88" x2="1073" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1099" y1="88" x2="1229" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1255" y1="88" x2="1385" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1411" y1="88" x2="1541" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1567" y1="88" x2="1697" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1723" y1="88" x2="1853" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<circle cx="150" cy="88" r="12" fill="#7b3fb3"/>
+<text x="150" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">0</text>
+<text x="150" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">open / mmap / 开流</text>
+<circle cx="306" cy="88" r="12" fill="#7b3fb3"/>
+<text x="306" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="306" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">建窗口</text>
+<circle cx="462" cy="88" r="12" fill="#7b3fb3"/>
+<text x="462" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="462" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">两个线程</text>
+<circle cx="618" cy="88" r="12" fill="#c25a00"/>
+<text x="618" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="618" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">DQBUF 取帧</text>
+<circle cx="774" cy="88" r="12" fill="#c25a00"/>
+<text x="774" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="774" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">convert</text>
+<circle cx="930" cy="88" r="12" fill="#c25a00"/>
+<text x="930" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="930" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">自动曝光</text>
+<circle cx="1086" cy="88" r="12" fill="#00796b"/>
+<text x="1086" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="1086" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">发布 latest</text>
+<circle cx="1242" cy="88" r="12" fill="#00796b"/>
+<text x="1242" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="1242" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">送显示</text>
+<circle cx="1398" cy="88" r="12" fill="#1f5fae"/>
+<text x="1398" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="1398" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">GetMessage</text>
+<circle cx="1554" cy="88" r="12" fill="#1f5fae"/>
+<text x="1554" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="1554" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">WM_PAINT</text>
+<circle cx="1710" cy="88" r="12" fill="#1f5fae"/>
+<text x="1710" y="92.6" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<text x="1710" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">内核合成上屏</text>
+<circle cx="1866" cy="88" r="12" fill="#1f5fae"/>
+<text x="1866" y="92.6" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
+<text x="1866" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">统计 / 按钮</text>
+<rect x="24" y="132" width="1952" height="372" rx="12" fill="#e4f5f2" fill-opacity="0.45" stroke="#00796b" stroke-width="1"/>
+<text x="40" y="154" font-size="14" fill="#00796b" text-anchor="start" font-weight="bold">camview 进程</text>
+<text x="40" y="172" font-size="11" fill="#666" text-anchor="start" font-weight="normal">用户空间</text>
+<text x="40" y="188" font-size="11" fill="#666" text-anchor="start" font-weight="normal">EL0 · TTBR0</text>
+<text x="40" y="204" font-size="11" fill="#666" text-anchor="start" font-weight="normal">两个线程共享</text>
+<text x="40" y="220" font-size="11" fill="#666" text-anchor="start" font-weight="normal">同一地址空间</text>
+<rect x="24" y="520" width="1952" height="108" rx="12" fill="#e8f4e8" fill-opacity="0.45" stroke="#2e7d32" stroke-width="1"/>
+<text x="40" y="542" font-size="14" fill="#2e7d32" text-anchor="start" font-weight="bold">用户库</text>
+<text x="40" y="560" font-size="11" fill="#666" text-anchor="start" font-weight="normal">链接进进程</text>
+<rect x="24" y="644" width="1952" height="176" rx="12" fill="#e3edfb" fill-opacity="0.45" stroke="#1f5fae" stroke-width="1"/>
+<text x="40" y="666" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">xv6 内核</text>
+<text x="40" y="684" font-size="11" fill="#666" text-anchor="start" font-weight="normal">系统调用</text>
+<text x="40" y="700" font-size="11" fill="#666" text-anchor="start" font-weight="normal">EL1 · TTBR1</text>
+<rect x="24" y="836" width="1952" height="112" rx="12" fill="#fdf0f0" fill-opacity="0.45" stroke="#c62828" stroke-width="1"/>
+<text x="40" y="858" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">硬件</text>
+<text x="40" y="876" font-size="11" fill="#666" text-anchor="start" font-weight="normal">BCM2837</text>
+<rect x="190" y="142" width="580" height="352" rx="10" fill="#f7fbff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6" stroke-dasharray="6 3"/>
+<text x="206" y="164" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">窗口线程（main 之后跑消息循环）</text>
+<rect x="206" y="176" width="548" height="196" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="218" y="197" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">CamProc(w, msg, wp, lp)</text>
+<text x="218" y="216.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">WM_CREATE  按钮 Pause / WB + 状态栏；SetTimer(w, 1, 1000)</text>
+<text x="218" y="232.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">WM_FDREADY  pending = 0；InvalidateRect(图像区)</text>
+<text x="218" y="249.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">WM_PAINT  认领 latest → SetDIBitsToDevice(pic[i]) → EndPaint</text>
+<text x="218" y="265.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">WM_TIMER  每秒：capture / convert / paint 统计，状态栏 fps</text>
+<text x="218" y="282.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">WM_COMMAND  Pause → paused ^= 1；WB → wb ^= 1</text>
+<text x="218" y="298.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">WM_DESTROY  PostQuitMessage → exit（capture 线程一起退出）</text>
+<text x="218" y="315.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">其余  DefWindowProc</text>
+<circle cx="744" cy="219" r="8" fill="#7b3fb3"/>
+<text x="744" y="223.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<circle cx="744" cy="236" r="8" fill="#1f5fae"/>
+<text x="744" y="240.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<circle cx="744" cy="253" r="8" fill="#1f5fae"/>
+<text x="744" y="257.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<circle cx="744" cy="269" r="8" fill="#1f5fae"/>
+<text x="744" y="273.2" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
+<rect x="206" y="390" width="260" height="92" rx="8" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.5"/>
+<text x="218" y="411" font-size="13.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">main(argc, argv)</text>
+<text x="218" y="430.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">参数 -d -m -p -C -O -f -e</text>
+<text x="218" y="446.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">open / mmap / v4l2cap_start</text>
+<text x="218" y="463.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">malloc pic[3] · CreateWindow</text>
+<text x="218" y="479.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">thread_create(capture_main)</text>
+<rect x="494" y="390" width="260" height="92" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="506" y="411" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">run_message_loop()</text>
+<text x="506" y="430.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">while(GetMessage(&amp;msg))</text>
+<text x="506" y="446.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">    DispatchMessage(&amp;msg);</text>
+<text x="506" y="463.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">→ CamProc</text>
+<text x="506" y="479.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">GetMessage 也跑本地定时器</text>
+<rect x="800" y="142" width="390" height="352" rx="10" fill="#fffdf6" fill-opacity="1" stroke="#c25a00" stroke-width="1.6"/>
+<text x="816" y="164" font-size="14" fill="#c25a00" text-anchor="start" font-weight="bold">struct cam cam（全局，两线程共享）</text>
+<rect x="818" y="178" width="110" height="62" rx="6" fill="#fff1e0" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="873" y="200" font-size="13" fill="#c25a00" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">pic[0]</text>
+<text x="873" y="218" font-size="9.5" fill="#555" text-anchor="middle" font-weight="normal">320×240 COLORREF</text>
+<text x="873" y="232" font-size="9.5" fill="#555" text-anchor="middle" font-weight="normal">300 KiB（匿名 mmap）</text>
+<rect x="940" y="178" width="110" height="62" rx="6" fill="#fff1e0" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="995" y="200" font-size="13" fill="#c25a00" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">pic[1]</text>
+<text x="995" y="218" font-size="9.5" fill="#555" text-anchor="middle" font-weight="normal">320×240 COLORREF</text>
+<text x="995" y="232" font-size="9.5" fill="#555" text-anchor="middle" font-weight="normal">300 KiB（匿名 mmap）</text>
+<rect x="1062" y="178" width="110" height="62" rx="6" fill="#fff1e0" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="1117" y="200" font-size="13" fill="#c25a00" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">pic[2]</text>
+<text x="1117" y="218" font-size="9.5" fill="#555" text-anchor="middle" font-weight="normal">320×240 COLORREF</text>
+<text x="1117" y="232" font-size="9.5" fill="#555" text-anchor="middle" font-weight="normal">300 KiB（匿名 mmap）</text>
+<text x="995" y="256" font-size="10.5" fill="#555" text-anchor="middle" font-weight="normal">三缓冲轮换：capture 写 back，WM_PAINT 读 painting，第三块 = latest</text>
+<text x="816" y="282" font-size="11" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">latest</text>
+<text x="1176" y="282" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">最新完整的一块（SEQ_CST 原子）</text>
+<text x="816" y="305" font-size="11" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">painting</text>
+<text x="1176" y="305" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">WM_PAINT 正在读的一块，-1 = 无</text>
+<text x="816" y="328" font-size="11" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">pending</text>
+<text x="1176" y="328" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">已有 WM_FDREADY 在队列里</text>
+<text x="816" y="351" font-size="11" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">paused · wb</text>
+<text x="1176" y="351" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">按钮写，capture 线程读</text>
+<text x="816" y="374" font-size="11" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">frames · painted_frames</text>
+<text x="1176" y="374" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">fps 统计</text>
+<text x="816" y="397" font-size="11" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">capture_us · convert_us · paint_us</text>
+<text x="1176" y="397" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">-p 耗时</text>
+<text x="816" y="420" font-size="11" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">overlay · on_plane · ovl_us</text>
+<text x="1176" y="420" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">-O 状态</text>
+<text x="816" y="443" font-size="11" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">vcap（held slot）· fd</text>
+<text x="1176" y="443" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">V4L2 句柄</text>
+<text x="816" y="466" font-size="11" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">exposure · gain · flicker</text>
+<text x="1176" y="466" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">AE 当前值</text>
+<rect x="1210" y="142" width="766" height="352" rx="10" fill="#fffaf3" fill-opacity="1" stroke="#c25a00" stroke-width="1.6" stroke-dasharray="6 3"/>
+<text x="1226" y="164" font-size="14" fill="#c25a00" text-anchor="start" font-weight="bold">capture 线程 capture_main(&amp;cam)：for(;;) 一帧一圈</text>
+<rect x="1240" y="178" width="520" height="46" rx="7" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.5"/>
+<circle cx="1258" cy="201" r="11" fill="#c25a00"/>
+<text x="1258" y="205.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="1276" y="206" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">v4l2cap_dqbuf → raw = 映射里的 slot 指针（零拷贝，-C 时先 bulk_copy）</text>
+<path d="M1500,224 L1500,238" fill="none" stroke="#999" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="1240" y="238" width="520" height="46" rx="7" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.5"/>
+<circle cx="1258" cy="261" r="11" fill="#c25a00"/>
+<text x="1258" y="265.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="1276" y="266" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">camproc_rgb_raw(h, raw, 1, wb, put_row) → pic[back]（≈ 47 ms）</text>
+<path d="M1500,284 L1500,298" fill="none" stroke="#999" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="1240" y="298" width="520" height="46" rx="7" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.5"/>
+<circle cx="1258" cy="321" r="11" fill="#c25a00"/>
+<text x="1258" y="325.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="1276" y="326" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">auto_exposure：每 16 帧，均值出 130..180 → cam_ctrl 写曝光 / 增益</text>
+<path d="M1500,344 L1500,358" fill="none" stroke="#999" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="1240" y="358" width="520" height="46" rx="7" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
+<circle cx="1258" cy="381" r="11" fill="#00796b"/>
+<text x="1258" y="385.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="1276" y="386" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">pic_seq[back] = seq；latest = back；back = 下一块 ≠ back、≠ painting</text>
+<path d="M1500,404 L1500,418" fill="none" stroke="#999" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="1240" y="418" width="520" height="46" rx="7" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
+<circle cx="1258" cy="441" r="11" fill="#00796b"/>
+<text x="1258" y="445.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="1276" y="446" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">-O：OverlayFrame(pic[back])；否则 pending? 合并 : PostMessage(WM_FDREADY)</text>
+<path d="M1760,441 L1790,441 L1790,168 L1500,168 L1500,176" fill="none" stroke="#999" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+<text x="1796" y="300" font-size="11" fill="#777" text-anchor="start" font-weight="normal">下一帧</text>
+<rect x="206" y="540" width="548" height="76" rx="8" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="218" y="561" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold">user/win32.c（窗口 API，跑在调用者线程）</text>
+<text x="218" y="580.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">GetMessage · DispatchMessage · PostMessage · CreateWindow · SetTimer</text>
+<text x="218" y="596.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">BeginPaint · SetDIBitsToDevice · EndPaint · OverlayFrame  →  k(W32_*) = svc</text>
+<rect x="800" y="540" width="390" height="76" rx="8" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="812" y="561" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold">libc.so</text>
+<text x="812" y="580.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">open · mmap · ioctl · write · malloc</text>
+<text x="812" y="596.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">thread_create → thread_clone</text>
+<rect x="1240" y="540" width="330" height="76" rx="8" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1252" y="561" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold">user/camproc.c</text>
+<text x="1252" y="580.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">camproc_rgb_raw：RAW10 解包、</text>
+<text x="1252" y="596.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">白平衡、tone、2×2 去马赛克</text>
+<rect x="1600" y="540" width="262" height="76" rx="8" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1612" y="561" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold">user/v4l2cap.h</text>
+<text x="1612" y="580.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">v4l2cap_start · qbuf</text>
+<text x="1612" y="596.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">v4l2cap_dqbuf</text>
+<rect x="206" y="662" width="548" height="146" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="218" y="683" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">win32k.c（窗口管理器 + 合成器）</text>
+<text x="218" y="702.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">sys_create（W32_CREATE）：建窗口，首个窗口时 ensure_display</text>
+<text x="218" y="718.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">sys_getmsg（W32_GETMSG）：睡在本进程的窗口队列上</text>
+<text x="218" y="735.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">W32_POST：入队 + kick（capture 线程发给窗口线程）</text>
+<text x="218" y="751.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">sys_blit（W32_BLIT）：copyin pic → 窗口 back 表面</text>
+<text x="218" y="768.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">W32_ENDPAINT：back → surf → compose → present_fn 翻页</text>
+<text x="218" y="784.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">sys_overlay（W32_OVERLAY）：-O 时 copyin 到 overlay 缓冲</text>
+<rect x="800" y="662" width="390" height="146" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="812" y="683" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">vc4_native.c · bcm2835-dma.c</text>
+<text x="812" y="702.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">通道 4：shadow → scanout（2D 拷贝）</text>
+<text x="812" y="718.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">通道 5：写 HVS 的 dlist / DISPLIST1</text>
+<text x="812" y="735.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">IRQ 42：vblank → 翻页完成</text>
+<text x="812" y="751.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">细节见显示架构图</text>
+<rect x="1240" y="662" width="330" height="146" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="1252" y="683" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">imx219.c（I2C 传感器驱动）</text>
+<text x="1252" y="702.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">imx219_stream_on：开流</text>
+<text x="1252" y="718.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">imx219_set_ctrl：</text>
+<text x="1252" y="735.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">  曝光 / 增益寄存器</text>
+<text x="1252" y="751.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">imx219_write → I2C 0x10</text>
+<rect x="1600" y="662" width="360" height="146" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="1612" y="683" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">unicam.c（/dev/video0）</text>
+<text x="1612" y="702.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">cammmap：slot 0/1 → 用户 VA（只读）</text>
+<text x="1612" y="718.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">camioctl：G_FMT / REQBUFS / STREAMON</text>
+<text x="1612" y="735.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">  QBUF / DQBUF（cam_grab）</text>
+<text x="1612" y="751.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">camwrite："exposure=N" / "gain=N"</text>
+<text x="1612" y="768.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">unicam_irq（IRQ 39）：帧结束</text>
+<rect x="206" y="852" width="548" height="84" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<text x="218" y="873" font-size="13.5" fill="#c62828" text-anchor="start" font-weight="bold">DDR</text>
+<text x="218" y="892.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">pic[0..2]（进程页）· 窗口 surf / back · shadow</text>
+<text x="218" y="908.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">scanout ×2 @0x06000000（显存）</text>
+<rect x="800" y="852" width="390" height="84" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<text x="812" y="873" font-size="13.5" fill="#c62828" text-anchor="start" font-weight="bold">HVS → PV2 → HDMI</text>
+<text x="812" y="892.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">按 dlist 每帧扫描 scanout / overlay</text>
+<text x="812" y="908.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">1280×720@60</text>
+<rect x="1240" y="852" width="330" height="84" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<text x="1252" y="873" font-size="13.5" fill="#c62828" text-anchor="start" font-weight="bold">IMX219 传感器</text>
+<text x="1252" y="892.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">640×480 RAW10 · 2 lane</text>
+<text x="1252" y="908.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">I2C 地址 0x10</text>
+<rect x="1600" y="852" width="360" height="84" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<text x="1612" y="873" font-size="13.5" fill="#c62828" text-anchor="start" font-weight="bold">Unicam CSI1 + DMA</text>
+<text x="1612" y="892.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">D-PHY → 包过滤 → AXI 写</text>
+<text x="1612" y="908.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">slot 0/1 @0x07200000</text>
+<path d="M250,482 L250,500 L1750,500 L1750,538" fill="none" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="1010" y="491" width="324.79999999999995" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="1000" cy="500" r="10" fill="#7b3fb3"/>
+<text x="1000" y="504.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">0</text>
+<text x="1014" y="504" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="bold">open("/dev/video0") · mmap 1 MiB · v4l2cap_start</text>
+<path d="M1750,616 L1750,660" fill="none" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<path d="M300,482 L300,538" fill="none" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<path d="M300,616 L300,660" fill="none" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="204.0" y="631" width="74.0" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="288" cy="640" r="10" fill="#7b3fb3"/>
+<text x="288" y="644.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="274" y="644" font-size="11" fill="#7b3fb3" text-anchor="end" font-weight="bold">W32_CREATE</text>
+<path d="M420,482 L420,512 L1600,512 L1600,496" fill="none" stroke="#7b3fb3" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<rect x="1310" y="503" width="186.2" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="1300" cy="512" r="10" fill="#7b3fb3"/>
+<text x="1300" y="516.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="1314" y="516" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="bold">thread_create(capture_main)</text>
+<path d="M466,436 L492,436" fill="none" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<path d="M1760,201 L1830,201 L1830,538" fill="none" stroke="#c25a00" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="1779.0" y="241" width="41.0" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="1830" cy="250" r="10" fill="#c25a00"/>
+<text x="1830" y="254.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="1816" y="254" font-size="11" fill="#c25a00" text-anchor="end" font-weight="bold">ioctl</text>
+<path d="M1830,616 L1830,660" fill="none" stroke="#c25a00" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M1240,261 L1192,210" fill="none" stroke="#c25a00" stroke-width="2" marker-end="url(#ar)"/>
+<circle cx="1205" cy="252" r="10" fill="#c25a00"/>
+<text x="1205" y="256.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<path d="M1760,321 L1915,321 L1915,660" fill="none" stroke="#c25a00" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<rect x="1864.0" y="371" width="41.0" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="1915" cy="380" r="10" fill="#c25a00"/>
+<text x="1915" y="384.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="1901" y="384" font-size="11" fill="#c25a00" text-anchor="end" font-weight="bold">write</text>
+<path d="M1600,760 L1572,760" fill="none" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
+<path d="M1405,808 L1405,850" fill="none" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="1412" y="834" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">I2C</text>
+<path d="M1240,381 L1192,381" fill="none" stroke="#00796b" stroke-width="2" marker-end="url(#ar)"/>
+<circle cx="1205" cy="370" r="10" fill="#00796b"/>
+<text x="1205" y="374.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<path d="M1580,470 L1580,498 L1585,498 L1585,632 L740,632 L740,660" fill="none" stroke="#00796b" stroke-width="2.2" marker-end="url(#ar)"/>
+<rect x="1010" y="623" width="368.59999999999997" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="1000" cy="632" r="10" fill="#00796b"/>
+<text x="1000" y="636.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="1014" y="636" font-size="11" fill="#00796b" text-anchor="start" font-weight="bold">OverlayFrame → W32_OVERLAY  ·  PostMessage → W32_POST</text>
+<path d="M620,660 L620,484" fill="none" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="642" y="516" width="177.2" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="632" cy="525" r="10" fill="#1f5fae"/>
+<text x="632" y="529.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="646" y="529" font-size="11" fill="#1f5fae" text-anchor="start" font-weight="bold">sys_getmsg 返回 WM_FDREADY</text>
+<path d="M620,390 L620,374" fill="none" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M800,300 L756,300" fill="none" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<circle cx="778" cy="290" r="10" fill="#1f5fae"/>
+<text x="778" y="294.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<path d="M480,372 L480,660" fill="none" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="504" y="631" width="159.79999999999998" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="494" cy="640" r="10" fill="#1f5fae"/>
+<text x="494" y="644.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="508" y="644" font-size="11" fill="#1f5fae" text-anchor="start" font-weight="bold">W32_BLIT · W32_ENDPAINT</text>
+<path d="M754,740 L798,740" fill="none" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<circle cx="776" cy="728" r="10" fill="#1f5fae"/>
+<text x="776" y="732.2" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<path d="M995,808 L995,850" fill="none" stroke="#c62828" stroke-width="2.2" marker-end="url(#ar)"/>
+<text x="1003" y="834" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold">通道 4 / 5</text>
+<path d="M756,900 L798,900" fill="none" stroke="#c62828" stroke-width="2.2" marker-end="url(#ar)" marker-start="url(#ar)"/>
+<path d="M1572,894 L1598,894" fill="none" stroke="#c62828" stroke-width="2.4" marker-end="url(#ar)"/>
+<text x="1585" y="884" font-size="10" fill="#c62828" text-anchor="middle" font-weight="bold">CSI-2</text>
+<path d="M1780,850 L1780,810" fill="none" stroke="#c62828" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+<text x="1788" y="834" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold">IRQ 39</text>
+<text x="1000.0" y="994" font-size="20" fill="#111" text-anchor="middle" font-weight="bold">每一步的函数调用链（编号与上图一致；右侧灰字 = 说明）</text>
+<text x="1000.0" y="1016" font-size="12" fill="#555" text-anchor="middle" font-weight="normal">从 2026-12-04 的源码核对：user/camview.c · user/v4l2cap.h · user/camproc.c · user/win32.c · user/thread.c · win32k.c · unicam.c · imx219.c</text>
+<rect x="24.0" y="1036" width="379.2" height="28" rx="8" fill="#7b3fb3" fill-opacity="0.12" stroke="#7b3fb3" stroke-width="1"/>
+<text x="213.6" y="1055" font-size="14" fill="#7b3fb3" text-anchor="middle" font-weight="bold">启动（main）</text>
+<rect x="24.0" y="1074" width="379.2" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="42.0" cy="1092" r="11" fill="#7b3fb3"/>
+<text x="42.0" y="1096.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">0</text>
+<text x="60.0" y="1097" font-size="14" fill="#7b3fb3" text-anchor="start" font-weight="bold">open / mmap / 开流</text>
+<text x="393.2" y="1097" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">camview.c → unicam.c</text>
+<text x="36.0" y="1120.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">main(argc, argv)</text>
+<text x="36.0" y="1135.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 解析 -d -m -p -C -O -f -e</text>
+<text x="36.0" y="1151.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ open("/dev/video0", O_RDWR)</text>
+<text x="393.2" y="1151.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">失败 → demo</text>
+<text x="36.0" y="1166.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ mmap(0, CAM_MMAP_BYTES, PROT_READ,</text>
+<text x="393.2" y="1166.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">1 MiB</text>
+<text x="36.0" y="1182.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│      MAP_SHARED, fd, 0)</text>
+<text x="36.0" y="1197.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ cammmap → remap_pfn_range</text>
+<text x="393.2" y="1197.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">slot 0/1 零拷贝</text>
+<text x="36.0" y="1213.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ v4l2cap_start(&amp;vcap, fd, map)</text>
+<text x="48.64" y="1228.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ ioctl(VIDIOC_G_FMT)</text>
+<text x="393.2" y="1228.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">640×480 RAW10</text>
+<text x="48.64" y="1244.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ ioctl(VIDIOC_REQBUFS, count=2)</text>
+<text x="48.64" y="1259.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ ioctl(VIDIOC_STREAMON)</text>
+<text x="393.2" y="1259.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">传感器开流</text>
+<rect x="24.0" y="1289.0" width="379.2" height="236.0" rx="9" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="42.0" cy="1307.0" r="11" fill="#7b3fb3"/>
+<text x="42.0" y="1311.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="60.0" y="1312.0" font-size="14" fill="#7b3fb3" text-anchor="start" font-weight="bold">建窗口</text>
+<text x="393.2" y="1312.0" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">user/camview.c → user/win32.c → win32k.c</text>
+<text x="36.0" y="1335.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">main</text>
+<text x="36.0" y="1350.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ cam_ctrl("exposure=", e)</text>
+<text x="393.2" y="1350.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">-e / -f 时</text>
+<text x="36.0" y="1366.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ malloc(frame) · malloc(pic[0..2])</text>
+<text x="393.2" y="1366.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">&gt;128 KiB → mmap</text>
+<text x="36.0" y="1381.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ WinInit()</text>
+<text x="36.0" y="1397.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ RegisterClass({"CamView", CamProc})</text>
+<text x="36.0" y="1412.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ CreateWindow("CamView", …)</text>
+<text x="48.64" y="1428.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ k(W32_CREATE) → sys_create</text>
+<text x="393.2" y="1428.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">内核建窗口</text>
+<text x="48.64" y="1443.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ ensure_display</text>
+<text x="393.2" y="1443.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">首个窗口接管显示</text>
+<text x="48.64" y="1459.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ CamProc(WM_CREATE)</text>
+<text x="61.28" y="1474.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ CreateWindow("BUTTON") ×2</text>
+<text x="393.2" y="1474.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">Pause / WB</text>
+<text x="61.28" y="1490.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ CreateWindow("STATIC")</text>
+<text x="393.2" y="1490.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">状态栏</text>
+<text x="61.28" y="1505.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ SetTimer(w, 1, 1000)</text>
+<text x="393.2" y="1505.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">每秒 WM_TIMER</text>
+<rect x="24.0" y="1535.0" width="379.2" height="174.0" rx="9" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="42.0" cy="1553.0" r="11" fill="#7b3fb3"/>
+<text x="42.0" y="1557.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="60.0" y="1558.0" font-size="14" fill="#7b3fb3" text-anchor="start" font-weight="bold">两个线程</text>
+<text x="393.2" y="1558.0" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">user/camview.c → user/thread.c</text>
+<text x="36.0" y="1581.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">main</text>
+<text x="36.0" y="1596.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ thread_create(&amp;th, capture_main, &amp;cam)</text>
+<text x="36.0" y="1612.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ ├ malloc(16 KiB + 16)</text>
+<text x="393.2" y="1612.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">线程栈</text>
+<text x="36.0" y="1627.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ thread_clone(thread_boot, …)</text>
+<text x="393.2" y="1627.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">共享地址空间</text>
+<text x="36.0" y="1643.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│   └ capture_main(&amp;cam)</text>
+<text x="393.2" y="1643.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 3–7 循环</text>
+<text x="36.0" y="1658.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ run_message_loop()</text>
+<text x="393.2" y="1658.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">窗口线程</text>
+<text x="48.64" y="1674.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ while(GetMessage(&amp;msg))</text>
+<text x="393.2" y="1674.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 8</text>
+<text x="73.92" y="1689.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DispatchMessage(&amp;msg)</text>
+<text x="393.2" y="1689.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">→ CamProc</text>
+<rect x="417.2" y="1036" width="379.2" height="28" rx="8" fill="#c25a00" fill-opacity="0.12" stroke="#c25a00" stroke-width="1"/>
+<text x="606.8" y="1055" font-size="14" fill="#c25a00" text-anchor="middle" font-weight="bold">capture 线程：取帧 / 转换</text>
+<rect x="417.2" y="1074" width="379.2" height="220.5" rx="9" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<circle cx="435.2" cy="1092" r="11" fill="#c25a00"/>
+<text x="435.2" y="1096.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="453.2" y="1097" font-size="14" fill="#c25a00" text-anchor="start" font-weight="bold">DQBUF 取帧</text>
+<text x="786.4" y="1097" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">user/camview.c → v4l2cap.h → unicam.c</text>
+<text x="429.2" y="1120.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">capture_main（循环）</text>
+<text x="429.2" y="1135.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ paused? → usleep(100 ms)</text>
+<text x="429.2" y="1151.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ v4l2cap_dqbuf(&amp;vcap, &amp;vh)</text>
+<text x="441.84" y="1166.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ v4l2cap_qbuf</text>
+<text x="786.4" y="1166.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">还上一块</text>
+<text x="441.84" y="1182.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ ioctl(VIDIOC_QBUF, held)</text>
+<text x="441.84" y="1197.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ ioctl(VIDIOC_DQBUF)</text>
+<text x="454.48" y="1213.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ camioctl → cam_grab</text>
+<text x="786.4" y="1213.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">睡到 IRQ 39</text>
+<text x="467.12" y="1228.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ cam_slot_invalidate</text>
+<text x="786.4" y="1228.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">camcache=1</text>
+<text x="467.12" y="1244.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ cam_fill_v4l2_buffer</text>
+<text x="786.4" y="1244.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">index / seq</text>
+<text x="441.84" y="1259.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">→ raw = map + b.offset</text>
+<text x="786.4" y="1259.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">零拷贝指针</text>
+<text x="429.2" y="1275.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">（-C：bulk_copy(frame, raw)）</text>
+<text x="786.4" y="1275.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">先拷进 cached</text>
+<rect x="417.2" y="1304.5" width="379.2" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<circle cx="435.2" cy="1322.5" r="11" fill="#c25a00"/>
+<text x="435.2" y="1326.7" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="453.2" y="1327.5" font-size="14" fill="#c25a00" text-anchor="start" font-weight="bold">convert</text>
+<text x="786.4" y="1327.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">user/camview.c → user/camproc.c</text>
+<text x="429.2" y="1350.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">capture_main</text>
+<text x="429.2" y="1366.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ camproc_rgb_raw(h, raw, 1, wb,</text>
+<text x="786.4" y="1366.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">half = 1</text>
+<text x="542.96" y="1381.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">put_row, &amp;rc)</text>
+<text x="786.4" y="1381.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">≈ 47 ms</text>
+<text x="441.84" y="1397.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ unpack_raw10_analyze</text>
+<text x="786.4" y="1397.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">RAW10 → 16 位</text>
+<text x="441.84" y="1412.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ compute_wb_level(wb, sum, …)</text>
+<text x="786.4" y="1412.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">灰世界白平衡</text>
+<text x="441.84" y="1428.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ build_tone(gain_r, gain_b, …)</text>
+<text x="786.4" y="1428.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">查找表</text>
+<text x="441.84" y="1443.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ for y &lt; 240:</text>
+<text x="454.48" y="1459.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ output_pixel ×320</text>
+<text x="786.4" y="1459.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">2×2 去马赛克</text>
+<text x="454.48" y="1474.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ put_row(&amp;rc, y, line, 320)</text>
+<text x="467.12" y="1490.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ pic[back][y·320+x] = RGB()</text>
+<text x="786.4" y="1490.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">COLORREF</text>
+<rect x="810.4" y="1036" width="379.2" height="28" rx="8" fill="#00796b" fill-opacity="0.12" stroke="#00796b" stroke-width="1"/>
+<text x="1000.0" y="1055" font-size="14" fill="#00796b" text-anchor="middle" font-weight="bold">capture 线程：曝光 / 发布 / 送显示</text>
+<rect x="810.4" y="1074" width="379.2" height="220.5" rx="9" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<circle cx="828.4" cy="1092" r="11" fill="#c25a00"/>
+<text x="828.4" y="1096.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="846.4" y="1097" font-size="14" fill="#c25a00" text-anchor="start" font-weight="bold">自动曝光</text>
+<text x="1179.6" y="1097" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">user/camview.c → unicam.c → imx219.c</text>
+<text x="822.4" y="1120.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">auto_exposure(c, nf)</text>
+<text x="1179.6" y="1120.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">-m / demo 时跳过</text>
+<text x="822.4" y="1135.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ acc += camproc_mean - 黑电平</text>
+<text x="822.4" y="1151.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ nf % 16 != 0 → return</text>
+<text x="822.4" y="1166.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 130 ≤ mean ≤ 180 → 锁定</text>
+<text x="1179.6" y="1166.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">死区</text>
+<text x="822.4" y="1182.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 算新 exposure / gain</text>
+<text x="1179.6" y="1182.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">-f 防频闪取整</text>
+<text x="835.04" y="1197.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ cam_ctrl(c, "exposure=", e)</text>
+<text x="1179.6" y="1197.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">/ "gain="</text>
+<text x="847.68" y="1213.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ write(fd, "exposure=N\n")</text>
+<text x="860.3199999999999" y="1228.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ camwrite</text>
+<text x="1179.6" y="1228.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">unicam.c</text>
+<text x="872.96" y="1244.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ cam_set_ctrl_locked</text>
+<text x="885.6" y="1259.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ imx219_set_ctrl</text>
+<text x="1179.6" y="1259.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">imx219.c</text>
+<text x="898.24" y="1275.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ imx219_write → I2C</text>
+<text x="1179.6" y="1275.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">0x10</text>
+<rect x="810.4" y="1304.5" width="379.2" height="174.0" rx="9" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<circle cx="828.4" cy="1322.5" r="11" fill="#00796b"/>
+<text x="828.4" y="1326.7" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="846.4" y="1327.5" font-size="14" fill="#00796b" text-anchor="start" font-weight="bold">发布 latest</text>
+<text x="1179.6" y="1327.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">user/camview.c</text>
+<text x="822.4" y="1350.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">capture_main</text>
+<text x="822.4" y="1366.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ c-&gt;pic_seq[back] = h-&gt;sequence</text>
+<text x="822.4" y="1381.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ latest = back</text>
+<text x="1179.6" y="1381.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">SEQ_CST 原子</text>
+<text x="822.4" y="1397.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ （诊断：前 5 帧、每 60 帧 printf）</text>
+<text x="822.4" y="1412.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ … 步骤 7 …</text>
+<text x="822.4" y="1428.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ busy = painting</text>
+<text x="822.4" y="1443.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ back = 第一个 k ≠ back 且 ≠ busy</text>
+<text x="1179.6" y="1443.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">三缓冲</text>
+<text x="822.4" y="1459.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ frames++</text>
+<text x="1179.6" y="1459.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">WM_TIMER 读</text>
+<rect x="810.4" y="1488.5" width="379.2" height="220.5" rx="9" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<circle cx="828.4" cy="1506.5" r="11" fill="#00796b"/>
+<text x="828.4" y="1510.7" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="846.4" y="1511.5" font-size="14" fill="#00796b" text-anchor="start" font-weight="bold">送显示</text>
+<text x="1179.6" y="1511.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">user/camview.c → user/win32.c → win32k.c</text>
+<text x="822.4" y="1534.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">capture_main</text>
+<text x="822.4" y="1550.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ -O：OverlayFrame(hwnd, 0, 0,</text>
+<text x="822.4" y="1565.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│        320, 240, pic[back])</text>
+<text x="822.4" y="1581.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ k(W32_OVERLAY) → sys_overlay</text>
+<text x="1179.6" y="1581.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">显示图 5–8</text>
+<text x="822.4" y="1596.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│   返回 1 → on_plane，不发消息</text>
+<text x="822.4" y="1612.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 否则 pending == 0 ?</text>
+<text x="835.04" y="1627.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 是：pending = 1</text>
+<text x="835.04" y="1643.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ PostMessage(WM_FDREADY)</text>
+<text x="835.04" y="1658.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│   └ k(W32_POST) → post_to</text>
+<text x="1179.6" y="1658.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">入窗口队列</text>
+<text x="835.04" y="1674.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│     └ kick → 唤醒窗口线程</text>
+<text x="835.04" y="1689.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 否：coalesced_frames++</text>
+<text x="1179.6" y="1689.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">合并，画最新</text>
+<rect x="1203.6" y="1036" width="379.2" height="28" rx="8" fill="#1f5fae" fill-opacity="0.12" stroke="#1f5fae" stroke-width="1"/>
+<text x="1393.1999999999998" y="1055" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="bold">窗口线程：消息 / 重绘</text>
+<rect x="1203.6" y="1074" width="379.2" height="189.5" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="1221.6" cy="1092" r="11" fill="#1f5fae"/>
+<text x="1221.6" y="1096.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="1239.6" y="1097" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">GetMessage</text>
+<text x="1572.8" y="1097" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">user/win32.c → win32k.c</text>
+<text x="1215.6" y="1120.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">run_message_loop</text>
+<text x="1572.8" y="1120.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">窗口线程</text>
+<text x="1215.6" y="1135.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ GetMessage(&amp;msg, 0, 0, 0)</text>
+<text x="1228.24" y="1151.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 本地定时器到期 → WM_TIMER</text>
+<text x="1572.8" y="1151.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 11</text>
+<text x="1228.24" y="1166.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ k(W32_GETMSG) → sys_getmsg</text>
+<text x="1572.8" y="1166.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">睡在队列上</text>
+<text x="1240.8799999999999" y="1182.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">→ WM_FDREADY</text>
+<text x="1215.6" y="1197.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ DispatchMessage(&amp;msg)</text>
+<text x="1228.24" y="1213.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ CamProc(WM_FDREADY)</text>
+<text x="1240.8799999999999" y="1228.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ pending = 0</text>
+<text x="1240.8799999999999" y="1244.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ InvalidateRect(w, &amp;pic, 0)</text>
+<text x="1572.8" y="1244.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">→ WM_PAINT</text>
+<rect x="1203.6" y="1273.5" width="379.2" height="220.5" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="1221.6" cy="1291.5" r="11" fill="#1f5fae"/>
+<text x="1221.6" y="1295.7" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="1239.6" y="1296.5" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">WM_PAINT</text>
+<text x="1572.8" y="1296.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">user/camview.c → user/win32.c → win32k.c</text>
+<text x="1215.6" y="1319.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">CamProc(WM_PAINT)</text>
+<text x="1215.6" y="1335.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ BeginPaint → k(W32_BEGINPAINT)</text>
+<text x="1215.6" y="1350.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ do { i = latest; painting = i; }</text>
+<text x="1572.8" y="1350.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">认领</text>
+<text x="1215.6" y="1366.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ while(latest != i)</text>
+<text x="1572.8" y="1366.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">防被覆盖</text>
+<text x="1215.6" y="1381.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ SetDIBitsToDevice(dc, 0, 0,</text>
+<text x="1215.6" y="1397.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│        320, 240, pic[i])</text>
+<text x="1215.6" y="1412.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ k(W32_BLIT) → sys_blit</text>
+<text x="1215.6" y="1428.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│   └ copyin 每行 → 窗口 back</text>
+<text x="1572.8" y="1428.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">COLORREF→像素</text>
+<text x="1215.6" y="1443.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ painting = -1</text>
+<text x="1215.6" y="1459.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ FillRect(分隔线)</text>
+<text x="1215.6" y="1474.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ EndPaint → k(W32_ENDPAINT)</text>
+<text x="1572.8" y="1474.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 10</text>
+<rect x="1596.8" y="1036" width="379.2" height="28" rx="8" fill="#1f5fae" fill-opacity="0.12" stroke="#1f5fae" stroke-width="1"/>
+<text x="1786.3999999999999" y="1055" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="bold">窗口线程 + 内核合成</text>
+<rect x="1596.8" y="1074" width="379.2" height="220.5" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="1614.8" cy="1092" r="11" fill="#1f5fae"/>
+<text x="1614.8" y="1096.2" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<text x="1632.8" y="1097" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">内核合成上屏</text>
+<text x="1966.0" y="1097" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32k.c → vc4_native.c</text>
+<text x="1608.8" y="1120.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">W32_ENDPAINT</text>
+<text x="1608.8" y="1135.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ back → surf（重绘区）</text>
+<text x="1966.0" y="1135.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">双缓冲</text>
+<text x="1608.8" y="1151.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ window_to_screen</text>
+<text x="1621.44" y="1166.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ compose → shadow_to_fb</text>
+<text x="1966.0" y="1166.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">合成到 shadow</text>
+<text x="1634.08" y="1182.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ queue_present</text>
+<text x="1966.0" y="1182.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">工作队列</text>
+<text x="1608.8" y="1197.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">present_fn</text>
+<text x="1608.8" y="1213.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ copy_to_buffer</text>
+<text x="1966.0" y="1213.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">通道 4</text>
+<text x="1608.8" y="1228.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ bcm2835_dma_copy</text>
+<text x="1966.0" y="1228.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">shadow → scanout</text>
+<text x="1608.8" y="1244.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ drm_client_flip → commit_locked</text>
+<text x="1621.44" y="1259.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ build_list / DISPLIST1</text>
+<text x="1966.0" y="1259.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">通道 5</text>
+<text x="1621.44" y="1275.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ sleep → IRQ 42 唤醒</text>
+<text x="1966.0" y="1275.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">下一帧上屏</text>
+<rect x="1596.8" y="1304.5" width="379.2" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="1614.8" cy="1322.5" r="11" fill="#1f5fae"/>
+<text x="1614.8" y="1326.7" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
+<text x="1632.8" y="1327.5" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">统计 / 按钮</text>
+<text x="1966.0" y="1327.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">user/camview.c</text>
+<text x="1608.8" y="1350.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">CamProc(WM_TIMER)</text>
+<text x="1966.0" y="1350.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">每 1 s</text>
+<text x="1608.8" y="1366.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 读 frames / painted / ovl_frames</text>
+<text x="1966.0" y="1366.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">原子读</text>
+<text x="1608.8" y="1381.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ SetWindowText(状态栏)</text>
+<text x="1966.0" y="1381.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">"DMA 21/21 fps"</text>
+<text x="1608.8" y="1397.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ -p：printf perf capture / convert</text>
+<text x="1659.36" y="1412.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">/ paint，overlay 耗时</text>
+<text x="1608.8" y="1428.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">CamProc(WM_COMMAND)</text>
+<text x="1608.8" y="1443.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ ID_PAUSE → paused ^= 1</text>
+<text x="1966.0" y="1443.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">capture 线程停</text>
+<text x="1608.8" y="1459.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ ID_WB → wb ^= 1</text>
+<text x="1966.0" y="1459.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">白平衡开关</text>
+<text x="1608.8" y="1474.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">CamProc(WM_DESTROY)</text>
+<text x="1608.8" y="1490.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ PostQuitMessage(0) → exit</text>
+<text x="1966.0" y="1490.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">两线程都退</text>
+</svg>

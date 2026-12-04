@@ -7,6 +7,14 @@
 // ImGui's draw lists are rasterized and the window is blitted.
 //
 // Drag the viewport to orbit, mouse wheel to zoom.
+//
+// The CSI camera (camfeed: camview's capture thread, auto exposure and
+// demo feed) shows in its own "CAMERA" window and streams into a GL
+// texture (glTexSubImage2D each new picture): the "Camera holo" scene puts
+// it on a floating screen and a cube, and "camera texture" wraps it around
+// the other scenes' objects.
+//
+//   gldemo [-d] [-s scene] [width height]     -d: demo camera feed
 #include "imgui.h"
 #include "imgui_impl_xv6.h"
 #include <math.h>
@@ -18,6 +26,7 @@
 extern "C" {
 #include "user/gl/gl.h"
 #include "user/gl/glshapes.h"
+#include "user/camfeed.h"
 }
 
 namespace {
@@ -26,7 +35,9 @@ HWND g_hwnd;
 int g_w, g_h;
 
 struct Lab {
-  int scene = 0;                 // 0 knot, 1 gears, 2 city, 3 planet
+  int scene = 0;                 // 0 knot, 1 gears, 2 city, 3 planet, 4 camera
+  bool camtex = false;           // camera picture as the texture of 0/2/3
+  bool camwin = true;            // CAMERA window open
   int shading = 1;               // 0 flat, 1 smooth, 2 wire
   bool lighting = true, fog = true, texture = true, cull = true;
   bool autorot = true, grid = true, stars = true;
@@ -45,6 +56,17 @@ struct Lab {
 xglContext *g_gl;
 GLuint g_tex_grid, g_tex_planet;
 ImTextureData g_view;            // the GL colour buffer, as an ImGui texture
+
+// Camera: the newest picture copied out of camfeed's ring (so ImGui can
+// sample it after the capture thread moved on) and into GL texture g_tex_cam.
+GLuint g_tex_cam;
+ImTextureData g_camtex;
+unsigned g_cam_pix[CAMFEED_W * CAMFEED_H];
+unsigned g_cam_frames;           // picture number in g_cam_pix
+bool g_cam_ok;                   // camfeed_start() succeeded
+float g_cam_fps;
+unsigned long g_cam_t;
+unsigned g_cam_t_frames;
 unsigned long g_last_us;
 
 // ------------------------------------------------------------- textures
@@ -89,7 +111,130 @@ make_textures()
   glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+// --------------------------------------------------------------- camera
+
+void
+camera_init(int flags)
+{
+  memset(g_cam_pix, 0, sizeof g_cam_pix);
+  glGenTextures(1, &g_tex_cam);
+  glBindTexture(GL_TEXTURE_2D, g_tex_cam);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, CAMFEED_W, CAMFEED_H, 0, GL_RGBA,
+               GL_UNSIGNED_BYTE, g_cam_pix);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  g_camtex.Width = CAMFEED_W;
+  g_camtex.Height = CAMFEED_H;
+  g_camtex.Format = ImTextureFormat_RGBA32;
+  g_camtex.BytesPerPixel = 4;
+  g_camtex.Pixels = (unsigned char *)g_cam_pix;
+  g_cam_ok = camfeed_start(flags) == 0;
+  if(!g_cam_ok)
+    printf("gldemo: camera unavailable\n");
+}
+
+// Once per frame: take a new picture if the capture thread has one.
+void
+camera_update()
+{
+  if(!g_cam_ok)
+    return;
+  unsigned n;
+  const unsigned *px = camfeed_lock(&n);
+  if(px && n != g_cam_frames){
+    memcpy(g_cam_pix, px, sizeof g_cam_pix);
+    g_cam_frames = n;
+  }
+  camfeed_unlock();
+  if(px && n == g_cam_frames){
+    glBindTexture(GL_TEXTURE_2D, g_tex_cam);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, CAMFEED_W, CAMFEED_H, GL_RGBA,
+                    GL_UNSIGNED_BYTE, g_cam_pix);
+  }
+  unsigned long now = ImGui_ImplXv6_TimeUs();
+  if(now - g_cam_t >= 1000000){
+    if(g_cam_t)
+      g_cam_fps = (g_cam_frames - g_cam_t_frames) * 1e6f / (now - g_cam_t);
+    g_cam_t = now;
+    g_cam_t_frames = g_cam_frames;
+  }
+}
+
 // ---------------------------------------------------------------- scene
+
+void material(const ImVec4 &c, float shine);
+
+// The texture for a scene object: the camera picture if asked for.
+void
+bind_tex(GLuint t)
+{
+  glEnable(GL_TEXTURE_2D);
+  glBindTexture(GL_TEXTURE_2D, L.camtex && g_cam_ok ? g_tex_cam : t);
+}
+
+// The camera scene: a floating 4:3 screen with a neon frame, swaying, and a
+// camera-textured cube orbiting below it.
+void
+draw_camera_scene()
+{
+  float sw = 3.2f, sh = 2.4f;
+  glPushMatrix();
+  glTranslatef(0, 0.6f, 0);
+  glRotatef(18 * sinf(L.t * 0.6f), 0, 1, 0);
+  glRotatef(4 * sinf(L.t * 0.9f), 1, 0, 0);
+  glDisable(GL_LIGHTING);
+  glDisable(GL_CULL_FACE);
+  glEnable(GL_TEXTURE_2D);
+  glBindTexture(GL_TEXTURE_2D, g_tex_cam);
+  glColor3f(1, 1, 1);
+  glBegin(GL_QUADS);             // picture row 0 (t = 0) at the top
+  glTexCoord2f(0, 1); glVertex3f(-sw, -sh, 0);
+  glTexCoord2f(1, 1); glVertex3f(sw, -sh, 0);
+  glTexCoord2f(1, 0); glVertex3f(sw, sh, 0);
+  glTexCoord2f(0, 0); glVertex3f(-sw, sh, 0);
+  glEnd();
+  glDisable(GL_TEXTURE_2D);
+  // Back of the screen, dark, and the neon frame.
+  glColor3f(0.05f, 0.05f, 0.12f);
+  glBegin(GL_QUADS);
+  glVertex3f(-sw, -sh, -0.02f); glVertex3f(-sw, sh, -0.02f);
+  glVertex3f(sw, sh, -0.02f); glVertex3f(sw, -sh, -0.02f);
+  glEnd();
+  glLineWidth(3);
+  float b = 0.12f, pulse = 0.6f + 0.4f * sinf(L.t * 3);
+  glColor3f(L.key.x * pulse, L.key.y * pulse, L.key.z * pulse);
+  glBegin(GL_LINE_LOOP);
+  glVertex3f(-sw - b, -sh - b, 0.01f); glVertex3f(sw + b, -sh - b, 0.01f);
+  glVertex3f(sw + b, sh + b, 0.01f); glVertex3f(-sw - b, sh + b, 0.01f);
+  glEnd();
+  glColor3f(L.fill.x, L.fill.y, L.fill.z);
+  glBegin(GL_LINES);             // corner ticks
+  float c = 0.6f, e = sw + 2 * b, f = sh + 2 * b;
+  glVertex3f(-e, f, 0.01f); glVertex3f(-e + c, f, 0.01f);
+  glVertex3f(-e, f, 0.01f); glVertex3f(-e, f - c, 0.01f);
+  glVertex3f(e, -f, 0.01f); glVertex3f(e - c, -f, 0.01f);
+  glVertex3f(e, -f, 0.01f); glVertex3f(e, -f + c, 0.01f);
+  glEnd();
+  glLineWidth(1);
+  glPopMatrix();
+
+  // A lit, camera-textured cube circling under the screen.
+  if(L.lighting) glEnable(GL_LIGHTING);
+  if(L.cull) glEnable(GL_CULL_FACE);
+  glPushMatrix();
+  float a = L.angle * 0.02f;
+  glTranslatef(4.2f * cosf(a), -1.6f, 4.2f * sinf(a));
+  glRotatef(L.angle, 0, 1, 0);
+  glRotatef(L.angle * 0.6f, 1, 0, 0);
+  glEnable(GL_TEXTURE_2D);
+  glBindTexture(GL_TEXTURE_2D, g_tex_cam);
+  material(ImVec4(1, 1, 1, 1), 30);
+  xglCube(1.4f);
+  glDisable(GL_TEXTURE_2D);
+  glPopMatrix();
+}
 
 void
 material(const ImVec4 &c, float shine)
@@ -202,7 +347,7 @@ render_gl(int w, int h)
   case 0:
     glRotatef(L.angle, 0, 1, 0);
     glRotatef(L.angle * 0.37f, 1, 0, 0);
-    if(L.texture){ glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, g_tex_grid); }
+    if(L.texture) bind_tex(g_tex_grid);
     material(L.body, 40);
     xglTorusKnot(2, 3, 2.6f, 0.45f, 96, 10);
     break;
@@ -216,7 +361,7 @@ render_gl(int w, int h)
     material(ImVec4(0.2f, 0.3f, 1.0f, 1), 32); xglGear(1.3f, 2, 0.5f, 10, 0.7f); glPopMatrix();
     break;
   case 2: {
-    if(L.texture){ glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, g_tex_grid); }
+    if(L.texture) bind_tex(g_tex_grid);
     material(L.body, 20);
     for(int z = -3; z <= 3; z++)
       for(int x = -3; x <= 3; x++){
@@ -234,7 +379,7 @@ render_gl(int w, int h)
     glPushMatrix();
     glRotatef(L.angle, 0, 1, 0);
     glRotatef(90, 1, 0, 0);
-    if(L.texture){ glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, g_tex_planet); }
+    if(L.texture) bind_tex(g_tex_planet);
     material(ImVec4(1, 1, 1, 1), 10);
     xglSphere(2.2f, 24, 16);
     glPopMatrix();
@@ -244,6 +389,9 @@ render_gl(int w, int h)
     glRotatef(90, 1, 0, 0);
     xglTorus(0.08f, 3.4f, 4, 48);
     xglTorus(0.05f, 3.9f, 4, 48);
+    break;
+  case 4:
+    draw_camera_scene();
     break;
   }
   glPopMatrix();
@@ -294,6 +442,80 @@ theme()
 }
 
 void
+camera_window(float W, float H)
+{
+  // Bottom left, over the viewport: a quarter of the window wide at most
+  // 344 (the camera's 320x240 plus chrome).
+  float cw = W * 0.3f > 344 ? 344 : W * 0.3f < 180 ? 180 : W * 0.3f;
+  float ch = cw * 0.75f + 62;
+  ImGui::SetNextWindowPos(ImVec2(16, H - ch - 12), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(cw, ch), ImGuiCond_FirstUseEver);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 4));
+  if(ImGui::Begin("CAMERA  //  csi0", &L.camwin)){
+    struct camfeed_info ci;
+    memset(&ci, 0, sizeof ci);
+    if(g_cam_ok)
+      camfeed_get_info(&ci);
+    // Picture, 4:3, as large as the window allows.
+    ImVec2 avail = ImGui::GetContentRegionAvail();
+    avail.y -= ImGui::GetFrameHeightWithSpacing() + ImGui::GetTextLineHeightWithSpacing();
+    float iw = avail.x, ih = iw * 3 / 4;
+    if(ih > avail.y){ ih = avail.y; iw = ih * 4 / 3; }
+    if(iw < 16) iw = 16;
+    if(ih < 12) ih = 12;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::Image(ImTextureRef((ImTextureID)(intptr_t)&g_camtex), ImVec2(iw, ih));
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImVec2 q(p.x + iw, p.y + ih);
+    const char *src[] = { "WAIT", "LIVE", "LIVE", "DEMO" };
+    bool blink = ((int)(L.t * 2)) & 1;
+    ImU32 rec = ci.source == 3 ? IM_COL32(255, 200, 0, 230) : IM_COL32(255, 40, 60, 230);
+    if(ci.paused)
+      dl->AddText(ImVec2(p.x + 8, p.y + 6), IM_COL32(255, 255, 255, 230), "|| PAUSED");
+    else {
+      if(blink || ci.source == 3)
+        dl->AddCircleFilled(ImVec2(p.x + 12, p.y + 13), 5, rec);
+      dl->AddText(ImVec2(p.x + 22, p.y + 6), rec, src[ci.source & 3]);
+    }
+    char s[64];
+    snprintf(s, sizeof s, "#%u  %.1f fps", ci.frames, g_cam_fps);
+    ImVec2 ts = ImGui::CalcTextSize(s);
+    if(ts.x + 80 < iw)               // room next to the LIVE/DEMO tag
+      dl->AddText(ImVec2(q.x - ts.x - 8, p.y + 6), IM_COL32(0, 229, 255, 220), s);
+    // Viewfinder: centre cross and corner brackets.
+    ImVec2 m((p.x + q.x) / 2, (p.y + q.y) / 2);
+    ImU32 vc = IM_COL32(0, 229, 255, 150);
+    dl->AddLine(ImVec2(m.x - 10, m.y), ImVec2(m.x + 10, m.y), vc);
+    dl->AddLine(ImVec2(m.x, m.y - 10), ImVec2(m.x, m.y + 10), vc);
+    float cl = 16;
+    ImU32 hc = IM_COL32(255, 46, 151, 200);
+    dl->AddLine(ImVec2(p.x + 4, q.y - 4 - cl), ImVec2(p.x + 4, q.y - 4), hc, 2);
+    dl->AddLine(ImVec2(p.x + 4, q.y - 4), ImVec2(p.x + 4 + cl, q.y - 4), hc, 2);
+    dl->AddLine(ImVec2(q.x - 4, p.y + 24), ImVec2(q.x - 4, p.y + 24 + cl), hc, 2);
+    dl->AddLine(ImVec2(q.x - 4 - cl, p.y + 24), ImVec2(q.x - 4, p.y + 24), hc, 2);
+    if(ci.source == 1 || ci.source == 2)
+      ImGui::TextDisabled("%s  exp %d  gain %d  mean %u  %.1f ms",
+                          ci.source == 1 ? "DMA" : "read", ci.exposure,
+                          ci.gain, ci.mean, ci.convert_ms);
+    else
+      ImGui::TextDisabled("%s  decode %.1f ms", g_cam_ok ? (ci.source == 3 ?
+                          "no sensor: test feed" : "starting...") :
+                          "camera unavailable", ci.convert_ms);
+    bool pause = ci.paused, wb = ci.wb, ae = ci.ae;
+    if(ImGui::Checkbox("pause", &pause)) camfeed_set(CAMFEED_PAUSE, pause);
+    ImGui::SameLine();
+    if(ImGui::Checkbox("WB", &wb)) camfeed_set(CAMFEED_WB, wb);
+    ImGui::SameLine();
+    if(ImGui::Checkbox("AE", &ae)) camfeed_set(CAMFEED_AE, ae);
+    ImGui::SameLine();
+    if(ImGui::SmallButton("holo"))
+      L.scene = 4;
+  }
+  ImGui::End();
+  ImGui::PopStyleVar();
+}
+
+void
 ui()
 {
   float W = (float)g_w, H = (float)g_h;
@@ -304,7 +526,7 @@ ui()
   ImGui::SetNextWindowPos(ImVec2(6, 6), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowSize(ImVec2(W - panel - 18, H - 12), ImGuiCond_FirstUseEver);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(2, 2));
-  if(ImGui::Begin("HOLO VIEW  //  xgl")){
+  if(ImGui::Begin("HOLO VIEW  //  xgl", 0, ImGuiWindowFlags_NoBringToFrontOnFocus)){
     ImVec2 avail = ImGui::GetContentRegionAvail();
     int rw = (int)(avail.x * L.res), rh = (int)(avail.y * L.res);
     if(rw < 32) rw = 32;
@@ -340,6 +562,9 @@ ui()
   ImGui::End();
   ImGui::PopStyleVar();
 
+  if(L.camwin)
+    camera_window(W, H);
+
   // Control panel.
   ImGui::SetNextWindowPos(ImVec2(W - panel - 6, 6), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowSize(ImVec2(panel, H - 12), ImGuiCond_FirstUseEver);
@@ -351,7 +576,7 @@ ui()
     ImGui::PlotHistogram("##glms", L.gl_hist, IM_ARRAYSIZE(L.gl_hist), L.hist, "gl ms", 0, 200, ImVec2(-1, 34));
 
     ImGui::SeparatorText("SCENE");
-    const char *scenes[] = { "Torus knot", "Gears", "Neon city", "Ringed planet" };
+    const char *scenes[] = { "Torus knot", "Gears", "Neon city", "Ringed planet", "Camera holo" };
     ImGui::Combo("scene", &L.scene, scenes, IM_ARRAYSIZE(scenes));
     ImGui::RadioButton("flat", &L.shading, 0); ImGui::SameLine();
     ImGui::RadioButton("smooth", &L.shading, 1); ImGui::SameLine();
@@ -362,6 +587,8 @@ ui()
     ImGui::Checkbox("cull", &L.cull); ImGui::SameLine();
     ImGui::Checkbox("grid", &L.grid); ImGui::SameLine();
     ImGui::Checkbox("stars", &L.stars);
+    ImGui::Checkbox("camera texture", &L.camtex); ImGui::SameLine();
+    ImGui::Checkbox("camera window", &L.camwin);
 
     ImGui::SeparatorText("CAMERA");
     ImGui::Checkbox("auto rotate", &L.autorot);
@@ -399,6 +626,7 @@ frame()
   L.t += dt;
   if(L.autorot)
     L.angle += L.spin * dt;
+  camera_update();
   ui();
   ImGui::Render();
   ImGui_ImplXv6_RenderDrawData(ImGui::GetDrawData());
@@ -450,11 +678,16 @@ main(int argc, char **argv)
   int tb = GetSystemMetrics(SM_CYTASKBAR);
   int ww = sw - 40 < 1100 ? sw - 40 : 1100;
   int wh = sh - tb - 30 < 680 ? sh - tb - 30 : 680;
-  // gldemo [-s scene] [width height]
-  int a = 1;
-  if(argc > 2 && strcmp(argv[1], "-s") == 0){
-    L.scene = atoi(argv[2]) & 3;
-    a = 3;
+  // gldemo [-d] [-s scene] [width height]
+  int a = 1, camflags = 0;
+  if(argc > a && strcmp(argv[a], "-d") == 0){
+    camflags |= CAMFEED_DEMO;
+    a++;
+  }
+  if(argc > a + 1 && strcmp(argv[a], "-s") == 0){
+    L.scene = atoi(argv[a + 1]);
+    if(L.scene < 0 || L.scene > 4) L.scene = 0;
+    a += 2;
   }
   if(argc > a + 1){
     ww = atoi(argv[a]);
@@ -482,6 +715,7 @@ main(int argc, char **argv)
   xglMakeCurrent(g_gl);
   glEnable(GL_DEPTH_TEST);
   make_textures();
+  camera_init(camflags);
 
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();

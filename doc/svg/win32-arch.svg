@@ -1,0 +1,517 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1963" viewBox="0 0 2000 1963" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="2000" height="1963" fill="#fafbfc"/>
+<text x="1000.0" y="38" font-size="23" fill="#111" text-anchor="middle" font-weight="bold">xv6 Win32 架构：照 Windows NT 分层 —— user32/gdi32 在每个进程里，窗口、消息、输入、绘制、合成在内核 win32k</text>
+<text x="1000.0" y="62" font-size="12.5" fill="#555" text-anchor="middle" font-weight="normal">user/win32.c（2090 行，静态链接进每个 GUI 程序）· 一个系统调用 SYS_win32k = 96 · kernel/drivers/video/win32k.c（1927 行）· 显示经 drm_client.h 交给 vc4 KMS（见 DRM/KMS 图）</text>
+<line x1="153" y1="88" x2="284" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="310" y1="88" x2="441" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="467" y1="88" x2="598" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="624" y1="88" x2="755" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="781" y1="88" x2="912" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="938" y1="88" x2="1069" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1095" y1="88" x2="1226" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1252" y1="88" x2="1383" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1409" y1="88" x2="1540" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1566" y1="88" x2="1697" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<line x1="1723" y1="88" x2="1854" y2="88" stroke="#c9ced6" stroke-width="2"/>
+<circle cx="140" cy="88" r="12" fill="#1f5fae"/>
+<text x="140" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">0</text>
+<text x="140" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">WinInit</text>
+<circle cx="297" cy="88" r="12" fill="#1f5fae"/>
+<text x="297" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="297" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">CreateWindow</text>
+<circle cx="454" cy="88" r="12" fill="#c25a00"/>
+<text x="454" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="454" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">输入</text>
+<circle cx="611" cy="88" r="12" fill="#c25a00"/>
+<text x="611" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="611" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">GetMessage</text>
+<circle cx="768" cy="88" r="12" fill="#2e7d32"/>
+<text x="768" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="768" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">WM_PAINT + GDI</text>
+<circle cx="925" cy="88" r="12" fill="#2e7d32"/>
+<text x="925" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="925" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">SetDIBitsToDevice</text>
+<circle cx="1082" cy="88" r="12" fill="#7b3fb3"/>
+<text x="1082" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="1082" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">EndPaint</text>
+<circle cx="1239" cy="88" r="12" fill="#7b3fb3"/>
+<text x="1239" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="1239" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">拖动 / 叠放</text>
+<circle cx="1396" cy="88" r="12" fill="#c62828"/>
+<text x="1396" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="1396" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">present 上屏</text>
+<circle cx="1553" cy="88" r="12" fill="#c62828"/>
+<text x="1553" y="92.6" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="1553" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">overlay 平面</text>
+<circle cx="1710" cy="88" r="12" fill="#3949ab"/>
+<text x="1710" y="92.6" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<text x="1710" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">explorer 外壳</text>
+<circle cx="1867" cy="88" r="12" fill="#57606a"/>
+<text x="1867" y="92.6" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
+<text x="1867" y="112" font-size="11.5" fill="#555" text-anchor="middle" font-weight="normal">关窗 / 退出</text>
+<rect x="24" y="128" width="1952" height="232" rx="12" fill="#e3edfb" fill-opacity="0.45" stroke="#1f5fae" stroke-width="1"/>
+<text x="40" y="150" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">用户态进程</text>
+<text x="40" y="168" font-size="11" fill="#666" text-anchor="start" font-weight="normal">每个 GUI 程序</text>
+<text x="40" y="184" font-size="11" fill="#666" text-anchor="start" font-weight="normal">一份 win32.o</text>
+<text x="40" y="200" font-size="11" fill="#666" text-anchor="start" font-weight="normal"></text>
+<text x="40" y="216" font-size="11" fill="#666" text-anchor="start" font-weight="normal">EL0</text>
+<rect x="24" y="374" width="1952" height="98" rx="12" fill="#f0f1f3" fill-opacity="0.45" stroke="#57606a" stroke-width="1"/>
+<text x="40" y="396" font-size="14" fill="#57606a" text-anchor="start" font-weight="bold">系统调用</text>
+<text x="40" y="414" font-size="11" fill="#666" text-anchor="start" font-weight="normal">svc #0</text>
+<text x="40" y="430" font-size="11" fill="#666" text-anchor="start" font-weight="normal">x8 = 96</text>
+<rect x="24" y="486" width="1952" height="384" rx="12" fill="#e4f5f2" fill-opacity="0.45" stroke="#00796b" stroke-width="1"/>
+<text x="40" y="508" font-size="14" fill="#00796b" text-anchor="start" font-weight="bold">win32k</text>
+<text x="40" y="526" font-size="11" fill="#666" text-anchor="start" font-weight="normal">kernel/drivers</text>
+<text x="40" y="542" font-size="11" fill="#666" text-anchor="start" font-weight="normal">/video/win32k.c</text>
+<text x="40" y="558" font-size="11" fill="#666" text-anchor="start" font-weight="normal"></text>
+<text x="40" y="574" font-size="11" fill="#666" text-anchor="start" font-weight="normal">EL1</text>
+<text x="40" y="590" font-size="11" fill="#666" text-anchor="start" font-weight="normal"></text>
+<text x="40" y="606" font-size="11" fill="#666" text-anchor="start" font-weight="normal">全局状态，</text>
+<text x="40" y="622" font-size="11" fill="#666" text-anchor="start" font-weight="normal">一份</text>
+<rect x="24" y="884" width="1952" height="92" rx="12" fill="#ebedf9" fill-opacity="0.45" stroke="#3949ab" stroke-width="1"/>
+<text x="40" y="906" font-size="14" fill="#3949ab" text-anchor="start" font-weight="bold">下层驱动</text>
+<text x="40" y="924" font-size="11" fill="#666" text-anchor="start" font-weight="normal">drm_client.h</text>
+<text x="40" y="940" font-size="11" fill="#666" text-anchor="start" font-weight="normal">bcm2835-dma.c</text>
+<rect x="24" y="990" width="1952" height="92" rx="12" fill="#fdf0f0" fill-opacity="0.45" stroke="#c62828" stroke-width="1"/>
+<text x="40" y="1012" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">硬件</text>
+<text x="40" y="1030" font-size="11" fill="#666" text-anchor="start" font-weight="normal">BCM2837</text>
+<rect x="190" y="140" width="500" height="200" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<circle cx="206" cy="156" r="10" fill="#1f5fae"/>
+<text x="206" y="160.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">0</text>
+<text x="222" y="161" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">应用进程（各自是普通 xv6 进程）</text>
+<text x="202" y="180.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">notepad · calc · cmd · taskmgr · camview</text>
+<text x="202" y="196.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">lvgldemo · imguidemo · glgears · explorer</text>
+<text x="202" y="213.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">WinMain：RegisterClass → CreateWindow</text>
+<text x="202" y="229.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  → while(GetMessage) DispatchMessage</text>
+<text x="202" y="246.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WndProc(hwnd, msg, wParam, lParam)</text>
+<text x="202" y="262.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">只看见 HWND 和 HDC，从不打开 /dev/fb0，</text>
+<text x="202" y="279.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">所以画不到别人的窗口上</text>
+<text x="202" y="295.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">explorer = 外壳：桌面 + 任务栏 + 开始菜单</text>
+<text x="202" y="312.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">（WS_BOTTOM 桌面，WinSetShell 收通知）</text>
+<rect x="710" y="140" width="600" height="200" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<circle cx="726" cy="156" r="10" fill="#c25a00"/>
+<text x="726" y="160.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="742" y="161" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">user32（user/win32.c 前半）</text>
+<text x="722" y="180.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">windows[128]：顶层 + 子窗口树（parent / child / next）</text>
+<text x="722" y="196.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">顶层的 khwnd = 内核句柄；子控件全在用户态，内核不知道</text>
+<text x="722" y="213.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">内置类 BUTTON · STATIC · EDIT · LISTBOX · #menu · #msgbox</text>
+<text x="722" y="229.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">本地队列 queue[256] + 定时器 timers[32]（GetMessage 里算）</text>
+<text x="722" y="246.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">translate：内核消息 → 最深子控件 / 焦点 / capture</text>
+<text x="722" y="262.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">PostMessage：顶层走 W32_POST（线程安全），子窗口本地入队</text>
+<text x="722" y="279.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">SendMessage = 直接调 proc；DefWindowProc：WM_CLOSE → Destroy</text>
+<text x="722" y="295.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">非客户区（拖动、最小化、关闭）在内核里判</text>
+<rect x="1330" y="140" width="630" height="200" rx="8" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<circle cx="1346" cy="156" r="10" fill="#2e7d32"/>
+<text x="1346" y="160.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="1362" y="161" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold">gdi32（同一文件后半）</text>
+<text x="1342" y="180.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">HDC = 屏幕坐标原点 + clip；颜色直接是 COLORREF 0x00BBGGRR</text>
+<text x="1342" y="196.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">FillRect · FrameRect · SetPixel · DrawEdge → GDI_FILL</text>
+<text x="1342" y="213.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">TextOut · DrawText → GDI_TEXT（8×16 字体在内核）</text>
+<text x="1342" y="229.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">命令攒进 batch[16 KiB]，满了或 paint 结束 → W32_GDI</text>
+<text x="1342" y="246.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">SetDIBitsToDevice → W32_BLIT（先 flush，保证顺序）</text>
+<text x="1342" y="262.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">OverlayFrame → W32_OVERLAY（只读句柄，可跨线程）</text>
+<text x="1342" y="279.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">只能在 WM_PAINT 里画：GetDC/ReleaseDC = InvalidateRect</text>
+<text x="1342" y="295.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">（NT 的 GDI batching，没有 brush / pen 对象）</text>
+<rect x="190" y="384" width="1770" height="78" rx="8" fill="#fff" fill-opacity="1" stroke="#57606a" stroke-width="1.5"/>
+<text x="202" y="404" font-size="13" fill="#57606a" text-anchor="start" font-weight="bold">long win32k(int op, long a1, long a2, long a3) —— 一个入口按 op 分发，像 NT 的 NtUser* 服务表（include/uapi/win32k.h · user/libc_syscall.c）</text>
+<text x="202" y="424" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">窗口：CREATE 1 · DESTROY 2 · SHOW 3 · MOVE 4 · SETTEXT 5 · GETTEXT 6 · GETINFO 7 · ACTIVATE 13 · GETACTIVE 14 · ENUM 15 · SETSHELL 16 · SCREEN 19</text>
+<text x="202" y="441" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">消息：GETMSG 9 · POST 10 · QUIT 17　　　　绘制：INVALIDATE 8 · BEGINPAINT 11 · ENDPAINT 12 · GDI 18 · BLIT 20 · OVERLAY 21</text>
+<text x="202" y="456" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal">参数一律 copyin / copyout；句柄 = gen&lt;&lt;8 | (idx+1)，index_of 校验代数；只有 owner（tgid）能画、移动、销毁自己的窗口</text>
+<rect x="190" y="498" width="420" height="172" rx="8" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.5"/>
+<circle cx="206" cy="514" r="10" fill="#c25a00"/>
+<text x="206" y="518.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="222" y="519" font-size="13.5" fill="#c25a00" text-anchor="start" font-weight="bold">输入路由</text>
+<text x="202" y="538.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">input core 回调 win32k_input_event</text>
+<text x="202" y="554.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  持设备锁：只入 raw[512] 环（rawlk）</text>
+<text x="202" y="571.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">→ w32wq：input_work_fn（进程上下文）</text>
+<text x="202" y="587.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">REL_X/Y 先累加，环排空才 mouse_move</text>
+<text x="202" y="604.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  （500 Hz 鼠标不触发 500 次合成）</text>
+<text x="202" y="620.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">window_at 命中 → 鼠标消息；双击 450 ms</text>
+<text x="202" y="637.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">键：keymap + shift/caps/ctrl → active</text>
+<text x="202" y="653.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">有窗口时 tty 不收键（owns_input）</text>
+<rect x="630" y="498" width="420" height="172" rx="8" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.5"/>
+<circle cx="646" cy="514" r="10" fill="#c25a00"/>
+<text x="646" y="518.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="662" y="519" font-size="13.5" fill="#c25a00" text-anchor="start" font-weight="bold">消息队列 struct kq queues[16]</text>
+<text x="642" y="538.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">每进程（tgid）一个，ring[256]，满了丢</text>
+<text x="642" y="554.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">MOUSEMOVE / SHELLHOOK 连续的合并</text>
+<text x="642" y="571.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">GETMSG：ring 有 → copyout</text>
+<text x="642" y="587.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  空 → 找 upd 非空的窗口，合成 WM_PAINT</text>
+<text x="642" y="604.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  再空 → sleep(q, &amp;qlk)</text>
+<text x="642" y="620.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">kick 计数：查过之后又来消息就不睡</text>
+<text x="642" y="637.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">超时：delayed_work timer 叫醒</text>
+<text x="642" y="653.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">WM_PAINT 不入队，所以永远排在输入后</text>
+<rect x="1070" y="498" width="430" height="172" rx="8" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.5"/>
+<circle cx="1086" cy="514" r="10" fill="#1f5fae"/>
+<text x="1086" y="518.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="1102" y="519" font-size="13.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">窗口管理器 struct kwnd wins[64]</text>
+<text x="1082" y="538.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">rc（屏幕）· style · title · owner · seq</text>
+<text x="1082" y="554.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">upd 待重画（窗口坐标）· painting</text>
+<text x="1082" y="571.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">surf / back 两块表面，sw × sh × 4</text>
+<text x="1082" y="587.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">z[]：BOTTOM（桌面）&lt; 普通 &lt; TOPMOST</text>
+<text x="1082" y="604.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">active · capture · dragw · ncw · shellw</text>
+<text x="1082" y="620.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">非客户区：拖标题栏、最小化、关闭</text>
+<text x="1082" y="637.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  关闭只发 WM_CLOSE，由应用决定</text>
+<text x="1082" y="653.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">旧句柄：gen++ 后 index_of 失败</text>
+<rect x="1520" y="498" width="440" height="172" rx="8" fill="#fff" fill-opacity="1" stroke="#57606a" stroke-width="1.5"/>
+<text x="1532" y="519" font-size="13.5" fill="#57606a" text-anchor="start" font-weight="bold">锁与线程</text>
+<text x="1532" y="538.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">wm（mutex）：窗口状态 + 合成，开中断跑</text>
+<text x="1532" y="554.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  （自旋锁关中断几 ms 会饿死 USB 中断）</text>
+<text x="1532" y="571.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">qlk（spin）：只管消息环，GETMSG 睡在上面</text>
+<text x="1532" y="587.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">rawlk（spin）：原始输入环</text>
+<text x="1532" y="604.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">ovl_mx（mutex）：overlay 决定和翻页排序</text>
+<text x="1532" y="620.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  先 ovl_mx 后 wm</text>
+<text x="1532" y="637.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">w32wq：输入 + 定时器（1 个 worker）</text>
+<text x="1532" y="653.5" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">presentwq：上屏（1 个 worker，可睡 vblank）</text>
+<text x="340" y="700" font-size="13" fill="#00796b" text-anchor="start" font-weight="bold">像素流水线：应用的一笔画到屏幕要经过的缓冲（每格 = 一块内存）</text>
+<rect x="190" y="710" width="250" height="96" rx="8" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<circle cx="206" cy="726" r="10" fill="#2e7d32"/>
+<text x="206" y="730.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="222" y="731" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">光栅化 sys_gdi / sys_blit</text>
+<text x="202" y="750.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">GDI_FILL 填矩形，GDI_TEXT 查字体</text>
+<text x="202" y="766.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">BLIT 逐行 copyin（RGB 序直拷）</text>
+<text x="202" y="783.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">不持 wm：只有 owner 会画</text>
+<text x="202" y="799.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">命令在内核里逐条执行</text>
+<rect x="462" y="710" width="220" height="96" rx="8" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<circle cx="478" cy="726" r="10" fill="#2e7d32"/>
+<text x="478" y="730.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="494" y="731" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">back 表面</text>
+<text x="474" y="750.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">kmalloc(w·h·4)，每窗口一块</text>
+<text x="474" y="766.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">Begin…EndPaint 之间画这里</text>
+<text x="474" y="783.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">合成器不读它</text>
+<rect x="704" y="710" width="220" height="96" rx="8" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.5"/>
+<circle cx="720" cy="726" r="10" fill="#7b3fb3"/>
+<text x="720" y="730.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="736" y="731" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">surf 表面（前）</text>
+<text x="716" y="750.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">EndPaint 把 painting 区</text>
+<text x="716" y="766.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">  从 back memmove 过来</text>
+<text x="716" y="783.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">合成器只读它 → 不闪</text>
+<rect x="946" y="710" width="290" height="96" rx="8" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.5"/>
+<circle cx="962" cy="726" r="10" fill="#7b3fb3"/>
+<text x="962" y="730.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="978" y="731" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">shadow 整屏</text>
+<text x="958" y="750.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">__get_free_pages：cached、物理连续</text>
+<text x="958" y="766.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">compose：背景 + z[] 自底向上</text>
+<text x="958" y="783.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">window_to_screen：只拷没被盖的块</text>
+<text x="958" y="799.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">改过的区域并进 damage</text>
+<rect x="1258" y="710" width="330" height="96" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<circle cx="1274" cy="726" r="10" fill="#c62828"/>
+<text x="1274" y="730.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="1290" y="731" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">present_fn（presentwq）</text>
+<text x="1270" y="750.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">reg = damage ∪ prev_damage</text>
+<text x="1270" y="766.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">→ 后台 buf[1-front]：DMA 通道 4 / memmove</text>
+<text x="1270" y="783.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">软光标画进 buf（shadow 里没有光标）</text>
+<text x="1270" y="799.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">drm_client_flip(b) 睡到 vblank</text>
+<rect x="1610" y="710" width="350" height="96" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<circle cx="1626" cy="726" r="10" fill="#c62828"/>
+<text x="1626" y="730.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="1642" y="731" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">scanout ×2 + HVS 平面</text>
+<text x="1622" y="750.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">front / 1-front 轮换，不撕裂</text>
+<text x="1622" y="766.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">硬光标：cursor_move 只写寄存器</text>
+<text x="1622" y="783.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">overlay：视频直接在平面上</text>
+<text x="1622" y="799.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">（camview 没被遮挡时）</text>
+<path d="M440,758 L460,758" fill="none" stroke="#00796b" stroke-width="2.2" marker-end="url(#ar)"/>
+<path d="M682,758 L702,758" fill="none" stroke="#00796b" stroke-width="2.2" marker-end="url(#ar)"/>
+<path d="M924,758 L944,758" fill="none" stroke="#00796b" stroke-width="2.2" marker-end="url(#ar)"/>
+<path d="M1236,758 L1256,758" fill="none" stroke="#00796b" stroke-width="2.2" marker-end="url(#ar)"/>
+<path d="M1588,758 L1608,758" fill="none" stroke="#00796b" stroke-width="2.2" marker-end="url(#ar)"/>
+<path d="M320,806 L320,846 L1780,846 L1780,808" fill="none" stroke="#c62828" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="350" y="837" width="579.1999999999999" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="340" cy="846" r="10" fill="#c62828"/>
+<text x="340" y="850.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="354" y="850" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold">OverlayFrame → W32_OVERLAY：copyin 进 overlay 缓冲，跳过 back / surf / shadow / scanout</text>
+<rect x="190" y="896" width="900" height="70" rx="8" fill="#fff" fill-opacity="1" stroke="#3949ab" stroke-width="1.5"/>
+<text x="202" y="917" font-size="12.5" fill="#3949ab" text-anchor="start" font-weight="bold">bcm2835-dma.c：通道 4（2D 拷贝）</text>
+<text x="202" y="936.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">bcm2835_dma_copy(&amp;dma_rect)：shadow → scanout，列宽对齐 16 字节用 128 bit 传输；拷前 dc cvac 清 shadow</text>
+<text x="202" y="952.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">dma2d= 开关；没有通道 4 → CPU memmove</text>
+<rect x="1110" y="896" width="850" height="70" rx="8" fill="#fff" fill-opacity="1" stroke="#3949ab" stroke-width="1.5"/>
+<text x="1122" y="917" font-size="12.5" fill="#3949ab" text-anchor="start" font-weight="bold">drm_client.h（vc4_firmware_kms.c，内核 KMS 客户端）</text>
+<text x="1122" y="936.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">acquire(&amp;fbk) · flip(b) · cursor_set / move · overlay_buffer / set · release</text>
+<text x="1122" y="952.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">win32k 是 master 时，用户态 drmtest / camdrm 打不开 card0</text>
+<rect x="190" y="1002" width="420" height="68" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<text x="202" y="1023" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">USB 键盘 / 鼠标</text>
+<text x="202" y="1042.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">DWC2 → usbkbd / usbmouse → input.c</text>
+<text x="202" y="1058.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">win32k_input_event(type, code, value)</text>
+<rect x="630" y="1002" width="460" height="68" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<text x="642" y="1023" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">DMA 控制器</text>
+<text x="642" y="1042.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">通道 4：DDR → DDR 的 scanout 帧</text>
+<text x="642" y="1058.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">（通道 5 是 vc4_native 写 HVS 用的）</text>
+<rect x="1110" y="1002" width="850" height="68" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<text x="1122" y="1023" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">HVS → PixelValve 2 → HDMI</text>
+<text x="1122" y="1042.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">主平面 = scanout[front] · 光标平面 · overlay 平面（vc4_native 的 dlist）</text>
+<text x="1122" y="1058.5" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">vblank → IRQ 42 → flip 返回</text>
+<path d="M830,340 L830,382" fill="none" stroke="#c25a00" stroke-width="2" marker-end="url(#ar)" marker-start="url(#ar)"/>
+<path d="M830,462 L830,496" fill="none" stroke="#c25a00" stroke-width="2" marker-end="url(#ar)" marker-start="url(#ar)"/>
+<rect x="852" y="357" width="93.8" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="842" cy="366" r="10" fill="#c25a00"/>
+<text x="842" y="370.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="856" y="370" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">GETMSG / POST</text>
+<path d="M1270,340 L1270,382" fill="none" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M1270,462 L1270,496" fill="none" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="1292" y="357" width="206.0" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="1282" cy="366" r="10" fill="#1f5fae"/>
+<text x="1282" y="370.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="1296" y="370" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="bold">CREATE / SHOW / MOVE / DESTROY</text>
+<path d="M1640,340 L1640,382" fill="none" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="1662" y="357" width="186.2" height="18" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#ffffff" stroke-width="0"/>
+<circle cx="1652" cy="366" r="10" fill="#2e7d32"/>
+<text x="1652" y="370.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="1666" y="370" font-size="11" fill="#2e7d32" text-anchor="start" font-weight="bold">GDI / BLIT / BEGIN·ENDPAINT</text>
+<path d="M1510,462 L1510,680 L320,680 L320,708" fill="none" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M610,584 L628,584" fill="none" stroke="#c25a00" stroke-width="2" marker-end="url(#ar)"/>
+<text x="604" y="578" font-size="10" fill="#c25a00" text-anchor="end" font-weight="bold">post_to</text>
+<path d="M400,1002 L400,986 L176,986 L176,584 L188,584" fill="none" stroke="#c25a00" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<circle cx="176" cy="800" r="10" fill="#c25a00"/>
+<text x="176" y="804.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<path d="M1290,806 L1290,870 L640,870 L640,894" fill="none" stroke="#3949ab" stroke-width="1.8" marker-end="url(#ar)"/>
+<path d="M1460,806 L1460,894" fill="none" stroke="#3949ab" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1470" y="878" font-size="10.5" fill="#3949ab" text-anchor="start" font-weight="bold">drm_client_flip / cursor_move</text>
+<text x="650" y="886" font-size="10.5" fill="#3949ab" text-anchor="start" font-weight="bold">copy_to_buffer</text>
+<path d="M860,966 L860,1000" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M1535,966 L1535,1000" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1000.0" y="1114" font-size="20" fill="#111" text-anchor="middle" font-weight="bold">每个操作的函数调用链（编号与上图一致；右侧灰字 = 说明）</text>
+<text x="1000.0" y="1136" font-size="12" fill="#555" text-anchor="middle" font-weight="normal">源码：user/win32.c · user/win32.h · user/explorer.c · include/uapi/win32k.h · kernel/drivers/video/win32k.c · kernel/drivers/input/input.c · kernel/core/proc.c</text>
+<rect x="24.0" y="1156" width="477.5" height="28" rx="8" fill="#1f5fae" fill-opacity="0.12" stroke="#1f5fae" stroke-width="1"/>
+<text x="262.75" y="1175" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="bold">建窗口 / 外壳</text>
+<rect x="24.0" y="1194" width="477.5" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="42.0" cy="1212" r="11" fill="#1f5fae"/>
+<text x="42.0" y="1216.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">0</text>
+<text x="60.0" y="1217" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">WinInit</text>
+<text x="491.5" y="1217" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32.c → win32k.c</text>
+<text x="36.0" y="1240.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WinInit()</text>
+<text x="491.5" y="1240.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">每个 GUI 程序先调</text>
+<text x="36.0" y="1255.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ k(W32_SCREEN) → sys_win32k</text>
+<text x="36.0" y="1271.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ ensure_display</text>
+<text x="491.5" y="1271.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">第一次：接管显示</text>
+<text x="36.0" y="1286.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│   ├ drm_client_acquire(&amp;fbk)</text>
+<text x="491.5" y="1286.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">成为 master</text>
+<text x="36.0" y="1302.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│   ├ shadow = __get_free_pages</text>
+<text x="491.5" y="1302.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">整屏、连续</text>
+<text x="36.0" y="1317.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│   ├ drm_client_cursor_set</text>
+<text x="491.5" y="1317.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">hwcur ?</text>
+<text x="36.0" y="1333.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│   ├ use_dma = bcm2835_dma_available</text>
+<text x="36.0" y="1348.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│   └ queue_present</text>
+<text x="491.5" y="1348.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">清屏</text>
+<text x="36.0" y="1364.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ SW/SH = 宽 | 高 &lt;&lt; 16</text>
+<text x="36.0" y="1379.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ RegisterClass ×6 内置控件类</text>
+<rect x="24.0" y="1409.0" width="477.5" height="220.5" rx="9" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="42.0" cy="1427.0" r="11" fill="#1f5fae"/>
+<text x="42.0" y="1431.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="60.0" y="1432.0" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">CreateWindow</text>
+<text x="491.5" y="1432.0" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32.c → win32k.c</text>
+<text x="36.0" y="1455.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">CreateWindow(cls, title, style, …)</text>
+<text x="36.0" y="1470.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ windows[] 占位，挂到 parent-&gt;child</text>
+<text x="36.0" y="1486.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ SendMessage(WM_CREATE)</text>
+<text x="491.5" y="1486.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">子控件先建好</text>
+<text x="36.0" y="1501.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 顶层：k(W32_CREATE, &amp;w32_create)</text>
+<text x="48.64" y="1517.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ sys_create</text>
+<text x="61.28" y="1532.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ ensure_display</text>
+<text x="491.5" y="1532.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 0</text>
+<text x="61.28" y="1548.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ kmalloc surf + back（w·h·4）</text>
+<text x="61.28" y="1563.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ upd = 整窗</text>
+<text x="491.5" y="1563.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">→ 第一次 WM_PAINT</text>
+<text x="61.28" y="1579.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ nwin++ == 0 → compose(全屏)</text>
+<text x="491.5" y="1579.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">清出桌面</text>
+<text x="61.28" y="1594.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ raise_win → compose(rc)</text>
+<text x="61.28" y="1610.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ activate → WM_ACTIVATE</text>
+<text x="491.5" y="1610.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">+ shell_notify</text>
+<rect x="24.0" y="1639.5" width="477.5" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#3949ab" stroke-width="1.4"/>
+<circle cx="42.0" cy="1657.5" r="11" fill="#3949ab"/>
+<text x="42.0" y="1661.7" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<text x="60.0" y="1662.5" font-size="14" fill="#3949ab" text-anchor="start" font-weight="bold">explorer 外壳</text>
+<text x="491.5" y="1662.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">user/explorer.c</text>
+<text x="36.0" y="1685.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">explorer &amp;</text>
+<text x="491.5" y="1685.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">从串口启动</text>
+<text x="36.0" y="1701.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ CreateWindow("Desktop", WS_BOTTOM)</text>
+<text x="491.5" y="1701.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">永远在底</text>
+<text x="36.0" y="1716.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 任务栏 WS_TOPMOST</text>
+<text x="36.0" y="1732.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ WinSetShell → W32_SETSHELL</text>
+<text x="491.5" y="1732.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">shellw</text>
+<text x="36.0" y="1747.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ WM_SHELLHOOK（建 / 删 / 激活）</text>
+<text x="36.0" y="1763.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ WinEnumWindows → W32_ENUM</text>
+<text x="491.5" y="1763.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">+ GETTEXT</text>
+<text x="36.0" y="1778.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 任务栏按钮 → W32_ACTIVATE / SHOW</text>
+<text x="491.5" y="1778.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">别的进程的窗口</text>
+<text x="36.0" y="1794.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 开始菜单 TrackPopupMenu</text>
+<text x="491.5" y="1794.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">#menu</text>
+<text x="36.0" y="1809.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ spawn("/bin/notepad" …)</text>
+<text x="491.5" y="1809.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">fork + exec</text>
+<text x="36.0" y="1825.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 关机：KwndPost(WM_CLOSE) 每个窗口</text>
+<rect x="515.5" y="1156" width="477.5" height="28" rx="8" fill="#c25a00" fill-opacity="0.12" stroke="#c25a00" stroke-width="1"/>
+<text x="754.25" y="1175" font-size="14" fill="#c25a00" text-anchor="middle" font-weight="bold">输入 → 消息 / 退出</text>
+<rect x="515.5" y="1194" width="477.5" height="251.5" rx="9" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<circle cx="533.5" cy="1212" r="11" fill="#c25a00"/>
+<text x="533.5" y="1216.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="551.5" y="1217" font-size="14" fill="#c25a00" text-anchor="start" font-weight="bold">输入</text>
+<text x="983.0" y="1217" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">input.c → win32k.c</text>
+<text x="527.5" y="1240.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">usbmouse / usbkbd → input_event</text>
+<text x="983.0" y="1240.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">input.c</text>
+<text x="527.5" y="1255.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ win32k_input_event(type, code, val)</text>
+<text x="540.14" y="1271.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ raw[rawt++]（rawlk）</text>
+<text x="983.0" y="1271.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">只入队</text>
+<text x="540.14" y="1286.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ queue_work(w32wq, input_work)</text>
+<text x="527.5" y="1302.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">input_work_fn（持 wm）</text>
+<text x="527.5" y="1317.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ REL_X/Y → pdx/pdy，排空后 mouse_move</text>
+<text x="527.5" y="1333.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ ├ dragw → 改 rc + compose</text>
+<text x="983.0" y="1333.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">不问应用</text>
+<text x="527.5" y="1348.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ 否则 MOUSEMOVE → window_at</text>
+<text x="983.0" y="1348.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">或 capture</text>
+<text x="527.5" y="1364.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ BTN_LEFT → button</text>
+<text x="527.5" y="1379.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ ├ 菜单外 → CANCELMODE</text>
+<text x="527.5" y="1395.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ 标题栏 → dragw / 最小化 / WM_CLOSE</text>
+<text x="527.5" y="1410.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 键 → key：KEYDOWN + CHAR → active</text>
+<text x="527.5" y="1426.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">post_to → ring[tail++]，kick → wakeup</text>
+<rect x="515.5" y="1455.5" width="477.5" height="251.5" rx="9" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<circle cx="533.5" cy="1473.5" r="11" fill="#c25a00"/>
+<text x="533.5" y="1477.7" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="551.5" y="1478.5" font-size="14" fill="#c25a00" text-anchor="start" font-weight="bold">GetMessage</text>
+<text x="983.0" y="1478.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32.c → win32k.c</text>
+<text x="527.5" y="1501.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">GetMessage(&amp;msg)</text>
+<text x="527.5" y="1517.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 本地 queue 有 → 返回</text>
+<text x="983.0" y="1517.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">子控件、WM_TIMER</text>
+<text x="527.5" y="1532.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ timers 到点 → post_local(WM_TIMER)</text>
+<text x="527.5" y="1548.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ k(W32_GETMSG, &amp;km, timeout)</text>
+<text x="540.14" y="1563.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ sys_getmsg</text>
+<text x="552.78" y="1579.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ ring 有 → copyout</text>
+<text x="552.78" y="1594.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 空 → upd 非空的窗口 → WM_PAINT</text>
+<text x="983.0" y="1594.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">合成出来</text>
+<text x="552.78" y="1610.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 都没有 → sleep(q, &amp;qlk)</text>
+<text x="983.0" y="1610.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">kick 防丢</text>
+<text x="527.5" y="1625.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">translate(&amp;km)</text>
+<text x="527.5" y="1641.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ PAINT → paint_toplevel</text>
+<text x="983.0" y="1641.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 4</text>
+<text x="527.5" y="1656.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 鼠标 → deepest_child / capture</text>
+<text x="527.5" y="1672.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 键 → t-&gt;focus → post_local</text>
+<text x="527.5" y="1687.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DispatchMessage → hwnd-&gt;proc(…)</text>
+<rect x="515.5" y="1717.0" width="477.5" height="220.5" rx="9" fill="#fff" fill-opacity="1" stroke="#57606a" stroke-width="1.4"/>
+<circle cx="533.5" cy="1735.0" r="11" fill="#57606a"/>
+<text x="533.5" y="1739.2" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
+<text x="551.5" y="1740.0" font-size="14" fill="#57606a" text-anchor="start" font-weight="bold">关窗 / 退出</text>
+<text x="983.0" y="1740.0" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32.c → win32k.c · proc.c</text>
+<text x="527.5" y="1763.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WM_CLOSE → DefWindowProc</text>
+<text x="527.5" y="1778.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ DestroyWindow → k(W32_DESTROY)</text>
+<text x="540.14" y="1794.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ destroy_locked(i)</text>
+<text x="552.78" y="1809.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ gen++ · z_remove</text>
+<text x="983.0" y="1809.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">旧句柄失效</text>
+<text x="552.78" y="1825.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 队列里它的消息 hwnd = 0</text>
+<text x="552.78" y="1840.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ compose(rc) 后 kfree surf/back</text>
+<text x="552.78" y="1856.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ activate_next · shell_notify</text>
+<text x="527.5" y="1871.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">exit → win32k_exit(tgid)</text>
+<text x="983.0" y="1871.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">proc.c</text>
+<text x="527.5" y="1887.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 剩下的窗口 destroy_locked + 队列</text>
+<text x="527.5" y="1902.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">nwin == 0 → present_fn 画完最后一帧</text>
+<text x="527.5" y="1918.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ drm_client_release</text>
+<text x="983.0" y="1918.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">card0 让出</text>
+<rect x="1007.0" y="1156" width="477.5" height="28" rx="8" fill="#2e7d32" fill-opacity="0.12" stroke="#2e7d32" stroke-width="1"/>
+<text x="1245.75" y="1175" font-size="14" fill="#2e7d32" text-anchor="middle" font-weight="bold">绘制</text>
+<rect x="1007.0" y="1194" width="477.5" height="220.5" rx="9" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<circle cx="1025.0" cy="1212" r="11" fill="#2e7d32"/>
+<text x="1025.0" y="1216.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="1043.0" y="1217" font-size="14" fill="#2e7d32" text-anchor="start" font-weight="bold">WM_PAINT + GDI</text>
+<text x="1474.5" y="1217" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32.c → win32k.c</text>
+<text x="1019.0" y="1240.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">paint_toplevel(w)</text>
+<text x="1019.0" y="1255.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ k(W32_BEGINPAINT) → sys_beginpaint</text>
+<text x="1019.0" y="1271.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ upd → painting，upd 清空</text>
+<text x="1019.0" y="1286.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ paint_tree(w, clip)</text>
+<text x="1019.0" y="1302.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ ├ paint_frame：边框、标题栏、按钮</text>
+<text x="1019.0" y="1317.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ ├ 类背景 sfill → batch_cmd</text>
+<text x="1474.5" y="1317.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">GDI_FILL</text>
+<text x="1019.0" y="1333.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ ├ w-&gt;proc(WM_PAINT)</text>
+<text x="1474.5" y="1333.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">FillRect / TextOut</text>
+<text x="1019.0" y="1348.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ 递归子控件（clip 求交）</text>
+<text x="1019.0" y="1364.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ batch_flush → k(W32_GDI, batch, len)</text>
+<text x="1019.0" y="1379.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ sys_gdi：copyin → 逐条画到 back</text>
+<text x="1474.5" y="1379.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">≤ 32 KiB</text>
+<text x="1019.0" y="1395.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ k(W32_ENDPAINT)</text>
+<text x="1474.5" y="1395.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 6</text>
+<rect x="1007.0" y="1424.5" width="477.5" height="158.5" rx="9" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<circle cx="1025.0" cy="1442.5" r="11" fill="#2e7d32"/>
+<text x="1025.0" y="1446.7" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="1043.0" y="1447.5" font-size="14" fill="#2e7d32" text-anchor="start" font-weight="bold">SetDIBitsToDevice</text>
+<text x="1474.5" y="1447.5" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32.c → win32k.c</text>
+<text x="1019.0" y="1470.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">SetDIBitsToDevice(dc, x, y, w, h, px)</text>
+<text x="1474.5" y="1470.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">camview · glgears</text>
+<text x="1019.0" y="1486.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ batch_flush</text>
+<text x="1474.5" y="1486.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">保持先后顺序</text>
+<text x="1019.0" y="1501.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ k(W32_BLIT, &amp;w32_blit)</text>
+<text x="1031.64" y="1517.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ sys_blit</text>
+<text x="1044.28" y="1532.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 只许 owner；目标 = back</text>
+<text x="1044.28" y="1548.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ fbk.rgb → 每行 copyin 直进 back</text>
+<text x="1474.5" y="1548.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">零转换</text>
+<text x="1044.28" y="1563.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 否则逐像素 gdi_pixel</text>
+<text x="1474.5" y="1563.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">RGB → BGR</text>
+<rect x="1007.0" y="1593.0" width="477.5" height="174.0" rx="9" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="1025.0" cy="1611.0" r="11" fill="#7b3fb3"/>
+<text x="1025.0" y="1615.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="1043.0" y="1616.0" font-size="14" fill="#7b3fb3" text-anchor="start" font-weight="bold">EndPaint</text>
+<text x="1474.5" y="1616.0" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32k.c</text>
+<text x="1019.0" y="1639.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">W32_ENDPAINT</text>
+<text x="1019.0" y="1654.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 第一次：painted = 1，整窗</text>
+<text x="1019.0" y="1670.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ painting 区 back → surf</text>
+<text x="1474.5" y="1670.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">双缓冲</text>
+<text x="1019.0" y="1685.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ window_to_screen(i, r)</text>
+<text x="1031.64" y="1701.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 减去上层窗口遮住的块</text>
+<text x="1474.5" y="1701.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">≤ 32 片</text>
+<text x="1031.64" y="1716.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 每片 surf → shadow memmove</text>
+<text x="1031.64" y="1732.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ shadow_to_fb → damage ∪= 片</text>
+<text x="1044.28" y="1747.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ queue_present</text>
+<text x="1474.5" y="1747.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">步骤 8</text>
+<rect x="1498.5" y="1156" width="477.5" height="28" rx="8" fill="#c62828" fill-opacity="0.12" stroke="#c62828" stroke-width="1"/>
+<text x="1737.25" y="1175" font-size="14" fill="#c62828" text-anchor="middle" font-weight="bold">合成 / 上屏</text>
+<rect x="1498.5" y="1194" width="477.5" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="1516.5" cy="1212" r="11" fill="#7b3fb3"/>
+<text x="1516.5" y="1216.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="1534.5" y="1217" font-size="14" fill="#7b3fb3" text-anchor="start" font-weight="bold">拖动 / 叠放</text>
+<text x="1966.0" y="1217" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32k.c</text>
+<text x="1510.5" y="1240.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">mouse_move（dragw）/ W32_MOVE</text>
+<text x="1510.5" y="1255.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ compose(旧 rc ∪ 新 rc)</text>
+<text x="1966.0" y="1255.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">不发 WM_PAINT</text>
+<text x="1510.5" y="1271.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">点击 / W32_ACTIVATE → activate(i)</text>
+<text x="1510.5" y="1286.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ raise_win：z[] 重排 → compose(rc)</text>
+<text x="1510.5" y="1302.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ 新旧窗口 invalidate</text>
+<text x="1966.0" y="1302.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">标题栏变色</text>
+<text x="1510.5" y="1317.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">W32_SHOW(0) → minimized → compose</text>
+<text x="1510.5" y="1333.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">compose(s)</text>
+<text x="1510.5" y="1348.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 背景色填 shadow</text>
+<text x="1510.5" y="1364.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ z[] 自底向上 memmove surf</text>
+<text x="1510.5" y="1379.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ ovl_dirty = 1；shadow_to_fb(s)</text>
+<rect x="1498.5" y="1409.0" width="477.5" height="236.0" rx="9" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.4"/>
+<circle cx="1516.5" cy="1427.0" r="11" fill="#c62828"/>
+<text x="1516.5" y="1431.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="1534.5" y="1432.0" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">present 上屏</text>
+<text x="1966.0" y="1432.0" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32k.c → bcm2835-dma.c · vc4</text>
+<text x="1510.5" y="1455.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">present_fn（presentwq 单 worker）</text>
+<text x="1510.5" y="1470.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ ovl_mx → wm</text>
+<text x="1510.5" y="1486.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ b = 1 - front</text>
+<text x="1510.5" y="1501.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ reg = damage ∪ prev_damage</text>
+<text x="1966.0" y="1501.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">另一块缺的</text>
+<text x="1510.5" y="1517.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ copy_to_buffer(b, reg)</text>
+<text x="1510.5" y="1532.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ ├ dc cvac + bcm2835_dma_copy</text>
+<text x="1966.0" y="1532.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">通道 4</text>
+<text x="1510.5" y="1548.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ └ 无 DMA → 逐行 memmove</text>
+<text x="1510.5" y="1563.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 软光标：擦 swcur_in[b]，画新</text>
+<text x="1510.5" y="1579.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 解 wm（输入和 syscall 继续）</text>
+<text x="1510.5" y="1594.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ drm_client_flip(b) → front = b</text>
+<text x="1966.0" y="1594.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">睡到 vblank</text>
+<text x="1523.14" y="1610.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">失败 → single_buf，画前台</text>
+<text x="1510.5" y="1625.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">硬光标：drm_client_cursor_move</text>
+<text x="1966.0" y="1625.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">只写寄存器</text>
+<rect x="1498.5" y="1655.0" width="477.5" height="205.0" rx="9" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.4"/>
+<circle cx="1516.5" cy="1673.0" r="11" fill="#c62828"/>
+<text x="1516.5" y="1677.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="1534.5" y="1678.0" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">overlay 平面</text>
+<text x="1966.0" y="1678.0" font-size="9.5" fill="#57606a" text-anchor="end" font-weight="normal">win32.c → win32k.c → vc4</text>
+<text x="1510.5" y="1701.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">OverlayFrame(w, x, y, wd, ht, px)</text>
+<text x="1966.0" y="1701.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">camview</text>
+<text x="1510.5" y="1716.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ k(W32_OVERLAY) → sys_overlay</text>
+<text x="1523.14" y="1732.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 别的窗口占着平面 → 0</text>
+<text x="1523.14" y="1747.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ overlay_want_locked</text>
+<text x="1966.0" y="1747.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">无遮挡、全在屏</text>
+<text x="1523.14" y="1763.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">│ 否则 → 0，应用自己 BLIT</text>
+<text x="1966.0" y="1763.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">+ 要硬光标</text>
+<text x="1523.14" y="1778.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ drm_client_overlay_buffer → kva</text>
+<text x="1523.14" y="1794.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">├ 逐行 copyin 到 kva</text>
+<text x="1523.14" y="1809.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ drm_client_overlay_set(b, …, vis)</text>
+<text x="1966.0" y="1809.5" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal">HVS 平面</text>
+<text x="1510.5" y="1825.0" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">被盖住：present_fn 收平面</text>
+<text x="1510.5" y="1840.5" font-size="10.5" fill="#1d1d1d" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">└ invalidate 那块 → 应用重画</text>
+</svg>

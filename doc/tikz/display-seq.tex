@@ -1,0 +1,116 @@
+\documentclass[tikz,border=2mm]{standalone}
+\usepackage[fontset=fandol]{ctex}
+\usepackage{newtxtext,newtxmath}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\definecolor{structurecolor}{RGB}{31,186,190}
+\newcommand{\code}[1]{\texttt{\hyphenchar\font=-1 #1}}
+\newcommand{\file}[1]{\texttt{\color{structurecolor!80!black}#1}}
+\tikzset{
+  box/.style={draw=structurecolor!70!black, rounded corners=2pt, fill=structurecolor!8,
+    align=center, minimum height=7mm, inner sep=3pt, font=\small},
+  hbox/.style={box, fill=structurecolor!22},
+  gbox/.style={box, draw=gray!70, fill=gray!8},
+  lab/.style={font=\footnotesize, text=gray!70!black},
+  call/.style={-{Stealth[length=2mm]}, thick, draw=structurecolor!70!black},
+  ret/.style={-{Stealth[length=2mm]}, thin, dashed, draw=gray!70!black},
+  dma/.style={-{Stealth[length=2.4mm]}, line width=1.5pt, draw=orange!85!black},
+  irq/.style={-{Stealth[length=2mm]}, thick, dashed, draw=red!70!black},
+}
+\begin{document}
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[hbox, text width=30mm, minimum height=11mm, font=\footnotesize] at (0.0,-4) {Unicam\\+ \file{unicam.c}};
+\draw[gray!55, dashed] (0.0,-9.5) -- (0.0,-302.5);
+\node[hbox, text width=30mm, minimum height=11mm, font=\footnotesize] at (37.0,-4) {camview\\capture 线程};
+\draw[gray!55, dashed] (37.0,-9.5) -- (37.0,-302.5);
+\node[hbox, text width=30mm, minimum height=11mm, font=\footnotesize] at (74.0,-4) {\file{win32k.c}\\（系统调用 / 工作队列）};
+\draw[gray!55, dashed] (74.0,-9.5) -- (74.0,-302.5);
+\node[hbox, text width=30mm, minimum height=11mm, font=\footnotesize] at (111.0,-4) {\file{vc4\_native.c}};
+\draw[gray!55, dashed] (111.0,-9.5) -- (111.0,-302.5);
+\node[hbox, text width=30mm, minimum height=11mm, font=\footnotesize] at (148.0,-4) {DMA 通道 5 / 4\\\file{bcm2835-dma.c}};
+\draw[gray!55, dashed] (148.0,-9.5) -- (148.0,-302.5);
+\node[hbox, text width=30mm, minimum height=11mm, font=\footnotesize] at (185.0,-4) {HVS\\（dlist SRAM）};
+\draw[gray!55, dashed] (185.0,-9.5) -- (185.0,-302.5);
+\node[hbox, text width=30mm, minimum height=11mm, font=\footnotesize] at (222.0,-4) {PV2\\IRQ 42};
+\draw[gray!55, dashed] (222.0,-9.5) -- (222.0,-302.5);
+\fill[structurecolor!25] (72.9,-190.5) rectangle (75.1,-288.6);
+\fill[structurecolor!25] (109.9,-212.8) rectangle (112.1,-288.6);
+\fill[structurecolor!25] (35.9,-23.0) rectangle (38.1,-162.4);
+\fill[structurecolor!25] (72.9,-60.4) rectangle (75.1,-137.5);
+\fill[structurecolor!25] (109.9,-90.7) rectangle (112.1,-137.5);
+\fill[orange!30] (146.9,-109.5) rectangle (149.1,-129.8);
+\fill[structurecolor!25] (-1.1,-30.2) rectangle (1.1,-44.3);
+\fill[structurecolor!10] (-16.0,-14.0) rectangle (238.0,-20.0);
+\node[font=\small\bfseries, text=structurecolor!60!black, anchor=west] at (-15.0,-17.0) {A　camview \code{-O}：每帧把画面放上 overlay 平面（convert ≈ 47\,ms，≈ 21\,fps）};
+\draw[call] (37.0,-26.0) -- (0.0,-26.0);
+\node[font=\scriptsize, text=black, anchor=south west, inner sep=1pt] at (38.2,-25.6) {\code{v4l2cap\_dqbuf} → \code{ioctl(VIDIOC\_DQBUF)} → \code{camioctl} → \code{cam\_grab}（睡眠等帧）};
+\draw[call] (0.0,-31.6) -- (4.0,-31.6) -- (4.0,-34.8) -- (0.3,-34.8);
+\node[font=\scriptsize, text=orange!40!black, anchor=west, align=left, inner sep=1pt] at (5.0,-33.2) {传感器出帧 → 帧结束 IRQ 39 → \code{unicam\_irq}：slot DONE，\code{wakeup}};
+\draw[ret] (0.0,-41.1) -- (37.0,-41.1);
+\node[font=\scriptsize, text=gray!60!black, anchor=south west, inner sep=1pt] at (1.2,-40.7) {\code{cam\_slot\_invalidate(slot)}；返回 slot $n$（用户 VA 已映射，零拷贝）};
+\draw[call] (37.0,-46.7) -- (41.0,-46.7) -- (41.0,-49.9) -- (37.3,-49.9);
+\node[font=\scriptsize, text=black, anchor=west, align=left, inner sep=1pt] at (42.0,-48.3) {\code{camproc\_rgb\_raw} → \code{put\_row}：RAW10 → \code{pic[back]}（320×240，≈ 47\,ms）};
+\draw[call] (37.0,-56.2) -- (74.0,-56.2);
+\node[font=\scriptsize, text=black, anchor=south west, inner sep=1pt] at (38.2,-55.8) {\code{OverlayFrame} → \code{svc} \code{W32\_OVERLAY} → \code{sys\_win32k} → \code{sys\_overlay}};
+\draw[call] (74.0,-61.8) -- (78.0,-61.8) -- (78.0,-65.0) -- (74.3,-65.0);
+\node[font=\scriptsize, text=black, anchor=west, align=left, inner sep=1pt] at (79.0,-63.4) {\code{overlay\_want\_locked}：整块在屏上、没被别的窗口挡、硬件光标？};
+\draw[call] (74.0,-71.4) -- (111.0,-71.4);
+\node[font=\scriptsize, text=black, anchor=south west, inner sep=1pt] at (75.2,-71.0) {\code{drm\_client\_overlay\_buffer} → \code{vc4\_native\_overlay\_buffer}：取缓冲 $i$};
+\draw[call] (74.0,-77.0) -- (78.0,-77.0) -- (78.0,-80.2) -- (74.3,-80.2);
+\node[font=\scriptsize, text=black, anchor=west, align=left, inner sep=1pt] at (79.0,-78.6) {\code{copyin} ×240 行：\code{pic}（用户页）→ 缓冲 $i$（内核线性映射）};
+\draw[call] (74.0,-86.5) -- (111.0,-86.5);
+\node[font=\scriptsize, text=black, anchor=south west, inner sep=1pt] at (75.2,-86.1) {\code{drm\_client\_overlay\_set(i, …, commit=1)} → \code{vc4\_native\_overlay\_set}};
+\draw[call] (111.0,-92.1) -- (115.0,-92.1) -- (115.0,-97.2) -- (111.3,-97.2);
+\node[font=\scriptsize, text=black, anchor=west, align=left, inner sep=1pt] at (116.0,-94.6) {\code{cache\_clean\_range}(缓冲 $i$)；旧缓冲 \code{ovl\_free\_at = seq+2}\\\code{plane\_apply\_locked}：平面已在 list 里 → 原地改 4 个字};
+\draw[call] (111.0,-105.5) -- (148.0,-105.5);
+\node[font=\scriptsize, text=black, anchor=south west, inner sep=1pt] at (112.2,-105.1) {\code{dl\_wn(c+1, 2)} → \code{hvs\_store} → \code{bcm2835\_dma\_store}};
+\draw[dma] (148.0,-112.7) -- (185.0,-112.7);
+\node[font=\scriptsize, text=orange!40!black, anchor=south west, inner sep=1pt] at (149.2,-112.3) {AXI 写字 $c$+1、$c$+2（位置、大小）};
+\draw[call] (111.0,-119.9) -- (148.0,-119.9);
+\node[font=\scriptsize, text=black, anchor=south west, inner sep=1pt] at (112.2,-119.5) {\code{dl\_w(c+4)}、\code{dl\_w(c+6)}：各一次 store，等 END};
+\draw[dma] (148.0,-127.1) -- (185.0,-127.1);
+\node[font=\scriptsize, text=orange!40!black, anchor=south west, inner sep=1pt] at (149.2,-126.7) {AXI 写字 $c$+4（指针 = 0xC0000000|PA）、$c$+6（pitch）};
+\draw[ret] (111.0,-134.3) -- (37.0,-134.3);
+\node[font=\scriptsize, text=gray!60!black, anchor=south east, inner sep=1pt] at (109.8,-133.9) {返回 1：已在平面上，不再 \code{PostMessage(WM\_FDREADY)}};
+\draw[call] (185.0,-139.9) -- (189.0,-139.9) -- (189.0,-144.4) -- (185.3,-144.4);
+\node[font=\scriptsize, text=orange!40!black, anchor=west, align=left, inner sep=1pt] at (190.0,-142.1) {下一帧开始：锁存 list，\\按新指针逐行读缓冲 $i$};
+\draw[call] (222.0,-150.4) -- (226.0,-150.4) -- (226.0,-153.0) -- (222.3,-153.0);
+\node[font=\scriptsize, text=red!60!black, anchor=west, align=left, inner sep=1pt] at (227.0,-151.7) {VFP 开始};
+\draw[irq] (222.0,-159.2) -- (111.0,-159.2);
+\node[font=\scriptsize, text=red!60!black, anchor=south east, inner sep=1pt] at (220.8,-158.8) {IRQ 42 → \code{kernelirq} → \code{devintr} → \code{vc4\_native\_irq}：\code{sequence++}，\code{wakeup}};
+\fill[orange!10] (-16.0,-166.4) rectangle (238.0,-172.4);
+\node[font=\small\bfseries, text=orange!60!black, anchor=west] at (-15.0,-169.4) {B　桌面翻页：窗口重绘 / 光标 / 视频被挡住时走这里（每帧最多一次）};
+\draw[call] (37.0,-178.4) -- (74.0,-178.4);
+\node[font=\scriptsize, text=black, anchor=south west, inner sep=1pt] at (38.2,-178.0) {\code{EndPaint} → \code{W32\_ENDPAINT} → \code{window\_to\_screen} → \code{compose} → \code{shadow\_to\_fb}};
+\draw[call] (74.0,-184.0) -- (78.0,-184.0) -- (78.0,-187.2) -- (74.3,-187.2);
+\node[font=\scriptsize, text=black, anchor=west, align=left, inner sep=1pt] at (79.0,-185.6) {\code{queue\_present} → \code{queue\_work(presentwq)}；系统调用返回};
+\draw[call] (74.0,-191.9) -- (78.0,-191.9) -- (78.0,-195.1) -- (74.3,-195.1);
+\node[font=\scriptsize, text=black, anchor=west, align=left, inner sep=1pt] at (79.0,-193.5) {\code{present\_fn}（工作队列）：\code{copy\_to\_buffer(b, 脏区)}};
+\draw[call] (74.0,-201.4) -- (148.0,-201.4);
+\node[font=\scriptsize, text=black, anchor=south west, inner sep=1pt] at (75.2,-201.0) {\code{dcache\_range} 清 shadow → \code{bcm2835\_dma\_copy}（通道 4，2D：shadow → slot $b$）};
+\draw[call] (74.0,-208.6) -- (111.0,-208.6);
+\node[font=\scriptsize, text=black, anchor=south west, inner sep=1pt] at (75.2,-208.2) {\code{drm\_client\_flip(b)} → \code{vc4\_native\_page\_flip} → \code{commit\_locked}};
+\draw[call] (111.0,-214.2) -- (115.0,-214.2) -- (115.0,-217.4) -- (111.3,-217.4);
+\node[font=\scriptsize, text=black, anchor=west, align=left, inner sep=1pt] at (116.0,-215.8) {\code{build\_list(k\^{}1, b)}：\code{plane\_words} ×3，写不在扫描的那一区};
+\draw[call] (111.0,-223.8) -- (148.0,-223.8);
+\node[font=\scriptsize, text=black, anchor=south west, inner sep=1pt] at (112.2,-223.4) {\code{dl\_w} 逐字：先非 ctl 字和 END，最后倒序写 ctl};
+\draw[dma] (148.0,-231.0) -- (185.0,-231.0);
+\node[font=\scriptsize, text=orange!40!black, anchor=south west, inner sep=1pt] at (149.2,-230.6) {AXI 写 list $k$\^{}1（字 32.. 或 64..）};
+\draw[call] (111.0,-238.2) -- (148.0,-238.2);
+\node[font=\scriptsize, text=black, anchor=south west, inner sep=1pt] at (112.2,-237.8) {\code{hvs\_write(HVS\_DISPLIST1, 0x20 / 0x40)}};
+\draw[dma] (148.0,-245.4) -- (185.0,-245.4);
+\node[font=\scriptsize, text=orange!40!black, anchor=south west, inner sep=1pt] at (149.2,-245.0) {AXI 写 DISPLIST1 = 0x7E400024};
+\draw[call] (111.0,-251.0) -- (115.0,-251.0) -- (115.0,-254.2) -- (111.3,-254.2);
+\node[font=\scriptsize, text=black, anchor=west, align=left, inner sep=1pt] at (116.0,-252.6) {\code{sleep(\&native.sequence)}：等这一帧结束};
+\draw[call] (222.0,-258.9) -- (226.0,-258.9) -- (226.0,-261.4) -- (222.3,-261.4);
+\node[font=\scriptsize, text=red!60!black, anchor=west, align=left, inner sep=1pt] at (227.0,-260.2) {VFP 开始};
+\draw[irq] (222.0,-267.7) -- (111.0,-267.7);
+\node[font=\scriptsize, text=red!60!black, anchor=south east, inner sep=1pt] at (220.8,-267.3) {IRQ 42 → \code{vc4\_native\_irq}：\code{sequence++} → \code{wakeup}};
+\draw[call] (111.0,-273.3) -- (115.0,-273.3) -- (115.0,-277.8) -- (111.3,-277.8);
+\node[font=\scriptsize, text=black, anchor=west, align=left, inner sep=1pt] at (116.0,-275.5) {读 DISPLACT1 确认已在新 list（最多再等 3 帧）\\\code{act = k}，\code{front = b}};
+\draw[ret] (111.0,-285.4) -- (74.0,-285.4);
+\node[font=\scriptsize, text=gray!60!black, anchor=south east, inner sep=1pt] at (109.8,-285.0) {返回 0 → \code{front = b}；下一轮画另一块 slot};
+\draw[call] (185.0,-291.0) -- (189.0,-291.0) -- (189.0,-294.2) -- (185.3,-294.2);
+\node[font=\scriptsize, text=orange!40!black, anchor=west, align=left, inner sep=1pt] at (190.0,-292.6) {新帧按 list $k$\^{}1 读 slot $b$};
+\node[lab, anchor=north west, align=left] at (-16.0,-304.5) {实线箭头 = 函数调用 / 系统调用；灰虚线 = 返回；橙粗线 = DMA 在总线上写 HVS（ARM 不直接 store HVS）；红虚线 = PV2 的 vblank 中断。\\色块 = 该方正在执行。A 的每次 store 等 DMA END（≤ 2\,ms），改动在下一帧开始时生效；B 用两块 list 轮换，只在不被扫描的那块上写。};
+\end{tikzpicture}
+\end{document}
