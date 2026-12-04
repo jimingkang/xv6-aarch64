@@ -23,6 +23,7 @@ __pycache__/
 trace/
 kernel/buildinfo.c
 /build/t113/
-
+!user/libm/__*.c
 # rendered manim videos (regenerate from tools/manim)
 doc/readme/videos/*.mp4
+build/imgui-tmp/
