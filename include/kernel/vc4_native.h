@@ -27,6 +27,11 @@ void vc4_kms_try_native(void);
 // Cursor plane (a second HVS plane in both display lists).
 int vc4_native_cursor_set(const uint32 *argb, uint32 w, uint32 h);
 int vc4_native_cursor_move(int x, int y, int visible);
+// Overlay plane (between the primary and the cursor; pixels COLORREF
+// 0x00BBGGRR), only when the display lists are ours alone.
+int vc4_native_overlay_buffer(uint32 w, uint32 h, uint32 **kva);
+int vc4_native_overlay_set(int idx, uint32 w, uint32 h, int x, int y,
+                           int visible, int commit);
 void vc4_native_irq(void);
 
 #endif

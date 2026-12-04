@@ -404,6 +404,15 @@ dwc2_phy_dump(const char *when)
 // both start.elf and vpu-boot (read only) to find what start.elf sets up
 // beyond the DWC2/PHY registers.  Offsets as Linux clk-bcm2835.c /
 // bcm2835-power.c and vpu-boot/arm_vpu.py.
+static int
+dwc2_num(const char *s)
+{
+  int v = 0;
+  while(*s >= '0' && *s <= '9')
+    v = v * 10 + (*s++ - '0');
+  return v;
+}
+
 static uint32
 soc_rd(uint32 bus)
 {
@@ -2552,10 +2561,10 @@ dwc2_init(void)
   int rst_ms = 50, hs_retry = 0;
   {
     char o[8];
-    if(cmdline_get("dwc2rstms", o, sizeof(o)) && atoi(o) > 0)
-      rst_ms = atoi(o);
-    if(cmdline_get("dwc2hsretry", o, sizeof(o)) && atoi(o) > 0)
-      hs_retry = atoi(o);
+    if(cmdline_get("dwc2rstms", o, sizeof(o)) && dwc2_num(o) > 0)
+      rst_ms = dwc2_num(o);
+    if(cmdline_get("dwc2hsretry", o, sizeof(o)) && dwc2_num(o) > 0)
+      hs_retry = dwc2_num(o);
     if(rst_ms != 50 || hs_retry)
       printf("dwc2: port reset %d ms, full-speed retries %d\n", rst_ms,
              hs_retry);

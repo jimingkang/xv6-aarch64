@@ -1,10 +1,23 @@
 // camview: the CSI camera in a window.
 //
-//   camview [-d] [-m] [-p]
+//   camview [-d] [-m] [-p] [-C] [-O] [-f 50|60] [-e lines]
 //                     -d: synthetic moving test frames instead of the camera
 //                     (also used automatically when /dev/video0 is missing)
 //                     -m: no auto exposure (keep the sensor's exposure/gain)
 //                     -p: print one pipeline timing report per second
+//                     -f 50|60: anti-banding -- keep the exposure a whole
+//                     number of mains half-periods (10 / 8.33 ms), so lamp
+//                     flicker cannot show as horizontal bands (rolling
+//                     shutter); brightness in between comes from gain
+//                     -e lines: fixed exposure (implies -m), for tests
+//                     -C: copy the RAW slot to cached memory first
+//                     -O: show the video on the hardware overlay plane
+//                     (W32_OVERLAY): the capture thread hands each picture
+//                     to the kernel, which puts it on an HVS plane above
+//                     the desktop -- no WM_PAINT, no window surface, no
+//                     desktop shadow or scanout copy.  While another window
+//                     covers it (or there is no plane) frames go the
+//                     normal way below.
 //
 // A windowed program on the kernel window manager (win32k):
 //
@@ -43,6 +56,11 @@ struct cam {
   HWND hwnd;
   int demo;
   int profile;
+  int bulkcopy;                 // -C: copy the RAW slot in one pass first
+  int overlay;                  // -O: try the overlay plane
+  int on_plane;                 // the last picture went to the plane
+  uint ovl_frames;              // pictures shown on the plane
+  uint64 ovl_us;                // time in OverlayFrame for those
   int fd;
   uchar *frame;                 // demo/legacy-read RAW10 capture
   struct v4l2cap vcap;
@@ -61,6 +79,7 @@ struct cam {
   uint64 paint_us;
   int ae;                       // auto exposure on (off with -m)
   int exposure, gain;           // last values sent to the sensor
+  int flicker;                  // anti-banding period in lines, 0 = off
 };
 
 static struct cam cam;
@@ -118,6 +137,29 @@ struct rowctx {
   int w;
 };
 
+// -C: pull the whole RAW10 slot into cached memory with 64-byte chunks of
+// 8-byte loads (ldp pairs) before unpacking.  Meant for camcache=0, where
+// the slot is Normal-NC and camproc's byte loads each go to DRAM; ulib's
+// memmove copies byte by byte and would be no better.
+static void
+bulk_copy(uchar *dst, const uchar *src, uint n)
+{
+  const uint64 *s = (const uint64 *)src;
+  uint64 *d = (uint64 *)dst;
+  uint i = 0, words = n / 8;
+
+  for(; i + 8 <= words; i += 8){
+    uint64 a = s[i], b = s[i+1], c = s[i+2], e = s[i+3];
+    uint64 f = s[i+4], g = s[i+5], h = s[i+6], k = s[i+7];
+    d[i] = a; d[i+1] = b; d[i+2] = c; d[i+3] = e;
+    d[i+4] = f; d[i+5] = g; d[i+6] = h; d[i+7] = k;
+  }
+  for(; i < words; i++)
+    d[i] = s[i];
+  for(i = words * 8; i < n; i++)
+    dst[i] = src[i];
+}
+
 static void
 put_row(void *arg, int y, const uchar *rgb, int w)
 {
@@ -138,21 +180,21 @@ put_row(void *arg, int y, const uchar *rgb, int w)
 // analogue gain; on the way down, gain first.  Written through /dev/video0
 // ("exposure=N", "gain=N"), which applies them while streaming.
 
-#define AE_EVERY    8           // frames between adjustments (lets it settle)
-#define AE_TARGET   140         // 10-bit above black: ~14% of 959 (indoor friendly)
-#define AE_LOW      120         // dead band, so the picture does not pump
-#define AE_HIGH     170
+#define AE_EVERY    16          // frames between adjustments (lets it settle)
+#define AE_TARGET   150         // 10-bit above black: ~15% of 959 (indoor friendly)
+#define AE_LOW      130         // dead band, so the picture does not pump
+#define AE_HIGH     180
 // Damping (a hand waved in front of the lens made AE hunt: mean 85 -> 2x
 // up, hand gone -> 329 -> down, brightness pumping for a second or two).
 // The mean is averaged over the AE_EVERY frames between evaluations; once
 // AE has reached the band, it must be left on AE_CONFIRM evaluations in a
-// row before anything changes, and a step is at most +10% / -10%.
-#define AE_CONFIRM  3
-#define AE_STEP_UP  282         // 1.10 x 256
-#define AE_STEP_DN  230         // 0.90 x 256
+// row before anything changes, and a step is at most +5% / -5%.
+#define AE_CONFIRM  4
+#define AE_STEP_UP  268         // 1.05 x 256
+#define AE_STEP_DN  243         // 0.95 x 256
 #define PEDESTAL    64          // IMX219 black level 64 (10-bit)
 #define EXP_MIN     4
-#define EXP_MAX     (1763 - 4)  // VTS_640x480 - 4
+#define EXP_MAX     (2200 - 4)  // VTS_640x480 (0x0898) - 4
 #define GAIN_MAX    232         // 256 / (256 - 232) = 10.7x
 
 static void
@@ -168,6 +210,21 @@ cam_ctrl(struct cam *c, const char *key, int v)
   buf[n++] = '\n';
   if(write(c->fd, buf, n) != n)
     printf("camview: cannot set %s\n", key);
+}
+
+// IMX219 binned 640x480: line length 3448 at 182.4 Mpixel/s = 18.90 us,
+// so one mains half-period is 529 lines (50 Hz) or 441 lines (60 Hz).
+#define LINES_50HZ  529
+#define LINES_60HZ  441
+
+// Largest whole number of flicker periods <= e (e itself below one period:
+// in that much light a shorter exposure is unavoidable).
+static int
+flicker_floor(struct cam *c, int e)
+{
+  if(c->flicker <= 0 || e < c->flicker)
+    return e;
+  return e / c->flicker * c->flicker;
 }
 
 static void
@@ -209,10 +266,27 @@ auto_exposure(struct cam *c, uint nf)
   int hi = locked ? AE_STEP_UP : 512, lo = locked ? AE_STEP_DN : 128;
   if(ratio > hi) ratio = hi;
   if(ratio < lo) ratio = lo;
+  int emax = flicker_floor(c, EXP_MAX);
   if(ratio > 256){
-    if(e < EXP_MAX){
-      e = e * ratio / 256;
-      if(e > EXP_MAX) e = EXP_MAX;
+    int ne = e * ratio / 256;
+    if(ne > emax) ne = emax;
+    if(c->flicker > 0 && ne >= c->flicker){
+      ne = flicker_floor(c, ne);
+      if(ne <= e && e + c->flicker <= emax &&
+         (ratio >= 256 + 256 / 4 || g >= 128)){
+        // Next whole period.  For a big step take all of it; otherwise
+        // (gain already 2x or more) trade gain for exposure: same
+        // brightness, less noise, gain = 256 / (256 - g).
+        int ne2 = e + c->flicker;
+        if(ratio < 256 + 256 / 4){
+          g = 256 - (256 - g) * ne2 / e;
+          if(g < 0) g = 0;
+        }
+        ne = ne2;
+      }
+    }
+    if(ne > e){
+      e = ne;
     } else if(g < GAIN_MAX){
       // gain = 256 / (256 - code): scaling the gain by ratio divides
       // (256 - code) by it.
@@ -224,7 +298,13 @@ auto_exposure(struct cam *c, uint nf)
       g = 256 - (256 - g) * 256 / ratio;
       if(g < 0) g = 0;
     } else {
-      e = e * ratio / 256;
+      int ne = e * ratio / 256;
+      if(c->flicker > 0 && e > c->flicker){
+        ne = flicker_floor(c, ne);
+        if(ne >= e)
+          ne = e - c->flicker;    // down one whole period
+      }
+      e = ne;
       if(e < EXP_MIN) e = EXP_MIN;
     }
   }
@@ -291,6 +371,10 @@ capture_main(void *arg)
       usleep(200000);
       continue;
     }
+    if(c->bulkcopy && c->v4l2 && h->data_bytes <= CAM_READ_MAX){
+      bulk_copy(c->frame, raw, h->data_bytes);
+      raw = c->frame;
+    }
     struct rowctx rc = { c->pic[back], IMG_W };
     if(camproc_rgb_raw(h, raw, 1,
                        __atomic_load_n(&c->wb, __ATOMIC_ACQUIRE),
@@ -326,6 +410,21 @@ capture_main(void *arg)
     }
     c->pic_seq[back] = h->sequence;
     __atomic_store_n(&c->latest, back, __ATOMIC_SEQ_CST);
+    // -O: straight onto the overlay plane; 1 means it is on screen.
+    int on_plane = 0;
+    if(c->overlay){
+      uint64 t3 = clock_us();
+      on_plane = OverlayFrame(c->hwnd, 0, 0, IMG_W, IMG_H, c->pic[back]) == 1;
+      if(on_plane){
+        __atomic_store_n(&c->ovl_us, c->ovl_us + clock_us() - t3,
+                         __ATOMIC_RELEASE);
+        __atomic_store_n(&c->ovl_frames, c->ovl_frames + 1, __ATOMIC_RELEASE);
+      }
+      if(on_plane != c->on_plane)
+        printf("camview: frame %d: video %s the overlay plane\n",
+               c->frames + 1, on_plane ? "on" : "off");
+      __atomic_store_n(&c->on_plane, on_plane, __ATOMIC_RELEASE);
+    }
     // Next picture goes into a buffer that is neither the newest one nor
     // the one WM_PAINT is copying from.  With only two buffers, a paint of
     // picture i that overlapped the end of the next frame was overwritten
@@ -341,8 +440,11 @@ capture_main(void *arg)
     // loads and stores suffice (no read-modify-write helpers needed).
     __atomic_store_n(&c->frames, c->frames + 1, __ATOMIC_RELEASE);
     // One wake-up at a time: if the window has not caught up, the next
-    // paint simply shows the newest picture.
-    if(!__atomic_load_n(&c->pending, __ATOMIC_ACQUIRE)){
+    // paint simply shows the newest picture.  A picture on the overlay
+    // plane needs no paint at all.
+    if(on_plane){
+      ;
+    } else if(!__atomic_load_n(&c->pending, __ATOMIC_ACQUIRE)){
       __atomic_store_n(&c->pending, 1, __ATOMIC_RELEASE);
       PostMessage(c->hwnd, WM_FDREADY, 0, 0);
     } else {
@@ -378,12 +480,16 @@ CamProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
     return 0;
   }
   case WM_TIMER: {
-    static uint last, last_painted;
+    static uint last, last_painted, last_ovl;
     static uint last_merged;
-    static uint64 last_cap, last_conv, last_paint;
+    static uint64 last_cap, last_conv, last_paint, last_ovl_us;
     uint now = __atomic_load_n(&cam.frames, __ATOMIC_ACQUIRE);
     uint painted = cam.painted_frames;
-    uint captured = now - last, shown = painted - last_painted;
+    uint ovl_total = __atomic_load_n(&cam.ovl_frames, __ATOMIC_ACQUIRE);
+    uint64 ovl_us_total = __atomic_load_n(&cam.ovl_us, __ATOMIC_ACQUIRE);
+    uint ovl = ovl_total - last_ovl;
+    uint64 ovl_us = ovl_us_total - last_ovl_us;
+    uint captured = now - last, shown = painted - last_painted + ovl;
     uint64 cap_total = __atomic_load_n(&cam.capture_us, __ATOMIC_ACQUIRE);
     uint64 conv_total = __atomic_load_n(&cam.convert_us, __ATOMIC_ACQUIRE);
     uint64 cap = cap_total - last_cap, conv = conv_total - last_conv;
@@ -397,6 +503,8 @@ CamProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
     strcpy(s + strlen(s), "/");
     itoa_(s + strlen(s), shown);
     strcpy(s + strlen(s), " fps");
+    if(cam.overlay && __atomic_load_n(&cam.on_plane, __ATOMIC_ACQUIRE))
+      strcpy(s + strlen(s), " ovl");
     if(cam.paused)
       strcpy(s + strlen(s), "  (paused)");
     last = now;
@@ -405,6 +513,8 @@ CamProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
     last_conv = conv_total;
     last_paint = paint_total;
     last_merged = merged_total;
+    last_ovl = ovl_total;
+    last_ovl_us = ovl_us_total;
     SetWindowText(GetDlgItem(w, ID_STAT), s);
     if(cam.profile && (captured || shown))
       printf("camview: perf capture %d.%d ms, convert %d.%d ms, "
@@ -413,9 +523,14 @@ CamProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
              captured ? (int)(cap / captured / 100 % 10) : 0,
              captured ? (int)(conv / captured / 1000) : 0,
              captured ? (int)(conv / captured / 100 % 10) : 0,
-             shown ? (int)(paint / shown / 1000) : 0,
-             shown ? (int)(paint / shown / 100 % 10) : 0,
+             shown - ovl ? (int)(paint / (shown - ovl) / 1000) : 0,
+             shown - ovl ? (int)(paint / (shown - ovl) / 100 % 10) : 0,
              captured, shown, merged);
+    if(cam.profile && cam.overlay && (captured || shown))
+      printf("camview: overlay %d of %d fps on the plane, %d.%d ms each "
+             "(kernel copy into the plane buffer)\n", ovl, shown,
+             ovl ? (int)(ovl_us / ovl / 1000) : 0,
+             ovl ? (int)(ovl_us / ovl / 100 % 10) : 0);
     return 0;
   }
   case WM_COMMAND:
@@ -482,6 +597,7 @@ main(int argc, char **argv)
   cam.wb = 1;
   cam.fd = -1;
   cam.ae = 1;
+  int fixed_exp = 0;
   for(int i = 1; i < argc; i++){
     if(strcmp(argv[i], "-d") == 0)
       cam.demo = 1;             // synthetic feed
@@ -489,6 +605,17 @@ main(int argc, char **argv)
       cam.ae = 0;               // manual exposure: leave the sensor as set
     else if(strcmp(argv[i], "-p") == 0)
       cam.profile = 1;
+    else if(strcmp(argv[i], "-C") == 0)
+      cam.bulkcopy = 1;         // copy the RAW slot to cached memory first
+    else if(strcmp(argv[i], "-O") == 0)
+      cam.overlay = 1;          // video on the hardware overlay plane
+    else if(strcmp(argv[i], "-f") == 0 && i + 1 < argc){
+      int hz = atoi(argv[++i]);
+      cam.flicker = hz == 60 ? LINES_60HZ : hz == 50 ? LINES_50HZ : 0;
+    } else if(strcmp(argv[i], "-e") == 0 && i + 1 < argc){
+      fixed_exp = atoi(argv[++i]);
+      cam.ae = 0;
+    }
   }
   if(!cam.demo && (cam.fd = open("/dev/video0", O_RDWR)) < 0)
     cam.demo = 1;               // no camera here (QEMU): show the test feed
@@ -508,6 +635,20 @@ main(int argc, char **argv)
   // both values, so AE and the sensor agree even after an earlier run.
   cam.exposure = 1600;
   cam.gain = 128;
+  if(!cam.demo && fixed_exp > 0){
+    cam_ctrl(&cam, "exposure=", fixed_exp);
+    cam.exposure = fixed_exp;
+    printf("camview: fixed exposure %d lines (%d us), auto exposure off\n",
+           fixed_exp, fixed_exp * 189 / 10);
+  }
+  if(cam.flicker > 0){
+    printf("camview: anti-banding %d lines per flicker period (%s Hz mains)\n",
+           cam.flicker, cam.flicker == LINES_50HZ ? "50" : "60");
+    if(!cam.demo && cam.ae){
+      cam.exposure = flicker_floor(&cam, cam.exposure);   // 1600 -> 1587
+      cam_ctrl(&cam, "exposure=", cam.exposure);
+    }
+  }
   cam.frame = malloc(CAM_READ_MAX);
   cam.pic[0] = malloc(IMG_W * IMG_H * sizeof(COLORREF));
   cam.pic[1] = malloc(IMG_W * IMG_H * sizeof(COLORREF));

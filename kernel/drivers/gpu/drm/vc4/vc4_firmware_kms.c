@@ -639,6 +639,8 @@ drm_client_release(void)
   struct vc4_firmware_kms *kms = &vc4;
 
   drm_client_cursor_move(0, 0, 0);
+  if(kms->native)
+    vc4_native_overlay_set(-1, 0, 0, 0, 0, 0, 0);  // gone with the next list
   mutex_lock(&kms->commit_lock);
   if(kms->native)
     vc4_native_page_flip(0, 0);
@@ -716,6 +718,37 @@ drm_client_cursor_move(int x, int y, int visible)
   if(!kms->fw_cursor)
     return -1;
   return bcm2708_fb_cursor_state(visible, x, y);
+}
+
+int
+drm_client_overlay_buffer(int w, int h, uint32 **kva)
+{
+  struct vc4_firmware_kms *kms = &vc4;
+
+  if(!kms->kclient || !kms->native || w <= 0 || h <= 0)
+    return -1;
+  {
+    // hwoverlay=0: windows' video goes through the desktop like any pixels.
+    char o[4];
+    if(cmdline_get("hwoverlay", o, sizeof(o)) && o[0] == '0')
+      return -1;
+  }
+  return vc4_native_overlay_buffer(w, h, kva);
+}
+
+int
+drm_client_overlay_set(int idx, int w, int h, int x, int y, int visible,
+                       int commit)
+{
+  struct vc4_firmware_kms *kms = &vc4;
+  int r;
+
+  if(!kms->kclient || !kms->native)
+    return -1;
+  mutex_lock(&kms->commit_lock);
+  r = vc4_native_overlay_set(idx, w, h, x, y, visible, commit);
+  mutex_unlock(&kms->commit_lock);
+  return r;
 }
 
 static const struct drm_driver vc4_driver = {

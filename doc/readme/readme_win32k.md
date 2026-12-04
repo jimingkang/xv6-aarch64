@@ -242,6 +242,42 @@ compose() / window_to_screen() 只读 surf
 另一 CPU 的合成会把 camview 每帧的中间状态显示出来，重叠区域闪烁（见
 `readme_bug_fix.md`）。
 
+### 6.5 视频走硬件 overlay 平面（camview -O，待上板验证）
+
+![camview -O：视频走 HVS overlay 平面](../svg/win32k-overlay.svg)
+
+普通路径里，视频每帧要经过 `pic → back → surf → shadow → 后台 slot` 再翻页。`W32_OVERLAY`
+（user32 `OverlayFrame()`）让一个窗口把视频交给 HVS 的第二个 RGB 平面，相当于 Windows 的
+MPO：
+
+```text
+camview 采集线程：camproc → pic[back] → OverlayFrame(hwnd, 0,0, 320,240, pic)
+  win32k sys_overlay：校验 owner/矩形 → overlay_want_locked() → copyin 到 plane 缓冲
+  vc4_native_overlay_set：原地改 list 里 overlay 项的指针字，下一帧生效
+  返回 1：这一帧已上屏，不发 WM_FDREADY；返回 0：照常 PostMessage → WM_PAINT → BLIT
+```
+
+- display list 改为最多三个平面：桌面 → overlay → 光标 → END（22 字），每张 list 区域 32 字
+  （vpu-boot 下 list0 = 32..53，list1 = 64..85）。`build_list` 记录每个平面的偏移，
+  `plane_apply_locked` 对光标和 overlay 统一做“原地改字 / 结构变化时换 list”。
+- overlay 像素就是 COLORREF（0x00BBGGRR），HVS 用 `ORDER_ARGB` 读，无需转换；固定 alpha，不透明。
+- 只在视频矩形完全可见时打开：在屏幕内、窗口未最小化、Z 序之上没有窗口和它相交、硬件光标、
+  native 后端且 list 只归我们（非 start.elf sticky/fwlists）、cmdline 无 `hwoverlay=0`。平面不做裁剪，
+  一被挡就关掉交给合成，所以 Z 序永远正确。
+- 每次 `compose()`（拖动、提升、显示、最小化、移动、销毁）都会设 `ovl_dirty`；`present_fn` 重新判断，
+  平面跟随窗口或隐藏（隐藏时 invalidate 视频区让应用补画）。有翻页时平面变化和新桌面进同一张
+  list、同一帧生效。`ovl_mx`（先于 `wm` 获取）把“判断 + 设置平面”和翻页串成一体。
+- plane 缓冲 3 块（buddy、cached，写完 clean 到 PoC），换下来的一块要等 2 帧（锁存 + FIFO 排空）才复用。
+
+### 6.6 DMA ch4 的 2D 模式（cmdline `dmatd=1`，默认关）
+
+窄矩形原来一行一个 control block（camview 窗口 240 个）。`dmatd=1` 时一个矩形一个 CB：
+`TI.TDMODE`，`LEN = YLENGTH << 16 | 每行字节`，`STRIDE = 目标跳过 << 16 | 源跳过`。
+手册与勘误对 YLENGTH 是“行数”还是“行数 − 1”说法不一，所以第一次拷贝前做自检
+（YLENGTH = 3 搬 3 行，数实际到达的行数）；QEMU 测得“行数 − 1”，真机以启动日志为准，
+自检不符就保持一行一个 CB。cmdline 在根挂载后才读入，所以 `dma2d=0`、`dmatd=1` 都在第一次
+使用时检查（以前 `dma2d=0` 在模块初始化时检查，实际读不到）。
+
 ## 7. 并发、锁与输入合并
 
 | 锁 | 类型 | 保护对象 | 为什么 |
@@ -298,7 +334,13 @@ long win32k(int op, long a1, long a2, long a3);
 - 本地队列和内核队列满时会丢消息，没有错误回传和优先级分类。
 - GDI 只有矩形、固定字体和位图复制；没有真正的 pen/brush/font/region、路径、变换或打印设备。
 - surface（前后两块）和 shadow 都用内核普通内存，每个顶层窗口占 `2 × w × h × 4` 字节；窗口缩放需要重新分配并重绘；没有 GPU 加速和透明合成。
-- 合成仍是 CPU 拷贝；视频窗口每帧要做 `SetDIBitsToDevice` 拷入、后缓冲到前缓冲、前缓冲到 shadow、shadow 到 framebuffer 四次复制。
+- camview 的转换线程先写用户态 `pic[0..2]`；`SetDIBitsToDevice` 复制到窗口 back，
+  `EndPaint` 发布到窗口 surf，`window_to_screen` 再合成到 cached desktop shadow。present
+  worker 最后用 bcm2835 DMA（不可用时退回 CPU）把 `damage ∪ prev_damage` 复制到离屏
+  KMS buddy slot，并调用 `drm_client_flip()`。这条路径已经不再写老 `/dev/fb0`；若以后
+  为视频增加 HVS overlay plane，才可以绕过窗口 RGB/surface/shadow 的部分复制。
+  `camview -O` 已按这个思路实现（6.5，待上板验证）；还剩一次 `copyin` 到 plane 缓冲，
+  进一步可让 camproc 直接写 mmap 的 plane 缓冲。
 - 合成器在内核中。更接近现代 Windows 的下一步应是保留内核窗口/输入权限，把 surface 合成移到独立桌面进程。
 - 用户指针和 owner 已校验，但窗口/GDI 对象还没有统一的引用计数与并发生命周期模型。
 

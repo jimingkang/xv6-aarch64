@@ -1,1 +1,1 @@
-root=/dev/mmcblk0p3 rootfstype=ext2 usbplld=1 vpunative=1 vpuectrl=0 vc4native=3 vc4regs=1 dwc2rstms=200 dwc2hsretry=3
+root=/dev/mmcblk0p3 rootfstype=ext2 usbplld=1 vpunative=1 vpuectrl=0 vc4native=3 vc4regs=1 dwc2rstms=200 dwc2hsretry=3 camcache=0

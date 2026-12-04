@@ -1,0 +1,364 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1700" height="1500" viewBox="0 0 1700 1500" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1700" height="1500" fill="#fafbfc"/>
+<text x="850.0" y="36" font-size="22" fill="#111" text-anchor="middle" font-weight="bold">显示输出（vpu-boot ECTRL=fw + vpunative=1）：ARM 全接管 HVS，camera 走 overlay 平面</text>
+<text x="850.0" y="58" font-size="12" fill="#57606a" text-anchor="middle" font-weight="normal">ARM 不直接 store HVS（会卡死该核）：每个 HVS 字都由 DMA 通道 5 写；像素拷贝走 DMA 通道 4。数值取自 2026-12-04 板上日志与 vc4_native.c / win32k.c / camview.c；camview -O 待上板验证</text>
+<rect x="24" y="80" width="1652" height="545" rx="10" fill="#fbfdfd" stroke="#00838f" stroke-width="1.6"/>
+<text x="42" y="108" font-size="15.5" fill="#00838f" text-anchor="start" font-weight="bold">像素输出链：camview 采集线程拆开的每一步（上：-O 走 overlay 平面；下：普通路径 / overlay 被挡时）</text>
+<rect x="44" y="128" width="375" height="112" rx="8" fill="#fff7ef" stroke="#e65100" stroke-width="1.5"/>
+<circle cx="60" cy="145" r="11" fill="#e65100"/>
+<text x="60" y="149.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="76" y="150" font-size="13.5" fill="#e65100" text-anchor="start" font-weight="bold">CSI-2 → unicam → CAMDMA 槽</text>
+<text x="56" y="172" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">IMX219 RAW10 640×480 · 2 lane · 约 23.7 fps</text>
+<text x="56" y="189" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">unicam DMA 写 CAMDMA 槽（384000 B / 帧）</text>
+<text x="56" y="206" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">CSI1 IRQ 39：一帧收完 → 槽可 DQBUF</text>
+<text x="56" y="223" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">seq 计数；采集线程来不及就丢帧（~13%）</text>
+<rect x="455" y="128" width="375" height="112" rx="8" fill="#fff7ef" stroke="#e65100" stroke-width="1.5"/>
+<circle cx="471" cy="145" r="11" fill="#e65100"/>
+<text x="471" y="149.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="487" y="150" font-size="13.5" fill="#e65100" text-anchor="start" font-weight="bold">camview 采集线程：VIDIOC_DQBUF</text>
+<text x="467" y="172" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">V4L2 零拷贝：CAMDMA 槽 mmap 进用户态（只读）</text>
+<text x="467" y="189" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">camcache 默认 cacheable：DQBUF 时内核先</text>
+<text x="467" y="206" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  invalidate 这一槽的 dcache，再交给用户</text>
+<text x="467" y="223" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">camcache=0 → Normal-NC（逐字节读 DRAM，慢）</text>
+<rect x="866" y="128" width="375" height="112" rx="8" fill="#fff7ef" stroke="#e65100" stroke-width="1.5"/>
+<circle cx="882" cy="145" r="11" fill="#e65100"/>
+<text x="882" y="149.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="898" y="150" font-size="13.5" fill="#e65100" text-anchor="start" font-weight="bold">camproc：RAW10 → RGB（convert）</text>
+<text x="878" y="172" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">去马赛克（半尺寸）→ 320×240 COLORREF</text>
+<text x="878" y="189" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">黑电平 64 · 白平衡 r/b 增益 · 拉伸 · AE</text>
+<text x="878" y="206" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">写进 pic[back]（用户态三缓冲 pic[0..2]）</text>
+<text x="878" y="223" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">板上 47 ms / 帧（cacheable；NC 时 119 ms）</text>
+<path d="M419,184.0 L451,184.0" stroke="#e65100" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<path d="M830,184.0 L862,184.0" stroke="#e65100" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<rect x="1277" y="128" width="375" height="112" rx="8" fill="#fff" stroke="#57606a" stroke-width="1.3" stroke-dasharray="5 4"/>
+<text x="1464.5" y="154" font-size="13" fill="#57606a" text-anchor="middle" font-weight="bold">分叉：camview 启动参数 / 平面是否可用</text>
+<text x="1289" y="178" font-size="11.5" fill="#00838f" text-anchor="start" font-weight="normal">-O 且 OverlayFrame() 返回 1 → 已上屏（A）</text>
+<text x="1289" y="198" font-size="11.5" fill="#6e40c9" text-anchor="start" font-weight="normal">否则 PostMessage(WM_FDREADY) → 普通路径（B）</text>
+<text x="1289" y="218" font-size="11.5" fill="#555" text-anchor="start" font-weight="normal">返回 0：被挡 / 不在屏内 / 无 native 后端</text>
+<path d="M1241,184.0 L1273,184.0" stroke="#e65100" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<text x="1620" y="274" font-size="13.5" fill="#00838f" text-anchor="end" font-weight="bold">A · camview -O：视频直接进 HVS 第二个 RGB 平面（不 BLIT、不合成、不拷 slot、不翻页）</text>
+<rect x="44" y="286" width="375" height="112" rx="8" fill="#effafb" stroke="#00838f" stroke-width="1.5"/>
+<circle cx="60" cy="303" r="11" fill="#00838f"/>
+<text x="60" y="307.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="76" y="308" font-size="13.5" fill="#00838f" text-anchor="start" font-weight="bold">OverlayFrame(hwnd,0,0,320,240,pic)</text>
+<text x="56" y="330" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">user32 → W32_OVERLAY 系统调用</text>
+<text x="56" y="347" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">参数：窗口内矩形 + pic[back] 的用户地址</text>
+<text x="56" y="364" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">pixels=0 表示放弃平面</text>
+<text x="56" y="381" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">（采集线程里调用，不经窗口消息）</text>
+<rect x="455" y="286" width="375" height="112" rx="8" fill="#effafb" stroke="#00838f" stroke-width="1.5"/>
+<circle cx="471" cy="303" r="11" fill="#00838f"/>
+<text x="471" y="307.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="487" y="308" font-size="13.5" fill="#00838f" text-anchor="start" font-weight="bold">win32k sys_overlay：能不能上平面</text>
+<text x="467" y="330" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">校验 owner、矩形在窗口内</text>
+<text x="467" y="347" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">overlay_want_locked()：在屏内、未最小化、</text>
+<text x="467" y="364" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  Z 序之上无窗口相交、硬件光标、native、</text>
+<text x="467" y="381" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  list 只归 ARM、无 hwoverlay=0</text>
+<rect x="866" y="286" width="375" height="112" rx="8" fill="#effafb" stroke="#00838f" stroke-width="1.5"/>
+<circle cx="882" cy="303" r="11" fill="#00838f"/>
+<text x="882" y="307.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="898" y="308" font-size="13.5" fill="#00838f" text-anchor="start" font-weight="bold">copyin → overlay 缓冲 i</text>
+<text x="878" y="330" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">drm_client_overlay_buffer()：3 块 buddy</text>
+<text x="878" y="347" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  320×240×4 = 300 KiB，cacheable</text>
+<text x="878" y="364" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">CPU 逐行 copyin pic → 缓冲 i（1 次拷贝）</text>
+<text x="878" y="381" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">clean dcache 到 PoC（HVS 不经 CPU 缓存）</text>
+<rect x="1277" y="286" width="375" height="112" rx="8" fill="#effafb" stroke="#00838f" stroke-width="1.5"/>
+<circle cx="1293" cy="303" r="11" fill="#00838f"/>
+<text x="1293" y="307.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="1309" y="308" font-size="13.5" fill="#00838f" text-anchor="start" font-weight="bold">vc4_native_overlay_set()</text>
+<text x="1289" y="330" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">ch5 原地改正在扫的 list 里 overlay 项：</text>
+<text x="1289" y="347" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  字 1 位置 · 字 2 宽高 · 字 4 指针 · 字 6 pitch</text>
+<text x="1289" y="364" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">下一帧开头 HVS 锁存 → 从缓冲 i 取像素</text>
+<text x="1289" y="381" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">换下的缓冲 ovl_free_at = seq+2 才复用</text>
+<path d="M419,342.0 L451,342.0" stroke="#00838f" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<path d="M830,342.0 L862,342.0" stroke="#00838f" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<path d="M1241,342.0 L1273,342.0" stroke="#00838f" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<path d="M1464.5,240 L1464.5,258 L231.5,258 L231.5,264" stroke="#00838f" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+<text x="1640" y="436" font-size="13.5" fill="#6e40c9" text-anchor="end" font-weight="bold">B · 普通路径（无 -O，或 overlay 被挡 / 返回 0）：视频像素再搬 3 次，跟着桌面翻页上屏</text>
+<rect x="44.0" y="448" width="298.4" height="128" rx="8" fill="#f6f2fd" stroke="#6e40c9" stroke-width="1.5"/>
+<circle cx="60.0" cy="465" r="11" fill="#6e40c9"/>
+<text x="60.0" y="469.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="76.0" y="470" font-size="13.5" fill="#6e40c9" text-anchor="start" font-weight="bold">WM_FDREADY → WM_PAINT</text>
+<text x="56.0" y="492" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">采集线程 PostMessage</text>
+<text x="56.0" y="509" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">窗口线程 InvalidateRect</text>
+<text x="56.0" y="526" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">BeginPaint → SetDIBitsToDevice</text>
+<text x="56.0" y="543" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  (pic → W32_BLIT)</text>
+<text x="56.0" y="560" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">EndPaint 发布 back → surf</text>
+<rect x="372.4" y="448" width="298.4" height="128" rx="8" fill="#f6f2fd" stroke="#6e40c9" stroke-width="1.5"/>
+<circle cx="388.4" cy="465" r="11" fill="#6e40c9"/>
+<text x="388.4" y="469.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="404.4" y="470" font-size="13.5" fill="#6e40c9" text-anchor="start" font-weight="bold">compose → desktop shadow</text>
+<text x="384.4" y="492" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">win32k present_fn()：按 Z 序</text>
+<text x="384.4" y="509" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">把窗口 surf 合成进 shadow</text>
+<text x="384.4" y="526" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">shadow 1280×720 XRGB，cached</text>
+<text x="384.4" y="543" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">damage ∪ prev_damage</text>
+<text x="384.4" y="560" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">（第 2 次搬视频）</text>
+<rect x="700.8" y="448" width="298.4" height="128" rx="8" fill="#f1f8f1" stroke="#2e7d32" stroke-width="1.5"/>
+<circle cx="716.8" cy="465" r="11" fill="#2e7d32"/>
+<text x="716.8" y="469.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="732.8" y="470" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold">DMA ch4：shadow → 后台 slot</text>
+<text x="712.8" y="492" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">copy_to_buffer()：脏矩形对齐 16 B</text>
+<text x="712.8" y="509" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">逐行 dc cvac（clean shadow）</text>
+<text x="712.8" y="526" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">bcm2835_dma_copy：1 行 1 个 CB</text>
+<text x="712.8" y="543" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  （dmatd=1：2D 模式 1 个 CB）</text>
+<text x="712.8" y="560" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">等 CS_ACTIVE 清零（横纹修复）</text>
+<rect x="1029.1999999999998" y="448" width="298.4" height="128" rx="8" fill="#f6f2fd" stroke="#6e40c9" stroke-width="1.5"/>
+<circle cx="1045.1999999999998" cy="465" r="11" fill="#6e40c9"/>
+<text x="1045.1999999999998" y="469.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="1061.1999999999998" y="470" font-size="13.5" fill="#6e40c9" text-anchor="start" font-weight="bold">drm_client_flip(back)</text>
+<text x="1041.1999999999998" y="492" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">vc4_native commit_locked()：</text>
+<text x="1041.1999999999998" y="509" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">在不被扫的 list 区重建 list</text>
+<text x="1041.1999999999998" y="526" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  （桌面指针 → 新 slot）</text>
+<text x="1041.1999999999998" y="543" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">ch5 写 DISPLIST1 = 0x20 / 0x40</text>
+<text x="1041.1999999999998" y="560" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">睡眠等 PV2 VFP 中断（IRQ 42）</text>
+<rect x="1357.6" y="448" width="298.4" height="128" rx="8" fill="#f6f2fd" stroke="#6e40c9" stroke-width="1.5"/>
+<circle cx="1373.6" cy="465" r="11" fill="#6e40c9"/>
+<text x="1373.6" y="469.2" font-size="11.5" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="1389.6" y="470" font-size="13.5" fill="#6e40c9" text-anchor="start" font-weight="bold">vblank：新 list 生效</text>
+<text x="1369.6" y="492" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">HVS 帧开头锁存 DISPLIST1</text>
+<text x="1369.6" y="509" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">DISPLACT1 进新 list 才算翻完</text>
+<text x="1369.6" y="526" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">旧 slot 再等 1 个 vblank</text>
+<text x="1369.6" y="543" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">  （FIFO 排空）才交回 win32k</text>
+<text x="1369.6" y="560" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">flip diag：写在第 487 行，下一帧切</text>
+<path d="M342.4,512.0 L368.4,512.0" stroke="#6e40c9" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<path d="M670.8,512.0 L696.8,512.0" stroke="#6e40c9" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<path d="M999.1999999999999,512.0 L1025.1999999999998,512.0" stroke="#6e40c9" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<path d="M1327.6,512.0 L1353.6,512.0" stroke="#6e40c9" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<path d="M1622,240 L1622,266 L1664,266 L1664,418 L193.2,418 L193.2,444" stroke="#6e40c9" stroke-width="1.5" fill="none" stroke-dasharray="5 4" marker-end="url(#ar)"/>
+<text x="42" y="602" font-size="12.5" fill="#333" text-anchor="start" font-weight="bold">对比：A 每帧 = convert + 1 次 copyin + ch5 写 4 个字；B 每帧 = convert + BLIT + 合成 + ch4 拷 slot + 翻页（还要等桌面的 vblank）</text>
+<rect x="24" y="647" width="1652" height="585" rx="10" fill="#fbfaff" stroke="#6e40c9" stroke-width="1.6"/>
+<text x="42" y="675" font-size="15.5" fill="#6e40c9" text-anchor="start" font-weight="bold">HVS（0x7E400000）：DISPLIST1 选哪张 list · dlist SRAM · 三平面 list 逐字（Z 序：桌面 → overlay → 光标）</text>
+<rect x="44" y="693" width="300" height="160" rx="8" fill="#f6f2fd" stroke="#6e40c9" stroke-width="1.4"/>
+<text x="56" y="715" font-size="13" fill="#6e40c9" text-anchor="start" font-weight="bold">寄存器（都经 DMA ch5 写）</text>
+<text x="56" y="739" font-size="11.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DISPLIST0 = 0</text>
+<text x="56" y="758" font-size="11.5" fill="#6e40c9" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DISPLIST1 = 0x20 ⇄ 0x40</text>
+<text x="56" y="777" font-size="11.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DISPLIST2 = 0</text>
+<text x="56" y="796" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DISPECTRL = 71bf0000（bit31 清）</text>
+<text x="56" y="815" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DISPBKGND1 = 80000000</text>
+<text x="56" y="834" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">DISPCTRL1 = 805002d0（720 行）</text>
+<rect x="370" y="701" width="1270" height="34" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1"/>
+<rect x="370.0" y="701" width="105.83333333333333" height="34" rx="3" fill="#bbb" stroke="#666" stroke-width="1"/>
+<text x="422.9166666666667" y="723" font-size="11.5" fill="#222" text-anchor="middle" font-weight="bold">0–7 VPU</text>
+<rect x="793.3333333333333" y="701" width="291.04166666666663" height="34" rx="3" fill="#b9dfb9" stroke="#666" stroke-width="1"/>
+<text x="938.8541666666666" y="723" font-size="11.5" fill="#222" text-anchor="middle" font-weight="bold">32–53 list 0（22 字）</text>
+<rect x="1216.6666666666665" y="701" width="291.04166666666663" height="34" rx="3" fill="#bcd6f2" stroke="#666" stroke-width="1"/>
+<text x="1362.1875" y="723" font-size="11.5" fill="#222" text-anchor="middle" font-weight="bold">64–85 list 1（22 字）</text>
+<text x="370.0" y="751" font-size="10" fill="#57606a" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0</text>
+<text x="475.8333333333333" y="751" font-size="10" fill="#57606a" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">8</text>
+<text x="793.3333333333333" y="751" font-size="10" fill="#57606a" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">32</text>
+<text x="1084.375" y="751" font-size="10" fill="#57606a" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">54</text>
+<text x="1216.6666666666665" y="751" font-size="10" fill="#57606a" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">64</text>
+<text x="1507.7083333333333" y="751" font-size="10" fill="#57606a" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">86</text>
+<text x="1626.7708333333333" y="751" font-size="10" fill="#57606a" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">95</text>
+<text x="371" y="769" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal">0–7：VPU 启动时写的 list，接管后不再扫。8–31、54–63、86–95：空闲（END 之后不会被读）。SRAM 共 4096 字，这里只画前 96 字。list 区间隔 32 字（VC4_DLIST1 = base + 32）</text>
+<path d="M344,754 L763.3333333333333,754 L763.3333333333333,718 L791.3333333333333,718" stroke="#6e40c9" stroke-width="1.6" fill="none" marker-end="url(#ar)"/>
+<rect x="44" y="872" width="792" height="300" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="1.8"/>
+<text x="56" y="894" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">list 0（字 32–53）· DISPLIST1 = 0x20 时 HVS 在扫</text>
+<rect x="54" y="906.0" width="383" height="21" rx="3" fill="#e9f3fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="60" y="921.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 32</text>
+<text x="90" y="921.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">47007817</text>
+<text x="166" y="921.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">桌面 ctl：7 字·ABGR·EXPAND·1:1·RGBA8888</text>
+<rect x="54" y="929.5" width="383" height="21" rx="3" fill="#e9f3fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="60" y="944.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 33</text>
+<text x="90" y="944.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ff000000</text>
+<text x="166" y="944.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos0：α=ff · x=0 · y=0</text>
+<rect x="54" y="953.0" width="383" height="21" rx="3" fill="#e9f3fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="60" y="968.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 34</text>
+<text x="90" y="968.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">42d00500</text>
+<text x="166" y="968.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos2：固定 α · 720 × 1280</text>
+<rect x="54" y="976.5" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="60" y="991.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 35</text>
+<text x="90" y="991.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="166" y="991.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">上下文（HVS 自己回写）</text>
+<rect x="54" y="1000.0" width="383" height="21" rx="3" fill="#fde2e2" stroke="#aaa" stroke-width="0.8"/>
+<text x="60" y="1015.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 36</text>
+<text x="90" y="1015.0" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c6000000</text>
+<text x="166" y="1015.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针 → slot 0（pa 0x06000000）</text>
+<rect x="54" y="1023.5" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="60" y="1038.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 37</text>
+<text x="90" y="1038.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="166" y="1038.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针上下文（HVS 回写）</text>
+<rect x="54" y="1047.0" width="383" height="21" rx="3" fill="#e9f3fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="60" y="1062.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 38</text>
+<text x="90" y="1062.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">00001400</text>
+<text x="166" y="1062.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pitch 5120 B</text>
+<rect x="54" y="1070.5" width="383" height="21" rx="3" fill="#e0f4f5" stroke="#aaa" stroke-width="0.8"/>
+<text x="60" y="1085.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 39</text>
+<text x="90" y="1085.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">47005817</text>
+<text x="166" y="1085.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">overlay ctl：ARGB（COLORREF）·EXPAND·1:1</text>
+<rect x="54" y="1094.0" width="383" height="21" rx="3" fill="#c9ecee" stroke="#aaa" stroke-width="0.8"/>
+<text x="60" y="1109.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 40</text>
+<text x="90" y="1109.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ff0c8258</text>
+<text x="166" y="1109.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos0：α=ff · x=600 · y=200（例）</text>
+<rect x="54" y="1117.5" width="383" height="21" rx="3" fill="#c9ecee" stroke="#aaa" stroke-width="0.8"/>
+<text x="60" y="1132.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 41</text>
+<text x="90" y="1132.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">40f00140</text>
+<text x="166" y="1132.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos2：固定 α · 240 × 320</text>
+<rect x="54" y="1141.0" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="60" y="1156.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 42</text>
+<text x="90" y="1156.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="166" y="1156.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">上下文</text>
+<rect x="443" y="906.0" width="383" height="21" rx="3" fill="#fde2e2" stroke="#aaa" stroke-width="0.8"/>
+<text x="449" y="921.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 43</text>
+<text x="479" y="921.0" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0xxxxxx</text>
+<text x="555" y="921.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针 → overlay 缓冲 i（每帧改）</text>
+<rect x="443" y="929.5" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="449" y="944.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 44</text>
+<text x="479" y="944.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="555" y="944.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针上下文</text>
+<rect x="443" y="953.0" width="383" height="21" rx="3" fill="#c9ecee" stroke="#aaa" stroke-width="0.8"/>
+<text x="449" y="968.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 45</text>
+<text x="479" y="968.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">00000500</text>
+<text x="555" y="968.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pitch 1280 B（320×4）</text>
+<rect x="443" y="976.5" width="383" height="21" rx="3" fill="#f1e9fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="449" y="991.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 46</text>
+<text x="479" y="991.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">47006017</text>
+<text x="555" y="991.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">光标 ctl：ABGR·1:1（不 EXPAND）</text>
+<rect x="443" y="1000.0" width="383" height="21" rx="3" fill="#e3d3f7" stroke="#aaa" stroke-width="0.8"/>
+<text x="449" y="1015.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 47</text>
+<text x="479" y="1015.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ff168280</text>
+<text x="555" y="1015.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos0：x=640 · y=360（随鼠标改）</text>
+<rect x="443" y="1023.5" width="383" height="21" rx="3" fill="#e3d3f7" stroke="#aaa" stroke-width="0.8"/>
+<text x="449" y="1038.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 48</text>
+<text x="479" y="1038.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">2013000c</text>
+<text x="555" y="1038.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos2：预乘 α · 19 × 12</text>
+<rect x="443" y="1047.0" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="449" y="1062.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 49</text>
+<text x="479" y="1062.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="555" y="1062.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">上下文</text>
+<rect x="443" y="1070.5" width="383" height="21" rx="3" fill="#f1e9fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="449" y="1085.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 50</text>
+<text x="479" y="1085.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0xxxxxx</text>
+<text x="555" y="1085.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针 → 光标页（64×64）</text>
+<rect x="443" y="1094.0" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="449" y="1109.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 51</text>
+<text x="479" y="1109.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="555" y="1109.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针上下文</text>
+<rect x="443" y="1117.5" width="383" height="21" rx="3" fill="#e3d3f7" stroke="#aaa" stroke-width="0.8"/>
+<text x="449" y="1132.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 52</text>
+<text x="479" y="1132.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">00000030</text>
+<text x="555" y="1132.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pitch 48 B</text>
+<rect x="443" y="1141.0" width="383" height="21" rx="3" fill="#fbe9e7" stroke="#aaa" stroke-width="0.8"/>
+<text x="449" y="1156.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 53</text>
+<text x="479" y="1156.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">80000000</text>
+<text x="555" y="1156.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">END</text>
+<rect x="854" y="872" width="792" height="300" rx="8" fill="#fff" stroke="#1565c0" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="866" y="894" font-size="13" fill="#1565c0" text-anchor="start" font-weight="bold">list 1（字 64–85）· 空闲：下一次结构变化 / 翻页在这里重建</text>
+<rect x="864" y="906.0" width="383" height="21" rx="3" fill="#e9f3fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="870" y="921.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 64</text>
+<text x="900" y="921.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">47007817</text>
+<text x="976" y="921.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">桌面 ctl：7 字·ABGR·EXPAND·1:1·RGBA8888</text>
+<rect x="864" y="929.5" width="383" height="21" rx="3" fill="#e9f3fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="870" y="944.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 65</text>
+<text x="900" y="944.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ff000000</text>
+<text x="976" y="944.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos0：α=ff · x=0 · y=0</text>
+<rect x="864" y="953.0" width="383" height="21" rx="3" fill="#e9f3fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="870" y="968.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 66</text>
+<text x="900" y="968.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">42d00500</text>
+<text x="976" y="968.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos2：固定 α · 720 × 1280</text>
+<rect x="864" y="976.5" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="870" y="991.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 67</text>
+<text x="900" y="991.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="976" y="991.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">上下文（HVS 自己回写）</text>
+<rect x="864" y="1000.0" width="383" height="21" rx="3" fill="#fde2e2" stroke="#aaa" stroke-width="0.8"/>
+<text x="870" y="1015.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 68</text>
+<text x="900" y="1015.0" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c6384000</text>
+<text x="976" y="1015.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针 → slot 1（pa 0x06384000）</text>
+<rect x="864" y="1023.5" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="870" y="1038.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 69</text>
+<text x="900" y="1038.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="976" y="1038.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针上下文（HVS 回写）</text>
+<rect x="864" y="1047.0" width="383" height="21" rx="3" fill="#e9f3fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="870" y="1062.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 70</text>
+<text x="900" y="1062.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">00001400</text>
+<text x="976" y="1062.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pitch 5120 B</text>
+<rect x="864" y="1070.5" width="383" height="21" rx="3" fill="#e0f4f5" stroke="#aaa" stroke-width="0.8"/>
+<text x="870" y="1085.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 71</text>
+<text x="900" y="1085.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">47005817</text>
+<text x="976" y="1085.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">overlay ctl：ARGB（COLORREF）·EXPAND·1:1</text>
+<rect x="864" y="1094.0" width="383" height="21" rx="3" fill="#c9ecee" stroke="#aaa" stroke-width="0.8"/>
+<text x="870" y="1109.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 72</text>
+<text x="900" y="1109.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ff0c8258</text>
+<text x="976" y="1109.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos0：α=ff · x=600 · y=200（例）</text>
+<rect x="864" y="1117.5" width="383" height="21" rx="3" fill="#c9ecee" stroke="#aaa" stroke-width="0.8"/>
+<text x="870" y="1132.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 73</text>
+<text x="900" y="1132.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">40f00140</text>
+<text x="976" y="1132.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos2：固定 α · 240 × 320</text>
+<rect x="864" y="1141.0" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="870" y="1156.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 74</text>
+<text x="900" y="1156.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="976" y="1156.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">上下文</text>
+<rect x="1253" y="906.0" width="383" height="21" rx="3" fill="#fde2e2" stroke="#aaa" stroke-width="0.8"/>
+<text x="1259" y="921.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 75</text>
+<text x="1289" y="921.0" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0xxxxxx</text>
+<text x="1365" y="921.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针 → overlay 缓冲 i（每帧改）</text>
+<rect x="1253" y="929.5" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="1259" y="944.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 76</text>
+<text x="1289" y="944.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="1365" y="944.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针上下文</text>
+<rect x="1253" y="953.0" width="383" height="21" rx="3" fill="#c9ecee" stroke="#aaa" stroke-width="0.8"/>
+<text x="1259" y="968.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 77</text>
+<text x="1289" y="968.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">00000500</text>
+<text x="1365" y="968.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pitch 1280 B（320×4）</text>
+<rect x="1253" y="976.5" width="383" height="21" rx="3" fill="#f1e9fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="1259" y="991.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 78</text>
+<text x="1289" y="991.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">47006017</text>
+<text x="1365" y="991.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">光标 ctl：ABGR·1:1（不 EXPAND）</text>
+<rect x="1253" y="1000.0" width="383" height="21" rx="3" fill="#e3d3f7" stroke="#aaa" stroke-width="0.8"/>
+<text x="1259" y="1015.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 79</text>
+<text x="1289" y="1015.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ff168280</text>
+<text x="1365" y="1015.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos0：x=640 · y=360（随鼠标改）</text>
+<rect x="1253" y="1023.5" width="383" height="21" rx="3" fill="#e3d3f7" stroke="#aaa" stroke-width="0.8"/>
+<text x="1259" y="1038.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 80</text>
+<text x="1289" y="1038.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">2013000c</text>
+<text x="1365" y="1038.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pos2：预乘 α · 19 × 12</text>
+<rect x="1253" y="1047.0" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="1259" y="1062.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 81</text>
+<text x="1289" y="1062.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="1365" y="1062.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">上下文</text>
+<rect x="1253" y="1070.5" width="383" height="21" rx="3" fill="#f1e9fb" stroke="#aaa" stroke-width="0.8"/>
+<text x="1259" y="1085.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 82</text>
+<text x="1289" y="1085.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0xxxxxx</text>
+<text x="1365" y="1085.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针 → 光标页（64×64）</text>
+<rect x="1253" y="1094.0" width="383" height="21" rx="3" fill="#f4f4f4" stroke="#aaa" stroke-width="0.8"/>
+<text x="1259" y="1109.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 83</text>
+<text x="1289" y="1109.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">c0c0c0c0</text>
+<text x="1365" y="1109.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">指针上下文</text>
+<rect x="1253" y="1117.5" width="383" height="21" rx="3" fill="#e3d3f7" stroke="#aaa" stroke-width="0.8"/>
+<text x="1259" y="1132.5" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 84</text>
+<text x="1289" y="1132.5" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">00000030</text>
+<text x="1365" y="1132.5" font-size="11" fill="#333" text-anchor="start" font-weight="normal">pitch 48 B</text>
+<rect x="1253" y="1141.0" width="383" height="21" rx="3" fill="#fbe9e7" stroke="#aaa" stroke-width="0.8"/>
+<text x="1259" y="1156.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace"> 85</text>
+<text x="1289" y="1156.0" font-size="11.5" fill="#111" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">80000000</text>
+<text x="1365" y="1156.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">END</text>
+<text x="44" y="1194" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">深色字 = 平面不变时原地改的字（ch5 dl_wn / dl_w，下一帧生效）：overlay 字 1、2、4、6 每帧；光标字 1、2 随鼠标。红色 = 指针。ctl 字永远最后写、上下文字（3、5）只在不被扫的 list 里写。</text>
+<text x="44" y="1214" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">平面出现 / 消失（overlay 上屏或被挡、光标显隐）= list 结构变化：在另一区整张重建（先写非控制字，再从上层到下层写 ctl），然后切 DISPLIST1。</text>
+<rect x="24.0" y="1254" width="303.2" height="78" rx="8" fill="#f6f2fd" stroke="#6e40c9" stroke-width="1.5"/>
+<text x="175.6" y="1278" font-size="14" fill="#6e40c9" text-anchor="middle" font-weight="bold">HVS 通道 1</text>
+<text x="175.6" y="1300" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">每行：DISPLIST1 → END</text>
+<text x="175.6" y="1317" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">桌面铺底 → 叠 overlay → 叠光标</text>
+<path d="M327.2,1293 L357.2,1293" stroke="#6e40c9" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<rect x="361.2" y="1254" width="303.2" height="78" rx="8" fill="#f6f2fd" stroke="#6e40c9" stroke-width="1.5"/>
+<text x="512.8" y="1278" font-size="14" fill="#6e40c9" text-anchor="middle" font-weight="bold">FIFO 1</text>
+<text x="512.8" y="1300" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">合成好的一行像素</text>
+<text x="512.8" y="1317" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">不写回内存</text>
+<path d="M664.4,1293 L694.4,1293" stroke="#6e40c9" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<rect x="698.4" y="1254" width="303.2" height="78" rx="8" fill="#f7f9fd" stroke="#1565c0" stroke-width="1.5"/>
+<text x="850.0" y="1278" font-size="14" fill="#1565c0" text-anchor="middle" font-weight="bold">Pixel Valve 2</text>
+<text x="850.0" y="1300" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">1280×720@60（VPU 设好）</text>
+<text x="850.0" y="1317" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">VFP → IRQ 42 唤醒翻页</text>
+<path d="M1001.5999999999999,1293 L1031.6,1293" stroke="#1565c0" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<rect x="1035.6" y="1254" width="303.2" height="78" rx="8" fill="#f7f9fd" stroke="#1565c0" stroke-width="1.5"/>
+<text x="1187.1999999999998" y="1278" font-size="14" fill="#1565c0" text-anchor="middle" font-weight="bold">HDMI 核心 + PHY</text>
+<text x="1187.1999999999998" y="1300" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">PLLH 74.25 MHz</text>
+<text x="1187.1999999999998" y="1317" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">HD_VID_CTL=80000000</text>
+<path d="M1338.8,1293 L1368.8,1293" stroke="#1565c0" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<rect x="1372.8" y="1254" width="303.2" height="78" rx="8" fill="#f7f9fd" stroke="#1565c0" stroke-width="1.5"/>
+<text x="1524.3999999999999" y="1278" font-size="14" fill="#1565c0" text-anchor="middle" font-weight="bold">显示器</text>
+<text x="1524.3999999999999" y="1300" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">1280×720 HDMI</text>
+<rect x="24" y="1354" width="1652" height="128" rx="10" fill="#fffdf5" stroke="#b26a00" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="42" y="1378" font-size="14" fill="#b26a00" text-anchor="start" font-weight="bold">谁写什么（对照 2026-12-04 日志）</text>
+<text x="42" y="1402" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">接管：DISPECTRL was 71bf0000（bit31 清）→ DMA store test DISPBKGND1 reads 80000000 → dlist write word 20..27 / 40..47 → DISPLIST1 = 20 → frame ok → enable PV2 vblank IRQ → card0 native HVS/PV2 KMS</text>
+<text x="42" y="1421" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">VPU（vpu-boot）只在启动时设好 PLLH / HDMI / PV2 / 自己的 list（字 0–7），接管后不再碰 HVS；ARM 的每个 HVS 字（寄存器、list）都经 ch5：ARM 写 store_cb + ch5 CS，DMA 引擎把字写进 HVS</text>
+<text x="42" y="1440" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">ch4 只搬像素（shadow → slot），与是否接管无关；横纹是 ch4 等 END（第一个 CB 就返回）改为等 ACTIVE 修好的</text>
+<text x="42" y="1459" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">camview -O 的 overlay 平面：每帧只动 overlay 项 4 个字；被挡 / 拖动 → ovl_dirty → present 重判，平面变化和新桌面进同一张 list、同一帧生效（待上板验证）</text>
+</svg>

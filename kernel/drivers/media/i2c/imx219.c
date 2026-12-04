@@ -61,7 +61,8 @@
 #define DGAIN_DEFAULT        0x0100
 
 // Linux's binned 640x480 mode uses a 3448-pixel line and 1763 lines/frame.
-#define VTS_640x480          0x06e3
+// Increased to 2200 lines (0x0898) to give AE more exposure headroom.
+#define VTS_640x480          0x0898
 
 struct regval { uint16 addr; uint8 val; };
 

@@ -1,0 +1,8 @@
+C/C++ headers for building Dear ImGui (user/imgui) with g++ on xv6.
+
+user/include's headers are C-only (no extern "C", NULL is (void *)0), so the
+ImGui objects are compiled with -nostdinc and see only GCC's freestanding
+headers (float.h, stdarg.h, stddef.h, stdint.h, limits.h) and these
+wrappers, which declare the libc.so / libm functions with C linkage.
+Functions libc.so lacks (sscanf, strtod, qsort, a vsnprintf with %f and
+widths) come from user/imgui/imgui_xv6_rt.cpp.

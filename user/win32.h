@@ -214,6 +214,12 @@ int     DrawEdge(HDC hdc, const RECT *rc, int edge);
 int     GetTextWidth(const char *s);         // pixels (fixed 8x16 font)
 int     SetDIBitsToDevice(HDC hdc, int x, int y, int w, int h,
                           const COLORREF *pixels);
+// Show a w x h COLORREF picture at client x,y of top-level window w on the
+// hardware overlay plane (no window surface, no desktop copy).  Returns 1
+// when it is on screen that way, 0 when the window must paint it itself
+// (no plane, window covered, another window has the plane), -1 on error.
+int     OverlayFrame(HWND w, int x, int y, int wd, int ht,
+                     const COLORREF *pixels);
 #define FONT_CX 8
 #define FONT_CY 16
 

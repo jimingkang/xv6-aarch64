@@ -46,6 +46,7 @@
 #define HVS_CTL_VALID      (1U << 30)
 #define HVS_CTL_SIZE(n)    ((uint32)(n) << 24)
 #define HVS_CTL_ORDER_ABGR (3U << 13)
+#define HVS_CTL_ORDER_ARGB (2U << 13)   // XBGR8888 = COLORREF 0x00BBGGRR
 #define HVS_CTL_EXPAND     (3U << 11)
 #define HVS_CTL_UNITY      (1U << 4)
 #define HVS_FMT_RGBA8888   7U
@@ -102,23 +103,27 @@
 // (vc4dlbase=N overrides).
 static uint32 vc4_dlbase = VC4_DLBASE_DEFAULT;
 #define VC4_DLIST0         (vc4_dlbase)
-#define VC4_DLIST1         (vc4_dlbase + 16U)
-#define VC4_DLSPAN         31U             // both lists, 0..30 from base
+#define VC4_DLIST1         (vc4_dlbase + 32U)
 #define VC4_DL_WORDS       4096U           // HVS display-list SRAM
 #define VC4_DLIST_WORDS    7U              // one unity-scaled RGBA plane
-// Each list: primary plane, cursor plane, END = 15 words, so list 0
-// (32..46) still ends before list 1 (48..62).
-#define VC4_CURSOR_OFF     VC4_DLIST_WORDS
+// A list holds up to three planes -- primary, camera overlay, cursor --
+// and END: at most 22 words, so each list region is 32 words: list 0 at
+// 32..53, list 1 at 64..85 under vpu-boot.  Without the overlay a list is
+// primary + cursor + END (15 words) as before, the cursor at word 7.
+#define VC4_LIST_SPAN      (3 * VC4_DLIST_WORDS)   // last END offset
+#define VC4_DLSPAN         (32U + VC4_LIST_SPAN + 1U) // both lists from base
+#define VC4_CURSOR_OFF     VC4_DLIST_WORDS  // two-plane lists (start.elf)
 #define VC4_END_OFF        (2 * VC4_DLIST_WORDS)
 #define VC4_CURSOR_MAX     64U
 #define VC4_HVS_CHANNEL    1U
 
 // Plane table.  A display list is built from it: every enabled, on-screen
-// plane in table order (bottom to top), then END.  Each list region is 16
-// words, so a list holds the primary and the cursor plane (2 x 7 + END);
-// a camera overlay (VC4_PLANE_OVERLAY) needs a 32-word stride first.
+// plane bottom to top -- primary, overlay, cursor (plane_zorder[]) -- then
+// END.  The overlay (a window's video, e.g. camview) is only offered when
+// the lists are ours alone (no start.elf: not sticky, not fwlists).
 enum { VC4_PLANE_PRIMARY, VC4_PLANE_CURSOR, VC4_PLANE_OVERLAY, VC4_MAX_PLANES };
-#define VC4_LIST_PLANES    2
+#define VC4_LIST_PLANES    3
+#define VC4_OVL_BUFS       3   // shown, retiring, being filled
 struct vc4_plane {
   int enabled;
   int x, y;                     // requested screen position, may be off-screen
@@ -160,8 +165,11 @@ struct vc4_native_state {
   int fw_installed[2];
   uint32 reinstalled, reinstalled_seen;  // firmware rewrote one of them
   // What we last wrote into our two lists (non-context words checked).
-  uint32 shadow[2][16];
+  uint32 shadow[2][32];
   int shadow_ok[2];
+  // Where each plane's 7 words start in list k (built by build_list), -1
+  // when the plane is not in it.
+  int list_off[2][VC4_MAX_PLANES];
   uint64 mbox_seen;
   void *scanout_kva;
   uint64 scanout_pa;
@@ -182,6 +190,17 @@ struct vc4_native_state {
   void *cursor_kva;
   uint64 cursor_pa;
   struct vc4_plane planes[VC4_MAX_PLANES];
+  // Overlay plane buffers (buddy, cacheable; cleaned before the HVS reads).
+  // ovl_cur is the one in planes[VC4_PLANE_OVERLAY]; another one may be
+  // refilled once the HVS is done with it: frame ovl_free_at[i] (the list
+  // change latches at the next frame start, then one more frame drains the
+  // HVS/PV FIFO, as for the primary slots under vpu-boot).
+  void *ovl_kva[VC4_OVL_BUFS];
+  uint64 ovl_pa[VC4_OVL_BUFS];
+  uint64 ovl_free_at[VC4_OVL_BUFS];
+  uint32 ovl_bytes;
+  int ovl_order;
+  int ovl_cur;
   // List double-buffering: our two list regions are not tied to a scanout
   // slot.  `act` is the region DISPLIST1 points at (0 = VC4_DLIST0); every
   // commit (page flip or a plane appearing/disappearing) builds the whole
@@ -516,8 +535,8 @@ ctx_word(uint32 i)
 {
   // HVS context words (written by the HVS itself while it scans a plane):
   // word 3 and 5 of each 7-word unity plane, primary and cursor.
-  return i == 3 || i == 5 || i == VC4_DLIST_WORDS + 3 ||
-         i == VC4_DLIST_WORDS + 5;
+  return i < VC4_LIST_SPAN &&
+         (i % VC4_DLIST_WORDS == 3 || i % VC4_DLIST_WORDS == 5);
 }
 
 // Remember what our list `index` holds now, for repair_own_lists().
@@ -533,7 +552,7 @@ own_shadow(uint32 index)
     k = 1;
   else
     return;
-  for(uint32 i = 0; i <= 2 * VC4_DLIST_WORDS; i++)
+  for(uint32 i = 0; i <= VC4_LIST_SPAN; i++)
     native.shadow[k][i] = dl[index + i];
   native.shadow_ok[k] = 1;
 }
@@ -561,6 +580,12 @@ write_dlist(uint32 index, uint64 pa)
   dl_put(dlist, index + 5, 0xc0c0c0c0U);  // pointer context word
   dl_put(dlist, index + 6, VC4_PITCH);
   dl_put(dlist, index + VC4_CURSOR_OFF, HVS_CTL_END);  // no cursor plane yet
+  if(index == VC4_DLIST0 || index == VC4_DLIST1){
+    int k = index == VC4_DLIST1;
+    native.list_off[k][VC4_PLANE_PRIMARY] = 0;
+    native.list_off[k][VC4_PLANE_CURSOR] = -1;
+    native.list_off[k][VC4_PLANE_OVERLAY] = -1;
+  }
   own_shadow(index);
 }
 
@@ -625,6 +650,17 @@ plane_table_init(void)
   p->ctl = HVS_CTL_VALID | HVS_CTL_SIZE(VC4_DLIST_WORDS) | HVS_CTL_ORDER_ABGR |
            HVS_CTL_UNITY | HVS_FMT_RGBA8888;
   p->pos2 = HVS_POS2_PREMULT;
+  p = &native.planes[VC4_PLANE_OVERLAY];
+  // COLORREF pixels (0x00BBGGRR, DRM XBGR8888), opaque: fixed alpha.
+  p->ctl = HVS_CTL_VALID | HVS_CTL_SIZE(VC4_DLIST_WORDS) | HVS_CTL_ORDER_ARGB |
+           HVS_CTL_EXPAND | HVS_CTL_UNITY | HVS_FMT_RGBA8888;
+  p->pos2 = HVS_POS2_FIXED;
+  native.ovl_cur = -1;
+  for(int k = 0; k < 2; k++){
+    native.list_off[k][VC4_PLANE_PRIMARY] = 0;
+    native.list_off[k][VC4_PLANE_CURSOR] = -1;
+    native.list_off[k][VC4_PLANE_OVERLAY] = -1;
+  }
   native.act = 0;
 }
 
@@ -637,14 +673,23 @@ list_base(uint32 k)
 // Build list region `k` (not on screen) from the plane table, the primary
 // plane showing scanout slot `slot`.  Nobody scans it, so every word,
 // context words included, is written; control words last all the same.
+static const int plane_zorder[VC4_LIST_PLANES] = {
+  VC4_PLANE_PRIMARY, VC4_PLANE_OVERLAY, VC4_PLANE_CURSOR
+};
+
 static void
 build_list(uint32 k, uint32 slot)
 {
   uint32 w[VC4_LIST_PLANES * VC4_DLIST_WORDS + 1], n = 0, index = list_base(k);
 
-  for(int i = 0; i < VC4_LIST_PLANES; i++)
-    if(plane_words(&native.planes[i], slot, w + n))
+  for(int i = 0; i < VC4_LIST_PLANES; i++){
+    int pl = plane_zorder[i];
+    native.list_off[k][pl] = -1;
+    if(plane_words(&native.planes[pl], slot, w + n)){
+      native.list_off[k][pl] = (int)n;
       n += VC4_DLIST_WORDS;
+    }
+  }
   w[n] = HVS_CTL_END;
   for(uint32 i = 0; i <= n; i++)
     if(i == n || i % VC4_DLIST_WORDS != 0)
@@ -979,6 +1024,8 @@ vc4_native_allow_vpu_boot(int ectrl)
 // can (vpu-boot/bisect/bootcode-ectrl.bin).  Hence: with bit 31 set and
 // vpuectrl=0 the takeover is refused before any store (returns -1, the
 // VPU-written list stays); vpuectrl=1/2 still try the store, to confirm.
+// Since 9aa46a3 the HVS stores go through DMA channel 5 under vpu-boot, so
+// with bit 31 set and vpuectrl=0 we clear it by DMA instead of refusing.
 static int
 vpu_ectrl_fix(void)
 {
@@ -993,10 +1040,27 @@ vpu_ectrl_fix(void)
   if(native_vpu_ectrl == 0){
 #if !defined(VC4_NATIVE_DLRW) && !defined(VC4_NATIVE_HVSREG) && \
     !defined(VC4_NATIVE_NOWRITE)
-    if(v >> 31){
+    if((v >> 31) && !hvs_dma){
       printf("vc4-native: HVS in secure mode: ARM stores to it hang; not "
-             "taking over (use bootcode-ectrl.bin, or vpuectrl=1/2 to try)\n");
+             "taking over (use bootcode-nosecure*.bin, or vpuectrl=1/2 to "
+             "try)\n");
       return -1;
+    }
+    if(v >> 31){
+      // HVS stores go through DMA (9aa46a3): a store the HVS refuses times
+      // out in the DMA channel, it does not stop a CPU.  So the default
+      // bootcode.bin (bit 31 set) needs no special build any more: clear
+      // the bit by DMA, and only give up if that does not stick.
+      uint32 before = hvs_dma_fail;
+      hvs_write(HVS_DISPECTRL, v & ~(1U << 31));
+      asm volatile("dsb sy" ::: "memory");
+      uint32 now = hvs_read(HVS_DISPECTRL);
+      printf("vc4-native: DISPECTRL bit31 cleared by DMA: %x -> %x\n", v, now);
+      if(hvs_dma_fail != before || (now >> 31)){
+        printf("vc4-native: HVS stays in secure mode; not taking over (use "
+               "bootcode-nosecure*.bin)\n");
+        return -1;
+      }
     }
 #endif
     return 0;
@@ -1181,7 +1245,7 @@ vc4_native_kms_init(const struct bcm2708_fb_info *firmware_mode,
   // restore only put DISPLIST1 back).  Our lists must not overlap the one
   // the firmware is scanning.
   int fw_done = 0;
-  if(native.old_displist < VC4_DLIST1 + VC4_END_OFF + 1 &&
+  if(native.old_displist < VC4_DLIST1 + VC4_LIST_SPAN + 1 &&
      native.old_displist + 2 * VC4_DLIST_WORDS + 1 > VC4_DLIST0){
     printf("vc4-native: firmware list at %x overlaps ours at %x; firmware "
            "backend\n", native.old_displist, VC4_DLIST0);
@@ -1499,27 +1563,6 @@ vc4_native_is_active(void)
   return native.active;
 }
 
-// win32k present diagnostics (first presents only): the list the HVS is
-// walking now (from DISPLACT1), that list's scanout pointer word as bus
-// address, and the slot vc4_native last made front.  -1 if not active.
-int
-vc4_native_scan_info(uint32 *list, uint32 *displact, uint32 *ptr,
-                     uint32 *front)
-{
-  volatile uint32 *dl = (volatile uint32 *)(VC4_HVS_BASE + HVS_DLIST_START);
-
-  if(!native.active)
-    return -1;
-  uint32 at = hvs_read(HVS_DISPLACT1);
-  uint32 l = (at >= VC4_DLIST1 && at <= VC4_DLIST1 + VC4_END_OFF + 1) ?
-             VC4_DLIST1 : VC4_DLIST0;
-  *displact = at;
-  *list = l;
-  *ptr = dl[l + 4];
-  *front = native.front;
-  return 0;
-}
-
 // A list start that is not ours and leaves room for a copy of our list
 // (dlist RAM is 4096 words).
 static int
@@ -1527,7 +1570,7 @@ fw_list_ok(uint32 l)
 {
   return l + VC4_END_OFF + 1 <= 4096 &&
          (l + VC4_END_OFF + 1 <= VC4_DLIST0 ||
-          l >= VC4_DLIST1 + VC4_END_OFF + 1);
+          l >= VC4_DLIST1 + VC4_LIST_SPAN + 1);
 }
 
 // Copy display list `src` (our 15 words) into start.elf's two lists.
@@ -1855,24 +1898,25 @@ vc4_native_buffer_pa(uint32 slot)
 
 static int commit_locked(uint32 slot, uint64 *sequence);
 
-// The cursor plane after a change to planes[VC4_PLANE_CURSOR].  Same list
-// structure as on screen (cursor shown before and after): rewrite the
-// cursor entry's position, size, pointer and pitch words in place in the
-// active list -- never its context words, never a control word -- the HVS
-// picks them up at the next frame (Linux atomic_async_update does the
-// same).  Cursor appearing or disappearing changes the list structure:
-// build a new list and switch to it (commit).  native.lock held.
+// Plane `pl` after a change to planes[pl] (cursor or overlay).  Same list
+// structure as on screen (plane shown before and after): rewrite its
+// position, size, pointer and pitch words in place in the active list --
+// never its context words, never a control word -- the HVS picks them up
+// at the next frame (Linux atomic_async_update does the same).  The plane
+// appearing or disappearing changes the list structure: build a new list
+// and switch to it (commit).  native.lock held.
 static int
-cursor_apply_locked(void)
+plane_apply_locked(int pl)
 {
-  struct vc4_plane *p = &native.planes[VC4_PLANE_CURSOR];
+  struct vc4_plane *p = &native.planes[pl];
   uint32 e[VC4_DLIST_WORDS], k = native.act, index = list_base(k);
   int vis = plane_words(p, 0, e);
-  int shown = native.shadow_ok[k] &&
-              native.shadow[k][VC4_CURSOR_OFF] == p->ctl;
+  int off = native.list_off[k][pl];
+  int shown = off >= 0 && native.shadow_ok[k] &&
+              native.shadow[k][off] == p->ctl;
 
   if(vis && shown){
-    uint32 c = index + VC4_CURSOR_OFF;
+    uint32 c = index + (uint32)off;
     dl_wn(c + 1, &e[1], 2);
     dl_w(c + 4, e[4]);
     dl_w(c + 6, e[6]);
@@ -1884,11 +1928,18 @@ cursor_apply_locked(void)
     return 0;
   {
     static int logged;
-    if(logged++ < 4)
-      printf("vc4-native: cursor plane %s: new list, DISPLIST1 switch\n",
+    if(logged++ < 8)
+      printf("vc4-native: %s plane %s: new list, DISPLIST1 switch\n",
+             pl == VC4_PLANE_CURSOR ? "cursor" : "overlay",
              vis ? "on" : "off");
   }
   return commit_locked(native.front, 0);
+}
+
+static int
+cursor_apply_locked(void)
+{
+  return plane_apply_locked(VC4_PLANE_CURSOR);
 }
 
 static void
@@ -1953,6 +2004,115 @@ vc4_native_cursor_move(int x, int y, int visible)
   p->y = y;
   p->enabled = visible && native.cursor_kva != 0 && p->w != 0;
   r = cursor_apply_locked();
+  release(&native.lock);
+  return r;
+}
+
+// Overlay plane: only with display lists of our own (no start.elf).
+static int
+overlay_ok(void)
+{
+  return native.active && !native.sticky && !native.fwlists;
+}
+
+// A free overlay buffer for a w x h picture (4 bytes a pixel, w pixels a
+// line): neither on screen nor still draining out of the HVS.  Sleeps at
+// most two frames.  Returns its index and kernel address, -1 if there is
+// no overlay plane or the size does not fit.
+int
+vc4_native_overlay_buffer(uint32 w, uint32 h, uint32 **kva)
+{
+  uint64 bytes = (uint64)w * h * 4;
+
+  if(!overlay_ok() || w == 0 || h == 0 || w > VC4_WIDTH || h > VC4_HEIGHT)
+    return -1;
+  if(native.ovl_kva[0] == 0){
+    int order = 0;
+    void *b[VC4_OVL_BUFS];
+    while(((uint64)PGSIZE << order) < bytes)
+      order++;
+    for(int i = 0; i < VC4_OVL_BUFS; i++){
+      b[i] = __get_free_pages(order);
+      if(b[i] == 0){
+        while(--i >= 0)
+          free_pages(b[i], order);
+        return -1;
+      }
+    }
+    acquire(&native.lock);
+    if(native.ovl_kva[0] == 0){
+      for(int i = 0; i < VC4_OVL_BUFS; i++){
+        native.ovl_kva[i] = b[i];
+        native.ovl_pa[i] = V2P(b[i]);
+        native.ovl_free_at[i] = 0;
+        b[i] = 0;
+      }
+      native.ovl_order = order;
+      native.ovl_bytes = (uint32)((uint64)PGSIZE << order);
+      printf("vc4-native: overlay plane: %d buffers of %d KiB\n",
+             VC4_OVL_BUFS, native.ovl_bytes / 1024);
+    }
+    release(&native.lock);
+    for(int i = 0; i < VC4_OVL_BUFS; i++)
+      if(b[i])
+        free_pages(b[i], order);
+  }
+  if(bytes > native.ovl_bytes)
+    return -1;                  // allocated for a smaller picture
+  acquire(&native.lock);
+  for(;;){
+    if(!overlay_ok()){
+      release(&native.lock);
+      return -1;
+    }
+    for(int i = 0; i < VC4_OVL_BUFS; i++)
+      if(i != native.ovl_cur && native.sequence >= native.ovl_free_at[i]){
+        native.ovl_free_at[i] = ~0ULL;      // being filled
+        release(&native.lock);
+        *kva = native.ovl_kva[i];
+        return i;
+      }
+    sleep(&native.sequence, &native.lock);
+  }
+}
+
+// Overlay plane state.  idx >= 0: show buffer idx (filled by the caller,
+// w x h) from the next frame on, applied at once.  idx < 0: keep the
+// buffer, change position/visibility only; commit = 0 leaves the change in
+// the plane table for the next page flip's list (so it lands in the same
+// frame as the new desktop picture), commit = 1 applies it now.
+int
+vc4_native_overlay_set(int idx, uint32 w, uint32 h, int x, int y,
+                       int visible, int commit)
+{
+  int r = 0;
+
+  if(!overlay_ok())
+    return -1;
+  if(idx >= VC4_OVL_BUFS || (idx >= 0 && (native.ovl_kva[idx] == 0 ||
+     w == 0 || h == 0 || (uint64)w * h * 4 > native.ovl_bytes)))
+    return -1;
+  if(idx >= 0){
+    cache_clean_range(native.ovl_kva[idx], (uint64)w * h * 4);
+    commit = 1;
+  }
+  acquire(&native.lock);
+  commit_wait_locked();
+  struct vc4_plane *p = &native.planes[VC4_PLANE_OVERLAY];
+  if(idx >= 0){
+    if(native.ovl_cur >= 0 && native.ovl_cur != idx)
+      native.ovl_free_at[native.ovl_cur] = native.sequence + 2;
+    native.ovl_cur = idx;
+    p->pa[0] = native.ovl_pa[idx];
+    p->w = w;
+    p->h = h;
+    p->pitch = w * 4;
+  }
+  p->x = x;
+  p->y = y;
+  p->enabled = visible && native.ovl_cur >= 0;
+  if(commit)
+    r = plane_apply_locked(VC4_PLANE_OVERLAY);
   release(&native.lock);
   return r;
 }
@@ -2041,7 +2201,7 @@ commit_locked(uint32 slot, uint64 *sequence)
     while(r_cntvct_el0() < t)
       ;
     uint32 at0 = hvs_read(HVS_DISPLACT1), l1 = hvs_line();
-    int in_new = at0 >= dlist && at0 <= dlist + VC4_END_OFF + 1;
+    int in_new = at0 >= dlist && at0 <= dlist + VC4_LIST_SPAN + 1;
     int mid = in_new && l0 > 0 && l0 < native.height &&
               l1 > 0 && l1 < native.height;
     if(mid)
@@ -2074,7 +2234,7 @@ commit_locked(uint32 slot, uint64 *sequence)
   // after which win32k gave up flipping for good and camview tore).  Give it
   // up to three more frames before calling the flip failed.
   uint32 at = hvs_read(HVS_DISPLACT1);
-  for(int extra = 0; (at < dlist || at > dlist + VC4_END_OFF + 1) &&
+  for(int extra = 0; (at < dlist || at > dlist + VC4_LIST_SPAN + 1) &&
                      extra < 3; extra++){
     static int late;
     if(late++ < 3)
@@ -2085,7 +2245,7 @@ commit_locked(uint32 slot, uint64 *sequence)
       sleep(&native.sequence, &native.lock);
     at = hvs_read(HVS_DISPLACT1);
   }
-  if(at < dlist || at > dlist + VC4_END_OFF + 1){
+  if(at < dlist || at > dlist + VC4_LIST_SPAN + 1){
     static int logged;
     if(logged++ < 3)
       printf("vc4-native: page flip to list %d, HVS still in list at %d "

@@ -35,6 +35,8 @@
 #define W32_GDI         18  /* (hwnd, const void *cmds, bytes) draw */
 #define W32_SCREEN      19  /* () -> width | height << 16 */
 #define W32_BLIT        20  /* (hwnd, struct w32_blit *) copy pixels in */
+#define W32_OVERLAY     21  /* (hwnd, struct w32_overlay *) -> 1 shown on
+                               the overlay plane, 0 paint it yourself */
 
 /* GDI batch: a sequence of struct w32_gdicmd, each followed by len bytes
  * of text padded to a multiple of 4.  Coordinates are window coordinates
@@ -55,6 +57,20 @@ struct w32_blit {
   int x, y, w, h;
   int pitch;
   int clip_left, clip_top, clip_right, clip_bottom;
+  uint64 pixels;                /* user address */
+};
+
+/* W32_OVERLAY: one window's video on a hardware plane (HVS overlay)
+ * instead of through its surface, the desktop shadow and the scanout copy
+ * (like Windows multiplane overlays).  w x h COLORREF pixels, rows `pitch`
+ * pixels apart, shown at window coordinates x,y.  Returns 1 when the frame
+ * is on the plane; 0 when the window must paint it the normal way (no
+ * plane, window covered or partly off screen, another window owns it) --
+ * the kernel invalidates the rectangle when the plane goes away.
+ * pixels = 0 gives the plane up. */
+struct w32_overlay {
+  int x, y, w, h;
+  int pitch;
   uint64 pixels;                /* user address */
 };
 

@@ -211,10 +211,10 @@ compute_wb_level(int wb, const uint64 sum[3],
     p0 = 64;
   // Stretch floor: a dim, under-exposed frame (white - black of only ~130)
   // was stretched ~8x, which turned the sensor's column noise into
-  // vertical stripes.  Never amplify more than 1023/500 ~ 2.0x; a dark
+  // vertical stripes.  Never amplify more than 1023/600 ~ 1.7x; a dark
   // picture stays dark and auto exposure (camview) brings the signal up.
-  if(p99 - p0 < 500)
-    p99 = p0 + 500;
+  if(p99 - p0 < 600)
+    p99 = p0 + 600;
   if(p99 > 1023)
     p99 = 1023;
   *lo = p0;

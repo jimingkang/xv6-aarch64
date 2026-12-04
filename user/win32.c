@@ -991,6 +991,24 @@ SetDIBitsToDevice(HDC dc, int x, int y, int w, int h, const COLORREF *pixels)
   return k(W32_BLIT, batch_win->khwnd, (long)&b, 0) == 0;
 }
 
+// OverlayFrame: a top-level window's video on the overlay plane.  Thread
+// safe: only reads the window's style and kernel handle.
+int
+OverlayFrame(HWND w, int x, int y, int wd, int ht, const COLORREF *pixels)
+{
+  if(!w || w->parent || !w->khwnd || wd <= 0 || ht <= 0)
+    return -1;
+  int inset = HASCAP(w->style) ? FRAME : (w->style & WS_BORDER) ? CBORDER : 0;
+  struct w32_overlay o;
+  o.x = inset + x;
+  o.y = inset + (HASCAP(w->style) ? CAPTION_H : 0) + y;
+  o.w = wd;
+  o.h = ht;
+  o.pitch = wd;
+  o.pixels = (uint64)pixels;
+  return (int)k(W32_OVERLAY, w->khwnd, (long)&o, 0);
+}
+
 static void
 draw_caption_button(const RECT *clip, int x, int y, int kind, int pressed)
 {
@@ -1241,12 +1259,21 @@ GetMessage(MSG *m, HWND filter, uint min, uint max)
       if(!next || timers[i].next < next)
         next = timers[i].next;
     }
-    if(fired)
+    struct w32_msg km;
+    if(fired){
+      // A handler slower than its timer period would otherwise see a
+      // fresh WM_TIMER every time round and never ask the kernel again,
+      // starving WM_PAINT and input.  Poll it once without blocking.
+      long r = k(W32_GETMSG, (long)&km, 0, 0);
+      if(r == 1)
+        translate(&km);
+      else if(r == 0 || r < 0)
+        quit_posted = 1;
       continue;
+    }
     int timeout = -1;
     if(next)
       timeout = next > now ? (int)((next - now) / 1000) + 1 : 1;
-    struct w32_msg km;
     long r = k(W32_GETMSG, (long)&km, timeout, 0);
     if(r == 0 || r < 0){        // WM_QUIT, or the process is being killed
       m->hwnd = 0;

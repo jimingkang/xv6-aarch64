@@ -3802,6 +3802,43 @@ compose() / window_to_screen() 只读 surf
 
 \code{W32\_GDI}/\code{W32\_BLIT} 光栅化时不持 \code{wm}：只有所有者会画、也只有所有者（或其退出）会释放 surface，而它画的是后缓冲。这些问题的现象、定位与验证记录在 \file{doc/readme/readme\_bug\_fix.md}。
 
+\paragraph{camview 的输出事务与多级缓冲.}
+摄像头窗口不是把 CAMDMA 或用户 RGB 缓冲直接交给 HVS。它经过表~\ref{tab:camview-buffers}
+所列的五层所有权交接；每一层只发布已经完成的对象。
+
+\begin{table}[htbp]
+  \centering
+  \caption{camview 从采集到 scanout 的缓冲层次}
+  \label{tab:camview-buffers}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lllX@{}}
+    \toprule
+    层 & 缓冲 & 生产者/消费者 & 发布与复用条件 \\
+    \midrule
+    Unicam & CAMDMA slot 0/1 + dummy & CSI-2 / V4L2 & FE 置 DONE，\code{DQBUF} 置 USER，转换后 \code{QBUF} 归还 \\
+    camview RGB & \code{pic[0..2]} & 转换线程 / 窗口线程 & 原子发布 \code{latest}；避开正在绘制的 \code{painting} \\
+    窗口 & \code{back}/\code{surf} & GDI / 合成器 & \code{EndPaint} 才把完成区域从 back 发布到 surf \\
+    桌面 & cached \code{shadow} & win32k / present worker & 按 Z 序更新损坏区，保存一张完整桌面 \\
+    KMS & buddy slot 0/1 & DMA/CPU / HVS & 更新离屏槽；vblank flip 完成后旧 front 才能复用 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{txtcode}
+CAMDMA DQBUF -> camproc -> pic[latest]
+ -> W32_BLIT -> window.back -> EndPaint -> window.surf
+ -> window_to_screen/compose -> desktop shadow
+ -> DMA/CPU copy(damage U prev_damage) -> KMS back slot
+ -> drm_client_flip -> vc4_native dlist -> HVS -> PV2 -> HDMI
+\end{txtcode}
+
+这里有两套用途不同的双缓冲：窗口 \code{back/surf} 防止合成器看到应用半画完的
+\code{WM\_PAINT}；KMS slot 0/1 防止 CPU 或 DMA 改写 HVS 正在扫描的 front。shadow 只是
+完整桌面的缓存，并不是第三个 scanout。\code{drm\_client\_flip()} 的完成条件还承担 buffer
+reuse fence：vpu-boot 路径要等新 dlist 生效并再跨一个 vblank，才允许重写旧 front，否则
+camview 的高频更新会表现为粗横带。采集侧的 \code{pending} 把多帧合并成最多一条
+\code{WM\_FDREADY}，\code{camview -p} 可分别观察 capture、convert 与 paint 的耗时。
+
 \subsection{实例与局限}
 
 以 \file{user/calc.c} 为例：\code{WinInit()} 注册内建控件；应用注册 \code{CalcProc}；\code{WM\_CREATE} 创建显示框和 16 个按钮；主线程睡在 \code{GetMessage()}；一次鼠标点击经过 input core、内核顶层命中和用户态 child hit test 到达 \code{ButtonProc}；按钮同步给父窗口发送 \code{WM\_COMMAND}；\code{CalcProc} 更新文字并使控件失效；最后低优先级 \code{WM\_PAINT} 生成 GDI 批、更新 surface 并合成画面。这样就贯通了

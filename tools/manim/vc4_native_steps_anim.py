@@ -7,10 +7,19 @@ DDR buffers, screen, win32k / vc4_native / DMA ch5 (right).  The yellow
 outline is the list the HVS is actually scanning (DISPLACT1); it moves only
 at a frame start, after DISPLIST1 has been written.
 
+Steps 8-12 follow one camview frame through the five buffers (①CAMDMA ->
+②pic -> ③surface -> ④shadow -> ⑤slot), DMA ch4 with its CB chain in `cbs`
+and DMA ch5 with its single CB in `store_cb`.  Every step is a section, so
+--save_sections also writes one clip per step for the button player
+(tools/manim/make_steps_player.py builds it).
+
 Render (repo root):
-    manim -qh --media_dir build/manim tools/manim/vc4_native_steps_anim.py Vc4NativeSteps
+    manim -qh --save_sections --media_dir build/manim tools/manim/vc4_native_steps_anim.py Vc4NativeSteps
     cp build/manim/videos/vc4_native_steps_anim/1080p60/Vc4NativeSteps.mp4 \
        doc/readme/videos/vc4-native-steps.mp4
+    python3 tools/manim/make_steps_player.py \
+       build/manim/videos/vc4_native_steps_anim/1080p60/sections \
+       doc/readme/videos/vc4-native-steps
 """
 from manim import *
 
@@ -77,9 +86,15 @@ class Vc4NativeSteps(Scene):
         self.vfb, vfbt = ddr(2.35, 0.55, "VPU 帧缓冲", "fc000000", GREY_B)
         self.s0, s0t = ddr(1.25, 0.7, "slot 0", "c6000000", L0_C)
         self.s1, s1t = ddr(0.05, 0.7, "slot 1", "c6384000", L1_C)
-        self.cpg, cpgt = ddr(-1.05, 0.5, "光标页", "12×19 ARGB", CUR_C)
+        self.cpg, cpgt = ddr(-0.85, 0.4, "光标页", "12×19 ARGB", CUR_C)
+        self.scb, scbt = ddr(-1.55, 0.35, "store_cb", "1 页 · 1 个 CB", YELLOW)
+        self.cbs, cbst = ddr(-2.3, 0.4, "cbs", "64 KiB · 2048 CB", GREEN)
         ddrt = T("DDR", 15, GREY_B).move_to([DDR_X, 3.15, 0])
-        self.add(ddrt, self.vfb, vfbt, self.cpg, cpgt)
+        # Neither of these holds pixels: store_cb feeds ch5 (list words and
+        # registers into the HVS), cbs feeds ch4 (shadow rows into a slot).
+        scbn = T("ch5 → HVS SRAM / 寄存器，不写 slot", 9, YELLOW).move_to(self.scb)
+        cbsn = T("ch4 指令：shadow 行 → slot 行", 9, GREEN).move_to(self.cbs)
+        self.add(ddrt, self.vfb, vfbt, self.cpg, cpgt, self.scb, scbt, self.cbs, cbst, scbn, cbsn)
         self.s0t, self.s1t = s0t, s1t
         self.vfb_img = self.boot_img(self.vfb)
         self.add(self.vfb_img)
@@ -98,16 +113,16 @@ class Vc4NativeSteps(Scene):
 
         # actors
         def actor(name, col, pos):
-            b = RoundedRectangle(width=1.75, height=0.5, corner_radius=0.08, stroke_color=col,
+            b = RoundedRectangle(width=2.3, height=0.5, corner_radius=0.08, stroke_color=col,
                                  fill_color=col, fill_opacity=0.18).move_to(pos)
             return VGroup(b, T(name, 14, col).move_to(b))
         self.win = actor("win32k", GREEN, [5.85, -0.15, 0])
         self.vc4 = actor("vc4_native", TEAL, [5.85, -1.15, 0])
-        self.dma = actor("DMA 通道 5", YELLOW, [3.15, -2.15, 0])
+        self.dma = actor("DMA ch5 · 写 HVS", YELLOW, [3.15, -3.0, 0])
+        self.ch4 = actor("DMA ch4 · 拷像素", GREEN, [5.85, -2.15, 0])
         self.dma.set_opacity(0.25)
-        self.add(self.win, self.vc4, self.dma)
-        self.add(Arrow(self.vc4.get_left(), self.dma.get_right() + UP * 0.05, buff=0.05,
-                       stroke_width=2, color=GREY_C, max_tip_length_to_length_ratio=0.12))
+        self.ch4.set_opacity(0.25)
+        self.add(self.win, self.vc4, self.dma, self.ch4)
 
         # DISPLIST1 register + HVS scan outline
         self.dl_val = 0
@@ -178,21 +193,29 @@ class Vc4NativeSteps(Scene):
 
     # ---------------------------------------------------------- narration
     def step(self, title, sub, lines, cap):
+        # One section per step: the HTML player (--save_sections) steps
+        # through them with buttons.
+        self.next_section("step" + title.split(" ")[0])
         t = VGroup(T(title, 28, YELLOW, weight=BOLD), T(sub, 15, GREY_B)).arrange(RIGHT, buff=0.3,
                                                                                   aligned_edge=DOWN)
         t.to_edge(UP, buff=0.12)
         ll = VGroup(*[M(s, 12, GREEN_B if s.startswith(("$", "(")) is False else GREY_B) for s in lines])
-        ll.arrange(DOWN, aligned_edge=LEFT, buff=0.09)
-        if ll.width > self.logbox.width - 0.25:
-            ll.scale_to_fit_width(self.logbox.width - 0.25)
-        ll.align_to(self.logbox, UP).align_to(self.logbox, LEFT).shift([0.12, -0.15, 0])
+        if lines:
+            ll.arrange(DOWN, aligned_edge=LEFT, buff=0.09)
+            if ll.width > self.logbox.width - 0.25:
+                ll.scale_to_fit_width(self.logbox.width - 0.25)
+            ll.align_to(self.logbox, UP).align_to(self.logbox, LEFT).shift([0.12, -0.15, 0])
         c = T(cap, 17, WHITE).to_edge(DOWN, buff=0.15)
         if c.width > 13.6:
             c.scale_to_fit_width(13.6)
-        anims = [FadeOut(self.title), FadeOut(self.loglines), FadeOut(self.cap)]
+        anims = [FadeOut(self.title), FadeOut(self.cap)]
+        if len(self.loglines):
+            anims.append(FadeOut(self.loglines))
         self.play(*anims, run_time=0.3)
-        self.play(FadeIn(t), FadeIn(c), LaggedStart(*[FadeIn(x, shift=RIGHT * 0.1) for x in ll],
-                                                    lag_ratio=0.25), run_time=1.2)
+        shown = [FadeIn(t), FadeIn(c)]
+        if lines:
+            shown.append(LaggedStart(*[FadeIn(x, shift=RIGHT * 0.1) for x in ll], lag_ratio=0.25))
+        self.play(*shown, run_time=1.2)
         self.wait(1.5)
         self.title, self.loglines, self.cap = t, ll, c
 
@@ -211,13 +234,13 @@ class Vc4NativeSteps(Scene):
     def dma_write(self, words, colors, run=0.12):
         """DMA ch5 carries each word into the SRAM cell."""
         for i, c in zip(words, colors):
-            p = Dot(self.dma.get_top(), radius=0.05, color=YELLOW)
+            p = Dot(self.scb.get_left(), radius=0.05, color=YELLOW)
             self.play(p.animate.move_to(self.cells[i].get_right()), run_time=run, rate_func=linear)
             self.remove(p)
             self.cells[i].set_fill(c, 0.95)
 
     def dma_reg(self, label):
-        p = Dot(self.dma.get_top(), radius=0.06, color=YELLOW)
+        p = Dot(self.scb.get_left(), radius=0.06, color=YELLOW)
         tgt = self.dl[0].get_bottom() if label == "DISPLIST1" else self.reg_target
         self.play(p.animate.move_to(tgt), run_time=0.6)
         self.remove(p)
@@ -250,9 +273,13 @@ class Vc4NativeSteps(Scene):
                 self.scr_img = scr_new
 
     def build_list(self, base, slot_box, col, cursor=False, run=0.06):
+        # build_list(): every non-control word first, then the plane control
+        # words last (top plane first), so the HVS never sees half a list.
         n = 15 if cursor else 8
         cols = [col] * 7 + ([CUR_C] * 7 if cursor else []) + [END_C]
-        self.dma_write(range(base, base + n), cols, run=run)
+        ctl = [7, 0] if cursor else [0]
+        order = [i for i in range(n) if i not in ctl] + ctl
+        self.dma_write([base + i for i in order], [cols[i] for i in order], run=run)
         return n
 
     def list_labels(self, base, col, cursor, slot):
@@ -268,8 +295,9 @@ class Vc4NativeSteps(Scene):
     def construct(self):
         self.build_static()
         self.reg_target = self.dl[0].get_top() + UP * 0.25
-        intro = T("vc4_native 在 vpu-boot 下：接管、翻页、硬件光标", 34, WHITE, weight=BOLD)
-        sub = T("对照 2026-12-03 板上日志 · vpunative=1 · HVS 写全部走 DMA 通道 5", 18, GREY_B).next_to(intro, DOWN)
+        self.next_section("intro")
+        intro = T("vc4_native 在 vpu-boot 下：接管、翻页、光标、camview 像素链", 32, WHITE, weight=BOLD)
+        sub = T("对照 2026-12-03 板上日志 · vpunative=1 · HVS 写走 DMA ch5 · 像素拷贝走 DMA ch4", 18, GREY_B).next_to(intro, DOWN)
         bg = Rectangle(width=15, height=8.5, fill_color=BLACK, fill_opacity=0.85, stroke_width=0)
         self.add(bg, intro, sub)
         self.wait(2.5)
@@ -426,45 +454,285 @@ class Vc4NativeSteps(Scene):
             self.frame_tick(scr_new=self.desk_img(self.scr, 2, cursor=pos[k]))
         self.caption("HVS 下一帧开头重新读这几个字 → 光标到新位置；桌面缓冲一个像素都不动", 1.5)
 
-        # 8 -------------------------------------------------------------
-        self.step("8 · camview", "桌面平面里的一个窗口，随整帧翻页",
-                  ["$ camview &", "camview: zero-copy V4L2 capture",
-                   "camview: frame 60 seq 208", "camview: frame 120 seq 414",
-                   "(没有 page flip failed)"],
-                  "每帧：camview 画进 win32k → 拷进后缓冲 → 重建另一张 list（带光标）→ 切 DISPLIST1 → vblank")
-        front = 48
-        n = 3
+        # 8-12: camview, one frame through ①..⑤ -------------------------
+        # The log panel turns into the pixel chain; the DDR column keeps the
+        # scanout slots, store_cb (ch5) and cbs (ch4).
+        LX = -4.75
+        PY = [2.3, 1.25, 0.2, -0.85, -1.9]
+        specs = [("① CAMDMA 槽 · RAW10", "pa 07200000 · 2 × 384000 B", "Unicam 写 · mmap 只读", BLUE_C),
+                 ("② pic[0..2] · RGB", "用户 malloc · 320×240×4", "camproc 去马赛克", TEAL_C),
+                 ("③ 窗口 back → surf", "win32k 内核 kmalloc · 整窗", "BLIT 进 back，EndPaint 拷进 surf", GREEN_C),
+                 ("④ desktop shadow", "buddy order 10 · 4 MiB", "compose() 按 Z 序", PINK),
+                 ("⑤ 后缓冲 slot", "8 MiB 块里的 slot 0 / 1", "DMA ch4 拷入", ORANGE)]
+        pipe = VGroup()
+        boxes = []
+        for (name, addr, who, col), y in zip(specs, PY):
+            b = RoundedRectangle(width=4.25, height=0.8, corner_radius=0.08, stroke_color=col,
+                                 fill_color=col, fill_opacity=0.12).move_to([LX, y, 0])
+            tx = VGroup(T(name, 14, col), M(addr, 10, GREY_B), T(who, 11, GREY_A)).arrange(
+                DOWN, aligned_edge=LEFT, buff=0.03)
+            tx.move_to(b).align_to(b, LEFT).shift(RIGHT * 0.12)
+            slot = Rectangle(width=0.95, height=0.6, stroke_color=GREY_C, stroke_width=1).move_to(
+                b.get_right() + LEFT * 0.6)
+            boxes.append((b, slot))
+            pipe.add(b, tx, slot)
+        links = VGroup()
         for k in range(4):
+            a = Arrow(boxes[k][0].get_bottom(), boxes[k + 1][0].get_top(), buff=0.02, stroke_width=2.5,
+                      color=GREY_B, max_tip_length_to_length_ratio=0.35)
+            links.add(a)
+        link_lbl = VGroup(*[T(s_, 11, GREY_B).next_to(links[k], RIGHT, buff=0.05)
+                            for k, s_ in enumerate(["DQBUF → camproc（CPU）", "W32_BLIT copyin + EndPaint（CPU）",
+                                                     "compose（CPU）", "DMA ch4（cbs 里的 CB 链）"])])
+        five_link = DashedLine(boxes[4][0].get_right(), self.s1.get_left(), color=ORANGE,
+                               stroke_width=2, dash_length=0.08)
+
+        def token(n, box, kind):
+            """The frame's picture as it looks in each buffer."""
+            w, h = box.width * 0.9, box.height * 0.85
+            if kind == "raw":
+                g = VGroup()
+                for yy in range(4):
+                    for xx in range(6):
+                        c = [RED_D, GREEN_D, GREEN_D, BLUE_D][(xx & 1) + 2 * (yy & 1)]
+                        g.add(Square(side_length=h / 4, stroke_width=0, fill_color=c, fill_opacity=1))
+                g.arrange_in_grid(4, 6, buff=0)
+                g.stretch_to_fit_width(w).stretch_to_fit_height(h)
+                return g.move_to(box)
+            r = Rectangle(width=w, height=h, stroke_width=0, fill_opacity=1,
+                          fill_color=interpolate_color(BLUE_E, GOLD_E, (n % 7) / 6)).move_to(box)
+            if kind == "desk":
+                bg = Rectangle(width=w, height=h, stroke_width=0, fill_color=DESK_C, fill_opacity=1).move_to(box)
+                r.scale(0.45).move_to(box.get_center() + [w * 0.18, 0, 0])
+                return VGroup(bg, r)
+            return r
+
+        self.step("8 · camview：①→②", "传感器 → Unicam DMA → camproc",
+                  [], "一帧画面要经过 5 块内存：只有 ① 是摄像头数据；④ shadow 是 win32k 合成好的整个桌面；⑤ 是 HVS 扫描的 slot")
+        self.play(FadeIn(pipe), LaggedStart(*[GrowArrow(a) for a in links], lag_ratio=0.2),
+                  FadeIn(link_lbl), Create(five_link), run_time=1.5)
+        n = 3
+        tk1 = token(n, boxes[0][1], "raw")
+        self.play(FadeIn(tk1, shift=DOWN * 0.2), Indicate(boxes[0][0], color=BLUE_C), run_time=0.8)
+        self.caption("Unicam 把一帧 RAW10（每像素一种颜色，4 像素打包 5 字节）DMA 进 CAMDMA 槽；camview 用 DQBUF 拿到这个槽的所有权", 1.2)
+        self.caption("DQBUF 时内核先对这个槽做 dc civac（用户映射现在可缓存），丢掉旧缓存行，camview 才读到新数据", 1.2)
+        tk2 = token(n, boxes[1][1], "rgb")
+        self.play(TransformFromCopy(tk1, tk2), Indicate(link_lbl[0]), run_time=1.0)
+        self.caption("camproc_rgb_raw()（用户态）：拆包 → 减黑电平 → 白平衡/亮度查表 → 2×2 Bayer 合成 1 个 RGB，缩成 320×240，写进 pic[back]", 1.6)
+
+        self.step("9 · ②→③→④", "BLIT 进窗口，再合成进 shadow",
+                  [], "三次 CPU 拷贝（pic→back→surf→shadow），各约 300 KB，每次不到 1 ms")
+        tk3 = token(n, boxes[2][1], "rgb")
+        self.play(TransformFromCopy(tk2, tk3), Indicate(link_lbl[1]), Indicate(self.win), run_time=1.0)
+        self.caption("W32_BLIT：内核 copyin 把 pic 拷进窗口的 back（GDI 私有画布，跨用户/内核地址空间，只能 CPU）", 1.2)
+        self.caption("EndPaint：把画好的区域从 back 拷进 surf（窗口已发布的画面）；合成器只读 surf，永远看不到画了一半的窗口", 1.2)
+        tk4 = token(n, boxes[3][1], "desk")
+        self.play(TransformFromCopy(tk3, tk4), Indicate(link_lbl[2]), run_time=1.0)
+        self.caption("compose()：按 Z 序把各窗口的 surf 叠进 shadow（整屏 1280×720 的普通可缓存内存），damage = camview 窗口这块矩形", 1.2)
+        self.caption("拷给 DMA 之前：对 shadow 里这块矩形逐行 dc cvac，把缓存里的新像素刷回 DRAM（DMA 不走 CPU 缓存）", 1.4)
+
+        # ---- 10: DMA ch4 and the CB chain in cbs
+        self.step("10 · ④→⑤ DMA ch4", "bcm2835_dma_copy()：每行一个 CB",
+                  [], "矩形比屏幕窄 → 每行在 shadow 和 slot 里都不连续 → 每行一个 CB，CB 放在 cbs（64 KiB 内核内存）")
+        self.play(FadeOut(pipe), FadeOut(links), FadeOut(link_lbl), FadeOut(tk1), FadeOut(tk2), FadeOut(tk3),
+                  FadeOut(tk4), FadeOut(five_link), run_time=0.4)
+        self.play(self.ch4[0].animate.set_stroke(opacity=1).set_fill(opacity=0.18),
+                  self.ch4[1].animate.set_opacity(1), Indicate(self.cbs, color=GREEN), run_time=0.8)
+        rows = [0, 1, 2, 3, 4, 5, 6, 239]
+        RY = [1.5 - 0.44 * k for k in range(7)] + [-1.75]
+        hdr = VGroup(T("shadow 行", 12, PINK).move_to([-6.25, 1.88, 0]),
+                     T("cbs：CB → dst", 12, GREEN).move_to([-4.75, 1.88, 0]),
+                     T("slot 1 行", 12, ORANGE).move_to([-3.25, 1.88, 0]))
+        sh_rows, cb_rows, sl_rows, row_lbl = VGroup(), VGroup(), VGroup(), VGroup()
+        for k, (r_, y) in enumerate(zip(rows, RY)):
+            shr = Rectangle(width=1.0, height=0.32, stroke_width=0.8, stroke_color=PINK,
+                            fill_color=interpolate_color(BLUE_E, GOLD_E, (n % 7) / 6),
+                            fill_opacity=1).move_to([-6.25, y, 0])
+            sh_rows.add(shr)
+            row_lbl.add(M(f"行{200 + r_}", 8, WHITE).move_to(shr))
+            # camview picture at (400, 200), 320x240; slot 1 = 0x06384000,
+            # pitch 5120: dst = c6384000 + ((200+k)*1280 + 400)*4
+            dst = 0xC6384000 + ((200 + r_) * 1280 + 400) * 4
+            cb = VGroup(Rectangle(width=1.55, height=0.4, stroke_color=GREEN, stroke_width=1,
+                                  fill_color=GREEN_E, fill_opacity=0.25),
+                        M(f"CB{r_}→{dst:08x}", 8.5, WHITE))
+            cb[1].move_to(cb[0])
+            cb.move_to([-4.75, y, 0])
+            cb_rows.add(cb)
+            sl_rows.add(Rectangle(width=1.0, height=0.32, stroke_width=0.8, stroke_color=ORANGE,
+                                  fill_color=GREY_D, fill_opacity=1).move_to([-3.25, y, 0]))
+        dots = VGroup(*[M("⋮", 14, GREY_B).move_to([x, -1.38, 0]) for x in (-6.25, -4.75, -3.25)])
+        nexts = VGroup(*[Arrow(cb_rows[k].get_bottom(), cb_rows[k + 1].get_top(), buff=0.01, stroke_width=1.5,
+                               color=GREEN, max_tip_length_to_length_ratio=0.5) for k in range(6)])
+        cbfmt = VGroup(M("camview 画面 (400,200) 320×240 → 240 个 CB", 8.5, GREY_B),
+                       M("CB k: src=shadow 行 200+k  dst=c647e640+5120·k", 8.5, GREY_B),
+                       M("      len=1280  next=CB k+1（CB239: next=0）", 8.5, GREY_B)).arrange(
+            DOWN, aligned_edge=LEFT, buff=0.03).move_to([-4.75, 2.17, 0])
+        cs = VGroup(M("CS:", 11, GREY_B), M("ACTIVE", 11, GREY_D), M("END", 11, GREY_D)).arrange(RIGHT, buff=0.2)
+        cs.move_to([-4.75, -2.4, 0])
+        conblk = M("CONBLK_AD = 0xC0000000 | cbs_pa", 10, GREY_B).next_to(cs, DOWN, buff=0.06)
+        sl_lbl = VGroup(*[M(f"行{200 + r_}", 8, GREY_B).move_to(sl_rows[k])
+                          for k, r_ in enumerate(rows)])
+        zoom = VGroup(hdr, sh_rows, cb_rows, sl_rows, dots, nexts, cbfmt, cs, conblk, row_lbl, sl_lbl)
+        link = DashedLine(self.cbs.get_left(), cb_rows.get_right() + RIGHT * 0.05, color=GREEN,
+                          stroke_width=1.5, dash_length=0.06)
+        self.play(FadeIn(zoom), Create(link), run_time=1.0)
+        self.caption("CPU 只做三件事：填好 240 个 CB（各 32 B）→ dc cvac 刷 CB → 写 CONBLK_AD 和 CS.ACTIVE；之后搬运全由 DMA 引擎做", 1.4)
+
+        def set_cs(active, end):
+            na = M("ACTIVE", 11, YELLOW if active else GREY_D).move_to(cs[1])
+            ne = M("END", 11, RED if end else GREY_D).move_to(cs[2])
+            return [Transform(cs[1], na), Transform(cs[2], ne)]
+
+        def run_cb(k, rt=0.35):
+            d = Dot(sh_rows[k].get_right(), radius=0.05, color=YELLOW)
+            self.play(Indicate(cb_rows[k], color=YELLOW, scale_factor=1.08), run_time=rt * 0.6)
+            self.play(d.animate.move_to(sl_rows[k].get_left()), run_time=rt, rate_func=linear)
+            self.remove(d)
+            sl_rows[k].set_fill(sh_rows[k].get_fill_color(), 1)
+            sl_lbl[k].set_color(WHITE)
+            self.play(*set_cs(True, True), run_time=0.15)
+            self.play(*set_cs(True, False), run_time=0.1)
+
+        # the bug
+        title_bug = T("旧代码：等 END", 14, RED).move_to([-4.75, 2.6, 0])
+        self.play(FadeIn(title_bug), *set_cs(True, False), run_time=0.4)
+        run_cb(0)
+        ret = T("END=1 → 函数返回！", 13, RED).next_to(cb_rows[0], RIGHT, buff=0.1)
+        self.play(FadeIn(ret), run_time=0.4)
+        self.caption("END 在每个 CB 结束时都会置 1：第 1 行拷完就返回 → win32k 立刻翻页，可剩下 239 行还在拷", 1.2)
+        striped = VGroup(*[Rectangle(width=self.scr.width * 0.94, height=self.scr.height * 0.86 / 8,
+                                     stroke_width=0,
+                                     fill_color=interpolate_color(BLUE_E, GOLD_E, (n % 7) / 6) if k % 3 == 0 else DESK_C,
+                                     fill_opacity=1) for k in range(8)]).arrange(DOWN, buff=0).move_to(self.scr)
+        old_scr = self.scr_img
+        self.play(FadeIn(striped), run_time=0.5)
+        self.caption("HVS 扫到的 slot：已拷的行是新帧，其余是两帧前的旧画面 → 横纹 / 阶梯；下一帧还会改写 CONBLK_AD 截断旧链", 1.6)
+        self.play(FadeOut(striped), FadeOut(ret), FadeOut(title_bug), run_time=0.4)
+        for r_ in sl_rows:
+            r_.set_fill(GREY_D, 1)
+        sl_lbl.set_color(GREY_B)
+
+        # the fix
+        title_fix = T("修复：等 ACTIVE 清零", 14, GREEN).move_to([-4.75, 2.6, 0])
+        self.play(FadeIn(title_fix), *set_cs(True, False), run_time=0.4)
+        for k in range(7):
+            run_cb(k, 0.3 if k < 2 else 0.15)
+        self.play(Indicate(dots), run_time=0.4)
+        run_cb(7, 0.3)
+        self.play(*set_cs(False, True), run_time=0.4)
+        ok = T("next=0 做完 → ACTIVE=0 → 返回 ✓", 13, GREEN).next_to(cs, UP, buff=0.08)
+        self.play(FadeIn(ok), run_time=0.4)
+        img = self.desk_img(self.s1, n, camview=True)
+        self.play(FadeTransform(self.s1_img, img), run_time=0.6)
+        self.s1_img = img
+        self.caption("bcm2835-dma.c：轮询 CS.ACTIVE（带 100 ms 超时和 ERROR 检查）。返回时 slot 1 每一行都是同一帧", 1.6)
+        self.play(FadeOut(zoom), FadeOut(link), FadeOut(ok), FadeOut(title_fix), run_time=0.5)
+
+        # ---- 11: DMA ch5 builds the list, DISPLIST1, vblank
+        self.step("11 · 搬完以后谁通知谁", "ch4 无中断 → ch5 写表 / DISPLIST1 → HVS 帧首自己锁存 → PV2 IRQ 42 只给 ARM",
+                  [], "240 行搬完，没有任何中断去通知 HVS：是 ARM 用 DMA ch5 改 list 和 DISPLIST1，HVS 到下一帧开头自己取")
+        scb_zoom = VGroup(
+            RoundedRectangle(width=4.2, height=2.0, corner_radius=0.08, stroke_color=YELLOW,
+                             fill_color=BLACK, fill_opacity=0.6),
+        ).move_to([LX, 1.6, 0])
+        z1 = VGroup(M("store_cb（4 KiB 页）", 12, YELLOW),
+                    M("+0  CB: ti | src=store_pa+64", 10, WHITE),
+                    M("       dst=7e402000+4·字号", 10, WHITE),
+                    M("       len=4·n | next=0", 10, WHITE),
+                    M("+64 数据字（这次要写的值）", 10, WHITE)).arrange(DOWN, aligned_edge=LEFT, buff=0.06)
+        z1.move_to(scb_zoom[0])
+        def ent(a, b_, col):
+            return VGroup(T(a, 13, col), T(b_, 11.5, GREY_A)).arrange(DOWN, aligned_edge=LEFT, buff=0.03)
+        order = VGroup(T("搬完以后：谁通知谁？", 13, YELLOW),
+                       ent("① DMA ch4：CB239 做完 → CS.ACTIVE=0", "不发中断（TI 没开 INTEN），CPU 轮询看到", GREEN),
+                       ent("② win32k：dma_copy 返回 → drm_client_flip", "present_fn 把刚拷好的后缓冲交给驱动", GREEN),
+                       ent("③ vc4_native：ch5 写另一张 list + DISPLIST1", "非控制字先、控制字后；指针 = 新 slot", YELLOW),
+                       ent("④ HVS：没人通知它，下一帧开头自己锁存", "DISPLIST1，从这一帧起逐行读新 slot", PURPLE_B),
+                       ent("⑤ PV2：VFP 时发 IRQ 42 给 ARM（不是给 HVS）", "唤醒 commit_locked，查 DISPLACT1 → 翻页完成", BLUE_B)
+                       ).arrange(DOWN, aligned_edge=LEFT, buff=0.12)
+        order.move_to([LX, -1.2, 0])
+        if order.width > 4.3:
+            order.scale_to_fit_width(4.3).move_to([LX, -1.2, 0])
+        link5 = DashedLine(self.scb.get_left(), scb_zoom.get_right(), color=YELLOW, stroke_width=1.5,
+                           dash_length=0.06)
+        self.play(FadeIn(scb_zoom), FadeIn(z1), Create(link5), Indicate(self.scb), run_time=0.8)
+        self.play(FadeIn(order), run_time=0.6)
+        self.play(Indicate(order[1]), Indicate(self.ch4, color=GREEN), run_time=0.8)
+        self.caption("ch4 的 CS.ACTIVE 清零只是一个状态位：bcm2835_dma_copy() 一直在轮询它（等待时 yield），看到 0 就返回", 1.2)
+        self.play(Indicate(order[2]), Indicate(self.win), run_time=0.8)
+        self.caption("present_fn() 接着调 drm_client_flip(1)：通知的是显示驱动 vc4_native（函数调用），不是 HVS", 1.0)
+        base, front = (48, 32) if self.dl_val == 32 else (32, 48)
+        for i in range(base, base + 15):
+            self.cells[i].set_fill(GREY_D)
+        self.play(Indicate(order[3]), Indicate(self.vc4), run_time=0.6)
+        self.build_list(base, self.s1, L0_C if base == 32 else L1_C, cursor=True, run=0.05)
+        lab = self.list_labels(base, None, True, "slot 1")
+        arr = self.ptr_arrow(base + 4, self.s1, L0_C if base == 32 else L1_C)
+        if base == 32:
+            self.play(Transform(self.l0_lbl, lab), Transform(self.l0_arr, arr), run_time=0.5)
+        else:
+            self.play(Transform(self.l1_lbl, lab), Transform(self.l1_arr, arr), run_time=0.5)
+        self.caption(f"list 在字 {base}..{base + 14}：桌面平面指针 → slot 1（刚拷好的帧），光标平面 → 光标页；HVS 此时还在扫字 {front} 那张", 1.2)
+        self.set_displist(base)
+        self.caption("DISPLIST1 默认立刻写（vc4flipvbl=1 时改在 PV2 的 VFP 中断里写）。写完 HVS 还在扫旧表：它只在帧开头取 DISPLIST1", 1.4)
+        self.play(Indicate(order[4]), run_time=0.6)
+        self.frame_tick(scr_new=self.desk_img(self.scr, n, camview=True, cursor=(0.3, 0.3)),
+                        scan_to=(base, 15))
+        self.caption("下一帧开头：HVS 锁存 DISPLIST1 → 黄框跳到新 list → 每行按指针读 slot 1 → 新画面上屏。HVS 没收到任何中断", 1.4)
+        self.play(Indicate(order[5]), Flash(self.irq[0], color=GREEN, flash_radius=0.25), run_time=0.9)
+        self.caption("PV2 每帧在 VFP（垂直前沿）给 ARM 发 IRQ 42：唤醒睡着的 commit_locked，确认 DISPLACT1 已在新 list → 翻页完成，win32k 才可重用旧 slot", 1.8)
+        self.play(FadeOut(scb_zoom), FadeOut(z1), FadeOut(order), FadeOut(link5), run_time=0.4)
+
+        # ---- 12: steady state, frame after frame
+        self.step("12 · 一帧接一帧", "①→⑤ 每帧重复，两个 slot 轮流",
+                  [], "每帧：①DQBUF → ②camproc → ③BLIT → ④compose → ⑤ch4 拷入后缓冲 → ch5 重建另一张表 → DISPLIST1 → vblank")
+        self.play(FadeIn(pipe), FadeIn(links), FadeIn(link_lbl), FadeIn(five_link), run_time=0.5)
+        front = self.dl_val
+        n += 1
+        back_box = self.s0              # slot 1 is on screen after step 11
+        for k in range(3):
             base = 32 if front == 48 else 48
-            slot = self.s1 if base == 32 and False else None
-            back_box = self.s1 if (n % 2) else self.s0
+            slot_name = "slot 0" if back_box is self.s0 else "slot 1"
+            t1 = token(n, boxes[0][1], "raw")
+            t2 = token(n, boxes[1][1], "rgb")
+            t3 = token(n, boxes[2][1], "rgb")
+            t4 = token(n, boxes[3][1], "desk")
+            t5 = token(n, boxes[4][1], "desk")
+            self.play(FadeIn(t1), run_time=0.2)
+            self.play(TransformFromCopy(t1, t2), run_time=0.25)
+            self.play(TransformFromCopy(t2, t3), run_time=0.25)
+            self.play(TransformFromCopy(t3, t4), run_time=0.25)
+            px = Dot(boxes[3][1].get_right(), radius=0.07, color=GREEN)
+            self.play(TransformFromCopy(t4, t5), Indicate(self.ch4, color=GREEN),
+                      Indicate(self.cbs, color=GREEN), run_time=0.3)
+            self.play(px.animate.move_to(back_box.get_left()), run_time=0.35)
+            self.remove(px)
             img = self.desk_img(back_box, n, camview=True)
             if back_box is self.s1:
-                self.play(FadeTransform(self.s1_img, img), run_time=0.35)
+                self.play(FadeTransform(self.s1_img, img), run_time=0.3)
                 self.s1_img = img
             else:
-                self.play(FadeTransform(self.s0_img, img), run_time=0.35)
+                self.play(FadeTransform(self.s0_img, img), run_time=0.3)
                 self.s0_img = img
             for i in range(base, base + 15):
                 self.cells[i].set_fill(GREY_D)
-            self.build_list(base, back_box, L0_C if base == 32 else L1_C, cursor=True, run=0.025)
-            lab = self.list_labels(base, None, True, "slot 1" if back_box is self.s1 else "slot 0")
+            self.build_list(base, back_box, L0_C if base == 32 else L1_C, cursor=True, run=0.02)
+            lab = self.list_labels(base, None, True, slot_name)
             arr = self.ptr_arrow(base + 4, back_box, L0_C if base == 32 else L1_C)
-            carr = self.ptr_arrow(base + 10, self.cpg, CUR_C)
             if base == 32:
                 self.play(Transform(self.l0_lbl, lab), Transform(self.l0_arr, arr), run_time=0.25)
             else:
                 self.play(Transform(self.l1_lbl, lab), Transform(self.l1_arr, arr), run_time=0.25)
-            self.add(carr)
             self.set_displist(base)
             self.frame_tick(scr_new=self.desk_img(self.scr, n, camview=True, cursor=(0.3, 0.3)),
                             scan_to=(base, 15), irq=True)
+            self.play(FadeOut(VGroup(t1, t2, t3, t4, t5)), run_time=0.2)
             front = base
+            back_box = self.s1 if back_box is self.s0 else self.s0
             n += 1
-        self.play(self.hl(2), self.hl(3), run_time=0.8)
-        self.caption("第 60→120 帧之间传感器从 seq 208 走到 414：显示 1 帧时传感器出了约 3.4 帧 → 慢在 camview 的处理，不在显示", 2.5)
-        self.play(self.hl(4, GREEN), run_time=0.8)
-        self.caption("没有 page flip failed：2353a46 多等最多 3 帧生效，win32k 一直双缓冲 → 不再有粗条", 2.5)
+        self.caption("显示一帧时传感器约出 3.4 帧（seq 208→414 对 frame 60→120）：慢在 ② camproc 读 RAW，不在显示链", 2.2)
+        self.play(FadeOut(pipe), FadeOut(links), FadeOut(link_lbl), FadeOut(five_link), run_time=0.4)
 
         # summary ------------------------------------------------------
         rows = [("时刻", "DISPLIST1", "HVS 扫哪张", "屏幕"),
@@ -474,13 +742,15 @@ class Vc4NativeSteps(Scene):
                 ("page flip = 30", "48", "list 1 → slot 1", "第一帧桌面"),
                 ("之后每帧", "32 ⇄ 48", "轮流", "前后缓冲轮流"),
                 ("第一次动鼠标", "切到另一张", "15 字：桌面+光标+END", "叠上硬件光标"),
-                ("之后动鼠标", "不变", "改字 40/41/43/45", "光标移动，桌面不重画")]
+                ("之后动鼠标", "不变", "改字 56/57/59/61", "光标移动，桌面不重画"),
+                ("camview 每帧", "32 ⇄ 48", "ch4 拷像素 → ch5 写表", "①→⑤ 一帧画面")]
         tab = VGroup()
         for r, row in enumerate(rows):
             line = VGroup(*[T(s, 17 if r else 18, YELLOW if r == 0 else WHITE) for s in row])
             for j, x in enumerate((-4.6, -1.3, 1.4, 4.6)):
-                line[j].move_to([x, 2.4 - r * 0.62, 0])
+                line[j].move_to([x, 2.6 - r * 0.58, 0])
             tab.add(line)
+        self.next_section("summary")
         bg = Rectangle(width=15, height=8.5, fill_color=BLACK, fill_opacity=1, stroke_width=0)
         st = T("画面切换时间线", 30, YELLOW, weight=BOLD).to_edge(UP, buff=0.3)
         rule = T("规则：不在 HVS 正在扫的表上做结构修改（光标 4 个位置字除外）· HVS 写全走 DMA ch5 · 换表只在帧开头锁存",

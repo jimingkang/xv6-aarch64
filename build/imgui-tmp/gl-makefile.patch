@@ -1,0 +1,51 @@
+diff --git a/Makefile b/Makefile
+index 23718c7..b86959b 100644
+--- a/Makefile
++++ b/Makefile
+@@ -764,7 +764,28 @@ $U/_imguidemo: $U/imguidemo.o $(IMGUI_OBJS) $U/win32.o $U/libm.a $(ULIB) $(USER_
+ 	  $(IMGUI_OBJS) $U/win32.o $U/libm.a $(ULIB) $(LIBGCC)
+ 	$(OBJCOPY) --strip-debug $@
+ 
+-EXT2_UPROGS = $U/_imguidemo
++# xgl: software OpenGL 1.x subset (user/gl), built -O2 for the rasterizer.
++XGL_OBJS = $U/gl/gl.o $U/gl/glshapes.o
++$(XGL_OBJS): $U/gl/%.o: $U/gl/%.c $U/gl/gl.h $U/gl/glshapes.h
++	$(CC) $(filter-out -Os,$(USER_CFLAGS)) -O2 -fno-math-errno -c -o $@ $<
++
++# glgears: the classic three-gear demo on xgl in a win32k window.
++$U/_glgears: $U/glgears.o $(XGL_OBJS) $U/win32.o $U/libm.a $(ULIB) $(USER_LINK_STAMP)
++	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e main -o $@ $U/glgears.o $(XGL_OBJS) \
++	  $U/win32.o $U/libm.a $(ULIB)
++	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/glgears.sym
++	$(OBJCOPY) --strip-debug $@
++
++# gldemo ("HOLO LAB"): xgl renders a 3D scene that Dear ImGui shows with
++# ImGui::Image() and controls from a side panel.
++$U/gldemo.o: %.o: %.cpp
++	$(CXX) $(IMGUI_CXXFLAGS) -c -o $@ $<
++$U/_gldemo: $U/gldemo.o $(IMGUI_OBJS) $(XGL_OBJS) $U/win32.o $U/libm.a $(ULIB) $(USER_LINK_STAMP)
++	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e _xv6im_start -o $@ $U/gldemo.o \
++	  $(IMGUI_OBJS) $(XGL_OBJS) $U/win32.o $U/libm.a $(ULIB) $(LIBGCC)
++	$(OBJCOPY) --strip-debug $@
++
++EXT2_UPROGS = $U/_imguidemo $U/_gldemo
+ 
+ # Windowed programs: each is its own process on top of the kernel window
+ # manager (win32k), linked with the user32/gdi32 library in win32.c.
+@@ -857,6 +878,7 @@ UPROGS=\
+ 	$U/_wget\
+ 	$U/_posixtest\
+ 	$U/_fptest\
++	$U/_glgears\
+ 
+ # ---------------------------------------------------------------------------
+ # Loadable kernel modules (.ko): the =m half of the driver model.
+@@ -924,7 +946,7 @@ clean: clean-t113
+ 	$(MODULES) $(MODULES:.ko=.mod.o) $(MODULES:%=%.raw) \
+ 	mkfs/mkfs .gdbinit $U/libc.a $U/libc.so $U/ld-xv6.so $U/.dynamic-user $U/.static-user \
+         $U/usys.S \
+-	$(UPROGS) $(EXT2_UPROGS) $U/libm.a $U/imgui/*.o $U/imgui/*.d $U/libm/*.o $U/libm/*.d
++	$(UPROGS) $(EXT2_UPROGS) $U/libm.a $U/gl/*.o $U/gl/*.d $U/imgui/*.o $U/imgui/*.d $U/libm/*.o $U/libm/*.d
+ 	# Remove numbered duplicate build products created by repeated Finder/copy
+ 	# operations (for example "_cat 12", "libc 28.a", "kernel 10").
+ 	# Every pattern is restricted to a known generated basename/extension so

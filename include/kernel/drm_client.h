@@ -39,5 +39,16 @@ int  drm_client_flip(int index);
 int  drm_client_cursor_set(const uint32 *argb, int w, int h, int hotx,
                            int hoty);
 int  drm_client_cursor_move(int x, int y, int visible);
+// Overlay plane above the primary and below the cursor, for one window's
+// video (camview): w x h pixels COLORREF (0x00BBGGRR), opaque.
+// overlay_buffer: a buffer the HVS no longer reads (may sleep a frame or
+// two); returns its index, -1 when there is no overlay plane.
+// overlay_set: idx >= 0 shows that buffer (filled by the caller) at x,y
+// from the next frame on; idx < 0 only moves / shows / hides it, and with
+// commit = 0 waits for the next drm_client_flip so the change lands in the
+// same frame as the new primary picture.
+int  drm_client_overlay_buffer(int w, int h, uint32 **kva);
+int  drm_client_overlay_set(int idx, int w, int h, int x, int y,
+                            int visible, int commit);
 
 #endif

@@ -18,19 +18,22 @@
   \label{fig:cam-arch-imx219}
 \end{sidewaysfigure}
 
-图~\ref{fig:cam-arch-imx219-display} 把同一条采集链继续延伸到显示端。Unicam 把
-RAW10 写入固定的 \code{CAMDMA} 槽；用户态或窗口系统完成 RAW10 解包、去马赛克和
-RGB 转换后，把结果写入 DRM scanout buffer。HVS 不理解 Bayer RAW10，只能读取 RGB
-或受支持的 YUV plane，因此图中两组 DMA 内存不能直接等同：左侧是摄像头采集槽，
-右侧是 HVS 扫描的显示缓冲。
+图~\ref{fig:cam-arch-imx219-display} 把同一条采集链继续延伸到显示端。Unicam 先在
+\code{CAMDMA} 的双槽间交替写 RAW10；\code{camview} 通过 V4L2 风格的 \code{mmap}/
+\code{DQBUF} 取得只读槽，在用户态转换到 \code{pic[0..2]} 三缓冲。窗口线程用
+\code{W32\_BLIT} 写窗口后缓冲，\code{EndPaint} 发布到窗口前 surface，win32k 再按 Z 序
+合成到 cached desktop shadow。present worker 只把 \code{damage} 与上一帧
+\code{prev\_damage} 的并集复制到离屏 KMS buddy 槽，最后由 \code{drm\_client\_flip()}
+在 vblank 切换。HVS 不理解 Bayer RAW10，只能读取 RGB 或受支持的 YUV plane，因此左侧
+CAMDMA 采集槽与右侧 scanout 槽是两组不同的物理内存。
 
 \begin{sidewaysfigure}
   \centering
-  \includegraphics[width=\linewidth,height=0.90\textheight,keepaspectratio]{figure/imx219-camera-arch-hvs.pdf}
-  \caption{IMX219 从曝光、CSI-2 传输、Unicam DMA、\code{/dev/video0} 和用户态处理，
-    一直到 DRM/KMS、HVS 多平面合成、Pixel Valve 2 与 HDMI 的端到端路径。圆圈中的
-    0～12 对应一次采集的阶段；采集缓冲保存 RAW10，HVS plane 指向的是转换后的 RGB
-    scanout，二者当前由 CPU 转换步骤连接}
+  \includegraphics[width=\linewidth,height=0.90\textheight,keepaspectratio]{figure/imx219-camera-arch-native.pdf}
+  \caption{IMX219 从曝光、CSI-2 传输、Unicam DMA、\code{/dev/video0} 和 camview 用户态
+    三缓冲，一直到 win32k 窗口双缓冲、desktop shadow、DRM/KMS buddy 双 scanout、HVS
+    dlist 双表、Pixel Valve 2 与 HDMI 的端到端路径。采集槽保存 RAW10，HVS plane 指向
+    转换和合成后的 RGB scanout；两组双缓冲分别防止采集覆盖与显示撕裂}
   \label{fig:cam-arch-imx219-display}
 \end{sidewaysfigure}
 

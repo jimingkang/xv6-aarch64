@@ -248,7 +248,9 @@ CFLAGS += $(shell $(CC) -fno-stack-protector -E -x c /dev/null >/dev/null 2>&1 &
 
 # Keep libc/POSIX headers out of the kernel include namespace.  Kernel and
 # user code both see include/uapi, while only user objects see user/include.
-USER_CFLAGS = $(CFLAGS) -I$U/include
+# User tasks get their own FP/SIMD state (scheduler saves v0-v31/fpsr/fpcr),
+# so user code is built with FP enabled; the last -mcpu wins over +nofp.
+USER_CFLAGS = $(CFLAGS) -I$U/include -mcpu=cortex-a53
 
 # Verbose filesystem teaching trace.  Use `make FS_TRACE=1` to print the
 # superblock, inode-cache and pathname-walk call chain (for example `ls /`).
@@ -536,7 +538,7 @@ install-rpi3-ext2: $(KERNEL_IMAGE) $(EXT2_IMAGE)
 # separate from the raw-device recipe makes it possible to inspect/test the
 # exact bytes which will be installed before touching an SD-card partition.
 .PHONY: ext2root-image
-ext2root-image: $$(UPROGS) $U/libc.so $U/ld-xv6.so modules_install
+ext2root-image: $$(UPROGS) $$(EXT2_UPROGS) $U/libc.so $U/ld-xv6.so modules_install
 	truncate -s $(EXT2_SIZE) "$(EXT2_IMAGE)"
 	$(MKE2FS) -F -t ext2 -b 4096 \
 	  -O filetype,sparse_super,large_file,^has_journal,^extent,^64bit,^metadata_csum \
@@ -545,7 +547,7 @@ ext2root-image: $$(UPROGS) $U/libc.so $U/ld-xv6.so modules_install
 	                  mnt/ext2/video etc root usr usr/bin lib; do \
 	       echo "mkdir $$d"; \
 	   done; \
-	   for f in $(UPROGS); do n=$${f#$U/_}; echo "write $$f bin/$$n"; done; \
+	   for f in $(UPROGS) $(EXT2_UPROGS); do n=$${f#$U/_}; echo "write $$f bin/$$n"; done; \
 	   echo "write $U/_init init"; \
 	   echo "write $U/libc.so lib/libc.so"; \
 	   echo "write $U/ld-xv6.so lib/ld-xv6.so"; \
@@ -721,6 +723,70 @@ $U/_lvgldemo: $U/lvgldemo.o $U/lvgl/lvgl.o $U/win32.o $(ULIB) $(USER_LINK_STAMP)
 	$(OBJDUMP) -S $@ > $U/lvgldemo.asm
 	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/lvgldemo.sym
 
+# ---------------------------------------------------------------------------
+# Dear ImGui (user/imgui, MIT) and imguidemo, the first C++ program on this
+# branch.  The cross compiler ships no C++ library and user/include is C-only,
+# so ImGui is built -nostdinc against GCC's freestanding headers plus the
+# extern "C" wrappers in user/imgui/xv6inc; imgui_xv6_rt.cpp supplies the
+# C++ runtime bits and the libc pieces ImGui needs that libc.so lacks
+# (vsnprintf with %f/widths, sscanf, strtod, qsort).  Float maths come from
+# musl's libm (user/libm), which needs the per-task FP/SIMD state in
+# kernel/arch/arm64/swtch.S.  The binary is ~1.5 MB: too big for xv6fs
+# (MAXFILE 268 KB), so it is installed only into the ext2 root
+# (EXT2_UPROGS), not fs.img.
+# ---------------------------------------------------------------------------
+CXX = $(TOOLPREFIX)g++
+GCC_INCLUDE := $(shell $(CC) -print-file-name=include)
+LIBGCC := $(shell $(CC) -print-libgcc-file-name)
+IMGUI_CXXFLAGS = -std=c++17 -O2 -g -mcpu=cortex-a53 -ffreestanding -fno-common -fPIE -MD \
+	-nostdinc -nostdinc++ -isystem $U/imgui/xv6inc -isystem $(GCC_INCLUDE) \
+	-fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-stack-protector \
+	-DIMGUI_USER_CONFIG=\"imconfig_xv6.h\" -I$U/imgui -I. -Iinclude -Wall
+IMGUI_OBJS = $(addprefix $U/imgui/,imgui.o imgui_draw.o imgui_widgets.o \
+	imgui_tables.o imgui_demo.o imgui_impl_xv6.o imgui_xv6_rt.o)
+# Static pattern rules: make 3.81 (macOS) would otherwise pick the generic
+# $U/%.o: $U/%.c rule.
+$(IMGUI_OBJS) $U/imguidemo.o: %.o: %.cpp
+	$(CXX) $(IMGUI_CXXFLAGS) -c -o $@ $<
+
+# musl's libm (user/libm), linked statically into the programs that use it.
+LIBM_OBJS = $(patsubst %.c,%.o,$(wildcard $U/libm/*.c))
+$(LIBM_OBJS): $U/libm/%.o: $U/libm/%.c
+	$(CC) -O2 -g -mcpu=cortex-a53 -ffreestanding -fno-common -fPIE -fno-builtin \
+	  -fno-stack-protector -nostdinc -I$U/libm -I$U/include -isystem $(GCC_INCLUDE) \
+	  -std=c99 -w -MD -c -o $@ $<
+$U/libm.a: $(LIBM_OBJS)
+	$(AR) rcs $@ $^
+
+# Entry _xv6im_start runs static constructors and gives main a 1 MB stack.
+$U/_imguidemo: $U/imguidemo.o $(IMGUI_OBJS) $U/win32.o $U/libm.a $(ULIB) $(USER_LINK_STAMP)
+	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e _xv6im_start -o $@ $U/imguidemo.o \
+	  $(IMGUI_OBJS) $U/win32.o $U/libm.a $(ULIB) $(LIBGCC)
+	$(OBJCOPY) --strip-debug $@
+
+# xgl: software OpenGL 1.x subset (user/gl), built -O2 for the rasterizer.
+XGL_OBJS = $U/gl/gl.o $U/gl/glshapes.o
+$(XGL_OBJS): $U/gl/%.o: $U/gl/%.c $U/gl/gl.h $U/gl/glshapes.h
+	$(CC) $(filter-out -Os,$(USER_CFLAGS)) -O2 -fno-math-errno -c -o $@ $<
+
+# glgears: the classic three-gear demo on xgl in a win32k window.
+$U/_glgears: $U/glgears.o $(XGL_OBJS) $U/win32.o $U/libm.a $(ULIB) $(USER_LINK_STAMP)
+	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e main -o $@ $U/glgears.o $(XGL_OBJS) \
+	  $U/win32.o $U/libm.a $(ULIB)
+	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/glgears.sym
+	$(OBJCOPY) --strip-debug $@
+
+# gldemo ("HOLO LAB"): xgl renders a 3D scene that Dear ImGui shows with
+# ImGui::Image() and controls from a side panel.
+$U/gldemo.o: %.o: %.cpp
+	$(CXX) $(IMGUI_CXXFLAGS) -c -o $@ $<
+$U/_gldemo: $U/gldemo.o $(IMGUI_OBJS) $(XGL_OBJS) $U/win32.o $U/libm.a $(ULIB) $(USER_LINK_STAMP)
+	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e _xv6im_start -o $@ $U/gldemo.o \
+	  $(IMGUI_OBJS) $(XGL_OBJS) $U/win32.o $U/libm.a $(ULIB) $(LIBGCC)
+	$(OBJCOPY) --strip-debug $@
+
+EXT2_UPROGS = $U/_imguidemo $U/_gldemo
+
 # Windowed programs: each is its own process on top of the kernel window
 # manager (win32k), linked with the user32/gdi32 library in win32.c.
 WINPROGS = explorer notepad calc cmd taskmgr
@@ -811,6 +877,8 @@ UPROGS=\
 	$U/_reboot\
 	$U/_wget\
 	$U/_posixtest\
+	$U/_fptest\
+	$U/_glgears\
 
 # ---------------------------------------------------------------------------
 # Loadable kernel modules (.ko): the =m half of the driver model.
@@ -860,7 +928,7 @@ $(EXT2_IMAGE):
 	  -L $(EXT2_LABEL) $@
 
 KERNEL_DEPS = $(OBJS:.o=.d) $(MODULES:.ko=.mod.d)
--include $(KERNEL_DEPS) kernel/buildinfo.d user/*.d
+-include $(KERNEL_DEPS) kernel/buildinfo.d user/*.d $(wildcard user/imgui/*.d)
 
 .PHONY: clean-t113 modules_install
 clean-t113:
@@ -878,7 +946,7 @@ clean: clean-t113
 	$(MODULES) $(MODULES:.ko=.mod.o) $(MODULES:%=%.raw) \
 	mkfs/mkfs .gdbinit $U/libc.a $U/libc.so $U/ld-xv6.so $U/.dynamic-user $U/.static-user \
         $U/usys.S \
-	$(UPROGS)
+	$(UPROGS) $(EXT2_UPROGS) $U/libm.a $U/gl/*.o $U/gl/*.d $U/imgui/*.o $U/imgui/*.d $U/libm/*.o $U/libm/*.d
 	# Remove numbered duplicate build products created by repeated Finder/copy
 	# operations (for example "_cat 12", "libc 28.a", "kernel 10").
 	# Every pattern is restricted to a known generated basename/extension so

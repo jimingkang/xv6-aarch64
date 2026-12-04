@@ -107,15 +107,6 @@ static struct drm_client_scanout fbk;  // the two KMS scanout buffers
 static int fb_ok;               // display acquired (under wm)
 static int mx, my, mouse_seen, pdx, pdy;
 static int pointer_devices;     // registered EV_REL X/Y devices
-// Board A/B switches for the camview band hunt (cmdline):
-//   w32dmacopy=0     shadow -> back slot with the CPU (memmove + dc cvac)
-//                    instead of the bcm2835 DMA engine
-//   w32fullpresent=1 copy the whole screen on every present instead of
-//                    damage U prev_damage
-static int w32_dmacopy = 1, w32_fullpresent;
-static int present_diag;        // first presents are logged
-int vc4_native_scan_info(uint32 *list, uint32 *displact, uint32 *ptr,
-                         uint32 *front);
 static int cursor_hide;
 static uint32 *shadow;          // composed screen, cached RAM (see compose)
 static int shadow_order;        // shadow is __get_free_pages(shadow_order)
@@ -134,6 +125,21 @@ static int use_dma;             // DMA engine copies shadow -> scanout
 static int had_windows;         // a session ran since the display was acquired
 static struct workqueue presentwq;
 static struct work_struct present_work;
+
+// Overlay plane: one window's video (camview) on an HVS plane above the
+// desktop instead of through back -> surf -> shadow -> scanout (W32_OVERLAY,
+// like Windows' multiplane overlays).  Shown only while nothing covers the
+// video rectangle, so the plane never needs clipping; otherwise the window
+// paints its video the normal way.  ovl_mx orders overlay decisions with the
+// page flips (taken before wm); ovl_win/ovl_gen/ovl_rc/ovl_dirty are under
+// wm, ovl_ok/ovl_on/ovl_x/ovl_y under ovl_mx.
+static struct mutex ovl_mx;
+static int ovl_win = -1;        // window owning the plane, -1
+static uint ovl_gen;
+static struct w32_rect ovl_rc;  // video rectangle, window coordinates
+static int ovl_dirty;           // windows moved: recheck before presenting
+static uint32 ovl_ok;           // hwnd whose frame is in the plane, 0
+static int ovl_on, ovl_x, ovl_y;  // plane state last sent to KMS
 static int shift, ctrl, caps;
 static uint64 last_click_us;
 static int last_click_w = -1, last_click_x, last_click_y;
@@ -431,38 +437,104 @@ draw_sw_cursor(int b, struct w32_rect c)
   }
 }
 
+static void invalidate_screen_on(int i, struct w32_rect s);
+
+// Caller holds wm.  May the overlay plane show ovl_win's video now, and
+// where on the screen?  Only when the whole rectangle is on screen, on the
+// window, and no shown window above it overlaps it.  Needs the hardware
+// cursor (a software one is drawn into the desktop, under the plane).
+static int
+overlay_want_locked(int *sx, int *sy, struct w32_rect *scr_rc)
+{
+  int i = ovl_win, k;
+
+  if(i < 0 || !wins[i].used || wins[i].gen != ovl_gen || !shown(i) || !hwcur)
+    return 0;
+  struct w32_rect r = ovl_rc;
+  r.left += wins[i].rc.left; r.right += wins[i].rc.left;
+  r.top += wins[i].rc.top; r.bottom += wins[i].rc.top;
+  struct w32_rect scr = { 0, 0, fbk.width, fbk.height };
+  struct w32_rect in = risect(risect(r, scr), wins[i].rc);
+  if(rempty(&r) || in.left != r.left || in.top != r.top ||
+     in.right != r.right || in.bottom != r.bottom)
+    return 0;
+  for(k = 0; k < nz && z[k] != i; k++)
+    ;
+  for(k++; k < nz; k++){
+    struct w32_rect x = risect(r, wins[z[k]].rc);
+    if(shown(z[k]) && !rempty(&x))
+      return 0;
+  }
+  *sx = r.left;
+  *sy = r.top;
+  if(scr_rc)
+    *scr_rc = r;
+  return 1;
+}
+
 static void
 present_fn(struct work_struct *work)
 {
   (void)work;
   for(;;){
+    mutex_lock(&ovl_mx);
     mutex_lock(&wm);
     if(!fb_ok){
       mutex_unlock(&wm);
+      mutex_unlock(&ovl_mx);
       return;
     }
+    // Overlay: follow the window, hide it when something covers it.
+    int ovl_change = 0, ovl_want = 0, ox = 0, oy = 0;
+    if(ovl_dirty){
+      struct w32_rect orc;
+      ovl_dirty = 0;
+      ovl_want = ovl_win >= 0 && ovl_ok == hwnd_of(ovl_win) &&
+                 overlay_want_locked(&ox, &oy, &orc);
+      if(ovl_want != ovl_on || (ovl_want && (ox != ovl_x || oy != ovl_y)))
+        ovl_change = 1;
+      if(ovl_on && !ovl_want && ovl_win >= 0 && wins[ovl_win].used &&
+         wins[ovl_win].gen == ovl_gen){
+        // The window's surface under the plane is stale: have it painted.
+        struct w32_rect r = ovl_rc;
+        r.left += wins[ovl_win].rc.left; r.right += wins[ovl_win].rc.left;
+        r.top += wins[ovl_win].rc.top; r.bottom += wins[ovl_win].rc.top;
+        invalidate_screen_on(ovl_win, r);
+      }
+    }
     if(rempty(&damage) && !cursor_dirty){
+      if(ovl_change){
+        // Nothing to flip: apply the plane change on its own.
+        mutex_unlock(&wm);
+        drm_client_overlay_set(-1, 0, 0, ox, oy, ovl_want, 1);
+        ovl_on = ovl_want;
+        ovl_x = ox;
+        ovl_y = oy;
+        mutex_unlock(&ovl_mx);
+        continue;
+      }
       if(nwin == 0 && had_windows){
         // Session over and the last (cleared) frame is up: hand the
         // display back to KMS so a user-space DRM master may open card0.
         fb_ok = 0;
         had_windows = 0;
+        ovl_win = -1;
+        ovl_ok = 0;
+        ovl_on = 0;
         mutex_unlock(&wm);
         drm_client_release();
+        mutex_unlock(&ovl_mx);
         printf("win32k: display released\n");
         return;
       }
       mutex_unlock(&wm);
+      mutex_unlock(&ovl_mx);
       return;
     }
     int b = single_buf ? front : 1 - front;
     struct w32_rect reg = damage;
     if(!single_buf)
       runion(&reg, prev_damage);
-    if(w32_fullpresent){
-      struct w32_rect all = { 0, 0, fbk.width, fbk.height };
-      reg = all;
-    }
     int vis = !hwcur && cursor_visible();
     struct w32_rect cur = cursor_rect();
     if(!hwcur){
@@ -471,19 +543,6 @@ present_fn(struct work_struct *work)
         runion(&reg, cur);
     }
     copy_to_buffer(b, reg);
-    if(present_diag < 8){
-      uint32 l = 0, at = 0, ptr = 0, fr = 0;
-      int ok = vc4_native_scan_info(&l, &at, &ptr, &fr) == 0;
-      present_diag++;
-      printf("win32k: present #%d wrote slot %d pa=%p rect=(%d,%d)-(%d,%d) "
-             "%s; ", present_diag, b, (void *)fbk.buf_pa[b], reg.left,
-             reg.top, reg.right, reg.bottom, use_dma ? "DMA" : "CPU");
-      if(ok)
-        printf("HVS walking list %d (DISPLACT1 %d) ptr=%x, vc4 front slot "
-               "%d\n", l, at, ptr, fr);
-      else
-        printf("scan info n/a (not vc4_native)\n");
-    }
     swcur_in[b].left = swcur_in[b].right = 0;
     if(vis && !rempty(&cur)){
       draw_sw_cursor(b, cur);
@@ -494,8 +553,18 @@ present_fn(struct work_struct *work)
     cursor_dirty = 0;
     mutex_unlock(&wm);
 
-    if(single_buf)
+    if(ovl_change){
+      // With a flip coming, the plane change goes into the same new list,
+      // so the plane and the desktop under it change in the same frame.
+      drm_client_overlay_set(-1, 0, 0, ox, oy, ovl_want, single_buf);
+      ovl_on = ovl_want;
+      ovl_x = ox;
+      ovl_y = oy;
+    }
+    if(single_buf){
+      mutex_unlock(&ovl_mx);
       continue;
+    }
     // Sleeps until vblank: at most one present per frame, and the input
     // work and system calls keep running meanwhile.
     if(drm_client_flip(b) == 0){
@@ -503,11 +572,15 @@ present_fn(struct work_struct *work)
     } else {
       printf("win32k: page flip failed; drawing into the front buffer\n");
       single_buf = 1;
+      if(ovl_on)
+        drm_client_overlay_set(-1, 0, 0, 0, 0, 0, 1);
+      ovl_on = 0;
       mutex_lock(&wm);
       struct w32_rect all = { 0, 0, fbk.width, fbk.height };
       runion(&damage, all);
       mutex_unlock(&wm);
     }
+    mutex_unlock(&ovl_mx);
   }
 }
 
@@ -561,17 +634,7 @@ ensure_display(void)
   }
   if(hwcur)
     drm_client_cursor_move(mx, my, 0);
-  {
-    char o[4];
-    w32_dmacopy = !(cmdline_get("w32dmacopy", o, sizeof(o)) && o[0] == '0');
-    w32_fullpresent = cmdline_get("w32fullpresent", o, sizeof(o)) &&
-                      o[0] == '1';
-  }
-  use_dma = w32_dmacopy && bcm2835_dma_available();
-  present_diag = 0;
-  printf("win32k: present switches w32dmacopy=%d w32fullpresent=%d "
-         "(slot pa %p / %p)\n", w32_dmacopy, w32_fullpresent,
-         (void *)fbk.buf_pa[0], (void *)fbk.buf_pa[1]);
+  use_dma = bcm2835_dma_available();
   fb_ok = 1;
   printf("win32k: %dx%d on %s KMS, %s, %s cursor, %s copies\n",
          fbk.width, fbk.height, fbk.backend,
@@ -661,6 +724,10 @@ compose(struct w32_rect s)
               w->surf + (y - w->rc.top) * w->sw + (r.left - w->rc.left),
               (r.right - r.left) * 4);
   }
+  // Every window move, raise, show and hide recomposes: the overlay plane
+  // is rechecked by the present that follows.
+  if(ovl_win >= 0)
+    ovl_dirty = 1;
   shadow_to_fb(s);
 }
 
@@ -808,6 +875,11 @@ destroy_locked(int i)
   if(ncw == i) ncw = -1;
   if(shellw == i) shellw = -1;
   if(last_click_w == i) last_click_w = -1;
+  if(ovl_win == i){
+    ovl_win = -1;               // the present hides the plane
+    ovl_dirty = 1;
+    queue_present();
+  }
   if(was_shown)
     damage_screen(r);
   if(wins[i].surf)
@@ -1485,6 +1557,94 @@ sys_blit(uint32 h, uint64 uarg)
   return 0;
 }
 
+// W32_OVERLAY: put a frame of window h's video on the overlay plane.
+static int
+sys_overlay(uint32 h, uint64 uarg)
+{
+  struct proc *p = myproc();
+  struct w32_overlay o;
+  int sx, sy;
+
+  if(copyin(p->vm->pagetable, (char *)&o, uarg, sizeof(o)) < 0)
+    return -1;
+  mutex_lock(&wm);
+  int i = index_of(h);
+  if(i < 0 || wins[i].owner != p->tgid || !fb_ok){
+    mutex_unlock(&wm);
+    return -1;
+  }
+  if(o.pixels == 0){              // give the plane up
+    if(ovl_win == i){
+      ovl_win = -1;
+      ovl_dirty = 1;
+      queue_present();
+    }
+    mutex_unlock(&wm);
+    return 0;
+  }
+  if(o.w <= 0 || o.h <= 0 || o.pitch < o.w || o.x < 0 || o.y < 0 ||
+     o.x + o.w > wins[i].sw || o.y + o.h > wins[i].sh){
+    mutex_unlock(&wm);
+    return -1;
+  }
+  if(ovl_win >= 0 && ovl_win != i && wins[ovl_win].used &&
+     wins[ovl_win].gen == ovl_gen){
+    mutex_unlock(&wm);
+    return 0;                     // another window has it
+  }
+  if(ovl_win != i || ovl_gen != wins[i].gen){
+    ovl_win = i;
+    ovl_gen = wins[i].gen;
+  }
+  struct w32_rect want = { o.x, o.y, o.x + o.w, o.y + o.h };
+  ovl_rc = want;
+  if(!overlay_want_locked(&sx, &sy, 0)){
+    ovl_dirty = 1;                // hide it if it is up
+    queue_present();
+    mutex_unlock(&wm);
+    return 0;
+  }
+  mutex_unlock(&wm);
+
+  uint32 *kva;
+  int b = drm_client_overlay_buffer(o.w, o.h, &kva);
+  if(b < 0)
+    return 0;                     // no plane: paint it
+  int bad = 0;
+  for(int r = 0; r < o.h && !bad; r++)
+    if(copyin(p->vm->pagetable, (char *)(kva + r * o.w),
+              o.pixels + (uint64)r * o.pitch * 4, o.w * 4) < 0)
+      bad = 1;
+
+  mutex_lock(&ovl_mx);
+  mutex_lock(&wm);
+  int vis = !bad && fb_ok && ovl_win == i && wins[i].used &&
+            wins[i].gen == ovl_gen && overlay_want_locked(&sx, &sy, 0);
+  mutex_unlock(&wm);
+  // The buffer becomes the plane's in any case (that also hands back the
+  // one it replaces); shown only if the window is still uncovered.
+  int r = drm_client_overlay_set(b, o.w, o.h, vis ? sx : ovl_x,
+                                 vis ? sy : ovl_y, vis, 1);
+  if(r == 0){
+    if(vis && !ovl_on){
+      static int logged;
+      if(logged++ < 4)
+        printf("win32k: window %x video on the overlay plane at %d,%d "
+               "(%dx%d)\n", h, sx, sy, o.w, o.h);
+    }
+    ovl_ok = h;
+    ovl_on = vis;
+    if(vis){
+      ovl_x = sx;
+      ovl_y = sy;
+    }
+  }
+  mutex_unlock(&ovl_mx);
+  if(bad)
+    return -1;
+  return r == 0 && vis;
+}
+
 long
 sys_win32k(void)
 {
@@ -1505,6 +1665,8 @@ sys_win32k(void)
     return sys_gdi((uint32)a1, a2, (int)a3);
   case W32_BLIT:
     return sys_blit((uint32)a1, a2);
+  case W32_OVERLAY:
+    return sys_overlay((uint32)a1, a2);
   case W32_SCREEN:
     if(ensure_display() < 0)
       return -1;
@@ -1751,6 +1913,7 @@ static void
 win32k_init(void)
 {
   mutex_init(&wm, "win32k");
+  mutex_init(&ovl_mx, "win32k-overlay");
   initlock(&qlk, "win32k-queues");
   initlock(&rawlk, "win32k-input");
   init_workqueue(&w32wq, "win32k", 1);

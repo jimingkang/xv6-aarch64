@@ -6,7 +6,10 @@
 // Each rectangle becomes a chain of control blocks: one block when the rows
 // are contiguous (full-width damage), else one block per row.  Per-row
 // blocks avoid the DMA "2D mode", whose YLENGTH is documented ambiguously
-// (rows or rows-1) between the datasheet and its errata.
+// (rows or rows-1) between the datasheet and its errata.  cmdline dmatd=1
+// uses 2D mode anyway -- one block per rectangle, STRIDE skipping to the
+// next row -- after a boot-time self-test has measured which of the two
+// the engine does (td_self_test); a failed or odd test keeps per-row blocks.
 //
 // Channel 4 is a full (non-lite) channel inside the ARM's share of the
 // firmware's dma-channel-mask (0x7f35 on Raspberry Pi 3).
@@ -41,6 +44,7 @@
 #define CS_ABORT        (1U << 30)
 #define CS_RESET        (1U << 31)
 
+#define TI_TDMODE       (1U << 1)    // 2D: LEN = YLENGTH << 16 | XLENGTH
 #define TI_WAIT_RESP    (1U << 3)
 #define TI_DEST_INC     (1U << 4)
 #define TI_DEST_WIDTH   (1U << 5)    // 128-bit writes
@@ -72,6 +76,11 @@ static struct mutex dma_lock;
 static struct dma_cb *cbs;
 static uint64 cbs_pa;
 static int dma_ok;
+// 2D mode (dmatd=1): YLENGTH for `rows` rows is rows - td_minus, as the
+// self-test found (1: rows - 1, 0: rows); td_on = 0 means per-row blocks.
+static int td_on, td_minus, td_checked;
+static uint32 td_cbs, row_cbs;  // statistics: blocks saved
+static void td_self_test(void);
 
 static inline uint32
 rd(uint64 a)
@@ -107,6 +116,19 @@ channel_reset(void)
 int
 bcm2835_dma_available(void)
 {
+  static int opts_checked;
+
+  // The command line is read after the root mount, long after
+  // bcm2835_dma_init(): look at dma2d= on first use (win32k asks here
+  // before its first copy).
+  if(dma_ok && !opts_checked){
+    char opt[4];
+    opts_checked = 1;
+    if(cmdline_get("dma2d", opt, sizeof(opt)) && opt[0] == '0'){
+      dma_ok = 0;
+      printf("bcm2835-dma: blitter disabled by dma2d=0; CPU copies\n");
+    }
+  }
   return dma_ok;
 }
 
@@ -120,6 +142,13 @@ bcm2835_dma_copy(const struct dma_rect *r, int n)
   if(!dma_ok || n <= 0)
     return n == 0 ? 0 : -1;
   mutex_lock(&dma_lock);
+  if(!td_checked){
+    // The command line is read after the root mount, long after init.
+    char opt[4];
+    td_checked = 1;
+    if(cmdline_get("dmatd", opt, sizeof(opt)) && opt[0] == '1')
+      td_self_test();
+  }
   for(int i = 0; i < n; i++){
     const struct dma_rect *d = &r[i];
     // 128-bit beats only when every row start and length allow it.
@@ -137,6 +166,24 @@ bcm2835_dma_copy(const struct dma_rect *r, int n)
       cbs[k].len = d->row_bytes * d->rows;
       cbs[k].stride = 0;
       k++;
+      continue;
+    }
+    int ss = (int)d->src_pitch - (int)d->row_bytes;
+    int ds = (int)d->dst_pitch - (int)d->row_bytes;
+    if(td_on && d->row_bytes <= 0xffff && d->rows - td_minus <= 0x3fff &&
+       ss >= -32768 && ss <= 32767 && ds >= -32768 && ds <= 32767){
+      // One block: XLENGTH bytes per row, YLENGTH rows, STRIDE added to
+      // source and destination after each row (D_STRIDE high, S_STRIDE low).
+      if(k >= CB_MAX)
+        goto fail;
+      cbs[k].ti = ti | TI_TDMODE;
+      cbs[k].src = BUS(d->src_pa);
+      cbs[k].dst = BUS(d->dst_pa);
+      cbs[k].len = ((d->rows - td_minus) << 16) | d->row_bytes;
+      cbs[k].stride = ((uint32)(ds & 0xffff) << 16) | (uint32)(ss & 0xffff);
+      k++;
+      td_cbs++;
+      row_cbs += d->rows;
       continue;
     }
     for(uint32 y = 0; y < d->rows; y++){
@@ -167,8 +214,16 @@ bcm2835_dma_copy(const struct dma_rect *r, int n)
                      CS_PANIC(15));
   // A full 640x480 frame is ~1.2 MB: a few milliseconds.  Poll, yielding
   // the CPU, with a generous bound.
+  // Wait for ACTIVE to drop, not for END: END is set at the end of *every*
+  // control block, so with one CB per row (any rect narrower than the
+  // screen) the old END test returned after the first row while the engine
+  // was still copying the rest -- win32k then flipped a half-copied buffer
+  // and the next copy rewrote CONBLK_AD under the running chain: horizontal
+  // bands / stair-stepped bars in camview on the board (CPU copies fixed
+  // them).  QEMU runs a whole chain at once, so it never showed there.
+  // ACTIVE clears once the last CB (NEXT = 0) is done.
   deadline = r_cntvct_el0() + r_cntfrq_el0() / 10;
-  while(((cs = rd(DMA_CH(DMA_CS))) & CS_END) == 0){
+  while((cs = rd(DMA_CH(DMA_CS))) & CS_ACTIVE){
     if((cs & CS_ERROR) || r_cntvct_el0() >= deadline)
       goto fail_running;
     yield();
@@ -291,11 +346,97 @@ bcm2835_dma_store(uint32 bus_dst, const uint32 *src, int n)
   return r;
 }
 
+// Run one control block on the blitter channel and wait for ACTIVE to drop
+// (at boot, before anyone else uses it).  0 on success.
+static int
+run_one(struct dma_cb *cb, uint64 cb_pa)
+{
+  uint64 deadline;
+  uint32 cs;
+
+  clean_range(cb, sizeof(*cb));
+  wr(DMA_CH(DMA_CS), CS_END | CS_INT);
+  wr(DMA_CH(DMA_DEBUG), DEBUG_ERRORS);
+  wr(DMA_CH(DMA_CONBLK_AD), BUS(cb_pa));
+  wr(DMA_CH(DMA_CS), CS_ACTIVE | CS_WAIT_WRITES | CS_PRIORITY(8) |
+                     CS_PANIC(15));
+  deadline = r_cntvct_el0() + r_cntfrq_el0() / 100;     // 10 ms
+  while((cs = rd(DMA_CH(DMA_CS))) & CS_ACTIVE)
+    if((cs & CS_ERROR) || r_cntvct_el0() >= deadline){
+      channel_reset();
+      return -1;
+    }
+  wr(DMA_CH(DMA_CS), CS_END | CS_INT);
+  return (cs & CS_ERROR) ? -1 : 0;
+}
+
+static void
+inval_range(void *buf, uint64 len)
+{
+  uint64 p = (uint64)buf & ~63ULL, end = (uint64)buf + len;
+
+  for(; p < end; p += 64)
+    asm volatile("dc civac, %0" :: "r"(p) : "memory");
+  asm volatile("dsb sy" ::: "memory");
+}
+
+// dmatd=1: copy a 16-byte-wide, 3-row rectangle (pitch 64) in 2D mode with
+// YLENGTH = 3 and count the rows that arrive: 3 means YLENGTH is the row
+// count, 4 means rows - 1 ("+1" in the errata).  Uses the control-block
+// pages, before the first real copy.
+static void
+td_self_test(void)
+{
+  uint8 *src = (uint8 *)cbs + 4096, *dst = (uint8 *)cbs + 8192;
+  uint64 src_pa = cbs_pa + 4096, dst_pa = cbs_pa + 8192;
+  const int pitch = 64, w = 16, y = 3;
+
+  for(int i = 0; i < 8 * pitch; i++){
+    src[i] = (uint8)(i / pitch + 1);    // row r holds r+1
+    dst[i] = 0xee;
+  }
+  clean_range(src, 8 * pitch);
+  inval_range(dst, 8 * pitch);          // clean too: no dirty line later
+  cbs[0].ti = TI_WAIT_RESP | TI_SRC_INC | TI_DEST_INC | TI_TDMODE;
+  cbs[0].src = BUS(src_pa);
+  cbs[0].dst = BUS(dst_pa);
+  cbs[0].len = ((uint32)y << 16) | w;
+  cbs[0].stride = ((uint32)(pitch - w) << 16) | (uint32)(pitch - w);
+  cbs[0].next = 0;
+  cbs[0].pad[0] = cbs[0].pad[1] = 0;
+  if(run_one(&cbs[0], cbs_pa) < 0){
+    printf("bcm2835-dma: 2D-mode self-test failed to run; per-row blocks\n");
+    return;
+  }
+  inval_range(dst, 8 * pitch);
+  int rows = 0, bad = 0;
+  for(int r = 0; r < 8; r++){
+    int copied = dst[r * pitch] != 0xee;
+    for(int x = 0; x < pitch; x++){
+      uint8 want = copied && x < w ? (uint8)(r + 1) : 0xee;
+      if(dst[r * pitch + x] != want)
+        bad = 1;
+    }
+    if(copied){
+      if(r != rows)
+        bad = 1;                // a gap: not a plain top-down copy
+      rows++;
+    }
+  }
+  if(bad || (rows != y && rows != y + 1)){
+    printf("bcm2835-dma: 2D-mode self-test: YLENGTH %d gave %d rows%s; "
+           "per-row blocks\n", y, rows, bad ? " (bad data)" : "");
+    return;
+  }
+  td_minus = rows == y + 1;
+  td_on = 1;
+  printf("bcm2835-dma: 2D mode on (dmatd=1): YLENGTH = rows%s, one control "
+         "block per rectangle\n", td_minus ? " - 1" : "");
+}
+
 static void
 bcm2835_dma_init(void)
 {
-  char opt[8];
-
   mutex_init(&dma_lock, "bcm2835-dma");
   initlock(&store_lock, "bcm2835-dma-store");
   if((store_cb = __get_free_pages(0)) != 0){
@@ -307,10 +448,6 @@ bcm2835_dma_init(void)
     wr(STORE_CH(DMA_DEBUG), DEBUG_ERRORS);
     store_ok = 1;
   }
-  if(cmdline_get("dma2d", opt, sizeof(opt)) && opt[0] == '0'){
-    printf("bcm2835-dma: disabled by dma2d=0\n");
-    return;
-  }
   if((cbs = __get_free_pages(CB_ORDER)) == 0)
     return;
   cbs_pa = V2P(cbs);
@@ -319,6 +456,7 @@ bcm2835_dma_init(void)
   dma_ok = 1;
   printf("bcm2835-dma: channel %d as 2D blitter, %d control blocks\n",
          DMA_CHAN, CB_MAX);
+
 }
 
 module_init_ord("bcm2835-dma", bcm2835_dma_init, 15);

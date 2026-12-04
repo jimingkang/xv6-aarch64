@@ -32,8 +32,8 @@
 // work item runs the same service routine as a watchdog/fallback on boards
 // where legacy IRQ 39 is not routed; the user process sleeps in both cases.
 // Two DMA slots allow one frame to be owned by userspace while the other is
-// NEXT/ACTIVE, and a read-only Normal-NC mmap provides an optional zero-copy
-// dequeue API without cache-attribute aliases.
+// NEXT/ACTIVE, and a read-only mmap (cacheable, invalidated at DQBUF;
+// camcache=0: Normal-NC) provides an optional zero-copy dequeue API.
 
 #include <kernel/types.h>
 #include <kernel/param.h>
@@ -183,6 +183,39 @@
 #define BUS(pa)       (0xc0000000U | (uint32)(pa))   // as DWC2_DMA_BUS
 _Static_assert(CAM_BUFFER_COUNT * CAM_SLOT_BYTES + PGSIZE <= CAMDMA_SIZE,
                "CAMDMA too small for frame slots + dummy page");
+
+// User mapping of the slots.  Default: cacheable (Normal WB), so the RAW10
+// unpack in camproc reads whole cache lines instead of one uncached DRAM
+// access per byte.  The mapping is read-only, so no line is ever dirty; the
+// lines it does pull in (also by speculation while Unicam is still writing)
+// are stale, so VIDIOC_DQBUF invalidates the slot after the frame is done
+// and before userspace gets it.  DC CIVAC by VA acts on the physical line
+// whatever the attributes of the VA used, so the kernel's Normal-NC alias
+// serves for it.  camcache=0 on the cmdline: the old Normal-NC mapping.
+static int cam_user_cached = -1;
+
+static int
+cam_mmap_cached(void)
+{
+  char o[4];
+
+  if(cam_user_cached < 0)
+    cam_user_cached = !(cmdline_get("camcache", o, sizeof(o)) && o[0] == '0');
+  return cam_user_cached;
+}
+
+static void
+cam_slot_invalidate(int slot, uint64 len)
+{
+  uint64 p = (uint64)FRAME_VA(slot), end = p + len;
+
+  if(len > CAM_SLOT_BYTES)
+    end = p + CAM_SLOT_BYTES;
+  asm volatile("dsb sy" ::: "memory");
+  for(p &= ~63ULL; p < end; p += 64)
+    asm volatile("dc civac, %0" :: "r"(p) : "memory");
+  asm volatile("dsb sy" ::: "memory");
+}
 
 #define CAM_WARMUP_MS      1500    // warm-up limit (polling fallback)
 #define CAM_TIMEOUT_MS     4000
@@ -1193,6 +1226,10 @@ fmt_out:
       releasesleep(&cam.busy);
       return -1;
     }
+    // Frame done: drop whatever the cacheable user mapping holds of the
+    // slot (stale lines, speculative fills during the capture).
+    if(cam_mmap_cached())
+      cam_slot_invalidate(slot, hdr.data_bytes);
     acquire(&cam.lock);
     cam_fill_v4l2_buffer(&b, slot);
     release(&cam.lock);
@@ -1316,12 +1353,20 @@ cammmap(struct file *f, struct vm_area_struct *vma)
      vma->vm_end - vma->vm_start != CAM_MMAP_BYTES ||
      (vma->vm_flags & (VM_WRITE | VM_EXEC)) || !(vma->vm_flags & VM_SHARED))
     return -1;
-  // Use the same Normal-NC attribute as the kernel alias.  Mixing cacheable
-  // and non-cacheable aliases for one physical DMA page is architecturally
-  // unsafe; RO applies only to CPU page-table accesses, not Unicam AXI writes.
-  if(remap_pfn_range(vma, vma->vm_start, CAMDMA_PA >> PGSHIFT,
-                     CAM_MMAP_BYTES, PTE_NORMAL_NC) < 0)
-    return -1;
+  // Cacheable by default (see cam_mmap_cached): the kernel alias stays
+  // Normal-NC and only ever reads, the user alias is read-only, and DQBUF
+  // invalidates the slot before handing it out.  camcache=0: Normal-NC.
+  {
+    static int said;
+    int cached = cam_mmap_cached();
+    if(!said++)
+      printf("unicam: slots mapped to userspace %s\n", cached ?
+             "cacheable, invalidated at DQBUF (camcache=0: Normal-NC)" :
+             "Normal-NC (camcache=0)");
+    if(remap_pfn_range(vma, vma->vm_start, CAMDMA_PA >> PGSHIFT,
+                       CAM_MMAP_BYTES, cached ? PTE_NORMAL : PTE_NORMAL_NC) < 0)
+      return -1;
+  }
   // As before the VMA framework, the mapping outlives close(fd), and the
   // last close still stops the stream: do not pin the file.
   vma->vm_flags |= VM_NOFILEREF;

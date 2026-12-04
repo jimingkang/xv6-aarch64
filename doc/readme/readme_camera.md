@@ -1045,16 +1045,25 @@ Camera，也可 `explorer camview &`）。它复用 camshot/camserver 的同一�
 JPEG 编码换成按行输出 RGB 的 `camproc_rgb_raw()`：
 
 ```text
-采集线程                                   窗口线程（消息循环）
-read(/dev/video0) -> RAW10 帧
-camproc_rgb_raw(half=1)                    WM_FDREADY: InvalidateRect(图像区)
-  黑电平 / 去马赛克 / 白平衡 / 电平 / gamma   WM_PAINT: SetDIBitsToDevice()
-  -> COLORREF 图像 pic[0|1] 交替写入             -> 内核 W32_BLIT 拷入窗口后缓冲
-PostMessage(WM_FDREADY)  ── 内核队列 ──>       EndPaint -> 前缓冲 -> 合成上屏
+Unicam / V4L2                 camview 采集线程                 窗口线程
+CAMDMA slot 0/1              v4l2cap_dqbuf()                  WM_FDREADY
+  FREE -> NEXT -> ACTIVE     RAW10 mmap 指针                  clear pending
+  -> DONE -> USER            camproc_rgb_raw(half=1)          InvalidateRect(图像区)
+       │                     -> pic[0..2] 中未占用的一张             │
+       └──────────────>       publish latest + pic_seq              ▼
+                             PostMessage（最多挂一条）       WM_PAINT
+                                                            claim painting
+                                                            SetDIBitsToDevice()
+                                                            EndPaint()
 ```
 
-- 两块 320x240 的 COLORREF 图像交替写入，`latest` 指向最新一块；窗口来不及画时只显示
-  最新帧，`pending` 标志保证同一时刻最多排队一条 `WM_FDREADY`。
+- 首选路径通过 V4L2 风格的 `REQBUFS`、`QBUF`、`STREAMON`、`DQBUF` 和只读 `mmap`
+  使用 CAMDMA 槽。当前 `USER` 槽在 RAW10 转换完成后才 `QBUF` 归还；只有该接口不可用
+  时才退回 `read()` 兼容路径。
+- RGB 转换结果使用三块 320x240 的 COLORREF 缓冲 `pic[0..2]`。采集线程避开窗口线程
+  正在使用的 `painting`，完成一帧后再原子发布 `latest`，所以慢绘制不会读到半帧。
+- `pending` 把连续采集事件合并为最多一条 `WM_FDREADY`；窗口来不及画时跳过旧帧而不堆积
+  消息。`camview -p` 可打印 capture/convert/paint 三段耗时与丢帧情况。
 - 线程间只用 `__atomic_load_n/__atomic_store_n`：用户态没有链接 outline-atomics 助手
   （`__aarch64_ldadd4_rel` 等），不能用 `__atomic_add_fetch`/`exchange`。
 - 窗口下方有 Pause、白平衡开关和帧率；`/dev/video0` 打不开或连续 3 次读不到帧（QEMU
@@ -1062,6 +1071,42 @@ PostMessage(WM_FDREADY)  ── 内核队列 ──>       EndPaint -> 前缓冲
   `demo: no sensor`。`camview -d` 可强制使用测试画面。
 - camview 不再映射 `/dev/fb0`：视频只是窗口内容，可以被拖动、遮挡、最小化；被完全
   遮住时内核不写屏。原来的全屏版本已被取代。
+
+#### 从 pic[] 到 HDMI：两级双缓冲和一次 KMS 翻页
+
+camview 发布 RGB 帧以后还要经过窗口系统和显示控制器。这里有五层内存对象，不能把它们
+都叫“帧缓冲”：
+
+| 层 | 缓冲 | 交接点 |
+|---|---|---|
+| 摄像头采集 | CAMDMA slot 0/1 + dummy | FE 把 ACTIVE 变 DONE；`DQBUF` 变 USER；`QBUF` 归还 FREE |
+| 用户 RGB | `pic[0..2]` | 采集线程发布 `latest`，窗口线程声明 `painting` |
+| 单窗口 surface | `kwnd.back` / `kwnd.surf` | GDI 只画 back；`EndPaint` 把已完成区域发布到 surf |
+| 桌面合成 | cached full-screen `shadow` | 按 Z 序与损坏区把各窗口 surf 合成为完整桌面 |
+| KMS scanout | ARM buddy slot 0 / slot 1 | 只更新离屏槽，再由 `drm_client_flip()` 在 vblank 切换 |
+
+```text
+pic[latest]
+   │ W32_BLIT / copyin
+   ▼
+window.back ── EndPaint ──> window.surf
+                                │ window_to_screen（Z 序、裁剪）
+                                ▼
+                         cached desktop shadow
+                                │ bcm2835 DMA 或 CPU，只复制 damage U prev_damage
+                                ▼
+                     KMS back slot 0/1（离屏、完整）
+                                │ drm_client_flip(back)
+                                ▼
+vc4_native：另一张 dlist 的桌面指针改为 back slot
+                                │ VFP/vblank；等待新表生效并多等一帧作为重用 fence
+                                ▼
+                     HVS -> FIFO1 -> Pixel Valve 2 -> HDMI
+```
+
+窗口双缓冲解决“合成器读到应用半画完的一帧”；KMS 双缓冲解决“CPU/DMA 改写 HVS 正在扫描
+的槽”。`shadow` 是合成缓存，不是第三个 scanout。翻页完成也不仅表示新列表已经提交，还要
+作为旧 front 槽可以重新使用的 fence；否则快速复用仍会在 camview 内出现粗横带。
 
 ## 10. 测试
 
