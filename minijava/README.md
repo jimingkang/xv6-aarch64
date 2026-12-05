@@ -19,7 +19,7 @@ minijava/
 ├── jvm/plat.h          JVM 需要的操作系统服务（内存、文件、线程、信号量、时间）
 ├── jvm/plat_xv6.c      ……在 xv6 上的实现（sbrk、thread_clone、tjoin、sync_create(SYNC_SEM) 等）
 ├── jvm/plat_host.c     ……在 Linux/macOS 上的实现（pthread），方便在开发机上对照 HotSpot 测试
-├── examples/           4 个标准 Java 程序（javac 和 mjavac 都能编译）
+├── examples/           7 个标准 Java 程序（javac 和 mjavac 都能编译）
 ├── aot/                第一版：mjc + 运行时，直接生成 AArch64 汇编
 └── Makefile
 ```
@@ -205,14 +205,15 @@ ObjectMonitor* | 0b10               膨胀后的重量级锁：owner、rec、ent
 
 ## 4. mjavac 支持的 Java 子集
 
+- 接口（抽象方法、常量、接口继承）、`implements`、抽象类和抽象方法
 - 类、单继承、构造函数（每个类一个，可以写 `super(...)`）、字段初始化器、`static` / `volatile` 字段
 - 实例方法和静态方法（不支持重载），`synchronized` 方法，`throws` 子句（解析后忽略，不检查受检异常）
 - 类型：`int`、`boolean`、`long`（只用于 `Thread.sleep` 之类的参数）、`String`、类引用、一维数组（`int[]`、`Foo[]`）
-- 语句：`if/else`、`while`、`for`、`break`、`continue`、`return`、`synchronized`、`try/catch`（可以多个 catch）、`throw`、`=`、`+=`、`-=`、`*=`、`/=`、`++`、`--`
+- 语句：`if/else`、`while`、`for`、`break`、`continue`、`return`、`do-while`、`switch`（int/char 常量）、`synchronized`、`try/catch/finally`（可以多个 catch）、`throw`、`=`、`+=`、`-=`、`*=`、`/=`、`++`、`--`
 - 表达式：四则运算和 `%`、比较、`&& || !`、`?:`、字符串 `+`（编译成 StringBuilder）、`new`、`new T[n]`、`a[i]`、`a.length`、`null`、`this`
-- 库：`System.out.print/println`，`Object.wait/notify/notifyAll/toString/hashCode/equals`，`String.length/charAt`，`Thread`（`start`、`run`、`join`、`getName`、`isAlive`、`currentThread`、`yield`、`sleep`），`Throwable.getMessage`，以及常用异常类
+- 库：`System.out.print/println`，`Object.wait()/wait(ms)/notify/notifyAll/toString/hashCode/equals`，`String.length/charAt`，`Thread`（`start`、`run`、`join()`/`join(ms)`、`interrupt`、`isInterrupted`、`interrupted`、`getName`、`isAlive`、`currentThread`、`yield`、`sleep`），`Throwable.getMessage`，以及常用异常类
 
-不支持：接口（mjavac 不支持 `implements`，但 mjvm 能运行 javac 编出来的 `new Thread(runnable)`）、`finally`、`switch`、`float/double`、泛型、lambda、内部类。
+不支持：接口的 `default`/`static` 方法、强制类型转换、`instanceof`、位运算、`String` switch、`float/double`、泛型、lambda、内部类。前端和后端的实现讲解见 [doc/mjavac-internals.md](doc/mjavac-internals.md)。
 
 mjvm 能执行的字节码比 mjavac 能生成的多：`tableswitch/lookupswitch`、`long` 运算、`wide`、`checkcast/instanceof`、对象数组等都实现了。用 `javac --release 8` 编译时，只要别用到上面不支持的特性（尤其是 Java 9 以后改用 `invokedynamic` 的字符串拼接，`--release 8` 正好避开了它），一般都能跑。
 
@@ -222,5 +223,5 @@ mjvm 能执行的字节码比 mjavac 能生成的多：`tableswitch/lookupswitch
 2. **锁交接是 FIFO 直接交接**，公平但容易形成 convoy。HotSpot 解锁时只唤醒继任者，让它和新来的线程一起竞争，再加上自适应自旋。
 3. **没有 deflation，也没有偏向锁**。
 4. **内核 futex**。现在每个 Java 线程占一个内核同步对象，而 `NSYNC = 64`，所以最多 48 个线程。加一个 `futex(addr, WAIT/WAKE)` 系统调用就能去掉这个限制。
-5. **`wait(ms)`、`interrupt()`**。需要带超时的 park 和中断标志。现在 `wait(long)` 会忽略超时。
+5. **带超时的内核同步**。`wait(ms)`、`join(ms)`、`interrupt()` 已支持，但平台信号量没有超时，`wait(ms)` 靠每 1 ms 轮询、`sleep` 靠最长 5 ms 分片实现。futex 带超时后可以去掉轮询。
 6. **JIT**。`aot/` 里的 mjc 已经演示了怎么把 `monitorenter` 内联成 `LDAXR/STXR`，可以把它和解释器结合成一个最简单的模板 JIT。

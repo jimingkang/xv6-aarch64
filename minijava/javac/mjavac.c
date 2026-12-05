@@ -18,11 +18,19 @@
 //   * constructors              ->  super(...) first, then field initializers
 //   * x++ on an int local       ->  iinc
 //
-// Subset: classes with single inheritance, fields (int, boolean, String,
+//   * try/finally               ->  the finally block is copied onto every exit
+//                                   path, plus one catch(any) copy that rethrows;
+//                                   the copies are outside the protected ranges
+//   * switch                    ->  tableswitch or lookupswitch, same cost
+//                                   heuristic as javac
+//   * calls through an interface ->  invokeinterface
+//
+// Subset: classes with single inheritance, abstract classes, interfaces
+// (abstract methods and constants), fields (int, boolean, String,
 // references, arrays; static; volatile; with initializers), methods
 // (static or instance, no overloading), constructors (one per class,
-// optional super(...)), if/else, while, for, return, try/catch, throw,
-// synchronized, assignments incl. += -= ++ --, int arithmetic, comparisons,
+// optional super(...)), if/else, while, do, for, switch on int/char,
+// break, continue, return, try/catch/finally, throw, synchronized, assignments incl. += -= ++ --, int arithmetic, comparisons,
 // && || !, String concatenation, arrays (new T[n], a[i], a.length),
 // System.out.print/println, and the built-in library classes that mjvm
 // implements (Object, String, Thread, Throwable and the common exceptions).
@@ -190,7 +198,7 @@ enum {
   E_NUM, E_BOOL, E_STR, E_NULL, E_THIS, E_NAME, E_FIELD, E_INDEX, E_CALL, E_NEW,
   E_NEWARR, E_BIN, E_NOT, E_NEG, E_COND,
   S_BLOCK, S_VAR, S_ASSIGN, S_EXPR, S_IF, S_WHILE, S_FOR, S_RETURN, S_SYNC, S_TRY,
-  S_THROW, S_PRINT, S_SUPER, S_BREAK, S_CONTINUE,
+  S_THROW, S_PRINT, S_SUPER, S_BREAK, S_CONTINUE, S_DOWHILE, S_SWITCH, S_CASE,
 };
 
 typedef struct Node {
@@ -220,7 +228,7 @@ typedef struct Field {
 } Field;
 
 typedef struct Method {
-  char *name; Ty ret; int isstatic, issync, isctor, builtin;
+  char *name; Ty ret; int isstatic, issync, isctor, builtin, isabstract;
   Vec params;                    // Field*
   Node *body;
   struct Class *owner;
@@ -233,7 +241,8 @@ typedef struct Class {
   char *supername;
   struct Class *super;
   Vec fields, methods, ctors;
-  int builtin, laid_out, line;
+  Vec ifnames, ifaces;           // implements / interface extends
+  int builtin, laid_out, line, isiface, isabstract;
 } Class;
 
 static Vec classes;
@@ -251,7 +260,10 @@ findclass(const char *name)
 static int
 subclass_of(Class *c, Class *p)
 {
-  for(; c; c = c->super) if(c == p) return 1;
+  for(; c; c = c->super){
+    if(c == p) return 1;
+    for(int i = 0; i < c->ifaces.n; i++) if(subclass_of(c->ifaces.v[i], p)) return 1;
+  }
   return 0;
 }
 
@@ -281,7 +293,7 @@ parse_type(void)
 static int
 looks_like_decl(void)
 {
-  if(peekn(0)->kind != T_ID) return 0;
+  if(peekn(0)->kind != T_ID || is("new")) return 0;
   if(peekn(1)->kind == T_ID) return 1;
   int i = 1;
   while(isn(i, "[") && isn(i + 1, "]")) i += 2;
@@ -486,6 +498,40 @@ parse_stmt(void)
     expect(";");
     return n;
   }
+  if(accept("do")){
+    n = mk(S_DOWHILE, t->line);
+    n->b = parse_stmt();
+    expect("while"); expect("("); n->a = parse_expr(); expect(")"); expect(";");
+    return n;
+  }
+  if(accept("switch")){
+    n = mk(S_SWITCH, t->line);
+    expect("("); n->a = parse_expr(); expect(")");
+    expect("{");
+    while(!accept("}")){
+      Token *ct = peek();
+      if(ct->kind == T_EOF) die(ct->line, "unexpected end of file");
+      if(accept("case")){
+        Node *c = mk(S_CASE, ct->line);
+        int neg = accept("-");
+        Token *v = next();
+        if(v->kind != T_NUM) die(v->line, "case label must be an int or char literal");
+        c->num = neg ? -v->num : v->num;
+        if(c->num < -2147483648L || c->num > 2147483647L) die(v->line, "case label out of int range");
+        expect(":");
+        vpush(&n->list, c);
+      } else if(accept("default")){
+        Node *c = mk(S_CASE, ct->line);
+        c->newline = 1;                       // marks "default"
+        expect(":");
+        vpush(&n->list, c);
+      } else {
+        if(!n->list.n) die(ct->line, "statement before the first case label");
+        vpush(&n->list, parse_stmt());
+      }
+    }
+    return n;
+  }
   if(accept("break")){ expect(";"); return mk(S_BREAK, t->line); }
   if(accept("continue")){ expect(";"); return mk(S_CONTINUE, t->line); }
   if(accept("synchronized")){
@@ -507,8 +553,8 @@ parse_stmt(void)
       c->a = parse_block();
       vpush(&n->list, c);
     }
-    if(is("finally")) die(peek()->line, "finally is not supported");
-    if(!n->list.n) die(t->line, "try without catch");
+    if(accept("finally")) n->c = parse_block();
+    if(!n->list.n && !n->c) die(t->line, "try without catch or finally");
     return n;
   }
   if(accept("throw")){
@@ -562,29 +608,39 @@ parse_params(Method *m)
 }
 
 static void
-parse_class(void)
+parse_class(int isabstract)
 {
   Class *c = xcalloc(sizeof(Class));
   c->line = peek()->line;
-  expect("class");
+  c->isiface = accept("interface");
+  if(!c->isiface) expect("class");
+  c->isabstract = isabstract || c->isiface;
   c->name = ident();
   c->jname = c->name;
   if(findclass(c->name)) die(c->line, "duplicate class %s", c->name);
-  c->supername = accept("extends") ? ident() : "Object";
-  if(is("implements")) die(peek()->line, "interfaces are not supported by mjavac (mjvm runs javac output that uses Runnable)");
+  c->supername = "Object";
+  if(c->isiface){
+    if(accept("extends")) do vpush(&c->ifnames, ident()); while(accept(","));
+  } else {
+    if(accept("extends")) c->supername = ident();
+    if(accept("implements")) do vpush(&c->ifnames, ident()); while(accept(","));
+  }
   vpush(&classes, c);
   expect("{");
   while(!accept("}")){
-    int isstatic = 0, issync = 0, isvol = 0;
+    int isstatic = 0, issync = 0, isvol = 0, isabs = 0;
     for(;;){
       if(accept("public") || accept("private") || accept("protected") || accept("final")) continue;
       if(accept("static")){ isstatic = 1; continue; }
       if(accept("synchronized")){ issync = 1; continue; }
       if(accept("volatile")){ isvol = 1; continue; }
+      if(accept("abstract")){ isabs = 1; continue; }
+      if(c->isiface && is("default")) die(peek()->line, "default methods are not supported");
       break;
     }
     Token *t = peek();
     if(t->kind == T_ID && !strcmp(t->text, c->name) && isn(1, "(")){
+      if(c->isiface) die(t->line, "an interface has no constructors");
       next();
       Method *m = xcalloc(sizeof(Method));
       m->name = "<init>"; m->isctor = 1; m->owner = c; m->line = t->line;
@@ -602,15 +658,23 @@ parse_class(void)
       Method *m = xcalloc(sizeof(Method));
       m->name = name; m->ret = ty; m->isstatic = isstatic; m->issync = issync;
       m->owner = c; m->line = t->line;
+      m->isabstract = isabs || c->isiface;
       parse_params(m);
       skip_throws();
-      m->body = parse_block();
+      if(c->isiface && isstatic) die(t->line, "static interface methods are not supported");
+      if(m->isabstract){
+        if(!c->isabstract) die(t->line, "abstract method %s in non-abstract class %s", name, c->name);
+        if(isstatic || issync) die(t->line, "abstract method %s cannot be static or synchronized", name);
+        expect(";");
+      } else m->body = parse_block();
       vpush(&c->methods, m);
     } else {
+      if(c->isiface && isvol) die(t->line, "interface field %s cannot be volatile", name);
       for(;;){
         Field *f = xcalloc(sizeof(Field));
-        f->name = name; f->ty = ty; f->isstatic = isstatic; f->isvolatile = isvol; f->owner = c;
+        f->name = name; f->ty = ty; f->isstatic = isstatic || c->isiface; f->isvolatile = isvol; f->owner = c;
         if(accept("=")) f->init = parse_expr();
+        if(c->isiface && !f->init) die(t->line, "interface constant %s needs a value", name);
         vpush(&c->fields, f);
         if(!accept(",")) break;
         name = ident();
@@ -651,6 +715,7 @@ sigty(char ch)
   case 'S': return refty(cls_string);
   case 'O': return refty(cls_object);
   case 'T': return refty(cls_thread);
+  case 'R': return refty(findclass("Runnable"));
   }
   fprintf(stderr, "bad builtin sig\n");
   exit(1);
@@ -681,8 +746,14 @@ add_builtins(void)
   cls_object = builtin("Object", "java/lang/Object", 0);
   cls_string = builtin("String", "java/lang/String", "Object");
   cls_thread = builtin("Thread", "java/lang/Thread", "Object");
+  Class *run = builtin("Runnable", "java/lang/Runnable", "Object");
+  run->isiface = run->isabstract = 1;
+  bmethod(run, "run()V", 0);
+  ((Method *)run->methods.v[0])->isabstract = 1;
+  vpush(&cls_thread->ifnames, "Runnable");
   bmethod(cls_object, "<init>()V", 0);
   bmethod(cls_object, "wait()V", 0);
+  bmethod(cls_object, "wait(J)V", 0);
   bmethod(cls_object, "notify()V", 0);
   bmethod(cls_object, "notifyAll()V", 0);
   bmethod(cls_object, "toString()S", 0);
@@ -692,9 +763,14 @@ add_builtins(void)
   bmethod(cls_string, "charAt(I)I", 0);    // char, treated as int (see desc_of)
   bmethod(cls_thread, "<init>()V", 0);
   bmethod(cls_thread, "<init>(S)V", 0);
+  bmethod(cls_thread, "<init>(R)V", 0);
   bmethod(cls_thread, "start()V", 0);
   bmethod(cls_thread, "run()V", 0);
   bmethod(cls_thread, "join()V", 0);
+  bmethod(cls_thread, "join(J)V", 0);
+  bmethod(cls_thread, "interrupt()V", 0);
+  bmethod(cls_thread, "isInterrupted()Z", 0);
+  bmethod(cls_thread, "interrupted()Z", 1);
   bmethod(cls_thread, "isAlive()Z", 0);
   bmethod(cls_thread, "getName()S", 0);
   bmethod(cls_thread, "setName(S)V", 0);
@@ -750,23 +826,48 @@ resolve(Ty t, int line)
 }
 
 static Method *
-findmethod(Class *c, const char *name)
+find_in_ifaces(Class *c, const char *name)
 {
-  for(; c; c = c->super)
-    for(int i = 0; i < c->methods.n; i++){
-      Method *m = c->methods.v[i];
+  for(int i = 0; i < c->ifaces.n; i++){
+    Class *f = c->ifaces.v[i];
+    for(int k = 0; k < f->methods.n; k++){
+      Method *m = f->methods.v[k];
       if(!strcmp(m->name, name)) return m;
     }
+    Method *m = find_in_ifaces(f, name);
+    if(m) return m;
+  }
+  return 0;
+}
+
+// the class chain first, then the interfaces of each class in the chain
+static Method *
+findmethod(Class *c, const char *name)
+{
+  for(Class *k = c; k; k = k->super)
+    for(int i = 0; i < k->methods.n; i++){
+      Method *m = k->methods.v[i];
+      if(!strcmp(m->name, name)) return m;
+    }
+  for(Class *k = c; k; k = k->super){
+    Method *m = find_in_ifaces(k, name);
+    if(m) return m;
+  }
   return 0;
 }
 
 static Field *
 findfield(Class *c, const char *name)
 {
-  for(; c; c = c->super)
-    for(int i = 0; i < c->fields.n; i++){
-      Field *f = c->fields.v[i];
+  for(Class *k = c; k; k = k->super)
+    for(int i = 0; i < k->fields.n; i++){
+      Field *f = k->fields.v[i];
       if(!strcmp(f->name, name)) return f;
+    }
+  for(Class *k = c; k; k = k->super)
+    for(int i = 0; i < k->ifaces.n; i++){       // inherited interface constants
+      Field *f = findfield(k->ifaces.v[i], name);
+      if(f) return f;
     }
   return 0;
 }
@@ -781,6 +882,14 @@ layout(Class *c)
     c->super = findclass(c->supername);
     if(!c->super) die(c->line, "unknown superclass %s", c->supername);
     layout(c->super);
+    if(c->super->isiface) die(c->line, "%s cannot extend interface %s (use implements)", c->name, c->supername);
+  }
+  for(int i = 0; i < c->ifnames.n; i++){
+    Class *f = findclass(c->ifnames.v[i]);
+    if(!f) die(c->line, "unknown interface %s", (char *)c->ifnames.v[i]);
+    if(!f->isiface) die(c->line, "%s is not an interface", f->name);
+    layout(f);
+    vpush(&c->ifaces, f);
   }
   for(int i = 0; i < c->fields.n; i++){
     Field *f = c->fields.v[i];
@@ -801,6 +910,29 @@ layout(Class *c)
             die(m->line, "overloading is not supported (%s.%s)", c->name, m->name);
     }
   c->laid_out = 2;
+}
+
+static char *mdesc(Method *m);
+
+// every abstract method that `from` declares or inherits must have a
+// concrete implementation, with the same descriptor, in c's class chain
+static void
+check_implements(Class *c, Class *from)
+{
+  for(int i = 0; i < from->methods.n; i++){
+    Method *a = from->methods.v[i];
+    if(!a->isabstract) continue;
+    Method *impl = 0;
+    for(Class *k = c; k && !impl; k = k->super)
+      for(int j = 0; j < k->methods.n; j++){
+        Method *m = k->methods.v[j];
+        if(!strcmp(m->name, a->name)){ impl = m; break; }
+      }
+    if(!impl || impl->isabstract || impl->isstatic || strcmp(mdesc(impl), mdesc(a)))
+      die(c->line, "%s does not implement %s.%s%s", c->name, from->name, a->name, mdesc(a));
+  }
+  for(int i = 0; i < from->ifaces.n; i++) check_implements(c, from->ifaces.v[i]);
+  if(from->super) check_implements(c, from->super);
 }
 
 // descriptors
@@ -912,6 +1044,7 @@ static int cp_int(long v) { CPE e = {3}; e.v = v; return cp_find_or_add(e); }
 static int cp_nat(const char *n, const char *d) { CPE e = {12}; e.a = cp_utf8(n); e.b = cp_utf8(d); return cp_find_or_add(e); }
 static int cp_field(const char *c, const char *n, const char *d) { CPE e = {9}; e.a = cp_class(c); e.b = cp_nat(n, d); return cp_find_or_add(e); }
 static int cp_method(const char *c, const char *n, const char *d) { CPE e = {10}; e.a = cp_class(c); e.b = cp_nat(n, d); return cp_find_or_add(e); }
+static int cp_imethod(const char *c, const char *n, const char *d) { CPE e = {11}; e.a = cp_class(c); e.b = cp_nat(n, d); return cp_find_or_add(e); }
 
 static void
 put_utf8(Buf *o, const char *s, int n)
@@ -937,13 +1070,22 @@ typedef struct { int start, end, handler, type; } XE;
 static XE xtab[1024];
 static int nxtab;
 
-static int labelpos[100000];
+#define MAXFIX 100000                 // labels and branch fix-ups per method
+static int labelpos[MAXFIX];
 static int nlabels;
 typedef struct { int at, insn, label, wide; } Fix;
-static Fix fixes[100000];
+static Fix fixes[MAXFIX];
 static int nfixes;
 
-static int newlabel(void) { labelpos[nlabels] = -1; return nlabels++; }
+// nested finally blocks are copied at every exit, so a small source method
+// can need a huge number of labels
+static void
+check_table(int n)
+{
+  if(n >= MAXFIX){ fprintf(stderr, "%s: error: method too large (too many branches)\n", srcname); exit(1); }
+}
+
+static int newlabel(void) { check_table(nlabels); labelpos[nlabels] = -1; return nlabels++; }
 static void place(int l) { if(!dry) labelpos[l] = code.n; }
 
 static void
@@ -963,13 +1105,28 @@ static void
 branch(int o, int label, int d)
 {
   if(dry) return;
+  check_table(nfixes);
   fixes[nfixes].insn = code.n;
   bput(&code, o);
   fixes[nfixes].at = code.n;
   fixes[nfixes].label = label;
+  fixes[nfixes].wide = 0;
   nfixes++;
   bput2(&code, 0);
   adj(d);
+}
+
+// a 4-byte offset inside tableswitch / lookupswitch, relative to the opcode
+static void
+switch_target(int insn, int label)
+{
+  check_table(nfixes);
+  fixes[nfixes].insn = insn;
+  fixes[nfixes].at = code.n;
+  fixes[nfixes].label = label;
+  fixes[nfixes].wide = 1;
+  nfixes++;
+  bput4(&code, 0);
 }
 
 static void
@@ -1017,14 +1174,24 @@ static int
 alloc_local(Ty t)
 {
   int s = nextlocal;
+  // loads and stores are emitted with a one-byte slot number (no `wide`)
+  if(s > 255){ fprintf(stderr, "%s: error: too many local variables in one method\n", srcname); exit(1); }
   nextlocal += slots(t) ? slots(t) : 1;
   if(nextlocal > maxlocals) maxlocals = nextlocal;
   return s;
 }
 
 typedef struct Local { char *name; Ty ty; int slot; int depth; } Local;
-enum { CTX_LOOP, CTX_SYNC, CTX_TRY };
-typedef struct Ctx { int kind; int slot; int brk, cont; } Ctx;
+enum { CTX_LOOP, CTX_SWITCH, CTX_SYNC, CTX_TRY };
+typedef struct Ctx {
+  int kind;
+  int slot;                      // SYNC: local holding the lock object
+  int brk, cont;                 // LOOP / SWITCH: branch labels
+  Node *fin;                     // TRY: finally block, or 0
+  int nloc;                      // TRY: locals visible to the finally block
+  int seg;                       // SYNC / TRY: start of the open protected range
+  Vec ranges;                    // SYNC / TRY: closed ranges (int[2])
+} Ctx;
 
 static Class *curclass;
 static Method *curmeth;
@@ -1123,7 +1290,12 @@ emit_invoke(Method *m, int kind)
   for(int i = 0; i < m->params.n; i++) argsl += slots(((Field *)m->params.v[i])->ty);
   int d = -argsl + slots(m->ret) - (kind == 0xb8 ? 0 : 1);
   if(m->isctor) d = -argsl - 1;
-  op2(kind, dry ? 0 : cp_method(m->owner->jname, m->name, mdesc(m)), d);
+  if(kind == 0xb6 && m->owner->isiface){
+    // invokeinterface carries the argument slot count (with the receiver) and a 0
+    op2(0xb9, dry ? 0 : cp_imethod(m->owner->jname, m->name, mdesc(m)), d);
+    if(!dry){ bput(&code, argsl + 1); bput(&code, 0); }
+  } else
+    op2(kind, dry ? 0 : cp_method(m->owner->jname, m->name, mdesc(m)), d);
   return m->isctor ? mkty(TY_VOID) : m->ret;
 }
 
@@ -1159,13 +1331,26 @@ pick_ctor(Class *c, Vec *args, int line)
   return best;
 }
 
+// user classes cannot overload, but some library methods are (wait, join):
+// choose among those by argument count
+static Method *
+by_arity(Method *m, int n)
+{
+  if(!m || !m->builtin || m->params.n == n) return m;
+  for(int i = 0; i < m->owner->methods.n; i++){
+    Method *o = m->owner->methods.v[i];
+    if(!strcmp(o->name, m->name) && o->params.n == n) return o;
+  }
+  return m;
+}
+
 static Ty
 gen_call(Node *e)
 {
   Method *m;
   if(e->a && is_classname(e->a)){
     Class *c = findclass(e->a->name);
-    m = findmethod(c, e->name);
+    m = by_arity(findmethod(c, e->name), e->list.n);
     if(!m || !m->isstatic) die(e->line, "no static method %s.%s", c->name, e->name);
     gen_args(m, &e->list, e->line);
     return emit_invoke(m, 0xb8);
@@ -1176,11 +1361,11 @@ gen_call(Node *e)
     if(rt.k == TY_ARRAY || rt.k == TY_NULL) rt = refty(cls_object);
     if(rt.k != TY_REF) die(e->line, "method call on %s", tyname(rt));
     target = rt.c;
-    m = findmethod(target, e->name);
+    m = by_arity(findmethod(target, e->name), e->list.n);
     if(!m) die(e->line, "class %s has no method %s", target->name, e->name);
     if(m->isstatic) die(e->line, "static method %s called through an instance", e->name);
   } else {
-    m = findmethod(curclass, e->name);
+    m = by_arity(findmethod(curclass, e->name), e->list.n);
     if(!m) die(e->line, "unknown method %s", e->name);
     if(m->isstatic){
       gen_args(m, &e->list, e->line);
@@ -1276,6 +1461,13 @@ lv_dup_prefix(LV *lv)
   else if(lv->kind == 3) op(0x5c, 2);     // dup2
 }
 
+static void
+check_writable(LV *lv, int line)
+{
+  if((lv->kind == 1 || lv->kind == 2) && lv->field->owner->isiface)
+    die(line, "cannot assign to interface constant %s", lv->field->name);
+}
+
 // ---- expressions
 static Ty
 gen_bool_from_cond(Node *e)
@@ -1330,6 +1522,7 @@ gen_expr(Node *e)
   case E_NEW: {
     Class *c = findclass(e->name);
     if(!c) die(e->line, "unknown class %s", e->name);
+    if(c->isabstract) die(e->line, "cannot instantiate %s %s", c->isiface ? "interface" : "abstract class", c->name);
     op2(0xbb, dry ? 0 : cp_class(c->jname), 1);
     op(0x59, 1);
     Method *ctor = pick_ctor(c, &e->list, e->line);
@@ -1395,6 +1588,11 @@ gen_expr(Node *e)
 static void
 gen_cond(Node *e, int f)
 {
+  if(e->kind == E_BOOL){
+    // while (true) must not leave a jump to the end of the code behind
+    if(!e->num) branch(0xa7, f, 0);
+    return;
+  }
   if(e->kind == E_NOT){
     int t = newlabel();
     gen_cond(e->a, t);
@@ -1445,13 +1643,66 @@ static void
 add_xentry(int start, int end, int handler, int type)
 {
   if(dry) return;
+  if(nxtab >= 1024){ fprintf(stderr, "exception table overflow\n"); exit(1); }
   xtab[nxtab].start = start; xtab[nxtab].end = end;
   xtab[nxtab].handler = handler; xtab[nxtab].type = type;
   nxtab++;
 }
 
-// run the monitorexits of enclosing synchronized blocks (innermost first)
-// down to (not including) context index `upto`
+// ---- protected ranges, and the cleanup run when control leaves them
+//
+// A synchronized block or try statement keeps one open range [seg, ...).
+// Leaving it by return/break/continue first emits the cleanup (monitorexit
+// or a copy of the finally block); that code must not be covered by the
+// handlers being left, so the range is closed there and reopened after the
+// transfer instruction.
+
+static void
+close_range(Ctx *c)
+{
+  if(code.n > c->seg){
+    int *r = xcalloc(2 * sizeof(int));
+    r[0] = c->seg; r[1] = code.n;
+    vpush(&c->ranges, r);
+  }
+  c->seg = code.n;
+}
+
+static void
+add_ranges(Ctx *c, int first, int last, int handler, int type)
+{
+  for(int i = first; i < last; i++){
+    int *r = c->ranges.v[i];
+    add_xentry(r[0], r[1], handler, type);
+  }
+}
+
+// Emit a copy of the finally block of ctxs[i].  It is compiled as if it
+// stood right after the try statement: only the contexts outside the try are
+// active, and only the locals visible there can be named.
+static void
+gen_finally(int i)
+{
+  Ctx *c = ctxs.v[i];
+  int nctx = ctxs.n, nloc = locals.n;
+  void **sctx = xcalloc(sizeof(void *) * (nctx + 1)), **sloc = xcalloc(sizeof(void *) * (nloc + 1));
+  if(nctx) memcpy(sctx, ctxs.v, sizeof(void *) * nctx);
+  if(nloc) memcpy(sloc, locals.v, sizeof(void *) * nloc);
+  ctxs.n = i;
+  locals.n = c->nloc;
+  int mark = nextlocal;
+  gen_stmt(c->fin);
+  nextlocal = mark;                          // each copy reuses the same slots
+  ctxs.n = nctx;
+  locals.n = nloc;
+  if(nctx) memcpy(ctxs.v, sctx, sizeof(void *) * nctx);
+  if(nloc) memcpy(locals.v, sloc, sizeof(void *) * nloc);
+  free(sctx); free(sloc);
+}
+
+static int ends_with_return(Node *b);
+
+// run the cleanup of enclosing contexts (innermost first) down to index `upto`
 static void
 gen_unwind(int upto)
 {
@@ -1460,8 +1711,29 @@ gen_unwind(int upto)
     if(c->kind == CTX_SYNC){
       load_local(refty(cls_object), c->slot);
       op(0xc3, -1);                                      // monitorexit
+      close_range(c);
+    } else if(c->kind == CTX_TRY){
+      close_range(c);
+      if(c->fin) gen_finally(i);
     }
   }
+}
+
+// after the transfer instruction that followed gen_unwind(upto)
+static void
+reopen(int upto)
+{
+  for(int i = upto; i < ctxs.n; i++) ((Ctx *)ctxs.v[i])->seg = code.n;
+}
+
+static int
+needs_cleanup(void)
+{
+  for(int i = 0; i < ctxs.n; i++){
+    Ctx *c = ctxs.v[i];
+    if(c->kind == CTX_SYNC || (c->kind == CTX_TRY && c->fin)) return 1;
+  }
+  return 0;
 }
 
 static void
@@ -1477,6 +1749,44 @@ gen_field_inits(Class *c, int statics)
   }
 }
 
+// is there a `break` in s that targets the statement enclosing s?
+static int
+has_break(Node *s)
+{
+  if(!s) return 0;
+  switch(s->kind){
+  case S_BREAK: return 1;
+  case S_BLOCK:
+    for(int i = 0; i < s->list.n; i++) if(has_break(s->list.v[i])) return 1;
+    return 0;
+  case S_IF: return has_break(s->b) || has_break(s->c);
+  case S_SYNC: return has_break(s->b);
+  case S_TRY:
+    for(int i = 0; i < s->list.n; i++) if(has_break(((Node *)s->list.v[i])->a)) return 1;
+    return has_break(s->a) || has_break(s->c);
+  }
+  return 0;                      // loops and switches catch their own breaks
+}
+
+// is there a `continue` in s that targets the loop enclosing s?
+static int
+has_continue(Node *s)
+{
+  if(!s) return 0;
+  switch(s->kind){
+  case S_CONTINUE: return 1;
+  case S_BLOCK: case S_SWITCH:
+    for(int i = 0; i < s->list.n; i++) if(has_continue(s->list.v[i])) return 1;
+    return 0;
+  case S_IF: return has_continue(s->b) || has_continue(s->c);
+  case S_SYNC: return has_continue(s->b);
+  case S_TRY:
+    for(int i = 0; i < s->list.n; i++) if(has_continue(((Node *)s->list.v[i])->a)) return 1;
+    return has_continue(s->a) || has_continue(s->c);
+  }
+  return 0;                      // loops catch their own continues
+}
+
 // does control never fall off the end of this statement?
 static int
 ends_with_return(Node *b)
@@ -1486,10 +1796,28 @@ ends_with_return(Node *b)
   if(b->kind == S_BLOCK && b->list.n) return ends_with_return(b->list.v[b->list.n - 1]);
   if(b->kind == S_IF && b->c) return ends_with_return(b->b) && ends_with_return(b->c);
   if(b->kind == S_SYNC) return ends_with_return(b->b);
+  // for(;;) and while(true) without a break never complete normally
+  if(b->kind == S_FOR && !b->b) return !has_break(b->d);
+  if(b->kind == S_WHILE && b->a->kind == E_BOOL && b->a->num) return !has_break(b->b);
+  if(b->kind == S_DOWHILE){
+    if(has_break(b->b)) return 0;
+    if(ends_with_return(b->b) && !has_continue(b->b)) return 1;   // condition unreachable
+    return b->a->kind == E_BOOL && b->a->num;
+  }
   if(b->kind == S_TRY){
+    if(b->c && ends_with_return(b->c)) return 1;
     if(!ends_with_return(b->a)) return 0;
     for(int i = 0; i < b->list.n; i++) if(!ends_with_return(((Node *)b->list.v[i])->a)) return 0;
     return 1;
+  }
+  if(b->kind == S_SWITCH){
+    int dflt = 0;
+    for(int i = 0; i < b->list.n; i++){
+      Node *x = b->list.v[i];
+      if(x->kind == S_CASE) dflt |= x->newline;
+      else if(has_break(x)) return 0;
+    }
+    return dflt && ends_with_return(b->list.v[b->list.n - 1]);
   }
   return 0;
 }
@@ -1498,6 +1826,7 @@ static void
 gen_sync(Node *s)
 {
   // javac's exact shape for synchronized (x) { body }
+  int mark = nextlocal;
   int lock = alloc_local(refty(cls_object));
   int exc = alloc_local(refty(cls_object));
   Ty t = gen_expr(s->a);
@@ -1505,9 +1834,8 @@ gen_sync(Node *s)
   op(0x59, 1);                                           // dup
   store_local(refty(cls_object), lock);                  // astore lock
   op(0xc2, -1);                                          // monitorenter
-  int start = code.n;
   Ctx *c = xcalloc(sizeof(Ctx));
-  c->kind = CTX_SYNC; c->slot = lock;
+  c->kind = CTX_SYNC; c->slot = lock; c->seg = code.n;
   vpush(&ctxs, c);
   gen_stmt(s->b);
   ctxs.n--;
@@ -1516,7 +1844,7 @@ gen_sync(Node *s)
     load_local(refty(cls_object), lock);
     op(0xc3, -1);                                        // monitorexit
   }
-  int end = code.n;
+  close_range(c);
   if(!ends_with_return(s->b)) branch(0xa7, after, 0);   // goto after
   int handler = code.n;
   adj(1);                                                // exception on the stack
@@ -1527,8 +1855,134 @@ gen_sync(Node *s)
   load_local(refty(cls_object), exc);
   op(0xbf, -1);                                          // athrow
   place(after);
-  add_xentry(start, end, handler, 0);                    // any
+  add_ranges(c, 0, c->ranges.n, handler, 0);             // any
   add_xentry(handler, hend, handler, 0);                 // any
+  nextlocal = mark;
+}
+
+static void
+gen_try(Node *s)
+{
+  int after = newlabel();
+  int ncatch = s->list.n;
+  int *handlers = xcalloc(sizeof(int) * (ncatch + 1));
+  Ctx *c = xcalloc(sizeof(Ctx));
+  c->kind = CTX_TRY; c->fin = s->c; c->nloc = locals.n; c->seg = code.n;
+  int me = ctxs.n;
+  vpush(&ctxs, c);
+
+  gen_stmt(s->a);
+  close_range(c);
+  int nbody = c->ranges.n;                     // ranges the catch clauses cover
+  if(!ends_with_return(s->a)){
+    if(c->fin) gen_finally(me);                // normal completion
+    if(!(c->fin && ends_with_return(c->fin))) branch(0xa7, after, 0);
+  }
+  for(int i = 0; i < ncatch; i++){
+    Node *cc = s->list.v[i];
+    Ty ct = resolve(cc->ty, cc->line);
+    if(ct.k != TY_REF || !subclass_of(ct.c, cls_throwable)) die(cc->line, "catch type must be a Throwable");
+    handlers[i] = c->seg = code.n;
+    adj(1);                                    // exception on the stack
+    scope++;
+    Local *l = addlocal(cc->name, ct, cc->line);
+    store_local(ct, l->slot);
+    gen_stmt(cc->a);
+    close_range(c);
+    popscope();
+    if(!ends_with_return(cc->a)){
+      if(c->fin) gen_finally(me);
+      if(!(c->fin && ends_with_return(c->fin))) branch(0xa7, after, 0);
+    }
+  }
+  // catch entries come before the catch(any) entries: the table is searched in order
+  for(int i = 0; i < ncatch; i++){
+    Ty ct = resolve(((Node *)s->list.v[i])->ty, s->line);
+    add_ranges(c, 0, nbody, handlers[i], dry ? 0 : cp_class(ct.c->jname));
+  }
+  if(c->fin && c->ranges.n){
+    int handler = code.n;
+    adj(1);
+    int mark = nextlocal;
+    int exc = alloc_local(refty(cls_object));
+    store_local(refty(cls_object), exc);
+    gen_finally(me);
+    if(!ends_with_return(c->fin)){
+      load_local(refty(cls_object), exc);
+      op(0xbf, -1);                            // rethrow
+    }
+    add_ranges(c, 0, c->ranges.n, handler, 0);
+    nextlocal = mark;
+  }
+  ctxs.n--;
+  place(after);
+  free(handlers);
+}
+
+static int
+cmp_case(const void *a, const void *b)
+{
+  long x = (*(Node *const *)a)->num, y = (*(Node *const *)b)->num;
+  return x < y ? -1 : x > y;
+}
+
+static void
+gen_switch(Node *s)
+{
+  Ty t = gen_expr(s->a);
+  if(t.k != TY_INT) die(s->line, "switch needs an int or char, got %s", tyname(t));
+  int end = newlabel(), dflt = -1, n = 0;
+  Node **cases = xcalloc(sizeof(Node *) * (s->list.n + 1));
+  int *label = xcalloc(sizeof(int) * (s->list.n + 1));
+  for(int i = 0; i < s->list.n; i++){
+    Node *x = s->list.v[i];
+    if(x->kind != S_CASE) continue;
+    label[i] = newlabel();
+    x->slen = label[i];
+    if(x->newline){
+      if(dflt >= 0) die(x->line, "duplicate default label");
+      dflt = label[i];
+    } else cases[n++] = x;
+  }
+  if(dflt < 0) dflt = end;
+  qsort(cases, n, sizeof(Node *), cmp_case);
+  for(int i = 1; i < n; i++)
+    if(cases[i]->num == cases[i - 1]->num) die(cases[i]->line, "duplicate case label %ld", cases[i]->num);
+
+  // javac's choice: compare estimated space + 3 * time of the two forms
+  long lo = n ? cases[0]->num : 0, hi = n ? cases[n - 1]->num : 0;
+  long table = 4 + (hi - lo + 1) + 3 * 3, lookup = 3 + 2L * n + 3L * n;
+  int use_table = n > 0 && table <= lookup;
+  int insn = code.n;
+  bput(&code, use_table ? 0xaa : 0xab);
+  adj(-1);
+  while(code.n % 4) bput(&code, 0);            // operands are 4-byte aligned
+  switch_target(insn, dflt);
+  if(use_table){
+    bput4(&code, lo); bput4(&code, hi);
+    int k = 0;
+    for(long v = lo; v <= hi; v++){
+      if(cases[k]->num == v) switch_target(insn, cases[k++]->slen);
+      else switch_target(insn, dflt);
+    }
+  } else {
+    bput4(&code, n);
+    for(int i = 0; i < n; i++){ bput4(&code, cases[i]->num); switch_target(insn, cases[i]->slen); }
+  }
+
+  Ctx *c = xcalloc(sizeof(Ctx));
+  c->kind = CTX_SWITCH; c->brk = end;
+  vpush(&ctxs, c);
+  scope++;
+  for(int i = 0; i < s->list.n; i++){
+    Node *x = s->list.v[i];
+    if(x->kind == S_CASE) place(label[i]);
+    else gen_stmt(x);
+  }
+  popscope();
+  ctxs.n--;
+  place(end);
+  free(cases); free(label);
 }
 
 static void
@@ -1572,6 +2026,7 @@ gen_stmt(Node *s)
     // read-modify-write of a field/array element: evaluate the prefix once
     if(s->b->kind == E_BIN && s->b->a == s->a && s->a->kind != E_NAME){
       LV lv = gen_lvalue_prefix(s->a);
+      check_writable(&lv, s->line);
       lv_dup_prefix(&lv);
       lv_load(&lv);
       Ty rt;
@@ -1599,6 +2054,7 @@ gen_stmt(Node *s)
       return;
     }
     LV lv = gen_lvalue_prefix(s->a);
+    check_writable(&lv, s->line);
     Ty rt = gen_expr(s->b);
     if(!assignable(lv.ty, rt)) die(s->line, "cannot assign %s to %s", tyname(rt), tyname(lv.ty));
     if(lv.ty.k == TY_LONG && rt.k == TY_INT) op(0x85, 1);
@@ -1639,13 +2095,45 @@ gen_stmt(Node *s)
     popscope();
     return;
   }
+  case S_DOWHILE: {
+    int top = newlabel(), cont = newlabel(), end = newlabel();
+    place(top);
+    Ctx *c = xcalloc(sizeof(Ctx));
+    c->kind = CTX_LOOP; c->brk = end; c->cont = cont;
+    vpush(&ctxs, c);
+    gen_stmt(s->b);
+    ctxs.n--;
+    place(cont);
+    if(ends_with_return(s->b) && !has_continue(s->b)){
+      // the condition is never reached: check its type but emit nothing
+      Ty t = typeof_expr(s->a);
+      if(t.k != TY_BOOL) die(s->line, "condition must be boolean, got %s", tyname(t));
+    } else {
+      Node *no = mk(E_NOT, s->line);         // branch back while the condition holds
+      no->a = s->a;
+      gen_cond(no, top);
+    }
+    place(end);
+    return;
+  }
+  case S_SWITCH:
+    gen_switch(s);
+    return;
+  case S_CASE:
+    die(s->line, "case label outside a switch");
   case S_BREAK: case S_CONTINUE: {
+    int brk = s->kind == S_BREAK;
     int i = ctxs.n - 1;
-    while(i >= 0 && ((Ctx *)ctxs.v[i])->kind != CTX_LOOP) i--;
-    if(i < 0) die(s->line, "%s outside a loop", s->kind == S_BREAK ? "break" : "continue");
-    gen_unwind(i + 1);
+    while(i >= 0){
+      int k = ((Ctx *)ctxs.v[i])->kind;
+      if(k == CTX_LOOP || (brk && k == CTX_SWITCH)) break;
+      i--;
+    }
+    if(i < 0) die(s->line, brk ? "break outside a loop or switch" : "continue outside a loop");
     Ctx *c = ctxs.v[i];
-    branch(0xa7, s->kind == S_BREAK ? c->brk : c->cont, 0);
+    gen_unwind(i + 1);
+    branch(0xa7, brk ? c->brk : c->cont, 0);
+    reopen(i + 1);
     return;
   }
   case S_RETURN: {
@@ -1655,14 +2143,14 @@ gen_stmt(Node *s)
       Ty t = gen_expr(s->a);
       if(!assignable(rt, t)) die(s->line, "return type %s expected, got %s", tyname(rt), tyname(t));
       if(rt.k == TY_LONG && t.k == TY_INT) op(0x85, 1);
-      int has_sync = 0;
-      for(int i = 0; i < ctxs.n; i++) if(((Ctx *)ctxs.v[i])->kind == CTX_SYNC) has_sync = 1;
-      if(has_sync){
-        // like javac: stash the value, run the monitorexits, reload
+      if(needs_cleanup()){
+        // like javac: stash the value, run monitorexit / finally, reload
+        int mark = nextlocal;
         int tmp = alloc_local(rt);
         store_local(rt, tmp);
         gen_unwind(0);
         load_local(rt, tmp);
+        nextlocal = mark;
       }
       op(isref(rt) ? 0xb0 : rt.k == TY_LONG ? 0xad : 0xac, -slots(rt));
     } else {
@@ -1670,38 +2158,15 @@ gen_stmt(Node *s)
       gen_unwind(0);
       op(0xb1, 0);
     }
+    reopen(0);
     return;
   }
   case S_SYNC:
     gen_sync(s);
     return;
-  case S_TRY: {
-    int start = code.n;
-    Ctx *c = xcalloc(sizeof(Ctx));
-    c->kind = CTX_TRY;
-    vpush(&ctxs, c);
-    gen_stmt(s->a);
-    ctxs.n--;
-    int end = code.n;
-    int after = newlabel();
-    if(!ends_with_return(s->a)) branch(0xa7, after, 0);
-    for(int i = 0; i < s->list.n; i++){
-      Node *cc = s->list.v[i];
-      Ty ct = resolve(cc->ty, cc->line);
-      if(ct.k != TY_REF || !subclass_of(ct.c, cls_throwable)) die(cc->line, "catch type must be a Throwable");
-      int handler = code.n;
-      adj(1);
-      scope++;
-      Local *l = addlocal(cc->name, ct, cc->line);
-      store_local(ct, l->slot);
-      gen_stmt(cc->a);
-      popscope();
-      if(!ends_with_return(cc->a)) branch(0xa7, after, 0);
-      if(end > start) add_xentry(start, end, handler, dry ? 0 : cp_class(ct.c->jname));
-    }
-    place(after);
+  case S_TRY:
+    gen_try(s);
     return;
-  }
   case S_THROW: {
     Ty t = gen_expr(s->a);
     if(t.k != TY_REF || !subclass_of(t.c, cls_throwable)) die(s->line, "throw needs a Throwable, got %s", tyname(t));
@@ -1730,7 +2195,7 @@ gen_stmt(Node *s)
 
 // ================================================================ methods & class files
 
-typedef struct MOut { int flags; char *name, *desc; Buf code; int maxstack, maxlocals; XE *xt; int nxt; } MOut;
+typedef struct MOut { int flags; char *name, *desc; Buf code; int maxstack, maxlocals; XE *xt; int nxt; int isabstract; } MOut;
 
 
 static MOut *
@@ -1738,6 +2203,12 @@ gen_method(Class *c, Method *m, int clinit)
 {
   curclass = c;
   curmeth = m;
+  if(m->isabstract){                             // no Code attribute
+    MOut *o = xcalloc(sizeof(MOut));
+    o->flags = 0x0001 | 0x0400;
+    o->name = m->name; o->desc = mdesc(m); o->isabstract = 1;
+    return o;
+  }
   memset(&code, 0, sizeof code);
   depth = maxdepth = 0;
   nextlocal = maxlocals = 0;
@@ -1782,11 +2253,16 @@ gen_method(Class *c, Method *m, int clinit)
     if(m->ret.k != TY_VOID && !m->isctor && !clinit) die(m->line, "missing return statement in %s", m->name);
     op(0xb1, 0);
   }
+  if(code.n > 65535) die(m->line, "method too large");
   // patch branches
   for(int i = 0; i < nfixes; i++){
     int pos = labelpos[fixes[i].label];
     if(pos < 0){ fprintf(stderr, "internal: unplaced label\n"); exit(1); }
     int off = pos - fixes[i].insn;
+    if(fixes[i].wide){
+      for(int k = 0; k < 4; k++) code.b[fixes[i].at + k] = (off >> (24 - 8 * k)) & 0xff;
+      continue;
+    }
     if(off < -32768 || off > 32767) die(m->line, "method too large");
     code.b[fixes[i].at] = (off >> 8) & 0xff;
     code.b[fixes[i].at + 1] = off & 0xff;
@@ -1811,12 +2287,14 @@ write_class(Class *c, const char *outdir)
   Vec mouts = {0};
   int this_idx = cp_class(c->jname);
   int super_idx = cp_class(c->super->jname);
+  int *iface_idx = xcalloc(sizeof(int) * (c->ifaces.n + 1));
+  for(int i = 0; i < c->ifaces.n; i++) iface_idx[i] = cp_class(((Class *)c->ifaces.v[i])->jname);
   int code_idx = cp_utf8("Code");
   int src_idx = cp_utf8("SourceFile");
   const char *base = strrchr(srcname, '/') ? strrchr(srcname, '/') + 1 : srcname;
   int srcval_idx = cp_utf8(base);
 
-  if(!c->ctors.n){
+  if(!c->ctors.n && !c->isiface){
     Method *m = xcalloc(sizeof(Method));
     m->name = "<init>"; m->isctor = 1; m->owner = c; m->line = c->line; m->ret.k = TY_VOID;
     m->body = mk(S_BLOCK, c->line);
@@ -1861,17 +2339,20 @@ write_class(Class *c, const char *outdir)
     case 3: bput4(&out, e->v); break;
     case 5: bput4(&out, e->v >> 32); bput4(&out, e->v); i++; break;
     case 7: case 8: bput2(&out, e->a); break;
-    case 9: case 10: case 12: bput2(&out, e->a); bput2(&out, e->b); break;
+    case 9: case 10: case 11: case 12: bput2(&out, e->a); bput2(&out, e->b); break;
     }
   }
-  bput2(&out, 0x0021);      // ACC_PUBLIC | ACC_SUPER
+  // PUBLIC | INTERFACE | ABSTRACT, or PUBLIC | SUPER [| ABSTRACT]
+  bput2(&out, c->isiface ? 0x0601 : 0x0021 | (c->isabstract ? 0x0400 : 0));
   bput2(&out, this_idx);
   bput2(&out, super_idx);
-  bput2(&out, 0);           // interfaces
+  bput2(&out, c->ifaces.n);
+  for(int i = 0; i < c->ifaces.n; i++) bput2(&out, iface_idx[i]);
   bput2(&out, c->fields.n);
   for(int i = 0; i < c->fields.n; i++){
     Field *f = c->fields.v[i];
-    bput2(&out, 0x0001 | (f->isstatic ? 0x0008 : 0) | (f->isvolatile ? 0x0040 : 0));
+    bput2(&out, 0x0001 | (f->isstatic ? 0x0008 : 0) | (f->isvolatile ? 0x0040 : 0) |
+                (c->isiface ? 0x0010 : 0));
     bput2(&out, fname[i]);
     bput2(&out, fdesc[i]);
     bput2(&out, 0);
@@ -1882,6 +2363,7 @@ write_class(Class *c, const char *outdir)
     bput2(&out, o->flags);
     bput2(&out, mname[i]);
     bput2(&out, mdsc[i]);
+    if(o->isabstract){ bput2(&out, 0); continue; }
     bput2(&out, 1);
     bput2(&out, code_idx);
     bput4(&out, 12 + o->code.n + 8 * o->nxt);
@@ -1940,16 +2422,26 @@ main(int argc, char **argv)
     srcname = argv[i];
     lex(readfile(argv[i]));
     while(peek()->kind != T_EOF){
-      while(accept("public") || accept("final") || accept("abstract")) ;
+      int isabs = 0;
+      for(;;){
+        if(accept("public") || accept("final")) continue;
+        if(accept("abstract")){ isabs = 1; continue; }
+        break;
+      }
       if(is("import") || is("package")) die(peek()->line, "import/package are not supported");
       int before = classes.n;
-      parse_class();
+      parse_class(isabs);
       for(int k = before; k < classes.n; k++) srcof[k] = argv[i];
     }
   }
   for(int i = 0; i < classes.n; i++){
     srcname = srcof[i] ? srcof[i] : "<builtin>";
     layout(classes.v[i]);
+  }
+  for(int i = nbuiltin; i < classes.n; i++){
+    Class *c = classes.v[i];
+    srcname = srcof[i];
+    if(!c->isabstract) check_implements(c, c);
   }
   for(int i = nbuiltin; i < classes.n; i++){
     srcname = srcof[i];

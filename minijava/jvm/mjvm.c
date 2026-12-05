@@ -115,6 +115,7 @@ typedef struct Class {
 #define ACC_VOLATILE     0x0040
 #define ACC_NATIVE       0x0100
 #define ACC_INTERFACE    0x0200
+#define ACC_ABSTRACT     0x0400
 
 struct Thread {
   int id;
@@ -125,6 +126,9 @@ struct Thread {
   Thread *next;                   // monitor queue link
   int saved_rec;
   volatile int alive, started;
+  volatile int interrupted;       // Thread.interrupt() status
+  struct ObjectMonitor *waiting_on; // set while in a monitor's wait set
+  int wake_intr;                  // removed from the wait set by interrupt
   int nblock_traces;
   int depth;
   long bytecodes;
@@ -318,6 +322,7 @@ static Object *new_string(const char *s, int n);
 static void throw_new(Thread *t, const char *cls, const char *msg);
 static Method *find_method(Class *c, const char *name, const char *desc);
 static int instance_of(Object *o, Class *c);
+static Class *find_loaded(const char *name);
 static Class *array_class(Thread *t, const char *elemdesc);
 
 static Class *classes;
@@ -377,6 +382,18 @@ intern_string(const char *s, int n)
   return e->o;
 }
 
+// is interface `name` (already loaded) equal to or a subinterface of `want`?
+static int
+iface_extends(const char *name, const char *want)
+{
+  if(name == want) return 1;
+  Class *c = find_loaded(name);
+  if(c)
+    for(int i = 0; i < c->nifaces; i++)
+      if(iface_extends(c->ifnames[i], want)) return 1;
+  return 0;
+}
+
 static int
 instance_of(Object *o, Class *c)
 {
@@ -385,7 +402,7 @@ instance_of(Object *o, Class *c)
   for(Class *k = o->cls; k; k = k->super){
     if(k == c) return 1;
     for(int i = 0; i < k->nifaces; i++)
-      if(k->ifnames[i] == c->name) return 1;
+      if(iface_extends(k->ifnames[i], c->name)) return 1;
   }
   return 0;
 }
@@ -612,25 +629,125 @@ owned_monitor(Thread *me, Object *o, const char *why)
   return 0;
 }
 
-static int
-monitor_wait(Thread *me, Object *o)
+static void
+q_remove(Thread **h, Thread **tl, Thread *t)
 {
+  Thread *prev = 0;
+  for(Thread *p = *h; p; prev = p, p = p->next){
+    if(p != t) continue;
+    if(prev) prev->next = p->next; else *h = p->next;
+    if(*tl == p) *tl = prev;
+    p->next = 0;
+    return;
+  }
+}
+
+// Take w out of m's wait set without a notify (timeout or interrupt).  The
+// caller holds m->spin and has checked w->waiting_on == m.  w must reacquire
+// the monitor: it gets it at once if free, else it joins the entry queue.
+// Returns the thread to unpark after dropping m->spin, or 0.
+static Thread *
+wake_waiter(ObjectMonitor *m, Thread *w)
+{
+  q_remove(&m->wait_head, &m->wait_tail, w);
+  __atomic_store_n(&w->waiting_on, 0, __ATOMIC_SEQ_CST);
+  if(!m->owner){
+    m->owner = w;
+    m->rec = w->saved_rec;
+    return w;
+  }
+  q_append(&m->entry_head, &m->entry_tail, w);
+  return 0;
+}
+
+static int
+take_interrupt(Thread *t)
+{
+  return __atomic_exchange_n(&t->interrupted, 0, __ATOMIC_SEQ_CST);
+}
+
+// Object.wait(ms); ms == 0 waits until notify or interrupt.  Returns -1 with
+// an exception pending, in which case the caller still owns the monitor.
+// interruptible == 0 is only for ms == 0: the timed poll needs waiting_on
+static int
+monitor_wait_mode(Thread *me, Object *o, int64_t ms, int interruptible)
+{
+  if(ms < 0){
+    throw_new(me, "java/lang/IllegalArgumentException", "timeout value is negative");
+    return -1;
+  }
   ObjectMonitor *m = owned_monitor(me, o, "wait");
   if(!m) return -1;
   st_waits++;
   spin_lock(&m->spin);
   me->saved_rec = m->rec;
+  me->wake_intr = 0;
+  // publish where we wait, then look at the flag; interrupt() does the
+  // opposite order, so at least one side sees the other.  An uninterruptible
+  // wait publishes nothing, so interrupt() only sets the flag.
+  if(interruptible) __atomic_store_n(&me->waiting_on, m, __ATOMIC_SEQ_CST);
+  if(interruptible && take_interrupt(me)){
+    __atomic_store_n(&me->waiting_on, 0, __ATOMIC_SEQ_CST);
+    spin_unlock(&m->spin);
+    throw_new(me, "java/lang/InterruptedException", 0);
+    return -1;
+  }
   q_append(&m->wait_head, &m->wait_tail, me);
   Thread *n = mon_handoff(m);
   spin_unlock(&m->spin);
   if(n) unpark(n);
+  if(ms > 0){
+    // the platform semaphores have no timed wait: poll until someone takes
+    // us out of the wait set, or do it ourselves at the deadline
+    int64_t start = plat_now_us();
+    for(;;){
+      Thread *w = 0;
+      spin_lock(&m->spin);
+      int queued = me->waiting_on == m;
+      int expired = queued && (plat_now_us() - start) / 1000 >= ms;
+      if(expired) w = wake_waiter(m, me);
+      spin_unlock(&m->spin);
+      if(w) unpark(w);
+      if(!queued || expired) break;
+      plat_sleep_ms(1);
+    }
+  }
   for(;;){
     park(me);
     spin_lock(&m->spin);
     int mine = m->owner == me;
     spin_unlock(&m->spin);
-    if(mine) return 0;
+    if(mine) break;
   }
+  if(me->wake_intr){
+    me->wake_intr = 0;
+    take_interrupt(me);
+    throw_new(me, "java/lang/InterruptedException", 0);
+    return -1;
+  }
+  return 0;
+}
+
+static int
+monitor_wait(Thread *me, Object *o, int64_t ms)
+{
+  return monitor_wait_mode(me, o, ms, 1);
+}
+
+static void
+thread_interrupt(Thread *t)
+{
+  __atomic_store_n(&t->interrupted, 1, __ATOMIC_SEQ_CST);
+  ObjectMonitor *m = __atomic_load_n(&t->waiting_on, __ATOMIC_SEQ_CST);
+  if(!m) return;
+  Thread *w = 0;
+  spin_lock(&m->spin);
+  if(t->waiting_on == m){
+    t->wake_intr = 1;
+    w = wake_waiter(m, t);
+  }
+  spin_unlock(&m->spin);
+  if(w) unpark(w);
 }
 
 static int
@@ -641,6 +758,7 @@ monitor_notify(Thread *me, Object *o, int all)
   spin_lock(&m->spin);
   Thread *w;
   while((w = q_take(&m->wait_head, &m->wait_tail)) != 0){
+    __atomic_store_n(&w->waiting_on, 0, __ATOMIC_SEQ_CST);
     q_append(&m->entry_head, &m->entry_tail, w);
     if(!all) break;
   }
@@ -829,6 +947,22 @@ find_method(Class *c, const char *name, const char *desc)
   return 0;
 }
 
+// a method declared by a (super)interface of k or of its superclasses
+static Method *
+find_iface_method(Class *k, const char *name, const char *desc)
+{
+  for(; k; k = k->super)
+    for(int i = 0; i < k->nifaces; i++){
+      Class *f = find_loaded(k->ifnames[i]);
+      if(!f) continue;
+      for(int j = 0; j < f->nmethods; j++)
+        if(f->methods[j].name == name && f->methods[j].desc == desc) return &f->methods[j];
+      Method *m = find_iface_method(f, name, desc);
+      if(m) return m;
+    }
+  return 0;
+}
+
 static void
 link_class(Thread *t, Class *c)
 {
@@ -946,8 +1080,8 @@ n_obj_tostring(Thread *t, Slot *a, Slot *r)
   objdesc(a[0].a, b);
   r->a = new_string(b, slen(b));
 }
-static void n_obj_wait(Thread *t, Slot *a, Slot *r) { monitor_wait(t, a[0].a); }
-static void n_obj_waitj(Thread *t, Slot *a, Slot *r) { monitor_wait(t, a[0].a); }   // timeout ignored
+static void n_obj_wait(Thread *t, Slot *a, Slot *r) { monitor_wait(t, a[0].a, 0); }
+static void n_obj_waitj(Thread *t, Slot *a, Slot *r) { monitor_wait(t, a[0].a, a[1].j); }
 static void n_obj_notify(Thread *t, Slot *a, Slot *r) { monitor_notify(t, a[0].a, 0); }
 static void n_obj_notifyall(Thread *t, Slot *a, Slot *r) { monitor_notify(t, a[0].a, 1); }
 static void
@@ -1225,16 +1359,38 @@ n_thread_run(Thread *t, Slot *a, Slot *r)
 
 // join() is ordinary Java in the JDK:  synchronized(this){ while(isAlive()) wait(0); }
 static void
-n_thread_join(Thread *t, Slot *a, Slot *r)
+join_thread(Thread *t, Object *o, int64_t ms)
 {
-  Object *o = a[0].a;
+  if(ms < 0){ throw_new(t, "java/lang/IllegalArgumentException", "timeout value is negative"); return; }
   Thread *th = __atomic_load_n(&THR_VM(o), __ATOMIC_ACQUIRE);
   if(!th) return;
   if(monitor_enter(t, o) < 0) return;
-  while(__atomic_load_n(&th->alive, __ATOMIC_ACQUIRE))
-    if(monitor_wait(t, o) < 0) return;
+  int64_t start = plat_now_us();
+  while(__atomic_load_n(&th->alive, __ATOMIC_ACQUIRE)){
+    int64_t left = 0;
+    if(ms){
+      left = ms - (plat_now_us() - start) / 1000;
+      if(left <= 0) break;
+    }
+    if(monitor_wait(t, o, left) < 0) break;     // interrupted: still unlock
+  }
   monitor_exit(t, o);
 }
+static void n_thread_join(Thread *t, Slot *a, Slot *r) { join_thread(t, a[0].a, 0); }
+static void n_thread_joinj(Thread *t, Slot *a, Slot *r) { join_thread(t, a[0].a, a[1].j); }
+static void
+n_thread_interrupt(Thread *t, Slot *a, Slot *r)
+{
+  Thread *th = __atomic_load_n(&THR_VM(a[0].a), __ATOMIC_ACQUIRE);
+  if(th && th->alive) thread_interrupt(th);
+}
+static void
+n_thread_isinterrupted(Thread *t, Slot *a, Slot *r)
+{
+  Thread *th = __atomic_load_n(&THR_VM(a[0].a), __ATOMIC_ACQUIRE);
+  r->i = th && __atomic_load_n(&th->interrupted, __ATOMIC_SEQ_CST);
+}
+static void n_thread_interrupted(Thread *t, Slot *a, Slot *r) { r->i = take_interrupt(t); }
 static void
 n_thread_isalive(Thread *t, Slot *a, Slot *r)
 {
@@ -1246,7 +1402,19 @@ static void n_thread_setname(Thread *t, Slot *a, Slot *r) { THR_NAME(a[0].a) = a
 static void n_thread_setdaemon(Thread *t, Slot *a, Slot *r) { FIELDS(a[0].a)[3].i = a[1].i; }
 static void n_thread_current(Thread *t, Slot *a, Slot *r) { r->a = t->obj; }
 static void n_thread_yield(Thread *t, Slot *a, Slot *r) { plat_yield(); }
-static void n_thread_sleep(Thread *t, Slot *a, Slot *r) { out_flush(t); plat_sleep_ms(a[0].j); }
+static void
+n_thread_sleep(Thread *t, Slot *a, Slot *r)
+{
+  int64_t ms = a[0].j, start = plat_now_us();
+  if(ms < 0){ throw_new(t, "java/lang/IllegalArgumentException", "timeout value is negative"); return; }
+  out_flush(t);
+  for(;;){                        // in short slices, so interrupt() is seen
+    if(take_interrupt(t)){ throw_new(t, "java/lang/InterruptedException", "sleep interrupted"); return; }
+    int64_t left = ms - (plat_now_us() - start) / 1000;
+    if(left <= 0) return;
+    plat_sleep_ms(left < 5 ? left : 5);
+  }
+}
 static void n_thread_getid(Thread *t, Slot *a, Slot *r) { Thread *th = THR_VM(a[0].a); r->j = th ? th->id : 0; }
 static const NativeDef thread_natives[] = {
   {"<init>", "()V", 0, n_thread_init},
@@ -1256,6 +1424,10 @@ static const NativeDef thread_natives[] = {
   {"start", "()V", 0, n_thread_start},
   {"run", "()V", 0, n_thread_run},
   {"join", "()V", ACC_FINAL, n_thread_join},
+  {"join", "(J)V", ACC_FINAL, n_thread_joinj},
+  {"interrupt", "()V", 0, n_thread_interrupt},
+  {"isInterrupted", "()Z", 0, n_thread_isinterrupted},
+  {"interrupted", "()Z", ACC_STATIC, n_thread_interrupted},
   {"isAlive", "()Z", ACC_FINAL, n_thread_isalive},
   {"getName", "()Ljava/lang/String;", ACC_FINAL, n_thread_getname},
   {"setName", "(Ljava/lang/String;)V", ACC_FINAL, n_thread_setname},
@@ -1267,6 +1439,25 @@ static const NativeDef thread_natives[] = {
   {0}
 };
 
+// java/lang/Runnable must declare run(), so that calls through the interface
+// resolve; the method is abstract and dispatch picks the receiver's own
+static void
+define_runnable(void)
+{
+  Class *c = define_builtin("java/lang/Runnable", "java/lang/Object", 0, 0);
+  c->flags |= ACC_INTERFACE | ACC_ABSTRACT;
+  c->nmethods = 1;
+  c->methods = vm_alloc(sizeof(Method) * 2);
+  Method *m = &c->methods[0];
+  m->name = intern("run");
+  m->desc = intern("()V");
+  m->flags = ACC_PUBLIC | ACC_ABSTRACT;
+  m->cls = c;
+  m->vindex = -1;
+  parse_desc(m->desc, &m->argslots, &m->rettype);
+  m->argslots++;                               // this
+}
+
 static void
 define_builtins(void)
 {
@@ -1277,7 +1468,7 @@ define_builtins(void)
     if(!c->mirror){ c->mirror = new_object(C_Class); FIELDS(c->mirror)[0].p = c; }
   C_String = define_builtin("java/lang/String", "java/lang/Object", 2, string_natives);
   C_StringBuilder = define_builtin("java/lang/StringBuilder", "java/lang/Object", 3, sb_natives);
-  define_builtin("java/lang/Runnable", "java/lang/Object", 0, 0)->flags |= ACC_INTERFACE;
+  define_runnable();
   C_Thread = define_builtin("java/lang/Thread", "java/lang/Object", 4, thread_natives);
   Class *ps = define_builtin("java/io/PrintStream", "java/lang/Object", 0, ps_natives);
   Class *sys = define_builtin("java/lang/System", "java/lang/Object", 0, system_natives);
@@ -1420,7 +1611,8 @@ init_class(Thread *t, Class *c)
   if(__atomic_load_n(&c->state, __ATOMIC_ACQUIRE) == CLS_INITIALIZED) return 0;
   Object *lk = c->mirror;
   monitor_enter(t, lk);
-  while(c->state == CLS_INITIALIZING && c->init_thread != t) monitor_wait(t, lk);
+  // JVMS 5.5: this wait ignores interrupts and leaves the flag set
+  while(c->state == CLS_INITIALIZING && c->init_thread != t) monitor_wait_mode(t, lk, 0, 0);
   if(c->state == CLS_INITIALIZED || c->init_thread == t){ monitor_exit(t, lk); return 0; }
   c->state = CLS_INITIALIZING;
   c->init_thread = t;
@@ -1491,6 +1683,7 @@ resolve_method(Thread *t, Class *c, int idx)
   m = find_method(k, name, desc);
   if(!m && strcmp(name, "<init>") == 0 && k->super)
     m = find_method(k->super, name, desc);        // built-in exception ctors
+  if(!m) m = find_iface_method(k, name, desc);
   if(!m){
     char b[300];
     int n = slen(k->name);
@@ -1788,7 +1981,10 @@ invoke(Thread *t, Method *m, Slot *args, Slot *ret)
       } else {
         Object *recv = args0[0].a;
         NULLCHK(recv);
-        if(op == 0xb6 && rm->vindex >= 0 && recv->cls->vtable && rm->vindex < recv->cls->vtlen)
+        if(op == 0xb6 && (rm->cls->flags & ACC_INTERFACE)){
+          target = find_method(recv->cls, rm->name, rm->desc);  // inherited from an interface
+          if(!target) fatal("AbstractMethodError: ", rm->name);
+        } else if(op == 0xb6 && rm->vindex >= 0 && recv->cls->vtable && rm->vindex < recv->cls->vtlen)
           target = recv->cls->vtable[rm->vindex];               // virtual dispatch
         else if(op == 0xb9){
           target = find_method(recv->cls, rm->name, rm->desc);  // interface: search
