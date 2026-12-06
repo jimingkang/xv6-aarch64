@@ -37,7 +37,7 @@ convert_md "$ROOT/doc/readme/tiny210/win32-messages.md" "$OUT/04b-win32-messages
 sed -E 's#\\pandocbounded\{\\includesvg\[keepaspectratio\]\{images/([A-Za-z0-9-]+)\.svg\}\}#\\begin{center}\\includegraphics[width=\\linewidth,height=0.9\\textheight,keepaspectratio]{figures/\1.pdf}\\end{center}#' \
   "$OUT/04b-win32-messages.tex" > "$OUT/04b.tmp"
 mv "$OUT/04b.tmp" "$OUT/04b-win32-messages.tex"
-for f in win32-windows-dwm win32-xv6 windemo-msg explorer-dblclk win32-msg-flow win32-xv6-msg-flow; do
+for f in win32-windows-dwm win32-xv6 windemo-msg explorer-dblclk createwindow win32-msg-flow win32-xv6-msg-flow; do
   rsvg-convert -f pdf "$ROOT/doc/readme/tiny210/images/$f.svg" -o "$ROOT/doc/tiny210-book/figures/$f.pdf"
 done
 convert_md "$ROOT/doc/readme/tiny210/wifi.md" "$OUT/05-wifi.tex" wifi

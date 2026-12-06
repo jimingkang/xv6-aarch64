@@ -2,8 +2,8 @@
 """explorer: double-clicking a [folder] in an Exploring window, as a
 sequence diagram.  Phase 1 changes the list data and only marks areas
 dirty; phase 2 is the one WM_PAINT the kernel synthesizes once the queue
-is empty.  From user/explorer.c (ExplorerProc, explorer_open_selected,
-explorer_fill), user/win32.c (translate, ListBoxProc, paint_toplevel) and
+is empty.  From user/explorer.c (FolderProc, folder_open_selected,
+folder_fill), user/win32.c (translate, ListBoxProc, paint_toplevel) and
 kernel/drivers/video/win32k.c (button, sys_getmsg, W32_INVALIDATE,
 W32_SETTEXT, W32_ENDPAINT).
 
@@ -21,7 +21,7 @@ LANES = [
     ("内核 win32k", "kq · upd · sys_getmsg", 'p'),
     ("库：GetMessage / translate", "paint_toplevel / paint_tree", 'b'),
     ("ListBoxProc", "LISTBOX 子控件（库里）", 'g'),
-    ("ExplorerProc", "Exploring 窗口（explorer.c）", 'o'),
+    ("FolderProc", "Exploring 窗口（explorer.c）", 'o'),
     ("EDIT / STATIC", "地址栏、状态栏（库里）", 'g'),
     ("内核 GDI / 合成 / 显示", "back · surf · shadow · slot", 'r'),
 ]
@@ -37,8 +37,8 @@ events = [
     (2, 3, "deepest_child 按坐标 → post_local → DispatchMessage(WM_LBUTTONDBLCLK)"),
     (3, 3, "sel = top + y / 行高 → LBN_SELCHANGE"),
     (3, 4, "lb_notify(LBN_DBLCLK) = SendMessage(父, WM_COMMAND)：直接调用，不排队"),
-    (4, 4, "explorer_open_selected：LB_GETTEXT \"[bin]\" → 去括号 → ex->path = \"/bin\""),
-    (4, 3, "explorer_fill：LB_RESETCONTENT（释放旧条目）"),
+    (4, 4, "folder_open_selected：LB_GETTEXT \"[bin]\" → 去括号 → ex->path = \"/bin\""),
+    (4, 3, "folder_fill：LB_RESETCONTENT（释放旧条目）"),
     (3, 1, "InvalidateRect → W32_INVALIDATE：upd ∪= 列表区"),
     (4, 5, "SetWindowText(地址栏, \"/bin\")"),
     (5, 1, "W32_INVALIDATE：upd ∪= 地址栏"),
@@ -118,7 +118,7 @@ NY = bottom + 18
 s.rect(24, NY, W - 48, 150, '#fbfbfb', '#c9ced6', rx=10)
 s.text(40, NY + 24, "要点", 14, weight='700', fill='#333')
 notes = [
-    "• 子控件和父窗口之间不经过内核：LISTBOX 通知 explorer 用 SendMessage（第 5 步），就是在同一个线程里直接调 ExplorerProc。",
+    "• 子控件和父窗口之间不经过内核：LISTBOX 通知 explorer 用 SendMessage（第 5 步），就是在同一个线程里直接调 FolderProc。",
     "• 阶段一里的 30 多次 InvalidateRect 都只是 W32_INVALIDATE：内核把矩形并进窗口的 upd、kick 一下，不排消息、不画像素。",
     "• WM_PAINT 不排队：只有 kq 空了、upd 非空，sys_getmsg 才合成一条（第 18 步），所以整串修改只换来一次重画、一次翻页。",
     "• 子控件只存在于进程里的库：内核只知道 Exploring 这个顶层窗口，画子控件也是把命令记进同一个 batch，一起交给内核。",

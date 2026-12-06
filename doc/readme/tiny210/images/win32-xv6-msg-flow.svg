@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="2202" viewBox="0 0 1720 2202" font-family="'PingFang SC','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="12">
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="2188" viewBox="0 0 1720 2188" font-family="'PingFang SC','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="12">
 <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="arO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d35400"/></marker><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2160a0"/></marker><marker id="arP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a93d8c"/></marker><marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b57"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
-<rect width="1720" height="2202" fill="#ffffff"/>
+<rect width="1720" height="2188" fill="#ffffff"/>
 <text x="860.0" y="36" text-anchor="middle" font-size="21" font-weight="700" fill="#222">xv6 Tiny210 的消息从键盘 / 鼠标到 WndProc：raw[] → 进程 kq → 消息循环 → 窗口类的 proc</text>
 <text x="860.0" y="60" text-anchor="middle" font-size="12.5" fill="#555">和 win32-msg-flow.svg（Windows）同一个布局、同一套字母 a–q 和步骤 1–8，可以逐格对照；函数名对应 user/explorer.c、user/win32.c、kernel/drivers/video/win32k.c</text>
 <rect x="24" y="80" width="1250" height="596" rx="12" fill="#f3f8fd" stroke="#9fb6d6" stroke-width="1.2"/>
@@ -61,11 +61,11 @@
 <text x="324" y="550" text-anchor="start" font-size="11" fill="#333" font-family="Menlo,Consolas,monospace">term_thread：PostMessage(hwnd 顶层, …) / InvalidateRect(hwnd)</text>
 <text x="894" y="530" text-anchor="middle" font-size="15" font-weight="700" fill="#2a62c9">k</text>
 <rect x="1000" y="168" width="250" height="44" rx="6" fill="#e6f1fb" stroke="#2160a0" stroke-width="1.8"/>
-<text x="1125" y="186" text-anchor="middle" font-size="12" font-weight="700" fill="#2160a0">窗口类 "Explorer"</text>
+<text x="1125" y="186" text-anchor="middle" font-size="12" font-weight="700" fill="#2160a0">窗口类 "Folder"</text>
 <text x="1125" y="203" text-anchor="middle" font-size="10" fill="#444">explorer.c 用 RegisterClass 注册</text>
 <text x="990" y="182" text-anchor="middle" font-size="15" font-weight="700" fill="#2a62c9">b</text>
 <rect x="1000" y="218" width="250" height="30" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.8"/>
-<text x="1125" y="238" text-anchor="middle" font-size="10.6" font-weight="700" fill="#2160a0">ExplorerProc（explorer.c 里）</text>
+<text x="1125" y="238" text-anchor="middle" font-size="10.6" font-weight="700" fill="#2160a0">FolderProc（explorer.c 里）</text>
 <text x="990" y="238" text-anchor="middle" font-size="15" font-weight="700" fill="#2a62c9">c</text>
 <rect x="1000" y="312" width="250" height="44" rx="6" fill="#fdf0e2" stroke="#d35400" stroke-width="1.8"/>
 <text x="1125" y="330" text-anchor="middle" font-size="12" font-weight="700" fill="#d35400">窗口类 "#msgbox"</text>
@@ -287,7 +287,7 @@
 <text x="1336" y="190" text-anchor="start" font-size="11" fill="#333">窗口类：RegisterClass 记进库里的 classes[]，内核不知</text>
 <text x="1336" y="206" text-anchor="start" font-size="11" fill="#333">道</text>
 <text x="1318" y="230" text-anchor="middle" font-size="14" font-weight="700" fill="#2a62c9">c</text>
-<text x="1336" y="230" text-anchor="start" font-size="11" fill="#333">窗口过程：ExplorerProc、MsgBoxProc、MenuProc</text>
+<text x="1336" y="230" text-anchor="start" font-size="11" fill="#333">窗口过程：FolderProc、MsgBoxProc、MenuProc</text>
 <text x="1318" y="254" text-anchor="middle" font-size="14" font-weight="700" fill="#2a62c9">d</text>
 <text x="1336" y="254" text-anchor="start" font-size="11" fill="#333">xv6 内核里的 win32k.c（全系统一份）</text>
 <text x="1318" y="278" text-anchor="middle" font-size="14" font-weight="700" fill="#2a62c9">e</text>
@@ -408,8 +408,8 @@
 <text x="1410.0" y="1263" text-anchor="start" font-size="12.5" font-weight="700" fill="#222">DispatchMessage</text>
 <text x="1388.0" y="1284" text-anchor="start" font-size="10.4" fill="#333">m-&gt;hwnd-&gt;proc(...)</text>
 <text x="1388.0" y="1299" text-anchor="start" font-size="10.4" fill="#333">例：LISTBOX → ListBoxProc，</text>
-<text x="1388.0" y="1314" text-anchor="start" font-size="10.4" fill="#333">顶层 → ExplorerProc / CalcProc</text>
-<rect x="24" y="1366" width="1672" height="198" rx="12" fill="#f8f7fc" stroke="#a99bd0" stroke-width="1.2"/>
+<text x="1388.0" y="1314" text-anchor="start" font-size="10.4" fill="#333">顶层 → FolderProc / CalcProc</text>
+<rect x="24" y="1366" width="1672" height="184" rx="12" fill="#f8f7fc" stroke="#a99bd0" stroke-width="1.2"/>
 <text x="40" y="1390" text-anchor="start" font-size="15" font-weight="700" fill="#3d2f73">接着第 5 步：proc 之后就是显示框架（PAINT → batch → back → surf → shadow → KMS slot → 翻页）</text>
 <rect x="1633.2" y="1377" width="40.8" height="18" rx="9" fill="#f3f3f3" stroke="#555555" stroke-width="1.1"/>
 <text x="1653.6000000000001" y="1390" text-anchor="middle" font-size="10.4" font-weight="700" fill="#555555">硬件</text>
@@ -417,18 +417,17 @@
 <text x="1606.8000000000002" y="1390" text-anchor="middle" font-size="10.4" font-weight="700" fill="#8e44ad">内核</text>
 <rect x="1529.2" y="1377" width="51.2" height="18" rx="9" fill="#eef4fd" stroke="#2a62c9" stroke-width="1.1"/>
 <text x="1554.8" y="1390" text-anchor="middle" font-size="10.4" font-weight="700" fill="#2a62c9">用户态</text>
-<rect x="40.0" y="1404" width="185.75" height="128" rx="8" fill="#eef4fd" stroke="#2a62c9" stroke-width="1.6"/>
+<rect x="40.0" y="1404" width="185.75" height="114" rx="8" fill="#eef4fd" stroke="#2a62c9" stroke-width="1.6"/>
 <circle cx="55.0" cy="1421" r="10" fill="#2a62c9"/>
 <text x="55.0" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">A</text>
 <text x="71.0" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">proc 改数据</text>
 <text x="217.75" y="1442" text-anchor="end" font-size="9.4" fill="#2a62c9">用户态</text>
-<text x="50.0" y="1460" text-anchor="start" font-size="10.2" fill="#333">例：ExplorerProc 换目录、</text>
-<text x="50.0" y="1474" text-anchor="start" font-size="10.2" fill="#333">填 LISTBOX；</text>
-<text x="50.0" y="1488" text-anchor="start" font-size="10.2" fill="#333">InvalidateRect →</text>
-<text x="50.0" y="1502" text-anchor="start" font-size="10.2" fill="#333">W32_INVALIDATE：upd ∪=</text>
-<text x="50.0" y="1516" text-anchor="start" font-size="10.2" fill="#333">r，kick，不排消息</text>
-<path d="M227.75,1468.0 L244.75,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="247.75" y="1404" width="185.75" height="128" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="50.0" y="1460" text-anchor="start" font-size="10.2" fill="#333">例：FolderProc 换目录、填</text>
+<text x="50.0" y="1474" text-anchor="start" font-size="10.2" fill="#333">LISTBOX；InvalidateRect</text>
+<text x="50.0" y="1488" text-anchor="start" font-size="10.2" fill="#333">→ W32_INVALIDATE：upd ∪</text>
+<text x="50.0" y="1502" text-anchor="start" font-size="10.2" fill="#333">= r，kick，不排消息</text>
+<path d="M227.75,1461.0 L244.75,1461.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="247.75" y="1404" width="185.75" height="114" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
 <circle cx="262.75" cy="1421" r="10" fill="#8e44ad"/>
 <text x="262.75" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">B</text>
 <text x="278.75" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">合成 PAINT</text>
@@ -437,8 +436,8 @@
 <text x="257.75" y="1474" text-anchor="start" font-size="10.2" fill="#333">sys_getmsg 合成</text>
 <text x="257.75" y="1488" text-anchor="start" font-size="10.2" fill="#333">W32M_PAINT；多次失效只画一</text>
 <text x="257.75" y="1502" text-anchor="start" font-size="10.2" fill="#333">次</text>
-<path d="M435.5,1468.0 L452.5,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="455.5" y="1404" width="185.75" height="128" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
+<path d="M435.5,1461.0 L452.5,1461.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="455.5" y="1404" width="185.75" height="114" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
 <circle cx="470.5" cy="1421" r="10" fill="#8e44ad"/>
 <text x="470.5" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">C</text>
 <text x="486.5" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">BeginPaint</text>
@@ -446,8 +445,8 @@
 <text x="465.5" y="1460" text-anchor="start" font-size="10.2" fill="#333">paint_toplevel →</text>
 <text x="465.5" y="1474" text-anchor="start" font-size="10.2" fill="#333">W32_BEGINPAINT：拿 upd 作</text>
 <text x="465.5" y="1488" text-anchor="start" font-size="10.2" fill="#333"> painting 区，upd 清空</text>
-<path d="M643.25,1468.0 L660.25,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="663.25" y="1404" width="185.75" height="128" rx="8" fill="#eef4fd" stroke="#2a62c9" stroke-width="1.6"/>
+<path d="M643.25,1461.0 L660.25,1461.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="663.25" y="1404" width="185.75" height="114" rx="8" fill="#eef4fd" stroke="#2a62c9" stroke-width="1.6"/>
 <circle cx="678.25" cy="1421" r="10" fill="#2a62c9"/>
 <text x="678.25" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">D</text>
 <text x="694.25" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">paint_tree + GDI</text>
@@ -456,8 +455,8 @@
 <text x="673.25" y="1474" text-anchor="start" font-size="10.2" fill="#333">WM_PAINT；FillRect /</text>
 <text x="673.25" y="1488" text-anchor="start" font-size="10.2" fill="#333">TextOut 只记进 batch[16</text>
 <text x="673.25" y="1502" text-anchor="start" font-size="10.2" fill="#333">KiB]</text>
-<path d="M851.0,1468.0 L868.0,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="871.0" y="1404" width="185.75" height="128" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
+<path d="M851.0,1461.0 L868.0,1461.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="871.0" y="1404" width="185.75" height="114" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
 <circle cx="886.0" cy="1421" r="10" fill="#8e44ad"/>
 <text x="886.0" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">E</text>
 <text x="902.0" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">W32_GDI</text>
@@ -465,8 +464,8 @@
 <text x="881.0" y="1460" text-anchor="start" font-size="10.2" fill="#333">batch_flush：内核把命令光栅</text>
 <text x="881.0" y="1474" text-anchor="start" font-size="10.2" fill="#333">化进窗口的 back 表面（只有</text>
 <text x="881.0" y="1488" text-anchor="start" font-size="10.2" fill="#333">GDI 写 back）</text>
-<path d="M1058.75,1468.0 L1075.75,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="1078.75" y="1404" width="185.75" height="128" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
+<path d="M1058.75,1461.0 L1075.75,1461.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="1078.75" y="1404" width="185.75" height="114" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
 <circle cx="1093.75" cy="1421" r="10" fill="#8e44ad"/>
 <text x="1093.75" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">F</text>
 <text x="1109.75" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">W32_ENDPAINT</text>
@@ -475,8 +474,8 @@
 <text x="1088.75" y="1474" text-anchor="start" font-size="10.2" fill="#333">（合成器只读 surf）；</text>
 <text x="1088.75" y="1488" text-anchor="start" font-size="10.2" fill="#333">compose 按 z[] 把交集块拷</text>
 <text x="1088.75" y="1502" text-anchor="start" font-size="10.2" fill="#333">进缓存的 shadow，记 damage</text>
-<path d="M1266.5,1468.0 L1283.5,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="1286.5" y="1404" width="185.75" height="128" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
+<path d="M1266.5,1461.0 L1283.5,1461.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="1286.5" y="1404" width="185.75" height="114" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
 <circle cx="1301.5" cy="1421" r="10" fill="#8e44ad"/>
 <text x="1301.5" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">G</text>
 <text x="1317.5" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">present_fn</text>
@@ -484,8 +483,8 @@
 <text x="1296.5" y="1460" text-anchor="start" font-size="10.2" fill="#333">内核 DRM 客户端：damage 从</text>
 <text x="1296.5" y="1474" text-anchor="start" font-size="10.2" fill="#333"> shadow 拷进不在屏上的 KMS</text>
 <text x="1296.5" y="1488" text-anchor="start" font-size="10.2" fill="#333"> slot，vblank 翻页</text>
-<path d="M1474.25,1468.0 L1491.25,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
-<rect x="1494.25" y="1404" width="185.75" height="128" rx="8" fill="#f3f3f3" stroke="#555555" stroke-width="1.6"/>
+<path d="M1474.25,1461.0 L1491.25,1461.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="1494.25" y="1404" width="185.75" height="114" rx="8" fill="#f3f3f3" stroke="#555555" stroke-width="1.6"/>
 <circle cx="1509.25" cy="1421" r="10" fill="#555555"/>
 <text x="1509.25" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">H</text>
 <text x="1525.25" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">FIMD 扫描</text>
@@ -493,135 +492,135 @@
 <text x="1504.25" y="1460" text-anchor="start" font-size="10.2" fill="#333">window 0 读 slot → RGB</text>
 <text x="1504.25" y="1474" text-anchor="start" font-size="10.2" fill="#333">并口 → S70 面板；鼠标是</text>
 <text x="1504.25" y="1488" text-anchor="start" font-size="10.2" fill="#333">FIMD window 4 硬件光标</text>
-<text x="40" y="1552" text-anchor="start" font-size="11" fill="#3d2f73">进程只能经系统调用写自己窗口的 back，没有表面指针；子控件也画进同一个 back。没有 GPU：合成和光栅化都由 CPU 在内核里做。</text>
-<rect x="24" y="1580" width="1672" height="320" rx="12" fill="#fbf9f2" stroke="#c9b98a" stroke-width="1.2"/>
-<text x="40" y="1604" text-anchor="start" font-size="15" font-weight="700" fill="#5a4a1a">F 细看：surf → shadow 的两条路（kernel/drivers/video/win32k.c），再由 G 送上屏</text>
-<text x="1680" y="1604" text-anchor="end" font-size="11" fill="#555" font-family="Menlo,Consolas,monospace">像素地址：shadow + y·屏宽 + x  ←  surf + (y − rc.top)·sw + (x − rc.left)</text>
-<rect x="40" y="1620" width="533.3333333333334" height="268" rx="8" fill="#fff" stroke="#2160a0" stroke-width="1.6"/>
-<text x="52" y="1640" text-anchor="start" font-size="12" font-weight="700" fill="#2160a0">① EndPaint → window_to_screen(i, r)：只拷没被盖住的块</text>
-<rect x="593.3333333333334" y="1620" width="533.3333333333334" height="268" rx="8" fill="#fff" stroke="#a93d8c" stroke-width="1.6"/>
-<text x="605.3333333333334" y="1640" text-anchor="start" font-size="12" font-weight="700" fill="#a93d8c">② compose(s)：画家算法，整块重合成</text>
-<rect x="1146.6666666666667" y="1620" width="533.3333333333334" height="268" rx="8" fill="#fff" stroke="#c0392b" stroke-width="1.6"/>
-<text x="1158.6666666666667" y="1640" text-anchor="start" font-size="12" font-weight="700" fill="#c0392b">③ shadow → KMS slot（present_fn，第 G 步）</text>
-<rect x="54" y="1654" width="210" height="130" rx="2" fill="#f4f4f4" stroke="#999" stroke-width="1"/>
-<text x="58" y="1666" text-anchor="start" font-size="9.4" fill="#777">shadow（整屏）</text>
-<rect x="68" y="1676" width="140" height="100" rx="2" fill="#e6f1fb" stroke="#2160a0" stroke-width="1.4"/>
-<text x="72" y="1688" text-anchor="start" font-size="9.4" fill="#2160a0">窗口 i 的 rc</text>
-<rect x="88" y="1696" width="70" height="38" rx="0" fill="#d6f0dc" stroke="#2e8b57" stroke-width="1.2"/>
-<rect x="88" y="1734" width="106" height="34" rx="0" fill="#d6f0dc" stroke="#2e8b57" stroke-width="1.2"/>
-<rect x="88" y="1696" width="106" height="72" fill="none" stroke="#d35400" stroke-width="1.6" stroke-dasharray="5 3"/>
-<rect x="158" y="1670" width="98" height="64" rx="2" fill="#e2e2e2" stroke="#666" stroke-width="1.4"/>
-<text x="207.0" y="1686" text-anchor="middle" font-size="9.6" font-weight="700" fill="#444">上面的窗口 j</text>
-<text x="207.0" y="1702" text-anchor="middle" font-size="9" fill="#666">（盖住的部分不拷）</text>
-<text x="92" y="1709" text-anchor="start" font-size="9.6" font-weight="700" fill="#2e8b57">块 1</text>
-<text x="92" y="1762" text-anchor="start" font-size="9.6" font-weight="700" fill="#2e8b57">块 2</text>
-<text x="58" y="1800" text-anchor="start" font-size="9.4" fill="#555">虚线 = 重画区 s；绿 = 实际拷的块</text>
-<text x="276.0" y="1664.0" text-anchor="start" font-size="10.2" fill="#333">1. s = r ∩ wins[i].rc ∩ 屏幕</text>
-<text x="276.0" y="1679.5" text-anchor="start" font-size="10.2" fill="#333">2. z[] 里 i 之上每个可见窗口 j：</text>
-<text x="291.3" y="1695.0" text-anchor="start" font-size="10.2" fill="#333">每块减去 wins[j].rc，</text>
-<text x="291.3" y="1710.5" text-anchor="start" font-size="10.2" fill="#333">切成上 / 下 / 左 / 右最多 4 块</text>
-<text x="276.0" y="1726.0" text-anchor="start" font-size="10.2" fill="#333">3. 超过 32 块太碎 → 退回 compose(s)</text>
-<text x="276.0" y="1741.5" text-anchor="start" font-size="10.2" fill="#333">4. 每块逐行 memmove surf → shadow</text>
-<text x="291.3" y="1757.0" text-anchor="start" font-size="10.2" fill="#333">（i 在这些块上就是最上层）</text>
-<text x="276.0" y="1772.5" text-anchor="start" font-size="10.2" fill="#333">5. shadow_to_fb(块)：damage ∪= 块，</text>
-<text x="291.3" y="1788.0" text-anchor="start" font-size="10.2" fill="#333">queue_present 叫醒 present_fn</text>
-<text x="52" y="1876" text-anchor="start" font-size="10.2" fill="#2160a0">被盖住的部分一个像素都不拷：后面的窗口重画不花屏幕代价。</text>
-<rect x="607.3333333333334" y="1660" width="190" height="20" rx="3" fill="#f3f3f3" stroke="#777" stroke-width="1.2"/>
-<text x="615.3333333333334" y="1674" text-anchor="start" font-size="9.6" fill="#333">z[nz−1] Taskbar（TOPMOST）</text>
-<rect x="613.3333333333334" y="1684" width="190" height="20" rx="3" fill="#fff" stroke="#bbb" stroke-width="1.2"/>
-<text x="621.3333333333334" y="1698" text-anchor="start" font-size="9.6" fill="#333">…</text>
-<rect x="619.3333333333334" y="1708" width="190" height="20" rx="3" fill="#fdf0e2" stroke="#d35400" stroke-width="1.2"/>
-<text x="627.3333333333334" y="1722" text-anchor="start" font-size="9.6" fill="#333">z[2] D Calculator</text>
-<rect x="625.3333333333334" y="1732" width="190" height="20" rx="3" fill="#eef4fd" stroke="#2160a0" stroke-width="1.2"/>
-<text x="633.3333333333334" y="1746" text-anchor="start" font-size="9.6" fill="#333">z[1] A Exploring</text>
-<rect x="631.3333333333334" y="1756" width="190" height="20" rx="3" fill="#eef4fd" stroke="#2160a0" stroke-width="1.2"/>
-<text x="639.3333333333334" y="1770" text-anchor="start" font-size="9.6" fill="#333">z[0] Desktop（WS_BOTTOM）</text>
-<rect x="637.3333333333334" y="1780" width="190" height="20" rx="3" fill="#f3f3f3" stroke="#999" stroke-width="1.2"/>
-<text x="645.3333333333334" y="1794" text-anchor="start" font-size="9.6" fill="#333">背景色 desktop_pixel</text>
-<path d="M839.3333333333334,1798 L839.3333333333334,1664" fill="none" stroke="#a93d8c" stroke-width="1.4" marker-end="url(#arP)"/>
-<text x="845.3333333333334" y="1736" text-anchor="start" font-size="9.6" fill="#a93d8c">先下后上</text>
-<text x="845.3333333333334" y="1750" text-anchor="start" font-size="9.6" fill="#a93d8c">后画盖先画</text>
-<text x="607.3333333333334" y="1816" text-anchor="start" font-size="10.2" fill="#333">1. s ∩ 屏幕；s 里先全填背景色</text>
-<text x="607.3333333333334" y="1831" text-anchor="start" font-size="10.2" fill="#333">2. z[0..nz−1]：跳过隐藏、最小化、还没画过的</text>
-<text x="607.3333333333334" y="1846" text-anchor="start" font-size="10.2" fill="#333">3. r = s ∩ rc；r 为空就跳过（板上 0x28400000</text>
-<text x="622.6333333333333" y="1861" text-anchor="start" font-size="10.2" fill="#333">的死机：左右不相交时宽度为负 → memmove 4 GiB）</text>
-<text x="905.3333333333334" y="1664.0" text-anchor="start" font-size="10.2" fill="#333">谁调它：</text>
-<text x="905.3333333333334" y="1679.2" text-anchor="start" font-size="10.2" fill="#333">• 窗口移动、改大小：</text>
-<text x="915.5333333333334" y="1694.4" text-anchor="start" font-size="10.2" fill="#333">compose(旧位置)、compose(新位置)</text>
-<text x="905.3333333333334" y="1709.6" text-anchor="start" font-size="10.2" fill="#333">• 关闭、最小化：damage_screen</text>
-<text x="905.3333333333334" y="1724.8" text-anchor="start" font-size="10.2" fill="#333">• 置顶：compose(新 rc)</text>
-<text x="905.3333333333334" y="1740.0" text-anchor="start" font-size="10.2" fill="#333">• 会话开始：compose(整屏)</text>
-<text x="905.3333333333334" y="1755.2" text-anchor="start" font-size="10.2" fill="#333">• ① 里块太碎时</text>
-<text x="905.3333333333334" y="1770.4" text-anchor="start" font-size="10.2" fill="#333"></text>
-<text x="905.3333333333334" y="1785.6" text-anchor="start" font-size="10.2" fill="#333">4. 逐行 memmove 交集</text>
-<text x="905.3333333333334" y="1800.8" text-anchor="start" font-size="10.2" fill="#333">5. shadow_to_fb(s)</text>
-<rect x="1160.6666666666667" y="1660" width="120" height="56" rx="4" fill="#f6f0fa" stroke="#a93d8c" stroke-width="1.4"/>
-<text x="1220.6666666666667" y="1682" text-anchor="middle" font-size="11" font-weight="700" fill="#a93d8c">shadow</text>
-<text x="1220.6666666666667" y="1700" text-anchor="middle" font-size="9.6" fill="#555">缓存的 RAM</text>
-<rect x="1420.6666666666667" y="1654" width="140" height="40" rx="4" fill="#fdf0ee" stroke="#c0392b" stroke-width="1.4"/>
-<text x="1490.6666666666667" y="1672" text-anchor="middle" font-size="10.4" font-weight="700" fill="#c0392b">slot b = 1 − front</text>
-<text x="1490.6666666666667" y="1687" text-anchor="middle" font-size="9.4" fill="#555">不在屏上，不可缓存</text>
-<rect x="1420.6666666666667" y="1706" width="140" height="40" rx="4" fill="#fff" stroke="#999" stroke-width="1.4"/>
-<text x="1490.6666666666667" y="1724" text-anchor="middle" font-size="10.4" font-weight="700" fill="#555">slot front</text>
-<text x="1490.6666666666667" y="1739" text-anchor="middle" font-size="9.4" fill="#555">FIMD 正在扫描</text>
-<path d="M1280.6666666666667,1674 L1417.6666666666667,1674" fill="none" stroke="#c0392b" stroke-width="1.6" marker-end="url(#arR)"/>
-<text x="1348.6666666666667" y="1668" text-anchor="middle" font-size="9.4" fill="#c0392b" font-family="Menlo,Consolas,monospace">copy_to_buffer</text>
-<path d="M1560.6666666666667,1674 C1600.6666666666667,1680 1600.6666666666667,1720 1563.6666666666667,1726" fill="none" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="4 3"/>
-<text x="1604.6666666666667" y="1704" text-anchor="start" font-size="9.4" fill="#c0392b">vblank</text>
-<text x="1604.6666666666667" y="1716" text-anchor="start" font-size="9.4" fill="#c0392b">翻页</text>
-<text x="1160.6666666666667" y="1770" text-anchor="start" font-size="10.2" fill="#333">1. reg = damage ∪ prev_damage：</text>
-<text x="1175.9666666666667" y="1785" text-anchor="start" font-size="10.2" fill="#333">另一块 slot 落后一帧，要补上上一帧的区</text>
-<text x="1160.6666666666667" y="1800" text-anchor="start" font-size="10.2" fill="#333">2. QEMU 软件光标：先擦旧位置再画新位置</text>
-<text x="1175.9666666666667" y="1815" text-anchor="start" font-size="10.2" fill="#333">（板上是 FIMD window 4 硬件光标，不进 slot）</text>
-<text x="1160.6666666666667" y="1830" text-anchor="start" font-size="10.2" fill="#333">3. drm_client_flip(b) 睡到 vblank → front = b；</text>
-<text x="1175.9666666666667" y="1845" text-anchor="start" font-size="10.2" fill="#333">一帧最多一次，期间输入和系统调用照常跑</text>
-<text x="1160.6666666666667" y="1860" text-anchor="start" font-size="10.2" fill="#333">4. 翻页失败 → single_buf：直接画前台</text>
-<rect x="24" y="1916" width="1672" height="270" rx="12" fill="#f7fbf8" stroke="#8fbf9f" stroke-width="1.2"/>
-<text x="40" y="1940" text-anchor="start" font-size="15" font-weight="700" fill="#1f5a33">消息从哪来：都汇到 post_to(tgid, …) 进那个进程的 kq（只有一条环）</text>
-<rect x="40.0" y="1954" width="396.5" height="188" rx="8" fill="#fff" stroke="#a93d8c" stroke-width="1.6"/>
-<rect x="40.0" y="1954" width="396.5" height="26" rx="8" fill="#a93d8c" stroke="#a93d8c" stroke-width="1"/>
-<rect x="40.0" y="1968" width="396.5" height="12" rx="0" fill="#a93d8c" stroke="#a93d8c" stroke-width="0"/>
-<text x="52.0" y="1972" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">kq ← 输入（input_work，≈ RIT）</text>
-<text x="52.0" y="2000" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← button()</text>
-<text x="66.0" y="2017" text-anchor="start" font-size="10.4" fill="#333">LBUTTONDOWN / UP / DBLCLK、RBUTTONDOWN：capture 或</text>
-<text x="66.0" y="2032" text-anchor="start" font-size="10.4" fill="#333">window_at 找顶层窗口</text>
-<text x="52.0" y="2052" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← mouse_move / 滚轮</text>
-<text x="66.0" y="2069" text-anchor="start" font-size="10.4" fill="#333">MOUSEMOVE（同窗口合并）、MOUSEWHEEL</text>
-<text x="52.0" y="2089" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← key()</text>
-<text x="66.0" y="2106" text-anchor="start" font-size="10.4" fill="#333">菜单窗口或 active：KEYDOWN + CHAR（内核按 keymap 造）</text>
-<rect x="454.5" y="1954" width="396.5" height="188" rx="8" fill="#fff" stroke="#2e8b57" stroke-width="1.6"/>
-<rect x="454.5" y="1954" width="396.5" height="26" rx="8" fill="#2e8b57" stroke="#2e8b57" stroke-width="1"/>
-<rect x="454.5" y="1968" width="396.5" height="12" rx="0" fill="#2e8b57" stroke="#2e8b57" stroke-width="0"/>
-<text x="466.5" y="1972" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">kq ← 程序的系统调用</text>
-<text x="466.5" y="2000" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← W32_POST（PostMessage 顶层窗口）</text>
-<text x="480.5" y="2017" text-anchor="start" font-size="10.4" fill="#333">index_of(hwnd) → owner → 进它的 kq；可以跨进程</text>
-<text x="466.5" y="2037" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← W32_POST，hwnd = 0</text>
-<text x="480.5" y="2054" text-anchor="start" font-size="10.4" fill="#333">进自己的 kq（≈ PostThreadMessage）</text>
-<text x="466.5" y="2074" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← W32_QUIT（PostQuitMessage）</text>
-<text x="480.5" y="2091" text-anchor="start" font-size="10.4" fill="#333">QUIT 是 kq 里的一条普通消息</text>
-<rect x="869.0" y="1954" width="396.5" height="188" rx="8" fill="#fff" stroke="#d35400" stroke-width="1.6"/>
-<rect x="869.0" y="1954" width="396.5" height="26" rx="8" fill="#d35400" stroke="#d35400" stroke-width="1"/>
-<rect x="869.0" y="1968" width="396.5" height="12" rx="0" fill="#d35400" stroke="#d35400" stroke-width="0"/>
-<text x="881.0" y="1972" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">kq ← 内核自己的窗口管理</text>
-<text x="881.0" y="2000" text-anchor="start" font-size="11" font-weight="700" fill="#d35400">← activate()</text>
-<text x="895.0" y="2017" text-anchor="start" font-size="10.4" fill="#333">旧窗口 ACTIVATE 0、新窗口 ACTIVATE 1</text>
-<text x="881.0" y="2037" text-anchor="start" font-size="11" font-weight="700" fill="#d35400">← 标题栏关闭按钮</text>
-<text x="895.0" y="2054" text-anchor="start" font-size="10.4" fill="#333">CLOSE（程序自己决定 DestroyWindow）</text>
-<text x="881.0" y="2074" text-anchor="start" font-size="11" font-weight="700" fill="#d35400">← 点到开着的菜单外面</text>
-<text x="895.0" y="2091" text-anchor="start" font-size="10.4" fill="#333">CANCELMODE，只给菜单</text>
-<text x="881.0" y="2111" text-anchor="start" font-size="11" font-weight="700" fill="#d35400">← shell_notify()</text>
-<text x="895.0" y="2128" text-anchor="start" font-size="10.4" fill="#333">SHELLHOOK 给任务栏：建窗、销毁、改标题、最小化（合并）</text>
-<rect x="1283.5" y="1954" width="396.5" height="188" rx="8" fill="#fff" stroke="#555" stroke-width="1.6"/>
-<rect x="1283.5" y="1954" width="396.5" height="26" rx="8" fill="#555" stroke="#555" stroke-width="1"/>
-<rect x="1283.5" y="1968" width="396.5" height="12" rx="0" fill="#555" stroke="#555" stroke-width="0"/>
-<text x="1295.5" y="1972" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">不进 kq</text>
-<text x="1295.5" y="2000" text-anchor="start" font-size="11" font-weight="700" fill="#555">← W32_INVALIDATE（InvalidateRect）</text>
-<text x="1309.5" y="2017" text-anchor="start" font-size="10.4" fill="#333">upd ∪= r 再 kick；kq 空且 upd 非空 → 合成 PAINT</text>
-<text x="1295.5" y="2037" text-anchor="start" font-size="11" font-weight="700" fill="#555">← SetTimer</text>
-<text x="1309.5" y="2054" text-anchor="start" font-size="10.4" fill="#333">库里的 timers[]，GetMessage 自己检查</text>
-<text x="1295.5" y="2074" text-anchor="start" font-size="11" font-weight="700" fill="#555">← SendMessage</text>
-<text x="1309.5" y="2091" text-anchor="start" font-size="10.4" fill="#333">进程内直接调 w-&gt;proc；没有跨进程 Send、没有 Sent 队列</text>
-<text x="1295.5" y="2111" text-anchor="start" font-size="11" font-weight="700" fill="#555">← PostMessage 给子控件</text>
-<text x="1309.5" y="2128" text-anchor="start" font-size="10.4" fill="#333">库里的本地 queue[256]，不进内核</text>
-<text x="40" y="2164" text-anchor="start" font-size="11" font-weight="600" fill="#1f5a33">post_to：queue_of(tgid, 1) 找到或占一槽 → MOUSEMOVE / SHELLHOOK 与环尾同窗口就覆盖，否则追加（满了丢）→ kick_locked：kick++、wakeup(q)。sys_getmsg 拿着 qlk 先记 seen = kick 再查环，空就 sleep(q)；kick 变了就醒，检查和睡下之间来的消息也不会漏。</text>
+<text x="40" y="1538" text-anchor="start" font-size="11" fill="#3d2f73">进程只能经系统调用写自己窗口的 back，没有表面指针；子控件也画进同一个 back。没有 GPU：合成和光栅化都由 CPU 在内核里做。</text>
+<rect x="24" y="1566" width="1672" height="320" rx="12" fill="#fbf9f2" stroke="#c9b98a" stroke-width="1.2"/>
+<text x="40" y="1590" text-anchor="start" font-size="15" font-weight="700" fill="#5a4a1a">F 细看：surf → shadow 的两条路（kernel/drivers/video/win32k.c），再由 G 送上屏</text>
+<text x="1680" y="1590" text-anchor="end" font-size="11" fill="#555" font-family="Menlo,Consolas,monospace">像素地址：shadow + y·屏宽 + x  ←  surf + (y − rc.top)·sw + (x − rc.left)</text>
+<rect x="40" y="1606" width="533.3333333333334" height="268" rx="8" fill="#fff" stroke="#2160a0" stroke-width="1.6"/>
+<text x="52" y="1626" text-anchor="start" font-size="12" font-weight="700" fill="#2160a0">① EndPaint → window_to_screen(i, r)：只拷没被盖住的块</text>
+<rect x="593.3333333333334" y="1606" width="533.3333333333334" height="268" rx="8" fill="#fff" stroke="#a93d8c" stroke-width="1.6"/>
+<text x="605.3333333333334" y="1626" text-anchor="start" font-size="12" font-weight="700" fill="#a93d8c">② compose(s)：画家算法，整块重合成</text>
+<rect x="1146.6666666666667" y="1606" width="533.3333333333334" height="268" rx="8" fill="#fff" stroke="#c0392b" stroke-width="1.6"/>
+<text x="1158.6666666666667" y="1626" text-anchor="start" font-size="12" font-weight="700" fill="#c0392b">③ shadow → KMS slot（present_fn，第 G 步）</text>
+<rect x="54" y="1640" width="210" height="130" rx="2" fill="#f4f4f4" stroke="#999" stroke-width="1"/>
+<text x="58" y="1652" text-anchor="start" font-size="9.4" fill="#777">shadow（整屏）</text>
+<rect x="68" y="1662" width="140" height="100" rx="2" fill="#e6f1fb" stroke="#2160a0" stroke-width="1.4"/>
+<text x="72" y="1674" text-anchor="start" font-size="9.4" fill="#2160a0">窗口 i 的 rc</text>
+<rect x="88" y="1682" width="70" height="38" rx="0" fill="#d6f0dc" stroke="#2e8b57" stroke-width="1.2"/>
+<rect x="88" y="1720" width="106" height="34" rx="0" fill="#d6f0dc" stroke="#2e8b57" stroke-width="1.2"/>
+<rect x="88" y="1682" width="106" height="72" fill="none" stroke="#d35400" stroke-width="1.6" stroke-dasharray="5 3"/>
+<rect x="158" y="1656" width="98" height="64" rx="2" fill="#e2e2e2" stroke="#666" stroke-width="1.4"/>
+<text x="207.0" y="1672" text-anchor="middle" font-size="9.6" font-weight="700" fill="#444">上面的窗口 j</text>
+<text x="207.0" y="1688" text-anchor="middle" font-size="9" fill="#666">（盖住的部分不拷）</text>
+<text x="92" y="1695" text-anchor="start" font-size="9.6" font-weight="700" fill="#2e8b57">块 1</text>
+<text x="92" y="1748" text-anchor="start" font-size="9.6" font-weight="700" fill="#2e8b57">块 2</text>
+<text x="58" y="1786" text-anchor="start" font-size="9.4" fill="#555">虚线 = 重画区 s；绿 = 实际拷的块</text>
+<text x="276.0" y="1650.0" text-anchor="start" font-size="10.2" fill="#333">1. s = r ∩ wins[i].rc ∩ 屏幕</text>
+<text x="276.0" y="1665.5" text-anchor="start" font-size="10.2" fill="#333">2. z[] 里 i 之上每个可见窗口 j：</text>
+<text x="291.3" y="1681.0" text-anchor="start" font-size="10.2" fill="#333">每块减去 wins[j].rc，</text>
+<text x="291.3" y="1696.5" text-anchor="start" font-size="10.2" fill="#333">切成上 / 下 / 左 / 右最多 4 块</text>
+<text x="276.0" y="1712.0" text-anchor="start" font-size="10.2" fill="#333">3. 超过 32 块太碎 → 退回 compose(s)</text>
+<text x="276.0" y="1727.5" text-anchor="start" font-size="10.2" fill="#333">4. 每块逐行 memmove surf → shadow</text>
+<text x="291.3" y="1743.0" text-anchor="start" font-size="10.2" fill="#333">（i 在这些块上就是最上层）</text>
+<text x="276.0" y="1758.5" text-anchor="start" font-size="10.2" fill="#333">5. shadow_to_fb(块)：damage ∪= 块，</text>
+<text x="291.3" y="1774.0" text-anchor="start" font-size="10.2" fill="#333">queue_present 叫醒 present_fn</text>
+<text x="52" y="1862" text-anchor="start" font-size="10.2" fill="#2160a0">被盖住的部分一个像素都不拷：后面的窗口重画不花屏幕代价。</text>
+<rect x="607.3333333333334" y="1646" width="190" height="20" rx="3" fill="#f3f3f3" stroke="#777" stroke-width="1.2"/>
+<text x="615.3333333333334" y="1660" text-anchor="start" font-size="9.6" fill="#333">z[nz−1] Taskbar（TOPMOST）</text>
+<rect x="613.3333333333334" y="1670" width="190" height="20" rx="3" fill="#fff" stroke="#bbb" stroke-width="1.2"/>
+<text x="621.3333333333334" y="1684" text-anchor="start" font-size="9.6" fill="#333">…</text>
+<rect x="619.3333333333334" y="1694" width="190" height="20" rx="3" fill="#fdf0e2" stroke="#d35400" stroke-width="1.2"/>
+<text x="627.3333333333334" y="1708" text-anchor="start" font-size="9.6" fill="#333">z[2] D Calculator</text>
+<rect x="625.3333333333334" y="1718" width="190" height="20" rx="3" fill="#eef4fd" stroke="#2160a0" stroke-width="1.2"/>
+<text x="633.3333333333334" y="1732" text-anchor="start" font-size="9.6" fill="#333">z[1] A Exploring</text>
+<rect x="631.3333333333334" y="1742" width="190" height="20" rx="3" fill="#eef4fd" stroke="#2160a0" stroke-width="1.2"/>
+<text x="639.3333333333334" y="1756" text-anchor="start" font-size="9.6" fill="#333">z[0] Desktop（WS_BOTTOM）</text>
+<rect x="637.3333333333334" y="1766" width="190" height="20" rx="3" fill="#f3f3f3" stroke="#999" stroke-width="1.2"/>
+<text x="645.3333333333334" y="1780" text-anchor="start" font-size="9.6" fill="#333">背景色 desktop_pixel</text>
+<path d="M839.3333333333334,1784 L839.3333333333334,1650" fill="none" stroke="#a93d8c" stroke-width="1.4" marker-end="url(#arP)"/>
+<text x="845.3333333333334" y="1722" text-anchor="start" font-size="9.6" fill="#a93d8c">先下后上</text>
+<text x="845.3333333333334" y="1736" text-anchor="start" font-size="9.6" fill="#a93d8c">后画盖先画</text>
+<text x="607.3333333333334" y="1802" text-anchor="start" font-size="10.2" fill="#333">1. s ∩ 屏幕；s 里先全填背景色</text>
+<text x="607.3333333333334" y="1817" text-anchor="start" font-size="10.2" fill="#333">2. z[0..nz−1]：跳过隐藏、最小化、还没画过的</text>
+<text x="607.3333333333334" y="1832" text-anchor="start" font-size="10.2" fill="#333">3. r = s ∩ rc；r 为空就跳过（板上 0x28400000</text>
+<text x="622.6333333333333" y="1847" text-anchor="start" font-size="10.2" fill="#333">的死机：左右不相交时宽度为负 → memmove 4 GiB）</text>
+<text x="905.3333333333334" y="1650.0" text-anchor="start" font-size="10.2" fill="#333">谁调它：</text>
+<text x="905.3333333333334" y="1665.2" text-anchor="start" font-size="10.2" fill="#333">• 窗口移动、改大小：</text>
+<text x="915.5333333333334" y="1680.4" text-anchor="start" font-size="10.2" fill="#333">compose(旧位置)、compose(新位置)</text>
+<text x="905.3333333333334" y="1695.6" text-anchor="start" font-size="10.2" fill="#333">• 关闭、最小化：damage_screen</text>
+<text x="905.3333333333334" y="1710.8" text-anchor="start" font-size="10.2" fill="#333">• 置顶：compose(新 rc)</text>
+<text x="905.3333333333334" y="1726.0" text-anchor="start" font-size="10.2" fill="#333">• 会话开始：compose(整屏)</text>
+<text x="905.3333333333334" y="1741.2" text-anchor="start" font-size="10.2" fill="#333">• ① 里块太碎时</text>
+<text x="905.3333333333334" y="1756.4" text-anchor="start" font-size="10.2" fill="#333"></text>
+<text x="905.3333333333334" y="1771.6" text-anchor="start" font-size="10.2" fill="#333">4. 逐行 memmove 交集</text>
+<text x="905.3333333333334" y="1786.8" text-anchor="start" font-size="10.2" fill="#333">5. shadow_to_fb(s)</text>
+<rect x="1160.6666666666667" y="1646" width="120" height="56" rx="4" fill="#f6f0fa" stroke="#a93d8c" stroke-width="1.4"/>
+<text x="1220.6666666666667" y="1668" text-anchor="middle" font-size="11" font-weight="700" fill="#a93d8c">shadow</text>
+<text x="1220.6666666666667" y="1686" text-anchor="middle" font-size="9.6" fill="#555">缓存的 RAM</text>
+<rect x="1420.6666666666667" y="1640" width="140" height="40" rx="4" fill="#fdf0ee" stroke="#c0392b" stroke-width="1.4"/>
+<text x="1490.6666666666667" y="1658" text-anchor="middle" font-size="10.4" font-weight="700" fill="#c0392b">slot b = 1 − front</text>
+<text x="1490.6666666666667" y="1673" text-anchor="middle" font-size="9.4" fill="#555">不在屏上，不可缓存</text>
+<rect x="1420.6666666666667" y="1692" width="140" height="40" rx="4" fill="#fff" stroke="#999" stroke-width="1.4"/>
+<text x="1490.6666666666667" y="1710" text-anchor="middle" font-size="10.4" font-weight="700" fill="#555">slot front</text>
+<text x="1490.6666666666667" y="1725" text-anchor="middle" font-size="9.4" fill="#555">FIMD 正在扫描</text>
+<path d="M1280.6666666666667,1660 L1417.6666666666667,1660" fill="none" stroke="#c0392b" stroke-width="1.6" marker-end="url(#arR)"/>
+<text x="1348.6666666666667" y="1654" text-anchor="middle" font-size="9.4" fill="#c0392b" font-family="Menlo,Consolas,monospace">copy_to_buffer</text>
+<path d="M1560.6666666666667,1660 C1600.6666666666667,1666 1600.6666666666667,1706 1563.6666666666667,1712" fill="none" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="4 3"/>
+<text x="1604.6666666666667" y="1690" text-anchor="start" font-size="9.4" fill="#c0392b">vblank</text>
+<text x="1604.6666666666667" y="1702" text-anchor="start" font-size="9.4" fill="#c0392b">翻页</text>
+<text x="1160.6666666666667" y="1756" text-anchor="start" font-size="10.2" fill="#333">1. reg = damage ∪ prev_damage：</text>
+<text x="1175.9666666666667" y="1771" text-anchor="start" font-size="10.2" fill="#333">另一块 slot 落后一帧，要补上上一帧的区</text>
+<text x="1160.6666666666667" y="1786" text-anchor="start" font-size="10.2" fill="#333">2. QEMU 软件光标：先擦旧位置再画新位置</text>
+<text x="1175.9666666666667" y="1801" text-anchor="start" font-size="10.2" fill="#333">（板上是 FIMD window 4 硬件光标，不进 slot）</text>
+<text x="1160.6666666666667" y="1816" text-anchor="start" font-size="10.2" fill="#333">3. drm_client_flip(b) 睡到 vblank → front = b；</text>
+<text x="1175.9666666666667" y="1831" text-anchor="start" font-size="10.2" fill="#333">一帧最多一次，期间输入和系统调用照常跑</text>
+<text x="1160.6666666666667" y="1846" text-anchor="start" font-size="10.2" fill="#333">4. 翻页失败 → single_buf：直接画前台</text>
+<rect x="24" y="1902" width="1672" height="270" rx="12" fill="#f7fbf8" stroke="#8fbf9f" stroke-width="1.2"/>
+<text x="40" y="1926" text-anchor="start" font-size="15" font-weight="700" fill="#1f5a33">消息从哪来：都汇到 post_to(tgid, …) 进那个进程的 kq（只有一条环）</text>
+<rect x="40.0" y="1940" width="396.5" height="188" rx="8" fill="#fff" stroke="#a93d8c" stroke-width="1.6"/>
+<rect x="40.0" y="1940" width="396.5" height="26" rx="8" fill="#a93d8c" stroke="#a93d8c" stroke-width="1"/>
+<rect x="40.0" y="1954" width="396.5" height="12" rx="0" fill="#a93d8c" stroke="#a93d8c" stroke-width="0"/>
+<text x="52.0" y="1958" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">kq ← 输入（input_work，≈ RIT）</text>
+<text x="52.0" y="1986" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← button()</text>
+<text x="66.0" y="2003" text-anchor="start" font-size="10.4" fill="#333">LBUTTONDOWN / UP / DBLCLK、RBUTTONDOWN：capture 或</text>
+<text x="66.0" y="2018" text-anchor="start" font-size="10.4" fill="#333">window_at 找顶层窗口</text>
+<text x="52.0" y="2038" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← mouse_move / 滚轮</text>
+<text x="66.0" y="2055" text-anchor="start" font-size="10.4" fill="#333">MOUSEMOVE（同窗口合并）、MOUSEWHEEL</text>
+<text x="52.0" y="2075" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← key()</text>
+<text x="66.0" y="2092" text-anchor="start" font-size="10.4" fill="#333">菜单窗口或 active：KEYDOWN + CHAR（内核按 keymap 造）</text>
+<rect x="454.5" y="1940" width="396.5" height="188" rx="8" fill="#fff" stroke="#2e8b57" stroke-width="1.6"/>
+<rect x="454.5" y="1940" width="396.5" height="26" rx="8" fill="#2e8b57" stroke="#2e8b57" stroke-width="1"/>
+<rect x="454.5" y="1954" width="396.5" height="12" rx="0" fill="#2e8b57" stroke="#2e8b57" stroke-width="0"/>
+<text x="466.5" y="1958" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">kq ← 程序的系统调用</text>
+<text x="466.5" y="1986" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← W32_POST（PostMessage 顶层窗口）</text>
+<text x="480.5" y="2003" text-anchor="start" font-size="10.4" fill="#333">index_of(hwnd) → owner → 进它的 kq；可以跨进程</text>
+<text x="466.5" y="2023" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← W32_POST，hwnd = 0</text>
+<text x="480.5" y="2040" text-anchor="start" font-size="10.4" fill="#333">进自己的 kq（≈ PostThreadMessage）</text>
+<text x="466.5" y="2060" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← W32_QUIT（PostQuitMessage）</text>
+<text x="480.5" y="2077" text-anchor="start" font-size="10.4" fill="#333">QUIT 是 kq 里的一条普通消息</text>
+<rect x="869.0" y="1940" width="396.5" height="188" rx="8" fill="#fff" stroke="#d35400" stroke-width="1.6"/>
+<rect x="869.0" y="1940" width="396.5" height="26" rx="8" fill="#d35400" stroke="#d35400" stroke-width="1"/>
+<rect x="869.0" y="1954" width="396.5" height="12" rx="0" fill="#d35400" stroke="#d35400" stroke-width="0"/>
+<text x="881.0" y="1958" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">kq ← 内核自己的窗口管理</text>
+<text x="881.0" y="1986" text-anchor="start" font-size="11" font-weight="700" fill="#d35400">← activate()</text>
+<text x="895.0" y="2003" text-anchor="start" font-size="10.4" fill="#333">旧窗口 ACTIVATE 0、新窗口 ACTIVATE 1</text>
+<text x="881.0" y="2023" text-anchor="start" font-size="11" font-weight="700" fill="#d35400">← 标题栏关闭按钮</text>
+<text x="895.0" y="2040" text-anchor="start" font-size="10.4" fill="#333">CLOSE（程序自己决定 DestroyWindow）</text>
+<text x="881.0" y="2060" text-anchor="start" font-size="11" font-weight="700" fill="#d35400">← 点到开着的菜单外面</text>
+<text x="895.0" y="2077" text-anchor="start" font-size="10.4" fill="#333">CANCELMODE，只给菜单</text>
+<text x="881.0" y="2097" text-anchor="start" font-size="11" font-weight="700" fill="#d35400">← shell_notify()</text>
+<text x="895.0" y="2114" text-anchor="start" font-size="10.4" fill="#333">SHELLHOOK 给任务栏：建窗、销毁、改标题、最小化（合并）</text>
+<rect x="1283.5" y="1940" width="396.5" height="188" rx="8" fill="#fff" stroke="#555" stroke-width="1.6"/>
+<rect x="1283.5" y="1940" width="396.5" height="26" rx="8" fill="#555" stroke="#555" stroke-width="1"/>
+<rect x="1283.5" y="1954" width="396.5" height="12" rx="0" fill="#555" stroke="#555" stroke-width="0"/>
+<text x="1295.5" y="1958" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">不进 kq</text>
+<text x="1295.5" y="1986" text-anchor="start" font-size="11" font-weight="700" fill="#555">← W32_INVALIDATE（InvalidateRect）</text>
+<text x="1309.5" y="2003" text-anchor="start" font-size="10.4" fill="#333">upd ∪= r 再 kick；kq 空且 upd 非空 → 合成 PAINT</text>
+<text x="1295.5" y="2023" text-anchor="start" font-size="11" font-weight="700" fill="#555">← SetTimer</text>
+<text x="1309.5" y="2040" text-anchor="start" font-size="10.4" fill="#333">库里的 timers[]，GetMessage 自己检查</text>
+<text x="1295.5" y="2060" text-anchor="start" font-size="11" font-weight="700" fill="#555">← SendMessage</text>
+<text x="1309.5" y="2077" text-anchor="start" font-size="10.4" fill="#333">进程内直接调 w-&gt;proc；没有跨进程 Send、没有 Sent 队列</text>
+<text x="1295.5" y="2097" text-anchor="start" font-size="11" font-weight="700" fill="#555">← PostMessage 给子控件</text>
+<text x="1309.5" y="2114" text-anchor="start" font-size="10.4" fill="#333">库里的本地 queue[256]，不进内核</text>
+<text x="40" y="2150" text-anchor="start" font-size="11" font-weight="600" fill="#1f5a33">post_to：queue_of(tgid, 1) 找到或占一槽 → MOUSEMOVE / SHELLHOOK 与环尾同窗口就覆盖，否则追加（满了丢）→ kick_locked：kick++、wakeup(q)。sys_getmsg 拿着 qlk 先记 seen = kick 再查环，空就 sleep(q)；kick 变了就醒，检查和睡下之间来的消息也不会漏。</text>
 </svg>

@@ -131,7 +131,7 @@ letter(PX + 604, PY + 414, "k")
 
 # window classes b + WndProc c  (registered in the library, per process)
 CX = 1000
-CLS = [("窗口类 \"Explorer\"", "explorer.c 用 RegisterClass 注册", "ExplorerProc（explorer.c 里）", 'b', PY + 52),
+CLS = [("窗口类 \"Folder\"", "explorer.c 用 RegisterClass 注册", "FolderProc（explorer.c 里）", 'b', PY + 52),
        ("窗口类 \"#msgbox\"", "WinInit 里库自己注册", "MsgBoxProc（user/win32.c）", 'o', PY + 196),
        ("窗口类 \"#menu\"", "WinInit 里库自己注册", "MenuProc（user/win32.c）", 'k', PY + 290)]
 WPY = {}
@@ -309,7 +309,7 @@ s.rect(LX0, 80, W - 24 - LX0, 1104, '#fff', '#c9ced6', rx=12)
 s.text(LX0 + 16, 106, "部件（a–q，和 Windows 图一一对应）", 15, weight='700', fill='#333')
 LEG = [("a", "窗口：A Exploring，B 消息框，C Start 菜单（explorer 主线程的）；D Calculator 属于 calc 进程。都是顶层窗口，内核有 hwnd"),
        ("b", "窗口类：RegisterClass 记进库里的 classes[]，内核不知道"),
-       ("c", "窗口过程：ExplorerProc、MsgBoxProc、MenuProc"),
+       ("c", "窗口过程：FolderProc、MsgBoxProc、MenuProc"),
        ("d", "xv6 内核里的 win32k.c（全系统一份）"),
        ("e", "应用程序 = 进程（tgid）"),
        ("f", "DefWindowProc：在 user/win32.c"),
@@ -399,7 +399,7 @@ click_band(1200, "一次鼠标点击的顺序：内核找顶层窗口，库找�
             ("post_to(owner) 进 kq", ["坐标换成窗口内的；hwnd 已填好", "MOUSEMOVE 同窗口合并", "kick 唤醒睡在 GETMSG 里的进程"], None),
             ("GetMessage：W32_GETMSG", ["kq 取出一条 w32_msg 回到库里", "（kq 空且 upd 非空 → 合成 PAINT）", "只取不调 proc"], None),
             ("translate()", ["by_khwnd：内核 hwnd → 库里顶层窗口", "deepest_child 按坐标找子控件", "→ post_local 进本地队列"], "查库里的树"),
-            ("DispatchMessage", ["m->hwnd->proc(...)", "例：LISTBOX → ListBoxProc，", "顶层 → ExplorerProc / CalcProc"], None)],
+            ("DispatchMessage", ["m->hwnd->proc(...)", "例：LISTBOX → ListBoxProc，", "顶层 → FolderProc / CalcProc"], None)],
            "没有 TranslateMessage：第 4 步是库的 translate()，不是译键盘")
 
 # ---------------------------------------------------------------- where messages come from
@@ -486,7 +486,7 @@ def display_band(y0, title, steps, note):
     return y0 + total
 
 DY = display_band(1366, "接着第 5 步：proc 之后就是显示框架（PAINT → batch → back → surf → shadow → KMS slot → 翻页）", [
-    ("proc 改数据", "例：ExplorerProc 换目录、填 LISTBOX；InvalidateRect → W32_INVALIDATE：upd ∪= r，kick，不排消息", 'u'),
+    ("proc 改数据", "例：FolderProc 换目录、填 LISTBOX；InvalidateRect → W32_INVALIDATE：upd ∪= r，kick，不排消息", 'u'),
     ("合成 PAINT", "kq 空且 upd 非空时 sys_getmsg 合成 W32M_PAINT；多次失效只画一次", 'k'),
     ("BeginPaint", "paint_toplevel → W32_BEGINPAINT：拿 upd 作 painting 区，upd 清空", 'k'),
     ("paint_tree + GDI", "库给窗口和每个子控件发 WM_PAINT；FillRect / TextOut 只记进 batch[16 KiB]", 'u'),

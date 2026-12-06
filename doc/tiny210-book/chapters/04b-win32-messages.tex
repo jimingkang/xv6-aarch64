@@ -83,7 +83,7 @@ slot \\
 \item
   子控件和父窗口之间不经过内核：LISTBOX 用
   \passthrough{\lstinline!SendMessage(父, WM\_COMMAND)!}，就是在同一个
-  线程里直接调 \passthrough{\lstinline!ExplorerProc!}。
+  线程里直接调 \passthrough{\lstinline!FolderProc!}。
 \item
   \passthrough{\lstinline!InvalidateRect!} 只是
   \passthrough{\lstinline!W32\_INVALIDATE!}：内核把矩形并进窗口的
@@ -93,6 +93,45 @@ slot \\
   \passthrough{\lstinline!W32M\_PAINT!}，所以一串修改只换来一次重画、
   一次翻页。
 \end{itemize}
+
+名字：程序 \passthrough{\lstinline!/bin/explorer!}
+是整个外壳（\passthrough{\lstinline!main()!} 只建 Desktop 和
+Taskbar，Start 菜单点开时才建）， 文件夹窗口是其中的
+\passthrough{\lstinline!"Folder"!} 类、窗口过程
+\passthrough{\lstinline!FolderProc!}，标题 "Exploring - 路径"，相当于
+explorer.exe 里的 CabinetWClass。它由
+\passthrough{\lstinline!open\_folder()!} 创建：桌面上双击 My
+Computer，或者 Start → Explorer。
+
+\begin{center}\includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{figures/createwindow.pdf}\end{center}
+
+CreateWindow 的顺序：
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  库里：\passthrough{\lstinline!find\_class!} → 占
+  \passthrough{\lstinline!windows[]!} 槽 → 子窗口挂进父窗口的树 →
+  \passthrough{\lstinline!SendMessage(WM\_CREATE)!}
+  直接调窗口过程。\passthrough{\lstinline!WM\_CREATE!}
+  是"窗口刚建好、还没显示"的初始化通知：\passthrough{\lstinline!FolderProc!}
+  在这里 分配自己的数据（路径）、建地址栏 / Up / 列表 /
+  状态栏子控件、填列表；返回 −1 就取消创建。
+\item
+  顶层窗口才 \passthrough{\lstinline!W32\_CREATE!}：内核分配 surf 和
+  back，\passthrough{\lstinline!upd!}
+  设成整个窗口，\passthrough{\lstinline!painted = 0!}
+  （合成器先跳过它），排进
+  \passthrough{\lstinline!z[]!}，激活，通知任务栏，返回 hwnd。它放在
+  \passthrough{\lstinline!WM\_CREATE!} 之后， 是为了第一条 WM\_PAINT
+  到来时子控件都已存在，一次画全。
+\item
+  显示靠失效：消息循环处理完 ACTIVATE、SHELLHOOK 后，内核合成第一条
+  PAINT；EndPaint 因为 \passthrough{\lstinline!painted == 0!} 把整个窗口
+  back → surf → shadow，\passthrough{\lstinline!present\_fn!} 在 vblank
+  翻页。
+\end{enumerate}
 
 \section{消息从键盘 /
 鼠标到窗口过程}\label{ux6d88ux606fux4eceux952eux76d8--ux9f20ux6807ux5230ux7a97ux53e3ux8fc7ux7a0b}

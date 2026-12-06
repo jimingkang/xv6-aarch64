@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1435" viewBox="0 0 1800 1435" font-family="'PingFang SC','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="12">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="arO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d35400"/></marker><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2160a0"/></marker><marker id="arP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a93d8c"/></marker><marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b57"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+<rect width="1800" height="1435" fill="#ffffff"/>
+<text x="900.0" y="36" text-anchor="middle" font-size="21" font-weight="700" fill="#222">CreateWindow 到窗口显示出来：双击 My Computer → 库 → W32_CREATE → 第一条 WM_PAINT → 上屏</text>
+<text x="900.0" y="60" text-anchor="middle" font-size="12.5" fill="#555">时序图，从上往下是时间。实线 = 调用 / 系统调用 / 消息，虚线 = 返回。explorer 进程是整个外壳（桌面、任务栏、Start 菜单）；这里看它打开一个 "Folder" 类的 Exploring 窗口，全程同一个线程。</text>
+<rect x="38" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#555" stroke-width="1.8"/>
+<text x="150" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#555">DesktopProc</text>
+<text x="150" y="135" text-anchor="middle" font-size="10.8" fill="#555">桌面（explorer.c）</text>
+<rect x="338" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#d35400" stroke-width="1.8"/>
+<text x="450" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#d35400">FolderProc</text>
+<text x="450" y="135" text-anchor="middle" font-size="10.8" fill="#555">"Folder" 类 · Exploring 窗口</text>
+<rect x="638" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#2e8b57" stroke-width="1.8"/>
+<text x="750" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2e8b57">TaskbarProc</text>
+<text x="750" y="135" text-anchor="middle" font-size="10.8" fill="#555">任务栏 · Start 菜单</text>
+<rect x="938" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#2160a0" stroke-width="1.8"/>
+<text x="1050" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2160a0">库 user/win32.c</text>
+<text x="1050" y="135" text-anchor="middle" font-size="10.8" fill="#555">CreateWindow · GetMessage · paint</text>
+<rect x="1238" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#a93d8c" stroke-width="1.8"/>
+<text x="1350" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#a93d8c">内核 win32k</text>
+<text x="1350" y="135" text-anchor="middle" font-size="10.8" fill="#555">sys_create · wins[] · kq</text>
+<rect x="1538" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#c0392b" stroke-width="1.8"/>
+<text x="1650" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#c0392b">显示</text>
+<text x="1650" y="135" text-anchor="middle" font-size="10.8" fill="#555">shadow · KMS slot · FIMD</text>
+<line x1="150" y1="144" x2="150" y2="1220" stroke="#555" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<line x1="450" y1="144" x2="450" y2="1220" stroke="#d35400" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<line x1="750" y1="144" x2="750" y2="1220" stroke="#2e8b57" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<line x1="1050" y1="144" x2="1050" y2="1220" stroke="#2160a0" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<line x1="1350" y1="144" x2="1350" y2="1220" stroke="#a93d8c" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<line x1="1650" y1="144" x2="1650" y2="1220" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<rect x="24" y="146" width="1752" height="26" rx="6" fill="#f4f4f4" stroke="#555" stroke-width="1.2"/>
+<text x="36" y="164" text-anchor="start" font-size="13" font-weight="700" fill="#555">阶段零：用户双击桌面上的 My Computer（或 Start → Explorer，由 TaskbarProc 调同一个函数）</text>
+<path d="M150,189 L184,189 L184,201 L153,201" fill="none" stroke="#555" stroke-width="1.4" marker-end="url(#ar)"/>
+<circle cx="150" cy="197" r="9" fill="#555"/>
+<text x="150" y="200.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">1</text>
+<rect x="190" y="186" width="336.64" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="192" y="197" text-anchor="start" font-size="11.2" fill="#222">WM_LBUTTONDBLCLK → desk_launch(0) → open_folder("/")</text>
+<rect x="24" y="208" width="1752" height="26" rx="6" fill="#eef3fb" stroke="#2160a0" stroke-width="1.2"/>
+<text x="36" y="226" text-anchor="start" font-size="13" font-weight="700" fill="#2160a0">阶段一：库里先建窗口和子控件（不进内核）</text>
+<path d="M150,259 L1047,259" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#ar)"/>
+<circle cx="150" cy="259" r="9" fill="#555"/>
+<text x="150" y="262.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">2</text>
+<rect x="156" y="243" width="570.72" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="158" y="254" text-anchor="start" font-size="11.2" fill="#222">CreateWindow("Folder", "Exploring", WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT …, "/")</text>
+<path d="M1050,282 L1084,282 L1084,294 L1053,294" fill="none" stroke="#2160a0" stroke-width="1.4" marker-end="url(#arB)"/>
+<circle cx="1050" cy="290" r="9" fill="#2160a0"/>
+<text x="1050" y="293.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">3</text>
+<rect x="1090" y="279" width="644.64" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1092" y="290" text-anchor="start" font-size="11.2" fill="#222">find_class("Folder") → FolderProc；占 windows[] 一槽，填 rc / style / 标题（CW_USEDEFAULT：按进程层叠）</text>
+<path d="M1050,321 L453,321" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="1050" cy="321" r="9" fill="#2160a0"/>
+<text x="1050" y="324.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">4</text>
+<rect x="645.76" y="305" width="398.24" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1042" y="316" text-anchor="end" font-size="11.2" fill="#222">SendMessage(WM_CREATE)：直接调 FolderProc（这时还没有内核 hwnd）</text>
+<path d="M450,352 L1047,352" fill="none" stroke="#d35400" stroke-width="1.5" marker-end="url(#arO)"/>
+<circle cx="450" cy="352" r="9" fill="#d35400"/>
+<text x="450" y="355.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">5</text>
+<rect x="456" y="336" width="509.12" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="458" y="347" text-anchor="start" font-size="11.2" fill="#222">CreateWindow × 5：STATIC "Address" / EDIT / BUTTON "Up" / LISTBOX / STATIC 状态栏</text>
+<path d="M1050,375 L1084,375 L1084,387 L1053,387" fill="none" stroke="#2160a0" stroke-width="1.4" marker-end="url(#arB)"/>
+<circle cx="1050" cy="383" r="9" fill="#2160a0"/>
+<text x="1050" y="386.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">6</text>
+<rect x="1090" y="372" width="342.8" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1092" y="383" text-anchor="start" font-size="11.2" fill="#222">子控件只挂进库里的树（parent / child / next），不进内核</text>
+<path d="M450,406 L484,406 L484,418 L453,418" fill="none" stroke="#d35400" stroke-width="1.4" marker-end="url(#arO)"/>
+<circle cx="450" cy="414" r="9" fill="#d35400"/>
+<text x="450" y="417.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">7</text>
+<rect x="490" y="403" width="459.84" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="492" y="414" text-anchor="start" font-size="11.2" fill="#222">folder_fill：LB_ADDSTRING 填列表；InvalidateRect 因为还没有 khwnd 直接返回</text>
+<rect x="24" y="425" width="1752" height="26" rx="6" fill="#f6f0fa" stroke="#a93d8c" stroke-width="1.2"/>
+<text x="36" y="443" text-anchor="start" font-size="13" font-weight="700" fill="#a93d8c">阶段二：W32_CREATE → sys_create 建内核顶层窗口（还一个像素都没画）</text>
+<path d="M1050,476 L1347,476" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="1050" cy="476" r="9" fill="#2160a0"/>
+<text x="1050" y="479.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">8</text>
+<rect x="1056" y="460" width="324.32" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1058" y="471" text-anchor="start" font-size="11.2" fill="#222">W32_CREATE {x, y, w, h, VISIBLE | CAPTION …, title}</text>
+<path d="M1350,499 L1384,499 L1384,511 L1353,511" fill="none" stroke="#a93d8c" stroke-width="1.4" marker-end="url(#arP)"/>
+<circle cx="1350" cy="507" r="9" fill="#a93d8c"/>
+<text x="1350" y="510.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">9</text>
+<rect x="1390" y="496" width="312.0" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1392" y="507" text-anchor="start" font-size="11.2" fill="#222">显示早已接管（ensure_display 只在建 Desktop 时做）</text>
+<path d="M1350,530 L1384,530 L1384,542 L1353,542" fill="none" stroke="#a93d8c" stroke-width="1.4" marker-end="url(#arP)"/>
+<circle cx="1350" cy="538" r="9" fill="#a93d8c"/>
+<text x="1350" y="541.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">10</text>
+<rect x="1390" y="527" width="299.68" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1392" y="538" text-anchor="start" font-size="11.2" fill="#222">wins[] 占一槽；进程的 kq 早已有（queue_of 找到）</text>
+<path d="M1350,561 L1384,561 L1384,573 L1353,573" fill="none" stroke="#a93d8c" stroke-width="1.4" marker-end="url(#arP)"/>
+<circle cx="1350" cy="569" r="9" fill="#a93d8c"/>
+<text x="1350" y="572.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">11</text>
+<rect x="1390" y="558" width="336.64" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1392" y="569" text-anchor="start" font-size="11.2" fill="#222">win_alloc surf + back（清零）；upd = 整窗；painted = 0</text>
+<path d="M1350,592 L1384,592 L1384,604 L1353,604" fill="none" stroke="#a93d8c" stroke-width="1.4" marker-end="url(#arP)"/>
+<circle cx="1350" cy="600" r="9" fill="#a93d8c"/>
+<text x="1350" y="603.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">12</text>
+<rect x="1390" y="589" width="336.64" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1392" y="600" text-anchor="start" font-size="11.2" fill="#222">z[] 加入，raise_win 排位（Desktop 之上、Taskbar 之下）</text>
+<path d="M1350,623 L1384,623 L1384,635 L1353,635" fill="none" stroke="#a93d8c" stroke-width="1.4" marker-end="url(#arP)"/>
+<circle cx="1350" cy="631" r="9" fill="#a93d8c"/>
+<text x="1350" y="634.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">13</text>
+<rect x="1390" y="620" width="330.48" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1392" y="631" text-anchor="start" font-size="11.2" fill="#222">activate(i)：ACTIVATE 0 给原激活窗口、ACTIVATE 1 给它</text>
+<path d="M1350,654 L1384,654 L1384,666 L1353,666" fill="none" stroke="#a93d8c" stroke-width="1.4" marker-end="url(#arP)"/>
+<circle cx="1350" cy="662" r="9" fill="#a93d8c"/>
+<text x="1350" y="665.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">14</text>
+<rect x="1390" y="651" width="281.2" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1392" y="662" text-anchor="start" font-size="11.2" fill="#222">shell_notify：SHELLHOOK 给任务栏（同一个 kq）</text>
+<path d="M1350,693 L1053,693" fill="none" stroke="#a93d8c" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arP)"/>
+<circle cx="1350" cy="693" r="9" fill="#a93d8c"/>
+<text x="1350" y="696.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">15</text>
+<rect x="1050.48" y="677" width="293.52" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1342" y="688" text-anchor="end" font-size="11.2" fill="#222">返回 hwnd = gen &lt;&lt; 8 | (下标 + 1) → win-&gt;khwnd</text>
+<path d="M1050,724 L153,724" fill="none" stroke="#2160a0" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arB)"/>
+<circle cx="1050" cy="724" r="9" fill="#2160a0"/>
+<text x="1050" y="727.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">16</text>
+<rect x="707.36" y="708" width="336.64" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1042" y="719" text-anchor="end" font-size="11.2" fill="#222">CreateWindow 返回 HWND；DesktopProc 返回，回到消息循环</text>
+<rect x="24" y="735" width="1752" height="26" rx="6" fill="#fdf6ec" stroke="#d35400" stroke-width="1.2"/>
+<text x="36" y="753" text-anchor="start" font-size="13" font-weight="700" fill="#d35400">阶段三：消息循环 → 第一条 WM_PAINT → 上屏</text>
+<path d="M1050,786 L1347,786" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="1050" cy="786" r="9" fill="#2160a0"/>
+<text x="1050" y="789.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">17</text>
+<rect x="1056" y="770" width="151.84" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1058" y="781" text-anchor="start" font-size="11.2" fill="#222">GetMessage → W32_GETMSG</text>
+<path d="M1350,817 L1053,817" fill="none" stroke="#a93d8c" stroke-width="1.5" marker-end="url(#arP)"/>
+<circle cx="1350" cy="817" r="9" fill="#a93d8c"/>
+<text x="1350" y="820.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">18</text>
+<rect x="1056.6399999999999" y="801" width="287.36" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1342" y="812" text-anchor="end" font-size="11.2" fill="#222">kq：ACTIVATE 0 / ACTIVATE 1 → 库记 active_top</text>
+<path d="M1350,848 L1053,848" fill="none" stroke="#a93d8c" stroke-width="1.5" marker-end="url(#arP)"/>
+<circle cx="1350" cy="848" r="9" fill="#a93d8c"/>
+<text x="1350" y="851.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">19</text>
+<rect x="1259.92" y="832" width="84.08" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1342" y="843" text-anchor="end" font-size="11.2" fill="#222">kq：SHELLHOOK</text>
+<path d="M1050,879 L753,879" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="1050" cy="879" r="9" fill="#2160a0"/>
+<text x="1050" y="882.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">20</text>
+<rect x="584.1600000000001" y="863" width="459.84" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1042" y="874" text-anchor="end" font-size="11.2" fill="#222">DispatchMessage(WM_SHELLHOOK) → InvalidateRect(任务栏) → 它的 upd 也非空</text>
+<path d="M1050,910 L1347,910" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="1050" cy="910" r="9" fill="#2160a0"/>
+<text x="1050" y="913.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">21</text>
+<rect x="1056" y="894" width="367.44" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1058" y="905" text-anchor="start" font-size="11.2" fill="#222">W32_GETMSG：kq 空，Exploring 的 upd 非空 → 合成 W32M_PAINT</text>
+<path d="M1050,941 L1347,941" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="1050" cy="941" r="9" fill="#2160a0"/>
+<text x="1050" y="944.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">22</text>
+<rect x="1056" y="925" width="379.76" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1058" y="936" text-anchor="start" font-size="11.2" fill="#222">paint_toplevel → W32_BEGINPAINT：更新区 = 整个窗口，upd 清空</text>
+<path d="M1050,964 L1084,964 L1084,976 L1053,976" fill="none" stroke="#2160a0" stroke-width="1.4" marker-end="url(#arB)"/>
+<circle cx="1050" cy="972" r="9" fill="#2160a0"/>
+<text x="1050" y="975.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">23</text>
+<rect x="1090" y="961" width="502.96" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1092" y="972" text-anchor="start" font-size="11.2" fill="#222">paint_tree：边框、标题栏、背景；再给 STATIC / EDIT / BUTTON / LISTBOX 发 WM_PAINT</text>
+<path d="M1050,995 L1084,995 L1084,1007 L1053,1007" fill="none" stroke="#2160a0" stroke-width="1.4" marker-end="url(#arB)"/>
+<circle cx="1050" cy="1003" r="9" fill="#2160a0"/>
+<text x="1050" y="1006.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">24</text>
+<rect x="1090" y="992" width="244.24" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1092" y="1003" text-anchor="start" font-size="11.2" fill="#222">FillRect / TextOut 只记进 batch[16 KiB]</text>
+<path d="M1050,1034 L1347,1034" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="1050" cy="1034" r="9" fill="#2160a0"/>
+<text x="1050" y="1037.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">25</text>
+<rect x="1056" y="1018" width="256.56" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1058" y="1029" text-anchor="start" font-size="11.2" fill="#222">batch_flush → W32_GDI：命令光栅化进 back</text>
+<path d="M1050,1065 L1347,1065" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="1050" cy="1065" r="9" fill="#2160a0"/>
+<text x="1050" y="1068.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">26</text>
+<rect x="1056" y="1049" width="398.24" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1058" y="1060" text-anchor="start" font-size="11.2" fill="#222">W32_ENDPAINT：painted == 0 → 整个窗口 back → surf，painted = 1</text>
+<path d="M1350,1096 L1647,1096" fill="none" stroke="#a93d8c" stroke-width="1.5" marker-end="url(#arP)"/>
+<circle cx="1350" cy="1096" r="9" fill="#a93d8c"/>
+<text x="1350" y="1099.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">27</text>
+<rect x="1356" y="1080" width="336.64" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1358" y="1091" text-anchor="start" font-size="11.2" fill="#222">window_to_screen：未被盖的块 surf → shadow，记 damage</text>
+<path d="M1650,1119 L1616,1119 L1616,1131 L1647,1131" fill="none" stroke="#c0392b" stroke-width="1.4" marker-end="url(#arR)"/>
+<circle cx="1650" cy="1127" r="9" fill="#c0392b"/>
+<text x="1650" y="1130.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">28</text>
+<rect x="1279.52" y="1116" width="330.48" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1608" y="1127" text-anchor="end" font-size="11.2" fill="#222">present_fn：damage → 后台 KMS slot，睡到 vblank 翻页</text>
+<path d="M1650,1150 L1616,1150 L1616,1162 L1647,1162" fill="none" stroke="#c0392b" stroke-width="1.4" marker-end="url(#arR)"/>
+<circle cx="1650" cy="1158" r="9" fill="#c0392b"/>
+<text x="1650" y="1161.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">29</text>
+<rect x="1365.76" y="1147" width="244.24" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1608" y="1158" text-anchor="end" font-size="11.2" fill="#222">FIMD window 0 扫描到 S70 面板：窗口出现</text>
+<path d="M1050,1189 L753,1189" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="1050" cy="1189" r="9" fill="#2160a0"/>
+<text x="1050" y="1192.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">30</text>
+<rect x="670.4" y="1173" width="373.6" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1042" y="1184" text-anchor="end" font-size="11.2" fill="#222">下一次 GetMessage：任务栏也合成 PAINT → 多出 Exploring 按钮</text>
+<rect x="24" y="1238" width="1752" height="175" rx="10" fill="#fbfbfb" stroke="#c9ced6" stroke-width="1.2"/>
+<text x="40" y="1262" text-anchor="start" font-size="14" font-weight="700" fill="#333">要点</text>
+<text x="40" y="1288" text-anchor="start" font-size="11.8" fill="#333">• explorer 的 main() 只建 Desktop 和 Taskbar；Desktop 是会话第一个窗口，那时 ensure_display 接管显示、compose(整屏)，之后建的窗口不再经过这一步。</text>
+<text x="40" y="1309" text-anchor="start" font-size="11.8" fill="#333">• 先 WM_CREATE 后 W32_CREATE：子控件在第一条 WM_PAINT 之前就都在了，所以第一次就画全；子控件永远不进内核。</text>
+<text x="40" y="1330" text-anchor="start" font-size="11.8" fill="#333">• 内核建窗时只分配表面、排 Z 序、激活、通知任务栏；painted = 0 让合成器先跳过这块全零的表面，屏幕上不出黑框。</text>
+<text x="40" y="1351" text-anchor="start" font-size="11.8" fill="#333">• 第一次画什么也是靠失效：upd 初值就是整个窗口，等 kq 里的 ACTIVATE、SHELLHOOK 处理完，sys_getmsg 才合成 PAINT。</text>
+<text x="40" y="1372" text-anchor="start" font-size="11.8" fill="#333">• 上屏之前有三道防闪：没画完不合成（painted）、GDI 写 back 合成器读 surf、合成写不在屏上的 slot 再 vblank 翻页。</text>
+<text x="40" y="1393" text-anchor="start" font-size="11.8" fill="#333">• Windows 不同：CreateWindowEx 一开始就进 win32k 建 tagWND（子窗口也建），WM_CREATE 在内核对象之后；DWM 给顶层窗口建重定向表面再合成。</text>
+</svg>

@@ -23,7 +23,7 @@
 #define TASKBAR_H 28
 
 static HWND desktop, taskbar;
-static void open_explorer(const char *path);
+static void open_folder(const char *path);
 static void shut_down(HWND taskbar_w);
 static void shut_down_finish(void);
 
@@ -107,7 +107,7 @@ static void
 desk_launch(int i)
 {
   switch(i){
-  case 0: open_explorer("/"); break;
+  case 0: open_folder("/"); break;
   case 1: spawn("/bin/notepad", 0); break;
   case 2: spawn("/bin/calc", 0); break;
   case 3: spawn("/bin/cmd", 0); break;
@@ -345,7 +345,7 @@ TaskbarProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
     int id = LOWORD(wp) - START_BASE;
     InvalidateRect(w, 0, 1);
     switch(id){
-    case 0: open_explorer("/"); break;
+    case 0: open_folder("/"); break;
     case 1: spawn("/bin/notepad", 0); break;
     case 2: spawn("/bin/calc", 0); break;
     case 3: spawn("/bin/cmd", 0); break;
@@ -360,14 +360,16 @@ TaskbarProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
 }
 
 // ===========================================================================
-// Explorer.
+// Folder windows (class "Folder", titled "Exploring - <path>").  The
+// program is the whole shell; these are only its file-browsing windows,
+// like CabinetWClass inside explorer.exe.
 
 #define EX_PATH 1
 #define EX_UP   2
 #define EX_LIST 3
 #define EX_STAT 4
 
-struct explorer {
+struct folder {
   char path[256];
 };
 
@@ -394,9 +396,9 @@ path_up(char *p)
 }
 
 static void
-explorer_fill(HWND w)
+folder_fill(HWND w)
 {
-  struct explorer *ex = (struct explorer *)GetWindowLong(w, GWLP_USERDATA);
+  struct folder *ex = (struct folder *)GetWindowLong(w, GWLP_USERDATA);
   HWND list = GetDlgItem(w, EX_LIST);
   char title[300], line[80], full[300];
   struct dirent de;
@@ -471,9 +473,9 @@ explorer_fill(HWND w)
 }
 
 static void
-explorer_open_selected(HWND w)
+folder_open_selected(HWND w)
 {
-  struct explorer *ex = (struct explorer *)GetWindowLong(w, GWLP_USERDATA);
+  struct folder *ex = (struct folder *)GetWindowLong(w, GWLP_USERDATA);
   HWND list = GetDlgItem(w, EX_LIST);
   int i = SendMessage(list, LB_GETCURSEL, 0, 0);
   char item[128], name[64], full[300];
@@ -490,7 +492,7 @@ explorer_open_selected(HWND w)
       path_join(full, ex->path, name);
       scopy(ex->path, full, sizeof(ex->path));
     }
-    explorer_fill(w);
+    folder_fill(w);
   } else {
     int n = 0;
     while(item[n] && item[n] != ' ' && n < 63){
@@ -504,11 +506,11 @@ explorer_open_selected(HWND w)
 }
 
 static LRESULT
-ExplorerProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
+FolderProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
 {
   switch(msg){
   case WM_CREATE: {
-    struct explorer *ex = malloc(sizeof(*ex));
+    struct folder *ex = malloc(sizeof(*ex));
     if(!ex)
       return -1;
     scopy(ex->path, lp ? (const char *)lp : "/", sizeof(ex->path));
@@ -525,21 +527,21 @@ ExplorerProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
                  r.right - 8, r.bottom - 30 - 24, w, EX_LIST, 0);
     CreateWindow("STATIC", "", WS_CHILD | WS_VISIBLE, 4, r.bottom - 20,
                  r.right - 8, 18, w, EX_STAT, 0);
-    explorer_fill(w);
+    folder_fill(w);
     SetFocus(GetDlgItem(w, EX_LIST));
     return 0;
   }
   case WM_COMMAND: {
-    struct explorer *ex = (struct explorer *)GetWindowLong(w, GWLP_USERDATA);
+    struct folder *ex = (struct folder *)GetWindowLong(w, GWLP_USERDATA);
     int id = LOWORD(wp), code = HIWORD(wp);
     if(id == EX_UP){
       path_up(ex->path);
-      explorer_fill(w);
+      folder_fill(w);
     } else if(id == EX_LIST && code == LBN_DBLCLK){
-      explorer_open_selected(w);
+      folder_open_selected(w);
     } else if(id == EX_PATH && code == VK_RETURN){
       GetWindowText(GetDlgItem(w, EX_PATH), ex->path, sizeof(ex->path));
-      explorer_fill(w);
+      folder_fill(w);
     }
     return 0;
   }
@@ -551,9 +553,9 @@ ExplorerProc(HWND w, uint msg, WPARAM wp, LPARAM lp)
 }
 
 static void
-open_explorer(const char *path)
+open_folder(const char *path)
 {
-  CreateWindow("Explorer", "Exploring", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+  CreateWindow("Folder", "Exploring", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                CW_USEDEFAULT, CW_USEDEFAULT, 380, 320, 0, 0, (void *)path);
 }
 
@@ -597,7 +599,7 @@ main(int argc, char **argv)
   static const WNDCLASS classes[] = {
     { "Desktop", DesktopProc, CLR_DESKTOP, 0 },
     { "Taskbar", TaskbarProc, CLR_FACE, 0 },
-    { "Explorer", ExplorerProc, CLR_FACE, 0 },
+    { "Folder", FolderProc, CLR_FACE, 0 },
   };
   for(uint i = 0; i < sizeof(classes) / sizeof(classes[0]); i++)
     RegisterClass(&classes[i]);

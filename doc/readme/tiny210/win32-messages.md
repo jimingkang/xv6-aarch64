@@ -42,21 +42,39 @@ xv6 的对应关系：
 
 ![windemo：主线程消息循环、term_thread、user/win32.c 和内核 win32k 的分层，GetMessage 的优先级、合成的 WM_PAINT、MOUSEMOVE 合并，以及一次 InvalidateRect 到翻页的重画](images/windemo-msg.svg)
 
-![explorer：在 Exploring 窗口里双击 [文件夹] 的时序。阶段一 LISTBOX 用 SendMessage 通知 ExplorerProc，explorer_fill 只标记失效区；阶段二 kq 空了以后内核合成一条 WM_PAINT，一次画完、一次上屏](images/explorer-dblclk.svg)
+![explorer：在 Exploring 窗口里双击 [文件夹] 的时序。阶段一 LISTBOX 用 SendMessage 通知 FolderProc，folder_fill 只标记失效区；阶段二 kq 空了以后内核合成一条 WM_PAINT，一次画完、一次上屏](images/explorer-dblclk.svg)
 
 要点：
 
 - 子控件和父窗口之间不经过内核：LISTBOX 用 `SendMessage(父, WM_COMMAND)`，就是在同一个
-  线程里直接调 `ExplorerProc`。
+  线程里直接调 `FolderProc`。
 - `InvalidateRect` 只是 `W32_INVALIDATE`：内核把矩形并进窗口的 `upd`、kick 一下，不排消息。
   kq 空了而 `upd` 非空时 `sys_getmsg` 才合成一条 `W32M_PAINT`，所以一串修改只换来一次重画、
   一次翻页。
+
+名字：程序 `/bin/explorer` 是整个外壳（`main()` 只建 Desktop 和 Taskbar，Start 菜单点开时才建），
+文件夹窗口是其中的 `"Folder"` 类、窗口过程 `FolderProc`，标题 "Exploring - 路径"，相当于
+explorer.exe 里的 CabinetWClass。它由 `open_folder()` 创建：桌面上双击 My Computer，或者
+Start → Explorer。
+
+![CreateWindow 到窗口显示：DesktopProc 收到双击调 open_folder；库先建窗口和 5 个子控件并发 WM_CREATE（不进内核）；W32_CREATE 让 sys_create 分配 surf / back、排 z[]、ACTIVATE、SHELLHOOK；第一条合成的 WM_PAINT 画完整个窗口，EndPaint 拷进 surf、shadow，present_fn 在 vblank 翻页](images/createwindow.svg)
+
+CreateWindow 的顺序：
+
+1. 库里：`find_class` → 占 `windows[]` 槽 → 子窗口挂进父窗口的树 → `SendMessage(WM_CREATE)`
+   直接调窗口过程。`WM_CREATE` 是"窗口刚建好、还没显示"的初始化通知：`FolderProc` 在这里
+   分配自己的数据（路径）、建地址栏 / Up / 列表 / 状态栏子控件、填列表；返回 −1 就取消创建。
+2. 顶层窗口才 `W32_CREATE`：内核分配 surf 和 back，`upd` 设成整个窗口，`painted = 0`
+   （合成器先跳过它），排进 `z[]`，激活，通知任务栏，返回 hwnd。它放在 `WM_CREATE` 之后，
+   是为了第一条 WM_PAINT 到来时子控件都已存在，一次画全。
+3. 显示靠失效：消息循环处理完 ACTIVATE、SHELLHOOK 后，内核合成第一条 PAINT；EndPaint
+   因为 `painted == 0` 把整个窗口 back → surf → shadow，`present_fn` 在 vblank 翻页。
 
 ## 3. 消息从键盘 / 鼠标到窗口过程
 
 ![Windows 消息流：驱动 → RIT 和系统消息队列 → 线程 1、线程 2 的消息队列 → 消息循环 → 窗口 A/B/C → 窗口类的 WndProc → DefWindowProc，P / S / T 三条路，窗口树的结构和三种查找方式，一次鼠标点击的 5 步，WndProc 之后的显示框架（WM_PAINT → GDI → 重定向表面 → DWM 合成 → 翻页），以及每条队列的消息来源](images/win32-msg-flow.svg)
 
-![xv6 消息流：USB 输入 → raw[] 和 input_work → explorer、calc 各自的 kq → 消息循环 → 窗口 → ExplorerProc / MsgBoxProc / MenuProc / CalcProc → DefWindowProc，wins[] 的结构和查找方式，一次鼠标点击的 5 步，proc 之后的显示框架（PAINT → batch → back → surf → shadow → KMS slot → 翻页），以及 kq 的消息来源](images/win32-xv6-msg-flow.svg)
+![xv6 消息流：USB 输入 → raw[] 和 input_work → explorer、calc 各自的 kq → 消息循环 → 窗口 → FolderProc / MsgBoxProc / MenuProc / CalcProc → DefWindowProc，wins[] 的结构和查找方式，一次鼠标点击的 5 步，proc 之后的显示框架（PAINT → batch → back → surf → shadow → KMS slot → 翻页），以及 kq 的消息来源](images/win32-xv6-msg-flow.svg)
 
 两张图布局相同，字母 a–q（部件）和步骤 1–8 一一对应，可以逐格对照。
 

@@ -16,7 +16,7 @@
 <text x="886" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2e8b57">ListBoxProc</text>
 <text x="886" y="135" text-anchor="middle" font-size="10.8" fill="#555">LISTBOX 子控件（库里）</text>
 <rect x="1026" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#d35400" stroke-width="1.8"/>
-<text x="1138" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#d35400">ExplorerProc</text>
+<text x="1138" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#d35400">FolderProc</text>
 <text x="1138" y="135" text-anchor="middle" font-size="10.8" fill="#555">Exploring 窗口（explorer.c）</text>
 <rect x="1278" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#2e8b57" stroke-width="1.8"/>
 <text x="1390" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2e8b57">EDIT / STATIC</text>
@@ -61,13 +61,13 @@
 <path d="M1138,356 L1172,356 L1172,368 L1141,368" fill="none" stroke="#d35400" stroke-width="1.4" marker-end="url(#arO)"/>
 <circle cx="1138" cy="364" r="9" fill="#d35400"/>
 <text x="1138" y="367.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">6</text>
-<rect x="1178" y="353" width="453.68" height="14" fill="#ffffff" opacity="0.85"/>
-<text x="1180" y="364" text-anchor="start" font-size="11.2" fill="#222">explorer_open_selected：LB_GETTEXT "[bin]" → 去括号 → ex-&gt;path = "/bin"</text>
+<rect x="1178" y="353" width="441.36" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1180" y="364" text-anchor="start" font-size="11.2" fill="#222">folder_open_selected：LB_GETTEXT "[bin]" → 去括号 → ex-&gt;path = "/bin"</text>
 <path d="M1138,397 L889,397" fill="none" stroke="#d35400" stroke-width="1.5" marker-end="url(#arO)"/>
 <circle cx="1138" cy="397" r="9" fill="#d35400"/>
 <text x="1138" y="400.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">7</text>
-<rect x="856.96" y="381" width="275.04" height="14" fill="#ffffff" opacity="0.85"/>
-<text x="1130" y="392" text-anchor="end" font-size="11.2" fill="#222">explorer_fill：LB_RESETCONTENT（释放旧条目）</text>
+<rect x="869.28" y="381" width="262.72" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1130" y="392" text-anchor="end" font-size="11.2" fill="#222">folder_fill：LB_RESETCONTENT（释放旧条目）</text>
 <path d="M886,430 L385,430" fill="none" stroke="#2e8b57" stroke-width="1.5" marker-end="url(#arG)"/>
 <circle cx="886" cy="430" r="9" fill="#2e8b57"/>
 <text x="886" y="433.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">8</text>
@@ -167,7 +167,7 @@
 <text x="1600" y="1057" text-anchor="end" font-size="11.2" fill="#222">present_fn：damage → 后台 slot → vblank 翻页</text>
 <rect x="24" y="1108" width="1752" height="150" rx="10" fill="#fbfbfb" stroke="#c9ced6" stroke-width="1.2"/>
 <text x="40" y="1132" text-anchor="start" font-size="14" font-weight="700" fill="#333">要点</text>
-<text x="40" y="1158" text-anchor="start" font-size="11.8" fill="#333">• 子控件和父窗口之间不经过内核：LISTBOX 通知 explorer 用 SendMessage（第 5 步），就是在同一个线程里直接调 ExplorerProc。</text>
+<text x="40" y="1158" text-anchor="start" font-size="11.8" fill="#333">• 子控件和父窗口之间不经过内核：LISTBOX 通知 explorer 用 SendMessage（第 5 步），就是在同一个线程里直接调 FolderProc。</text>
 <text x="40" y="1179" text-anchor="start" font-size="11.8" fill="#333">• 阶段一里的 30 多次 InvalidateRect 都只是 W32_INVALIDATE：内核把矩形并进窗口的 upd、kick 一下，不排消息、不画像素。</text>
 <text x="40" y="1200" text-anchor="start" font-size="11.8" fill="#333">• WM_PAINT 不排队：只有 kq 空了、upd 非空，sys_getmsg 才合成一条（第 18 步），所以整串修改只换来一次重画、一次翻页。</text>
 <text x="40" y="1221" text-anchor="start" font-size="11.8" fill="#333">• 子控件只存在于进程里的库：内核只知道 Exploring 这个顶层窗口，画子控件也是把命令记进同一个 batch，一起交给内核。</text>
