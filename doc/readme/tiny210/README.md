@@ -15,6 +15,7 @@ xv6 的人员。默认目标是 Tiny210；同一端口也可通过 `S5PV210_BOAR
 2. [异常、中断与系统时钟](interrupts.md)：异常向量、VIC、PWM Timer 4 和调度 tick。
 3. [LCD/FIMD](lcd.md)：面板时序、FIMD DMA scanout、fbdev mmap/ioctl、
    win32k 合成与前后缓冲。
+   [Win32 窗口消息](win32-messages.md)：Windows 与 xv6 对照的消息队列、窗口查找、消息来源。
 4. [MT7601U Wi-Fi](wifi.md)：EHCI 枚举、固件、SoftMAC、WPA2、NAPI 和 DHCP。
 5. [文件系统](filesystem.md)：内嵌 xv6fs、bcache、redo log 和 `/init`。
 6. [驱动模型与板载按键](drivers.md)：platform device/driver、resource、initcall、

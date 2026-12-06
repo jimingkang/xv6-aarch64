@@ -32,6 +32,14 @@ convert_md "$ROOT/doc/readme/tiny210/README.md" "$OUT/01-overview.tex" overview
 convert_md "$ROOT/doc/readme/tiny210/boot.md" "$OUT/02-boot.tex" boot
 convert_md "$ROOT/doc/readme/tiny210/interrupts.md" "$OUT/03-interrupts.tex" interrupts
 convert_md "$ROOT/doc/readme/tiny210/lcd.md" "$OUT/04-lcd.tex" lcd
+convert_md "$ROOT/doc/readme/tiny210/win32-messages.md" "$OUT/04b-win32-messages.tex" win32
+# 这一章的图是 SVG：书里用 figures/ 下 rsvg-convert 转出的 PDF。
+sed -E 's#\\pandocbounded\{\\includesvg\[keepaspectratio\]\{images/([A-Za-z0-9-]+)\.svg\}\}#\\begin{center}\\includegraphics[width=\\linewidth,height=0.9\\textheight,keepaspectratio]{figures/\1.pdf}\\end{center}#' \
+  "$OUT/04b-win32-messages.tex" > "$OUT/04b.tmp"
+mv "$OUT/04b.tmp" "$OUT/04b-win32-messages.tex"
+for f in win32-windows-dwm win32-xv6 windemo-msg explorer-dblclk win32-msg-flow win32-xv6-msg-flow; do
+  rsvg-convert -f pdf "$ROOT/doc/readme/tiny210/images/$f.svg" -o "$ROOT/doc/tiny210-book/figures/$f.pdf"
+done
 convert_md "$ROOT/doc/readme/tiny210/wifi.md" "$OUT/05-wifi.tex" wifi
 convert_md "$ROOT/doc/readme/tiny210/filesystem.md" "$OUT/06-filesystem.tex" filesystem
 convert_md "$ROOT/doc/readme/tiny210/drivers.md" "$OUT/07-drivers.tex" drivers

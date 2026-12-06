@@ -1,0 +1,25 @@
+\begin{figure}[htbp]
+\centering
+\resizebox{0.95\linewidth}{!}{\begin{tikzpicture}[node distance=12mm and 20mm]
+  \node[hbox] (app) {explorer / windemo\\user win32};
+  \node[box,right=of app] (wm) {win32k\\HWND + 消息队列};
+  \node[gbox,below=of app] (key) {input 子系统};
+  \node[box,right=of wm] (back) {窗口 back surface\\只有 GDI 写};
+  \node[box,right=of back] (front) {窗口 front surface\\只有合成器读};
+  \node[box,below=of front] (shadow) {缓存的整屏 shadow};
+  \node[box,left=of shadow] (slot) {不可缓存的 KMS slot\\（不在屏上）};
+  \node[hbox,below=of slot] (fimd) {FIMD window 0\\→ 面板};
+  \node[box,below=of wm] (cur) {FIMD window 4\\硬件光标};
+  \draw[arr] (app) -- node[above,font=\tiny]{SYS\_win32k} (wm);
+  \draw[arr] (key) -- node[below right,font=\tiny]{EV\_KEY / EV\_REL} (wm);
+  \draw[arr] (wm) -- (back);
+  \draw[arr] (back) -- node[above,font=\tiny]{EndPaint 拷贝} (front);
+  \draw[arr] (front) -- (shadow);
+  \draw[arr] (shadow) -- node[above,font=\tiny]{只拷 damage} (slot);
+  \draw[arr] (slot) -- node[right,font=\tiny]{vblank 翻页} (fimd);
+  \draw[arr] (wm) -- node[right,font=\tiny]{cursor\_move} (cur);
+  \draw[arr] (cur) |- (fimd);
+\end{tikzpicture}}
+\caption{win32k 的两层双缓冲：窗口 back/front 和 KMS 扫描槽翻页}
+\label{fig:tiny-win32k-buffers}
+\end{figure}

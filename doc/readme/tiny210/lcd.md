@@ -155,6 +155,9 @@ flowchart LR
 时翻页；鼠标指针是 FIMD window 4 的硬件光标（QEMU 上画软件光标）（[drm-kms.md](drm-kms.md)
 4.8 节）。拿不到 card0 时创建窗口失败。
 
+消息一侧（每进程 kq、`wins[]` 查找、消息来源，以及和 Windows 的逐项对照）见
+[win32-messages.md](win32-messages.md)。
+
 测试：
 
 ```sh

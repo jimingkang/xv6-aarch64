@@ -1,0 +1,254 @@
+\chapter{Win32 窗口消息：Windows 与 xv6
+对照}\label{win32-ux7a97ux53e3ux6d88ux606fwindows-ux4e0e-xv6-ux5bf9ux7167}
+
+Tiny210
+上的窗口程序（explorer、notepad、calc、cmd、taskmgr、windemo）用的是
+Windows 风格的 win32 栈：用户程序链接
+\passthrough{\lstinline!user/win32.c!}（兼 user32 + gdi32），经单一
+\passthrough{\lstinline!SYS\_win32k!} 进入内核
+\passthrough{\lstinline!kernel/drivers/video/win32k.c!}。本文用几张图把它和真正的
+Windows（NT 之后的 win32k.sys +
+DWM）逐项对照：窗口属于谁、消息从哪来、进哪条队列、
+怎么找到目标窗口、最后由谁调用窗口过程。显示一侧（back → surf → shadow →
+KMS slot） 见 \url{lcd.md} 第 7 节和 \url{drm-kms.md}。
+
+生成这些图的脚本都在 \passthrough{\lstinline!images/gen/!}，例如
+\passthrough{\lstinline!python3 images/gen/gen\_win32\_msg\_flow.py out.svg!}。
+
+\section{程序、进程、线程、窗口}\label{ux7a0bux5e8fux8fdbux7a0bux7ebfux7a0bux7a97ux53e3}
+
+\begin{center}\includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{figures/win32-windows-dwm.pdf}\end{center}
+
+Windows 的规则：
+
+\begin{itemize}
+\tightlist
+\item
+  窗口属于创建它的线程。每个 UI 线程在内核里有一个
+  THREADINFO（Sent、Posted 队列和 唤醒位），通过
+  \passthrough{\lstinline!pq!} 指向一个输入队列
+  Q；一个线程一个消息循环，管它的所有窗口。
+\item
+  工作线程没有窗口也不跑消息循环，要改界面时
+  \passthrough{\lstinline!PostMessage!}（不等）或
+  \passthrough{\lstinline!SendMessage!} （进对方 Sent
+  队列，阻塞到对方处理完）。
+\item
+  窗口过程属于窗口类：A、D 同为
+  \passthrough{\lstinline!CabinetWClass!}，共用一个 WndProc，靠 hwnd
+  区分； EDIT / BUTTON / LISTBOX 是系统类，WndProc 在 user32。
+\item
+  每个顶层窗口有一块 DWM 重定向表面，子窗口画在父窗口的表面里。
+\end{itemize}
+
+\begin{center}\includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{figures/win32-xv6.pdf}\end{center}
+
+xv6 的对应关系：
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}p{0.34\linewidth}p{0.60\linewidth}@{}}
+\toprule\noalign{}
+Windows & xv6 Tiny210 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+每 UI 线程一个 THREADINFO 队列 & 每进程（tgid）一个
+kq；一个进程只能有一个 UI 线程 \\
+Sent / Posted / 输入三条队列 & 一条 128 项的环，不分来源 \\
+内核窗口树含子窗口 & 内核 \passthrough{\lstinline!wins[32]!}
+只有顶层窗口；子控件只在库里 \\
+user32.dll，共享内存映射窗口树 & \passthrough{\lstinline!user/win32.c!}
+静态链接，没有共享内存 \\
+TranslateMessage 造 WM\_CHAR & 内核 \passthrough{\lstinline!key()!} 按
+keymap 同时投 KEYDOWN + CHAR \\
+跨线程 SendMessage & 只有进程内直接调用
+\passthrough{\lstinline!w->proc!} \\
+DWM 重定向表面 & 窗口 back（GDI 写）→ surf（合成器读）→ shadow → KMS
+slot \\
+\end{longtable}
+}
+
+\section{windemo 和 explorer
+里的一次消息}\label{windemo-ux548c-explorer-ux91ccux7684ux4e00ux6b21ux6d88ux606f}
+
+\begin{center}\includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{figures/windemo-msg.pdf}\end{center}
+
+\begin{center}\includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{figures/explorer-dblclk.pdf}\end{center}
+
+要点：
+
+\begin{itemize}
+\tightlist
+\item
+  子控件和父窗口之间不经过内核：LISTBOX 用
+  \passthrough{\lstinline!SendMessage(父, WM\_COMMAND)!}，就是在同一个
+  线程里直接调 \passthrough{\lstinline!ExplorerProc!}。
+\item
+  \passthrough{\lstinline!InvalidateRect!} 只是
+  \passthrough{\lstinline!W32\_INVALIDATE!}：内核把矩形并进窗口的
+  \passthrough{\lstinline!upd!}、kick 一下，不排消息。 kq 空了而
+  \passthrough{\lstinline!upd!} 非空时
+  \passthrough{\lstinline!sys\_getmsg!} 才合成一条
+  \passthrough{\lstinline!W32M\_PAINT!}，所以一串修改只换来一次重画、
+  一次翻页。
+\end{itemize}
+
+\section{消息从键盘 /
+鼠标到窗口过程}\label{ux6d88ux606fux4eceux952eux76d8--ux9f20ux6807ux5230ux7a97ux53e3ux8fc7ux7a0b}
+
+\begin{center}\includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{figures/win32-msg-flow.pdf}\end{center}
+
+\begin{center}\includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{figures/win32-xv6-msg-flow.pdf}\end{center}
+
+两张图布局相同，字母 a--q（部件）和步骤 1--8 一一对应，可以逐格对照。
+
+\subsection{一次鼠标点击}\label{ux4e00ux6b21ux9f20ux6807ux70b9ux51fb}
+
+Windows：
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  RIT 从系统消息队列取原始事件，有 capture
+  就给它，否则按坐标查窗口树（命中测试），
+  得到光标下的窗口和它的线程（\passthrough{\lstinline!pti!}）。
+\item
+  消息带着目标 hwnd 进那个线程的输入队列，唤醒它。
+\item
+  \passthrough{\lstinline!GetMessage!} 取出，填
+  \passthrough{\lstinline!MSG!}；这里再细判 capture、发
+  \passthrough{\lstinline!WM\_NCHITTEST!}，标题栏上换成
+  \passthrough{\lstinline!WM\_NCLBUTTONDOWN!}。GetMessage 只取不调。
+\item
+  \passthrough{\lstinline!TranslateMessage!}：鼠标消息原样通过。
+\item
+  \passthrough{\lstinline!DispatchMessage!} 用
+  \passthrough{\lstinline!msg.hwnd!} 查句柄表 → tagWND →
+  \passthrough{\lstinline!lpfnWndProc!}，调用窗口过程。
+\end{enumerate}
+
+xv6 把这件事分在内核和库两层：
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \passthrough{\lstinline!input\_work!} 从
+  \passthrough{\lstinline!raw[]!} 取事件：capture，否则
+  \passthrough{\lstinline!window\_at!} 沿 \passthrough{\lstinline!z[]!}
+  从上往下找第一个 可见、未最小化、\passthrough{\lstinline!rc!}
+  含光标的顶层窗口。
+\item
+  \passthrough{\lstinline!post\_to(owner)!} 进那个进程的
+  kq，坐标换成窗口内的，kick 唤醒。
+\item
+  \passthrough{\lstinline!GetMessage!} 经
+  \passthrough{\lstinline!W32\_GETMSG!} 取出一条
+  \passthrough{\lstinline!w32\_msg!}。
+\item
+  库的
+  \passthrough{\lstinline!translate()!}：\passthrough{\lstinline!by\_khwnd!}
+  把内核 hwnd
+  对回库里的顶层窗口，\passthrough{\lstinline!deepest\_child!} 按坐标
+  找子控件，\passthrough{\lstinline!post\_local!} 进本地
+  \passthrough{\lstinline!queue[256]!}。
+\item
+  \passthrough{\lstinline!DispatchMessage!} 调
+  \passthrough{\lstinline!m->hwnd->proc(...)!}。
+\end{enumerate}
+
+\subsection{怎么找到目标窗口}\label{ux600eux4e48ux627eux5230ux76eeux6807ux7a97ux53e3}
+
+Windows 的窗口树（tagWND）里有所有窗口，包括子窗口；hwnd 是句柄表下标加
+uniq 校验位， 句柄表和 WND 映射成只读共享内存给每个 GUI
+进程。查找有三种：
+
+\begin{itemize}
+\tightlist
+\item
+  已有 hwnd（Post / Send / Dispatch）：查句柄表 → WND →
+  \passthrough{\lstinline!pti!} → 那个线程的队列。
+\item
+  鼠标：capture；否则从桌面按 Z
+  序往下找含光标的可见窗口，再进它的子窗口重复，回
+  \passthrough{\lstinline!HTTRANSPARENT!} 的跳过。
+\item
+  键盘：前台 Q（\passthrough{\lstinline!gpqForeground!}）的焦点窗口
+  \passthrough{\lstinline!spwndFocus!}。
+\end{itemize}
+
+xv6 的 \passthrough{\lstinline!wins[32]!}
+只有顶层窗口，\passthrough{\lstinline!hwnd = gen << 8 | (下标 + 1)!}，\passthrough{\lstinline!index\_of()!}
+用低 8 位找表项、 比对 \passthrough{\lstinline!gen!}，旧 hwnd
+用不上重用槽位里的新窗口。键盘给
+\passthrough{\lstinline!menu\_window()!}（开着的菜单），否则给
+\passthrough{\lstinline!active!}；子控件由库里的
+\passthrough{\lstinline!deepest\_child!} 和
+\passthrough{\lstinline!focus!} 找。
+
+\subsection{消息从哪来}\label{ux6d88ux606fux4eceux54eaux6765}
+
+Windows 的消息都由 win32k 直接放进目标线程的 THREADINFO，然后设
+\passthrough{\lstinline!QS\_*!} 位、触发事件唤醒：
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}p{0.34\linewidth}p{0.60\linewidth}@{}}
+\toprule\noalign{}
+去处 & 来源 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+输入队列 & RIT：键盘、鼠标；\passthrough{\lstinline!SendInput!}
+模拟的输入 \\
+Posted 队列 &
+\passthrough{\lstinline!PostMessage!}（任意线程、进程）、\passthrough{\lstinline!PostThreadMessage!}、TranslateMessage
+的 \passthrough{\lstinline!WM\_CHAR!}、系统 Post 的通知（如
+\passthrough{\lstinline!WM\_HOTKEY!}） \\
+Sent 队列 & 跨线程
+\passthrough{\lstinline!SendMessage!}（发送方睡着等）、系统跨线程
+Send、\passthrough{\lstinline!SendNotifyMessage!}（不等） \\
+不进队列 & 同线程 \passthrough{\lstinline!SendMessage!}
+直接调；\passthrough{\lstinline!PostQuitMessage!}、\passthrough{\lstinline!InvalidateRect!}、\passthrough{\lstinline!SetTimer!}
+只设标志位，GetMessage 现场合成 \\
+\end{longtable}
+}
+
+GetMessage 的顺序是 Sent → Posted → 输入 → QUIT → PAINT → TIMER；Sent
+消息在 GetMessage 内部就回调 WndProc，不经过 DispatchMessage。
+
+xv6 的所有来源都汇到 \passthrough{\lstinline!post\_to(tgid, …)!}：
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}p{0.34\linewidth}p{0.60\linewidth}@{}}
+\toprule\noalign{}
+来源 & 消息 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\passthrough{\lstinline!input\_work!}：\passthrough{\lstinline!button()!}、移动、滚轮、\passthrough{\lstinline!key()!}
+& LBUTTONDOWN / UP /
+DBLCLK、RBUTTONDOWN、MOUSEMOVE（合并）、MOUSEWHEEL、KEYDOWN + CHAR \\
+\passthrough{\lstinline!W32\_POST!}（PostMessage
+顶层窗口，可以跨进程；hwnd = 0 进自己的 kq） & 任意 \\
+\passthrough{\lstinline!W32\_QUIT!} & QUIT \\
+内核窗口管理：\passthrough{\lstinline!activate()!}、关闭按钮、点到菜单外、\passthrough{\lstinline!shell\_notify()!}
+& ACTIVATE、CLOSE、CANCELMODE、SHELLHOOK \\
+不进 kq & \passthrough{\lstinline!W32\_INVALIDATE!}（upd，合成
+PAINT）、库里的定时器、进程内 SendMessage、给子控件的
+PostMessage（本地队列） \\
+\end{longtable}
+}
+
+\passthrough{\lstinline!post\_to!} 用
+\passthrough{\lstinline!queue\_of(tgid, 1)!} 找到或占用
+\passthrough{\lstinline!queues[16]!} 里的一槽，追加（满了丢），再
+\passthrough{\lstinline!kick\_locked!}：\passthrough{\lstinline!kick++!}、\passthrough{\lstinline!wakeup(q)!}。\passthrough{\lstinline!sys\_getmsg!}
+拿着 \passthrough{\lstinline!qlk!} 先记下 \passthrough{\lstinline!kick!}
+再查环，空就
+\passthrough{\lstinline!sleep!}，所以检查和睡下之间来的消息不会漏掉唤醒。进程退出时
+\passthrough{\lstinline!win32k\_exit!} 销毁它的窗口并 放回 kq
+槽；最多同时 16 个 GUI 进程。

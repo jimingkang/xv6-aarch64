@@ -25,8 +25,9 @@ ARM32、initcall、platform bus、 进程和文件系统逻辑，并不能验证
   \href{interrupts.md}{异常、中断与系统时钟}：异常向量、VIC、PWM Timer 4
   和调度 tick。
 \item
-  \href{lcd.md}{LCD/FIMD}：面板时序、FIMD DMA scanout、framebuffer 与
-  fbcon。
+  \href{lcd.md}{LCD/FIMD}：面板时序、FIMD DMA scanout、fbdev
+  mmap/ioctl、 win32k 合成与前后缓冲。 \href{win32-messages.md}{Win32
+  窗口消息}：Windows 与 xv6 对照的消息队列、窗口查找、消息来源。
 \item
   \href{wifi.md}{MT7601U Wi-Fi}：EHCI 枚举、固件、SoftMAC、WPA2、NAPI 和
   DHCP。
@@ -37,6 +38,10 @@ ARM32、initcall、platform bus、 进程和文件系统逻辑，并不能验证
   \href{drivers.md}{驱动模型与板载按键}：platform
   device/driver、resource、initcall、 K1-\/-K8 输入子系统和
   \passthrough{\lstinline!event0!}。
+  \href{driver-model.md}{驱动总线架构图解}：platform/usb/input
+  总线的初始化、match、probe、 URB
+  数据路径，\passthrough{\lstinline!DRIVER\_CORE\_TRACE!} 日志和 manim
+  动画。
 \item
   \href{bringup-notes.md}{上板调试记录}：串口乱码、EHCI 欠载、iROM 读第
   0 扇区卡死、BL1 入口偏移与对齐错误等问题的现象、原因和解决办法。
@@ -74,6 +79,7 @@ kernel/drivers/
 |-- watchdog/s3c2410_wdt.c
 |-- video/fbdev/s3c-fb.c
 |-- video/fbdev/fbcon.c
+|-- video/win32k.c
 |-- input/keyboard/s5pv210-keys.c
 |-- usb/host/ehci-hcd.c
 |-- usb/core/usb.c
@@ -89,8 +95,8 @@ kernel/drivers/
 make tiny210
 \end{lstlisting}
 
-生成整卡镜像并写入已挂载的 SD 卡（BL1 到第 1 扇区、uImage 到第 49
-扇区，MBR 不动，写后读回校验）：
+生成整卡镜像并写入已挂载的 SD 卡（BL1 到第 1 扇区、uImage 到第 49 扇区，
+MBR 不动，写后读回校验）：
 
 \begin{lstlisting}[language=sh]
 make tiny210-sdimg
@@ -116,8 +122,8 @@ make -f ports/tiny210/Makefile \
 \endlastfoot
 \passthrough{\lstinline!tiny210-bl1.bin!} & 16 KiB、带 iROM 头的
 BL1，写入 SD 扇区 1 \\
-\passthrough{\lstinline!xv6-tiny210.uImage!} & legacy uImage；写在
-第 49 扇区，是 BL1 唯一的启动内核 \\
+\passthrough{\lstinline!xv6-tiny210.uImage!} & legacy uImage；写在第 49
+扇区，是 BL1 唯一的启动内核 \\
 \passthrough{\lstinline!tiny210-sd.img!} & BL1@1 与 uImage@49
 已放到固定扇区的整卡原始镜像 \\
 \passthrough{\lstinline!kernel.elf!} /
@@ -187,8 +193,9 @@ LCD & S70 800×480，XRGB8888（可编译选择其他面板） \\
   \passthrough{\lstinline!EV\_KEY!}/\passthrough{\lstinline!EV\_SYN!}
   事件。
 \item
-  LCD 只有 FIMD Window 0、单 framebuffer、32 bpp；没有 VSync
-  IRQ、双缓冲或用户态 mmap。
+  LCD 使用 FIMD Window 0、32 bpp，\passthrough{\lstinline!/dev/fb0!}
+  已有 mmap/ioctl 和两个扫描帧； win32k 窗口另有 front/back
+  surface。尚未实现 VSync IRQ 和鼠标/触摸输入。
 \item
   实板构建已包含 SDHCI、FAT32、VFS 和 ext2；QEMU 构建仍使用内嵌 RAM
   镜像。
@@ -211,10 +218,9 @@ LCD & S70 800×480，XRGB8888（可编译选择其他面板） \\
   BL1
   可单独构建串口测试：\passthrough{\lstinline!make -f ports/tiny210/Makefile uarttest!}。
 \item
-  内核加载前失败依次看
-  \passthrough{\lstinline!tiny210-bl1.bin!}、第 49 扇区的
-  \passthrough{\lstinline!xv6-tiny210.uImage!} 和 uImage CRC；
-  根文件系统的 FAT32/raw 探测错误属于内核侧；内核入口失败看
+  内核加载前失败依次看 \passthrough{\lstinline!tiny210-bl1.bin!}、第 49
+  扇区的 \passthrough{\lstinline!xv6-tiny210.uImage!} 和 uImage
+  CRC；根文件系统的 FAT32/raw 探测错误属于内核侧；内核入口失败看
   \passthrough{\lstinline!\_entry!}。
 \item
   进入内核后按 \passthrough{\lstinline!initcall:!} 日志判断失败属于
