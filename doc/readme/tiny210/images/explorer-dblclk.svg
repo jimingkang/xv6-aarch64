@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1280" viewBox="0 0 1800 1280" font-family="'PingFang SC','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="12">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="arO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d35400"/></marker><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2160a0"/></marker><marker id="arP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a93d8c"/></marker><marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b57"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+<rect width="1800" height="1280" fill="#ffffff"/>
+<text x="900.0" y="36" text-anchor="middle" font-size="21" font-weight="700" fill="#222">explorer：在 Exploring 窗口里双击 [文件夹]，列表怎么整个重画</text>
+<text x="900.0" y="60" text-anchor="middle" font-size="12.5" fill="#555">时序图，从上往下是时间。实线 = 调用 / 系统调用 / 消息，虚线 = 返回。整个 explorer 只有一个线程、一个消息循环、一个内核队列；内核只认识顶层窗口。</text>
+<rect x="18" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#555" stroke-width="1.8"/>
+<text x="130" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#555">USB 鼠标 → 内核输入</text>
+<text x="130" y="135" text-anchor="middle" font-size="10.8" fill="#555">button()：双击判定</text>
+<rect x="270" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#a93d8c" stroke-width="1.8"/>
+<text x="382" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#a93d8c">内核 win32k</text>
+<text x="382" y="135" text-anchor="middle" font-size="10.8" fill="#555">kq · upd · sys_getmsg</text>
+<rect x="522" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#2160a0" stroke-width="1.8"/>
+<text x="634" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2160a0">库：GetMessage / translate</text>
+<text x="634" y="135" text-anchor="middle" font-size="10.8" fill="#555">paint_toplevel / paint_tree</text>
+<rect x="774" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#2e8b57" stroke-width="1.8"/>
+<text x="886" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2e8b57">ListBoxProc</text>
+<text x="886" y="135" text-anchor="middle" font-size="10.8" fill="#555">LISTBOX 子控件（库里）</text>
+<rect x="1026" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#d35400" stroke-width="1.8"/>
+<text x="1138" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#d35400">ExplorerProc</text>
+<text x="1138" y="135" text-anchor="middle" font-size="10.8" fill="#555">Exploring 窗口（explorer.c）</text>
+<rect x="1278" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#2e8b57" stroke-width="1.8"/>
+<text x="1390" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2e8b57">EDIT / STATIC</text>
+<text x="1390" y="135" text-anchor="middle" font-size="10.8" fill="#555">地址栏、状态栏（库里）</text>
+<rect x="1530" y="96" width="224" height="48" rx="8" fill="#fff" stroke="#c0392b" stroke-width="1.8"/>
+<text x="1642" y="117" text-anchor="middle" font-size="13.5" font-weight="700" fill="#c0392b">内核 GDI / 合成 / 显示</text>
+<text x="1642" y="135" text-anchor="middle" font-size="10.8" fill="#555">back · surf · shadow · slot</text>
+<line x1="130" y1="144" x2="130" y2="1090" stroke="#555" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<line x1="382" y1="144" x2="382" y2="1090" stroke="#a93d8c" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<line x1="634" y1="144" x2="634" y2="1090" stroke="#2160a0" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<line x1="886" y1="144" x2="886" y2="1090" stroke="#2e8b57" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<line x1="1138" y1="144" x2="1138" y2="1090" stroke="#d35400" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<line x1="1390" y1="144" x2="1390" y2="1090" stroke="#2e8b57" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<line x1="1642" y1="144" x2="1642" y2="1090" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+<rect x="24" y="146" width="1752" height="26" rx="6" fill="#fdf6ec" stroke="#d35400" stroke-width="1.2"/>
+<text x="36" y="164" text-anchor="start" font-size="13" font-weight="700" fill="#d35400">阶段一：双击 → 改数据 → 只标记失效（不画像素）</text>
+<path d="M130,199 L379,199" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#ar)"/>
+<circle cx="130" cy="199" r="9" fill="#555"/>
+<text x="130" y="202.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">1</text>
+<rect x="136" y="183" width="459.84" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="138" y="194" text-anchor="start" font-size="11.2" fill="#222">两次按下：同窗口、450 ms、5 px 内 → 双击；post_to(kq, W32M_LBUTTONDBLCLK)</text>
+<path d="M382,232 L631,232" fill="none" stroke="#a93d8c" stroke-width="1.5" marker-end="url(#arP)"/>
+<circle cx="382" cy="232" r="9" fill="#a93d8c"/>
+<text x="382" y="235.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">2</text>
+<rect x="388" y="216" width="225.76" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="390" y="227" text-anchor="start" font-size="11.2" fill="#222">W32_GETMSG 返回 DBLCLK（窗口内坐标）</text>
+<path d="M634,265 L883,265" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="634" cy="265" r="9" fill="#2160a0"/>
+<text x="634" y="268.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">3</text>
+<rect x="640" y="249" width="441.36" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="642" y="260" text-anchor="start" font-size="11.2" fill="#222">deepest_child 按坐标 → post_local → DispatchMessage(WM_LBUTTONDBLCLK)</text>
+<path d="M886,290 L920,290 L920,302 L889,302" fill="none" stroke="#2e8b57" stroke-width="1.4" marker-end="url(#arG)"/>
+<circle cx="886" cy="298" r="9" fill="#2e8b57"/>
+<text x="886" y="301.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">4</text>
+<rect x="926" y="287" width="231.92" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="928" y="298" text-anchor="start" font-size="11.2" fill="#222">sel = top + y / 行高 → LBN_SELCHANGE</text>
+<path d="M886,331 L1135,331" fill="none" stroke="#2e8b57" stroke-width="1.5" marker-end="url(#arG)"/>
+<circle cx="886" cy="331" r="9" fill="#2e8b57"/>
+<text x="886" y="334.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">5</text>
+<rect x="892" y="315" width="429.04" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="894" y="326" text-anchor="start" font-size="11.2" fill="#222">lb_notify(LBN_DBLCLK) = SendMessage(父, WM_COMMAND)：直接调用，不排队</text>
+<path d="M1138,356 L1172,356 L1172,368 L1141,368" fill="none" stroke="#d35400" stroke-width="1.4" marker-end="url(#arO)"/>
+<circle cx="1138" cy="364" r="9" fill="#d35400"/>
+<text x="1138" y="367.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">6</text>
+<rect x="1178" y="353" width="453.68" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1180" y="364" text-anchor="start" font-size="11.2" fill="#222">explorer_open_selected：LB_GETTEXT "[bin]" → 去括号 → ex-&gt;path = "/bin"</text>
+<path d="M1138,397 L889,397" fill="none" stroke="#d35400" stroke-width="1.5" marker-end="url(#arO)"/>
+<circle cx="1138" cy="397" r="9" fill="#d35400"/>
+<text x="1138" y="400.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">7</text>
+<rect x="856.96" y="381" width="275.04" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1130" y="392" text-anchor="end" font-size="11.2" fill="#222">explorer_fill：LB_RESETCONTENT（释放旧条目）</text>
+<path d="M886,430 L385,430" fill="none" stroke="#2e8b57" stroke-width="1.5" marker-end="url(#arG)"/>
+<circle cx="886" cy="430" r="9" fill="#2e8b57"/>
+<text x="886" y="433.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">8</text>
+<rect x="580.3199999999999" y="414" width="299.68" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="878" y="425" text-anchor="end" font-size="11.2" fill="#222">InvalidateRect → W32_INVALIDATE：upd ∪= 列表区</text>
+<path d="M1138,463 L1387,463" fill="none" stroke="#d35400" stroke-width="1.5" marker-end="url(#arO)"/>
+<circle cx="1138" cy="463" r="9" fill="#d35400"/>
+<text x="1138" y="466.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">9</text>
+<rect x="1144" y="447" width="182.64000000000001" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1146" y="458" text-anchor="start" font-size="11.2" fill="#222">SetWindowText(地址栏, "/bin")</text>
+<path d="M1390,496 L385,496" fill="none" stroke="#2e8b57" stroke-width="1.5" marker-end="url(#arG)"/>
+<circle cx="1390" cy="496" r="9" fill="#2e8b57"/>
+<text x="1390" y="499.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">10</text>
+<rect x="1195.2" y="480" width="188.8" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1382" y="491" text-anchor="end" font-size="11.2" fill="#222">W32_INVALIDATE：upd ∪= 地址栏</text>
+<path d="M1138,529 L385,529" fill="none" stroke="#d35400" stroke-width="1.5" marker-end="url(#arO)"/>
+<circle cx="1138" cy="529" r="9" fill="#d35400"/>
+<text x="1138" y="532.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">11</text>
+<rect x="666.0" y="513" width="466.0" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1130" y="524" text-anchor="end" font-size="11.2" fill="#222">SetWindowText(窗口) → W32_SETTEXT：改标题、失效标题栏、SHELLHOOK → 任务栏</text>
+<path d="M1138,554 L1172,554 L1172,566 L1141,566" fill="none" stroke="#d35400" stroke-width="1.4" marker-end="url(#arO)"/>
+<circle cx="1138" cy="562" r="9" fill="#d35400"/>
+<text x="1138" y="565.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">12</text>
+<rect x="1178" y="551" width="373.6" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1180" y="562" text-anchor="start" font-size="11.2" fill="#222">open / read "/bin"，每项 stat 判目录；文件夹在前，按名字排序</text>
+<path d="M1138,595 L889,595" fill="none" stroke="#d35400" stroke-width="1.5" marker-end="url(#arO)"/>
+<circle cx="1138" cy="595" r="9" fill="#d35400"/>
+<text x="1138" y="598.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">13</text>
+<rect x="906.24" y="579" width="225.76" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1130" y="590" text-anchor="end" font-size="11.2" fill="#222">LB_ADDSTRING × 29：每次 strdup 一份</text>
+<path d="M886,628 L385,628" fill="none" stroke="#2e8b57" stroke-width="1.5" marker-end="url(#arG)"/>
+<circle cx="886" cy="628" r="9" fill="#2e8b57"/>
+<text x="886" y="631.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">14</text>
+<rect x="543.36" y="612" width="336.64" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="878" y="623" text-anchor="end" font-size="11.2" fill="#222">W32_INVALIDATE × 29：都并进同一个 upd，不往 kq 放消息</text>
+<path d="M1138,661 L1387,661" fill="none" stroke="#d35400" stroke-width="1.5" marker-end="url(#arO)"/>
+<circle cx="1138" cy="661" r="9" fill="#d35400"/>
+<text x="1138" y="664.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">15</text>
+<rect x="1144" y="645" width="385.92" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1146" y="656" text-anchor="start" font-size="11.2" fill="#222">SetWindowText(状态栏, "1 folders, 28 files") → W32_INVALIDATE</text>
+<path d="M886,686 L920,686 L920,698 L889,698" fill="none" stroke="#2e8b57" stroke-width="1.4" marker-end="url(#arG)"/>
+<circle cx="886" cy="694" r="9" fill="#2e8b57"/>
+<text x="886" y="697.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">16</text>
+<rect x="926" y="683" width="250.4" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="928" y="694" text-anchor="start" font-size="11.2" fill="#222">ListBoxProc 返回前再 InvalidateRect 一次</text>
+<rect x="24" y="707" width="1752" height="26" rx="6" fill="#eef3fb" stroke="#2160a0" stroke-width="1.2"/>
+<text x="36" y="725" text-anchor="start" font-size="13" font-weight="700" fill="#2160a0">阶段二：队列空了 → 内核合成一条 PAINT → 一次画完、一次上屏</text>
+<path d="M634,760 L385,760" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="634" cy="760" r="9" fill="#2160a0"/>
+<text x="634" y="763.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">17</text>
+<rect x="389.91999999999996" y="744" width="238.08" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="626" y="755" text-anchor="end" font-size="11.2" fill="#222">回到 GetMessage → W32_GETMSG：kq 已空</text>
+<path d="M382,793 L631,793" fill="none" stroke="#a93d8c" stroke-width="1.5" marker-end="url(#arP)"/>
+<circle cx="382" cy="793" r="9" fill="#a93d8c"/>
+<text x="382" y="796.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">18</text>
+<rect x="388" y="777" width="250.4" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="390" y="788" text-anchor="start" font-size="11.2" fill="#222">这个窗口 upd 非空 → 现场合成 W32M_PAINT</text>
+<path d="M634,826 L385,826" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="634" cy="826" r="9" fill="#2160a0"/>
+<text x="634" y="829.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">19</text>
+<rect x="192.8" y="810" width="435.2" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="626" y="821" text-anchor="end" font-size="11.2" fill="#222">paint_toplevel → W32_BEGINPAINT：拿 update 区（几块的并集），upd 清空</text>
+<path d="M634,851 L668,851 L668,863 L637,863" fill="none" stroke="#2160a0" stroke-width="1.4" marker-end="url(#arB)"/>
+<circle cx="634" cy="859" r="9" fill="#2160a0"/>
+<text x="634" y="862.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">20</text>
+<rect x="674" y="848" width="318.16" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="676" y="859" text-anchor="start" font-size="11.2" fill="#222">paint_tree：边框 + 新标题 "Exploring - /bin" + 背景</text>
+<path d="M634,892 L1387,892" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="634" cy="892" r="9" fill="#2160a0"/>
+<text x="634" y="895.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">21</text>
+<rect x="640" y="876" width="213.44" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="642" y="887" text-anchor="start" font-size="11.2" fill="#222">EDIT / BUTTON / STATIC 的 WM_PAINT</text>
+<path d="M634,925 L883,925" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="634" cy="925" r="9" fill="#2160a0"/>
+<text x="634" y="928.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">22</text>
+<rect x="640" y="909" width="361.28000000000003" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="642" y="920" text-anchor="start" font-size="11.2" fill="#222">ListBoxProc(WM_PAINT)：从 top 画可见行、选中行反色、滚动条</text>
+<path d="M886,958 L637,958" fill="none" stroke="#2e8b57" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arG)"/>
+<circle cx="886" cy="958" r="9" fill="#2e8b57"/>
+<text x="886" y="961.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">23</text>
+<rect x="604.96" y="942" width="275.04" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="878" y="953" text-anchor="end" font-size="11.2" fill="#222">FillRect / TextOut 只往 batch[16 KiB] 记命令</text>
+<path d="M634,991 L1639,991" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="634" cy="991" r="9" fill="#2160a0"/>
+<text x="634" y="994.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">24</text>
+<rect x="640" y="975" width="324.32" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="642" y="986" text-anchor="start" font-size="11.2" fill="#222">batch_flush → W32_GDI：命令光栅化进窗口的 back 表面</text>
+<path d="M634,1024 L1639,1024" fill="none" stroke="#2160a0" stroke-width="1.5" marker-end="url(#arB)"/>
+<circle cx="634" cy="1024" r="9" fill="#2160a0"/>
+<text x="634" y="1027.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">25</text>
+<rect x="640" y="1008" width="410.56" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="642" y="1019" text-anchor="start" font-size="11.2" fill="#222">W32_ENDPAINT：back → surf → compose（只拷交集非空的块）→ shadow</text>
+<path d="M1642,1049 L1608,1049 L1608,1061 L1639,1061" fill="none" stroke="#c0392b" stroke-width="1.4" marker-end="url(#arR)"/>
+<circle cx="1642" cy="1057" r="9" fill="#c0392b"/>
+<text x="1642" y="1060.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">26</text>
+<rect x="1314.6399999999999" y="1046" width="287.36" height="14" fill="#ffffff" opacity="0.85"/>
+<text x="1600" y="1057" text-anchor="end" font-size="11.2" fill="#222">present_fn：damage → 后台 slot → vblank 翻页</text>
+<rect x="24" y="1108" width="1752" height="150" rx="10" fill="#fbfbfb" stroke="#c9ced6" stroke-width="1.2"/>
+<text x="40" y="1132" text-anchor="start" font-size="14" font-weight="700" fill="#333">要点</text>
+<text x="40" y="1158" text-anchor="start" font-size="11.8" fill="#333">• 子控件和父窗口之间不经过内核：LISTBOX 通知 explorer 用 SendMessage（第 5 步），就是在同一个线程里直接调 ExplorerProc。</text>
+<text x="40" y="1179" text-anchor="start" font-size="11.8" fill="#333">• 阶段一里的 30 多次 InvalidateRect 都只是 W32_INVALIDATE：内核把矩形并进窗口的 upd、kick 一下，不排消息、不画像素。</text>
+<text x="40" y="1200" text-anchor="start" font-size="11.8" fill="#333">• WM_PAINT 不排队：只有 kq 空了、upd 非空，sys_getmsg 才合成一条（第 18 步），所以整串修改只换来一次重画、一次翻页。</text>
+<text x="40" y="1221" text-anchor="start" font-size="11.8" fill="#333">• 子控件只存在于进程里的库：内核只知道 Exploring 这个顶层窗口，画子控件也是把命令记进同一个 batch，一起交给内核。</text>
+<text x="40" y="1242" text-anchor="start" font-size="11.8" fill="#333">• 以前的死机在第 25 步：compose 时某块和窗口在 x 方向不相交，求交得到负宽度 → 近 4 GiB 的 memmove 读到 0x28400000；已修（rempty 检查）。</text>
+</svg>
