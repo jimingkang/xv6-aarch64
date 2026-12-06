@@ -132,30 +132,35 @@ mmap(..., fd=/dev/fb0)
 
 ## 7. win32k 与窗口双缓冲
 
-当前 Tiny210 版从 `hdmi` 分支移植了 Windows 风格的分层边界：用户程序链接
+当前 Tiny210 版用的是 rpi3-VideoCore 的 win32 栈（内核 win32k + user32 + explorer，
+见 [drm-kms.md](drm-kms.md) 第 9 节）。分层边界是 Windows 风格的：用户程序链接
 `user/win32.c`，通过单一 `SYS_win32k` 进入内核；内核管理 HWND、Z 顺序、消息队列、
 输入路由、GDI batch 和合成。它没有让用户进程直接持有窗口 surface 指针。
 
 ```mermaid
 flowchart LR
-  APP["windemo / user win32"] -->|"SYS_win32k"| WM["win32k<br/>HWND + message queue"]
-  KEY["input subsystem"] -->|"EV_KEY"| WM
+  APP["explorer / windemo / user win32"] -->|"SYS_win32k"| WM["win32k<br/>HWND + message queue"]
+  KEY["input subsystem"] -->|"EV_KEY / EV_REL"| WM
   WM --> BACK["window back surface<br/>GDI only writes here"]
   BACK -->|"EndPaint copy"| FRONT["window front surface<br/>compositor only reads here"]
   FRONT --> SHADOW["cached full-screen shadow"]
-  SHADOW --> FB["non-cacheable LCD scanout"]
-  FB --> FIMD["FIMD DMA -> panel"]
+  SHADOW -->|"damage only"| FB["non-cacheable KMS slot (off screen)"]
+  FB -->|"vblank flip"| FIMD["FIMD window 0 -> panel"]
+  WM -->|"cursor_move"| CUR["FIMD window 4<br/>hardware cursor"] --> FIMD
 ```
 
 这样有两层不同目的的双缓冲：窗口 front/back 防止合成器看到半画完的窗口；LCD
-4 MiB 双扫描区供直接 framebuffer 程序 page flip。win32k 默认在缓存 shadow 中合成，
-再写当前扫描帧，不依赖每次硬件 page flip。
+4 MiB 双扫描区供直接 framebuffer 程序 page flip。win32k 在缓存 shadow 中合成；
+有窗口时它作为内核 DRM 客户端，只把变化的区域写进不在屏上的 KMS 扫描槽，再在 vblank
+时翻页；鼠标指针是 FIMD window 4 的硬件光标（QEMU 上画软件光标）（[drm-kms.md](drm-kms.md)
+4.8 节）。拿不到 card0 时创建窗口失败。
 
 测试：
 
 ```sh
 /bin/fbtest
 /bin/windemo
+/bin/explorer notepad calc cmd taskmgr
 ```
 
 `windemo` 不是单个测试矩形，而是同时创建桌面、任务栏、文件资源管理器、系统信息
@@ -170,17 +175,18 @@ flowchart LR
 
 当前实现：
 
-- 只使用 FIMD Window 0；
-- `FBIOPAN_DISPLAY` 已能换帧，但还没有 VSYNC IRQ/等待垂直消隐；
-- win32k 当前接入板载按键，USB 鼠标/触摸的相对与绝对坐标路径仍待接入；
-- 没有 dirty rectangle、硬件光标、overlay；
+- 只使用 FIMD Window 0 显示画面，window 4 做光标（实板未验证）；
+- `FBIOPAN_DISPLAY` 能换帧但不等垂直消隐；带 VSYNC 中断的翻页由 DRM/KMS 提供，见 [drm-kms.md](drm-kms.md)；
+- win32k 接收 USB 键盘和鼠标（EV_REL）；EHCI 只在启动时枚举、没有 OHCI，鼠标要在上电前
+  插在高速 hub 后面（[drm-kms.md](drm-kms.md) 第 8 节）；触摸屏（EV_ABS）未接；
+- 没有 overlay；
 - framebuffer 是 non-cacheable，CPU 大面积绘制较慢；
 - 背光亮度/电源没有驱动管理。
 
 建议的演进顺序：
 
-1. 增加 FIMD VSYNC IRQ，在垂直消隐期完成 page flip，消除 tearing。
-2. 给 input core 增加 `EV_REL/EV_ABS`，接入 USB mouse 或触摸屏光标。
+1. ~~增加 FIMD VSYNC IRQ，在垂直消隐期完成 page flip~~：已由 `/dev/dri/card0`（[drm-kms.md](drm-kms.md)）实现，实板待验证。
+2. ~~USB mouse~~ 已接入（EV_REL）；剩下 EHCI 热插拔、OHCI（根端口上的低速鼠标）和触摸屏 EV_ABS。
 3. 在现有 PTY terminal 基础上增加光标、选择、滚动条和更多通用控件，再移植
    camview 等应用。
 
@@ -193,7 +199,7 @@ flowchart LR
 | 有图但滚动/偏移 | porch/sync/极性/像素时钟 |
 | 彩条正确，文字不出现 | `fbcon_register()` 是否执行、串口输出是否经过 `uartputc_sync()` |
 | 花屏或越界 | 分辨率×4、ADD0/ADD1、PAGEWIDTH、framebuffer 保留大小 |
-| QEMU 没有 LCD 日志 | `tiny210-qemu` 使用替代硬件模型，不编译 `s3c-fb.c`，这是预期行为 |
+| QEMU 的 s3c-fb 日志显示 56 Hz | QEMU 版的 FIMD 寄存器是普通内存（0x48400000），没有时钟驱动，按默认 HCLK 计算，这是预期行为 |
 
 ### 字迹模糊与单像素测试
 

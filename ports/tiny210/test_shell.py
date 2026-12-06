@@ -84,16 +84,18 @@ try:
     command("echo one; echo two", b"\r\ntwo\r\n")
     command("fbtest", b"fbtest: OK", faults=True)
     command("echo AFTER_FB", b"\r\nAFTER_FB\r\n")
+    command("drmtest", b"drmtest: OK", timeout=30)
+    command("fbtest", b"fbtest: OK", faults=True)   # fbdev still works after KMS
     out = command("cat /proc/meminfo", b"\r\nMemTotal:")
     for token in (b"MemFree:", b"Buffers:", b"KernelStack:", b"PageTables:", b"KallocRange:"):
         if token not in out:
             raise AssertionError(f"/proc/meminfo missing {token!r}:\n{out.decode(errors='replace')}")
     out = command("cat /proc/iomem", b"\r\n40000000-5fffffff : System RAM\r\n")
     for token in (b"  40008000-", b": Kernel code", b": Page allocator (kalloc)",
-                  b"  48000000-483fffff : simple-framebuffer framebuffer", b"01c28000-01c283ff : sun4i-uart uart0"):
+                  b"  48000000-483fffff : s3c-fb framebuffer", b"01c28000-01c283ff : sun4i-uart uart0"):
         if token not in out:
             raise AssertionError(f"/proc/iomem missing {token!r}:\n{out.decode(errors='replace')}")
-    print("PASS: /proc/meminfo + /proc/iomem, /dev/fb0 ioctl+mmap (fork-shared, munmap), Cortex-A8 bootm/ATAG handoff (r1/r2, ATAG_MEM, ATAG_CMDLINE) at DRAM+0x8000, init/sh, fork/exec/wait, pipes, redirection, directories, timer sleep, user isolation/fault recovery, fork growth/reaping and filesystem stress")
+    print("PASS: /proc/meminfo + /proc/iomem, /dev/fb0 ioctl+mmap (fork-shared, munmap), /dev/dri/card0 KMS (dumb buffers, mmap, modeset, page flips, vblank) on s3c-fb/FIMD, Cortex-A8 bootm/ATAG handoff (r1/r2, ATAG_MEM, ATAG_CMDLINE) at DRAM+0x8000, init/sh, fork/exec/wait, pipes, redirection, directories, timer sleep, user isolation/fault recovery, fork growth/reaping and filesystem stress")
 finally:
     proc.terminate()
     try:

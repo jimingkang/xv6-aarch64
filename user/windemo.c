@@ -380,7 +380,8 @@ main(void)
   terminal_w=clamp(sw-terminal_x-18,280,480);
   terminal_h=clamp(sh-terminal_y-50,170,270);
 
-  desktop_window=CreateWindow("desktop","Desktop",WS_VISIBLE,0,0,sw,sh,0,0,0);
+  desktop_window=CreateWindow("desktop","Desktop",
+      WS_POPUP|WS_BOTTOM|WS_NOTASKBAR|WS_VISIBLE,0,0,sw,sh,0,0,0);
   explorer_window=CreateWindow("explorer","File Explorer - /",
       WS_VISIBLE|WS_OVERLAPPEDWINDOW,18,34,370,explorer_h,0,0,0);
   system_window=CreateWindow("system","System",
@@ -388,8 +389,8 @@ main(void)
   terminal_window=CreateWindow("terminal","Tiny210 Terminal",
       WS_VISIBLE|WS_OVERLAPPEDWINDOW,terminal_x,terminal_y,
       terminal_w,terminal_h,0,0,0);
-  taskbar_window=CreateWindow("taskbar","Taskbar",WS_VISIBLE,
-      0,sh-36,sw,36,0,0,0);
+  taskbar_window=CreateWindow("taskbar","Taskbar",
+      WS_POPUP|WS_TOPMOST|WS_NOTASKBAR|WS_VISIBLE,0,sh-36,sw,36,0,0,0);
   if(!desktop_window||!explorer_window||!terminal_window||!system_window||!taskbar_window){
     printf("windemo: CreateWindow failed\n");
     WinExit();

@@ -6,6 +6,8 @@
 //   [0] MEM  FIMD registers (0xF8000000)
 //   [1] MEM  frame buffer, physically contiguous, outside the page
 //            allocator, mapped privileged non-cacheable
+//   [2] IRQ  optional: the VSYNC line, used by the FIMD KMS driver
+//            (kernel/drivers/gpu/drm/exynos/exynos_drm_fimd.c)
 // driver_data: struct s3c_fb_platdata (panel timings, pin setup).
 // Registers follow the S5PV210 user's manual, "Display Controller".
 #include "kernel/types.h"
@@ -38,7 +40,29 @@ static struct fb_info s3c_fb_info = { .id = "s3c-fb", .bpp = 32, .has_fbcon = 1 
 static uintptr regs;
 static uint32 scanout_pa;
 static uint32 scanout_bytes;
+static struct s3c_fb_hw hw = { .irq = -1 };
+static int probed;
 #define REG(o) (*(volatile uint32*)(regs + (o)))
+
+// Without the clock driver (QEMU stand-in build) the rate is unknown.
+uint clk_get_rate(const char *name) __attribute__((weak));
+
+const struct s3c_fb_hw *
+s3c_fb_get_hw(void)
+{
+  return probed ? &hw : 0;
+}
+
+int
+s3c_fb_set_scanout(uint32 pa)
+{
+  if(!probed || pa < hw.fb_pa || pa + scanout_bytes > hw.fb_pa + hw.fb_size)
+    return -1;
+  REG(VIDW00ADD0B0) = pa;
+  REG(VIDW00ADD1B0) = pa + scanout_bytes;
+  REG(SHADOWCON) |= 1;     // latch at the next frame boundary
+  return 0;
+}
 
 static int
 s3c_fb_pan(struct fb_info *info, uint32 yoffset)
@@ -46,9 +70,8 @@ s3c_fb_pan(struct fb_info *info, uint32 yoffset)
   uint32 off = yoffset * info->line_length;
   if(off + scanout_bytes > info->size)
     return -1;
-  REG(VIDW00ADD0B0) = scanout_pa + off;
-  REG(VIDW00ADD1B0) = scanout_pa + off + scanout_bytes;
-  REG(SHADOWCON) |= 1;     // latch at the next frame boundary
+  if(s3c_fb_set_scanout(scanout_pa + off) < 0)
+    return -1;
   info->yoffset = yoffset;
   info->screen = (uint32*)(uintptr)(scanout_pa + off);
   return 0;
@@ -80,7 +103,7 @@ s3c_fb_probe(struct device *dev)
     pd->setup_gpio();
 
   // Pixel clock: HCLK_DSYS / (CLKVAL+1), at most what the panel needs.
-  uint32 hclk = clk_get_rate("hclk_dsys");
+  uint32 hclk = clk_get_rate ? clk_get_rate("hclk_dsys") : 0;
   if(hclk == 0) hclk = 166750000;
   uint32 htot = p->xres+p->hfp+p->hbp+p->hsw, vtot = p->yres+p->vfp+p->vbp+p->vsw;
   uint32 want = htot*vtot*p->hz;
@@ -119,6 +142,17 @@ s3c_fb_probe(struct device *dev)
   scanout_pa = fbpa;
   scanout_bytes = fbsize;
   s3c_fb_info.pan_display = s3c_fb_pan;
+  hw.regs = regs;
+  hw.panel = p;
+  hw.fb_pa = fbpa;
+  hw.fb_size = s3c_fb_info.size;
+  hw.pclk = pclk;
+  hw.emulated = dev->resource[0].name &&
+                strncmp(dev->resource[0].name, "fimd-ram", 9) == 0;
+  for(int r = 0; r < dev->nresource; r++)
+    if(dev->resource[r].type == IORESOURCE_IRQ)
+      hw.irq = (int)dev->resource[r].start;
+  probed = 1;
   return register_framebuffer(&s3c_fb_info);
 }
 

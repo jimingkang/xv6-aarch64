@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1215" viewBox="0 0 1720 1215" font-family="'PingFang SC','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="12">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="arO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d35400"/></marker><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2160a0"/></marker><marker id="arP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a93d8c"/></marker><marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b57"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+<rect width="1720" height="1215" fill="#ffffff"/>
+<text x="860" y="34" text-anchor="middle" font-size="22" font-weight="600" fill="#222">S5PV210 FIMD 的硬件功能如何为 KMS 服务（/dev/dri/card0 → exynos_drm_fimd.c → FIMD 寄存器）</text>
+<text x="860" y="58" text-anchor="middle" font-size="13" fill="#555">左：DRM/KMS 的软件对象和 ioctl；中：exynos_drm_fimd.c / s3c-fb.c 里把它们落到硬件的函数；右：FIMD 内部功能块和寄存器。虚线 = 硬件有、KMS 没用。实板地址。</text>
+<rect x="20" y="80" width="520" height="800" rx="10" fill="#f4f8fc" stroke="#2160a0" stroke-width="1.6"/>
+<text x="36" y="104" text-anchor="start" font-size="15" font-weight="600" fill="#2160a0">DRM/KMS（软件，drm_simple_kms.c）</text>
+<rect x="960" y="80" width="500" height="800" rx="10" fill="#fdf6ee" stroke="#d35400" stroke-width="1.6"/>
+<text x="976" y="104" text-anchor="start" font-size="15" font-weight="600" fill="#d35400">FIMD 0xF8000000（硬件，显示控制器）</text>
+<rect x="1490" y="80" width="210" height="800" rx="10" fill="#f6f6f6" stroke="#777" stroke-width="1.4"/>
+<text x="1505" y="104" text-anchor="start" font-size="14" font-weight="600" fill="#444">DDR2（不可缓存保留区）</text>
+<rect x="40" y="118" width="480" height="83" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="50" y="138" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">扫描缓冲：GEM dumb ×2 + FB</text>
+<text x="50" y="156.0" text-anchor="start" font-size="11.5" fill="#333">CREATE_DUMB / MAP_DUMB / ADDFB / mmap</text>
+<text x="50" y="172.5" text-anchor="start" font-size="11.5" fill="#333">handle 1,2 → fb 256,257；800×480 XRGB8888，</text>
+<text x="50" y="189.0" text-anchor="start" font-size="11.5" fill="#333">pitch 3200；用户用 1 MiB section 映射</text>
+<rect x="980" y="118" width="460" height="83" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="990" y="138" text-anchor="start" font-size="13" font-weight="600" fill="#d35400">Window 0 DMA（总线主控）</text>
+<text x="990" y="156.0" text-anchor="start" font-size="11.5" fill="#333">VIDW00ADD0B0 0x0A0 起始地址</text>
+<text x="990" y="172.5" text-anchor="start" font-size="11.5" fill="#333">VIDW00ADD1B0 0x0D0 结束地址</text>
+<text x="990" y="189.0" text-anchor="start" font-size="11.5" fill="#333">VIDW00ADD2 0x100 PAGEWIDTH 3200，OFFSIZE 0</text>
+<rect x="40" y="223" width="480" height="83" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="50" y="243" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">提交：PAGE_FLIP / SETCRTC</text>
+<text x="50" y="261.0" text-anchor="start" font-size="11.5" fill="#333">commit_locked(slot) = set_scanout + vblank_wait</text>
+<text x="50" y="277.5" text-anchor="start" font-size="11.5" fill="#333">同一时刻只有一个 master（用户或 win32k）</text>
+<text x="50" y="294.0" text-anchor="start" font-size="11.5" fill="#333">关闭 card0 → 切回 slot 0（fbcon）</text>
+<rect x="980" y="223" width="460" height="83" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="990" y="243" text-anchor="start" font-size="13" font-weight="600" fill="#d35400">影子寄存器 + SHADOWCON 0x034</text>
+<text x="990" y="261.0" text-anchor="start" font-size="11.5" fill="#333">地址寄存器写入后先进"影子"，</text>
+<text x="990" y="277.5" text-anchor="start" font-size="11.5" fill="#333">下一个 VSYNC 才锁存成活动值 → 不撕裂</text>
+<text x="990" y="294.0" text-anchor="start" font-size="11.5" fill="#333">bit 0/4：window 0/4 通道；bit 10+n：保护</text>
+<rect x="40" y="328" width="480" height="83" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="50" y="348" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">vblank：WAIT_VBLANK、flip.sequence</text>
+<text x="50" y="366.0" text-anchor="start" font-size="11.5" fill="#333">vbl_count、vbl_waiters、10 tick 超时</text>
+<text x="50" y="382.5" text-anchor="start" font-size="11.5" fill="#333">中断 3 帧不来 → 改用 100 Hz 定时器模拟</text>
+<text x="50" y="399.0" text-anchor="start" font-size="11.5" fill="#333">（QEMU 替身没有中断，一直用定时器）</text>
+<rect x="980" y="328" width="460" height="83" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="990" y="348" text-anchor="start" font-size="13" font-weight="600" fill="#d35400">中断发生器 VIDINTCON0/1</text>
+<text x="990" y="366.0" text-anchor="start" font-size="11.5" fill="#333">0x130：INTEN | INTFRMEN | FRAMESEL0=VSYNC</text>
+<text x="990" y="382.5" text-anchor="start" font-size="11.5" fill="#333">0x134：INTFRMPND（bit 1，写 1 清除）</text>
+<text x="990" y="399.0" text-anchor="start" font-size="11.5" fill="#333">→ VIC2 bit 1 = IRQ 65（实板 16865 us 一帧）</text>
+<rect x="40" y="433" width="480" height="83" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="50" y="453" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">CRTC 1 + 模式</text>
+<text x="50" y="471.0" text-anchor="start" font-size="11.5" fill="#333">GETCRTC / GETCONNECTOR 报告唯一模式</text>
+<text x="50" y="487.5" text-anchor="start" font-size="11.5" fill="#333">800x480，clock 27791 kHz，57 Hz</text>
+<text x="50" y="504.0" text-anchor="start" font-size="11.5" fill="#333">h 800/880/890/926  v 480/502/510/525</text>
+<rect x="980" y="433" width="460" height="83" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="990" y="453" text-anchor="start" font-size="13" font-weight="600" fill="#d35400">时序发生器 + 像素时钟</text>
+<text x="990" y="471.0" text-anchor="start" font-size="11.5" fill="#333">VIDTCON0..2：vbp/vfp/vsw、hbp/hfp/hsw、尺寸</text>
+<text x="990" y="487.5" text-anchor="start" font-size="11.5" fill="#333">VIDCON0 CLKVAL=5：166.75 MHz/6 = 27.79 MHz</text>
+<text x="990" y="504.0" text-anchor="start" font-size="11.5" fill="#333">VIDCON1：VCLK/HSYNC/VSYNC/VDEN 极性</text>
+<rect x="40" y="538" width="480" height="83" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="50" y="558" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">Encoder 3 + Connector 2（DPI，type 17）</text>
+<text x="50" y="576.0" text-anchor="start" font-size="11.5" fill="#333">固定连接、永远 connected</text>
+<text x="50" y="592.5" text-anchor="start" font-size="11.5" fill="#333">SETCRTC 只接受这一个模式</text>
+<text x="50" y="609.0" text-anchor="start" font-size="11.5" fill="#333">（不做真正的 modeset，时序由 s3c-fb 定）</text>
+<rect x="980" y="538" width="460" height="83" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="990" y="558" text-anchor="start" font-size="13" font-weight="600" fill="#d35400">RGB 并口输出</text>
+<text x="990" y="576.0" text-anchor="start" font-size="11.5" fill="#333">24 位 VD[23:0] = R[23:16] G[15:8] B[7:0]</text>
+<text x="990" y="592.5" text-anchor="start" font-size="11.5" fill="#333">DISPLAY_CONTROL 0xE0107008 = 2 选 RGB</text>
+<text x="990" y="609.0" text-anchor="start" font-size="11.5" fill="#333">GPF0..GPF3 function 2 → LCD 座子</text>
+<rect x="40" y="643" width="480" height="83" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="50" y="663" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">光标平面（内核客户端用）</text>
+<text x="50" y="681.0" text-anchor="start" font-size="11.5" fill="#333">drm_client_cursor_set / cursor_move</text>
+<text x="50" y="697.5" text-anchor="start" font-size="11.5" fill="#333">win32k：12×19 箭头，鼠标移动只改位置</text>
+<text x="50" y="714.0" text-anchor="start" font-size="11.5" fill="#333">release / 新 master 时隐藏</text>
+<rect x="980" y="643" width="460" height="83" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="990" y="663" text-anchor="start" font-size="13" font-weight="600" fill="#d35400">Window 4 + 混合器</text>
+<text x="990" y="681.0" text-anchor="start" font-size="11.5" fill="#333">WINCON4：BPP 0xD（A-R8G8B8）BLD_PIX ALPHA_SEL</text>
+<text x="990" y="697.5" text-anchor="start" font-size="11.5" fill="#333">VIDOSD4A/B 位置，VIDOSD4C alpha，BLENDCON</text>
+<text x="990" y="714.0" text-anchor="start" font-size="11.5" fill="#333">VIDW04ADD0B0/ADD1B0/ADD2：裁剪后的缓冲窗</text>
+<rect x="40" y="748" width="480" height="83" rx="6" fill="#fff" stroke="#999" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="50" y="768" text-anchor="start" font-size="13" font-weight="600" fill="#777">Overlay 平面</text>
+<text x="50" y="786.0" text-anchor="start" font-size="11.5" fill="#333">drm_client_overlay_* 返回 -1</text>
+<text x="50" y="802.5" text-anchor="start" font-size="11.5" fill="#333">win32k 的 W32_OVERLAY 总是"自己画"</text>
+<text x="50" y="819.0" text-anchor="start" font-size="11.5" fill="#333">（camview 视频平面在 tiny210 上没有）</text>
+<rect x="980" y="748" width="460" height="83" rx="6" fill="#fff" stroke="#999" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="990" y="768" text-anchor="start" font-size="13" font-weight="600" fill="#777">Window 1–3</text>
+<text x="990" y="786.0" text-anchor="start" font-size="11.5" fill="#333">同样支持 ARGB 逐像素混合和色键</text>
+<text x="990" y="802.5" text-anchor="start" font-size="11.5" fill="#333">本移植没有使用</text>
+<text x="990" y="819.0" text-anchor="start" font-size="11.5" fill="#333">（将来可做 overlay 平面）</text>
+<path d="M520,159.5 L980,159.5" fill="none" stroke="#2160a0" stroke-width="1.6" marker-end="url(#arB)"/>
+<text x="750" y="137.5" text-anchor="middle" font-size="11.5" fill="#333" font-family="Menlo,Consolas,monospace">fimd_set_scanout(slot)</text>
+<text x="750" y="152.5" text-anchor="middle" font-size="11.5" fill="#333">→ s3c_fb_set_scanout(pa)</text>
+<path d="M520,264.5 L980,264.5" fill="none" stroke="#2160a0" stroke-width="1.6" marker-end="url(#arB)"/>
+<text x="750" y="242.5" text-anchor="middle" font-size="11.5" fill="#333">写 ADD0B0/ADD1B0 + SHADOWCON|=1</text>
+<text x="750" y="257.5" text-anchor="middle" font-size="11.5" fill="#333">vblank_wait() 睡到锁存后</text>
+<path d="M980,369.5 L520,369.5" fill="none" stroke="#d35400" stroke-width="1.6" marker-end="url(#arO)"/>
+<text x="750" y="347.5" text-anchor="middle" font-size="11.5" fill="#333" font-family="Menlo,Consolas,monospace">fimd_irq(): 清 INTFRMPND</text>
+<text x="750" y="362.5" text-anchor="middle" font-size="11.5" fill="#333">→ drm_simple_handle_vblank()</text>
+<path d="M980,474.5 L520,474.5" fill="none" stroke="#d35400" stroke-width="1.6" marker-end="url(#arO)"/>
+<text x="750" y="452.5" text-anchor="middle" font-size="11.5" fill="#333" font-family="Menlo,Consolas,monospace">fimd_fill_mode(): 从面板表</text>
+<text x="750" y="467.5" text-anchor="middle" font-size="11.5" fill="#333">和实际 VCLK 算出模式（只读）</text>
+<path d="M980,579.5 L520,579.5" fill="none" stroke="#d35400" stroke-width="1.6" marker-end="url(#arO)"/>
+<text x="750" y="557.5" text-anchor="middle" font-size="11.5" fill="#333">connector_type = DPI</text>
+<text x="750" y="572.5" text-anchor="middle" font-size="11.5" fill="#333">（硬件固定，软件只描述）</text>
+<path d="M520,684.5 L980,684.5" fill="none" stroke="#2160a0" stroke-width="1.6" marker-end="url(#arB)"/>
+<text x="750" y="662.5" text-anchor="middle" font-size="11.5" fill="#333">fimd_cursor_set / fimd_cursor_move</text>
+<text x="750" y="677.5" text-anchor="middle" font-size="11.5" fill="#333">SHADOWCON 保护位包住一组写</text>
+<path d="M520,789.5 L980,789.5" fill="none" stroke="#555" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<text x="750" y="783.5" text-anchor="middle" font-size="11" fill="#888">（未连接）</text>
+<rect x="1505" y="118" width="180" height="83" rx="6" fill="#fff" stroke="#777" stroke-width="1.2"/>
+<text x="1515" y="138" text-anchor="start" font-size="13" font-weight="600" fill="#222">slot 0</text>
+<text x="1515" y="156.0" text-anchor="start" font-size="11.5" fill="#333">0x28000000</text>
+<text x="1515" y="172.5" text-anchor="start" font-size="11.5" fill="#333">1.5 MiB；fbcon / fb0</text>
+<rect x="1505" y="213" width="180" height="83" rx="6" fill="#fff" stroke="#777" stroke-width="1.2"/>
+<text x="1515" y="233" text-anchor="start" font-size="13" font-weight="600" fill="#222">slot 1</text>
+<text x="1515" y="251.0" text-anchor="start" font-size="11.5" fill="#333">0x28200000</text>
+<text x="1515" y="267.5" text-anchor="start" font-size="11.5" fill="#333">KMS 第二个扫描槽</text>
+<rect x="1505" y="643" width="180" height="83" rx="6" fill="#fff" stroke="#777" stroke-width="1.2"/>
+<text x="1515" y="663" text-anchor="start" font-size="13" font-weight="600" fill="#222">光标缓冲</text>
+<text x="1515" y="681.0" text-anchor="start" font-size="11.5" fill="#333">0x28377000</text>
+<text x="1515" y="697.5" text-anchor="start" font-size="11.5" fill="#333">72×64×4 B，左右 4 列透明</text>
+<rect x="1505" y="320" width="180" height="300" rx="6" fill="#fafafa" stroke="#bbb" stroke-width="1.2"/>
+<text x="1515" y="340" text-anchor="start" font-size="13" font-weight="600" fill="#222">为什么按 1 MiB</text>
+<text x="1515" y="358.0" text-anchor="start" font-size="11.5" fill="#333">ARM32 用户 mmap 只映射</text>
+<text x="1515" y="374.5" text-anchor="start" font-size="11.5" fill="#333">1 MiB section：槽起点</text>
+<text x="1515" y="391.0" text-anchor="start" font-size="11.5" fill="#333">和长度都按 1 MiB 对齐</text>
+<text x="1515" y="407.5" text-anchor="start" font-size="11.5" fill="#333"></text>
+<text x="1515" y="424.0" text-anchor="start" font-size="11.5" fill="#333">4 MiB 保留区：</text>
+<text x="1515" y="440.5" text-anchor="start" font-size="11.5" fill="#333">+0 slot0，+2 MiB slot1，</text>
+<text x="1515" y="457.0" text-anchor="start" font-size="11.5" fill="#333">+3.5 MiB 后是光标缓冲</text>
+<path d="M1505,160 L1440,160" fill="none" stroke="#d35400" stroke-width="1.6" marker-end="url(#arO)"/>
+<path d="M1505,255 L1470,255 L1470,175 L1440,175" fill="none" stroke="#d35400" stroke-width="1.6" marker-end="url(#arO)"/>
+<path d="M1505,684 L1440,684" fill="none" stroke="#d35400" stroke-width="1.6" marker-end="url(#arO)"/>
+<text x="1505" y="124" text-anchor="start" font-size="10" fill="#222"></text>
+<text x="1690" y="868" text-anchor="end" font-size="10.5" fill="#d35400">橙色箭头 = FIMD 自己的 DMA 读取</text>
+<text x="1450" y="875" text-anchor="start" font-size="11" fill="#222"></text>
+<rect x="20" y="905" width="1680" height="290" rx="10" fill="#fbfbfb" stroke="#999" stroke-width="1.2"/>
+<text x="36" y="931" text-anchor="start" font-size="15" font-weight="600" fill="#222">一次翻页在硬件上的时间顺序（drm_client_flip / PAGE_FLIP）</text>
+<rect x="36" y="950" width="255" height="110" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="46" y="970" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">① 画后台缓冲</text>
+<text x="46" y="988" text-anchor="start" font-size="12" fill="#333">CPU 往不在屏上的 slot 1</text>
+<text x="46" y="1005" text-anchor="start" font-size="12" fill="#333">写完整一帧（不可缓存，</text>
+<text x="46" y="1022" text-anchor="start" font-size="12" fill="#333">直接到 DDR）</text>
+<path d="M291,1005 L313,1005" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="313" y="950" width="255" height="110" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="323" y="970" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">② 写地址寄存器</text>
+<text x="323" y="988" text-anchor="start" font-size="12" fill="#333">set_scanout：ADD0B0 =</text>
+<text x="323" y="1005" text-anchor="start" font-size="12" fill="#333">0x28200000，进影子寄存器</text>
+<text x="323" y="1022" text-anchor="start" font-size="12" fill="#333">此刻屏上仍是 slot 0</text>
+<path d="M568,1005 L590,1005" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="590" y="950" width="255" height="110" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="600" y="970" text-anchor="start" font-size="13" font-weight="600" fill="#d35400">③ 扫描当前帧</text>
+<text x="600" y="988" text-anchor="start" font-size="12" fill="#333">FIMD 的 DMA 继续读</text>
+<text x="600" y="1005" text-anchor="start" font-size="12" fill="#333">slot 0，时序发生器照常</text>
+<text x="600" y="1022" text-anchor="start" font-size="12" fill="#333">输出到 VSYNC 前</text>
+<path d="M845,1005 L867,1005" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="867" y="950" width="255" height="110" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="877" y="970" text-anchor="start" font-size="13" font-weight="600" fill="#d35400">④ VSYNC</text>
+<text x="877" y="988" text-anchor="start" font-size="12" fill="#333">影子 → 活动寄存器；</text>
+<text x="877" y="1005" text-anchor="start" font-size="12" fill="#333">INTFRMPND = 1；</text>
+<text x="877" y="1022" text-anchor="start" font-size="12" fill="#333">下一帧开始读 slot 1</text>
+<path d="M1122,1005 L1144,1005" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1144" y="950" width="255" height="110" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="1154" y="970" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">⑤ IRQ 65</text>
+<text x="1154" y="988" text-anchor="start" font-size="12" fill="#333">VIC2 → arm32 IRQ 向量 →</text>
+<text x="1154" y="1005" text-anchor="start" font-size="12" fill="#333">fimd_irq 清 pending →</text>
+<text x="1154" y="1022" text-anchor="start" font-size="12" fill="#333">vbl_count++，wakeup</text>
+<path d="M1399,1005 L1421,1005" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1421" y="950" width="255" height="110" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="1431" y="970" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">⑥ flip 返回</text>
+<text x="1431" y="988" text-anchor="start" font-size="12" fill="#333">vblank_wait 醒来，返回</text>
+<text x="1431" y="1005" text-anchor="start" font-size="12" fill="#333">sequence；slot 0 现在</text>
+<text x="1431" y="1022" text-anchor="start" font-size="12" fill="#333">空闲，可以画下一帧</text>
+<text x="36" y="1090" text-anchor="start" font-size="13" fill="#333">蓝色 = 软件做的事，橙色 = FIMD 硬件自己做的事。KMS 不撕裂的关键是 ② 和 ④ 之间：地址寄存器有影子，只在 VSYNC 生效；</text>
+<text x="36" y="1114" text-anchor="start" font-size="13" fill="#333">帧中断告诉软件"已经换过去了"，旧缓冲这时才能重画。如果 ② 恰好落在 VSYNC 附近，可能晚一帧生效（drm-kms.md 4.5 节的锁存竞争）。</text>
+<text x="36" y="1138" text-anchor="start" font-size="13" fill="#333">光标同理：fimd_cursor_move 在 SHADOWCON bit 14 保护下写 VIDOSD4A/B 和 VIDW04ADD*，下一个 VSYNC 一起生效，不需要等待，也不碰像素。</text>
+<text x="36" y="1162" text-anchor="start" font-size="13" fill="#333">FIMD 没有、由软件补上的：对象/句柄/master 规则（drm_simple_kms.c）；中断失效时的定时器 vblank；模式只有面板这一个（不能真正 modeset）。</text>
+</svg>

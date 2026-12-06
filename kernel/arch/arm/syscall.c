@@ -134,6 +134,7 @@ extern uint64 sys_icmp_send(void);
 extern uint64 sys_icmp_recv(void);
 extern uint64 sys_wifi_connect(void);
 extern uint64 sys_net_dhcp(void);
+extern uint64 sys_clock_us(void);
 static uint64 (*calls[])(void) = {
   [SYS_fork] = sys_fork,
   [SYS_exit] = sys_exit,
@@ -171,6 +172,7 @@ static uint64 (*calls[])(void) = {
   [SYS_pty_open] = sys_pty_open,
   [SYS_win32k] = sys_win32k,
   [SYS_reboot] = sys_reboot,
+  [SYS_clock_us] = sys_clock_us,
 #ifdef XV6_HAVE_VFS
   [SYS_mount] = sys_mount,
   [SYS_rename] = sys_rename,
@@ -190,5 +192,11 @@ static uint64 (*calls[])(void) = {
 };
 void syscall(void) {
   struct proc *p=myproc(); uint n=p->trapframe->x7;
-  p->trapframe->x0=(n<NELEM(calls) && calls[n]) ? calls[n]() : (uint64)-1;
+  uint64 r=(n<NELEM(calls) && calls[n]) ? calls[n]() : (uint64)-1;
+  p->trapframe->x0=r;
+  // AAPCS returns a 64-bit value in r0:r1, and vectors.S restores r0/r1
+  // from the low words of x0/x1: give clock_us() its high word.  Only that
+  // call -- exec() leaves argv in x1.
+  if(n==SYS_clock_us)
+    p->trapframe->x1=r>>32;
 }

@@ -1,6 +1,43 @@
-/* Tiny210 win32k: kernel-owned windows, message queues, GDI batches and a
- * cached compositor.  It follows the rpi3/hdmi implementation but uses a
- * board-reserved arena instead of requiring the later slab allocator. */
+// win32k: a miniature of the Windows NT kernel-mode window manager, for the
+// Tiny210 (S5PV210).  Ported from rpi3-VideoCore kernel/drivers/video/
+// win32k.c, which replaced the smaller first tiny210 version.
+//
+// Like win32k.sys (and ReactOS's win32k), the kernel owns the things that
+// must be shared and trusted across processes:
+//
+//   - top-level window objects (HWND = kernel handle), their owner process,
+//     position, title and Z order (TOPMOST / BOTTOM bands), and which one
+//     is active;
+//   - one message queue per process (thread group); GetMessage sleeps here,
+//     with an optional timeout (user32 timers);
+//   - input: USB keyboard/mouse events from the input core are hit-tested
+//     and posted to the queue of the window under the cursor (or the active
+//     window for keys); double clicks are detected here;
+//   - non-client behaviour: dragging by the caption, the minimize and close
+//     buttons, a click outside a popup menu cancelling it;
+//   - painting: each window has an update rectangle; WM_PAINT is synthesized
+//     when the queue is empty;
+//   - GDI: every window has a kernel backing surface (front, shown) and a
+//     back surface GDI batches (W32_GDI, W32_BLIT) draw into between
+//     BeginPaint and EndPaint;
+//   - composition: the surfaces are layered in Z order into a cached shadow
+//     screen.  Moving or uncovering a window is pure composition --
+//     applications are not asked to repaint;
+//   - presentation: win32k is an in-kernel DRM/KMS client of the FIMD KMS
+//     driver (drm_client.h).  It owns both scanout slots, copies the damaged
+//     part of the shadow into the one that is off screen and page-flips at
+//     vblank, so the screen never tears.  The mouse pointer is a hardware
+//     cursor plane (FIMD window 4) when the display offers one -- moving it
+//     costs a few register writes -- otherwise it is drawn into each buffer.
+//   - the shell: W32_ENUM / W32_SETSHELL / WM_SHELLHOOK let explorer's
+//     taskbar list, activate and minimize the windows of every process.
+//
+// Differences from rpi3: sleep locks instead of mutexes, surfaces in the
+// board's reserved 16 MiB GUI arena (no slab allocator), CPU copies (no
+// DMA engine), no overlay plane (W32_OVERLAY always says "paint it").
+// Child controls stay in each process's user32 library (user/win32.c).
+// When a process exits, win32k_exit() destroys its windows.
+
 #include "kernel/types.h"
 #include "kernel/param.h"
 #include "kernel/memlayout.h"
@@ -14,90 +51,108 @@
 #include "kernel/module.h"
 #include "kernel/win32k.h"
 #include "kernel/drivers/video/fbdev/fbdev.h"
+#include "kernel/drm_client.h"
 #include "kernel/drivers/video/fbdev/font8x16.h"
 #include "win32k.h"
 
-#define MAXW 8
-#define MAXQ 8
-#define QLEN 64
-#define RAWQ 128
+#define MAXW  32
+#define MAXQ  16
+#define QLEN  128
+#define RAWQ  256
+#define CUR_W 12
+#define CUR_H 19
 #define WINPAGES (S5PV210_GUI_SIZE / PGSIZE)
 
 struct kwnd {
-  int used, owner, minimized, painted;
+  int used;
   uint gen;
+  int owner;                    // tgid
   uint32 style;
-  struct w32_rect rc, update, painting;
+  struct w32_rect rc;           // screen
   char title[64];
-  uint32 *front, *back;
-  int width, height;
+  struct w32_rect upd;          // pending repaint, window coordinates
+  int minimized;
+  uint seq;                     // creation order (taskbar)
+  uint32 *surf;                 // backing surface, sw x sh, fb pixel format:
+                                // what the compositor shows (front)
+  uint32 *back;                 // GDI draws here between Begin/EndPaint;
+                                // EndPaint copies the painted area to surf
+  int sw, sh;
+  int painted;                  // the surface holds a complete picture
+  struct w32_rect painting;     // update area handed out by BeginPaint
 };
 
-struct kqueue {
-  int used, tgid;
+struct kq {
+  int used;
+  int tgid;
+  struct w32_msg ring[QLEN];
   uint head, tail;
-  struct w32_msg msg[QLEN];
+  struct delayed_work timer;    // ends a GETMSG timeout
+  uint kick;                    // bumped (under qlk) on every wake-up
 };
 
+// Locking.  wm (a sleep lock) protects the window state; composition runs
+// under it with interrupts enabled.  qlk (a spinlock) protects only the
+// message rings, so GetMessage can sleep on a queue (xv6 sleep() needs a
+// spinlock) and kick counts close the lost-wakeup window.
 static struct sleeplock wm;
-static struct spinlock qlock, rawlock, poollock;
+static struct spinlock qlk;
 static struct kwnd wins[MAXW];
-static int z[MAXW], nz, active = -1;
-static struct kqueue queues[MAXQ];
-static struct fb_kinfo fb;
-static uint32 *shadow;
-static ushort poolrun[WINPAGES];
-static struct workqueue input_wq;
-static struct work_struct input_work;
+static int z[MAXW], nz;         // bottom to top
+static struct kq queues[MAXQ];
+static int nwin;
+static int active = -1, shellw = -1, capture = -1, dragw = -1, ncw = -1;
+static int ncbtn, drag_dx, drag_dy;
+static uint seqno;
+
+static struct drm_client_scanout fbk;  // the two KMS scanout buffers
+static int fb_ok;               // display acquired (under wm)
+static int mx, my, mouse_seen, pdx, pdy;
+static int cursor_hide;
+static uint32 *shadow;          // composed screen, cached RAM (see compose)
+
+// Presentation state.  damage/cursor_dirty are written under wm; front,
+// single_buf, prev_damage and swcur_in[] belong to the present work alone.
+static struct w32_rect damage;  // shadow area not yet in any buffer
+static struct w32_rect prev_damage; // last present's area: the other buffer
+                                // still lacks it
+static struct w32_rect swcur_in[2]; // software cursor drawn in buffer b
+static int cursor_dirty;        // software cursor moved
+static int front;               // buffer on screen
+static int single_buf;          // flips failed: draw into the front buffer
+static int hwcur;               // hardware cursor plane in use
+static int had_windows;         // a session ran since the display was acquired
+static struct workqueue presentwq;
+static struct work_struct present_work;
+
+static int shift, ctrl, caps;
+static uint64 last_click_us;
+static int last_click_w = -1, last_click_x, last_click_y;
+
+static struct spinlock rawlk;
 static struct { uint16 type, code; int value; } raw[RAWQ];
-static uint rawhead, rawtail;
+static uint rawh, rawt;
+static struct workqueue w32wq;
+static struct work_struct input_work;
 
-void fbcon_pause(int pause) __attribute__((weak));
-
-/* ---- mouse cursor ------------------------------------------------------
- * The cursor is never part of the shadow buffer: compose() draws it on the
- * frame buffer last, and a move only restores the old 12x19 rectangle from
- * the shadow and draws the arrow again, instead of composing the screen.
- * Everything below is protected by the wm sleep lock. */
-#define CUR_W 12
-#define CUR_H 19
-static const char *const cursor_img[CUR_H] = {
-  "X", "XX", "X.X", "X..X", "X...X", "X....X", "X.....X", "X......X",
-  "X.......X", "X........X", "X.........X", "X......XXXXX", "X...X..X",
-  "X..XX..X", "X.X  X..X", "XX   X..X", "X     X..X", "      X..X",
-  "       XX",
+static const char *cursor_img[CUR_H] = {
+  "X           ", "XX          ", "X.X         ", "X..X        ",
+  "X...X       ", "X....X      ", "X.....X     ", "X......X    ",
+  "X.......X   ", "X........X  ", "X.........X ", "X......XXXXX",
+  "X...X..X    ", "X..XX..X    ", "X.X  X..X   ", "XX   X..X   ",
+  "X     X..X  ", "      X..X  ", "       XX   ",
 };
-static int curx = -1, cury;         // hot spot (screen pixels), -1 = unset
-static int cur_shown;
-static int mouse_dx, mouse_dy, mouse_wheel;   // motion of the current frame
-static int mouse_buttons;                     // W32MK_* state
-static int capture = -1;                      // window that got the press
-static int dragging = -1;                     // window moved by its caption
-static int move_pending;
 
-static void
-cursor_paint(int show)
-{
-  if(shadow == 0 || fb.pixels == 0 || curx < 0)
-    return;
-  for(int r = 0; r < CUR_H; r++){
-    int y = cury + r;
-    if(y >= fb.height)
-      break;
-    for(int c = 0; cursor_img[r][c]; c++){
-      int x = curx + c;
-      char k = cursor_img[r][c];
-      if(x >= fb.width || k == ' ')
-        continue;
-      fb.pixels[y*fb.stride + x] = !show ? shadow[y*fb.width + x] :
-                                   k == 'X' ? 0x000000 : 0xffffff;
-    }
-  }
-  cur_shown = show;
-}
+// ---------------------------------------------------------------------------
+// Surface memory: page runs in the board's reserved GUI arena (cached RAM
+// at DRAM_BASE + S5PV210_GUI_OFFSET).  poolrun[i] is the length of the run
+// starting at page i, 0xffff inside a run, 0 when free.
+
+static struct spinlock poollock;
+static ushort poolrun[WINPAGES];
 
 static void *
-win_alloc(uint bytes)
+win_alloc(uint64 bytes)
 {
   uint need = (bytes + PGSIZE - 1) / PGSIZE;
   if(need == 0 || need >= WINPAGES)
@@ -144,458 +199,1538 @@ win_free(void *ptr)
   release(&poollock);
 }
 
-static uint32
-pixel(uint32 c)
-{
-  uint r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
-  return (r << 16) | (g << 8) | b;
-}
+// ---------------------------------------------------------------------------
+// Small helpers.
 
-static uint32 hwnd(int i) { return i < 0 ? 0 : (wins[i].gen << 8) | (i+1); }
+static uint64
+now_us(void)
+{
+  uint hz = r_cntfrq_el0();
+  return hz >= 1000000 ? r_cntvct_el0() / (hz / 1000000) :
+                         r_cntvct_el0() * (1000000 / (hz ? hz : 1));
+}
 
 static int
-windex(uint32 h)
+rempty(const struct w32_rect *r)
 {
-  int i = (h & 255) - 1;
-  return i >= 0 && i < MAXW && wins[i].used && wins[i].gen == (h >> 8) ? i : -1;
+  return r->right <= r->left || r->bottom <= r->top;
 }
 
-static struct kqueue *
-getqueue(int tgid, int create)
+static struct w32_rect
+risect(struct w32_rect a, struct w32_rect b)
 {
-  struct kqueue *empty = 0;
+  struct w32_rect r;
+  r.left = a.left > b.left ? a.left : b.left;
+  r.top = a.top > b.top ? a.top : b.top;
+  r.right = a.right < b.right ? a.right : b.right;
+  r.bottom = a.bottom < b.bottom ? a.bottom : b.bottom;
+  return r;
+}
+
+static void
+runion(struct w32_rect *d, struct w32_rect r)
+{
+  if(rempty(&r))
+    return;
+  if(rempty(d)){
+    *d = r;
+    return;
+  }
+  if(r.left < d->left) d->left = r.left;
+  if(r.top < d->top) d->top = r.top;
+  if(r.right > d->right) d->right = r.right;
+  if(r.bottom > d->bottom) d->bottom = r.bottom;
+}
+
+static int
+pt_in(struct w32_rect r, int x, int y)
+{
+  return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+}
+
+static uint32
+hwnd_of(int i)
+{
+  return i < 0 ? 0 : (wins[i].gen << 8) | (uint32)(i + 1);
+}
+
+static int
+index_of(uint32 h)
+{
+  int i = (int)(h & 0xff) - 1;
+  if(i < 0 || i >= MAXW || !wins[i].used || wins[i].gen != (h >> 8))
+    return -1;
+  return i;
+}
+
+static int
+shown(int i)
+{
+  return wins[i].used && (wins[i].style & W32S_VISIBLE) && !wins[i].minimized;
+}
+
+static uint32
+desktop_pixel(void)
+{
+  int r = 58, g = 110, b = 165;
+  return fbk.rgb ? (uint32)(r | g << 8 | b << 16) :
+                   (uint32)(b | g << 8 | r << 16);
+}
+
+// ---------------------------------------------------------------------------
+// Queues.
+
+static struct kq *
+queue_of(int tgid, int create)
+{
+  struct kq *free = 0;
   for(int i = 0; i < MAXQ; i++){
     if(queues[i].used && queues[i].tgid == tgid)
       return &queues[i];
-    if(!queues[i].used && empty == 0)
-      empty = &queues[i];
+    if(!queues[i].used && !free)
+      free = &queues[i];
   }
-  if(!create || empty == 0)
+  if(!create || !free)
     return 0;
-  empty->used = 1;
-  empty->tgid = tgid;
-  empty->head = empty->tail = 0;
-  return empty;
+  acquire(&qlk);
+  free->used = 1;
+  free->tgid = tgid;
+  free->head = free->tail = 0;
+  release(&qlk);
+  return free;
 }
 
+// Wake whoever sleeps in GetMessage on queue q (caller holds qlk).
 static void
-post(int tgid, uint32 h, uint32 message, uint64 wp, long lp)
+kick_locked(struct kq *q)
 {
-  struct kqueue *q = getqueue(tgid, 1);
-  if(q == 0)
-    return;
-  acquire(&qlock);
-  if(q->tail - q->head < QLEN){
-    struct w32_msg *m = &q->msg[q->tail++ % QLEN];
-    m->hwnd = h; m->message = message; m->wparam = wp; m->lparam = lp;
-  }
+  q->kick++;
   wakeup(q);
-  release(&qlock);
 }
 
 static void
-invalidate(int i)
+kick(struct kq *q)
 {
-  wins[i].update.left = wins[i].update.top = 0;
-  wins[i].update.right = wins[i].width;
-  wins[i].update.bottom = wins[i].height;
-  post(wins[i].owner, hwnd(i), W32M_PAINT, 0, 0);
+  acquire(&qlk);
+  kick_locked(q);
+  release(&qlk);
 }
 
+// Caller holds wm.  Consecutive mouse moves to one window are merged, as
+// Windows does, so a slow application does not drown in motion events.
 static void
-compose(void)
+post_to(int tgid, uint32 hwnd, uint32 msg, uint64 wp, long lp)
 {
-  if(shadow == 0 || fb.pixels == 0)
+  struct kq *q = queue_of(tgid, 1);
+  if(!q)
     return;
-  uint32 bg = pixel((58U) | (110U<<8) | (165U<<16));
-  for(int y = 0; y < fb.height; y++)
-    for(int x = 0; x < fb.width; x++)
-      shadow[y*fb.width+x] = bg;
-  for(int n = 0; n < nz; n++){
-    struct kwnd *w = &wins[z[n]];
-    if(!w->used || !(w->style & W32S_VISIBLE) || w->minimized || !w->painted)
-      continue;
-    int l = w->rc.left < 0 ? 0 : w->rc.left;
-    int t = w->rc.top < 0 ? 0 : w->rc.top;
-    int r = w->rc.right > fb.width ? fb.width : w->rc.right;
-    int b = w->rc.bottom > fb.height ? fb.height : w->rc.bottom;
-    for(int y = t; y < b; y++)
-      memmove(shadow + y*fb.width + l,
-              w->front + (y-w->rc.top)*w->width + (l-w->rc.left),
-              (r-l)*4);
+  acquire(&qlk);
+  if(q->head != q->tail){
+    struct w32_msg *last = &q->ring[(q->tail - 1) % QLEN];
+    if(last->hwnd == hwnd && last->message == msg &&
+       (msg == W32M_MOUSEMOVE || msg == W32M_SHELLHOOK)){
+      last->wparam = wp;
+      last->lparam = lp;
+      release(&qlk);
+      return;
+    }
   }
-  for(int y = 0; y < fb.height; y++)
-    memmove(fb.pixels + y*fb.stride, shadow + y*fb.width, fb.width*4);
-  cur_shown = 0;
-  if(nz > 0)
-    cursor_paint(1);
+  if(q->tail - q->head < QLEN){   // full: drop, like a lost input event
+    struct w32_msg *m = &q->ring[q->tail++ % QLEN];
+    m->hwnd = hwnd;
+    m->message = msg;
+    m->wparam = wp;
+    m->lparam = lp;
+  }
+  kick_locked(q);
+  release(&qlk);
 }
 
 static void
-zremove(int i)
+post_win(int i, uint32 msg, uint64 wp, long lp)
 {
-  int out = 0;
-  for(int n = 0; n < nz; n++)
-    if(z[n] != i)
-      z[out++] = z[n];
-  nz = out;
+  if(i >= 0 && wins[i].used)
+    post_to(wins[i].owner, hwnd_of(i), msg, wp, lp);
 }
 
 static void
-raise(int i)
+shell_notify(void)
 {
-  zremove(i);
-  z[nz++] = i;
-  active = i;
-  compose();
+  if(shellw >= 0 && wins[shellw].used)
+    post_win(shellw, W32M_SHELLHOOK, 0, 0);
 }
 
 static void
-destroy(int i)
+timer_fn(struct work_struct *w)
 {
-  int owner = wins[i].owner;
-  uint gen = wins[i].gen;
-  zremove(i);
-  if(capture == i) capture = -1;
-  if(dragging == i) dragging = -1;
-  win_free(wins[i].front);
-  win_free(wins[i].back);
-  memset(&wins[i], 0, sizeof(wins[i]));
-  wins[i].gen = gen;
-  if(active == i)
-    active = nz ? z[nz-1] : -1;
-  compose();
-  if(nz == 0 && fbcon_pause)
-    fbcon_pause(0);
-  (void)owner;
+  struct kq *q = (struct kq *)((char *)w -
+                  __builtin_offsetof(struct kq, timer.work));
+  kick(q);
+}
+
+// ---------------------------------------------------------------------------
+// The cursor.  With a hardware cursor plane the kernel only tells the
+// display where it is.  Otherwise the present work draws it into each
+// scanout buffer on top of the shadow, so the shadow never contains it.
+
+static int
+cursor_visible(void)
+{
+  return !cursor_hide && mouse_seen && fb_ok && nwin > 0;
 }
 
 static void
-fill(struct kwnd *w, const struct w32_gdicmd *c)
+queue_present(void)
 {
-  int l=c->x0, t=c->y0, r=c->x1, b=c->y1;
-  if(l<c->clip_left) l=c->clip_left; if(t<c->clip_top) t=c->clip_top;
-  if(r>c->clip_right) r=c->clip_right; if(b>c->clip_bottom) b=c->clip_bottom;
-  if(l<0) l=0; if(t<0) t=0; if(r>w->width) r=w->width; if(b>w->height) b=w->height;
-  uint32 col = pixel(c->color);
-  for(int y=t; y<b; y++) for(int x=l; x<r; x++) w->back[y*w->width+x]=col;
+  queue_work(&presentwq, &present_work);
+}
+
+// Caller holds wm.
+static void
+cursor_update(void)
+{
+  if(!fb_ok)
+    return;
+  if(hwcur){
+    drm_client_cursor_move(mx, my, cursor_visible());
+    return;
+  }
+  cursor_dirty = 1;
+  queue_present();
+}
+
+// ---------------------------------------------------------------------------
+// Presentation: shadow -> off-screen scanout buffer -> page flip at vblank.
+// The FIMD slots are mapped non-cacheable (fbk.cached = 0), so plain CPU
+// stores reach the display; there is no copy engine to hand this to.
+
+// Copy screen rectangle r of the shadow into scanout buffer b.
+static void
+copy_to_buffer(int b, struct w32_rect r)
+{
+  struct w32_rect scr = { 0, 0, fbk.width, fbk.height };
+  r = risect(r, scr);
+  if(rempty(&r))
+    return;
+  for(int y = r.top; y < r.bottom; y++)
+    memmove(fbk.buf[b] + y * fbk.stride + r.left,
+            shadow + y * fbk.width + r.left, (r.right - r.left) * 4);
+}
+
+static struct w32_rect
+cursor_rect(void)
+{
+  struct w32_rect c = { mx, my, mx + CUR_W, my + CUR_H };
+  struct w32_rect scr = { 0, 0, fbk.width, fbk.height };
+  return risect(c, scr);
 }
 
 static void
-text(struct kwnd *w, const struct w32_gdicmd *c, const char *s)
+draw_sw_cursor(int b, struct w32_rect c)
 {
-  uint32 col = pixel(c->color);
-  for(int n=0; n<c->len; n++){
-    int ch=(uchar)s[n];
-    if(ch < FONT_FIRST || ch > FONT_LAST) continue;
-    const uchar *g=font8x16[ch-FONT_FIRST];
-    for(int row=0; row<FONT_H; row++) for(int bit=0; bit<8; bit++){
-      int x=c->x0+n*8+bit, y=c->y0+row;
-      if((g[row]&(0x80>>bit)) && x>=c->clip_left && x<c->clip_right &&
-         y>=c->clip_top && y<c->clip_bottom && x>=0 && x<w->width && y>=0 && y<w->height)
-        w->back[y*w->width+x]=col;
+  for(int y = c.top; y < c.bottom; y++){
+    uint32 *row = fbk.buf[b] + y * fbk.stride;
+    for(int x = c.left; x < c.right; x++){
+      char p = cursor_img[y - my][x - mx];
+      if(p != ' ')
+        row[x] = p == 'X' ? 0x000000 : 0xffffff;
     }
   }
 }
 
-static int
-keychar(int code)
+static void
+present_fn(struct work_struct *work)
 {
-  if(code >= KEY_A && code <= KEY_L){
-    static const char map[]="asdfghjkl";
-    return map[code-KEY_A];
+  (void)work;
+  for(;;){
+    acquiresleep(&wm);
+    // Nothing to show before the first window: the shadow is still all
+    // zeroes, and flipping to it would blank the screen.
+    if(!fb_ok || !had_windows){
+      releasesleep(&wm);
+      return;
+    }
+    if(rempty(&damage) && !cursor_dirty){
+      if(nwin == 0 && had_windows){
+        // Session over and the last (cleared) frame is up: hand the
+        // display back to KMS so the console or a user-space DRM master
+        // may have it.
+        fb_ok = 0;
+        had_windows = 0;
+        releasesleep(&wm);
+        drm_client_release();
+        printf("win32k: display released\n");
+        return;
+      }
+      releasesleep(&wm);
+      return;
+    }
+    int b = single_buf ? front : 1 - front;
+    struct w32_rect reg = damage;
+    if(!single_buf)
+      runion(&reg, prev_damage);
+    int vis = !hwcur && cursor_visible();
+    struct w32_rect cur = cursor_rect();
+    if(!hwcur){
+      runion(&reg, swcur_in[b]);  // erase it where it was in this buffer
+      if(vis)
+        runion(&reg, cur);
+    }
+    copy_to_buffer(b, reg);
+    swcur_in[b].left = swcur_in[b].right = 0;
+    if(vis && !rempty(&cur)){
+      draw_sw_cursor(b, cur);
+      swcur_in[b] = cur;
+    }
+    prev_damage = damage;
+    damage.left = damage.right = 0;
+    cursor_dirty = 0;
+    releasesleep(&wm);
+
+    if(single_buf)
+      continue;
+    // Sleeps until vblank: at most one present per frame, and the input
+    // work and system calls keep running meanwhile.
+    if(drm_client_flip(b) == 0){
+      front = b;
+    } else {
+      printf("win32k: page flip failed; drawing into the front buffer\n");
+      single_buf = 1;
+      acquiresleep(&wm);
+      struct w32_rect all = { 0, 0, fbk.width, fbk.height };
+      runion(&damage, all);
+      releasesleep(&wm);
+    }
   }
-  if(code >= KEY_Q && code <= KEY_P){
-    static const char map[]="qwertyuiop";
-    return map[code-KEY_Q];
+}
+
+// Become the KMS client and set up the shadow and the cursor.
+static int
+ensure_display(void)
+{
+  static uint32 cur_argb[CUR_W * CUR_H];
+
+  acquiresleep(&wm);
+  if(fb_ok){
+    releasesleep(&wm);
+    return 0;
   }
-  if(code >= KEY_Z && code <= KEY_M){
-    static const char map[]="zxcvbnm";
-    return map[code-KEY_Z];
+  if(drm_client_acquire(&fbk) < 0){
+    releasesleep(&wm);
+    return -1;
   }
-  if(code >= KEY_1 && code <= KEY_9) return '1'+code-KEY_1;
-  if(code == KEY_0) return '0';
-  if(code == KEY_SPACE) return ' ';
-  if(code == KEY_ENTER) return '\n';
+  uint64 bytes = (uint64)fbk.width * fbk.height * 4;
+  if(!shadow && (shadow = win_alloc(bytes)) == 0){
+    releasesleep(&wm);
+    drm_client_release();
+    return -1;
+  }
+  memset(shadow, 0, bytes);
+  front = fbk.front;
+  single_buf = fbk.nbuf < 2;
+  // Neither buffer is known: the first two presents write all of each.
+  struct w32_rect all = { 0, 0, fbk.width, fbk.height };
+  damage = prev_damage = all;
+  swcur_in[0].left = swcur_in[0].right = 0;
+  swcur_in[1] = swcur_in[0];
+  for(int r = 0; r < CUR_H; r++)
+    for(int c = 0; c < CUR_W; c++){
+      char p = cursor_img[r][c];
+      cur_argb[r * CUR_W + c] = p == 'X' ? 0xff000000U :
+                                p == '.' ? 0xffffffffU : 0;
+    }
+  hwcur = drm_client_cursor_set(cur_argb, CUR_W, CUR_H, 0, 0) == 0;
+  // The input core reports no device hot-plug here: show the pointer in
+  // the middle of the screen from the start, as the first tiny210 win32k
+  // did.  It stays put until a mouse moves it.
+  if(!mouse_seen){
+    mx = fbk.width / 2;
+    my = fbk.height / 2;
+    mouse_seen = 1;
+  }
+  if(hwcur)
+    drm_client_cursor_move(mx, my, 0);
+  fb_ok = 1;
+  printf("win32k: %dx%d on %s KMS, %s, %s cursor\n",
+         fbk.width, fbk.height, fbk.backend,
+         single_buf ? "single buffer" : "vblank page flip",
+         hwcur ? "hardware" : "software");
+  releasesleep(&wm);
+  // No present here: the first window composes the desktop and queues it.
   return 0;
 }
 
-/* ---- mouse ---------------------------------------------------------- */
+// ---------------------------------------------------------------------------
+// Z order, damage, activation.
 
 static int
 window_at(int x, int y)
 {
-  for(int n = nz - 1; n >= 0; n--){
-    struct kwnd *w = &wins[z[n]];
-    if(w->used && (w->style & W32S_VISIBLE) && !w->minimized && w->painted &&
-       x >= w->rc.left && x < w->rc.right && y >= w->rc.top && y < w->rc.bottom)
-      return z[n];
+  for(int k = nz - 1; k >= 0; k--){
+    int i = z[k];
+    if(shown(i) && pt_in(wins[i].rc, x, y))
+      return i;
   }
   return -1;
 }
 
 static void
-post_mouse(int i, uint32 msg, uint64 wp)
+z_remove(int i)
 {
-  if(i < 0 || !wins[i].used)
-    return;
-  int x = curx - wins[i].rc.left, y = cury - wins[i].rc.top;
-  post(wins[i].owner, hwnd(i), msg, wp, ((long)(y & 0xffff) << 16) | (x & 0xffff));
+  int j = 0;
+  for(int k = 0; k < nz; k++)
+    if(z[k] != i)
+      z[j++] = z[k];
+  nz = j;
 }
 
-// Caption windows come to the front on a click; borderless ones (the
-// desktop and taskbar of windemo) stay where they are in the z-order.
+// Mark the part of screen rectangle s that lies on window i for repaint.
 static void
-click_activate(int i)
+invalidate_screen_on(int i, struct w32_rect s)
+{
+  struct w32_rect r = risect(s, wins[i].rc);
+  if(rempty(&r))
+    return;
+  r.left -= wins[i].rc.left;
+  r.right -= wins[i].rc.left;
+  r.top -= wins[i].rc.top;
+  r.bottom -= wins[i].rc.top;
+  runion(&wins[i].upd, r);
+  struct kq *q = queue_of(wins[i].owner, 0);
+  if(q)
+    kick(q);
+}
+
+// compose() layers the windows in the shadow screen (ordinary cached RAM)
+// with the painter's algorithm; the present work later moves each damaged
+// pixel to the scanout buffer exactly once per buffer.
+static void
+shadow_to_fb(struct w32_rect r)
+{
+  runion(&damage, r);
+  queue_present();
+}
+
+// Recompose screen rectangle s from the backing surfaces: the background,
+// then every shown window bottom to top.  This and window_to_screen() are
+// the only code that writes window pixels to the frame buffer.
+static void
+compose(struct w32_rect s)
+{
+  if(!fb_ok || !shadow)
+    return;
+  struct w32_rect scr = { 0, 0, fbk.width, fbk.height };
+  s = risect(s, scr);
+  if(rempty(&s))
+    return;
+  uint32 bg = nwin ? desktop_pixel() : 0;
+  for(int y = s.top; y < s.bottom; y++){
+    uint32 *row = shadow + y * fbk.width;
+    for(int x = s.left; x < s.right; x++)
+      row[x] = bg;
+  }
+  for(int k = 0; k < nz; k++){
+    struct kwnd *w = &wins[z[k]];
+    if(!shown(z[k]) || !w->painted || !w->surf)
+      continue;
+    struct w32_rect r = risect(s, w->rc);
+    // A window beside s (overlapping only in y) gives right < left: the
+    // byte count would go negative, i.e. ~4 GiB as uint, and memmove would
+    // run off the end of the arena (the board panicked at 0x28400000).
+    if(rempty(&r))
+      continue;
+    for(int y = r.top; y < r.bottom; y++)
+      memmove(shadow + y * fbk.width + r.left,
+              w->surf + (y - w->rc.top) * w->sw + (r.left - w->rc.left),
+              (r.right - r.left) * 4);
+  }
+  shadow_to_fb(s);
+}
+
+// Window i repainted screen area s: copy only the parts of s that no window
+// above i covers, straight from its surface (it is the top layer there).
+// A video window behind another one thus costs nothing on screen.
+static void
+window_to_screen(int i, struct w32_rect s)
+{
+  struct w32_rect piece[32];
+  int n = 0, k;
+  struct w32_rect scr = { 0, 0, fbk.width, fbk.height };
+  s = risect(risect(s, wins[i].rc), scr);
+  if(rempty(&s) || !shadow)
+    return;
+  piece[n++] = s;
+  for(k = 0; k < nz && z[k] != i; k++)
+    ;
+  for(k++; k < nz && n > 0; k++){
+    int j = z[k];
+    if(!shown(j))
+      continue;
+    struct w32_rect b = wins[j].rc;
+    int m = n;
+    for(int r = 0; r < m; r++){
+      struct w32_rect a = piece[r], x = risect(a, b);
+      if(rempty(&x))
+        continue;
+      struct w32_rect out[4];
+      int no = 0;
+      if(a.top < x.top){ out[no] = a; out[no].bottom = x.top; no++; }
+      if(x.bottom < a.bottom){ out[no] = a; out[no].top = x.bottom; no++; }
+      if(a.left < x.left){ out[no] = x; out[no].left = a.left;
+                           out[no].right = x.left; no++; }
+      if(x.right < a.right){ out[no] = x; out[no].left = x.right;
+                             out[no].right = a.right; no++; }
+      piece[r].right = piece[r].left;            // drop a
+      for(int o = 0; o < no; o++){
+        if(n < 32)
+          piece[n++] = out[o];
+        else{
+          compose(s);                            // too fragmented: fall back
+          return;
+        }
+      }
+    }
+    int c = 0;
+    for(int r = 0; r < n; r++)
+      if(!rempty(&piece[r]))
+        piece[c++] = piece[r];
+    n = c;
+  }
+  struct kwnd *w = &wins[i];
+  for(int r = 0; r < n; r++){
+    struct w32_rect p = piece[r];
+    for(int y = p.top; y < p.bottom; y++)
+      memmove(shadow + y * fbk.width + p.left,
+              w->surf + (y - w->rc.top) * w->sw + (p.left - w->rc.left),
+              (p.right - p.left) * 4);
+    shadow_to_fb(p);
+  }
+}
+
+static void
+damage_screen(struct w32_rect s)
+{
+  compose(s);
+}
+
+static void
+raise_win(int i)
+{
+  z_remove(i);
+  int pos = nz;
+  if(wins[i].style & W32S_BOTTOM){
+    pos = 0;
+  } else if(!(wins[i].style & W32S_TOPMOST)){
+    while(pos > 0 && (wins[z[pos - 1]].style & W32S_TOPMOST))
+      pos--;
+  }
+  for(int k = nz; k > pos; k--)
+    z[k] = z[k - 1];
+  z[pos] = i;
+  nz++;
+  compose(wins[i].rc);          // its surface is now on top
+}
+
+static void
+activate(int i)
 {
   int old = active;
-  if(!(wins[i].style & W32S_CAPTION) || i == old)
+  if(i >= 0 && !(wins[i].style & W32S_BOTTOM))
+    raise_win(i);
+  if(old == i)
     return;
-  raise(i);
-  invalidate(i);                    // repaint both captions (active colour)
-  if(old >= 0 && wins[old].used)
-    invalidate(old);
+  active = i;
+  // Both captions change colour: the owners repaint their frames.
+  if(old >= 0 && wins[old].used){
+    invalidate_screen_on(old, wins[old].rc);
+    post_win(old, W32M_ACTIVATE, 0, 0);
+  }
+  if(i >= 0){
+    invalidate_screen_on(i, wins[i].rc);
+    post_win(i, W32M_ACTIVATE, 1, 0);
+  }
+  shell_notify();
+}
+
+// After the active window goes away, activate the topmost captioned one.
+static void
+activate_next(void)
+{
+  for(int k = nz - 1; k >= 0; k--){
+    int i = z[k];
+    if(shown(i) && (wins[i].style & W32S_CAPTION)){
+      activate(i);
+      return;
+    }
+  }
+  active = -1;
+  shell_notify();
 }
 
 static void
-mouse_button(int bit, int down)
+destroy_locked(int i)
 {
-  static const uint32 downmsg[] = { [W32MK_LBUTTON] = W32M_LBUTTONDOWN,
-    [W32MK_RBUTTON] = W32M_RBUTTONDOWN, [W32MK_MBUTTON] = W32M_MBUTTONDOWN };
-  static const uint32 upmsg[] = { [W32MK_LBUTTON] = W32M_LBUTTONUP,
-    [W32MK_RBUTTON] = W32M_RBUTTONUP, [W32MK_MBUTTON] = W32M_MBUTTONUP };
+  struct w32_rect r = wins[i].rc;
+  int was_shown = shown(i);
+  uint32 h = hwnd_of(i);
 
-  if(down)
-    mouse_buttons |= bit;
-  else
-    mouse_buttons &= ~bit;
-  if(!down){
-    if(bit == W32MK_LBUTTON)
-      dragging = -1;
-    post_mouse(capture, upmsg[bit], mouse_buttons);
-    if(mouse_buttons == 0)
-      capture = -1;
-    return;
+  wins[i].used = 0;
+  wins[i].gen++;
+  nwin--;
+  z_remove(i);
+  // Drop messages still queued for it.
+  acquire(&qlk);
+  for(int qi = 0; qi < MAXQ; qi++)
+    if(queues[qi].used)
+      for(uint k = queues[qi].head; k != queues[qi].tail; k++)
+        if(queues[qi].ring[k % QLEN].hwnd == h)
+          queues[qi].ring[k % QLEN].hwnd = 0;
+  release(&qlk);
+  if(capture == i) capture = -1;
+  if(dragw == i) dragw = -1;
+  if(ncw == i) ncw = -1;
+  if(shellw == i) shellw = -1;
+  if(last_click_w == i) last_click_w = -1;
+  if(was_shown)
+    damage_screen(r);
+  if(wins[i].surf)
+    win_free(wins[i].surf);        // after composing: nothing shows it now
+  if(wins[i].back)
+    win_free(wins[i].back);
+  wins[i].surf = wins[i].back = 0;
+  if(active == i){
+    active = -1;
+    activate_next();
   }
-  int i = window_at(curx, cury);
-  if(i < 0)
-    return;
-  if(capture < 0)
-    capture = i;
-  click_activate(i);
-  struct kwnd *w = &wins[i];
-  int x = curx - w->rc.left, y = cury - w->rc.top;
-  if(bit == W32MK_LBUTTON && (w->style & W32S_CAPTION) &&
-     y >= 2 && y < W32_CAPTION_H){
-    if(x >= w->width - 25 && x < w->width - 7 && y >= 5 && y < 21)
-      post(w->owner, hwnd(i), W32M_CLOSE, 0, 0);     // the red x box
-    else
-      dragging = i;                                  // move by the caption
-    return;
+  if(nwin == 0){
+    // Session over: the screen and the keyboard go back to the console;
+    // the present work hands the display back to KMS once it is clean.
+    mouse_seen = 0;
+    cursor_hide = 0;
   }
-  post_mouse(i, downmsg[bit], mouse_buttons);
+  cursor_update();
+  shell_notify();
 }
 
-// Apply one frame's motion.  Returns 1 when the screen must be composed.
 static int
-mouse_move(void)
+menu_window(void)
 {
-  int dx = mouse_dx, dy = mouse_dy, recompose = 0;
-
-  mouse_dx = mouse_dy = 0;
-  if((dx == 0 && dy == 0) || fb.width == 0)
-    return 0;
-  if(cur_shown)
-    cursor_paint(0);
-  int nx = curx + dx, ny = cury + dy;
-  nx = nx < 0 ? 0 : nx >= fb.width ? fb.width - 1 : nx;
-  ny = ny < 0 ? 0 : ny >= fb.height ? fb.height - 1 : ny;
-  dx = nx - curx;
-  dy = ny - cury;
-  curx = nx;
-  cury = ny;
-  if(dragging >= 0 && wins[dragging].used){
-    wins[dragging].rc.left += dx;
-    wins[dragging].rc.right += dx;
-    wins[dragging].rc.top += dy;
-    wins[dragging].rc.bottom += dy;
-    recompose = 1;                  // compose() draws the cursor again
-  } else if(nz > 0){
-    cursor_paint(1);
-  }
-  move_pending = 1;
-  return recompose;
+  for(int k = nz - 1; k >= 0; k--)
+    if(shown(z[k]) && (wins[z[k]].style & W32S_MENU))
+      return z[k];
+  return -1;
 }
 
-static void
-input_workfn(struct work_struct *work)
-{
-  int recompose = 0;
+// ---------------------------------------------------------------------------
+// Input: called from the input core for every event (device lock held), so
+// it only queues; the work below does the routing in process context.
 
-  acquiresleep(&wm);
-  if(curx < 0 && fb.width > 0){
-    curx = fb.width / 2;
-    cury = fb.height / 2;
-  }
-  for(;;){
-    acquire(&rawlock);
-    if(rawhead == rawtail){ release(&rawlock); break; }
-    uint slot=rawhead++%RAWQ;
-    uint16 type=raw[slot].type, code=raw[slot].code;
-    int value=raw[slot].value;
-    release(&rawlock);
-    if(nz == 0 || curx < 0){        // no windows: the console owns input
-      mouse_dx = mouse_dy = mouse_wheel = 0;
-      continue;
-    }
-    if(type == EV_REL){
-      if(code == REL_X) mouse_dx += value;
-      else if(code == REL_Y) mouse_dy += value;
-      else if(code == REL_WHEEL) mouse_wheel += value;
-      continue;
-    }
-    if(type == EV_SYN){
-      recompose |= mouse_move();
-      if(mouse_wheel){
-        int i = window_at(curx, cury);
-        post_mouse(i, W32M_MOUSEWHEEL,
-                   ((uint64)(uint16)(mouse_wheel * 120) << 16) | mouse_buttons);
-        mouse_wheel = 0;
-      }
-      continue;
-    }
-    if(type != EV_KEY)
-      continue;
-    if(code == BTN_LEFT || code == BTN_RIGHT || code == BTN_MIDDLE){
-      recompose |= mouse_move();    // press where the cursor is now
-      mouse_button(code == BTN_LEFT ? W32MK_LBUTTON :
-                   code == BTN_RIGHT ? W32MK_RBUTTON : W32MK_MBUTTON, value);
-      continue;
-    }
-    if(!value || code > KEY_MAX || code >= BTN_MOUSE)
-      continue;
-    if(active >= 0 && wins[active].used){
-      uint32 h=hwnd(active); int owner=wins[active].owner; int ch=keychar(code);
-      post(owner,h,W32M_KEYDOWN,code,0);
-      if(ch) post(owner,h,W32M_CHAR,ch,0);
-    }
-  }
-  // One compose and one WM_MOUSEMOVE per batch, however many reports the
-  // mouse sent while this worker was busy.
-  if(recompose)
-    compose();
-  if(move_pending){
-    move_pending = 0;
-    post_mouse(capture >= 0 ? capture : window_at(curx, cury),
-               W32M_MOUSEMOVE, mouse_buttons);
-  }
-  releasesleep(&wm);
+int
+win32k_owns_input(void)
+{
+  return nwin > 0;
 }
 
 void
 win32k_input_event(uint16 type, uint16 code, int value)
 {
-  acquire(&rawlock);
-  if(rawtail-rawhead < RAWQ){
-    uint s=rawtail++%RAWQ;
-    raw[s].type=type; raw[s].code=code; raw[s].value=value;
+  if(nwin == 0)
+    return;
+  acquire(&rawlk);
+  if(rawt - rawh < RAWQ){
+    raw[rawt % RAWQ].type = type;
+    raw[rawt % RAWQ].code = code;
+    raw[rawt % RAWQ].value = value;
+    rawt++;
   }
-  release(&rawlock);
-  queue_work(&input_wq, &input_work);
+  release(&rawlk);
+  queue_work(&w32wq, &input_work);
 }
 
-int win32k_owns_input(void) { return nz != 0; }
+static long
+wpos(int i, int x, int y)
+{
+  int lx = x - wins[i].rc.left, ly = y - wins[i].rc.top;
+  return (long)(((uint32)lx & 0xffff) | (((uint32)ly & 0xffff) << 16));
+}
+
+static void
+caption_buttons(int i, struct w32_rect *mn, struct w32_rect *cl)
+{
+  int w = wins[i].rc.right - wins[i].rc.left;
+  cl->left = wins[i].rc.left + w - W32_FRAME - 2 - W32_BTN_W;
+  cl->top = wins[i].rc.top + W32_FRAME + 2;
+  cl->right = cl->left + W32_BTN_W;
+  cl->bottom = cl->top + W32_BTN_H;
+  *mn = *cl;
+  mn->left -= 18;
+  mn->right -= 18;
+}
+
+static void
+mouse_move(int dx, int dy)
+{
+  if(!fb_ok)
+    return;
+  if(!mouse_seen){
+    mouse_seen = 1;
+    mx = fbk.width / 2;
+    my = fbk.height / 2;
+  }
+  mx += dx;
+  my += dy;
+  if(mx < 0) mx = 0;
+  if(my < 0) my = 0;
+  if(mx >= fbk.width) mx = fbk.width - 1;
+  if(my >= fbk.height) my = fbk.height - 1;
+  if(dragw >= 0){
+    struct kwnd *w = &wins[dragw];
+    int ww = w->rc.right - w->rc.left, hh = w->rc.bottom - w->rc.top;
+    int nx = mx - drag_dx, ny = my - drag_dy;
+    if(ny < 0) ny = 0;
+    if(ny > fbk.height - 30) ny = fbk.height - 30;
+    if(nx > fbk.width - 40) nx = fbk.width - 40;
+    if(nx + ww < 40) nx = 40 - ww;
+    if(nx != w->rc.left || ny != w->rc.top){
+      struct w32_rect old = w->rc;
+      w->rc.left = nx; w->rc.top = ny;
+      w->rc.right = nx + ww; w->rc.bottom = ny + hh;
+      // Pure composition: the window and what it uncovers come from
+      // their backing surfaces, no WM_PAINT round trip.
+      struct w32_rect both = risect(old, w->rc);
+      if(rempty(&both)){
+        compose(old);
+        compose(w->rc);
+      } else {
+        both = old;
+        runion(&both, w->rc);
+        compose(both);
+      }
+    }
+  } else {
+    int t = capture >= 0 ? capture : window_at(mx, my);
+    if(t >= 0)
+      post_win(t, W32M_MOUSEMOVE, 0, wpos(t, mx, my));
+  }
+  cursor_update();
+}
+
+static void
+button(int left, int down)
+{
+  if(!mouse_seen)
+    mouse_move(0, 0);
+  if(!left){
+    if(down){
+      int t = window_at(mx, my);
+      if(t >= 0)
+        post_win(t, W32M_RBUTTONDOWN, 0, wpos(t, mx, my));
+    }
+    return;
+  }
+  if(!down){
+    if(dragw >= 0){
+      dragw = -1;
+      return;
+    }
+    if(ncw >= 0){
+      int i = ncw, which = ncbtn;
+      struct w32_rect mn, cl;
+      ncw = -1;
+      ncbtn = 0;
+      invalidate_screen_on(i, wins[i].rc);
+      caption_buttons(i, &mn, &cl);
+      if(which == 1 && pt_in(mn, mx, my)){
+        wins[i].minimized = 1;
+        damage_screen(wins[i].rc);
+        if(active == i){
+          active = -1;
+          activate_next();
+        }
+        shell_notify();
+      } else if(which == 2 && pt_in(cl, mx, my)){
+        post_win(i, W32M_CLOSE, 0, 0);
+      }
+      return;
+    }
+    if(capture >= 0){
+      int c = capture;
+      capture = -1;
+      post_win(c, W32M_LBUTTONUP, 0, wpos(c, mx, my));
+    }
+    return;
+  }
+
+  // A click outside an open popup menu only cancels the menu.
+  int menu = menu_window();
+  if(menu >= 0 && !pt_in(wins[menu].rc, mx, my)){
+    post_win(menu, W32M_CANCELMODE, 0, 0);
+    return;
+  }
+  int i = window_at(mx, my);
+  if(i < 0)
+    return;
+  struct kwnd *w = &wins[i];
+  if((w->style & W32S_CAPTION) || !(w->style & (W32S_TOPMOST | W32S_MENU)))
+    activate(i);
+  if(w->style & W32S_CAPTION){
+    int lx = mx - w->rc.left, ly = my - w->rc.top;
+    int in_client = lx >= W32_FRAME && ly >= W32_FRAME + W32_CAPTION_H &&
+                    mx < w->rc.right - W32_FRAME && my < w->rc.bottom - W32_FRAME;
+    if(!in_client){
+      struct w32_rect mn, cl;
+      caption_buttons(i, &mn, &cl);
+      if(pt_in(mn, mx, my) || pt_in(cl, mx, my)){
+        ncw = i;
+        ncbtn = pt_in(mn, mx, my) ? 1 : 2;
+        invalidate_screen_on(i, w->rc);
+      } else if(ly < W32_FRAME + W32_CAPTION_H){
+        dragw = i;
+        drag_dx = lx;
+        drag_dy = ly;
+      }
+      return;
+    }
+  }
+  uint64 t = now_us();
+  int dbl = i == last_click_w && t - last_click_us < 450000 &&
+            mx - last_click_x < 5 && last_click_x - mx < 5 &&
+            my - last_click_y < 5 && last_click_y - my < 5;
+  last_click_us = dbl ? 0 : t;
+  last_click_w = i;
+  last_click_x = mx;
+  last_click_y = my;
+  capture = i;
+  post_win(i, dbl ? W32M_LBUTTONDBLCLK : W32M_LBUTTONDOWN, 0, wpos(i, mx, my));
+}
+
+// Linux key code -> character (the keyboard layout lives in the kernel,
+// as in win32k).
+static const char keymap[] =
+  "\0\0331234567890-=\b\tqwertyuiop[]\r\0asdfghjkl;'`\0\\zxcvbnm,./";
+static const char shiftmap[] =
+  "\0\033!@#$%^&*()_+\b\tQWERTYUIOP{}\r\0ASDFGHJKL:\"~\0|ZXCVBNM<>?";
+
+static void
+key(int code, int down)
+{
+  if(code == KEY_LEFTSHIFT || code == KEY_RIGHTSHIFT){ shift = down; return; }
+  if(code == KEY_LEFTCTRL || code == KEY_RIGHTCTRL){ ctrl = down; return; }
+  if(!down)
+    return;
+  if(code == KEY_CAPSLOCK){ caps ^= 1; return; }
+  int t = menu_window();
+  if(t < 0)
+    t = active;
+  if(t < 0 || !wins[t].used)
+    return;
+  int vk = 0, ch = 0;
+  switch(code){
+  case KEY_UP: vk = 0x26; break;
+  case KEY_DOWN: vk = 0x28; break;
+  case KEY_LEFT: vk = 0x25; break;
+  case KEY_RIGHT: vk = 0x27; break;
+  case KEY_SPACE: vk = ' '; ch = ' '; break;
+  default:
+    if(code > 0 && code < (int)sizeof(keymap) - 1 && keymap[code]){
+      char c = keymap[code];
+      int up = shift;
+      if(c >= 'a' && c <= 'z')
+        up ^= caps;
+      if(up)
+        c = shiftmap[code];
+      vk = (c >= 'a' && c <= 'z') ? c - 32 : c;
+      if(ctrl && (c | 0x20) >= 'a' && (c | 0x20) <= 'z')
+        c = (c | 0x20) - 'a' + 1;
+      ch = c;
+    }
+  }
+  if(vk)
+    post_win(t, W32M_KEYDOWN, vk, 0);
+  if(ch)
+    post_win(t, W32M_CHAR, (uchar)ch, 0);
+}
+
+static void
+input_work_fn(struct work_struct *work)
+{
+  (void)work;
+  for(;;){
+    uint16 type, code;
+    int value;
+    acquire(&rawlk);
+    if(rawh == rawt){
+      release(&rawlk);
+      acquiresleep(&wm);
+      if(nwin > 0 && (pdx || pdy))
+        mouse_move(pdx, pdy);
+      pdx = pdy = 0;
+      releasesleep(&wm);
+      return;
+    }
+    type = raw[rawh % RAWQ].type;
+    code = raw[rawh % RAWQ].code;
+    value = raw[rawh % RAWQ].value;
+    rawh++;
+    release(&rawlk);
+
+    acquiresleep(&wm);
+    if(nwin > 0){
+      if(type == EV_REL){
+        if(code == REL_X)
+          pdx += value;
+        else if(code == REL_Y)
+          pdy += value;
+        else if(code == REL_WHEEL && mouse_seen){
+          if(pdx || pdy)
+            mouse_move(pdx, pdy);
+          pdx = pdy = 0;
+          int t = window_at(mx, my);
+          if(t >= 0)
+            post_win(t, W32M_MOUSEWHEEL, (uint64)(long)value, wpos(t, mx, my));
+        }
+      } else if(type == EV_SYN && code == SYN_REPORT){
+        // Motion is applied once the queue is drained (below): a 500 Hz
+        // mouse must not trigger 500 compositions a second.
+      } else if(type == EV_KEY){
+        if(code == BTN_LEFT || code == BTN_RIGHT){
+          if(pdx || pdy)
+            mouse_move(pdx, pdy);
+          pdx = pdy = 0;
+          button(code == BTN_LEFT, value);
+        } else if(code < BTN_LEFT){
+          key(code, value);
+        }
+      }
+    }
+    releasesleep(&wm);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Process exit: its windows and queue go away.
 
 void
 win32k_exit(int tgid)
 {
   acquiresleep(&wm);
-  for(int i=0;i<MAXW;i++) if(wins[i].used && wins[i].owner==tgid) destroy(i);
-  struct kqueue *q=getqueue(tgid,0);
-  if(q) memset(q,0,sizeof(*q));
+  for(int i = 0; i < MAXW; i++)
+    if(wins[i].used && wins[i].owner == tgid)
+      destroy_locked(i);
+  struct kq *q = queue_of(tgid, 0);
+  if(q){
+    acquire(&qlk);
+    q->used = 0;
+    release(&qlk);
+  }
   releasesleep(&wm);
+  if(q)
+    cancel_delayed_work_sync(&q->timer);
+}
+
+static int
+sys_create(uint64 uarg)
+{
+  struct w32_create c;
+  struct proc *p = myproc();
+  if(copyin(p->vm->pagetable, (char *)&c, uarg, sizeof(c)) < 0)
+    return 0;
+  c.title[sizeof(c.title) - 1] = 0;
+  if(c.w <= 0 || c.h <= 0 || c.w > 2048 || c.h > 2048)
+    return 0;
+  if(ensure_display() < 0)
+    return 0;
+  acquiresleep(&wm);
+  if(!fb_ok){                   // released in between: try once more
+    releasesleep(&wm);
+    if(ensure_display() < 0)
+      return 0;
+    acquiresleep(&wm);
+  }
+  int i;
+  for(i = 0; i < MAXW && wins[i].used; i++)
+    ;
+  if(i == MAXW || !queue_of(p->tgid, 1)){
+    releasesleep(&wm);
+    return 0;
+  }
+  uint32 *surf = win_alloc((uint64)c.w * c.h * 4);   // zeroed
+  uint32 *back = surf ? win_alloc((uint64)c.w * c.h * 4) : 0;
+  if(!surf || !back){
+    if(surf)
+      win_free(surf);
+    releasesleep(&wm);
+    return 0;
+  }
+  struct kwnd *w = &wins[i];
+  uint gen = w->gen;
+  memset(w, 0, sizeof(*w));
+  w->surf = surf;
+  w->back = back;
+  w->sw = c.w;
+  w->sh = c.h;
+  w->upd.right = c.w;           // everything needs a first paint
+  w->upd.bottom = c.h;
+  w->gen = gen;
+  w->used = 1;
+  w->owner = p->tgid;
+  w->style = c.style;
+  w->rc.left = c.x;
+  w->rc.top = c.y;
+  w->rc.right = c.x + c.w;
+  w->rc.bottom = c.y + c.h;
+  safestrcpy(w->title, c.title, sizeof(w->title));
+  w->seq = ++seqno;
+  had_windows = 1;
+  if(nwin++ == 0){
+    struct w32_rect all = { 0, 0, fbk.width, fbk.height };
+    cursor_hide = 0;
+    compose(all);               // the session starts on a clean desktop
+    cursor_update();            // reveal an already-attached pointer
+  }
+  z[nz++] = i;
+  raise_win(i);
+  if((w->style & W32S_VISIBLE) && (w->style & W32S_CAPTION))
+    activate(i);
+  else if((w->style & W32S_BOTTOM) && active < 0)
+    active = i;
+  shell_notify();
+  uint32 h = hwnd_of(i);
+  releasesleep(&wm);
+  return h;
+}
+
+static long
+sys_getmsg(uint64 uptr, int timeout_ms)
+{
+  struct proc *p = myproc();
+  struct w32_msg m;
+  uint64 deadline = 0;
+  int armed = 0;
+
+  if(timeout_ms > 0)
+    deadline = workqueue_now() + (timeout_ms + 9) / 10;
+  acquiresleep(&wm);
+  struct kq *q = queue_of(p->tgid, 1);
+  if(!q){
+    releasesleep(&wm);
+    return -1;
+  }
+  for(;;){
+    uint seen;
+    int got = 0;
+    acquire(&qlk);
+    while(q->head != q->tail){
+      m = q->ring[q->head++ % QLEN];
+      if(m.hwnd == 0 && m.message != W32M_QUIT)
+        continue;               // its window was destroyed
+      got = 1;
+      break;
+    }
+    seen = q->kick;
+    release(&qlk);
+    if(got){
+      releasesleep(&wm);
+      if(copyout(p->vm->pagetable, uptr, (char *)&m, sizeof(m)) < 0)
+        return -1;
+      return m.message == W32M_QUIT ? 0 : 1;
+    }
+    // Queue empty: synthesize WM_PAINT for a window that needs it.
+    for(int k = nz - 1; k >= 0; k--){
+      int i = z[k];
+      if(shown(i) && wins[i].owner == p->tgid && !rempty(&wins[i].upd)){
+        m.hwnd = hwnd_of(i);
+        m.message = W32M_PAINT;
+        m.wparam = 0;
+        m.lparam = 0;
+        releasesleep(&wm);
+        if(copyout(p->vm->pagetable, uptr, (char *)&m, sizeof(m)) < 0)
+          return -1;
+        return 1;
+      }
+    }
+    if(timeout_ms == 0 || p->killed ||
+       (timeout_ms > 0 && workqueue_now() >= deadline)){
+      releasesleep(&wm);
+      return p->killed ? -1 : 2;            // 2: timed out, no message
+    }
+    releasesleep(&wm);
+    if(timeout_ms > 0 && !armed){
+      uint64 now = workqueue_now();
+      mod_delayed_work(&w32wq, &q->timer, deadline > now ? deadline - now : 1);
+      armed = 1;
+    }
+    acquire(&qlk);
+    // Sleep unless something was posted or invalidated since we looked.
+    if(q->kick == seen && q->head == q->tail && !p->killed)
+      sleep(q, &qlk);
+    release(&qlk);
+    if(timeout_ms > 0 && workqueue_now() < deadline)
+      armed = 0;                // woken early; re-arm for the remainder
+    acquiresleep(&wm);
+  }
+}
+
+static long
+sys_beginpaint(int i, uint64 uptr)
+{
+  struct w32_paint ps;
+  memset(&ps, 0, sizeof(ps));
+  ps.rc = wins[i].rc;
+  ps.update = wins[i].upd;
+  ps.active = i == active;
+  runion(&wins[i].painting, wins[i].upd);
+  wins[i].upd.left = wins[i].upd.right = 0;
+  releasesleep(&wm);
+  if(copyout(myproc()->vm->pagetable, uptr, (char *)&ps, sizeof(ps)) < 0)
+    return -1;
+  return 0;
+}
+
+static uint32
+gdi_pixel(uint32 colorref)
+{
+  uint32 r = colorref & 0xff, g = (colorref >> 8) & 0xff,
+         b = (colorref >> 16) & 0xff;
+  return fbk.rgb ? (r | g << 8 | b << 16) : (b | g << 8 | r << 16);
+}
+
+// Rasterize one batch of drawing commands into window i's surface.  Runs
+// without lk: only the owner draws, and only the owner (or its exit) frees
+// the surface; the compositor may read a half-drawn surface, which merely
+// shows up once more after EndPaint recomposes.
+static long
+sys_gdi(uint32 h, uint64 ubuf, int len)
+{
+  struct proc *p = myproc();
+  char *buf;
+  if(len <= 0)
+    return 0;
+  if(len > 32768)
+    return -1;
+  if((buf = win_alloc(len)) == 0)
+    return -1;
+  if(copyin(p->vm->pagetable, buf, ubuf, len) < 0){
+    win_free(buf);
+    return -1;
+  }
+  acquiresleep(&wm);
+  int i = index_of(h);
+  if(i < 0 || wins[i].owner != p->tgid || !wins[i].back){
+    releasesleep(&wm);
+    win_free(buf);
+    return -1;
+  }
+  uint32 *surf = wins[i].back;  // off screen until EndPaint
+  int sw = wins[i].sw, sh = wins[i].sh;
+  releasesleep(&wm);
+
+  int off = 0, n = 0;
+  while(off + (int)sizeof(struct w32_gdicmd) <= len){
+    struct w32_gdicmd *c = (struct w32_gdicmd *)(buf + off);
+    int textlen = c->len;
+    int next = off + sizeof(*c) + ((textlen + 3) & ~3);
+    if(next > len)
+      break;
+    // Clip to the command's clip box and the surface.
+    int cl = c->clip_left > 0 ? c->clip_left : 0;
+    int ct = c->clip_top > 0 ? c->clip_top : 0;
+    int cr = c->clip_right < sw ? c->clip_right : sw;
+    int cb = c->clip_bottom < sh ? c->clip_bottom : sh;
+    uint32 px = gdi_pixel(c->color);
+    if(c->op == GDI_FILL){
+      int x0 = c->x0 > cl ? c->x0 : cl, y0 = c->y0 > ct ? c->y0 : ct;
+      int x1 = c->x1 < cr ? c->x1 : cr, y1 = c->y1 < cb ? c->y1 : cb;
+      for(int y = y0; y < y1; y++){
+        uint32 *row = surf + y * sw;
+        for(int x = x0; x < x1; x++)
+          row[x] = px;
+      }
+    } else if(c->op == GDI_TEXT){
+      const char *t = (const char *)(c + 1);
+      for(int k = 0; k < textlen; k++){
+        int ch = (uchar)t[k], gx = c->x0 + k * FONT_W;
+        if(ch < FONT_FIRST || ch > FONT_LAST || gx >= cr)
+          continue;
+        const uchar *g = font8x16[ch - FONT_FIRST];
+        for(int r = 0; r < FONT_H; r++){
+          int y = c->y0 + r;
+          if(y < ct || y >= cb)
+            continue;
+          uint bits = g[r];
+          if(c->y1)
+            bits |= bits >> 1;          // bold
+          for(int b = 0; b < FONT_W; b++){
+            int x = gx + b;
+            if(x >= cl && x < cr && (bits & (0x80 >> b)))
+              surf[y * sw + x] = px;
+          }
+        }
+      }
+    }
+    off = next;
+    n++;
+  }
+  win_free(buf);
+  return n;
+}
+
+// SetDIBitsToDevice: copy a user bitmap into window i's surface, row by
+// row, converting COLORREF to the frame buffer's pixel order.
+static long
+sys_blit(uint32 h, uint64 uarg)
+{
+  struct proc *p = myproc();
+  struct w32_blit b;
+  if(copyin(p->vm->pagetable, (char *)&b, uarg, sizeof(b)) < 0 ||
+     b.w <= 0 || b.h <= 0 || b.w > 2048 || b.h > 2048 || b.pitch < b.w)
+    return -1;
+  acquiresleep(&wm);
+  int i = index_of(h);
+  if(i < 0 || wins[i].owner != p->tgid || !wins[i].back){
+    releasesleep(&wm);
+    return -1;
+  }
+  uint32 *surf = wins[i].back;  // off screen until EndPaint
+  int sw = wins[i].sw, sh = wins[i].sh;
+  releasesleep(&wm);
+
+  int cl = b.clip_left > 0 ? b.clip_left : 0;
+  int ct = b.clip_top > 0 ? b.clip_top : 0;
+  int cr = b.clip_right < sw ? b.clip_right : sw;
+  int cb = b.clip_bottom < sh ? b.clip_bottom : sh;
+  int x0 = b.x > cl ? b.x : cl, x1 = b.x + b.w < cr ? b.x + b.w : cr;
+  if(x1 <= x0)
+    return 0;
+  // The native RGB scanout order is numerically identical to COLORREF.
+  // Copy directly into the private back surface in that common case; the
+  // old path allocated a row, walked the user page table into it, then ran
+  // one conversion loop per pixel even though gdi_pixel() was an identity.
+  if(fbk.rgb){
+    for(int r = 0; r < b.h; r++){
+      int y = b.y + r;
+      if(y < ct || y >= cb)
+        continue;
+      uint64 src = b.pixels + ((uint64)r * b.pitch + (x0 - b.x)) * 4;
+      uint32 *d = surf + y * sw + x0;
+      if(copyin(p->vm->pagetable, (char *)d, src, (x1 - x0) * 4) < 0)
+        return -1;
+    }
+    return 0;
+  }
+  uint32 *row = win_alloc((x1 - x0) * 4);
+  if(!row)
+    return -1;
+  for(int r = 0; r < b.h; r++){
+    int y = b.y + r;
+    if(y < ct || y >= cb)
+      continue;
+    uint64 src = b.pixels + ((uint64)r * b.pitch + (x0 - b.x)) * 4;
+    if(copyin(p->vm->pagetable, (char *)row, src, (x1 - x0) * 4) < 0){
+      win_free(row);
+      return -1;
+    }
+    uint32 *d = surf + y * sw + x0;
+    for(int x = 0; x < x1 - x0; x++)
+      d[x] = gdi_pixel(row[x]);
+  }
+  win_free(row);
+  return 0;
 }
 
 uint64
 sys_win32k(void)
 {
-  int op; uint64 a1,a2,a3;
-  struct proc *p=myproc();
-  if(argint(0,&op)<0 || argaddr(1,&a1)<0 || argaddr(2,&a2)<0 || argaddr(3,&a3)<0)
+  int op;
+  uint64 a1, a2, a3;
+  struct proc *p = myproc();
+
+  if(argint(0, &op) < 0 || argaddr(1, &a1) < 0 || argaddr(2, &a2) < 0 ||
+     argaddr(3, &a3) < 0)
     return -1;
-  if(op==W32_CREATE){
-    struct w32_create c;
-    if(copyin(p->vm->pagetable,(char*)&c,a1,sizeof(c))<0 || c.w<=0 || c.h<=0)
-      return -1;
-    if(fb_kernel_info(&fb)<0 || c.w>fb.width || c.h>fb.height) return -1;
+
+  switch(op){
+  case W32_CREATE:
+    return sys_create(a1);
+  case W32_GETMSG:
+    return sys_getmsg(a1, (int)a2);
+  case W32_GDI:
+    return sys_gdi((uint32)a1, a2, (int)a3);
+  case W32_BLIT:
+    return sys_blit((uint32)a1, a2);
+  case W32_OVERLAY:
+    // No overlay plane on the FIMD yet (windows 1-3 could serve): the
+    // window paints its video through its surface.
+    return 0;
+  case W32_SCREEN: {
+    // Only the geometry: acquiring the display here would freeze the
+    // console for a program that never creates a window.
+    struct fb_kinfo geo;
     acquiresleep(&wm);
-    if(!shadow) shadow=win_alloc(fb.width*fb.height*4);
-    int i; for(i=0;i<MAXW && wins[i].used;i++); 
-    if(i==MAXW || !shadow){ releasesleep(&wm); return -1; }
-    uint32 *front=win_alloc(c.w*c.h*4), *back=win_alloc(c.w*c.h*4);
-    if(!front || !back){ win_free(front); win_free(back); releasesleep(&wm); return -1; }
-    uint gen=wins[i].gen+1; memset(&wins[i],0,sizeof(wins[i]));
-    wins[i].used=1; wins[i].gen=gen; wins[i].owner=p->tgid; wins[i].style=c.style;
-    wins[i].rc=(struct w32_rect){c.x,c.y,c.x+c.w,c.y+c.h};
-    wins[i].width=c.w; wins[i].height=c.h; wins[i].front=front; wins[i].back=back;
-    safestrcpy(wins[i].title,c.title,sizeof(wins[i].title));
-    if(nz == 0 && fbcon_pause) fbcon_pause(1);
-    if(curx < 0){ curx=fb.width/2; cury=fb.height/2; }
-    z[nz++]=i; active=i;
-    invalidate(i); compose(); uint32 h=hwnd(i); releasesleep(&wm); return h;
+    if(fb_ok){
+      int v = fbk.width | (fbk.height << 16);
+      releasesleep(&wm);
+      return v;
+    }
+    releasesleep(&wm);
+    if(fb_kernel_info(&geo) < 0)
+      return -1;
+    return geo.width | (geo.height << 16);
   }
-  if(op==W32_GETMSG){
-    struct kqueue *q=getqueue(p->tgid,1); struct w32_msg m;
-    acquire(&qlock);
-    while(q->head==q->tail && !p->killed) sleep(q,&qlock);
-    if(p->killed){ release(&qlock); return -1; }
-    m=q->msg[q->head++%QLEN]; release(&qlock);
-    return copyout(p->vm->pagetable,a1,(char*)&m,sizeof(m))<0 ? -1 : 1;
+  case W32_POST: {
+    struct w32_msg m;
+    if(copyin(p->vm->pagetable, (char *)&m, a1, sizeof(m)) < 0)
+      return -1;
+    acquiresleep(&wm);
+    if(m.hwnd == 0)
+      post_to(p->tgid, 0, m.message, m.wparam, m.lparam);
+    else {
+      int i = index_of(m.hwnd);
+      if(i >= 0)
+        post_to(wins[i].owner, m.hwnd, m.message, m.wparam, m.lparam);
+    }
+    releasesleep(&wm);
+    return 1;
   }
-  if(op==W32_POST){
-    struct w32_msg m; if(copyin(p->vm->pagetable,(char*)&m,a1,sizeof(m))<0) return -1;
-    acquiresleep(&wm); int i=windex(m.hwnd); if(i>=0) post(wins[i].owner,m.hwnd,m.message,m.wparam,m.lparam);
-    releasesleep(&wm); return i<0?-1:0;
+  case W32_QUIT:
+    acquiresleep(&wm);
+    post_to(p->tgid, 0, W32M_QUIT, a1, 0);
+    releasesleep(&wm);
+    return 1;
+  case W32_GETACTIVE: {
+    acquiresleep(&wm);
+    uint32 h = active >= 0 && wins[active].used ? hwnd_of(active) : 0;
+    releasesleep(&wm);
+    return h;
   }
-  if(op==W32_QUIT){ post(p->tgid,0,W32M_QUIT,a1,0); return 0; }
-  if(op==W32_SCREEN){ if(fb_kernel_info(&fb)<0)return -1; return fb.width|(fb.height<<16); }
-  if(op==W32_GETACTIVE) return active>=0?hwnd(active):0;
+  case W32_ENUM: {
+    uint32 out[MAXW];
+    int n = 0, max = (int)a2;
+    acquiresleep(&wm);
+    for(uint s = 1; s <= seqno && n < MAXW; s++)
+      for(int i = 0; i < MAXW; i++)
+        if(wins[i].used && wins[i].seq == s &&
+           (a3 || ((wins[i].style & W32S_CAPTION) &&
+                   (wins[i].style & W32S_VISIBLE) &&
+                   !(wins[i].style & W32S_NOTASKBAR))))
+          out[n++] = hwnd_of(i);
+    releasesleep(&wm);
+    if(n > max)
+      n = max;
+    if(n > 0 && copyout(p->vm->pagetable, a1, (char *)out, n * sizeof(uint32)) < 0)
+      return -1;
+    return n;
+  }
+  }
+
+  // The rest name a window.
   acquiresleep(&wm);
-  int i=windex(a1); if(i<0){ releasesleep(&wm); return -1; }
-  struct kwnd *w=&wins[i]; int mine=w->owner==p->tgid;
-  if(op==W32_DESTROY && mine){ destroy(i); releasesleep(&wm); return 0; }
-  if(op==W32_ACTIVATE){ raise(i); releasesleep(&wm); return 0; }
-  if(op==W32_SHOW){ w->minimized=!a2; if(a2)w->style|=W32S_VISIBLE; compose(); releasesleep(&wm); return 0; }
-  if(op==W32_INVALIDATE && mine){ invalidate(i); releasesleep(&wm); return 0; }
-  if(op==W32_BEGINPAINT && mine){
-    struct w32_paint ps={w->rc,w->update,i==active}; w->painting=w->update;
-    memset(&w->update,0,sizeof(w->update)); releasesleep(&wm);
-    return copyout(p->vm->pagetable,a2,(char*)&ps,sizeof(ps))<0?-1:0;
+  int i = index_of((uint32)a1);
+  if(i < 0){
+    releasesleep(&wm);
+    return -1;
   }
-  if(op==W32_ENDPAINT && mine){
-    struct w32_rect r=w->painting; if(r.right<=r.left||r.bottom<=r.top)r=(struct w32_rect){0,0,w->width,w->height};
-    for(int y=r.top;y<r.bottom;y++) memmove(w->front+y*w->width+r.left,w->back+y*w->width+r.left,(r.right-r.left)*4);
-    w->painted=1; compose(); releasesleep(&wm); return 0;
+  struct kwnd *w = &wins[i];
+  int mine = w->owner == p->tgid;
+  switch(op){
+  case W32_DESTROY:
+    if(!mine)
+      break;
+    destroy_locked(i);
+    releasesleep(&wm);
+    return 0;
+  case W32_SHOW:
+    if(a2){
+      w->minimized = 0;
+      w->style |= W32S_VISIBLE;
+      if(w->style & W32S_CAPTION)
+        activate(i);
+      else
+        raise_win(i);
+    } else if(!w->minimized){
+      if(w->style & W32S_CAPTION)
+        w->minimized = 1;
+      else
+        w->style &= ~W32S_VISIBLE;
+      damage_screen(w->rc);
+      if(active == i){
+        active = -1;
+        activate_next();
+      }
+    }
+    shell_notify();
+    releasesleep(&wm);
+    return 0;
+  case W32_ACTIVATE:
+    if(w->minimized){
+      w->minimized = 0;
+      invalidate_screen_on(i, w->rc);
+    }
+    activate(i);
+    releasesleep(&wm);
+    return 0;
+  case W32_SETSHELL:
+    if(!mine)
+      break;
+    shellw = i;
+    releasesleep(&wm);
+    return 0;
+  case W32_ENDPAINT: {
+    if(!mine)
+      break;
+    // Show what was just drawn: recompose the painted area on screen.
+    struct w32_rect r = w->painting;
+    w->painting.left = w->painting.right = 0;
+    if(!w->painted){
+      w->painted = 1;
+      r.left = r.top = 0;
+      r.right = w->sw;
+      r.bottom = w->sh;
+    }
+    // Double buffering: the compositor only ever reads the front surface,
+    // so it never shows a half-painted window (a background fill without
+    // the picture on top was the flicker in overlapping areas).
+    struct w32_rect wr = { 0, 0, w->sw, w->sh };
+    struct w32_rect cp = risect(r, wr);
+    if(!rempty(&cp))
+    for(int y = cp.top; y < cp.bottom; y++)
+      memmove(w->surf + y * w->sw + cp.left, w->back + y * w->sw + cp.left,
+              (cp.right - cp.left) * 4);
+    r.left += w->rc.left; r.right += w->rc.left;
+    r.top += w->rc.top; r.bottom += w->rc.top;
+    window_to_screen(i, r);
+    releasesleep(&wm);
+    return 0;
   }
-  if(op==W32_GDI && mine){
-    uint len=a3; if(len==0||len>S5PV210_GUI_SIZE/4){releasesleep(&wm);return -1;}
-    char *buf=win_alloc(len); releasesleep(&wm); if(!buf)return -1;
-    if(copyin(p->vm->pagetable,buf,a2,len)<0){win_free(buf);return -1;}
-    acquiresleep(&wm); i=windex(a1); if(i<0){releasesleep(&wm);win_free(buf);return -1;} w=&wins[i];
-    uint off=0; while(off+sizeof(struct w32_gdicmd)<=len){struct w32_gdicmd *c=(void*)(buf+off);off+=sizeof(*c);if(off+c->len>len)break;if(c->op==GDI_FILL)fill(w,c);else if(c->op==GDI_TEXT)text(w,c,buf+off);off+=(c->len+3)&~3;}
-    releasesleep(&wm); win_free(buf); return 0;
+  case W32_BEGINPAINT:
+    if(!mine)
+      break;
+    return sys_beginpaint(i, a2);       // releases lk
+  case W32_INVALIDATE: {
+    if(!mine)
+      break;
+    struct w32_rect r;
+    if(a2){
+      releasesleep(&wm);
+      if(copyin(p->vm->pagetable, (char *)&r, a2, sizeof(r)) < 0)
+        return -1;
+      acquiresleep(&wm);
+      if((i = index_of((uint32)a1)) < 0)
+        break;
+      r.left += wins[i].rc.left; r.right += wins[i].rc.left;
+      r.top += wins[i].rc.top; r.bottom += wins[i].rc.top;
+    } else {
+      r = w->rc;
+    }
+    invalidate_screen_on(i, r);
+    releasesleep(&wm);
+    return 0;
   }
-  if(op==W32_GETINFO){ struct w32_info in={w->rc,w->style,w->owner,w->minimized,i==active}; releasesleep(&wm); return copyout(p->vm->pagetable,a2,(char*)&in,sizeof(in))<0?-1:0; }
-  if(op==W32_SETTEXT && mine){ char title[64]; releasesleep(&wm); if(copyinstr(p->vm->pagetable,title,a2,sizeof(title))<0)return -1; acquiresleep(&wm); i=windex(a1); if(i>=0)safestrcpy(wins[i].title,title,64); releasesleep(&wm); return i<0?-1:0; }
-  releasesleep(&wm); return -1;
+  case W32_MOVE: {
+    if(!mine)
+      break;
+    struct w32_rect r;
+    releasesleep(&wm);
+    if(copyin(p->vm->pagetable, (char *)&r, a2, sizeof(r)) < 0)
+      return -1;
+    acquiresleep(&wm);
+    if((i = index_of((uint32)a1)) < 0 || rempty(&r))
+      break;
+    struct w32_rect old = wins[i].rc;
+    int nw = r.right - r.left, nh = r.bottom - r.top;
+    if(nw != wins[i].sw || nh != wins[i].sh){
+      uint32 *ns = win_alloc((uint64)nw * nh * 4);
+      uint32 *nb = ns ? win_alloc((uint64)nw * nh * 4) : 0;
+      if(!ns || !nb){
+        if(ns)
+          win_free(ns);
+        break;
+      }
+      win_free(wins[i].surf);
+      win_free(wins[i].back);
+      wins[i].surf = ns;
+      wins[i].back = nb;
+      wins[i].sw = nw;
+      wins[i].sh = nh;
+      wins[i].painted = 0;
+      wins[i].upd.left = wins[i].upd.top = 0;
+      wins[i].upd.right = nw;
+      wins[i].upd.bottom = nh;
+      struct kq *q = queue_of(wins[i].owner, 0);
+      if(q)
+        kick(q);
+    }
+    wins[i].rc = r;
+    compose(old);
+    compose(r);
+    releasesleep(&wm);
+    return 0;
+  }
+  case W32_SETTEXT: {
+    if(!mine)
+      break;
+    char t[64];
+    releasesleep(&wm);
+    if(copyinstr(p->vm->pagetable, t, a2, sizeof(t)) < 0)
+      return -1;
+    acquiresleep(&wm);
+    if((i = index_of((uint32)a1)) < 0)
+      break;
+    safestrcpy(wins[i].title, t, sizeof(wins[i].title));
+    struct w32_rect cap = wins[i].rc;
+    cap.bottom = cap.top + W32_FRAME + W32_CAPTION_H;
+    invalidate_screen_on(i, cap);
+    shell_notify();
+    releasesleep(&wm);
+    return 0;
+  }
+  case W32_GETTEXT: {
+    char t[64];
+    int max = (int)a3;
+    safestrcpy(t, w->title, sizeof(t));
+    releasesleep(&wm);
+    if(max <= 0)
+      return 0;
+    if(max > (int)sizeof(t))
+      max = sizeof(t);
+    t[max - 1] = 0;
+    int n = strlen(t);
+    if(copyout(p->vm->pagetable, a2, t, n + 1) < 0)
+      return -1;
+    return n;
+  }
+  case W32_GETINFO: {
+    struct w32_info info;
+    info.rc = w->rc;
+    info.style = w->style;
+    info.owner = w->owner;
+    info.minimized = w->minimized;
+    info.active = i == active;
+    releasesleep(&wm);
+    if(copyout(p->vm->pagetable, a2, (char *)&info, sizeof(info)) < 0)
+      return -1;
+    return 0;
+  }
+  }
+  releasesleep(&wm);
+  return -1;
 }
 
 static void
 win32k_init(void)
 {
-  initsleeplock(&wm,"win32k"); initlock(&qlock,"win32k-q");
-  initlock(&rawlock,"win32k-input"); initlock(&poollock,"win32k-pool");
-  init_workqueue(&input_wq,"win32k",1); init_work(&input_work,input_workfn);
-  printf("win32k: Tiny210 compositor, 16 MiB cached surface arena\n");
+  initsleeplock(&wm, "win32k");
+  initlock(&qlk, "win32k-queues");
+  initlock(&rawlk, "win32k-input");
+  initlock(&poollock, "win32k-pool");
+  init_workqueue(&w32wq, "win32k", 1);
+  init_work(&input_work, input_work_fn);
+  init_workqueue(&presentwq, "win32k-present", 1);
+  init_work(&present_work, present_fn);
+  for(int i = 0; i < MAXQ; i++)
+    init_delayed_work(&queues[i].timer, timer_fn);
+  printf("win32k: Tiny210 window manager, %d KiB surface arena\n",
+         S5PV210_GUI_SIZE / 1024);
 }
-subsys_initcall("win32k",win32k_init);
+
+subsys_initcall("win32k", win32k_init);

@@ -23,6 +23,15 @@
 #define IRQ(i, n)     { (i), (i), IORESOURCE_IRQ, n }
 
 #ifdef TINY210_QEMU
+/* QEMU's cubieboard has no display controller.  s3c-fb and the FIMD KMS
+   driver still run, against a register block that is plain RAM just above
+   the frame buffer: everything they program reads back, the VSYNC
+   interrupt never comes (no IRQ resource, so KMS uses timer vblank), and
+   the pictures they scan out can be read from guest memory. */
+static const struct s3c_fb_panel qemu_panel =
+  {"QEMU", 640, 480, 60,  16, 48, 96, 10, 33, 2, 0, 1, 1, 0};
+static struct s3c_fb_platdata fb_pdata = { &qemu_panel, 0 };
+#define FIMD_EMUL_PA (DRAM_BASE + S5PV210_FB_OFFSET + S5PV210_FB_SIZE)
 static struct device board_devices[] = {
   { .name = "sun4i-intc",  .resource = { MEM(0x01C20400, 0x400, "intc") }, .nresource = 1 },
   { .name = "sun4i-timer", .resource = { MEM(0x01C20C00, 0x400, "timer"), IRQ(22, "timer0") }, .nresource = 2 },
@@ -33,9 +42,12 @@ static struct device board_devices[] = {
      the OHCI companion at 0x01C14400 has no driver yet). */
   { .name = "s5p-ehci",    .resource = { MEM(0x01C14000, 0x400, "ehci"), IRQ(39, "ehci0") }, .nresource = 2 },
 #endif
-  /* No display in QEMU: plain RAM, so /dev/fb0 and mmap() can be tested. */
-  { .name = "simple-framebuffer",
-    .resource = { MEM(DRAM_BASE + S5PV210_FB_OFFSET, S5PV210_FB_SIZE, "framebuffer") }, .nresource = 1 },
+  /* No display in QEMU: plain RAM, so /dev/fb0, /dev/dri/card0 and their
+     mmap() can be tested. */
+  { .name = "s3c-fb", .driver_data = &fb_pdata,
+    .resource = { MEM(FIMD_EMUL_PA, 0x10000, "fimd-ram"),
+                  MEM(DRAM_BASE + S5PV210_FB_OFFSET, S5PV210_FB_SIZE, "framebuffer") },
+    .nresource = 2 },
 };
 #else
 #define REG(a) (*(volatile uint32*)(uintptr)(a))
@@ -162,8 +174,9 @@ static struct device board_devices[] = {
 #endif
   { .name = "s3c-fb", .driver_data = &fb_pdata,
     .resource = { MEM(0xF8000000, 0x10000, "fimd"),
-                  MEM(DRAM_BASE + S5PV210_FB_OFFSET, S5PV210_FB_SIZE, "framebuffer") },
-    .nresource = 2 },
+                  MEM(DRAM_BASE + S5PV210_FB_OFFSET, S5PV210_FB_SIZE, "framebuffer"),
+                  IRQ(65, "lcd-vsync") },   /* VIC2 bit 1: LCD[1] VSYNC */
+    .nresource = 3 },
 };
 #endif
 #define NDEVICES (sizeof(board_devices)/sizeof(board_devices[0]))

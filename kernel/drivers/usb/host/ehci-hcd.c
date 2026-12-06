@@ -830,6 +830,80 @@ static const char *speed_name[] = {"full", "low", "high"};
 
 static void enumerate(int speed, int hub, int port, int depth);
 
+// Composite HID devices -- a Logitech Unifying receiver has its keyboard on
+// interface 0 and its mouse on interface 1 -- get one more usb_device per
+// further HID interface with an interrupt-IN endpoint, so usbkbd and
+// usbmouse each bind their own interface (Linux binds drivers per
+// interface).  The extra usb_devices share the device's ehci_dev: same
+// address and EP0, and each interrupt endpoint has its own QH there.
+#define HID_IF_MAX 4
+struct hid_if {
+  uint8 number, subclass, protocol, ep, interval;
+  uint16 mps;
+};
+static struct usb_device ifdevs[NDEV_MAX];
+static int nifdev;
+
+static int
+parse_more_hid(uint8 *c, int total, int first, struct hid_if *out)
+{
+  int n = 0, cur = -1;
+  for(int off = 0; off + 2 <= total && c[off] >= 2; off += c[off]){
+    uint8 *d = c + off;
+    if(d[1] == USB_DT_INTERFACE){
+      cur = -1;
+      if(d[3] != 0 || d[2] == first || d[5] != 3 || n >= HID_IF_MAX)
+        continue;                 // alternate setting, the first, not HID
+      memset(&out[n], 0, sizeof(out[n]));
+      out[n].number = d[2];
+      out[n].subclass = d[6];
+      out[n].protocol = d[7];
+      cur = n++;
+    } else if(d[1] == USB_DT_ENDPOINT && cur >= 0 && (d[3] & 3) == 3 &&
+              (d[2] & 0x80) && out[cur].ep == 0){
+      out[cur].ep = d[2] & 0xf;
+      out[cur].mps = (d[4] | d[5] << 8) & 0x7ff;
+      out[cur].interval = d[6];
+    }
+  }
+  return n;
+}
+
+static void
+register_more_hid(struct usb_device *u, struct hid_if *hif, int n)
+{
+  for(int i = 0; i < n; i++){
+    if(hif[i].ep == 0)
+      continue;
+    if(nifdev >= NDEV_MAX){
+      printf("ehci: no room for interface %d of %x:%x\n", hif[i].number,
+             u->vendor, u->product);
+      return;
+    }
+    struct usb_device *x = &ifdevs[nifdev++];
+    memset(x, 0, sizeof(*x));
+    x->ops = u->ops;
+    x->host_private = u->host_private;
+    x->vendor = u->vendor;
+    x->product = u->product;
+    x->class = 3;
+    x->subclass = hif[i].subclass;
+    x->protocol = hif[i].protocol;
+    x->address = u->address;
+    x->ep0_max_packet = u->ep0_max_packet;
+    x->interface_number = hif[i].number;
+    x->interrupt_in_ep = hif[i].ep;
+    x->interrupt_in_max_packet = hif[i].mps;
+    x->interrupt_in_interval = hif[i].interval;
+    x->dev.name = "usb-device";
+    printf("ehci:   interface %d: HID %d/%d intr in %d, mps %d\n", hif[i].number,
+           hif[i].subclass, hif[i].protocol, hif[i].ep, hif[i].mps);
+    if(usb_device_register(x) < 0)
+      printf("ehci: cannot register interface %d of %x:%x\n", hif[i].number,
+             u->vendor, u->product);
+  }
+}
+
 static void
 parse_config(struct usb_device *u, uint8 *c, int total)
 {
@@ -979,11 +1053,16 @@ enumerate(int speed, int hub, int port, int depth)
     hub_ports(u, depth);
     return;
   }
+  // Read the other HID interfaces from desc now: the probes below may
+  // reuse that buffer for their own control transfers.
+  struct hid_if hif[HID_IF_MAX];
+  int nhif = parse_more_hid(desc, total, u->interface_number, hif);
   u->dev.name = "usb-device";
   EHCI_ENUM_LOG("register non-hub addr=%d vid:pid=%x:%x on usb bus\n",
                 addr, u->vendor, u->product);
   if(usb_device_register(u) < 0)
     printf("ehci: cannot register %x:%x\n", u->vendor, u->product);
+  register_more_hid(u, hif, nhif);
 }
 
 static int

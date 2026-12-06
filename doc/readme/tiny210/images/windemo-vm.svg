@@ -1,0 +1,252 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2100" height="1100" viewBox="0 0 2100 1100" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="2100" height="1100" fill="#fafbfc"/>
+<text x="1050.0" y="36" font-size="22" fill="#111" text-anchor="middle" font-weight="bold">windemo 进程的虚拟地址空间：一张 L1 页表（4096 项 × 1 MiB = 4 GiB），用户窗口在下，内核身份映射在上</text>
+<text x="1050.0" y="60" font-size="12.5" fill="#555" text-anchor="middle" font-weight="normal">ARMv7 短描述符 · TTBR0 一张表 · KERNBASE = 0：内核 VA = PA · 用户只能访问 [0, 0x20000000)（PTE_U / AP=11） · 方块高度不按比例 · 数值来自 _windemo ELF 和 QEMU 的 /proc/8/status</text>
+<text x="500.0" y="92" font-size="15" fill="#111" text-anchor="middle" font-weight="bold">虚拟地址（windemo 看到的 = 内核看到的）</text>
+<rect x="18" y="104" width="702" height="480" rx="10" fill="#f6effc" fill-opacity="0.55" stroke="#7b3fb3" stroke-width="1.2"/>
+<text x="30" y="124" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">L1[0x200..0xFFF]</text>
+<text x="30" y="141" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal">uvmcreate 从内核 L1</text>
+<text x="30" y="156" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal">整张拷来（16 KiB）</text>
+<text x="30" y="171" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal">AP=01：只有特权态</text>
+<text x="30" y="186" font-size="10.5" fill="#c62828" text-anchor="start" font-weight="normal">用户访问 → 权限 fault</text>
+<rect x="300" y="116" width="400" height="58" rx="4" fill="#fdecea" fill-opacity="1" stroke="#c62828" stroke-width="1.4"/>
+<text x="310" y="134" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">外设 SFR（Device，XN）</text>
+<text x="310" y="150" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">0xF8000000 FIMD · 0xF2000000 VIC0..3</text>
+<text x="310" y="165" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">0xEC200000 EHCI · 0xE2500000 PWM</text>
+<text x="292" y="178" font-size="11" fill="#7b3fb3" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0xE0000000</text>
+<rect x="300" y="174" width="400" height="36" rx="4" fill="#f6f8fa" fill-opacity="1" stroke="#57606a" stroke-width="1.4"/>
+<text x="310" y="196.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="bold">没有映射（0x40000000..0xDFFFFFFF）</text>
+<text x="292" y="214" font-size="11" fill="#7b3fb3" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x40000000</text>
+<rect x="300" y="210" width="400" height="36" rx="4" fill="#f6f8fa" fill-opacity="1" stroke="#57606a" stroke-width="1.4"/>
+<text x="310" y="232.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="bold">DRAM 余下 · 不映射</text>
+<text x="292" y="250" font-size="11" fill="#7b3fb3" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x28400000</text>
+<rect x="300" y="246" width="400" height="70" rx="4" fill="#fdf0f0" fill-opacity="1" stroke="#c62828" stroke-width="1.4"/>
+<text x="310" y="264" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">帧缓冲保留区 4 MiB（Normal-NC，XN）</text>
+<text x="310" y="280" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">slot 0 +0 · slot 1 +0x200000</text>
+<text x="310" y="295" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">光标缓冲 +0x377000（72×64×4）</text>
+<text x="292" y="320" font-size="11" fill="#7b3fb3" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x28000000</text>
+<rect x="300" y="316" width="400" height="70" rx="4" fill="#e8f4e8" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="310" y="334" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">GUI arena 16 MiB（Normal，TEX=1）</text>
+<text x="310" y="350" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">shadow + 每个窗口的 surf / back</text>
+<text x="310" y="365" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">windemo 5 个窗口 ≈ 5.4 MiB</text>
+<text x="292" y="390" font-size="11" fill="#7b3fb3" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x27000000</text>
+<rect x="300" y="386" width="400" height="86" rx="4" fill="#e3edfb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="310" y="404" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">kalloc 页池（bss 之后 → PHYSTOP = 0x27000000）</text>
+<text x="310" y="420" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">windemo 的用户页、L2 表、内核栈</text>
+<text x="310" y="435" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">都是从这里取的 4 KiB 页</text>
+<text x="310" y="450" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">内核经 kva = pa 直接访问</text>
+<rect x="300" y="472" width="400" height="70" rx="4" fill="#ebedf9" fill-opacity="1" stroke="#3949ab" stroke-width="1.4"/>
+<text x="310" y="490" font-size="12.5" fill="#3949ab" text-anchor="start" font-weight="bold">内核映像 text / data / ramdisk / bss</text>
+<text x="310" y="506" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">roots[256][4096]：L1 根表池</text>
+<text x="310" y="521" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">（每张 16 KiB，16 KiB 对齐）</text>
+<text x="292" y="546" font-size="11" fill="#7b3fb3" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x20008000</text>
+<rect x="300" y="542" width="400" height="30" rx="4" fill="#f6f8fa" fill-opacity="1" stroke="#57606a" stroke-width="1.4"/>
+<text x="310" y="561.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="bold">ATAGs / 零页</text>
+<text x="292" y="576" font-size="11" fill="#7b3fb3" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x20000000</text>
+<rect x="18" y="598" width="702" height="440" rx="10" fill="#e4f5f2" fill-opacity="0.55" stroke="#00796b" stroke-width="1.2"/>
+<text x="30" y="618" font-size="12.5" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">L1[0x000..0x1FF]</text>
+<text x="30" y="635" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal">用户窗口 512 MiB</text>
+<text x="30" y="650" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">MAXVA = 0x20000000</text>
+<text x="30" y="665" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal">（DRAM 从这里开始，</text>
+<text x="30" y="680" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal">用户窗口必须在它下面）</text>
+<rect x="300" y="610" width="400" height="40" rx="4" fill="#f6f8fa" fill-opacity="1" stroke="#57606a" stroke-width="1.4"/>
+<text x="310" y="634.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="bold">空（0x18000000..0x1FFFFFFF）</text>
+<text x="292" y="654" font-size="11" fill="#00796b" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x18000000</text>
+<rect x="300" y="650" width="400" height="70" rx="4" fill="#fff4e5" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="310" y="668" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">mmap 窗口 128 MiB：1 MiB 用户段（无 L2）</text>
+<text x="310" y="684" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">windemo：空（不 mmap 任何设备）</text>
+<text x="310" y="699" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">drmtest：slot0 → 0x10000000，slot1 → 0x10200000</text>
+<text x="292" y="724" font-size="11" fill="#00796b" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x10000000</text>
+<rect x="300" y="720" width="400" height="40" rx="4" fill="#f6f8fa" fill-opacity="1" stroke="#57606a" stroke-width="1.4"/>
+<text x="310" y="744.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="bold">空 · sbrk 上限 0x02000000（uvmalloc 拒绝）</text>
+<text x="292" y="764" font-size="11" fill="#00796b" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x0001C000</text>
+<rect x="300" y="760" width="400" height="66" rx="4" fill="#e8f4e8" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="310" y="778" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">堆（sbrk）32 KiB = 一次 morecore</text>
+<text x="310" y="794" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">term_thread 栈 16 KiB + 16（malloc）</text>
+<text x="310" y="809" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">其余小块：窗口结构、路径…</text>
+<text x="292" y="830" font-size="11" fill="#00796b" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x00014000</text>
+<text x="692" y="756" font-size="10.5" fill="#2e7d32" text-anchor="end" font-weight="bold">sz = VmSize</text>
+<rect x="300" y="826" width="400" height="52" rx="4" fill="#e4f5f2" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<text x="310" y="844" font-size="12.5" fill="#00796b" text-anchor="start" font-weight="bold">用户栈 4 页（USTACKPAGES）</text>
+<text x="310" y="860" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">主线程 sp 从 0x14000 往下长</text>
+<text x="292" y="882" font-size="11" fill="#00796b" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x00010000</text>
+<rect x="300" y="878" width="400" height="30" rx="4" fill="#fdecea" fill-opacity="1" stroke="#c62828" stroke-width="1.4"/>
+<text x="310" y="897.0" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">保护页（PTE_U 清掉）</text>
+<text x="292" y="912" font-size="11" fill="#00796b" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x0000F000</text>
+<rect x="300" y="908" width="400" height="66" rx="4" fill="#e3edfb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="310" y="926" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">bss 0x65C8..0xE914（约 33 KiB）</text>
+<text x="310" y="942" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">batch[16384]：GDI 批处理缓冲</text>
+<text x="310" y="957" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">win32 窗口表、term 缓冲 …</text>
+<text x="292" y="978" font-size="11" fill="#00796b" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x000065C8</text>
+<rect x="300" y="974" width="400" height="52" rx="4" fill="#ebedf9" fill-opacity="1" stroke="#3949ab" stroke-width="1.4"/>
+<text x="310" y="992" font-size="12.5" fill="#3949ab" text-anchor="start" font-weight="bold">text + data（0x65C8 B，入口 main = 0）</text>
+<text x="310" y="1008" font-size="10.8" fill="#444" text-anchor="start" font-weight="normal">win32.o + thread.o + ulib 静态链接</text>
+<text x="292" y="1030" font-size="11" fill="#00796b" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x00000000</text>
+<text x="500.0" y="1066" font-size="12.5" fill="#c62828" text-anchor="middle" font-weight="bold">进程里看不到：显存 slot、GUI arena、FIMD 寄存器（都是特权段）</text>
+<text x="1025.0" y="92" font-size="15" fill="#111" text-anchor="middle" font-weight="bold">页表对象与物理页</text>
+<rect x="760" y="104" width="530" height="210" rx="10" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.5"/>
+<text x="774" y="126" font-size="13.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">L1 根表 roots[i]（内核 .bss 里的静态池，256 张）</text>
+<text x="776" y="150" font-size="11.5" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">L1[0x000]</text>
+<text x="920" y="150" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">→ L2 表（kalloc 一页，用前 1 KiB）</text>
+<text x="776" y="172" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">L1[0x001..0x0FF]</text>
+<text x="920" y="172" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">0：没映射</text>
+<text x="776" y="194" font-size="11.5" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">L1[0x100..0x17F]</text>
+<text x="920" y="194" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">mmap 窗口：1 MiB 用户段（windemo 全 0）</text>
+<text x="776" y="216" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">L1[0x200..0x26F]</text>
+<text x="920" y="216" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">内核 RAM 段（PA 0x20000000..0x26FFFFFF）</text>
+<text x="776" y="238" font-size="11.5" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">L1[0x270..0x27F]</text>
+<text x="920" y="238" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">GUI arena 段（devices.c SECTION_RAM）</text>
+<text x="776" y="260" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">L1[0x280..0x283]</text>
+<text x="920" y="260" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">帧缓冲段（SECTION_NC，XN）</text>
+<text x="776" y="282" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">L1[0xE00..0xFFF]</text>
+<text x="920" y="282" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">外设段（SECTION_DEV）：只在用到的 MiB</text>
+<rect x="760" y="330" width="530" height="214" rx="10" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
+<text x="774" y="352" font-size="13.5" fill="#00796b" text-anchor="start" font-weight="bold">L2 表（256 项 × 4 KiB，覆盖 VA 0..0xFFFFF）</text>
+<text x="776" y="378" font-size="11.5" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">[0x00..0x0E]</text>
+<text x="890" y="378" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">15 页 image：text/data/bss（exec 用 uvmalloc 装入）</text>
+<text x="776" y="400" font-size="11.5" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">[0x0F]</text>
+<text x="890" y="400" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">保护页：映射着，但 PTE_U 清掉 → 用户访问 fault</text>
+<text x="776" y="422" font-size="11.5" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">[0x10..0x13]</text>
+<text x="890" y="422" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">4 页用户栈</text>
+<text x="776" y="444" font-size="11.5" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">[0x14..0x1B]</text>
+<text x="890" y="444" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">8 页堆（sbrk）</text>
+<text x="776" y="466" font-size="11.5" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">[0x1C..0xFF]</text>
+<text x="890" y="466" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">0：没映射（往上长靠 sbrk / uvmalloc）</text>
+<text x="776" y="492" font-size="11.5" fill="#2e7d32" text-anchor="start" font-weight="bold">共 28 个用户页 = 0x1C000 = 114688 B（QEMU：/proc/8/status VmSize）</text>
+<text x="776" y="514" font-size="11" fill="#555" text-anchor="start" font-weight="normal">每个 PTE = kalloc 页的 PA | PTE_NORMAL | PTE_U（Normal，TEX=1）</text>
+<rect x="760" y="560" width="530" height="172" rx="10" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="774" y="582" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">谁用这张表</text>
+<text x="776" y="606.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">pid 8 windemo（主线程）：p-&gt;vm = vmspace，refcount 2</text>
+<text x="776" y="623.5" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">pid 10 windemo（term_thread，thread_create → clone）：</text>
+<text x="776" y="641.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">    同一个 vmspace、同一张 L1；栈在堆里 malloc 的 16 KiB</text>
+<text x="776" y="658.5" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">pid 9 sh（fork + exec）：fork 时 uvmcopy 逐页复制，</text>
+<text x="776" y="676.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">    exec 换成 sh 自己的 L1（VmSize 32768）；经 pty 和 windemo 通信</text>
+<text x="776" y="693.5" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">切换进程：switchuvm → install(L1) → 写 TTBR0 + flush_tlb</text>
+<text x="776" y="711.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">内核栈：每个 proc 一页 kalloc，trapframe 在栈顶</text>
+<rect x="760" y="750" width="530" height="330" rx="10" fill="#ffffff" fill-opacity="1" stroke="#444" stroke-width="1.5"/>
+<text x="774" y="772" font-size="13.5" fill="#111" text-anchor="start" font-weight="bold">物理 DRAM（S5PV210 DMC0，0x20000000 起 512 MiB）</text>
+<rect x="776" y="786" width="498" height="26" rx="4" fill="#f6f8fa" fill-opacity="1" stroke="#57606a" stroke-width="1.2"/>
+<text x="786" y="803.0" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="bold">0x28400000..   未用（不映射）</text>
+<rect x="776" y="812" width="498" height="40" rx="4" fill="#fdf0f0" fill-opacity="1" stroke="#c62828" stroke-width="1.2"/>
+<text x="786" y="836.0" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold">0x28000000  帧缓冲保留区：FIMD window 0 / 4 DMA 读</text>
+<rect x="776" y="852" width="498" height="40" rx="4" fill="#e8f4e8" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="786" y="876.0" font-size="11.5" fill="#2e7d32" text-anchor="start" font-weight="bold">0x27000000  GUI arena：win32k 合成，CPU 专用</text>
+<rect x="776" y="892" width="498" height="70" rx="4" fill="#e3edfb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="786" y="931.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">kalloc 页池：windemo 的 28 个用户页 + L2 表 + 内核栈</text>
+<rect x="776" y="962" width="498" height="34" rx="4" fill="#ebedf9" fill-opacity="1" stroke="#3949ab" stroke-width="1.2"/>
+<text x="786" y="983.0" font-size="11.5" fill="#3949ab" text-anchor="start" font-weight="bold">0x20008000  内核映像（roots[] 在 bss）</text>
+<rect x="776" y="996" width="498" height="24" rx="4" fill="#f6f8fa" fill-opacity="1" stroke="#57606a" stroke-width="1.2"/>
+<text x="786" y="1012.0" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="bold">0x20000000  ATAGs</text>
+<rect x="790.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="806.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="823.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="839.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="856.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="872.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="889.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="905.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="922.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="938.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="955.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="971.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="988.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1004.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1021.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1037.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1054.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1070.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1087.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1103.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1120.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1136.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1153.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1169.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1186.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1202.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1219.0" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<rect x="1235.5" y="936" width="12" height="12" rx="2" fill="#00796b" fill-opacity="0.85" stroke="#00796b" stroke-width="0.5"/>
+<text x="786" y="1042" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">用户页在 kalloc 池里不连续（kfree 链表顺序），图中小方块只是示意</text>
+<text x="786" y="1060" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">D-cache 关（SCTLR.C = 0，只开 I-cache）：所有数据访问都直达 DDR</text>
+<path d="M700,793 L740,793 L740,400 L758,400" fill="none" stroke="#00796b" stroke-width="1.6" marker-end="url(#ar)"/>
+<path d="M700,685 L710,685 L710,194 L758,194" fill="none" stroke="#c25a00" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<path d="M700,281 L725,281 L725,260 L758,260" fill="none" stroke="#c62828" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<path d="M1025.0,544 L1025.0,558" fill="none" stroke="#00796b" stroke-width="1.4" marker-end="url(#ar)"/>
+<text x="1700.0" y="92" font-size="15" fill="#111" text-anchor="middle" font-weight="bold">windemo 重画一个窗口时，数据在这些地址之间怎么走</text>
+<rect x="1320" y="104" width="760" height="400" rx="10" fill="#ffffff" fill-opacity="1" stroke="#444" stroke-width="1.5"/>
+<circle cx="1346" cy="132" r="11" fill="#00796b"/>
+<text x="1346" y="136.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="1366" y="137" font-size="13" fill="#00796b" text-anchor="start" font-weight="bold">WndProc 收到 WM_PAINT</text>
+<text x="1366" y="156" font-size="11" fill="#444" text-anchor="start" font-weight="normal">GetMessage = W32_GETMSG：线程睡在 win32k 的消息队列 kq，被 post_win 唤醒</text>
+<circle cx="1346" cy="184" r="11" fill="#1f5fae"/>
+<text x="1346" y="188.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="1366" y="189" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold">GDI 命令写进 batch[]（用户 bss）</text>
+<text x="1366" y="208" font-size="11" fill="#444" text-anchor="start" font-weight="normal">FillRect / TextOut 只记录命令，VA 0x65C8 起；不碰任何像素</text>
+<circle cx="1346" cy="236" r="11" fill="#1f5fae"/>
+<text x="1346" y="240.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="1366" y="241" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold">W32_GDI：内核读用户页</text>
+<text x="1366" y="260" font-size="11" fill="#444" text-anchor="start" font-weight="normal">sys_gdi → copyin：walk(L1[0] → L2) 得 PA，内核按 kva = PA 拷到 arena 临时缓冲</text>
+<circle cx="1346" cy="288" r="11" fill="#2e7d32"/>
+<text x="1346" y="292.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="1366" y="293" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">内核画进 back（arena 0x27xxxxxx）</text>
+<text x="1366" y="312" font-size="11" fill="#444" text-anchor="start" font-weight="normal">back 是窗口自己的离屏表面，用户 VA 里不存在，只能经系统调用改</text>
+<circle cx="1346" cy="340" r="11" fill="#2e7d32"/>
+<text x="1346" y="344.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="1366" y="345" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">W32_ENDPAINT：back → surf → shadow</text>
+<text x="1366" y="364" font-size="11" fill="#444" text-anchor="start" font-weight="normal">window_to_screen 只拷没被上层窗口挡住的部分；damage ∪= 这块</text>
+<circle cx="1346" cy="392" r="11" fill="#c62828"/>
+<text x="1346" y="396.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="1366" y="397" font-size="13" fill="#c62828" text-anchor="start" font-weight="bold">present_fn：shadow → 后台 slot</text>
+<text x="1366" y="416" font-size="11" fill="#444" text-anchor="start" font-weight="normal">copy_to_buffer 写 0x28000000 / 0x28200000（不在屏上的那块），再 drm_client_flip</text>
+<circle cx="1346" cy="444" r="11" fill="#c62828"/>
+<text x="1346" y="448.2" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="1366" y="449" font-size="13" fill="#c62828" text-anchor="start" font-weight="bold">VSYNC：FIMD 换到新 slot</text>
+<text x="1366" y="468" font-size="11" fill="#444" text-anchor="start" font-weight="normal">影子寄存器锁存 VIDW00ADD0B0；window 0 DMA 按物理地址读，不经过 MMU</text>
+<rect x="1320" y="520" width="760" height="250" rx="10" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1334" y="542" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold">windemo 的 5 个窗口在 GUI arena 里占多少（800×480，surf + back 各一块）</text>
+<text x="1336" y="566" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold">窗口</text>
+<text x="1450" y="566" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold">样式</text>
+<text x="1700" y="566" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold">大小</text>
+<text x="1810" y="566" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold">w×h×4</text>
+<text x="1930" y="566" font-size="11.5" fill="#111" text-anchor="start" font-weight="bold">×2（surf+back）</text>
+<text x="1336" y="588" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">Desktop</text>
+<text x="1450" y="588" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WS_POPUP|WS_BOTTOM</text>
+<text x="1700" y="588" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">800×480</text>
+<text x="1810" y="588" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">1500 KiB</text>
+<text x="1930" y="588" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">3000 KiB</text>
+<text x="1336" y="608" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">File Explorer</text>
+<text x="1450" y="608" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WS_OVERLAPPEDWINDOW</text>
+<text x="1700" y="608" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">370×360</text>
+<text x="1810" y="608" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">520 KiB</text>
+<text x="1930" y="608" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">1041 KiB</text>
+<text x="1336" y="628" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">System</text>
+<text x="1450" y="628" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WS_OVERLAPPEDWINDOW</text>
+<text x="1700" y="628" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">260×118</text>
+<text x="1810" y="628" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">120 KiB</text>
+<text x="1930" y="628" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">240 KiB</text>
+<text x="1336" y="648" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">Tiny210 Terminal</text>
+<text x="1450" y="648" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WS_OVERLAPPEDWINDOW</text>
+<text x="1700" y="648" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">480×270</text>
+<text x="1810" y="648" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">506 KiB</text>
+<text x="1930" y="648" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">1012 KiB</text>
+<text x="1336" y="668" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">Taskbar</text>
+<text x="1450" y="668" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WS_POPUP|WS_TOPMOST</text>
+<text x="1700" y="668" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">800×36</text>
+<text x="1810" y="668" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">112 KiB</text>
+<text x="1930" y="668" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">225 KiB</text>
+<text x="1336" y="688" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">shadow（整屏，win32k 一份）</text>
+<text x="1930" y="688" font-size="11" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">1500 KiB</text>
+<text x="1336" y="714" font-size="11.5" fill="#2e7d32" text-anchor="start" font-weight="bold">合计</text>
+<text x="1930" y="714" font-size="11.5" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">6.9 MiB / 16 MiB</text>
+<text x="1336" y="742" font-size="10.8" fill="#666" text-anchor="start" font-weight="normal">win_alloc 按页串分配（向上取整到 4 KiB）；W32_MOVE 改大小时重新分配两块。</text>
+<rect x="1320" y="786" width="760" height="160" rx="10" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1.5"/>
+<text x="1334" y="808" font-size="13.5" fill="#c25a00" text-anchor="start" font-weight="bold">对照：drmtest（用户态 DRM master）把显存映射进自己的地址空间</text>
+<text x="1336" y="832" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">MAP_DUMB 给 offset = slot × 0x200000 → mmap(card0) → kms_mmap → remap_pfn_range</text>
+<text x="1336" y="853" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">mmap_find_area 从 0x10000000 找空的 1 MiB 段：L1[0x100..0x101] = 0x28000000 段（AP=11 用户可写）</text>
+<text x="1336" y="874" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">L1[0x102..0x103] = 0x28200000 段；用户直接写像素，再 PAGE_FLIP</text>
+<text x="1336" y="895" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">fork 时 uvmcopy 直接复制这些 L1 项：父子共享同一块显存（MAP_SHARED 语义）</text>
+<text x="1336" y="916" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">windemo 没有这些：它的像素全在内核的 arena 里，靠系统调用间接画</text>
+<rect x="1320" y="962" width="760" height="118" rx="10" fill="#fdecea" fill-opacity="1" stroke="#c62828" stroke-width="1.3"/>
+<text x="1334" y="984" font-size="13.5" fill="#c62828" text-anchor="start" font-weight="bold">为什么 windemo 碰不到显存</text>
+<text x="1336" y="1008" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">L1[0x270..0x283] 是从内核 L1 拷来的特权段（AP=01）：用户态读写直接权限 fault，进程被杀</text>
+<text x="1336" y="1029" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">所以应用画错（坐标越界）只会被内核裁掉；内核里画错才会越界（例如 compose 负长度 memmove</text>
+<text x="1336" y="1050" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">  从 arena 读穿到 0x28400000，2026-12-06 已修）</text>
+</svg>

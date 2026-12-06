@@ -8,6 +8,8 @@ int main(void) {
   mknod("/dev/console",1,0);
   mknod("/dev/ttyS0",3,0);
   mknod("/dev/fb0",5,0);    /* FB: present when a framebuffer driver registered */
+  mkdir("/dev/dri");
+  mknod("/dev/dri/card0",6,0);  /* DRM: present when a KMS driver registered */
   mkdir("/dev/input");
   /* eventN = Nth registered input device: K1-K8 buttons first, then USB
      keyboards.  mknod fails harmlessly when the node already exists. */

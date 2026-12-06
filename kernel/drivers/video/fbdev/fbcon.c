@@ -62,8 +62,15 @@ fbcon_register(uint32 *buf, uint32 w, uint32 h)
 void
 fbcon_pause(int pause)
 {
-  paused = pause;
-  if(!pause && fb){
+  // Nested: /dev/fb0 users, win32k and the DRM master each pause the
+  // console once and resume it once; it redraws when the last one leaves.
+  if(pause){
+    paused++;
+    return;
+  }
+  if(paused > 0)
+    paused--;
+  if(!paused && fb){
     fill(0, 0, xres, yres, bg);
     cx = cy = 0;
   }

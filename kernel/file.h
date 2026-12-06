@@ -48,3 +48,4 @@ struct inode {
 #define TTYS0   3   // Mini UART terminal (/dev/ttyS0)
 #define INPUT   4   // input subsystem evdev (/dev/input/event0)
 #define FB      5   // frame buffer (/dev/fb0)
+#define DRM     6   // DRM/KMS card (/dev/dri/card0)

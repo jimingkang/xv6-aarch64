@@ -74,7 +74,7 @@ SHARED = vm syscall stubs runtime fdt initcall irq time
 OWN = setup atag devices
 ifeq ($(QEMU_TEST),1)
 DRIVERS = irqchip/irq-sun4i clocksource/timer-sun4i tty/serial/8250_sun4i block/ramdisk_embed \
-  video/fbdev/fbmem video/fbdev/simplefb
+  video/fbdev/fbmem video/fbdev/s3c-fb video/fbdev/fbcon
 # QEMU_USB=1: the A10's EHCI0 (QEMU bus usb-bus.0) plus the USB core and HID
 # drivers, for debugging USB under QEMU (.vscode/launch.json).
 ifeq ($(QEMU_USB),1)
@@ -87,7 +87,7 @@ DRIVERS = clk/clk-s5pv210 watchdog/s3c2410_wdt irqchip/irq-vic clocksource/samsu
   mmc/host/sdhci-s3c mmc/host/sdcore input/keyboard/s5pv210-keys tty/vt/keyboard usb/core/usb usb/host/ehci-hcd hid/usbhid/usbkbd hid/usbhid/usbmouse usb/dwc2/hcd net/usb/usbnet net/wireless/mt7601u net/wireless/wpa_crypto base/firmware
 FIRMWARE = mt7601u
 endif
-DRIVERS += video/win32k
+DRIVERS += video/win32k gpu/drm/drm_drv gpu/drm/drm_simple_kms gpu/drm/exynos/exynos_drm_fimd
 # LCD panel (devices.c table): s70 (7", 800x480, default), h43, w50, a70.
 S5PV210_LCD ?= s70
 LCD_INDEX = $(if $(filter s70,$(S5PV210_LCD)),0,$(if $(filter h43,$(S5PV210_LCD)),1,$(if $(filter w50,$(S5PV210_LCD)),2,$(if $(filter a70,$(S5PV210_LCD)),3,$(error S5PV210_LCD must be s70, h43, w50 or a70)))))
@@ -98,7 +98,7 @@ OBJS = $(addprefix $(BUILD)/kernel/,$(addsuffix .o,$(CORE))) \
   $(BUILD)/port/printf.o $(if $(filter 1,$(QEMU_TEST)),$(BUILD)/ramdisk.o) $(BUILD)/initcode-embed.o \
   $(BUILD)/version.o \
   $(addprefix $(BUILD)/firmware/,$(addsuffix .o,$(FIRMWARE)))
-COMMANDS = armcheck sh echo cat ls mkdir rm wc grep kill ln stressfs forktest fbtest evtest wifi dhcp ping tftpclient reboot windemo
+COMMANDS = armcheck sh echo cat ls mkdir rm wc grep kill ln stressfs forktest fbtest drmtest evtest wifi dhcp ping tftpclient reboot windemo explorer notepad calc cmd taskmgr
 UPROGS = $(BUILD)/user/_init $(addprefix $(BUILD)/user/_,$(COMMANDS))
 ULIB = $(BUILD)/user/ulib.o $(BUILD)/user/printf.o $(BUILD)/user/umalloc.o $(BUILD)/shared/usys.o $(BUILD)/user-runtime.o $(BUILD)/shared/div.o
 IMG = $(BUILD)/xv6-tiny210
@@ -255,7 +255,13 @@ $(BUILD)/user/init.o: $(S)/init.c
 	$(ARM_CC) $(FLAGS) -c $< -o $@
 $(BUILD)/user/_%: $(BUILD)/user/%.o $(ULIB)
 	$(ARM_LD) -m armelf --gc-sections -z max-page-size=4096 -N -e main -Ttext 0 -o $@ $^
-$(BUILD)/user/_windemo: $(BUILD)/user/windemo.o $(BUILD)/user/win32.o $(BUILD)/user/thread.o $(ULIB)
+# Windowed programs link user32 (win32.c); windemo and cmd read a pty on a
+# second thread.
+WINPROGS_THREAD = windemo cmd
+WINPROGS = explorer notepad calc taskmgr
+$(addprefix $(BUILD)/user/_,$(WINPROGS_THREAD)): $(BUILD)/user/_%: $(BUILD)/user/%.o $(BUILD)/user/win32.o $(BUILD)/user/thread.o $(ULIB)
+	$(ARM_LD) -m armelf --gc-sections -z max-page-size=4096 -N -e main -Ttext 0 -o $@ $^
+$(addprefix $(BUILD)/user/_,$(WINPROGS)): $(BUILD)/user/_%: $(BUILD)/user/%.o $(BUILD)/user/win32.o $(ULIB)
 	$(ARM_LD) -m armelf --gc-sections -z max-page-size=4096 -N -e main -Ttext 0 -o $@ $^
 $(BUILD)/mkfs: mkfs/mkfs.c kernel/fs.h kernel/types.h kernel/param.h
 	@mkdir -p $(@D)
@@ -392,4 +398,4 @@ check: $(BUILD)/bl1-hosttest
 	python3 $(P)/test_shell.py
 clean:
 	rm -rf $(BUILD)
--include $(wildcard $(BUILD)/kernel/*.d $(BUILD)/port/*.d $(BUILD)/shared/*.d $(BUILD)/user/*.d $(BUILD)/drivers/*/*.d $(BUILD)/drivers/*/*/*.d)
+-include $(wildcard $(BUILD)/kernel/*.d $(BUILD)/port/*.d $(BUILD)/shared/*.d $(BUILD)/user/*.d $(BUILD)/drivers/*/*.d $(BUILD)/drivers/*/*/*.d $(BUILD)/drivers/*/*/*/*.d)

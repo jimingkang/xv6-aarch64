@@ -1,0 +1,205 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="1200" viewBox="0 0 1760 1200" font-family="'PingFang SC','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="12">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="arO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d35400"/></marker><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2160a0"/></marker><marker id="arP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a93d8c"/></marker><marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b57"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+<rect width="1760" height="1200" fill="#ffffff"/>
+<text x="880" y="34" text-anchor="middle" font-size="22" font-weight="600" fill="#222">Tiny210 显示相关硬件连接：Cortex-A8（ARM32）、VIC/IRQ、FIMD 及其 DMA、CMU、GPIO、LCD、I2C、USB 输入</text>
+<text x="880" y="58" text-anchor="middle" font-size="13" fill="#555">实板地址（DRAM 从 0x20000000 开始）。实线 = 本移植在用；虚线 = 硬件有，本移植没用或没核实。橙色 = 中断，蓝色 = 总线访问/DMA，紫色 = 显示信号。</text>
+<rect x="20" y="80" width="1280" height="700" rx="12" fill="#fafbfd" stroke="#444" stroke-width="1.8"/>
+<text x="36" y="102" text-anchor="start" font-size="16" font-weight="600" fill="#222">S5PV210 SoC</text>
+<rect x="50" y="115" width="290" height="150" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="60" y="135" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">Cortex-A8 CPU（ARMv7-A，单核）</text>
+<text x="60" y="153.0" text-anchor="start" font-size="11.5" fill="#333">xv6 ARM32 内核，SVC/IRQ 模式</text>
+<text x="60" y="169.5" text-anchor="start" font-size="11.5" fill="#333">MMU：1 MiB section + 4 KiB L2 页</text>
+<text x="60" y="186.0" text-anchor="start" font-size="11.5" fill="#333">帧缓冲区映射为 Normal non-cacheable</text>
+<text x="60" y="202.5" text-anchor="start" font-size="11.5" fill="#333">IRQ 向量 vectors.S → arch_handle_irq()</text>
+<text x="60" y="219.0" text-anchor="start" font-size="11.5" fill="#333">CPU 自己写像素（无 GPU/2D 引擎）</text>
+<rect x="50" y="300" width="290" height="190" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="60" y="320" text-anchor="start" font-size="13" font-weight="600" fill="#d35400">VIC0..3（PL192）0xF2000000</text>
+<text x="60" y="338.0" text-anchor="start" font-size="11.5" fill="#333">4 × 32 路，展平成 IRQ 0..127</text>
+<text x="60" y="354.5" text-anchor="start" font-size="11.5" fill="#333">IRQ 25 = VIC0 bit 25：PWM timer4</text>
+<text x="60" y="371.0" text-anchor="start" font-size="11.5" fill="#333">IRQ 55 = VIC1 bit 23：USB EHCI</text>
+<text x="60" y="387.5" text-anchor="start" font-size="11.5" fill="#333">IRQ 65 = VIC2 bit 1：LCD VSYNC</text>
+<text x="60" y="404.0" text-anchor="start" font-size="11.5" fill="#333">（帧中断，FIMD → VIC2）</text>
+<text x="60" y="420.5" text-anchor="start" font-size="11.5" fill="#333">irq-vic.c：request_irq / generic_handle_irq</text>
+<rect x="380" y="115" width="420" height="375" rx="8" fill="#fdf6ee" stroke="#d35400" stroke-width="1.6"/>
+<text x="392" y="137" text-anchor="start" font-size="14" font-weight="600" fill="#d35400">FIMD 显示控制器 0xF8000000</text>
+<rect x="392" y="150" width="190" height="62" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="402" y="170" text-anchor="start" font-size="12" font-weight="600" fill="#b34700">Window 0 DMA</text>
+<text x="402" y="188" text-anchor="start" font-size="11" fill="#333">总线主控读 slot 0/1</text>
+<text x="402" y="204" text-anchor="start" font-size="11" fill="#333">ADD0B0/ADD1B0/ADD2</text>
+<rect x="596" y="150" width="192" height="62" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="606" y="170" text-anchor="start" font-size="12" font-weight="600" fill="#b34700">Window 4 DMA</text>
+<text x="606" y="188" text-anchor="start" font-size="11" fill="#333">读光标缓冲（ARGB）</text>
+<text x="606" y="204" text-anchor="start" font-size="11" fill="#333">VIDOSD4A/B 位置</text>
+<rect x="392" y="222" width="396" height="40" rx="6" fill="#fff" stroke="#999" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="402" y="242" text-anchor="start" font-size="12" font-weight="600" fill="#777">Window 1–3 DMA（空闲）</text>
+<rect x="392" y="272" width="396" height="58" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="402" y="292" text-anchor="start" font-size="12" font-weight="600" fill="#b34700">混合器（alpha / 色键）</text>
+<text x="402" y="310" text-anchor="start" font-size="11" fill="#333">window 4 逐像素 alpha 叠在 window 0 上（BLD_PIX, BLENDCON）</text>
+<rect x="392" y="340" width="190" height="74" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="402" y="360" text-anchor="start" font-size="12" font-weight="600" fill="#b34700">时序发生器</text>
+<text x="402" y="378" text-anchor="start" font-size="11" fill="#333">VIDTCON0..2</text>
+<text x="402" y="394" text-anchor="start" font-size="11" fill="#333">VCLK = HCLK/(CLKVAL+1)</text>
+<text x="402" y="410" text-anchor="start" font-size="11" fill="#333">HSYNC VSYNC VDEN</text>
+<rect x="596" y="340" width="192" height="74" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="606" y="360" text-anchor="start" font-size="12" font-weight="600" fill="#b34700">中断发生器</text>
+<text x="606" y="378" text-anchor="start" font-size="11" fill="#333">VIDINTCON0/1</text>
+<text x="606" y="394" text-anchor="start" font-size="11" fill="#333">INTFRMEN + VSYNC</text>
+<text x="606" y="410" text-anchor="start" font-size="11" fill="#333">INTFRMPND</text>
+<rect x="392" y="424" width="396" height="56" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="402" y="444" text-anchor="start" font-size="12" font-weight="600" fill="#b34700">影子寄存器 / SHADOWCON 0x034</text>
+<text x="402" y="462" text-anchor="start" font-size="11" fill="#333">地址和窗口寄存器 VSYNC 锁存；bit 0/4 通道使能；bit 14 保护 window 4</text>
+<rect x="840" y="115" width="200" height="100" rx="6" fill="#fff" stroke="#2e8b57" stroke-width="1.2"/>
+<text x="850" y="135" text-anchor="start" font-size="13" font-weight="600" fill="#2e8b57">CMU 时钟</text>
+<text x="850" y="153.0" text-anchor="start" font-size="11.5" fill="#333">HCLK_DSYS 166.75 MHz</text>
+<text x="850" y="169.5" text-anchor="start" font-size="11.5" fill="#333">CLK_GATE_IP1 bit 0：FIMD</text>
+<text x="850" y="186.0" text-anchor="start" font-size="11.5" fill="#333">CLK_GATE_IP1 bit 17：EHCI</text>
+<rect x="840" y="240" width="200" height="80" rx="6" fill="#fff" stroke="#a93d8c" stroke-width="1.2"/>
+<text x="850" y="260" text-anchor="start" font-size="13" font-weight="600" fill="#a93d8c">SYSCON</text>
+<text x="850" y="278.0" text-anchor="start" font-size="11.5" fill="#333">DISPLAY_CONTROL</text>
+<text x="850" y="294.5" text-anchor="start" font-size="11.5" fill="#333">0xE0107008[1:0] = 2</text>
+<text x="850" y="311.0" text-anchor="start" font-size="11.5" fill="#333">FIMD → RGB 引脚</text>
+<rect x="840" y="345" width="200" height="130" rx="6" fill="#fff" stroke="#a93d8c" stroke-width="1.2"/>
+<text x="850" y="365" text-anchor="start" font-size="13" font-weight="600" fill="#a93d8c">GPIO：GPF0..GPF3</text>
+<text x="850" y="383.0" text-anchor="start" font-size="11.5" fill="#333">function 2 = LCD，PUD 关</text>
+<text x="850" y="399.5" text-anchor="start" font-size="11.5" fill="#333">GPF0[0..3] HSYNC VSYNC</text>
+<text x="850" y="416.0" text-anchor="start" font-size="11.5" fill="#333">       VDEN VCLK</text>
+<text x="850" y="432.5" text-anchor="start" font-size="11.5" fill="#333">GPF0[7:4] GPF1 GPF2</text>
+<text x="850" y="449.0" text-anchor="start" font-size="11.5" fill="#333">GPF3[3:0] → VD[23:0]</text>
+<rect x="1070" y="115" width="210" height="110" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="1080" y="135" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">DMC0（DDR2 控制器）</text>
+<text x="1080" y="153.0" text-anchor="start" font-size="11.5" fill="#333">总线从设备</text>
+<text x="1080" y="169.5" text-anchor="start" font-size="11.5" fill="#333">CPU、FIMD、EHCI</text>
+<text x="1080" y="186.0" text-anchor="start" font-size="11.5" fill="#333">都经它访问内存</text>
+<rect x="50" y="615" width="220" height="120" rx="6" fill="#fff" stroke="#2e8b57" stroke-width="1.2"/>
+<text x="60" y="635" text-anchor="start" font-size="13" font-weight="600" fill="#2e8b57">PWM 定时器</text>
+<text x="60" y="653.0" text-anchor="start" font-size="11.5" fill="#333">timer4：100 Hz tick（IRQ 25）</text>
+<text x="60" y="669.5" text-anchor="start" font-size="11.5" fill="#333">  → vblank 定时器模拟</text>
+<text x="60" y="686.0" text-anchor="start" font-size="11.5" fill="#333">timer3：时钟源 /16</text>
+<text x="60" y="702.5" text-anchor="start" font-size="11.5" fill="#333">  → clock_us、vblank 时间戳</text>
+<rect x="290" y="615" width="220" height="120" rx="6" fill="#fff" stroke="#999" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="300" y="635" text-anchor="start" font-size="13" font-weight="600" fill="#777">PDMA0/1、MDMA（PL330）</text>
+<text x="300" y="653.0" text-anchor="start" font-size="11.5" fill="#333">通用 DMA 控制器</text>
+<text x="300" y="669.5" text-anchor="start" font-size="11.5" fill="#333">显示不用：FIMD 自带</text>
+<text x="300" y="686.0" text-anchor="start" font-size="11.5" fill="#333">总线主控 DMA</text>
+<rect x="530" y="615" width="240" height="120" rx="6" fill="#fff" stroke="#999" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="540" y="635" text-anchor="start" font-size="13" font-weight="600" fill="#777">I2C0..2</text>
+<text x="540" y="653.0" text-anchor="start" font-size="11.5" fill="#333">本移植没有 I2C 驱动</text>
+<text x="540" y="669.5" text-anchor="start" font-size="11.5" fill="#333">触摸屏 / 面板控制若走 I2C</text>
+<text x="540" y="686.0" text-anchor="start" font-size="11.5" fill="#333">（取决于 LCD 模组，未核实）</text>
+<rect x="790" y="615" width="250" height="120" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="800" y="635" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">USB EHCI 0xEC200000</text>
+<text x="800" y="653.0" text-anchor="start" font-size="11.5" fill="#333">IRQ 55；周期调度轮询中断端点</text>
+<text x="800" y="669.5" text-anchor="start" font-size="11.5" fill="#333">只在启动时枚举（无热插拔）</text>
+<text x="800" y="686.0" text-anchor="start" font-size="11.5" fill="#333">低/全速设备需经高速 hub</text>
+<text x="800" y="702.5" text-anchor="start" font-size="11.5" fill="#333">每个 HID 接口一个 usb_device</text>
+<rect x="40" y="535" width="1250" height="34" rx="4" fill="#e8eef6" stroke="#2160a0" stroke-width="1.2"/>
+<text x="665" y="557" text-anchor="middle" font-size="12.5" font-weight="600" fill="#2160a0">AXI / AHB / APB 总线矩阵（CPU 和各总线主控 ↔ DMC、外设寄存器）</text>
+<rect x="1320" y="80" width="425" height="700" rx="12" fill="#f7f7f7" stroke="#777" stroke-width="1.4"/>
+<text x="1336" y="102" text-anchor="start" font-size="16" font-weight="600" fill="#444">板上 / 片外</text>
+<rect x="1335" y="115" width="395" height="210" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="1345" y="135" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">DDR2（DRAM 0x20000000 起）</text>
+<text x="1345" y="153.0" text-anchor="start" font-size="11.5" fill="#333">0x20008000 内核</text>
+<text x="1345" y="169.5" text-anchor="start" font-size="11.5" fill="#333">0x27000000 win32k surface arena 16 MiB（不可缓存，D-cache 关）</text>
+<text x="1345" y="186.0" text-anchor="start" font-size="11.5" fill="#333">0x28000000 帧缓冲保留区 4 MiB（不可缓存）</text>
+<text x="1345" y="202.5" text-anchor="start" font-size="11.5" fill="#333">  +0       slot 0（fbcon，/dev/fb0）</text>
+<text x="1345" y="219.0" text-anchor="start" font-size="11.5" fill="#333">  +2 MiB   slot 1（KMS 第二扫描槽）</text>
+<text x="1345" y="235.5" text-anchor="start" font-size="11.5" fill="#333">  +0x377000 光标缓冲 72×64×4</text>
+<text x="1345" y="252.0" text-anchor="start" font-size="11.5" fill="#333">EHCI 的 qTD/QH 和收发缓冲也在 DRAM</text>
+<rect x="1335" y="345" width="395" height="250" rx="6" fill="#fff" stroke="#a93d8c" stroke-width="1.2"/>
+<text x="1345" y="365" text-anchor="start" font-size="13" font-weight="600" fill="#a93d8c">LCD 模组（默认 S70，800×480）</text>
+<text x="1345" y="383.0" text-anchor="start" font-size="11.5" fill="#333">RGB 24 位并口：VD[23:0]</text>
+<text x="1345" y="399.5" text-anchor="start" font-size="11.5" fill="#333">HSYNC、VSYNC、VDEN（DE）、VCLK 27.79 MHz</text>
+<text x="1345" y="416.0" text-anchor="start" font-size="11.5" fill="#333">极性按面板表（VCLK 反相）</text>
+<text x="1345" y="432.5" text-anchor="start" font-size="11.5" fill="#333">约 57 Hz（实测 vblank 16865 us）</text>
+<rect x="1350" y="480" width="175" height="100" rx="6" fill="#fff" stroke="#999" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="1360" y="500" text-anchor="start" font-size="12" font-weight="600" fill="#777">背光</text>
+<text x="1360" y="518" text-anchor="start" font-size="11" fill="#333">由底板/模组控制</text>
+<text x="1360" y="534" text-anchor="start" font-size="11" fill="#333">内核没有驱动</text>
+<text x="1360" y="550" text-anchor="start" font-size="11" fill="#333">（PWM 或一线，未核实）</text>
+<rect x="1540" y="480" width="175" height="100" rx="6" fill="#fff" stroke="#999" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="1550" y="500" text-anchor="start" font-size="12" font-weight="600" fill="#777">触摸屏</text>
+<text x="1550" y="518" text-anchor="start" font-size="11" fill="#333">未接（无 EV_ABS）</text>
+<text x="1550" y="534" text-anchor="start" font-size="11" fill="#333">接口可能是 I2C</text>
+<text x="1550" y="550" text-anchor="start" font-size="11" fill="#333">或一线，未核实</text>
+<rect x="1335" y="615" width="395" height="120" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="1345" y="635" text-anchor="start" font-size="13" font-weight="600" fill="#2160a0">USB hub → 罗技 Unifying 接收器 46d:c534</text>
+<text x="1345" y="653.0" text-anchor="start" font-size="11.5" fill="#333">全速设备，经 hub 走 split 事务</text>
+<text x="1345" y="669.5" text-anchor="start" font-size="11.5" fill="#333">接口 0 = 键盘（usbkbd）</text>
+<text x="1345" y="686.0" text-anchor="start" font-size="11.5" fill="#333">接口 1 = 鼠标（usbmouse）→ win32k 光标</text>
+<path d="M50,190 L32,190 L32,552 L40,552" fill="none" stroke="#2160a0" stroke-width="1.6" marker-end="url(#arB)" marker-start="url(#arB)"/>
+<text x="36" y="515" text-anchor="start" font-size="10" fill="#222"></text>
+<path d="M500,490 L500,535" fill="none" stroke="#2160a0" stroke-width="1.6" marker-end="url(#arB)"/>
+<text x="506" y="518" text-anchor="start" font-size="11" fill="#2160a0">DMA 读帧</text>
+<path d="M700,535 L700,490" fill="none" stroke="#2160a0" stroke-width="1.6" marker-end="url(#arB)"/>
+<text x="706" y="518" text-anchor="start" font-size="11" fill="#2160a0">CPU 写寄存器</text>
+<path d="M1175,535 L1175,225" fill="none" stroke="#2160a0" stroke-width="1.6" marker-end="url(#arB)" marker-start="url(#arB)"/>
+<path d="M1280,170 L1335,170" fill="none" stroke="#2160a0" stroke-width="1.6" marker-end="url(#arB)" marker-start="url(#arB)"/>
+<path d="M160,569 L160,615" fill="none" stroke="#2160a0" stroke-width="1.6" marker-end="url(#arB)" marker-start="url(#arB)"/>
+<path d="M400,569 L400,615" fill="none" stroke="#555" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)" marker-start="url(#ar)"/>
+<path d="M650,569 L650,615" fill="none" stroke="#555" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)" marker-start="url(#ar)"/>
+<path d="M915,569 L915,615" fill="none" stroke="#2160a0" stroke-width="1.6" marker-end="url(#arB)" marker-start="url(#arB)"/>
+<text x="921" y="600" text-anchor="start" font-size="11" fill="#2160a0">qTD DMA</text>
+<path d="M380,395 L340,395" fill="none" stroke="#d35400" stroke-width="1.6" marker-end="url(#arO)"/>
+<text x="360" y="387" text-anchor="middle" font-size="11" fill="#d35400">IRQ 65</text>
+<path d="M195,300 L195,265" fill="none" stroke="#d35400" stroke-width="1.6" marker-end="url(#arO)"/>
+<text x="201" y="288" text-anchor="start" font-size="11" fill="#d35400">nIRQ</text>
+<path d="M110,615 L110,490" fill="none" stroke="#d35400" stroke-width="1.6" marker-end="url(#arO)"/>
+<text x="116" y="600" text-anchor="start" font-size="11" fill="#d35400">IRQ 25</text>
+<path d="M1000,615 L1000,590 L280,590 L280,490" fill="none" stroke="#d35400" stroke-width="1.6" marker-end="url(#arO)"/>
+<text x="286" y="585" text-anchor="start" font-size="11" fill="#d35400">IRQ 55</text>
+<path d="M840,165 L800,165" fill="none" stroke="#2e8b57" stroke-width="1.6" marker-end="url(#arG)"/>
+<text x="820" y="157.0" text-anchor="middle" font-size="10.5" fill="#2e8b57">时钟</text>
+<path d="M800,450 L820,450 L820,280 L840,280" fill="none" stroke="#a93d8c" stroke-width="1.6" marker-end="url(#arP)"/>
+<path d="M940,320 L940,345" fill="none" stroke="#a93d8c" stroke-width="1.6" marker-end="url(#arP)"/>
+<path d="M1040,410 L1335,410" fill="none" stroke="#a93d8c" stroke-width="1.6" marker-end="url(#arP)"/>
+<text x="1188" y="402" text-anchor="middle" font-size="11" fill="#a93d8c">VD[23:0] HSYNC VSYNC VDEN VCLK</text>
+<path d="M1040,675 L1335,675" fill="none" stroke="#2160a0" stroke-width="1.6" marker-end="url(#arB)" marker-start="url(#arB)"/>
+<text x="1188" y="667" text-anchor="middle" font-size="11" fill="#2160a0">USB 2.0（hub 端口）</text>
+<path d="M650,735 L650,760 L1628,760 L1628,580" fill="none" stroke="#555" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<text x="1140" y="754.0" text-anchor="middle" font-size="10.5" fill="#555">（可能的触摸 I2C，未接）</text>
+<rect x="20" y="805" width="1725" height="375" rx="12" fill="#fbfbfb" stroke="#999" stroke-width="1.2"/>
+<text x="36" y="831" text-anchor="start" font-size="15" font-weight="600" fill="#222">对应的 ARM32 内核软件（谁驱动哪块硬件、向上提供什么）</text>
+<rect x="36" y="850" width="232" height="150" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="46" y="872" text-anchor="start" font-size="12.5" font-weight="600" fill="#d35400" font-family="Menlo,Consolas,monospace">irq-vic.c</text>
+<text x="46" y="892" text-anchor="start" font-size="11.5" fill="#444">硬件：VIC0..3</text>
+<text x="46" y="912.0" text-anchor="start" font-size="11.5" fill="#333">展平 128 路 IRQ</text>
+<text x="46" y="928.5" text-anchor="start" font-size="11.5" fill="#333">request_irq(65, fimd_irq)</text>
+<rect x="278" y="850" width="232" height="150" rx="6" fill="#fff" stroke="#2e8b57" stroke-width="1.2"/>
+<text x="288" y="872" text-anchor="start" font-size="12.5" font-weight="600" fill="#2e8b57" font-family="Menlo,Consolas,monospace">samsung_pwm_timer.c</text>
+<text x="288" y="888" text-anchor="start" font-size="12.5" font-weight="600" fill="#2e8b57" font-family="Menlo,Consolas,monospace">time.c</text>
+<text x="288" y="908" text-anchor="start" font-size="11.5" fill="#444">硬件：PWM timer3/4</text>
+<text x="288" y="928.0" text-anchor="start" font-size="11.5" fill="#333">100 Hz tick → workqueue、</text>
+<text x="288" y="944.5" text-anchor="start" font-size="11.5" fill="#333">drm_vblank_timer_tick()</text>
+<rect x="520" y="850" width="232" height="150" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="530" y="872" text-anchor="start" font-size="12.5" font-weight="600" fill="#d35400" font-family="Menlo,Consolas,monospace">s3c-fb.c</text>
+<text x="530" y="892" text-anchor="start" font-size="11.5" fill="#444">硬件：FIMD 初始化、GPIO、CMU</text>
+<text x="530" y="912.0" text-anchor="start" font-size="11.5" fill="#333">probe 一次写时序和 window 0</text>
+<text x="530" y="928.5" text-anchor="start" font-size="11.5" fill="#333">/dev/fb0、fbcon、s3c_fb_set_scanout</text>
+<rect x="762" y="850" width="232" height="150" rx="6" fill="#fff" stroke="#d35400" stroke-width="1.2"/>
+<text x="772" y="872" text-anchor="start" font-size="12.5" font-weight="600" fill="#d35400" font-family="Menlo,Consolas,monospace">exynos_drm_fimd.c</text>
+<text x="772" y="892" text-anchor="start" font-size="11.5" fill="#444">硬件：FIMD 翻页/中断/window 4</text>
+<text x="772" y="912.0" text-anchor="start" font-size="11.5" fill="#333">set_scanout、fimd_irq</text>
+<text x="772" y="928.5" text-anchor="start" font-size="11.5" fill="#333">cursor_set / cursor_move</text>
+<rect x="1004" y="850" width="232" height="150" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="1014" y="872" text-anchor="start" font-size="12.5" font-weight="600" fill="#2160a0" font-family="Menlo,Consolas,monospace">drm_drv.c</text>
+<text x="1014" y="888" text-anchor="start" font-size="12.5" font-weight="600" fill="#2160a0" font-family="Menlo,Consolas,monospace">drm_simple_kms.c</text>
+<text x="1014" y="908" text-anchor="start" font-size="11.5" fill="#444">硬件：（纯软件）</text>
+<text x="1014" y="928.0" text-anchor="start" font-size="11.5" fill="#333">/dev/dri/card0：GEM、FB、</text>
+<text x="1014" y="944.5" text-anchor="start" font-size="11.5" fill="#333">CRTC、master、vblank、drm_client</text>
+<rect x="1246" y="850" width="232" height="150" rx="6" fill="#fff" stroke="#2160a0" stroke-width="1.2"/>
+<text x="1256" y="872" text-anchor="start" font-size="12.5" font-weight="600" fill="#2160a0" font-family="Menlo,Consolas,monospace">ehci-hcd.c</text>
+<text x="1256" y="888" text-anchor="start" font-size="12.5" font-weight="600" fill="#2160a0" font-family="Menlo,Consolas,monospace">usbkbd.c / usbmouse.c</text>
+<text x="1256" y="908" text-anchor="start" font-size="11.5" fill="#444">硬件：EHCI + HID</text>
+<text x="1256" y="928.0" text-anchor="start" font-size="11.5" fill="#333">input_report_rel/key</text>
+<text x="1256" y="944.5" text-anchor="start" font-size="11.5" fill="#333">→ input core → win32k</text>
+<rect x="1488" y="850" width="232" height="150" rx="6" fill="#fff" stroke="#a93d8c" stroke-width="1.2"/>
+<text x="1498" y="872" text-anchor="start" font-size="12.5" font-weight="600" fill="#a93d8c" font-family="Menlo,Consolas,monospace">win32k.c</text>
+<text x="1498" y="892" text-anchor="start" font-size="11.5" fill="#444">硬件：（内核客户端）</text>
+<text x="1498" y="912.0" text-anchor="start" font-size="11.5" fill="#333">合成 → drm_client_flip</text>
+<text x="1498" y="928.5" text-anchor="start" font-size="11.5" fill="#333">鼠标 → drm_client_cursor_move</text>
+<text x="36" y="1030" text-anchor="start" font-size="13" fill="#333">一帧画面怎么到屏幕：win32k（或 drmtest）用 CPU 把像素写进 DDR 里不在屏上的 slot → exynos_drm_fimd 把 slot 地址写进 FIMD 的影子寄存器 →</text>
+<text x="36" y="1055" text-anchor="start" font-size="13" fill="#333">VSYNC 时锁存，Window 0 DMA 经总线和 DMC 从 DDR 读这一帧 → 混合器叠上 window 4 光标 → 时序发生器按 VCLK 输出 → DISPLAY_CONTROL、GPF0..3 → 面板。</text>
+<text x="36" y="1080" text-anchor="start" font-size="13" fill="#333">同时 FIMD 的中断发生器发 VSYNC 帧中断 → VIC2 bit 1 → CPU IRQ → fimd_irq → drm_simple_handle_vblank 唤醒等待翻页的人。</text>
+<text x="36" y="1105" text-anchor="start" font-size="13" fill="#333">鼠标怎么变成光标：接收器 → hub → EHCI 周期调度（DMA 写报告进 DDR）→ IRQ 55 → usbmouse → input core → win32k → fimd_cursor_move 改 VIDOSD4A/B。</text>
+<text x="36" y="1130" text-anchor="start" font-size="13" fill="#333">没有用到：通用 DMA（PL330）、I2C、背光控制、FIMD window 1–3；它们在图里画成虚线。</text>
+</svg>
