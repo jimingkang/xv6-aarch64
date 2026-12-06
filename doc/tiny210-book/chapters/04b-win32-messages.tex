@@ -159,6 +159,48 @@ xv6 把这件事分在内核和库两层：
   \passthrough{\lstinline!m->hwnd->proc(...)!}。
 \end{enumerate}
 
+\subsection{窗口过程之后：显示框架}\label{ux7a97ux53e3ux8fc7ux7a0bux4e4bux540eux663eux793aux6846ux67b6}
+
+窗口过程一般不直接画：它改自己的数据，再
+\passthrough{\lstinline!InvalidateRect!}。更新区并进窗口，队列空了
+才合成一条 \passthrough{\lstinline!WM\_PAINT!}，所以多次修改只画一次。
+
+\begin{itemize}
+\tightlist
+\item
+  Windows：BeginPaint 交出更新区和 HDC → GDI / Direct2D
+  画进这个顶层窗口的 DWM 重定向 表面 → EndPaint 把脏区通知 DWM → dwm.exe
+  用 GPU 按 Z 序合成所有顶层窗口 → dxgkrnl 和 WDDM 驱动在 vblank 翻页 →
+  显示控制器扫描输出。
+\item
+  xv6：\passthrough{\lstinline!paint\_toplevel!} →
+  \passthrough{\lstinline!W32\_BEGINPAINT!} 取
+  \passthrough{\lstinline!upd!} → \passthrough{\lstinline!paint\_tree!}
+  给窗口和子控件发 WM\_PAINT， FillRect / TextOut 只记进
+  \passthrough{\lstinline!batch[16 KiB]!} →
+  \passthrough{\lstinline!W32\_GDI!} 在内核光栅化进窗口的 back →
+  \passthrough{\lstinline!W32\_ENDPAINT!} 把 painting 区 back →
+  surf，\passthrough{\lstinline!compose!} 按
+  \passthrough{\lstinline!z[]!} 拷进 shadow 并记 damage →
+  \passthrough{\lstinline!present\_fn!} 把 damage 拷进不在屏上的 KMS
+  slot，vblank 翻页 → FIMD window 0 扫描到面板。 没有
+  GPU，合成和光栅化都由 CPU 在内核里做。
+\end{itemize}
+
+xv6 图里还把 surf → shadow
+这一步拆开画了：\passthrough{\lstinline!W32\_ENDPAINT!} 走
+\passthrough{\lstinline!window\_to\_screen!}，只把没被上面
+窗口盖住的块（最多切 32 块，否则退回
+\passthrough{\lstinline!compose!}）逐行拷进
+shadow；窗口移动、关闭、最小化、 置顶时走
+\passthrough{\lstinline!compose!}，先填背景色，再沿
+\passthrough{\lstinline!z[]!}
+从下往上拷每个窗口与重画区的交集（交集为空必须 跳过，否则宽度为负会
+memmove 近 4 GiB）。两条路都把区域并进
+damage，\passthrough{\lstinline!present\_fn!} 再把
+\passthrough{\lstinline!damage ∪ prev\_damage!} 拷进后台 slot，vblank
+翻页。
+
 \subsection{怎么找到目标窗口}\label{ux600eux4e48ux627eux5230ux76eeux6807ux7a97ux53e3}
 
 Windows 的窗口树（tagWND）里有所有窗口，包括子窗口；hwnd 是句柄表下标加

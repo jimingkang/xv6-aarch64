@@ -464,7 +464,59 @@ def sources_band(y0, title, cols, foot):
         s.text(40, fy + i * 16, l, 11, fill='#1f5a33', weight='600' if i == 0 else '400')
     s.h = int(y0 + total + 16)
 
-sources_band(1366, "消息从哪来：都由 win32k 直接放进目标线程的 THREADINFO（不只鼠标）",
+# ---------------------------------------------------------------- after the WndProc: the display framework
+LAYER = {'u': ('用户态', '#2a62c9', '#eef4fd'), 'k': ('内核', '#8e44ad', '#f6f0fa'),
+         'g': ('GPU / 显示', '#c0392b', '#fdf0ee'), 'h': ('硬件', '#555555', '#f3f3f3')}
+
+
+def display_band(y0, title, steps, note):
+    n = len(steps)
+    gap = 22
+    bw = (W - 48 - 32 - gap * (n - 1)) / n
+    laid, hmax = [], 0
+    for head, detail, layer in steps:
+        ls = wrap(detail, bw - 34, 10.2)
+        laid.append((head, ls, layer))
+        hmax = max(hmax, 50 + len(ls) * 14 + 8)
+    total = 40 + hmax + 30
+    s.rect(24, y0, W - 48, total, '#f8f7fc', '#a99bd0', rx=12, sw=1.2)
+    s.text(40, y0 + 24, title, 15, weight='700', fill='#3d2f73')
+    lx = W - 40
+    used = {st[2] for st in steps}
+    for key in [k for k in ('h', 'g', 'k', 'u') if k in used]:
+        name, c, f = LAYER[key]
+        w = tw(name, 10.4) + 20
+        lx -= w + 6
+        s.rect(lx, y0 + 11, w, 18, f, c, rx=9, sw=1.1)
+        s.text(lx + w / 2, y0 + 24, name, 10.4, 'middle', '700', c)
+    for i, (head, ls, layer) in enumerate(laid):
+        name, c, f = LAYER[layer]
+        x = 40 + i * (bw + gap)
+        y = y0 + 38
+        s.rect(x, y, bw, hmax, f, c, rx=8, sw=1.6)
+        s.add(f'<circle cx="{x + 15}" cy="{y + 17}" r="10" fill="{c}"/>')
+        s.text(x + 15, y + 21, chr(0x41 + i), 11, 'middle', '700', '#fff')
+        s.text(x + 31, y + 21, head, 11.6, weight='700', fill='#222')
+        s.text(x + bw - 8, y + 38, name, 9.4, 'end', fill=c)
+        for k, l in enumerate(ls):
+            s.text(x + 10, y + 56 + k * 14, l, 10.2, fill='#333')
+        if i < n - 1:
+            s.arrow([(x + bw + 2, y + hmax / 2), (x + bw + gap - 3, y + hmax / 2)], 'k', sw=1.8)
+    s.text(40, y0 + 38 + hmax + 20, note, 11, fill='#3d2f73')
+    return y0 + total
+
+DY = display_band(1366, "接着第 5 步：WndProc 之后就是显示框架（WM_PAINT → GDI → 重定向表面 → DWM 合成 → 翻页上屏）", [
+    ("WndProc 改数据", "处理 WM_LBUTTONDOWN 等：改程序自己的数据，再 InvalidateRect：win32k 并进窗口更新区、设 QS_PAINT，不排消息", 'u'),
+    ("WM_PAINT", "队列空了 GetMessage 才合成一条；同一窗口多次失效只画一次", 'k'),
+    ("BeginPaint", "win32k 交出更新区作裁剪区、给 HDC，清掉 QS_PAINT；发 WM_ERASEBKGND", 'k'),
+    ("GDI / Direct2D 绘制", "TextOut、FillRect、子窗口各自的 WM_PAINT：画进这个顶层窗口的 DWM 重定向表面（显存里的共享表面）", 'g'),
+    ("EndPaint", "更新区作废（ValidateRect）；脏区通知 DWM", 'k'),
+    ("DWM 合成（dwm.exe）", "按 Z 序把每个顶层窗口的表面、阴影、透明合成进后台缓冲（Direct3D，在 GPU 上）", 'g'),
+    ("Present / 翻页", "dxgkrnl + WDDM 显卡驱动在 vblank 换前后台缓冲", 'g'),
+    ("扫描输出", "显示控制器读前台缓冲 → HDMI / DP → 显示器；鼠标指针是硬件光标层", 'h')],
+    "程序只画自己的表面，看不到屏幕；屏幕上的那一帧由 DWM 统一合成。子窗口没有自己的表面，画在顶层窗口的表面里。")
+
+sources_band(DY + 16, "消息从哪来：都由 win32k 直接放进目标线程的 THREADINFO（不只鼠标）",
     [("输入队列（QS_INPUT）", 'p', [
         ("RIT：键盘", "前台线程的焦点窗口；WM_KEYDOWN / WM_KEYUP / WM_SYSKEY…"),
         ("RIT：鼠标", "命中测试（窗口树 ②）→ 光标下窗口的线程；移动会合并"),

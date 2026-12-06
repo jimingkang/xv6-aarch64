@@ -54,9 +54,9 @@ xv6 的对应关系：
 
 ## 3. 消息从键盘 / 鼠标到窗口过程
 
-![Windows 消息流：驱动 → RIT 和系统消息队列 → 线程 1、线程 2 的消息队列 → 消息循环 → 窗口 A/B/C → 窗口类的 WndProc → DefWindowProc，P / S / T 三条路，窗口树的结构和三种查找方式，一次鼠标点击的 5 步，以及每条队列的消息来源](images/win32-msg-flow.svg)
+![Windows 消息流：驱动 → RIT 和系统消息队列 → 线程 1、线程 2 的消息队列 → 消息循环 → 窗口 A/B/C → 窗口类的 WndProc → DefWindowProc，P / S / T 三条路，窗口树的结构和三种查找方式，一次鼠标点击的 5 步，WndProc 之后的显示框架（WM_PAINT → GDI → 重定向表面 → DWM 合成 → 翻页），以及每条队列的消息来源](images/win32-msg-flow.svg)
 
-![xv6 消息流：USB 输入 → raw[] 和 input_work → explorer、calc 各自的 kq → 消息循环 → 窗口 → ExplorerProc / MsgBoxProc / MenuProc / CalcProc → DefWindowProc，wins[] 的结构和查找方式，一次鼠标点击的 5 步，以及 kq 的消息来源](images/win32-xv6-msg-flow.svg)
+![xv6 消息流：USB 输入 → raw[] 和 input_work → explorer、calc 各自的 kq → 消息循环 → 窗口 → ExplorerProc / MsgBoxProc / MenuProc / CalcProc → DefWindowProc，wins[] 的结构和查找方式，一次鼠标点击的 5 步，proc 之后的显示框架（PAINT → batch → back → surf → shadow → KMS slot → 翻页），以及 kq 的消息来源](images/win32-xv6-msg-flow.svg)
 
 两张图布局相同，字母 a–q（部件）和步骤 1–8 一一对应，可以逐格对照。
 
@@ -82,7 +82,27 @@ xv6 把这件事分在内核和库两层：
    找子控件，`post_local` 进本地 `queue[256]`。
 5. `DispatchMessage` 调 `m->hwnd->proc(...)`。
 
-### 3.2 怎么找到目标窗口
+### 3.2 窗口过程之后：显示框架
+
+窗口过程一般不直接画：它改自己的数据，再 `InvalidateRect`。更新区并进窗口，队列空了
+才合成一条 `WM_PAINT`，所以多次修改只画一次。
+
+- Windows：BeginPaint 交出更新区和 HDC → GDI / Direct2D 画进这个顶层窗口的 DWM 重定向
+  表面 → EndPaint 把脏区通知 DWM → dwm.exe 用 GPU 按 Z 序合成所有顶层窗口 → dxgkrnl 和
+  WDDM 驱动在 vblank 翻页 → 显示控制器扫描输出。
+- xv6：`paint_toplevel` → `W32_BEGINPAINT` 取 `upd` → `paint_tree` 给窗口和子控件发 WM_PAINT，
+  FillRect / TextOut 只记进 `batch[16 KiB]` → `W32_GDI` 在内核光栅化进窗口的 back →
+  `W32_ENDPAINT` 把 painting 区 back → surf，`compose` 按 `z[]` 拷进 shadow 并记 damage →
+  `present_fn` 把 damage 拷进不在屏上的 KMS slot，vblank 翻页 → FIMD window 0 扫描到面板。
+  没有 GPU，合成和光栅化都由 CPU 在内核里做。
+
+xv6 图里还把 surf → shadow 这一步拆开画了：`W32_ENDPAINT` 走 `window_to_screen`，只把没被上面
+窗口盖住的块（最多切 32 块，否则退回 `compose`）逐行拷进 shadow；窗口移动、关闭、最小化、
+置顶时走 `compose`，先填背景色，再沿 `z[]` 从下往上拷每个窗口与重画区的交集（交集为空必须
+跳过，否则宽度为负会 memmove 近 4 GiB）。两条路都把区域并进 damage，`present_fn` 再把
+`damage ∪ prev_damage` 拷进后台 slot，vblank 翻页。
+
+### 3.3 怎么找到目标窗口
 
 Windows 的窗口树（tagWND）里有所有窗口，包括子窗口；hwnd 是句柄表下标加 uniq 校验位，
 句柄表和 WND 映射成只读共享内存给每个 GUI 进程。查找有三种：
@@ -96,7 +116,7 @@ xv6 的 `wins[32]` 只有顶层窗口，`hwnd = gen << 8 | (下标 + 1)`，`inde
 比对 `gen`，旧 hwnd 用不上重用槽位里的新窗口。键盘给 `menu_window()`（开着的菜单），否则给
 `active`；子控件由库里的 `deepest_child` 和 `focus` 找。
 
-### 3.3 消息从哪来
+### 3.4 消息从哪来
 
 Windows 的消息都由 win32k 直接放进目标线程的 THREADINFO，然后设 `QS_*` 位、触发事件唤醒：
 

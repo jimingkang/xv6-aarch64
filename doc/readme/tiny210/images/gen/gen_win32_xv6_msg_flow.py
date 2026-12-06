@@ -444,7 +444,156 @@ def sources_band(y0, title, cols, foot):
         s.text(40, fy + i * 16, l, 11, fill='#1f5a33', weight='600' if i == 0 else '400')
     s.h = int(y0 + total + 16)
 
-sources_band(1366, "消息从哪来：都汇到 post_to(tgid, …) 进那个进程的 kq（只有一条环）",
+# ---------------------------------------------------------------- after the WndProc: the display framework
+LAYER = {'u': ('用户态', '#2a62c9', '#eef4fd'), 'k': ('内核', '#8e44ad', '#f6f0fa'),
+         'g': ('GPU / 显示', '#c0392b', '#fdf0ee'), 'h': ('硬件', '#555555', '#f3f3f3')}
+
+
+def display_band(y0, title, steps, note):
+    n = len(steps)
+    gap = 22
+    bw = (W - 48 - 32 - gap * (n - 1)) / n
+    laid, hmax = [], 0
+    for head, detail, layer in steps:
+        ls = wrap(detail, bw - 34, 10.2)
+        laid.append((head, ls, layer))
+        hmax = max(hmax, 50 + len(ls) * 14 + 8)
+    total = 40 + hmax + 30
+    s.rect(24, y0, W - 48, total, '#f8f7fc', '#a99bd0', rx=12, sw=1.2)
+    s.text(40, y0 + 24, title, 15, weight='700', fill='#3d2f73')
+    lx = W - 40
+    used = {st[2] for st in steps}
+    for key in [k for k in ('h', 'g', 'k', 'u') if k in used]:
+        name, c, f = LAYER[key]
+        w = tw(name, 10.4) + 20
+        lx -= w + 6
+        s.rect(lx, y0 + 11, w, 18, f, c, rx=9, sw=1.1)
+        s.text(lx + w / 2, y0 + 24, name, 10.4, 'middle', '700', c)
+    for i, (head, ls, layer) in enumerate(laid):
+        name, c, f = LAYER[layer]
+        x = 40 + i * (bw + gap)
+        y = y0 + 38
+        s.rect(x, y, bw, hmax, f, c, rx=8, sw=1.6)
+        s.add(f'<circle cx="{x + 15}" cy="{y + 17}" r="10" fill="{c}"/>')
+        s.text(x + 15, y + 21, chr(0x41 + i), 11, 'middle', '700', '#fff')
+        s.text(x + 31, y + 21, head, 11.6, weight='700', fill='#222')
+        s.text(x + bw - 8, y + 38, name, 9.4, 'end', fill=c)
+        for k, l in enumerate(ls):
+            s.text(x + 10, y + 56 + k * 14, l, 10.2, fill='#333')
+        if i < n - 1:
+            s.arrow([(x + bw + 2, y + hmax / 2), (x + bw + gap - 3, y + hmax / 2)], 'k', sw=1.8)
+    s.text(40, y0 + 38 + hmax + 20, note, 11, fill='#3d2f73')
+    return y0 + total
+
+DY = display_band(1366, "接着第 5 步：proc 之后就是显示框架（PAINT → batch → back → surf → shadow → KMS slot → 翻页）", [
+    ("proc 改数据", "例：ExplorerProc 换目录、填 LISTBOX；InvalidateRect → W32_INVALIDATE：upd ∪= r，kick，不排消息", 'u'),
+    ("合成 PAINT", "kq 空且 upd 非空时 sys_getmsg 合成 W32M_PAINT；多次失效只画一次", 'k'),
+    ("BeginPaint", "paint_toplevel → W32_BEGINPAINT：拿 upd 作 painting 区，upd 清空", 'k'),
+    ("paint_tree + GDI", "库给窗口和每个子控件发 WM_PAINT；FillRect / TextOut 只记进 batch[16 KiB]", 'u'),
+    ("W32_GDI", "batch_flush：内核把命令光栅化进窗口的 back 表面（只有 GDI 写 back）", 'k'),
+    ("W32_ENDPAINT", "painting 区 back → surf（合成器只读 surf）；compose 按 z[] 把交集块拷进缓存的 shadow，记 damage", 'k'),
+    ("present_fn", "内核 DRM 客户端：damage 从 shadow 拷进不在屏上的 KMS slot，vblank 翻页", 'k'),
+    ("FIMD 扫描", "window 0 读 slot → RGB 并口 → S70 面板；鼠标是 FIMD window 4 硬件光标", 'h')],
+    "进程只能经系统调用写自己窗口的 back，没有表面指针；子控件也画进同一个 back。没有 GPU：合成和光栅化都由 CPU 在内核里做。")
+
+# ---------------------------------------------------------------- step F in detail: surf -> shadow
+def compose_panel(y0):
+    H0 = 320
+
+    def lines(x, y, ls, size, dy, **kw):
+        for n, l in enumerate(ls):
+            ind = len(l) - len(l.lstrip(' '))
+            s.text(x + ind * size * 0.5, y + n * dy, l.lstrip(' '), size, **kw)
+
+    s.rect(24, y0, W - 48, H0, '#fbf9f2', '#c9b98a', rx=12, sw=1.2)
+    s.text(40, y0 + 24, "F 细看：surf → shadow 的两条路（kernel/drivers/video/win32k.c），再由 G 送上屏", 15, weight='700', fill='#5a4a1a')
+    s.text(W - 40, y0 + 24, "像素地址：shadow + y·屏宽 + x  ←  surf + (y − rc.top)·sw + (x − rc.left)", 11, 'end', fill='#555', mono=True)
+    CW = (W - 48 - 32 - 2 * 20) / 3
+    X1, X2, X3 = 40, 40 + CW + 20, 40 + 2 * (CW + 20)
+    Y = y0 + 40
+    for x, t, c in ((X1, "① EndPaint → window_to_screen(i, r)：只拷没被盖住的块", 'b'),
+                    (X2, "② compose(s)：画家算法，整块重合成", 'p'),
+                    (X3, "③ shadow → KMS slot（present_fn，第 G 步）", 'r')):
+        s.rect(x, Y, CW, H0 - 52, '#fff', COL[c], rx=8, sw=1.6)
+        s.text(x + 12, Y + 20, t, 12, weight='700', fill=COL[c])
+
+    # ---- ① picture: window i repaints s; window j above covers part of it
+    ox, oy, k = X1 + 14, Y + 34, 1.0
+    s.rect(ox, oy, 210, 130, '#f4f4f4', '#999', rx=2, sw=1)
+    s.text(ox + 4, oy + 12, "shadow（整屏）", 9.4, fill='#777')
+    s.rect(ox + 14, oy + 22, 140, 100, '#e6f1fb', COL['b'], rx=2, sw=1.4)
+    s.text(ox + 18, oy + 34, "窗口 i 的 rc", 9.4, fill=COL['b'])
+    # s = (40,40)-(140,112) ; j = (100,14)-(200,78)  -> hidden (100,40)-(140,78)
+    sx0, sy0, sx1, sy1 = ox + 34, oy + 42, ox + 140, oy + 114
+    jx0, jy0, jx1, jy1 = ox + 104, oy + 16, ox + 202, oy + 80
+    s.rect(sx0, sy0, jx0 - sx0, jy1 - sy0, '#d6f0dc', COL['g'], rx=0, sw=1.2)          # left piece
+    s.rect(sx0, jy1, sx1 - sx0, sy1 - jy1, '#d6f0dc', COL['g'], rx=0, sw=1.2)          # bottom piece
+    s.add(f'<rect x="{sx0}" y="{sy0}" width="{sx1 - sx0}" height="{sy1 - sy0}" fill="none" stroke="{COL["o"]}" stroke-width="1.6" stroke-dasharray="5 3"/>')
+    s.rect(jx0, jy0, jx1 - jx0, jy1 - jy0, '#e2e2e2', '#666', rx=2, sw=1.4)            # window j above
+    s.text((jx0 + jx1) / 2, jy0 + 16, "上面的窗口 j", 9.6, 'middle', '700', '#444')
+    s.text((jx0 + jx1) / 2, jy0 + 32, "（盖住的部分不拷）", 9, 'middle', fill='#666')
+    s.text(sx0 + 4, sy0 + 13, "块 1", 9.6, fill=COL['g'], weight='700')
+    s.text(sx0 + 4, sy1 - 6, "块 2", 9.6, fill=COL['g'], weight='700')
+    s.text(ox + 4, oy + 146, "虚线 = 重画区 s；绿 = 实际拷的块", 9.4, fill='#555')
+    lines(X1 + 236, Y + 44, ["1. s = r ∩ wins[i].rc ∩ 屏幕",
+                              "2. z[] 里 i 之上每个可见窗口 j：",
+                              "   每块减去 wins[j].rc，",
+                              "   切成上 / 下 / 左 / 右最多 4 块",
+                              "3. 超过 32 块太碎 → 退回 compose(s)",
+                              "4. 每块逐行 memmove surf → shadow",
+                              "   （i 在这些块上就是最上层）",
+                              "5. shadow_to_fb(块)：damage ∪= 块，",
+                              "   queue_present 叫醒 present_fn"], 10.2, 15.5, fill='#333')
+    s.text(X1 + 12, Y + H0 - 64, "被盖住的部分一个像素都不拷：后面的窗口重画不花屏幕代价。", 10.2, fill=COL['b'])
+
+    # ---- ② compose: background, then z[] bottom to top
+    LAY = [("背景色 desktop_pixel", '#f3f3f3', '#999'), ("z[0] Desktop（WS_BOTTOM）", '#eef4fd', COL['b']),
+           ("z[1] A Exploring", '#eef4fd', COL['b']), ("z[2] D Calculator", '#fdf0e2', COL['o']),
+           ("…", '#fff', '#bbb'), ("z[nz−1] Taskbar（TOPMOST）", '#f3f3f3', '#777')]
+    lx, ly = X2 + 14, Y + 40
+    for n, (t, f, c) in enumerate(reversed(LAY)):
+        yy = ly + n * 24
+        s.rect(lx + n * 6, yy, 190, 20, f, c, rx=3, sw=1.2)
+        s.text(lx + n * 6 + 8, yy + 14, t, 9.6, fill='#333')
+    s.arrow([(lx + 232, ly + 6 * 24 - 6), (lx + 232, ly + 4)], 'p', sw=1.4)
+    s.text(lx + 238, ly + 76, "先下后上", 9.6, fill=COL['p'])
+    s.text(lx + 238, ly + 90, "后画盖先画", 9.6, fill=COL['p'])
+    lines(X2 + 14, Y + 196, ["1. s ∩ 屏幕；s 里先全填背景色",
+                              "2. z[0..nz−1]：跳过隐藏、最小化、还没画过的",
+                              "3. r = s ∩ rc；r 为空就跳过（板上 0x28400000",
+                              "   的死机：左右不相交时宽度为负 → memmove 4 GiB）"], 10.2, 15, fill='#333')
+    lines(X2 + 312, Y + 44, ["谁调它：", "• 窗口移动、改大小：", "  compose(旧位置)、compose(新位置)",
+                              "• 关闭、最小化：damage_screen", "• 置顶：compose(新 rc)", "• 会话开始：compose(整屏)",
+                              "• ① 里块太碎时", "", "4. 逐行 memmove 交集", "5. shadow_to_fb(s)"], 10.2, 15.2, fill='#333')
+
+    # ---- ③ shadow -> the off-screen KMS slot -> flip
+    bx, by = X3 + 14, Y + 40
+    s.rect(bx, by, 120, 56, '#f6f0fa', COL['p'], rx=4, sw=1.4)
+    s.text(bx + 60, by + 22, "shadow", 11, 'middle', '700', COL['p'])
+    s.text(bx + 60, by + 40, "缓存的 RAM", 9.6, 'middle', fill='#555')
+    s.rect(bx + 260, by - 6, 140, 40, '#fdf0ee', COL['r'], rx=4, sw=1.4)
+    s.text(bx + 330, by + 12, "slot b = 1 − front", 10.4, 'middle', '700', COL['r'])
+    s.text(bx + 330, by + 27, "不在屏上，不可缓存", 9.4, 'middle', fill='#555')
+    s.rect(bx + 260, by + 46, 140, 40, '#fff', '#999', rx=4, sw=1.4)
+    s.text(bx + 330, by + 64, "slot front", 10.4, 'middle', '700', '#555')
+    s.text(bx + 330, by + 79, "FIMD 正在扫描", 9.4, 'middle', fill='#555')
+    s.arrow([(bx + 120, by + 14), (bx + 257, by + 14)], 'r', sw=1.6)
+    s.text(bx + 188, by + 8, "copy_to_buffer", 9.4, 'middle', fill=COL['r'], mono=True)
+    s.add(f'<path d="M{bx + 400},{by + 14} C{bx + 440},{by + 20} {bx + 440},{by + 60} {bx + 403},{by + 66}" fill="none" stroke="{COL["r"]}" stroke-width="1.4" stroke-dasharray="4 3"/>')
+    s.text(bx + 444, by + 44, "vblank", 9.4, fill=COL['r'])
+    s.text(bx + 444, by + 56, "翻页", 9.4, fill=COL['r'])
+    lines(X3 + 14, Y + 150, ["1. reg = damage ∪ prev_damage：",
+                              "   另一块 slot 落后一帧，要补上上一帧的区",
+                              "2. QEMU 软件光标：先擦旧位置再画新位置",
+                              "   （板上是 FIMD window 4 硬件光标，不进 slot）",
+                              "3. drm_client_flip(b) 睡到 vblank → front = b；",
+                              "   一帧最多一次，期间输入和系统调用照常跑",
+                              "4. 翻页失败 → single_buf：直接画前台"], 10.2, 15, fill='#333')
+    return y0 + H0
+
+DY = compose_panel(DY + 16)
+
+sources_band(DY + 16, "消息从哪来：都汇到 post_to(tgid, …) 进那个进程的 kq（只有一条环）",
     [("kq ← 输入（input_work，≈ RIT）", 'p', [
         ("button()", "LBUTTONDOWN / UP / DBLCLK、RBUTTONDOWN：capture 或 window_at 找顶层窗口"),
         ("mouse_move / 滚轮", "MOUSEMOVE（同窗口合并）、MOUSEWHEEL"),

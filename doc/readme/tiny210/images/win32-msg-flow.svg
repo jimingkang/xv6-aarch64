@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1667" viewBox="0 0 1720 1667" font-family="'PingFang SC','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="12">
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1881" viewBox="0 0 1720 1881" font-family="'PingFang SC','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="12">
 <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="arO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d35400"/></marker><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2160a0"/></marker><marker id="arP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a93d8c"/></marker><marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b57"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
-<rect width="1720" height="1667" fill="#ffffff"/>
+<rect width="1720" height="1881" fill="#ffffff"/>
 <text x="860.0" y="36" text-anchor="middle" font-size="21" font-weight="700" fill="#222">Windows 消息从键盘 / 鼠标到 WndProc：系统消息队列 → 线程消息队列 → 消息循环 → 窗口类的 WndProc</text>
 <text x="860.0" y="60" text-anchor="middle" font-size="12.5" fill="#555">照经典的 Windows O/S 消息图重画：字母 a–q 是部件，数字 1–8 是一次输入的路径；按 NT 改正（RIT 和队列都在内核 win32k.sys），并加上 P = PostMessage、S = SendMessage、T = TranslateMessage</text>
 <rect x="24" y="80" width="1250" height="596" rx="12" fill="#f3f8fd" stroke="#9fb6d6" stroke-width="1.2"/>
@@ -421,53 +421,136 @@
 <text x="1388.0" y="1314" text-anchor="start" font-size="10.4" fill="#333">→ 调这个窗口的 WndProc</text>
 <rect x="1594.0" y="1248" width="78" height="18" rx="9" fill="#a93d8c" stroke="#a93d8c" stroke-width="1"/>
 <text x="1633.0" y="1261" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">查窗口树 ①</text>
-<rect x="24" y="1366" width="1672" height="285" rx="12" fill="#f7fbf8" stroke="#8fbf9f" stroke-width="1.2"/>
-<text x="40" y="1390" text-anchor="start" font-size="15" font-weight="700" fill="#1f5a33">消息从哪来：都由 win32k 直接放进目标线程的 THREADINFO（不只鼠标）</text>
-<rect x="40.0" y="1404" width="396.5" height="203" rx="8" fill="#fff" stroke="#a93d8c" stroke-width="1.6"/>
-<rect x="40.0" y="1404" width="396.5" height="26" rx="8" fill="#a93d8c" stroke="#a93d8c" stroke-width="1"/>
-<rect x="40.0" y="1418" width="396.5" height="12" rx="0" fill="#a93d8c" stroke="#a93d8c" stroke-width="0"/>
-<text x="52.0" y="1422" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">输入队列（QS_INPUT）</text>
-<text x="52.0" y="1450" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← RIT：键盘</text>
-<text x="66.0" y="1467" text-anchor="start" font-size="10.4" fill="#333">前台线程的焦点窗口；WM_KEYDOWN / WM_KEYUP / WM_SYSKEY…</text>
-<text x="52.0" y="1487" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← RIT：鼠标</text>
-<text x="66.0" y="1504" text-anchor="start" font-size="10.4" fill="#333">命中测试（窗口树 ②）→ 光标下窗口的线程；移动会合并</text>
-<text x="52.0" y="1524" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← SendInput / 模拟输入</text>
-<text x="66.0" y="1541" text-anchor="start" font-size="10.4" fill="#333">也进原始输入缓冲，再由 RIT 照常分发</text>
-<rect x="454.5" y="1404" width="396.5" height="203" rx="8" fill="#fff" stroke="#2e8b57" stroke-width="1.6"/>
-<rect x="454.5" y="1404" width="396.5" height="26" rx="8" fill="#2e8b57" stroke="#2e8b57" stroke-width="1"/>
-<rect x="454.5" y="1418" width="396.5" height="12" rx="0" fill="#2e8b57" stroke="#2e8b57" stroke-width="0"/>
-<text x="466.5" y="1422" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">Posted 队列（QS_POSTMESSAGE）</text>
-<text x="466.5" y="1450" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← PostMessage（任意线程、任意进程）</text>
-<text x="480.5" y="1467" text-anchor="start" font-size="10.4" fill="#333">NtUserPostMessage：hwnd 查句柄表 → pti → 挂到队尾，发送方立</text>
-<text x="480.5" y="1482" text-anchor="start" font-size="10.4" fill="#333">刻返回</text>
-<text x="466.5" y="1502" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← PostThreadMessage</text>
-<text x="480.5" y="1519" text-anchor="start" font-size="10.4" fill="#333">不经过窗口，按线程 ID 找 THREADINFO；msg.hwnd = NULL</text>
-<text x="466.5" y="1539" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← TranslateMessage</text>
-<text x="480.5" y="1556" text-anchor="start" font-size="10.4" fill="#333">WM_KEYDOWN → 造 WM_CHAR，Post 回本线程</text>
-<text x="466.5" y="1576" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← 系统 Post 的通知</text>
-<text x="480.5" y="1593" text-anchor="start" font-size="10.4" fill="#333">例：RegisterHotKey 的热键按下 → WM_HOTKEY</text>
-<rect x="869.0" y="1404" width="396.5" height="203" rx="8" fill="#fff" stroke="#c0392b" stroke-width="1.6"/>
-<rect x="869.0" y="1404" width="396.5" height="26" rx="8" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
-<rect x="869.0" y="1418" width="396.5" height="12" rx="0" fill="#c0392b" stroke="#c0392b" stroke-width="0"/>
-<text x="881.0" y="1422" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">Sent 队列（QS_SENDMESSAGE）</text>
-<text x="881.0" y="1450" text-anchor="start" font-size="11" font-weight="700" fill="#c0392b">← 跨线程 SendMessage</text>
-<text x="895.0" y="1467" text-anchor="start" font-size="10.4" fill="#333">建 SMS 挂进对方 Sent 队列，唤醒对方；发送方睡着等回复</text>
-<text x="881.0" y="1487" text-anchor="start" font-size="11" font-weight="700" fill="#c0392b">← 系统跨线程 Send</text>
-<text x="895.0" y="1504" text-anchor="start" font-size="10.4" fill="#333">SetWindowPos / 激活 / SetParent 等碰到别的线程的窗口时</text>
-<text x="881.0" y="1524" text-anchor="start" font-size="11" font-weight="700" fill="#c0392b">← 同线程 SendMessage：不进队列</text>
-<text x="895.0" y="1541" text-anchor="start" font-size="10.4" fill="#333">直接调 WndProc；CreateWindow 的 WM_CREATE、DestroyWindow</text>
-<text x="895.0" y="1556" text-anchor="start" font-size="10.4" fill="#333">的 WM_DESTROY 多半这样</text>
-<text x="881.0" y="1576" text-anchor="start" font-size="11" font-weight="700" fill="#c0392b">← SendNotifyMessage / …Callback</text>
-<text x="895.0" y="1593" text-anchor="start" font-size="10.4" fill="#333">跨线程进 Sent 队列但发送方不等</text>
-<rect x="1283.5" y="1404" width="396.5" height="203" rx="8" fill="#fff" stroke="#555" stroke-width="1.6"/>
-<rect x="1283.5" y="1404" width="396.5" height="26" rx="8" fill="#555" stroke="#555" stroke-width="1"/>
-<rect x="1283.5" y="1418" width="396.5" height="12" rx="0" fill="#555" stroke="#555" stroke-width="0"/>
-<text x="1295.5" y="1422" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">不进队列：只设标志位</text>
-<text x="1295.5" y="1450" text-anchor="start" font-size="11" font-weight="700" fill="#555">← PostQuitMessage</text>
-<text x="1309.5" y="1467" text-anchor="start" font-size="10.4" fill="#333">设 quit 标志 → 队列空时合成 WM_QUIT</text>
-<text x="1295.5" y="1487" text-anchor="start" font-size="11" font-weight="700" fill="#555">← InvalidateRect / 移动、露出</text>
-<text x="1309.5" y="1504" text-anchor="start" font-size="10.4" fill="#333">并进更新区，设 QS_PAINT → 合成 WM_PAINT</text>
-<text x="1295.5" y="1524" text-anchor="start" font-size="11" font-weight="700" fill="#555">← SetTimer</text>
-<text x="1309.5" y="1541" text-anchor="start" font-size="10.4" fill="#333">内核定时器到期设 QS_TIMER → 合成 WM_TIMER</text>
-<text x="40" y="1629" text-anchor="start" font-size="11" font-weight="600" fill="#1f5a33">唤醒：每条路都是设 QS_* 位 + 触发 THREADINFO 的事件，睡在 GetMessage 里的线程醒来。取的顺序：Sent（在 GetMessage 内部就回调 WndProc，消息循环看不到）→ Posted → 输入 → QUIT → PAINT → TIMER；只有后五种回到消息循环走 DispatchMessage。</text>
+<rect x="24" y="1366" width="1672" height="198" rx="12" fill="#f8f7fc" stroke="#a99bd0" stroke-width="1.2"/>
+<text x="40" y="1390" text-anchor="start" font-size="15" font-weight="700" fill="#3d2f73">接着第 5 步：WndProc 之后就是显示框架（WM_PAINT → GDI → 重定向表面 → DWM 合成 → 翻页上屏）</text>
+<rect x="1633.2" y="1377" width="40.8" height="18" rx="9" fill="#f3f3f3" stroke="#555555" stroke-width="1.1"/>
+<text x="1653.6000000000001" y="1390" text-anchor="middle" font-size="10.4" font-weight="700" fill="#555555">硬件</text>
+<rect x="1547.712" y="1377" width="79.488" height="18" rx="9" fill="#fdf0ee" stroke="#c0392b" stroke-width="1.1"/>
+<text x="1587.456" y="1390" text-anchor="middle" font-size="10.4" font-weight="700" fill="#c0392b">GPU / 显示</text>
+<rect x="1500.912" y="1377" width="40.8" height="18" rx="9" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.1"/>
+<text x="1521.3120000000001" y="1390" text-anchor="middle" font-size="10.4" font-weight="700" fill="#8e44ad">内核</text>
+<rect x="1443.712" y="1377" width="51.2" height="18" rx="9" fill="#eef4fd" stroke="#2a62c9" stroke-width="1.1"/>
+<text x="1469.312" y="1390" text-anchor="middle" font-size="10.4" font-weight="700" fill="#2a62c9">用户态</text>
+<rect x="40.0" y="1404" width="185.75" height="128" rx="8" fill="#eef4fd" stroke="#2a62c9" stroke-width="1.6"/>
+<circle cx="55.0" cy="1421" r="10" fill="#2a62c9"/>
+<text x="55.0" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">A</text>
+<text x="71.0" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">WndProc 改数据</text>
+<text x="217.75" y="1442" text-anchor="end" font-size="9.4" fill="#2a62c9">用户态</text>
+<text x="50.0" y="1460" text-anchor="start" font-size="10.2" fill="#333">处理 WM_LBUTTONDOWN 等：</text>
+<text x="50.0" y="1474" text-anchor="start" font-size="10.2" fill="#333">改程序自己的数据，再</text>
+<text x="50.0" y="1488" text-anchor="start" font-size="10.2" fill="#333">InvalidateRect：win32k</text>
+<text x="50.0" y="1502" text-anchor="start" font-size="10.2" fill="#333">并进窗口更新区、设 QS_PAINT</text>
+<text x="50.0" y="1516" text-anchor="start" font-size="10.2" fill="#333">，不排消息</text>
+<path d="M227.75,1468.0 L244.75,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="247.75" y="1404" width="185.75" height="128" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
+<circle cx="262.75" cy="1421" r="10" fill="#8e44ad"/>
+<text x="262.75" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">B</text>
+<text x="278.75" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">WM_PAINT</text>
+<text x="425.5" y="1442" text-anchor="end" font-size="9.4" fill="#8e44ad">内核</text>
+<text x="257.75" y="1460" text-anchor="start" font-size="10.2" fill="#333">队列空了 GetMessage 才合成</text>
+<text x="257.75" y="1474" text-anchor="start" font-size="10.2" fill="#333">一条；同一窗口多次失效只画一</text>
+<text x="257.75" y="1488" text-anchor="start" font-size="10.2" fill="#333">次</text>
+<path d="M435.5,1468.0 L452.5,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="455.5" y="1404" width="185.75" height="128" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
+<circle cx="470.5" cy="1421" r="10" fill="#8e44ad"/>
+<text x="470.5" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">C</text>
+<text x="486.5" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">BeginPaint</text>
+<text x="633.25" y="1442" text-anchor="end" font-size="9.4" fill="#8e44ad">内核</text>
+<text x="465.5" y="1460" text-anchor="start" font-size="10.2" fill="#333">win32k 交出更新区作裁剪区、</text>
+<text x="465.5" y="1474" text-anchor="start" font-size="10.2" fill="#333">给 HDC，清掉 QS_PAINT；发</text>
+<text x="465.5" y="1488" text-anchor="start" font-size="10.2" fill="#333">WM_ERASEBKGND</text>
+<path d="M643.25,1468.0 L660.25,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="663.25" y="1404" width="185.75" height="128" rx="8" fill="#fdf0ee" stroke="#c0392b" stroke-width="1.6"/>
+<circle cx="678.25" cy="1421" r="10" fill="#c0392b"/>
+<text x="678.25" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">D</text>
+<text x="694.25" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">GDI / Direct2D 绘制</text>
+<text x="841.0" y="1442" text-anchor="end" font-size="9.4" fill="#c0392b">GPU / 显示</text>
+<text x="673.25" y="1460" text-anchor="start" font-size="10.2" fill="#333">TextOut、FillRect、子窗口</text>
+<text x="673.25" y="1474" text-anchor="start" font-size="10.2" fill="#333">各自的 WM_PAINT：画进这个顶</text>
+<text x="673.25" y="1488" text-anchor="start" font-size="10.2" fill="#333">层窗口的 DWM 重定向表面（显</text>
+<text x="673.25" y="1502" text-anchor="start" font-size="10.2" fill="#333">存里的共享表面）</text>
+<path d="M851.0,1468.0 L868.0,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="871.0" y="1404" width="185.75" height="128" rx="8" fill="#f6f0fa" stroke="#8e44ad" stroke-width="1.6"/>
+<circle cx="886.0" cy="1421" r="10" fill="#8e44ad"/>
+<text x="886.0" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">E</text>
+<text x="902.0" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">EndPaint</text>
+<text x="1048.75" y="1442" text-anchor="end" font-size="9.4" fill="#8e44ad">内核</text>
+<text x="881.0" y="1460" text-anchor="start" font-size="10.2" fill="#333">更新区作废（ValidateRect）</text>
+<text x="881.0" y="1474" text-anchor="start" font-size="10.2" fill="#333">；脏区通知 DWM</text>
+<path d="M1058.75,1468.0 L1075.75,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="1078.75" y="1404" width="185.75" height="128" rx="8" fill="#fdf0ee" stroke="#c0392b" stroke-width="1.6"/>
+<circle cx="1093.75" cy="1421" r="10" fill="#c0392b"/>
+<text x="1093.75" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">F</text>
+<text x="1109.75" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">DWM 合成（dwm.exe）</text>
+<text x="1256.5" y="1442" text-anchor="end" font-size="9.4" fill="#c0392b">GPU / 显示</text>
+<text x="1088.75" y="1460" text-anchor="start" font-size="10.2" fill="#333">按 Z 序把每个顶层窗口的表面、</text>
+<text x="1088.75" y="1474" text-anchor="start" font-size="10.2" fill="#333">阴影、透明合成进后台缓冲（</text>
+<text x="1088.75" y="1488" text-anchor="start" font-size="10.2" fill="#333">Direct3D，在 GPU 上）</text>
+<path d="M1266.5,1468.0 L1283.5,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="1286.5" y="1404" width="185.75" height="128" rx="8" fill="#fdf0ee" stroke="#c0392b" stroke-width="1.6"/>
+<circle cx="1301.5" cy="1421" r="10" fill="#c0392b"/>
+<text x="1301.5" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">G</text>
+<text x="1317.5" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">Present / 翻页</text>
+<text x="1464.25" y="1442" text-anchor="end" font-size="9.4" fill="#c0392b">GPU / 显示</text>
+<text x="1296.5" y="1460" text-anchor="start" font-size="10.2" fill="#333">dxgkrnl + WDDM 显卡驱动在</text>
+<text x="1296.5" y="1474" text-anchor="start" font-size="10.2" fill="#333"> vblank 换前后台缓冲</text>
+<path d="M1474.25,1468.0 L1491.25,1468.0" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="1494.25" y="1404" width="185.75" height="128" rx="8" fill="#f3f3f3" stroke="#555555" stroke-width="1.6"/>
+<circle cx="1509.25" cy="1421" r="10" fill="#555555"/>
+<text x="1509.25" y="1425" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">H</text>
+<text x="1525.25" y="1425" text-anchor="start" font-size="11.6" font-weight="700" fill="#222">扫描输出</text>
+<text x="1672.0" y="1442" text-anchor="end" font-size="9.4" fill="#555555">硬件</text>
+<text x="1504.25" y="1460" text-anchor="start" font-size="10.2" fill="#333">显示控制器读前台缓冲 → HDMI</text>
+<text x="1504.25" y="1474" text-anchor="start" font-size="10.2" fill="#333"> / DP → 显示器；鼠标指针是</text>
+<text x="1504.25" y="1488" text-anchor="start" font-size="10.2" fill="#333">硬件光标层</text>
+<text x="40" y="1552" text-anchor="start" font-size="11" fill="#3d2f73">程序只画自己的表面，看不到屏幕；屏幕上的那一帧由 DWM 统一合成。子窗口没有自己的表面，画在顶层窗口的表面里。</text>
+<rect x="24" y="1580" width="1672" height="285" rx="12" fill="#f7fbf8" stroke="#8fbf9f" stroke-width="1.2"/>
+<text x="40" y="1604" text-anchor="start" font-size="15" font-weight="700" fill="#1f5a33">消息从哪来：都由 win32k 直接放进目标线程的 THREADINFO（不只鼠标）</text>
+<rect x="40.0" y="1618" width="396.5" height="203" rx="8" fill="#fff" stroke="#a93d8c" stroke-width="1.6"/>
+<rect x="40.0" y="1618" width="396.5" height="26" rx="8" fill="#a93d8c" stroke="#a93d8c" stroke-width="1"/>
+<rect x="40.0" y="1632" width="396.5" height="12" rx="0" fill="#a93d8c" stroke="#a93d8c" stroke-width="0"/>
+<text x="52.0" y="1636" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">输入队列（QS_INPUT）</text>
+<text x="52.0" y="1664" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← RIT：键盘</text>
+<text x="66.0" y="1681" text-anchor="start" font-size="10.4" fill="#333">前台线程的焦点窗口；WM_KEYDOWN / WM_KEYUP / WM_SYSKEY…</text>
+<text x="52.0" y="1701" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← RIT：鼠标</text>
+<text x="66.0" y="1718" text-anchor="start" font-size="10.4" fill="#333">命中测试（窗口树 ②）→ 光标下窗口的线程；移动会合并</text>
+<text x="52.0" y="1738" text-anchor="start" font-size="11" font-weight="700" fill="#a93d8c">← SendInput / 模拟输入</text>
+<text x="66.0" y="1755" text-anchor="start" font-size="10.4" fill="#333">也进原始输入缓冲，再由 RIT 照常分发</text>
+<rect x="454.5" y="1618" width="396.5" height="203" rx="8" fill="#fff" stroke="#2e8b57" stroke-width="1.6"/>
+<rect x="454.5" y="1618" width="396.5" height="26" rx="8" fill="#2e8b57" stroke="#2e8b57" stroke-width="1"/>
+<rect x="454.5" y="1632" width="396.5" height="12" rx="0" fill="#2e8b57" stroke="#2e8b57" stroke-width="0"/>
+<text x="466.5" y="1636" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">Posted 队列（QS_POSTMESSAGE）</text>
+<text x="466.5" y="1664" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← PostMessage（任意线程、任意进程）</text>
+<text x="480.5" y="1681" text-anchor="start" font-size="10.4" fill="#333">NtUserPostMessage：hwnd 查句柄表 → pti → 挂到队尾，发送方立</text>
+<text x="480.5" y="1696" text-anchor="start" font-size="10.4" fill="#333">刻返回</text>
+<text x="466.5" y="1716" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← PostThreadMessage</text>
+<text x="480.5" y="1733" text-anchor="start" font-size="10.4" fill="#333">不经过窗口，按线程 ID 找 THREADINFO；msg.hwnd = NULL</text>
+<text x="466.5" y="1753" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← TranslateMessage</text>
+<text x="480.5" y="1770" text-anchor="start" font-size="10.4" fill="#333">WM_KEYDOWN → 造 WM_CHAR，Post 回本线程</text>
+<text x="466.5" y="1790" text-anchor="start" font-size="11" font-weight="700" fill="#2e8b57">← 系统 Post 的通知</text>
+<text x="480.5" y="1807" text-anchor="start" font-size="10.4" fill="#333">例：RegisterHotKey 的热键按下 → WM_HOTKEY</text>
+<rect x="869.0" y="1618" width="396.5" height="203" rx="8" fill="#fff" stroke="#c0392b" stroke-width="1.6"/>
+<rect x="869.0" y="1618" width="396.5" height="26" rx="8" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<rect x="869.0" y="1632" width="396.5" height="12" rx="0" fill="#c0392b" stroke="#c0392b" stroke-width="0"/>
+<text x="881.0" y="1636" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">Sent 队列（QS_SENDMESSAGE）</text>
+<text x="881.0" y="1664" text-anchor="start" font-size="11" font-weight="700" fill="#c0392b">← 跨线程 SendMessage</text>
+<text x="895.0" y="1681" text-anchor="start" font-size="10.4" fill="#333">建 SMS 挂进对方 Sent 队列，唤醒对方；发送方睡着等回复</text>
+<text x="881.0" y="1701" text-anchor="start" font-size="11" font-weight="700" fill="#c0392b">← 系统跨线程 Send</text>
+<text x="895.0" y="1718" text-anchor="start" font-size="10.4" fill="#333">SetWindowPos / 激活 / SetParent 等碰到别的线程的窗口时</text>
+<text x="881.0" y="1738" text-anchor="start" font-size="11" font-weight="700" fill="#c0392b">← 同线程 SendMessage：不进队列</text>
+<text x="895.0" y="1755" text-anchor="start" font-size="10.4" fill="#333">直接调 WndProc；CreateWindow 的 WM_CREATE、DestroyWindow</text>
+<text x="895.0" y="1770" text-anchor="start" font-size="10.4" fill="#333">的 WM_DESTROY 多半这样</text>
+<text x="881.0" y="1790" text-anchor="start" font-size="11" font-weight="700" fill="#c0392b">← SendNotifyMessage / …Callback</text>
+<text x="895.0" y="1807" text-anchor="start" font-size="10.4" fill="#333">跨线程进 Sent 队列但发送方不等</text>
+<rect x="1283.5" y="1618" width="396.5" height="203" rx="8" fill="#fff" stroke="#555" stroke-width="1.6"/>
+<rect x="1283.5" y="1618" width="396.5" height="26" rx="8" fill="#555" stroke="#555" stroke-width="1"/>
+<rect x="1283.5" y="1632" width="396.5" height="12" rx="0" fill="#555" stroke="#555" stroke-width="0"/>
+<text x="1295.5" y="1636" text-anchor="start" font-size="12.5" font-weight="700" fill="#fff">不进队列：只设标志位</text>
+<text x="1295.5" y="1664" text-anchor="start" font-size="11" font-weight="700" fill="#555">← PostQuitMessage</text>
+<text x="1309.5" y="1681" text-anchor="start" font-size="10.4" fill="#333">设 quit 标志 → 队列空时合成 WM_QUIT</text>
+<text x="1295.5" y="1701" text-anchor="start" font-size="11" font-weight="700" fill="#555">← InvalidateRect / 移动、露出</text>
+<text x="1309.5" y="1718" text-anchor="start" font-size="10.4" fill="#333">并进更新区，设 QS_PAINT → 合成 WM_PAINT</text>
+<text x="1295.5" y="1738" text-anchor="start" font-size="11" font-weight="700" fill="#555">← SetTimer</text>
+<text x="1309.5" y="1755" text-anchor="start" font-size="10.4" fill="#333">内核定时器到期设 QS_TIMER → 合成 WM_TIMER</text>
+<text x="40" y="1843" text-anchor="start" font-size="11" font-weight="600" fill="#1f5a33">唤醒：每条路都是设 QS_* 位 + 触发 THREADINFO 的事件，睡在 GetMessage 里的线程醒来。取的顺序：Sent（在 GetMessage 内部就回调 WndProc，消息循环看不到）→ Posted → 输入 → QUIT → PAINT → TIMER；只有后五种回到消息循环走 DispatchMessage。</text>
 </svg>
