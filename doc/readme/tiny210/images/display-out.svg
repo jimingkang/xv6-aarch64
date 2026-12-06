@@ -1,0 +1,281 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1501" viewBox="0 0 1000 1501" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','WenQuanYi Zen Hei','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1000" height="1501" fill="#fafbfc"/>
+<rect x="12" y="12" width="976" height="1477" rx="14" fill="#fffaf5" stroke="#c25a00" stroke-width="2"/>
+<text x="32" y="42" font-size="18" fill="#c25a00" text-anchor="start" font-weight="bold">显示输出</text>
+<text x="124" y="42" font-size="12" fill="#555" text-anchor="start" font-weight="normal">Tiny210：win32 应用 → win32k 在 GUI arena 合成 → CPU 拷进 KMS slot → FIMD window 0 扫描 → S70；光标 = window 4</text>
+<rect x="36" y="62" width="270" height="64" rx="8" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.8"/>
+<text x="171.0" y="85" font-size="15" fill="#c25a00" text-anchor="middle" font-weight="bold">应用（windemo / explorer）</text>
+<text x="171.0" y="104" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">WM_PAINT：BeginPaint →</text>
+<text x="171.0" y="119" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">FillRect / TextOut → EndPaint</text>
+<rect x="360" y="62" width="270" height="64" rx="8" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.8"/>
+<text x="495.0" y="85" font-size="15" fill="#c25a00" text-anchor="middle" font-weight="bold">win32k 消息队列</text>
+<text x="495.0" y="104" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">W32_GETMSG 睡在 kq ← post_win</text>
+<text x="495.0" y="119" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">InvalidateRect → WM_PAINT</text>
+<rect x="684" y="62" width="280" height="64" rx="8" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.8"/>
+<text x="824.0" y="85" font-size="15" fill="#c25a00" text-anchor="middle" font-weight="bold">win32k GDI / KMS</text>
+<text x="824.0" y="104" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">W32_GDI → back · ENDPAINT → surf</text>
+<text x="824.0" y="119" font-size="11.5" fill="#333" text-anchor="middle" font-weight="normal">→ shadow → KMS slot → flip</text>
+<path d="M306,94 L358,94" fill="none" stroke="#c25a00" stroke-width="2.5" marker-end="url(#ar)"/>
+<path d="M630,94 L682,94" fill="none" stroke="#c25a00" stroke-width="2.5" marker-end="url(#ar)"/>
+<rect x="36" y="146" width="928" height="437" rx="10" fill="#f2faf9" stroke="#00796b" stroke-width="1.6"/>
+<text x="50" y="168" font-size="13" fill="#00796b" text-anchor="start" font-weight="bold">像素缓冲链（一帧 win32 画面经过的 5 块内存 + 光标缓冲；① 在用户态，②③④ 属 win32k，⑤⑥ 属显示驱动）</text>
+<rect x="46" y="178" width="114" height="20" rx="3" fill="#ddefed" fill-opacity="1" stroke="#b8dad6" stroke-width="1"/>
+<text x="52" y="192" font-size="11.5" fill="#225" text-anchor="start" font-weight="bold">缓冲</text>
+<rect x="166" y="178" width="114" height="20" rx="3" fill="#ddefed" fill-opacity="1" stroke="#b8dad6" stroke-width="1"/>
+<text x="172" y="192" font-size="11.5" fill="#225" text-anchor="start" font-weight="bold">归属</text>
+<rect x="286" y="178" width="224" height="20" rx="3" fill="#ddefed" fill-opacity="1" stroke="#b8dad6" stroke-width="1"/>
+<text x="292" y="192" font-size="11.5" fill="#225" text-anchor="start" font-weight="bold">大小 / 地址</text>
+<rect x="516" y="178" width="234" height="20" rx="3" fill="#ddefed" fill-opacity="1" stroke="#b8dad6" stroke-width="1"/>
+<text x="522" y="192" font-size="11.5" fill="#225" text-anchor="start" font-weight="bold">谁写（怎么来的）</text>
+<rect x="756" y="178" width="184" height="20" rx="3" fill="#ddefed" fill-opacity="1" stroke="#b8dad6" stroke-width="1"/>
+<text x="762" y="192" font-size="11.5" fill="#225" text-anchor="start" font-weight="bold">谁读</text>
+<rect x="44" y="204" width="912" height="57" rx="6" fill="#fff4e5" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="52" y="221" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">① batch[]</text>
+<text x="52" y="236" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">GDI 批处理</text>
+<text x="170" y="220" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">user32（每进程）</text>
+<text x="170" y="235" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">用户态 bss</text>
+<text x="290" y="220" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">16 KiB 静态数组</text>
+<text x="290" y="235" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">VA 0x65C8 起（windemo）</text>
+<text x="290" y="250" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">一次 W32_GDI ≤ 32 KiB</text>
+<text x="520" y="220" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">FillRect / TextOut / LineTo</text>
+<text x="520" y="235" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">只记命令（坐标、颜色、字）</text>
+<text x="520" y="250" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">不碰像素</text>
+<text x="760" y="220" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">sys_gdi → copyin</text>
+<text x="760" y="235" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">→ arena 临时缓冲</text>
+<path d="M66,261 L66,268" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="44" y="269" width="912" height="57" rx="6" fill="#e8f4e8" fill-opacity="1" stroke="#2e7d32" stroke-width="1.3"/>
+<text x="52" y="286" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">② back</text>
+<text x="52" y="301" font-size="11" fill="#2e7d32" text-anchor="start" font-weight="bold">离屏表面</text>
+<text x="170" y="285" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">win32k</text>
+<text x="170" y="300" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">每个顶层窗口一块</text>
+<text x="290" y="285" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">win_alloc(w×h×4)</text>
+<text x="290" y="300" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">GUI arena 0x27xxxxxx</text>
+<text x="290" y="315" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">explorer 370×360 = 520 KiB</text>
+<text x="520" y="285" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">sys_gdi 逐条光栅化</text>
+<text x="520" y="300" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">sys_blit copyin 用户像素</text>
+<text x="520" y="315" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">（StretchBlt / SetDIBits）</text>
+<text x="760" y="285" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">W32_ENDPAINT 拷进 surf</text>
+<text x="760" y="300" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">（只拷 painting 区）</text>
+<path d="M66,326 L66,333" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="44" y="334" width="912" height="57" rx="6" fill="#e8f4e8" fill-opacity="1" stroke="#2e7d32" stroke-width="1.3"/>
+<text x="52" y="351" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">③ surf</text>
+<text x="52" y="366" font-size="11" fill="#2e7d32" text-anchor="start" font-weight="bold">前台表面</text>
+<text x="170" y="350" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">win32k</text>
+<text x="170" y="365" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">和 back 成对</text>
+<text x="290" y="350" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">同 back 大小</text>
+<text x="290" y="365" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">GUI arena</text>
+<text x="290" y="380" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">W32_MOVE 改大小时重分配</text>
+<text x="520" y="350" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">ENDPAINT：back → surf</text>
+<text x="520" y="365" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">合成器看不到画了一半的窗口</text>
+<text x="760" y="350" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">window_to_screen</text>
+<text x="760" y="365" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">compose（移动 / 关窗）</text>
+<path d="M66,391 L66,398" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="44" y="399" width="912" height="57" rx="6" fill="#e4f5f2" fill-opacity="1" stroke="#00796b" stroke-width="1.3"/>
+<text x="52" y="416" font-size="12.5" fill="#00796b" text-anchor="start" font-weight="bold">④ shadow</text>
+<text x="52" y="431" font-size="11" fill="#00796b" text-anchor="start" font-weight="bold">整屏合成</text>
+<text x="170" y="415" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">win32k</text>
+<text x="170" y="430" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">全屏 1 块</text>
+<text x="290" y="415" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">800×480×4 = 1.5 MiB</text>
+<text x="290" y="430" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">GUI arena（D-cache 关）</text>
+<text x="520" y="415" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">按 Z 序 memmove 各 surf</text>
+<text x="520" y="430" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">只拷没被上层挡住的块</text>
+<text x="520" y="445" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">damage ∪= 改动区</text>
+<text x="760" y="415" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">present_fn →</text>
+<text x="760" y="430" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">copy_to_buffer</text>
+<path d="M66,456 L66,463" fill="none" stroke="#00796b" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="44" y="464" width="912" height="57" rx="6" fill="#e3edfb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
+<text x="52" y="481" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">⑤ KMS slot</text>
+<text x="52" y="496" font-size="11" fill="#1f5fae" text-anchor="start" font-weight="bold">0 / 1</text>
+<text x="170" y="480" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">exynos FIMD KMS</text>
+<text x="170" y="495" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">借给 win32k</text>
+<text x="290" y="480" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">帧缓冲保留区 4 MiB</text>
+<text x="290" y="495" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">slot0 0x28000000</text>
+<text x="290" y="510" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">slot1 0x28200000（1 MiB 对齐）</text>
+<text x="520" y="480" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">copy_to_buffer：CPU 逐行 memmove</text>
+<text x="520" y="495" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">后台 slot 的 damage ∪ prev_damage</text>
+<text x="520" y="510" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">（没有 DMA / 2D 引擎）</text>
+<text x="760" y="480" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">FIMD window 0 DMA</text>
+<text x="760" y="495" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">每帧整屏读 1.5 MiB</text>
+<text x="760" y="510" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">VIDW00ADD0B0 指向谁读谁</text>
+<rect x="44" y="529" width="912" height="42" rx="6" fill="#fff4e5" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="52" y="546" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">⑥ 光标缓冲</text>
+<text x="52" y="561" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">window 4</text>
+<text x="170" y="545" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">exynos FIMD KMS</text>
+<text x="170" y="560" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">window 4 专用</text>
+<text x="290" y="545" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">72×64×4 = 18 KiB</text>
+<text x="290" y="560" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">0x28377000（slot1 之后）</text>
+<text x="520" y="545" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">fimd_cursor_set：12×19 箭头</text>
+<text x="520" y="560" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">ARGB 拷到第 4 列起</text>
+<text x="760" y="545" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">FIMD window 4 DMA</text>
+<text x="760" y="560" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">VIDOSD4A/B 定位置</text>
+<rect x="36" y="599" width="600" height="132" rx="8" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.6"/>
+<text x="50" y="621" font-size="14" fill="#c25a00" text-anchor="start" font-weight="bold">win32k → drm_client → exynos_drm_fimd → s3c-fb</text>
+<text x="50" y="643" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">present_fn()：damage ∪ prev_damage → 后台 slot（工作队列 win32k-present）</text>
+<text x="50" y="661" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">drm_client_flip(b)：commit_lock → commit_locked(b) → 睡到 vblank</text>
+<text x="50" y="679" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">fimd_set_scanout(d, b) → s3c_fb_set_scanout(pa)：写 VIDW00ADD0B0 / ADD1B0</text>
+<text x="50" y="697" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">drm_client_cursor_move(x, y, 1) → fimd_cursor_move：只写 window 4 寄存器</text>
+<text x="50" y="715" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">每帧最多翻一次；输入和系统调用在 flip 睡眠时照常运行</text>
+<rect x="664" y="599" width="300" height="132" rx="8" fill="#e4f5f2" fill-opacity="1" stroke="#00796b" stroke-width="1.6"/>
+<text x="814" y="623" font-size="14" fill="#00796b" text-anchor="middle" font-weight="bold">CPU memmove（代替 DMA 引擎）</text>
+<text x="814" y="645" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">copy_to_buffer()：逐行 memmove</text>
+<text x="814" y="662" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">Cortex-A8 单核 · D-cache 关</text>
+<text x="814" y="679" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">slot 是 Normal-NC：写直达 DDR，</text>
+<text x="814" y="696" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">不用 clean cache · 只拷 damage</text>
+<text x="814" y="713" font-size="11.2" fill="#c62828" text-anchor="middle" font-weight="normal">越界会读穿到 0x28400000（已修）</text>
+<path d="M636,665 L662,665" fill="none" stroke="#00796b" stroke-width="2.2" marker-end="url(#ar)"/>
+<path d="M814,731 L814,755" fill="none" stroke="#00796b" stroke-width="2.2" marker-end="url(#ar)"/>
+<text x="824" y="749" font-size="11" fill="#00796b" text-anchor="start" font-weight="bold">写像素进 slot / 写寄存器</text>
+<rect x="36" y="759" width="928" height="456" rx="10" fill="#f8f4fd" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
+<text x="50" y="783" font-size="14" fill="#7b3fb3" text-anchor="start" font-weight="bold">FIMD（0xF8000000）：window 0 / window 4 寄存器 · CPU 写的是影子，VSYNC 时锁存成活动值</text>
+<rect x="50" y="797" width="226" height="88" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.5"/>
+<text x="60" y="815" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">SHADOWCON b0</text>
+<text x="160" y="815" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal">CH0 开（window 0）</text>
+<text x="60" y="832" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">SHADOWCON b4</text>
+<text x="160" y="832" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal">CH4 开（光标）</text>
+<text x="60" y="849" font-size="10.8" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">SHADOWCON b14</text>
+<text x="160" y="849" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal">PROTECT4</text>
+<text x="60" y="866" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDINTCON0</text>
+<text x="160" y="866" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal">0x9001 帧中断</text>
+<rect x="290" y="797" width="660" height="88" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.2"/>
+<text x="302" y="815" font-size="11.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">时序（s3c_fb_probe 写一次，KMS 不改）：S70 800×480，总 926×525</text>
+<text x="302" y="833" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDCON0  = 0x153</text>
+<text x="470" y="833" font-size="10.3" fill="#555" text-anchor="start" font-weight="normal">CLKVAL 5 · 分频 · ENVID：VCLK = 166.75 / 6 = 27.79 MHz</text>
+<text x="302" y="847" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDCON1  = 0xE0</text>
+<text x="470" y="847" font-size="10.3" fill="#555" text-anchor="start" font-weight="normal">VCLK / HSYNC / VSYNC 反相</text>
+<text x="302" y="861" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDTCON0 = 0x0E1507</text>
+<text x="470" y="861" font-size="10.3" fill="#555" text-anchor="start" font-weight="normal">VBPD 14 · VFPD 21 · VSPW 7（值 − 1）</text>
+<text x="302" y="875" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDTCON1 = 0x234F09</text>
+<text x="470" y="875" font-size="10.3" fill="#555" text-anchor="start" font-weight="normal">HBPD 35 · HFPD 79 · HSPW 9；VIDTCON2 = 0xEFB1F</text>
+<rect x="50" y="897" width="440" height="262" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="62" y="919" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">window 0（主平面）· 正在扫 slot 0</text>
+<rect x="60" y="929" width="420" height="21" rx="4" fill="#fff" fill-opacity="1" stroke="#cfd6de" stroke-width="1"/>
+<text x="66" y="944" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">020</text>
+<text x="102" y="944" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WINCON0</text>
+<text x="240" y="944" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x0000002d</text>
+<text x="340" y="944" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">XRGB8888 · ENWIN</text>
+<rect x="60" y="954" width="420" height="21" rx="4" fill="#fff" fill-opacity="1" stroke="#cfd6de" stroke-width="1"/>
+<text x="66" y="969" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">040</text>
+<text x="102" y="969" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDOSD0A</text>
+<text x="240" y="969" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x00000000</text>
+<text x="340" y="969" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">左上 (0, 0)</text>
+<rect x="60" y="979" width="420" height="21" rx="4" fill="#fff" fill-opacity="1" stroke="#cfd6de" stroke-width="1"/>
+<text x="66" y="994" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">044</text>
+<text x="102" y="994" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDOSD0B</text>
+<text x="240" y="994" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x0018f9df</text>
+<text x="340" y="994" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">右下 (799, 479)</text>
+<rect x="60" y="1004" width="420" height="21" rx="4" fill="#fff" fill-opacity="1" stroke="#cfd6de" stroke-width="1"/>
+<text x="66" y="1019" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">048</text>
+<text x="102" y="1019" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDOSD0C</text>
+<text x="240" y="1019" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x0005dc00</text>
+<text x="340" y="1019" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">384000 字</text>
+<rect x="60" y="1029" width="420" height="21" rx="4" fill="#fdecea" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="66" y="1044" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0A0</text>
+<text x="102" y="1044" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDW00ADD0B0</text>
+<text x="240" y="1044" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x28000000</text>
+<text x="340" y="1044" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">→ slot 0 起始</text>
+<rect x="60" y="1054" width="420" height="21" rx="4" fill="#fdecea" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="66" y="1069" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0D0</text>
+<text x="102" y="1069" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDW00ADD1B0</text>
+<text x="240" y="1069" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x28177000</text>
+<text x="340" y="1069" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">slot 0 结束</text>
+<rect x="60" y="1079" width="420" height="21" rx="4" fill="#fff" fill-opacity="1" stroke="#cfd6de" stroke-width="1"/>
+<text x="66" y="1094" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">100</text>
+<text x="102" y="1094" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDW00ADD2</text>
+<text x="240" y="1094" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x00000c80</text>
+<text x="340" y="1094" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">PAGEWIDTH 3200 B</text>
+<rect x="60" y="1104" width="420" height="21" rx="4" fill="#fff4e5" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="66" y="1119" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal">影子</text>
+<text x="102" y="1119" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ADD0B0 已写</text>
+<text x="240" y="1119" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x28200000</text>
+<text x="340" y="1119" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">下个 VSYNC 换 slot 1</text>
+<rect x="60" y="1129" width="420" height="21" rx="4" fill="#fff4e5" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="66" y="1144" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal">影子</text>
+<text x="102" y="1144" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">ADD1B0 已写</text>
+<text x="240" y="1144" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x28377000</text>
+<text x="340" y="1144" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">slot 1 结束</text>
+<rect x="510" y="897" width="440" height="262" rx="8" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.6"/>
+<text x="522" y="919" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">window 4（光标平面）· 箭头在 (400, 240)</text>
+<rect x="520" y="929" width="420" height="21" rx="4" fill="#fff" fill-opacity="1" stroke="#cfd6de" stroke-width="1"/>
+<text x="526" y="944" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">030</text>
+<text x="562" y="944" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">WINCON4</text>
+<text x="700" y="944" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x00000477</text>
+<text x="800" y="944" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">A888 · 像素 α · BURST4</text>
+<rect x="520" y="954" width="420" height="21" rx="4" fill="#fff4e5" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="526" y="969" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">080</text>
+<text x="562" y="969" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDOSD4A</text>
+<text x="700" y="969" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x000c80f0</text>
+<text x="800" y="969" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">左上 (400, 240)</text>
+<rect x="520" y="979" width="420" height="21" rx="4" fill="#fff4e5" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="526" y="994" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">084</text>
+<text x="562" y="994" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDOSD4B</text>
+<text x="700" y="994" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x000cd902</text>
+<text x="800" y="994" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">右下 (411, 258)</text>
+<rect x="520" y="1004" width="420" height="21" rx="4" fill="#fff" fill-opacity="1" stroke="#cfd6de" stroke-width="1"/>
+<text x="526" y="1019" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">088</text>
+<text x="562" y="1019" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDOSD4C</text>
+<text x="700" y="1019" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x00000fff</text>
+<text x="800" y="1019" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">ALPHA1 不透明</text>
+<rect x="520" y="1029" width="420" height="21" rx="4" fill="#fff4e5" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="526" y="1044" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0C0</text>
+<text x="562" y="1044" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDW04ADD0B0</text>
+<text x="700" y="1044" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x28377010</text>
+<text x="800" y="1044" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">→ 光标缓冲 +16 B</text>
+<rect x="520" y="1054" width="420" height="21" rx="4" fill="#fff4e5" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="526" y="1069" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0F0</text>
+<text x="562" y="1069" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDW04ADD1B0</text>
+<text x="700" y="1069" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x28378570</text>
+<text x="800" y="1069" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">+ 72×4×19</text>
+<rect x="520" y="1079" width="420" height="21" rx="4" fill="#fff4e5" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="526" y="1094" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">110</text>
+<text x="562" y="1094" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VIDW04ADD2</text>
+<text x="700" y="1094" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0x001e0030</text>
+<text x="800" y="1094" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">OFFSIZE 240 · 宽 48 B</text>
+<rect x="520" y="1104" width="420" height="21" rx="4" fill="#fff" fill-opacity="1" stroke="#cfd6de" stroke-width="1"/>
+<text x="526" y="1119" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">158</text>
+<text x="562" y="1119" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">W4KEYCON0/1</text>
+<text x="700" y="1119" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">0 / 0</text>
+<text x="800" y="1119" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">关色键</text>
+<rect x="520" y="1129" width="420" height="21" rx="4" fill="#fff" fill-opacity="1" stroke="#cfd6de" stroke-width="1"/>
+<text x="526" y="1144" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">260</text>
+<text x="562" y="1144" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">BLENDCON</text>
+<text x="700" y="1144" font-size="10.5" fill="#111" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">bit0 = 1</text>
+<text x="800" y="1144" font-size="10.2" fill="#555" text-anchor="start" font-weight="normal">8 位像素 α</text>
+<text x="50" y="1181" font-size="11" fill="#444" text-anchor="start" font-weight="normal">翻页只改 window 0 的 2 个地址寄存器；光标跟着鼠标改 window 4 的 5 个（橙色），其余在 fimd_cursor_init 写一次</text>
+<text x="50" y="1199" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="bold">光标宽度凑成 4 的倍数（BURST4）：多出的列取自缓冲左右各 4 列透明边；贴右边缘时向左扩</text>
+<rect x="36" y="1247" width="190" height="62" rx="8" fill="#f8f4fd" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.8"/>
+<text x="131.0" y="1270" font-size="13.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">window 0 DMA</text>
+<text x="131.0" y="1288" font-size="10.8" fill="#444" text-anchor="middle" font-weight="normal">按 ADD0B0..ADD1B0 读 DDR</text>
+<rect x="252" y="1247" width="160" height="62" rx="8" fill="#f8f4fd" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.8"/>
+<text x="332.0" y="1270" font-size="13.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">混合器</text>
+<text x="332.0" y="1288" font-size="10.8" fill="#444" text-anchor="middle" font-weight="normal">叠 window 4（像素 α）</text>
+<rect x="438" y="1247" width="200" height="62" rx="8" fill="#e3edfb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.8"/>
+<text x="538.0" y="1270" font-size="13.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">时序发生器</text>
+<text x="538.0" y="1288" font-size="10.8" fill="#444" text-anchor="middle" font-weight="normal">VCLK 27.79 MHz · 926×525</text>
+<rect x="664" y="1247" width="300" height="62" rx="8" fill="#fdf0f0" fill-opacity="1" stroke="#c62828" stroke-width="1.8"/>
+<text x="814.0" y="1270" font-size="13.5" fill="#c62828" text-anchor="middle" font-weight="bold">RGB 并口 → S70 LCD</text>
+<text x="814.0" y="1288" font-size="10.8" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,'DejaVu Sans Mono',monospace">VD[23:0] HSYNC VSYNC VDEN VCLK</text>
+<text x="814.0" y="1303" font-size="10.8" fill="#444" text-anchor="middle" font-weight="normal">GPF0..3 功能 2 · 800×480</text>
+<path d="M226,1278 L250,1278" fill="none" stroke="#7b3fb3" stroke-width="2.2" marker-end="url(#ar)"/>
+<path d="M412,1278 L436,1278" fill="none" stroke="#7b3fb3" stroke-width="2.2" marker-end="url(#ar)"/>
+<path d="M638,1278 L662,1278" fill="none" stroke="#1f5fae" stroke-width="2.2" marker-end="url(#ar)"/>
+<text x="332" y="1239" font-size="10.5" fill="#c25a00" text-anchor="middle" font-weight="bold">window 4 DMA 读 0x28377010 ↓</text>
+<path d="M538,1309 L538,1329 L240,1329" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+<text x="250" y="1345" font-size="11" fill="#2e7d32" text-anchor="start" font-weight="bold">VSYNC 帧中断 IRQ 65 → fimd_irq → vblank：影子已锁存，唤醒 flip（板上每 16.9 ms 一次）</text>
+<rect x="36" y="1361" width="301.3333333333333" height="112" rx="8" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="186.66666666666666" y="1383" font-size="13.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">翻页（每帧）</text>
+<text x="186.66666666666666" y="1403" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">present_fn 拷 damage 进后台 slot</text>
+<text x="186.66666666666666" y="1420" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">→ 写影子 VIDW00ADD0B0 = 后台</text>
+<text x="186.66666666666666" y="1437" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">→ 睡到 VSYNC，FIMD 换 slot</text>
+<text x="186.66666666666666" y="1454" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">→ front = b（≤ 1 帧）</text>
+<rect x="349.3333333333333" y="1361" width="301.3333333333333" height="112" rx="8" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="500.0" y="1383" font-size="13.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">光标出现 / 消失</text>
+<text x="500.0" y="1403" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">出现：SHADOWCON CH4 + WINCON4 ENWIN</text>
+<text x="500.0" y="1420" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">消失：清这两位（fimd_cursor_off）</text>
+<text x="500.0" y="1437" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">移出屏幕 / 客户端释放时关</text>
+<text x="500.0" y="1454" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">QEMU 无 window 4 → 软件光标</text>
+<rect x="662.6666666666666" y="1361" width="301.3333333333333" height="112" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.5"/>
+<text x="813.3333333333333" y="1383" font-size="13.5" fill="#c62828" text-anchor="middle" font-weight="bold">光标移动（最常见）</text>
+<text x="813.3333333333333" y="1403" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">PROTECT4 置位 → 改 VIDOSD4A/B</text>
+<text x="813.3333333333333" y="1420" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">+ VIDW04ADD0B0/1B0/ADD2 → 清</text>
+<text x="813.3333333333333" y="1437" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">下一帧一起生效，不撕裂</text>
+<text x="813.3333333333333" y="1454" font-size="11.2" fill="#333" text-anchor="middle" font-weight="normal">不重画桌面、不触发 present</text>
+</svg>

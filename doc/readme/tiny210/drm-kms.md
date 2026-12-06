@@ -147,12 +147,18 @@ QEMU 替身的“寄存器”只是内存，只显示 window 0，所以 `s3c_fb_
 
 ---
 
-下图说明 FIMD 的各个硬件功能分别对应 KMS 里的哪个对象：
+先按 DRM 的五个对象看：每列一个对象，上面是 Linux DRM 里的定义，下面是它在 Tiny210 上落到的硬件和内存、
+实板 drmtest 日志里的 id，以及 rpi3 上的对应物：
+
+![DRM 五个对象在 Tiny210 上：Framebuffer = slot 0/1（fb 256/257），Plane = FIMD window 0（主）/ window 4（光标）/ window 1–3 未用，CRTC = 混合器 + 时序发生器（crtc 1，IRQ 65 vblank），Encoder = FIMD RGB 并口输出级（encoder 3），Connector = S70 DPI 面板（connector 2，type 17）](images/drm-objects.svg)
+
+再反过来，按 FIMD 的各个硬件功能看它们分别服务 KMS 里的哪个对象：
 
 ![FIMD 硬件功能与 KMS 对象的对应：时序发生器=CRTC，Window 0=主平面，Window 4=光标平面，影子寄存器+VSYNC=原子翻页，帧中断=vblank 事件，RGB 输出=encoder/connector](images/fimd-kms.svg)
 
 - **CRTC = 时序发生器**：VIDTCON0..2 和 VCLK 分频决定 800×480 的扫描时序，
-  SETCRTC/modeset 就是写这几个寄存器并打开 ENVID。
+  这几个寄存器由 s3c-fb 在 probe 时写一次；SETCRTC 只检查请求的模式是不是面板这一个，
+  再把 fb 放上屏（`kms_set_crtc()`），不改时序。
 - **主平面 = Window 0**：framebuffer 只是 DDR 里的一个 slot，
   把它“挂到平面上”就是把它的物理地址写进 VIDW00ADD0B0/ADD1B0。
 - **翻页 = 影子寄存器**：新地址先写进影子寄存器，到 VSYNC 才锁存，
@@ -185,6 +191,14 @@ QEMU 替身的“寄存器”只是内存，只显示 window 0，所以 `s3c_fb_
 - ⑨⑩ 鼠标报告从 EHCI 经 input core 到 win32k，光标只改 window 4 的位置寄存器，不重画画面。
 - 同一时间只有一个 master：win32k 和 drmtest 不能同时占用 card0。
 - 板上 D-cache 是关的（只开了 I-cache），所以 arena 和 slot 都不经过 cache。
+
+显示输出部分单独放大成下图，风格和 rpi3 imx219 显示细节图的右栏一样。它画了三样东西：
+
+- 一帧 win32 画面经过的 5 块内存加光标缓冲，以及每一块谁写、谁读；
+- FIMD window 0 和 window 4 的寄存器实际值，以及影子寄存器与活动寄存器的区别；
+- 从扫描到 S70 面板的流水线。
+
+![Tiny210 显示输出细节：像素缓冲链 batch → back → surf → shadow → KMS slot、FIMD window 0 / 4 寄存器、扫描流水线](images/display-out.svg)
 
 ### 2.1 分层
 
