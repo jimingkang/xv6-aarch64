@@ -114,6 +114,33 @@
       "postDebugTask": "qemu-usb: stop"
     },
     {
+      // Attach to a QEMU that is already running (for example started with
+      // GDB_WAIT=0 ports/tiny210/qemu-usb-debug.sh ... next to qemu-fbview.py):
+      // no preLaunchTask, so QEMU and the viewer keep running, and detaching
+      // leaves the guest running.  Same mouse breakpoints as "mouse input";
+      // WM_CREATE ones as in "usb-mouse".
+      "name": "xv6 win32k: attach to running QEMU (gdb)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/tiny210-qemu-usb/kernel.elf",
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb",
+      "miDebuggerPath": "/opt/homebrew/bin/gdb",
+      "miDebuggerServerAddress": "localhost:1234",
+      "setupCommands": [
+        { "text": "set pagination off" },
+        { "text": "set confirm off" },
+        { "text": "set print pretty on" }
+      ],
+      "postRemoteConnectCommands": [
+        { "text": "add-symbol-file ${workspaceFolder}/build/tiny210-qemu-usb/user/_explorer" },
+        { "text": "break win32k_input_event if type == 1" },
+        { "text": "break button" },
+        { "text": "break user/win32.c:469 if $_streq(cpus[0].proc->name, \"explorer\")" },
+        { "text": "break user/explorer.c:512 if $_streq(cpus[0].proc->name, \"explorer\")" }
+      ]
+    },
+    {
       "name": "xv6 USB: Mac device passthrough (gdb)",
       "type": "cppdbg",
       "request": "launch",
