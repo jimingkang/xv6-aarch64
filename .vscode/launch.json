@@ -86,9 +86,9 @@
       // Mouse input path, stopping only on a button change (EV_KEY, type 1;
       // moves would stop every few ms): usbmouse_report (HID report) ->
       // input core -> win32k_input_event (raw[] queue) -> input_work_fn ->
-      // button() -> window_at / post_win.  usbmouse_report (3) and
-      // mouse_move (4) are set but disabled, since every report and move
-      // stops there: "-exec enable 3" in the debug console to follow one.
+      // button() -> window_at / post_win.  usbmouse_report (3) is set but
+      // disabled, since every report stops there: "-exec enable 3" in the
+      // debug console to follow one.
       "name": "xv6 win32k: mouse input (gdb)",
       "type": "cppdbg",
       "request": "launch",
@@ -107,8 +107,7 @@
         { "text": "break win32k_input_event if type == 1" },
         { "text": "break button" },
         { "text": "break usbmouse_report" },
-        { "text": "break mouse_move" },
-        { "text": "disable 3 4" }
+        { "text": "disable 3" }
       ],
       "preLaunchTask": "qemu-usb: win32k usb-mouse",
       "postDebugTask": "qemu-usb: stop"
