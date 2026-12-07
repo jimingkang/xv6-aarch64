@@ -49,7 +49,13 @@
       // win32k (kernel/drivers/video/win32k.c) with a QEMU usb-mouse.  Log in
       // on the task terminal (root / xv6) and run explorer; move and click
       // from the monitor (nc localhost 4444).  _explorer's symbols are loaded
-      // too: every process uses the same user addresses, so user breakpoints
+      // too.  WM_CREATE: win32.c:469 is CreateWindowEx sending it (every window,
+      // child controls included), explorer.c:512 is FolderProc's case
+      // WM_CREATE (the "Exploring" window).  Every process uses the same user
+      // addresses, so user breakpoints need the condition on the current
+      // process name (single CPU: cpus[0].proc), or they also stop in sh and
+      // other programs that happen to run code at that address.  Without it,
+      // user breakpoints
       // (paint_toplevel, ...) stop in any GUI program.  To see the screen, run
       // the task "qemu: screen viewer (fbview)" and open http://localhost:8210.
       "name": "xv6 win32k: usb-mouse (gdb)",
@@ -69,7 +75,40 @@
         { "text": "add-symbol-file ${workspaceFolder}/build/tiny210-qemu-usb/user/_explorer" },
         { "text": "break ensure_display" },
         { "text": "break sys_create" },
-        { "text": "break activate" }
+        { "text": "break activate" },
+        { "text": "break user/win32.c:469 if $_streq(cpus[0].proc->name, \"explorer\")" },
+        { "text": "break user/explorer.c:512 if $_streq(cpus[0].proc->name, \"explorer\")" }
+      ],
+      "preLaunchTask": "qemu-usb: win32k usb-mouse",
+      "postDebugTask": "qemu-usb: stop"
+    },
+    {
+      // Mouse input path, stopping only on a button change (EV_KEY, type 1;
+      // moves would stop every few ms): usbmouse_report (HID report) ->
+      // input core -> win32k_input_event (raw[] queue) -> input_work_fn ->
+      // button() -> window_at / post_win.  usbmouse_report (3) and
+      // mouse_move (4) are set but disabled, since every report and move
+      // stops there: "-exec enable 3" in the debug console to follow one.
+      "name": "xv6 win32k: mouse input (gdb)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/tiny210-qemu-usb/kernel.elf",
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb",
+      "miDebuggerPath": "/opt/homebrew/bin/gdb",
+      "miDebuggerServerAddress": "localhost:1234",
+      "setupCommands": [
+        { "text": "set pagination off" },
+        { "text": "set confirm off" },
+        { "text": "set print pretty on" }
+      ],
+      "postRemoteConnectCommands": [
+        { "text": "add-symbol-file ${workspaceFolder}/build/tiny210-qemu-usb/user/_explorer" },
+        { "text": "break win32k_input_event if type == 1" },
+        { "text": "break button" },
+        { "text": "break usbmouse_report" },
+        { "text": "break mouse_move" },
+        { "text": "disable 3 4" }
       ],
       "preLaunchTask": "qemu-usb: win32k usb-mouse",
       "postDebugTask": "qemu-usb: stop"
