@@ -1,5 +1,5 @@
 {
-  // Debug the USB stack of the Tiny210 kernel under QEMU (cubieboard, A10
+  // Debug the USB stack (and win32k, with a usb-mouse) of the Tiny210 kernel under QEMU (cubieboard, A10
   // EHCI0 = usb-bus.0). The preLaunchTask builds build/tiny210-qemu-usb with
   // QEMU_USB=1 and starts QEMU halted; the serial console is in that task's
   // terminal. Needs Homebrew gdb (multi-arch) for the cppdbg entries, or the
@@ -43,6 +43,35 @@
         { "text": "break ehci_irq" }
       ],
       "preLaunchTask": "qemu-usb: usb-kbd",
+      "postDebugTask": "qemu-usb: stop"
+    },
+    {
+      // win32k (kernel/drivers/video/win32k.c) with a QEMU usb-mouse.  Log in
+      // on the task terminal (root / xv6) and run explorer; move and click
+      // from the monitor (nc localhost 4444).  _explorer's symbols are loaded
+      // too: every process uses the same user addresses, so user breakpoints
+      // (paint_toplevel, ...) stop in any GUI program.  To see the screen, run
+      // the task "qemu: screen viewer (fbview)" and open http://localhost:8210.
+      "name": "xv6 win32k: usb-mouse (gdb)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/tiny210-qemu-usb/kernel.elf",
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb",
+      "miDebuggerPath": "/opt/homebrew/bin/gdb",
+      "miDebuggerServerAddress": "localhost:1234",
+      "setupCommands": [
+        { "text": "set pagination off" },
+        { "text": "set confirm off" },
+        { "text": "set print pretty on" }
+      ],
+      "postRemoteConnectCommands": [
+        { "text": "add-symbol-file ${workspaceFolder}/build/tiny210-qemu-usb/user/_explorer" },
+        { "text": "break ensure_display" },
+        { "text": "break sys_create" },
+        { "text": "break activate" }
+      ],
+      "preLaunchTask": "qemu-usb: win32k usb-mouse",
       "postDebugTask": "qemu-usb: stop"
     },
     {

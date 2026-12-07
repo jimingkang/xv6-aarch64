@@ -10,6 +10,13 @@
 #            (needs libusb access; high-speed devices only, see below)
 #   none     no device at boot; add one later from the monitor
 #
+# win32k: ports/tiny210/qemu-usb-debug.sh none -device usb-mouse,bus=usb-bus.0
+#   monitor: mouse_move dx dy / mouse_button 1|0 move and click the pointer;
+#   xp /1wx 0x484000a0 is the scanned-out slot (FIMD registers are RAM here),
+#   pmemsave <slot> 1228800 "/tmp/fb.raw" saves it (640x480 BGRX).
+#   There is no QEMU display: to see the screen and use the mouse, run with
+#   GDB_WAIT=0 and ports/tiny210/qemu-fbview.py (http://localhost:8210).
+#
 # Serial console: this terminal.  QEMU monitor: nc localhost 4444, e.g.
 #   info usb
 #   device_add usb-storage,bus=usb-bus.0,drive=ud,id=stick   (needs -drive)
@@ -26,6 +33,7 @@ MODE=${1:-storage}
 BUILD=build/tiny210-qemu-usb
 QEMU=${QEMU_ARM:-qemu-system-arm}
 GDB_PORT=${GDB_PORT:-1234}
+GDB_WAIT=${GDB_WAIT:-1}      # 0: run at once instead of halting for gdb
 MON_PORT=${MON_PORT:-4444}
 
 make -f ports/tiny210/Makefile BUILD=$BUILD QEMU_TEST=1 QEMU_USB=1 \
@@ -46,9 +54,11 @@ esac
 # Free a QEMU left over from an earlier debug session.
 pkill -f "qemu-system-arm.*$BUILD/xv6-tiny210.uImage" 2>/dev/null || true
 
-echo "qemu-usb-debug: waiting for gdb on :$GDB_PORT, monitor on :$MON_PORT"
+HALT=-S
+[ "$GDB_WAIT" = 0 ] && HALT=
+echo "qemu-usb-debug: ${HALT:+waiting for }gdb on :$GDB_PORT, monitor on :$MON_PORT"
 exec $QEMU -M cubieboard -m 512M -display none -serial mon:stdio \
   -monitor tcp:127.0.0.1:$MON_PORT,server,nowait \
-  -gdb tcp::$GDB_PORT -S \
+  -gdb tcp::$GDB_PORT $HALT \
   -kernel $BUILD/xv6-tiny210.uImage -append "console=ttySAC0,115200" \
   -drive if=none,id=ud,format=raw,file=$DISK $DEV "$@"
