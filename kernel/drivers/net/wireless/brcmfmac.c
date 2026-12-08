@@ -1681,11 +1681,16 @@ brcmfmac_xmit(struct net_device *netdev, void *frame, int length)
   return result;
 }
 
+// net.c busy-polls every device while it waits (DHCP, ARP, TCP).  Run NAPI
+// only when a card interrupt is pending: unconditionally it cost a CMD52
+// (CCCR INT_PENDING) per call, ~28000 empty passes in 0.6 s of DHCP on a
+// 3B+.  Frames arrive by the DAT1 IRQ (arasan_sdio_irq) like the connect
+// watchdog in brcmf_state_worker() already assumes.
 static void
 brcmfmac_poll_device(struct net_device *netdev)
 {
   struct brcmf_bus_state *bus = netdev ? netdev->priv : 0;
-  if(bus && bus->ready)
+  if(bus && bus->ready && arasan_sdio_irq_pending())
     napi_schedule(&bus->napi);
 }
 

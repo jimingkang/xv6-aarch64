@@ -720,7 +720,11 @@ CMD53 占用 DAT1 时）锁存的 CARD_INT 在重开时立刻再次触发。
 
 现在 `arasan_card_irq_off()`/`arasan_card_irq_on()` 同时开关两个寄存器，并且发命令前清中断状态时
 不再顺带清掉 CARD_INT（以免丢掉刚锁存、IRQ 处理程序还没读到的真中断）。连续伪中断延后一个 tick
-的机制保留作为兜底。实板上看 `wifi11: napi spurious=N` 是否明显减少。
+的机制保留作为兜底。实板验证：关联期间 IRQ 从 300 多次降到 35 次，几乎每次都读到帧，关联时间不变。
+
+同一份日志还暴露了另一处空转：DHCP 等回复时 `net.c` 循环调用 `netdev_poll_one/all`，
+`brcmfmac_poll_device` 每次都无条件调度 NAPI，0.6 s 里空跑 28209 次（每次一条 CMD52）。
+现在它只在 `arasan_sdio_irq_pending()` 时才调度，和连接看门狗一致。
 
 ### 16.7 实板上怎么看
 
