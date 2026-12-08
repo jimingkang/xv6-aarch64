@@ -23,3 +23,7 @@ __pycache__/
 trace/
 kernel/buildinfo.c
 /build/t113/
+
+# rendered videos (manim output copied for reading)
+/doc/readme/videos/
+*.mp4
