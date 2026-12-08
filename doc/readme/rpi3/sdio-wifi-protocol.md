@@ -709,6 +709,19 @@ Pi 3 的 Wi-Fi 总线只有 3.3 V，不能切换到 1.8 V，所以 UHS-I（SDR50
 | `SDIO_TRACE` | 0 | 1/2：每条 SDIO 命令（第 13 节） |
 | `WIFI_TRACE` | 0 | 1/2：wifi1–wifi11 步骤（第 13 节） |
 
+### 16.6a 伪中断（CARD_INT）
+
+3B+ 实板 `WIFI_TRACE=1` 日志：关联期间几乎每次 NAPI 都是伪中断（CCCR 0x05 的 F1 位为 0），
+2.4 s 里 271 次，而且一重开中断就再来（日志上约 8 ms 一次，只是因为每行 trace 占串口约 7.5 ms）。
+原因是主机侧：SDHCI 规范要求处理卡中断前清掉 **Card Interrupt Status Enable**（`IRPT_MASK` bit 8），
+处理完再置上，检测会随之停止和重启；Linux `sdhci_enable_sdio_irq_nolock()` 也是同时改 status enable
+和 signal enable。本驱动以前 `IRPT_MASK` 一直全开，只开关 `IRPT_EN`，于是处理期间（以及我们自己
+CMD53 占用 DAT1 时）锁存的 CARD_INT 在重开时立刻再次触发。
+
+现在 `arasan_card_irq_off()`/`arasan_card_irq_on()` 同时开关两个寄存器，并且发命令前清中断状态时
+不再顺带清掉 CARD_INT（以免丢掉刚锁存、IRQ 处理程序还没读到的真中断）。连续伪中断延后一个 tick
+的机制保留作为兜底。实板上看 `wifi11: napi spurious=N` 是否明显减少。
+
 ### 16.7 实板上怎么看
 
 | 日志 | 含义 |

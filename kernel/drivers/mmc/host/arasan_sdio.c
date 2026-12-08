@@ -501,7 +501,9 @@ arasan_request(struct mmc_host *mmc, struct mmc_request *mrq)
       cmd |= TM_DAT_DIR_CH;
   }
 
-  wr(EMMC_INTERRUPT, 0xffffffffU);
+  // Leave CARD_INT alone: wiping it here could lose a card interrupt that
+  // latched just before this command, before arasan_sdio_irq() read it.
+  wr(EMMC_INTERRUPT, ~INT_CARD_INT);
   wr(EMMC_ARG1, command->arg);
   wr(EMMC_CMDTM, cmd);
   if(wait_interrupt(INT_CMD_DONE, 1000000) < 0)
@@ -526,7 +528,7 @@ fail:
   printf("arasan-sdio: request CMD%d failed status=%x irq=%x c1=%x\n",
          command->opcode, rd(EMMC_STATUS), rd(EMMC_INTERRUPT),
          rd(EMMC_CONTROL1));
-  wr(EMMC_INTERRUPT, 0xffffffffU);
+  wr(EMMC_INTERRUPT, ~INT_CARD_INT);
   wr(EMMC_CONTROL1, rd(EMMC_CONTROL1) | C1_SRST_CMD | C1_SRST_DATA);
   wait_mask(EMMC_CONTROL1, C1_SRST_CMD | C1_SRST_DATA, 0, 1000000);
   return -1;
@@ -551,7 +553,9 @@ arasan_probe(struct device *dev)
   }
   wr(EMMC_CONTROL2, 0);
   wr(EMMC_IRPT_EN, 0);
-  wr(EMMC_IRPT_MASK, 0xffffffffU);
+  // Card-interrupt detection (status enable bit 8) stays off until
+  // brcmfmac claims the interrupt: see arasan_card_irq_on().
+  wr(EMMC_IRPT_MASK, ~INT_CARD_INT);
   wr(EMMC_INTERRUPT, 0xffffffffU);
   wr(EMMC_CONTROL1, (rd(EMMC_CONTROL1) & ~(0xfU << 16)) | (0xeU << 16));
 
@@ -601,12 +605,41 @@ arasan_remove(struct device *dev)
   wr(EMMC_IRPT_MASK, 0);
 }
 
+// SDIO card interrupt (DAT1).  SDHCI spec, Card Interrupt Status Enable:
+// "the Host Driver should clear the Card Interrupt Status Enable before
+// servicing the Card Interrupt and should set this bit again after all
+// interrupt requests from the card are cleared to prevent inadvertent
+// interrupts"; card-interrupt detection stops while the bit is clear and
+// restarts when it is set.  Linux's sdhci_enable_sdio_irq_nolock() toggles
+// it together with the signal enable.  This driver used to leave the status
+// enable (IRPT_MASK) on all the time and toggle only the signal enable
+// (IRPT_EN), so a CARD_INT latched while the card was being serviced (or
+// by DAT1 activity during our own CMD53s) signalled again the moment
+// NAPI re-enabled the IRQ: on a 3B+ a stream of "spurious" interrupts
+// (CCCR INT_PENDING clear) back to back during a join.
+static void
+arasan_card_irq_on(void)
+{
+  // Clear while detection is still off, so nothing stale survives; a card
+  // that still holds DAT1 low latches CARD_INT again once detection restarts.
+  wr(EMMC_INTERRUPT, INT_CARD_INT);
+  wr(EMMC_IRPT_MASK, rd(EMMC_IRPT_MASK) | INT_CARD_INT);
+  wr(EMMC_IRPT_EN, INT_CARD_INT);
+}
+
+static void
+arasan_card_irq_off(void)
+{
+  wr(EMMC_IRPT_EN, 0);
+  wr(EMMC_IRPT_MASK, rd(EMMC_IRPT_MASK) & ~INT_CARD_INT);
+  wr(EMMC_INTERRUPT, INT_CARD_INT);
+}
+
 void
 arasan_sdio_irq_enable(void)
 {
   arasan_card_irq_pending = 0;
-  wr(EMMC_INTERRUPT, INT_CARD_INT);
-  wr(EMMC_IRPT_EN, INT_CARD_INT);
+  arasan_card_irq_on();
   WTRACE(1, 5, "arasan IRPT_EN=CARD_INT: DAT1 card interrupt -> IRQ %d enabled", SDIO_IRQ);
 }
 
@@ -615,10 +648,9 @@ arasan_sdio_irq(void)
 {
   uint32 status = rd(EMMC_INTERRUPT);
   if(status & INT_CARD_INT){
-    // Mask the level-triggered source until the deferred SDPCM drain has
+    // Stop card-interrupt detection until the deferred SDPCM drain has
     // acknowledged the interrupt inside the BCM43455.
-    wr(EMMC_IRPT_EN, 0);
-    wr(EMMC_INTERRUPT, INT_CARD_INT);
+    arasan_card_irq_off();
     arasan_card_irq_pending = 1;
     arasan_card_irq_count++;
     brcmfmac_sdio_irq();
@@ -635,8 +667,7 @@ void
 arasan_sdio_irq_complete(void)
 {
   arasan_card_irq_pending = 0;
-  wr(EMMC_INTERRUPT, INT_CARD_INT);
-  wr(EMMC_IRPT_EN, INT_CARD_INT);
+  arasan_card_irq_on();
 }
 
 void
