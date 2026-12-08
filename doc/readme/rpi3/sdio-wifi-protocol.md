@@ -7,7 +7,7 @@
 
 - 实现历史、WPA2、NAPI 和锁的演进见 [`../readme_sdio_wifi.md`](../readme_sdio_wifi.md)。本文不重复
   那些内容，只做“协议规范 ↔ 代码”的逐项对照和缺口清单。
-- 图：`tools/rpi3_sdio_wifi_svg.py` 生成 `images/sdio-wifi-{layers,sequence,formats}.svg`。
+- 图：`tools/rpi3_sdio_wifi_svg.py` 生成 `images/sdio-wifi-{layers,sequence,formats}.svg`。NAPI 图由 `tools/rpi3_sdio_napi_svg.py` 生成（第 18 节）。
 - 命令 trace：新增编译开关 `make SDIO_TRACE=1`（`include/kernel/sdio_trace.h`），QEMU 日志在
   `logs/qemu-sdio-trace1.log`。
 
@@ -766,3 +766,36 @@ CMD53 占用 DAT1 时）锁存的 CARD_INT 在重开时立刻再次触发。
 | ⑦ 关联与四次握手 | 8777–16081 ms | 第一轮 M2 用后备 RSN IE，被路由器忽略；拿到 assoc_req_ies 后，第二轮 M1–M4 成功；wsec_key 装入 PTK 和 GTK |
 | ⑧ DHCP 与 ARP | 16588–16900 ms | DISCOVER/OFFER/REQUEST/ACK 得到 192.168.0.201；ARP 查到网关；SET_PM 0 关闭省电 |
 | ⑨ 稳定收发 | ≥17731 ms | DAT1 中断 → IRQ 62 → NAPI → CCCR 0x05 → INTSTATUS → 读 F2；发帧先看 credit（seq < tx_max） |
+
+## 18. NAPI 收包与卡中断机制
+
+图由 `tools/rpi3_sdio_napi_svg.py` 生成。
+
+![NAPI 收包](images/sdio-wifi-napi.svg)
+
+**为什么不能在中断里收包**：SDIO 卡中断是 DAT1 上的电平中断，主机必须用 CMD53 把 F1 INTSTATUS
+写 1 清掉，芯片才会松开 DAT1；而一条 CMD53 要等命令和数据完成，不能放在中断上下文里做。所以工作分成两半：
+
+- 顶半部 `arasan_sdio_irq()` 只关卡中断（EN=0、MASK=0、写 1 清），然后调用 `napi_schedule()`；
+- `brcmf_napi_poll()` 在 `brcmf0_wq` 工作线程里做所有 CMD52/CMD53。
+
+**两种模式**：
+
+| | 中断模式 | 轮询模式 |
+|---|---|---|
+| `IRPT_MASK[8]` / `IRPT_EN[8]` | 1 / 1 | 0 / 0 |
+| `napi->scheduled` | 0 | 1 |
+| 谁驱动 | 芯片拉低 DAT1 | 主机主动发 CMD52/CMD53 |
+
+- 中断模式 → 轮询模式：DAT1 拉低 → IRQ 62 → 顶半部关卡中断，调度 NAPI。
+- 轮询模式 → 中断模式：一轮 poll 收不满 16 帧（`budget`）就算收空，若 `missed=0`，
+  `napi_complete_done()` 后由 `arasan_sdio_irq_complete()` 先清状态、再开 MASK、最后开 EN。
+- 留在轮询模式：16 帧用完，或者 poll 期间又来了中断（`missed=1`），都直接重新排队，不开中断。
+
+**流量大小的影响**：包多时一次 IRQ 能连续收很多帧，最后才重开一次中断；包少时（关联、DHCP）
+每帧都要走一遍关中断、轮询、开中断，重开次数约等于帧数。旧代码在「重开」这一步只开 EN、
+不开关 MASK，所以这个漏洞在包少时被放大成伪中断风暴，详见
+[sdio-fixes.md 第 8 节](sdio-fixes.md#8-问题-b卡中断风暴)。
+
+net.c 忙轮询时调用的 poll 钩子 `brcmfmac_poll_device()` 只在 `arasan_sdio_irq_pending()`
+为真时才调度 NAPI（587db88），帧照样由 DAT1 中断送进来。
