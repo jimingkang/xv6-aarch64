@@ -102,7 +102,7 @@
 <text x="1032.0" y="474.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">7</text>
 <text x="1358.0" y="474.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
 <text x="40.0" y="499.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">状态 bit13:12 = DIS/CMD/TRN；0xcb00 = COM_CRC_ERROR | ILLEGAL_COMMAND | ERROR | FUNCTION_NUMBER | OUT_OF_RANGE；CMD52 读的值在 bit7:0，从 CMD 线返回</text>
-<text x="40.0" y="526.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">SDPCM 帧头 12 字节（小端；TX brcmfmac.c:1097，RX brcmfmac.c:1475-1557）</text>
+<text x="40.0" y="526.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">SDPCM 帧头 12 字节（小端；TX brcmfmac.c:1102，RX brcmfmac.c:1480-1562）</text>
 <rect x="40.0" y="534.0" width="220.0" height="34.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#556" stroke-width="1"/>
 <text x="150.0" y="555.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">len</text>
 <text x="42.0" y="581.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+0</text>
@@ -145,7 +145,7 @@
 <rect x="1030.0" y="658.0" width="330.0" height="34.0" rx="0" fill="#fde0e0" fill-opacity="1" stroke="#556" stroke-width="1"/>
 <text x="1195.0" y="679.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">status（固件错误码）</text>
 <text x="1032.0" y="705.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+12</text>
-<text x="40.0" y="730.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">例：iovar "ver" GET → cmd=262 len=259(4+255) flags=0x00010000，载荷 "ver\0"，SDPCM len=287 → 线上 288B；回复同 id，载荷为版本字符串（brcmfmac.c:2116）</text>
+<text x="40.0" y="730.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">例：iovar "ver" GET → cmd=262 len=259(4+255) flags=0x00010000，载荷 "ver\0"，SDPCM len=287 → 线上 288B；回复同 id，载荷为版本字符串（brcmfmac.c:2121）</text>
 <text x="40.0" y="757.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">BCDC 数据头 4 字节（ch1/ch2，struct brcmf_bcdc_header，brcmfmac.c:214）</text>
 <rect x="40.0" y="765.0" width="330.0" height="34.0" rx="0" fill="#ffe6d2" fill-opacity="1" stroke="#556" stroke-width="1"/>
 <text x="205.0" y="786.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">flags(ver&lt;&lt;4)</text>
@@ -159,8 +159,8 @@
 <rect x="1030.0" y="765.0" width="330.0" height="34.0" rx="0" fill="#d7f2ee" fill-opacity="1" stroke="#556" stroke-width="1"/>
 <text x="1195.0" y="786.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">doff×4</text>
 <text x="1032.0" y="812.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+3</text>
-<text x="40.0" y="837.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">TX：flags=0x20（版本 2），其余 0（brcmfmac.c:1121）；RX：跳过 4 + doff×4 字节后是以太帧（brcmfmac.c:1626）</text>
-<text x="40.0" y="864.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">事件包（ch1 载荷，BCDC 头之后；大端；brcmfmac.c:1591-1618）</text>
+<text x="40.0" y="837.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">TX：flags=0x20（版本 2），其余 0（brcmfmac.c:1126）；RX：跳过 4 + doff×4 字节后是以太帧（brcmfmac.c:1631）</text>
+<text x="40.0" y="864.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">事件包（ch1 载荷，BCDC 头之后；大端；brcmfmac.c:1596-1623）</text>
 <rect x="40.0" y="872.0" width="256.7" height="34.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#556" stroke-width="1"/>
 <text x="168.3" y="893.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">以太头 type=0x886c</text>
 <text x="42.0" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+0</text>
@@ -192,4 +192,4 @@
 <text x="1341.7" y="893.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">if/bss</text>
 <text x="1325.3" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+70</text>
 <text x="40.0" y="944.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">bcmeth = subtype 0x8001、length、version、OUI 00:10:18、usr_subtype 1</text>
-<text x="40.0" y="961.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">订阅：iovar event_msgs 位图 16B，驱动打开 0,1,2,3,5,6,7,8,9,11,12,16,19,46（SET_SSID/JOIN/AUTH/ASSOC/LINK/PSK_SUP…，brcmfmac.c:2315）</text></svg>
+<text x="40.0" y="961.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">订阅：iovar event_msgs 位图 16B，驱动打开 0,1,2,3,5,6,7,8,9,11,12,16,19,46（SET_SSID/JOIN/AUTH/ASSOC/LINK/PSK_SUP…，brcmfmac.c:2320）</text></svg>

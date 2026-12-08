@@ -10,17 +10,17 @@
 <rect x="30.0" y="102.0" width="170.0" height="86.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
 <text x="115.0" y="150.0" font-size="15" fill="#7b3fb3" text-anchor="middle" font-weight="bold">应用 / 网络栈</text>
 <text x="216.0" y="126.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">/bin/wifi → connect(ssid, psk)：DOWN/UP、event_msgs、SET_SSID…</text>
-<text x="960.0" y="126.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:2279</text>
+<text x="960.0" y="126.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:2284</text>
 <rect x="1290.0" y="113.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="126.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="133.0" x2="1360.0" y2="133.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="150.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">wlan0 net_device：xmit / NAPI 收包 → net_rx_dev</text>
-<text x="960.0" y="150.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1665,1688</text>
+<text x="960.0" y="150.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1670,1693</text>
 <rect x="1290.0" y="137.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="150.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="157.0" x2="1360.0" y2="157.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="174.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">WPA2 四次握手在主机侧完成（EAPOL 走数据通道）</text>
-<text x="960.0" y="174.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1238</text>
+<text x="960.0" y="174.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1243</text>
 <rect x="1290.0" y="161.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="174.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <rect x="30.0" y="198.0" width="1340.0" height="134.0" rx="6" fill="#fff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
@@ -28,22 +28,22 @@
 <text x="115.0" y="261.0" font-size="15" fill="#c25a00" text-anchor="middle" font-weight="bold">Broadcom 协议</text>
 <text x="115.0" y="279.0" font-size="15" fill="#c25a00" text-anchor="middle" font-weight="bold">BCDC</text>
 <text x="216.0" y="222.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">ch0 控制：BCDC ioctl 头 16B（cmd/len/flags=id&lt;&lt;16|SET/status）</text>
-<text x="960.0" y="222.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:207,1876</text>
+<text x="960.0" y="222.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:207,1881</text>
 <rect x="1290.0" y="209.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="222.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="229.0" x2="1360.0" y2="229.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="246.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">iovar = GET_VAR(262)/SET_VAR(263) + "name\0" + 值</text>
-<text x="960.0" y="246.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1969</text>
+<text x="960.0" y="246.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1974</text>
 <rect x="1290.0" y="233.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="246.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="253.0" x2="1360.0" y2="253.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="270.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">ch1 事件：以太头 + bcmeth 10B + event_msg（大端）只打印</text>
-<text x="960.0" y="270.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1591</text>
+<text x="960.0" y="270.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1596</text>
 <rect x="1290.0" y="257.0" width="70.0" height="17.0" rx="8" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
 <text x="1325.0" y="270.0" font-size="12" fill="#b07d00" text-anchor="middle" font-weight="bold">部分</text>
 <line x1="210.0" y1="277.0" x2="1360.0" y2="277.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="294.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">ch2 数据：BCDC 数据头 4B（ver2、prio、ifidx、doff）</text>
-<text x="960.0" y="294.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1113,1619</text>
+<text x="960.0" y="294.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1118,1624</text>
 <rect x="1290.0" y="281.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="294.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="301.0" x2="1360.0" y2="301.0" stroke="#e3e6ea" stroke-width="1"/>
@@ -55,22 +55,22 @@
 <rect x="30.0" y="342.0" width="170.0" height="134.0" rx="6" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.4"/>
 <text x="115.0" y="414.0" font-size="15" fill="#b07d00" text-anchor="middle" font-weight="bold">SDPCM 帧层</text>
 <text x="216.0" y="366.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">12B 头：len/~len、seq、ch、doff；TX 长度按 4B 补齐</text>
-<text x="960.0" y="366.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1097</text>
+<text x="960.0" y="366.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1102</text>
 <rect x="1290.0" y="353.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="366.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="373.0" x2="1360.0" y2="373.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="390.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">RX：先读 64B 取 len，再读余下；坏头写 RF_TERM 丢弃</text>
-<text x="960.0" y="390.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1475-1544,1343</text>
+<text x="960.0" y="390.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1480-1549,1348</text>
 <rect x="1290.0" y="377.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="390.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="397.0" x2="1360.0" y2="397.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="414.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">流控 credit：rx[9]=tx_max；无 credit 最多等约 20 ms</text>
-<text x="960.0" y="414.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1125,1548</text>
+<text x="960.0" y="414.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1130,1553</text>
 <rect x="1290.0" y="401.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="414.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="421.0" x2="1360.0" y2="421.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="438.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">超帧接收并拆分；bus:rxglom 设为 0</text>
-<text x="960.0" y="438.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1364,1481</text>
+<text x="960.0" y="438.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1369,1486</text>
 <rect x="1290.0" y="425.0" width="70.0" height="17.0" rx="8" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
 <text x="1325.0" y="438.0" font-size="12" fill="#b07d00" text-anchor="middle" font-weight="bold">部分</text>
 <line x1="210.0" y1="445.0" x2="1360.0" y2="445.0" stroke="#e3e6ea" stroke-width="1"/>
@@ -93,7 +93,7 @@
 <text x="1325.0" y="534.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="541.0" x2="1360.0" y2="541.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="558.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">CR4 (BCM43455)：TCM@0x198000、复位向量写 0、解除 CPUHALT</text>
-<text x="960.0" y="558.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:734,817,989</text>
+<text x="960.0" y="558.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:734,817,994</text>
 <rect x="1290.0" y="545.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="558.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="565.0" x2="1360.0" y2="565.0" stroke="#e3e6ea" stroke-width="1"/>
@@ -103,17 +103,17 @@
 <text x="1325.0" y="582.0" font-size="12" fill="#c62828" text-anchor="middle" font-weight="bold">未实现</text>
 <line x1="210.0" y1="589.0" x2="1360.0" y2="589.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="606.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">固件 BIN、NVRAM(TXT+token)、CLM(iovar clmload)</text>
-<text x="960.0" y="606.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:843,966,2067</text>
+<text x="960.0" y="606.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:843,971,2072</text>
 <rect x="1290.0" y="593.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="606.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="613.0" x2="1360.0" y2="613.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="630.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">CHIPCLKCSR：ALP 等待；HT 只置 FORCE_HT 不等 HT_AVAIL</text>
-<text x="960.0" y="630.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:581,1012</text>
+<text x="960.0" y="630.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:581,1017</text>
 <rect x="1290.0" y="617.0" width="70.0" height="17.0" rx="8" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
 <text x="1325.0" y="630.0" font-size="12" fill="#b07d00" text-anchor="middle" font-weight="bold">部分</text>
 <line x1="210.0" y1="637.0" x2="1360.0" y2="637.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="654.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">邮箱 SDPCM v4、HOSTINTMASK、INTSTATUS W1C、FWREADY</text>
-<text x="960.0" y="654.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1003,1454</text>
+<text x="960.0" y="654.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1008,1459</text>
 <rect x="1290.0" y="641.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="654.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="661.0" x2="1360.0" y2="661.0" stroke="#e3e6ea" stroke-width="1"/>
