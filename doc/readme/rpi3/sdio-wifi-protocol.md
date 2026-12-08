@@ -803,5 +803,5 @@ net.c 忙轮询时调用的 poll 钩子 `brcmfmac_poll_device()` 只在 `arasan_
 **逐步动画**：[sdio-wifi-comm-steps.svg](images/sdio-wifi-comm-steps.svg) 是消息 0–11 的步骤卡片，每张卡片开头都有一段循环动画。上排是软件上下文（启动上下文、/bin/wifi、net.c、brcmf0_wq、IRQ 62、sdio/mmc core），下排是硬件：BCM2837（Arasan）↔ CLK/CMD/DAT0–3 ↔ CYW43455（F0/F1/F2/CR4）↔ AP。在浏览器里打开就会播放。
 
 - 生成命令：`python3 tools/sdio_wifi_diagrams/gen_sdio_wifi_steps.py doc/readme/rpi3/images/sdio-wifi-comm-steps.svg`
-- 卡片正文来自 rpi3-java，动画脚本是 `tools/sdio_wifi_diagrams/step_anim.py`。
-- 动画按 rpi3-lock 的现状画：50 MHz、块模式、MASK 和 EN 一起开关。正文里个别地方仍是旧描述（25 MHz、64 B PIO）。
+- 卡片生成器来自 rpi3-java，动画脚本是 `tools/sdio_wifi_diagrams/step_anim.py`。
+- 正文和动画都按 rpi3-lock 的现状写：50 MHz、块模式、MASK 和 EN 一起开关、末尾按对齐整字校验。
