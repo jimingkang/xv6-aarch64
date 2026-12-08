@@ -10,6 +10,8 @@
 #include <kernel/stat.h>
 #include <kernel/fcntl.h>
 #include <kernel/sleeplock.h>
+
+extern struct proc *initproc;
 #include <kernel/fs.h>
 #include <kernel/file.h>
 #include <kernel/vfs.h>
@@ -206,6 +208,8 @@ exec(char *path, char **argv)
     return -1;
 
   if(srcopen(&src, path) < 0){
+    if(p == initproc)
+      printf("exec: init: %s not found (or not a regular file)\n", path);
     if(!shared){
       acquire(&vm->lock);
       vm->execing = 0;
@@ -219,8 +223,11 @@ exec(char *path, char **argv)
     goto bad;
   if(elf.magic != ELF_MAGIC || elf.elf[0] != 2 || elf.elf[1] != 1 ||
      elf.machine != EM_AARCH64 ||
-     (elf.type != ET_EXEC && elf.type != ET_DYN))
+     (elf.type != ET_EXEC && elf.type != ET_DYN)){
+    if(p == initproc)
+      printf("exec: init: %s is not an AArch64 ELF executable\n", path);
     goto bad;
+  }
   dynamic = elf.type == ET_DYN;
   if(MMUTRACE(2)){
     printf("exec: %s pid %d: inode %d, %d bytes, %s ELF, entry %s, %d program headers\n",
