@@ -19,9 +19,16 @@
 #define CCCR_IO_READY        0x03
 #define CCCR_INT_ENABLE      0x04
 #define CCCR_BUS_INTERFACE   0x07
+#define CCCR_CARD_CAPS       0x08
+#define CCCR_CAPS_SMB        0x02      // multi-block (block-mode CMD53)
+#define CCCR_CIS_PTR         0x09
+#define CCCR_SPEED           0x13
+#define CCCR_SPEED_SHS       0x01      // card supports high speed
+#define CCCR_SPEED_EHS       0x02      // enable high speed
 #define FBR_BASE(fn)         ((fn) * 0x100)
 #define FBR_CLASS(fn)        (FBR_BASE(fn) + 0x00)
 #define FBR_CIS(fn)          (FBR_BASE(fn) + 0x09)
+#define FBR_BLKSIZE(fn)      (FBR_BASE(fn) + 0x10)
 #define CISTPL_END           0xff
 #define CISTPL_MANFID        0x20
 
@@ -165,11 +172,12 @@ sdio_trace_cmd(struct mmc_request *mrq, int result)
            (r >> 12) & 3);
     break;
   case CMD53:
-    printf("sdio-cmd: CMD53 %s F%d %x %s %s count=%d  arg=%x R5 flags=%x\n",
+    printf("sdio-cmd: CMD53 %s F%d %x %s %s count=%d%s  arg=%x R5 flags=%x\n",
            (a >> 31) ? "W" : "R", (a >> 28) & 7, (a >> 9) & 0x1ffff,
            (a >> 27) & 1 ? "block" : "byte",
            (a >> 26) & 1 ? "inc" : "fixed",
-           (a & 0x1ff) ? (a & 0x1ff) : 512, a, (r >> 8) & 0xff);
+           (a & 0x1ff) ? (a & 0x1ff) : 512,
+           (a >> 27) & 1 ? " blocks" : " bytes", a, (r >> 8) & 0xff);
 #if SDIO_TRACE >= 2
     if(mrq->data){
       uint8 *b = mrq->data->buffer;
@@ -287,6 +295,110 @@ sdio_cmd53(struct sdio_func *func, int write, uint32 addr,
   return 0;
 }
 
+// Block-mode CMD53: `blocks` blocks of func->block_size bytes (the FBR value
+// programmed by sdio_set_block_size).  The 9-bit count field cannot say 512
+// (0 means "until CMD52 abort"), so at most 511 blocks per command.
+int
+sdio_cmd53_blocks(struct sdio_func *func, int write, uint32 addr,
+                  int increment, void *buffer, int blocks)
+{
+  struct mmc_request mrq;
+  struct mmc_data data;
+  if(func == 0 || buffer == 0 || blocks <= 0 || blocks > 511 ||
+     addr > 0x1ffff || func->block_size == 0 ||
+     blocks > (func->host->max_blocks ? func->host->max_blocks : 1))
+    return -1;
+  memset(&mrq, 0, sizeof(mrq));
+  memset(&data, 0, sizeof(data));
+  mrq.cmd.opcode = CMD53;
+  mrq.cmd.response_type = MMC_RSP_R5;
+  mrq.cmd.arg = (write ? 1U << 31 : 0) |
+                ((uint32)func->function << 28) | (1U << 27) |
+                (increment ? 1U << 26 : 0) |
+                ((addr & 0x1ffff) << 9) | (uint32)blocks;
+  data.buffer = buffer;
+  data.block_size = func->block_size;
+  data.blocks = blocks;
+  data.flags = write ? MMC_DATA_WRITE : MMC_DATA_READ;
+  mrq.data = &data;
+  if(mmc_request_sync(func->host, &mrq) < 0 ||
+     (mrq.cmd.response[0] & 0xcb00))
+    return -1;
+  return 0;
+}
+
+// Read or write `len` bytes as Linux's sdio_io_rw_ext_helper() does: whole
+// blocks with block-mode CMD53 (when the card and host allow it), then the
+// tail with byte-mode CMD53 of at most func->max_byte bytes each.  With
+// `increment` the card address advances with the data (a memory window);
+// without it every command targets the same FIFO address.
+int
+sdio_rw(struct sdio_func *func, int write, uint32 addr, int increment,
+        void *buffer, int len)
+{
+  uint8 *p = buffer;
+  int max_byte;
+
+  if(func == 0 || buffer == 0 || len <= 0)
+    return -1;
+  max_byte = func->max_byte ? func->max_byte : 512;
+  if(max_byte > 512)
+    max_byte = 512;
+  while(len > 0){
+    int bs = func->block_size;
+    int max_blocks = func->host->max_blocks ? func->host->max_blocks : 1;
+    if(max_blocks > 511)
+      max_blocks = 511;
+    if(func->block_mode && bs > 0 && len >= bs){
+      int blocks = len / bs;
+      if(blocks > max_blocks)
+        blocks = max_blocks;
+      if(sdio_cmd53_blocks(func, write, addr, increment, p, blocks) < 0)
+        return -1;
+      if(increment)
+        addr += (uint32)blocks * bs;
+      p += blocks * bs;
+      len -= blocks * bs;
+      continue;
+    }
+    int chunk = len < max_byte ? len : max_byte;
+    if(sdio_cmd53(func, write, addr, increment, p, chunk) < 0)
+      return -1;
+    if(increment)
+      addr += chunk;
+    p += chunk;
+    len -= chunk;
+  }
+  return 0;
+}
+
+// Program FBR(fn) I/O block size (0x10/0x11) and read it back.  The card
+// uses this size for block-mode CMD53; some cards (and in practice the
+// Broadcom F1) also limit byte-mode transfers to it.  Block mode is enabled
+// only when the card reports SMB in CCCR 0x08 and the host can do more than
+// one block per request.
+int
+sdio_set_block_size(struct sdio_func *func, uint16 size)
+{
+  uint8 lo = size & 0xff, hi = size >> 8, rlo = 0, rhi = 0;
+  if(func == 0 || size == 0 || size > 2048)
+    return -1;
+  if(cmd52_host(func->host, 0, 1, FBR_BLKSIZE(func->function), &lo) < 0 ||
+     cmd52_host(func->host, 0, 1, FBR_BLKSIZE(func->function) + 1, &hi) < 0 ||
+     cmd52_host(func->host, 0, 0, FBR_BLKSIZE(func->function), &rlo) < 0 ||
+     cmd52_host(func->host, 0, 0, FBR_BLKSIZE(func->function) + 1, &rhi) < 0)
+    return -1;
+  if((rlo | ((uint16)rhi << 8)) != size){
+    printf("sdio: F%d block size %d not accepted (reads %d)\n",
+           func->function, size, rlo | ((uint16)rhi << 8));
+    return -1;
+  }
+  func->block_size = size;
+  func->block_mode = func->card && (func->card->caps & CCCR_CAPS_SMB) &&
+                     func->host->max_blocks > 1;
+  return 0;
+}
+
 int
 sdio_enable_func(struct sdio_func *func)
 {
@@ -394,6 +506,83 @@ make_mmc_name(char *name, int host_index, int card)
   }
 }
 
+static int sdio_high_speed;
+
+#if SDIO_HS
+// Read `len` bytes of the common CIS (static tuples, read-only) with one
+// byte-mode CMD53 on function 0: a data-line check that does not depend on
+// any function being enabled.
+static int
+sdio_read_cis_block(struct mmc_host *host, uint8 *buf, int len)
+{
+  struct sdio_func f0;
+  uint32 cis = 0;
+  uint8 byte;
+  for(int i = 0; i < 3; i++){
+    if(cmd52_host(host, 0, 0, CCCR_CIS_PTR + i, &byte) < 0)
+      return -1;
+    cis |= (uint32)byte << (8 * i);
+  }
+  if(cis == 0 || cis > 0x1ffff - len)
+    return -1;
+  memset(&f0, 0, sizeof(f0));
+  f0.host = host;
+  f0.function = 0;
+  memset(buf, 0, len);
+  return sdio_cmd53(&f0, 0, cis, 1, buf, len);
+}
+
+#endif
+
+// Choose the bus clock after CMD7 and the 4-bit switch.  Default speed is
+// 25 MHz.  With SDIO_HS, a card that sets SHS in CCCR 0x13 gets EHS and the
+// host goes to 50 MHz, but only if a 32-byte CMD53 read of the common CIS
+// at 50 MHz matches the same read at 25 MHz; otherwise EHS is cleared and the
+// bus stays at 25 MHz.  (The Pi 3 Arasan host has no usable high-speed
+// timing bit -- Linux's SDHCI_QUIRK_NO_HISPD_BIT -- so only the clock and
+// the card's EHS change.)
+static void
+sdio_set_speed(struct mmc_host *host)
+{
+  uint32 hz = SDIO_CLOCK_DEFAULT;
+  sdio_high_speed = 0;
+  if(host->ops->set_clock == 0)
+    return;
+  if(host->max_hz && host->max_hz < hz)
+    hz = host->max_hz;
+  host->ops->set_clock(host, hz);
+  host->clock = hz;
+#if SDIO_HS
+  {
+    uint8 speed, ref[32], fast[32];
+    if(host->max_hz < SDIO_CLOCK_HS ||
+       cmd52_host(host, 0, 0, CCCR_SPEED, &speed) < 0 ||
+       (speed & CCCR_SPEED_SHS) == 0)
+      return;
+    if(sdio_read_cis_block(host, ref, sizeof(ref)) < 0){
+      printf("sdio: high speed skipped: CIS read-back failed at 25 MHz\n");
+      return;
+    }
+    speed |= CCCR_SPEED_EHS;
+    if(cmd52_host(host, 0, 1, CCCR_SPEED, &speed) < 0)
+      return;
+    host->ops->set_clock(host, SDIO_CLOCK_HS);
+    host->clock = SDIO_CLOCK_HS;
+    if(sdio_read_cis_block(host, fast, sizeof(fast)) == 0 &&
+       memcmp(ref, fast, sizeof(ref)) == 0){
+      sdio_high_speed = 1;
+      printf("sdio: high speed, bus clock %d Hz\n", SDIO_CLOCK_HS);
+      return;
+    }
+    printf("sdio: 50 MHz read-back mismatch; staying at 25 MHz\n");
+    host->ops->set_clock(host, hz);
+    host->clock = hz;
+    speed &= ~CCCR_SPEED_EHS;
+    cmd52_host(host, 0, 1, CCCR_SPEED, &speed);
+  }
+#endif
+}
+
 int
 sdio_scan_host(struct mmc_host *host)
 {
@@ -439,6 +628,7 @@ sdio_scan_host(struct mmc_host *host)
     if(host->ops->set_bus_width)
       host->ops->set_bus_width(host, 4);
   }
+  sdio_set_speed(host);
 
   if(count > SDIO_MAX_FUNCS)
     count = SDIO_MAX_FUNCS;
@@ -452,6 +642,9 @@ sdio_scan_host(struct mmc_host *host)
   host->card->host = host;
   host->card->ocr = host->ocr;
   host->card->rca = host->rca;
+  if(cmd52_host(host, 0, 0, CCCR_CARD_CAPS, &byte) == 0)
+    host->card->caps = byte;
+  host->card->high_speed = sdio_high_speed;
   if(device_register(&host->card->dev) < 0){
     host->card = 0;
     return -1;
@@ -465,7 +658,8 @@ sdio_scan_host(struct mmc_host *host)
       memset(f, 0, sizeof(*f));
       f->host = host;
       f->function = fn;
-      f->block_size = 64;
+      f->block_size = 0;     // unknown until sdio_set_block_size()
+      f->max_byte = 512;
       f->card = host->card;
       if(cmd52_host(host, 0, 0, FBR_CLASS(fn), &f->class) < 0)
         continue;

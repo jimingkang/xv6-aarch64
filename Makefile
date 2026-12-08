@@ -302,19 +302,27 @@ $K/drivers/input/usbkbd.o: $(USBKBD_TRACE_CONFIG) include/kernel/usbkbd_trace.h
 #   SDIO_TRACE=1  every CMD0/5/3/7/52/53 decoded + one line per SDPCM/BCDC frame
 #   SDIO_TRACE=2  + first 16 data bytes of every CMD53
 #   SDIO_TRACE_LIMIT=n  stop per-command lines after n (default 600, 0 = all)
+#   SDIO_HS=0      stay at 25 MHz (default 1: 50 MHz high speed if verified)
+#   ARASAN_DMA=1   CMD53 data via the BCM2835 DMA engine (untested, default 0)
+#   BRCMF_RXGLOM=1 ask the firmware for RX superframes (untested, default 0)
 SDIO_TRACE ?= 0
 SDIO_TRACE_LIMIT ?= 600
+SDIO_HS ?= 1
+ARASAN_DMA ?= 0
+BRCMF_RXGLOM ?= 0
 CFLAGS += -DSDIO_TRACE=$(SDIO_TRACE) -DSDIO_TRACE_LIMIT=$(SDIO_TRACE_LIMIT)
+CFLAGS += -DSDIO_HS=$(SDIO_HS) -DARASAN_DMA=$(ARASAN_DMA) -DBRCMF_RXGLOM=$(BRCMF_RXGLOM)
 SDIO_TRACE_CONFIG = $K/.sdio_trace.config
 .PHONY: FORCE_SDIO_TRACE_CONFIG
 FORCE_SDIO_TRACE_CONFIG:
 
 $(SDIO_TRACE_CONFIG): FORCE_SDIO_TRACE_CONFIG
-	@cfg='$(SDIO_TRACE) $(SDIO_TRACE_LIMIT)'; \
+	@cfg='$(SDIO_TRACE) $(SDIO_TRACE_LIMIT) $(SDIO_HS) $(ARASAN_DMA) $(BRCMF_RXGLOM)'; \
 	old=$$(test -f $@ && cat $@ || true); \
 	if test "$$old" != "$$cfg"; then printf '%s\n' "$$cfg" > $@; fi
 
 $K/drivers/mmc/core/sdio.o \
+$K/drivers/mmc/host/arasan_sdio.o \
 $K/drivers/net/wireless/brcmfmac.o: $(SDIO_TRACE_CONFIG) include/kernel/sdio_trace.h
 
 # Disable PIE when possible (for Ubuntu 16.10 toolchain)

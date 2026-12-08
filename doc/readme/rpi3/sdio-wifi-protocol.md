@@ -24,15 +24,15 @@
 | 层 | 状态 | 一句话 |
 |---|---|---|
 | 物理层 GPIO34–39 | 已实现 | ALT3，CMD/DAT 上拉，与 DTB 的 `sdio_pins` 一致 |
-| Arasan SDHCI | 已实现（PIO 单块） | 没有 DMA、多块和高速模式 |
+| Arasan SDHCI | 已实现（PIO 多块，可选系统 DMA） | 分频已修正；BCM2837 没有可用的 ADMA2（第 16 节） |
 | CMD0/5/3/7 枚举 | 已实现 | 与 SDIO 规范顺序一致 |
 | CMD52 | 已实现 | RAW（读后写）未用 |
-| CMD53 | **只有字节模式** | 没有块模式，也没有设置 FBR 块大小 |
-| CCCR/FBR/CIS | 大部分已实现 | 没有块大小、高速、abort、能力位检查 |
-| F1 backplane 窗口 | 已实现 | 每次访问都重写 3 个 SBADDR，没有缓存当前窗口 |
+| CMD53 | 已实现块模式 | F1 块 64、F2 块 512；字节模式只用于尾巴（第 16 节） |
+| CCCR/FBR/CIS | 大部分已实现 | 设置 FBR 块大小，检查 SMB/SHS，可切换 50 MHz 高速；没有 abort |
+| F1 backplane 窗口 | 已实现 | 缓存当前窗口，窗口不变就不发 3 条 CMD52 |
 | 固件加载（CR4，BCM43455） | 已实现 | 3B+ 实机能连上 WPA2 网络 |
 | 固件加载（CM3+SOCRAM，**BCM43438**） | **未实现** | 3B 上在 `brcmf_scan_cores` 失败（第 5.3 节） |
-| SDPCM 帧 | 部分实现 | 没有 credit 流控、RX 序号检查和 glom |
+| SDPCM 帧 | 大部分已实现 | credit 流控和发送队列已实现，glom 接收可选（默认关）；没有 RX 序号检查 |
 | BCDC ioctl/iovar | 已实现 | 一次只能有一个请求在等回复 |
 | 事件 | 部分实现 | 只解析出 type/status/reason 并打印，不驱动状态机 |
 | 数据通道 | 已实现 | 只有一个接口（ifidx 0），不看优先级 |
@@ -55,8 +55,8 @@ BCM2837 ─┬─ sdhost (0x3F202000, GPIO48-53) ── 外置 microSD（启动�
 
 | 项目 | 代码 | 依据 |
 |---|---|---|
-| GPIO34–39 设为 ALT3 | `kernel/drivers/mmc/host/arasan_sdio.c:169-172` | DTB `sdio_pins`：pins 0x22..0x27，function 7(ALT3) |
-| 上拉：CLK 不拉，CMD/DAT0-3 上拉（用 GPPUDCLK1） | `arasan_sdio.c:173-182` | DTB `brcm,pull = <0 2 2 2 2 2>` |
+| GPIO34–39 设为 ALT3 | `kernel/drivers/mmc/host/arasan_sdio.c:210-213` | DTB `sdio_pins`：pins 0x22..0x27，function 7(ALT3) |
+| 上拉：CLK 不拉，CMD/DAT0-3 上拉（用 GPPUDCLK1） | `arasan_sdio.c:214-223` | DTB `brcm,pull = <0 2 2 2 2 2>` |
 | 中断号 62（bank2 bit30） | `kernel/memlayout.h:66`，`kernel/arch/arm64/bcm2837.c:58,101`，`kernel/core/trap.c:209` | DTB `interrupts = <2 0x1e>` |
 | WL_REG_ON 上电 | **未实现（依赖 GPU 固件）** | `firmware/bcm2710-rpi-3-b.dtb` 中没有 `wifi-pwrseq` 节点，上电由 VC 固件完成 |
 
@@ -68,39 +68,42 @@ BCM2837 ─┬─ sdhost (0x3F202000, GPIO48-53) ── 外置 microSD（启动�
 
 ### 2.1 主机控制器怎样发一条命令
 
-`arasan_request()`（`arasan_sdio.c:248`）：
+`arasan_request()`（`arasan_sdio.c:465`）：
 
-1. 等 `STATUS.CMD_INHIBIT`（有数据时还要等 `DAT_INHIBIT`）清零（`:253-255`）。
+1. 等 `STATUS.CMD_INHIBIT`（有数据时还要等 `DAT_INHIBIT`）清零（`:470-472`）。
 2. 拼 `CMDTM`：bit29:24 是命令号，bit17:16 是响应类型（48 位），bit19/20 打开 CRC 和索引检查，
-   bit21 表示有数据，bit4 表示读方向（`:257-276`）。
-3. **R4 不检查 CRC 和索引**（`:262-264`）。R4 的 CRC 和索引字段都是全 1，打开检查会误报错误。
-4. 写 `BLKSIZECNT`（块数固定为 1，`:270-272`），再写 `ARG1`、`CMDTM`（`:279-280`）。
-5. 等 `CMD_DONE`，从 `RESP0` 取 32 位响应（`:281-283`）。
-6. 有数据时等 `READ_RDY` 或 `WRITE_RDY`，CPU 逐字搬 `EMMC_DATA`（PIO，`:285-301`），最后等
-   `DATA_DONE`。
-7. 失败时打印 `status/irq/c1`，然后复位 CMD 线和 DAT 线（`:309-316`）。
+   bit21 表示有数据，bit4 表示读方向（`:474-496`）。
+3. **R4 不检查 CRC 和索引**（`:479-481`）。R4 的 CRC 和索引字段都是全 1，打开检查会误报错误。
+4. 写 `BLKSIZECNT`（块长和块数，最多 511 块；多块时置 `TM_MULTI_BLOCK`，SDIO 不用 auto CMD12），
+   再写 `ARG1`、`CMDTM`（`:487-500`）。
+5. 等 `CMD_DONE`，从 `RESP0` 取 32 位响应（`:501-503`）。
+6. 有数据时，每块等一次 `READ_RDY` 或 `WRITE_RDY`，CPU 逐字搬 `EMMC_DATA`（`arasan_pio_transfer`，
+   `:301`），最后等 `DATA_DONE`。`ARASAN_DMA=1` 时改用系统 DMA（`arasan_dma_transfer`，`:365`）。
+7. 失败时打印 `status/irq/c1`，然后复位 CMD 线和 DAT 线（`:519-526`）。
 
-时钟：通过邮箱取 EMMC 基频（`mailbox_clock`，`:125`），2 的幂分频（`clock_divider`，`:186`）。
-枚举用 400 kHz（`:352`），之后升到 25 MHz（`:361`）。没有设置 CCCR 0x13 的高速位，也没有用
-SDR25 时序。
+时钟：通过邮箱取 EMMC 基频（`mailbox_clock`，`:166`；实机是 200 MHz），按 SDHCI 3.0 的
+10 位分频 `SDCLK = base / (2N)` 计算（`clock_divider`，`:230`）。枚举用 400 kHz，之后由
+`sdio_set_speed()`（`sdio.c:545`）选 25 MHz 或 50 MHz。
 
-**未实现**：SDMA/ADMA、多块传输（`data->blocks != 1` 直接返回失败，`:270`）、Read-Wait、
-CMD52 abort（CCCR 0x06）以及出错后的卡侧恢复。
+> 以前的 `clock_divider` 把 N 取成 2 的幂，又按 `base / N` 估算频率，所以实机上标称的
+> “25 MHz”其实只有 200 / (2×8) = **12.5 MHz**，标称的 400 kHz 其实是 195 kHz。
+
+**未实现**：Read-Wait、CMD52 abort（CCCR 0x06）以及出错后的卡侧恢复。
 
 ### 2.2 初始化序列：CMD0 → CMD5 → CMD3 → CMD7
 
-`sdio_scan_host()`（`kernel/drivers/mmc/core/sdio.c:398`）：
+`sdio_scan_host()`（`kernel/drivers/mmc/core/sdio.c:587`）：
 
 | 步骤 | 命令 / 参数 | 响应 | 代码 | 说明 |
 |---|---|---|---|---|
-| 1 | CMD0 GO_IDLE_STATE, arg 0 | 无 | `sdio.c:410` | 软件复位 |
-| 2 | CMD5 IO_SEND_OP_COND, arg 0 | R4 | `sdio.c:411-415` | 询问：功能数 = R4[30:28]，为 0 则不是 SDIO 卡 |
-| 3 | CMD5, arg = OCR[23:0]，最多 1000 次 | R4 | `sdio.c:418-427` | 一直重发到 R4[31] C/IORDY = 1 |
-| 4 | CMD3 SEND_RELATIVE_ADDR | R6 | `sdio.c:429-431` | R6[31:16] = RCA |
-| 5 | CMD7 SELECT_CARD, arg = RCA<<16 | R1b | `sdio.c:433` | 选中后进入 CMD 状态，之后才能发 CMD52/53 |
-| 6 | CMD52 读写 CCCR 0x07 低 2 位 = 2 | R5 | `sdio.c:436-441` | 切到 4 位总线，主机同步设置 `CONTROL0.4BIT`（`arasan_sdio.c:218`） |
-| 7 | CMD52 读 FBR(fn)+0x00 和 +0x09..0x0b | R5 | `sdio.c:470-477` | 功能类别、CIS 指针 |
-| 8 | CMD52 逐字节读 CIS 元组 | R5 | `sdio.c:346`（`read_cis_id`） | 找 `CISTPL_MANFID(0x20)`，得到厂商 02d0 和设备 a9a6/a9bf |
+| 1 | CMD0 GO_IDLE_STATE, arg 0 | 无 | `sdio.c:599` | 软件复位 |
+| 2 | CMD5 IO_SEND_OP_COND, arg 0 | R4 | `sdio.c:600-604` | 询问：功能数 = R4[30:28]，为 0 则不是 SDIO 卡 |
+| 3 | CMD5, arg = OCR[23:0]，最多 1000 次 | R4 | `sdio.c:607-616` | 一直重发到 R4[31] C/IORDY = 1 |
+| 4 | CMD3 SEND_RELATIVE_ADDR | R6 | `sdio.c:618-620` | R6[31:16] = RCA |
+| 5 | CMD7 SELECT_CARD, arg = RCA<<16 | R1b | `sdio.c:622` | 选中后进入 CMD 状态，之后才能发 CMD52/53 |
+| 6 | CMD52 读写 CCCR 0x07 低 2 位 = 2 | R5 | `sdio.c:625-630` | 切到 4 位总线，主机同步设置 `CONTROL0.4BIT`（`arasan_sdio.c:267`） |
+| 7 | CMD52 读 FBR(fn)+0x00 和 +0x09..0x0b | R5 | `sdio.c:664-671` | 功能类别、CIS 指针 |
+| 8 | CMD52 逐字节读 CIS 元组 | R5 | `sdio.c:458`（`read_cis_id`） | 找 `CISTPL_MANFID(0x20)`，得到厂商 02d0 和设备 a9a6/a9bf |
 
 规范里的几项本驱动没有做：
 
@@ -117,7 +120,7 @@ CMD52 abort（CCCR 0x06）以及出错后的卡侧恢复。
 - **R5**（CMD52/CMD53）：`[15:8]` 状态标志，`[7:0]` 数据。状态标志的位：
   bit15 `COM_CRC_ERROR`、bit14 `ILLEGAL_COMMAND`、bit13:12 `IO_CURRENT_STATE`（0 DIS，
   1 CMD，2 TRN）、bit11 `ERROR`、bit9 `FUNCTION_NUMBER`、bit8 `OUT_OF_RANGE`。
-  代码用 `response & 0xcb00` 判断错误（`sdio.c:247`、`sdio.c:285`），正好覆盖除状态以外的全部
+  代码用 `response & 0xcb00` 判断错误（`sdio.c:255`、`sdio.c:293`），正好覆盖除状态以外的全部
   错误位。
 - **R6**（CMD3）：`[31:16]` RCA，`[15:0]` 卡状态的部分位。
 
@@ -131,7 +134,7 @@ bit 25:9   寄存器地址  17 位
 bit 7:0    写入的数据（读时为 0）；读出的数据在 R5[7:0]
 ```
 
-代码：`cmd52_host()`（`sdio.c:238-250`），参数拼装在 `sdio.c:244-245`。CMD52 完全不用 DAT 线，
+代码：`cmd52_host()`（`sdio.c:246-258`），参数拼装在 `sdio.c:252-253`。CMD52 完全不用 DAT 线，
 数据随命令和响应在 CMD 线上传输，所以它可以在 F2 正在传数据之外的任何时候用来读中断状态。
 
 示例（用代码公式计算）：
@@ -154,17 +157,19 @@ bit 25:9   起始地址
 bit 8:0    字节模式：字节数（0 表示 512）；块模式：块数（0 表示不限，直到 abort）
 ```
 
-代码：`sdio_cmd53()`（`sdio.c:262-288`）。
+代码：`sdio_cmd53()`（`sdio.c:270-296`）。
 
-- **只实现了字节模式**：bit27 永远是 0，`len` 限制在 1..512（`sdio.c:268`），每次一个数据块。
-- 字节模式下，一次传输的长度由 `BLKSIZECNT` 的块长给出（`arasan_sdio.c:272`）。
-- **块模式未实现**。块模式需要两步：先用 CMD52 写 FBR(fn)+0x10/0x11 设置块大小（Linux brcmfmac
-  的 F1 用 64、F2 用 512），再让主机按块数发多块传输。本仓库在 `sdio.c:468` 把
-  `f->block_size = 64` 存进结构体，但从未写入卡里。因此：
-  - 固件下载（约 400–600 KB）全部拆成 ≤512 B 的字节模式 CMD53，每块之前还要 3 条 CMD52 设窗口；
-  - 在 3B+ 实机上，大于 64 B 的字节模式 CMD53 出现过数据 CRC 错误，所以有一个运行时减半重试的
-    `brcmf_transfer_limit`（`brcmfmac.c:473-494`）。这很可能与 25 MHz 下的时序或缺少块模式
-    有关，还没有定论。
+- 字节模式：`sdio_cmd53()`，`len` 为 1..512。块模式：`sdio_cmd53_blocks()`（`sdio.c:302`），
+  每块长度取 FBR 里设置的块大小，一次最多 511 块。
+- `sdio_rw()`（`sdio.c:336`）照 Linux 的 `sdio_io_rw_ext_helper()`：整块走块模式，剩下的尾巴走
+  字节模式，每次不超过 `func->max_byte`。
+- 字节模式下，一次传输的长度由 `BLKSIZECNT` 的块长给出（`arasan_sdio.c:490`）。
+- 块大小：`sdio_set_block_size()`（`sdio.c:381`）用 CMD52 写 FBR(fn)+0x10/0x11 并读回。
+  brcmfmac 设 F1 = 64、F2 = 512（与 Linux 相同）。只有卡在 CCCR 0x08 报告 SMB、主机支持多块时
+  才打开块模式。
+- **64 B 上限的原因**（详见第 16.1 节）：以前从没写过 F1 块大小，却发 128–512 B 的 F1 字节模式
+  CMD53，实机报数据 CRC 错误，减到 64 B 才正常；64 正好是 F1 的块大小。现在 F1 字节模式最多
+  64 B，更长的部分全部走块模式。
 
 示例：
 
@@ -184,12 +189,12 @@ bit 8:0    字节模式：字节数（0 表示 512）；块模式：块数（0 �
 | 地址 | 名称 | 本仓库用法 | 代码 |
 |---|---|---|---|
 | 0x00 | CCCR/SDIO 版本 | 未读 | — |
-| 0x02 | I/O Enable（IOEx） | 置 bit1（F1），F2 在固件起来后置 bit2 | `sdio.c:291-309`（`sdio_enable_func`） |
-| 0x03 | I/O Ready（IORx） | 轮询，最多 3 秒 | `sdio.c:302-307` |
-| 0x04 | Int Enable（IENx） | bit0 主开关 IENM + bit1（F1） | `sdio.c:312-320`（`sdio_claim_irq`） |
-| 0x05 | Int Pending | 每次中断先读它，bit1=0 判为伪中断 | `sdio.c:325-330`；`brcmfmac.c:1218-1222` |
+| 0x02 | I/O Enable（IOEx） | 置 bit1（F1），F2 在固件起来后置 bit2 | `sdio.c:403-421`（`sdio_enable_func`） |
+| 0x03 | I/O Ready（IORx） | 轮询，最多 3 秒 | `sdio.c:414-419` |
+| 0x04 | Int Enable（IENx） | bit0 主开关 IENM + bit1（F1） | `sdio.c:424-432`（`sdio_claim_irq`） |
+| 0x05 | Int Pending | 每次中断先读它，bit1=0 判为伪中断 | `sdio.c:437-442`；`brcmfmac.c:1442-1446` |
 | 0x06 | I/O Abort | **未实现** | — |
-| 0x07 | Bus Interface Control | bit1:0 = 2（4 位） | `sdio.c:436-441` |
+| 0x07 | Bus Interface Control | bit1:0 = 2（4 位） | `sdio.c:625-630` |
 | 0x08 | Card Capability（SMB/S4MI/LSC…） | **未读** | — |
 | 0x09–0x0B | Common CIS 指针 | 未读（直接读各功能的 CIS） | — |
 | 0x10–0x11 | F0 块大小 | **未设置** | — |
@@ -201,33 +206,33 @@ bit 8:0    字节模式：字节数（0 表示 512）；块模式：块数（0 �
 
 | 偏移 | 内容 | 本仓库 |
 |---|---|---|
-| +0x00 | 标准功能类别（低 4 位） | 已读（`sdio.c:470`），Broadcom 为 0 |
-| +0x09–0x0B | 本功能 CIS 指针（24 位） | 已读（`sdio.c:472-476`） |
-| +0x10–0x11 | 块大小 | **未写**（只保存在 `f->block_size`，`sdio.c:468`） |
+| +0x00 | 标准功能类别（低 4 位） | 已读（`sdio.c:664`），Broadcom 为 0 |
+| +0x09–0x0B | 本功能 CIS 指针（24 位） | 已读（`sdio.c:666-670`） |
+| +0x10–0x11 | 块大小 | **未写**（只保存在 `f->block_size`，`sdio.c:661`） |
 
 ### 3.3 三个功能各管什么
 
 | 功能 | 由谁实现 | 作用 | 本仓库何时打开 |
 |---|---|---|---|
 | F0 | SDIO core 硬件 | 规范寄存器 CCCR/FBR/CIS | 总是可用 |
-| F1 | SDIO core 硬件 | 地址 0x0000–0x7FFF 是 32 KB **backplane 窗口**；0x10000 以上是 Broadcom 的 F1 控制寄存器（SBADDR、CHIPCLKCSR、WATERMARK…） | `brcmf_probe` 一开始（`brcmfmac.c:2169`） |
-| F2 | SDIO core + 固件 DMA | **帧 FIFO**，SDPCM 帧的收发通道；地址只是入口，没有可寻址的存储 | 固件跑起来之后（`brcmfmac.c:914`），因为 IOR2 由固件置位 |
+| F1 | SDIO core 硬件 | 地址 0x0000–0x7FFF 是 32 KB **backplane 窗口**；0x10000 以上是 Broadcom 的 F1 控制寄存器（SBADDR、CHIPCLKCSR、WATERMARK…） | `brcmf_probe` 一开始（`brcmfmac.c:2486`） |
+| F2 | SDIO core + 固件 DMA | **帧 FIFO**，SDPCM 帧的收发通道；地址只是入口，没有可寻址的存储 | 固件跑起来之后（`brcmfmac.c:992`），因为 IOR2 由固件置位 |
 
 ### 3.4 中断使能
 
 中断链路一共有四道开关，任何一道关着，CPU 都收不到中断：
 
 ```text
-芯片 SDIO core INTSTATUS(+0x20) & HOSTINTMASK(+0x24)   brcmfmac.c:919 写 0xf0|bit29
+芯片 SDIO core INTSTATUS(+0x20) & HOSTINTMASK(+0x24)   brcmfmac.c:997 写 0xf0|bit29
   → F1 中断 → CCCR 0x05 bit1
-  & CCCR 0x04 (IENM | IEN1)                            sdio.c:312，在 brcmfmac.c:1835 调用
+  & CCCR 0x04 (IENM | IEN1)                            sdio.c:424，在 brcmfmac.c:2152 调用
   → 在中断周期内拉低 DAT1
-  → Arasan INTERRUPT.CARD_INT & IRPT_EN                arasan_sdio.c:376 / :404
-  → GIC IRQ 62 → arasan_sdio_irq()                     arasan_sdio.c:384 → NAPI
+  → Arasan INTERRUPT.CARD_INT & IRPT_EN                arasan_sdio.c:597 / :404
+  → GIC IRQ 62 → arasan_sdio_irq()                     arasan_sdio.c:605 → NAPI
 ```
 
 清零的顺序（先 W1C 清 INTSTATUS，再把 F2 读空）见 `../readme_sdio_wifi.md` 22.6 节。
-代码在 `brcmfmac.c:1206-1289`（收帧）和 `brcmfmac.c:1436-1476`（NAPI 结束时重开或延后重开中断）。
+代码在 `brcmfmac.c:1424-1523`（收帧）和 `brcmfmac.c:1700-1767`（NAPI 结束时重开或延后重开中断）。
 
 **伪中断的处理。** Arasan 偶尔会报一次卡中断，但 CCCR INT_PENDING 里 F1 并没有中断，这就是伪中断。
 以前只要遇到一次伪中断，就把 SDIO 中断屏蔽一个 tick（10 ms）。这样能防住中断风暴，但如果下一帧
@@ -260,16 +265,16 @@ backplane 地址 A
 
 | 操作 | 代码 |
 |---|---|
-| 设窗口：3 条 CMD52 | `brcmf_set_backplane_window`，`brcmfmac.c:396-412` |
-| 读 32 位：设窗口 + 4 B CMD53 | `brcmf_backplane_read32`，`brcmfmac.c:415-429` |
-| 读写一段：按窗口边界和传输上限切块 | `brcmf_backplane_transfer`，`brcmfmac.c:460-495` |
-| ALP 时钟：CHIPCLKCSR(F1 0x1000e) 写 0x28，等 bit6 ALP_AVAIL，再写 0x21 强制 ALP | `brcmf_clock_prepare`，`brcmfmac.c:509-530` |
-| chipid：读 0x18000000，`[15:0]` 是芯片号，`[19:16]` 是版本 | `brcmfmac.c:2183-2190` |
-| EROM：读 0x180000fc 得到 EROM 地址，再逐条解析 DMP 描述符 | `brcmf_scan_cores`，`brcmfmac.c:610-657`；`brcmf_erom_regaddr`，`:543` |
-| 核复位：wrapper 的 IOCTL(+0x408) 和 RESET_CTL(+0x800) | `brcmf_core_disable/reset`，`brcmfmac.c:687,716` |
+| 设窗口：3 条 CMD52 | `brcmf_set_backplane_window`，`brcmfmac.c:435-458` |
+| 读 32 位：设窗口 + 4 B CMD53 | `brcmf_backplane_read32`，`brcmfmac.c:461-477` |
+| 读写一段：按窗口边界和传输上限切块 | `brcmf_backplane_transfer`，`brcmfmac.c:523-558` |
+| ALP 时钟：CHIPCLKCSR(F1 0x1000e) 写 0x28，等 bit6 ALP_AVAIL，再写 0x21 强制 ALP | `brcmf_clock_prepare`，`brcmfmac.c:572-593` |
+| chipid：读 0x18000000，`[15:0]` 是芯片号，`[19:16]` 是版本 | `brcmfmac.c:2513-2520` |
+| EROM：读 0x180000fc 得到 EROM 地址，再逐条解析 DMP 描述符 | `brcmf_scan_cores`，`brcmfmac.c:673-720`；`brcmf_erom_regaddr`，`:606` |
+| 核复位：wrapper 的 IOCTL(+0x408) 和 RESET_CTL(+0x800) | `brcmf_core_disable/reset`，`brcmfmac.c:750,779` |
 
 注意：**窗口没有缓存**。每次 32 位读写都要额外发 3 条 CMD52，F2 每次收发也要先把窗口设回
-ChipCommon（`brcmfmac.c:970`）。Linux 会记住当前窗口，只在改变时才重写。
+ChipCommon（`brcmfmac.c:1049`）。Linux 会记住当前窗口，只在改变时才重写。
 
 ---
 
@@ -279,33 +284,33 @@ ChipCommon（`brcmfmac.c:970`）。Linux 会记住当前窗口，只在改变时
 
 | 步 | 动作 | 代码 |
 |---|---|---|
-| 1 | 从 FAT32 启动分区打开 `BCM43455.BIN/.TXT/.CLM` | `brcmf_load_firmware`，`brcmfmac.c:385`；选择逻辑 `:2194-2208` |
-| 2 | 扫描 EROM，找到 ChipCommon(0x800)、SDIO dev(0x829)、ARM CR4(0x83e)、D11(0x812) | `brcmfmac.c:610` |
-| 3 | 读 CR4 的 CAP、BANKIDX/BANKINFO，计算 TCM 大小；RAM 基址写死为 `0x198000` | `brcmf_get_raminfo`，`brcmfmac.c:660-684` |
-| 4 | 停 CPU：CR4 wrapper IOCTL 置 CPUHALT，D11 保持复位 | `brcmf_set_passive`，`brcmfmac.c:742-764` |
-| 5 | 把 BIN 按 512 B 一块写到 `rambase`；记下第一个字（复位向量）并回读校验 | `brcmf_write_firmware`，`brcmfmac.c:767-802` |
-| 6 | NVRAM：去掉注释和空行 → `key=value\0…\0`，按 4 字节对齐，末尾加 token `(~n<<16)|n`（n 为字数） | `brcmf_prepare_nvram`，`brcmfmac.c:805-861` |
-| 7 | NVRAM 写到 `rambase + ramsize - len`，回读 token 校验 | `brcmf_write_nvram`，`brcmfmac.c:864-883` |
-| 8 | 清 INTSTATUS，把复位向量写到 backplane 地址 0，解除 CPUHALT | `brcmf_set_active`，`brcmfmac.c:886-896` |
-| 9 | 打开 F2（见第 6 节） | `brcmf_start_f2`，`brcmfmac.c:899` |
-| 10 | 固件运行后，用 iovar `clmload` 分 1 KB 下发 CLM（地区和功率表） | `brcmf_download_clm`，`brcmfmac.c:1755` |
+| 1 | 从 FAT32 启动分区打开 `BCM43455.BIN/.TXT/.CLM` | `brcmf_load_firmware`，`brcmfmac.c:424`；选择逻辑 `:2524-2538` |
+| 2 | 扫描 EROM，找到 ChipCommon(0x800)、SDIO dev(0x829)、ARM CR4(0x83e)、D11(0x812) | `brcmfmac.c:673` |
+| 3 | 读 CR4 的 CAP、BANKIDX/BANKINFO，计算 TCM 大小；RAM 基址写死为 `0x198000` | `brcmf_get_raminfo`，`brcmfmac.c:723-747` |
+| 4 | 停 CPU：CR4 wrapper IOCTL 置 CPUHALT，D11 保持复位 | `brcmf_set_passive`，`brcmfmac.c:805-827` |
+| 5 | 把 BIN 按 512 B 一块写到 `rambase`；记下第一个字（复位向量）并回读校验 | `brcmf_write_firmware`，`brcmfmac.c:830-880` |
+| 6 | NVRAM：去掉注释和空行 → `key=value\0…\0`，按 4 字节对齐，末尾加 token `(~n<<16)|n`（n 为字数） | `brcmf_prepare_nvram`，`brcmfmac.c:883-939` |
+| 7 | NVRAM 写到 `rambase + ramsize - len`，回读 token 校验 | `brcmf_write_nvram`，`brcmfmac.c:942-961` |
+| 8 | 清 INTSTATUS，把复位向量写到 backplane 地址 0，解除 CPUHALT | `brcmf_set_active`，`brcmfmac.c:964-974` |
+| 9 | 打开 F2（见第 6 节） | `brcmf_start_f2`，`brcmfmac.c:977` |
+| 10 | 固件运行后，用 iovar `clmload` 分 1 KB 下发 CLM（地区和功率表） | `brcmf_download_clm`，`brcmfmac.c:2058` |
 
 ### 5.2 时钟
 
-- ALP 时钟（低功耗时钟）：会等待 ALP_AVAIL（`brcmfmac.c:509`）。
-- HT 时钟（高速时钟）：`brcmf_start_f2` 只是置上 `FORCE_HT`（`brcmfmac.c:906-909`），**没有轮询
+- ALP 时钟（低功耗时钟）：会等待 ALP_AVAIL（`brcmfmac.c:572`）。
+- HT 时钟（高速时钟）：`brcmf_start_f2` 只是置上 `FORCE_HT`（`brcmfmac.c:984-987`），**没有轮询
   HT_AVAIL（bit7）**。Linux 会等它就绪。真机上目前能工作，但这一步并不严谨，标为“部分实现”。
 - **KSO（Keep SDIO On，F1 0x1001f）、睡眠和唤醒都未实现**。芯片一直保持唤醒，功耗较高，但逻辑简单。
 
 ### 5.3 BCM43438（3B，CM3 内核）——未实现，这是本仓库对树莓派 3B 的主要缺口
 
-CYW43438 在 SDIO 上报告为 02d0:a9a6，chipid 是 43430（0xa9a6），驱动在 `brcmfmac.c:2194` 也会为它
+CYW43438 在 SDIO 上报告为 02d0:a9a6，chipid 是 43430（0xa9a6），驱动在 `brcmfmac.c:2524` 也会为它
 选择 `BCM43430.BIN`。但是：
 
 - BCM43430 的 CPU 是 **ARM Cortex-M3（核 id 0x82a）**，RAM 在独立的 **SOCRAM 核（0x80e）**里，
   **RAM 基址是 0**；它没有 CR4。
-- `brcmf_scan_cores()` 最后要求 `chip->cr4 != 0`（`brcmfmac.c:654-656`），否则返回 -1。所以在 3B 上，
-  `brcmf_probe` 会停在 `brcmfmac.c:2225`，打印 `brcmfmac: AI core enumeration failed`。
+- `brcmf_scan_cores()` 最后要求 `chip->cr4 != 0`（`brcmfmac.c:717-719`），否则返回 -1。所以在 3B 上，
+  `brcmf_probe` 会停在 `brcmfmac.c:2555`，打印 `brcmfmac: AI core enumeration failed`。
 - 即使放过这一步，`brcmf_get_raminfo` 读的也是 CR4 的 bank 寄存器，RAM 基址写死为 0x198000，
   `set_passive/set_active` 也只会操作 CR4。
 
@@ -328,16 +333,16 @@ CYW43438 在 SDIO 上报告为 02d0:a9a6，chipid 是 43430（0xa9a6），驱动
 
 ## 6. 打开 F2 与固件握手
 
-`brcmf_start_f2()`（`brcmfmac.c:899-957`）：
+`brcmf_start_f2()`（`brcmfmac.c:977-1035`）：
 
 | 步 | 动作 | 行 |
 |---|---|---|
-| 1 | CHIPCLKCSR \|= FORCE_HT | `:904-909` |
-| 2 | 写 SDIO core `TOSBMAILBOXDATA = 4 << 16`，告诉固件主机用 SDPCM 版本 4 | `:910-913` |
-| 3 | `sdio_enable_func(F2)`：CCCR 0x02 置 bit2，等 0x03 的 IOR2（由固件置位） | `:914-917` |
-| 4 | `HOSTINTMASK = 0xf0 | (1<<29)`：放行邮箱和帧到达中断 | `:918-920` |
-| 5 | F1 `WATERMARK = 0x60`，`DEVICE_CTL |= 0x10`，`MESBUSYCTRL = 0xd0` | `:922-933` |
-| 6 | 轮询 `TOHOSTMAILBOXDATA` 等 FWREADY/DEVREADY；FWHALT 则失败；回 `SMB_INT_ACK` | `:935-956` |
+| 1 | CHIPCLKCSR \|= FORCE_HT | `:982-987` |
+| 2 | 写 SDIO core `TOSBMAILBOXDATA = 4 << 16`，告诉固件主机用 SDPCM 版本 4 | `:988-991` |
+| 3 | `sdio_enable_func(F2)`：CCCR 0x02 置 bit2，等 0x03 的 IOR2（由固件置位） | `:992-995` |
+| 4 | `HOSTINTMASK = 0xf0 | (1<<29)`：放行邮箱和帧到达中断 | `:996-998` |
+| 5 | F1 `WATERMARK = 0x60`，`DEVICE_CTL |= 0x10`，`MESBUSYCTRL = 0xd0` | `:1000-1011` |
+| 6 | 轮询 `TOHOSTMAILBOXDATA` 等 FWREADY/DEVREADY；FWHALT 则失败；回 `SMB_INT_ACK` | `:1013-1034` |
 
 ---
 
@@ -361,19 +366,19 @@ CYW43438 在 SDIO 上报告为 02d0:a9a6，chipid 是 43430（0xa9a6），驱动
 
 ### 7.2 发送——已实现（没有 credit 流控）
 
-- 拼头：`brcmf_sdpcm_header()`（`brcmfmac.c:987-1003`），`seq = tx_seq++`，`doff = 12`。
-- 长度按 4 字节补齐后，用 `brcmf_f2_transfer(write=1)` 发出（`brcmfmac.c:962-984`）：设窗口到
+- 拼头：`brcmf_sdpcm_header()`（`brcmfmac.c:1094-1110`），`seq = tx_seq++`，`doff = 12`。
+- 长度按 4 字节补齐后，用 `brcmf_f2_transfer(write=1)` 发出（`brcmfmac.c:1042-1091`）：设窗口到
   ChipCommon，CMD53 F2 地址固定，长度超过传输上限时拆成多条 CMD53。F2 是 FIFO，拆开发不影响帧边界。
 
 ### 7.3 接收——已实现基本路径
 
-`brcmf_rx_frame_locked()`（`brcmfmac.c:1206-1289`）：
+`brcmf_rx_frame_locked()`（`brcmfmac.c:1424-1523`）：
 
-1. 不是“继续读”时，先用 CMD52 读 CCCR 0x05，确认 F1 确实有中断（`:1213-1223`）；
-2. CMD53 读 INTSTATUS，与 HOSTINTMASK 相与后写 1 清零；若有邮箱中断就读邮箱并回 ACK（`:1224-1248`）；
-3. CMD53 读 F2 前 64 字节，检查 `len ^ ~len == 0xffff`（`:1256-1266`）；
-4. 超过 64 字节的部分再按 4 字节对齐读出（`:1267-1273`）；
-5. 按 `chan` 和 `doff` 交给上层，置 `rx_more=1`（`:1287`），直到读到 len=0 为止。
+1. 不是“继续读”时，先用 CMD52 读 CCCR 0x05，确认 F1 确实有中断（`:1437-1447`）；
+2. CMD53 读 INTSTATUS，与 HOSTINTMASK 相与后写 1 清零；若有邮箱中断就读邮箱并回 ACK（`:1448-1472`）；
+3. CMD53 读 F2 前 64 字节，检查 `len ^ ~len == 0xffff`（`:1480-1490`）；
+4. 超过 64 字节的部分再按 4 字节对齐读出（`:1491-1497`）；
+5. 按 `chan` 和 `doff` 交给上层，置 `rx_more=1`（`:1512`），直到读到 len=0 为止。
 
 ### 7.4 序号与流控 credit——未实现
 
@@ -386,7 +391,7 @@ Broadcom 的流控是：固件在**每个收到的 SDPCM 头**里给出 `tx_max`
 
 `fc` 位图则按优先级（AC）暂停发送。
 
-本驱动**完全不读 rx[8] 和 rx[9]**（只在 `SDIO_TRACE` 时打印，`brcmfmac.c:1277-1282`），发送也不检查
+本驱动**完全不读 rx[8] 和 rx[9]**（只在 `SDIO_TRACE` 时打印，`brcmfmac.c:1501-1506`），发送也不检查
 credit。目前能工作，是因为负载很小：控制请求一次只有一个，数据也是一帧一帧同步发出。在高吞吐或
 固件缓冲紧张时，固件可能丢帧或报错。同样未实现的还有：
 
@@ -404,7 +409,7 @@ credit。目前能工作，是因为负载很小：控制请求一次只有一�
 SDPCM 通道 0 的载荷：
 
 ```text
-struct brcmf_bcdc_dcmd {      // brcmfmac.c:172，小端
+struct brcmf_bcdc_dcmd {      // brcmfmac.c:182，小端
   u32 cmd;      // ioctl 号：UP=2、DOWN=3、SET_SSID=26、GET_VAR=262、SET_VAR=263 …
   u32 len;      // 后面参数缓冲的长度（GET 时是回复容量）
   u32 flags;    // [31:16] 请求 id，[15:12] ifidx，bit1 SET，bit0 ERROR（回复中）
@@ -415,18 +420,18 @@ struct brcmf_bcdc_dcmd {      // brcmfmac.c:172，小端
 
 ### 8.2 一次请求的过程
 
-`brcmf_dcmd()`（`brcmfmac.c:1570-1657`）：
+`brcmf_dcmd()`（`brcmfmac.c:1861-1960`）：
 
-1. `dcmd_lock` 保证同一时间只有一个请求在等回复（`:1580`）；
-2. 拼 SDPCM(ch0) + BCDC 头 + 参数，`flags = (++reqid << 16) | SET`（`:1583-1592`）；
-3. 用 F2 发出（`:1602`）；
-4. 循环调用 `brcmf_rx_dispatch_locked()`。收到 ch0 帧就拷到 `ctl[]`（`:1301-1309`，id 取自 `:1305`），直到
-   `ctl_id == id` 为止（`:1616`）。前 2 ms 每 100 µs 查一次，之后每个 tick 查一次，3 秒超时；
-5. 检查 `flags & ERROR` 和 `status`（`:1640`），把载荷拷回调用者。
+1. `dcmd_lock` 保证同一时间只有一个请求在等回复（`:1871`）；
+2. 拼 SDPCM(ch0) + BCDC 头 + 参数，`flags = (++reqid << 16) | SET`（`:1886-1895`）；
+3. 用 F2 发出（`:1905`）；
+4. 循环调用 `brcmf_rx_dispatch_locked()`。收到 ch0 帧就拷到 `ctl[]`（`:1540-1548`，id 取自 `:1544`），直到
+   `ctl_id == id` 为止（`:1919`）。前 2 ms 每 100 µs 查一次，之后每个 tick 查一次，3 秒超时；
+5. 检查 `flags & ERROR` 和 `status`（`:1943`），把载荷拷回调用者。
 
-iovar 封装在 `brcmf_iovar()`（`brcmfmac.c:1660`）：GET 时把名字放在缓冲开头，固件用回复覆盖同一缓冲。
+iovar 封装在 `brcmf_iovar()`（`brcmfmac.c:1963`）：GET 时把名字放在缓冲开头，固件用回复覆盖同一缓冲。
 
-**例子**：启动时的第一条控制请求是 `"ver"`（`brcmfmac.c:1804`）：
+**例子**：启动时的第一条控制请求是 `"ver"`（`brcmfmac.c:2111`）：
 
 ```text
 SDPCM: len=287 ~len seq=0 ch=0 doff=12         → 补齐到 288 B
@@ -453,9 +458,9 @@ brcmf_event_msg（大端）：version, flags, event_type, status, reason,
 
 | 项目 | 代码 | 状态 |
 |---|---|---|
-| 订阅：iovar `event_msgs` 16 字节位图，打开 0,1,2,3,5,6,7,8,9,11,12,16,19,46 | `brcmfmac.c:1996-2007` | 已实现 |
-| 解析 type/status/reason（大端转换）并打印 | `brcmfmac.c:1310-1335` | 部分实现 |
-| 用事件驱动连接状态机（LINK/DEAUTH/DISASSOC 等） | — | **未实现**。连接靠轮询 `GET_BSSID`（`brcmfmac.c:2099` 起） |
+| 订阅：iovar `event_msgs` 16 字节位图，打开 0,1,2,3,5,6,7,8,9,11,12,16,19,46 | `brcmfmac.c:2313-2324` | 已实现 |
+| 解析 type/status/reason（大端转换）并打印 | `brcmfmac.c:1549-1574` | 部分实现 |
+| 用事件驱动连接状态机（LINK/DEAUTH/DISASSOC 等） | — | **未实现**。连接靠轮询 `GET_BSSID`（`brcmfmac.c:2416` 起） |
 | 扫描结果事件 ESCAN_RESULT | — | **未实现**（扫描用旧的 `SCAN_RESULTS` ioctl，并且默认不调用） |
 
 ---
@@ -465,7 +470,7 @@ brcmf_event_msg（大端）：version, flags, event_type, status, reason,
 SDPCM 通道 2，载荷是 4 字节 BCDC 数据头加以太帧：
 
 ```text
-struct brcmf_bcdc_header {   // brcmfmac.c:179
+struct brcmf_bcdc_header {   // brcmfmac.c:189
   u8 flags;        // [7:4] 协议版本 = 2；接收时还可能带校验和标志
   u8 priority;     // [2:0] 802.1d 优先级
   u8 flags2;       // [3:0] 接口号 ifidx
@@ -475,8 +480,8 @@ struct brcmf_bcdc_header {   // brcmfmac.c:179
 
 | 方向 | 代码 | 说明 |
 |---|---|---|
-| TX | `brcmf_send_ether_locked`，`brcmfmac.c:1005-1019`；`brcmfmac_xmit`，`:1372` | `flags = 0x20`，优先级和接口号都是 0；四次握手完成前拒绝发送 |
-| RX | `brcmfmac.c:1336-1365` | 跳过 `4 + doff*4` 字节；EAPOL(0x888e) 交给主机侧 WPA2 状态机，其余帧经 NAPI 交给 `net_rx_dev` |
+| TX | `brcmf_send_ether_locked`，`brcmfmac.c:1112-1140`；`brcmfmac_xmit`，`:1611` | `flags = 0x20`，优先级和接口号都是 0；四次握手完成前拒绝发送 |
+| RX | `brcmfmac.c:1575-1604` | 跳过 `4 + doff*4` 字节；EAPOL(0x888e) 交给主机侧 WPA2 状态机，其余帧经 NAPI 交给 `net_rx_dev` |
 
 **未实现**：按优先级发送、多接口（ifidx ≠ 0）、fws/proptxstatus 流控、接收校验和卸载。
 
@@ -505,9 +510,9 @@ make SDIO_TRACE=2 ...                                               # 另外打�
 
 | 前缀 | 打点位置 | 内容 |
 |---|---|---|
-| `sdio-cmd:` | `sdio.c:128`（`sdio_trace_cmd`），在 `mmc_request_sync` 中调用 | 每条 CMD0/5/3/7/52/53 的解码：R/W、功能号、地址、数据、R4/R5 字段 |
-| `sdio-pcm:` | `brcmfmac.c:999`（TX）、`brcmfmac.c:1279`（RX） | SDPCM 头：seq、ch、len、doff，以及 RX 的 fc 和 credit |
-| `sdio-bcdc:` | `brcmfmac.c:1594`（请求）、`:1636`（回复） | BCDC cmd、len、id、iovar 名、status |
+| `sdio-cmd:` | `sdio.c:135`（`sdio_trace_cmd`），在 `mmc_request_sync` 中调用 | 每条 CMD0/5/3/7/52/53 的解码：R/W、功能号、地址、数据、R4/R5 字段 |
+| `sdio-pcm:` | `brcmfmac.c:1106`（TX）、`brcmfmac.c:1503`（RX） | SDPCM 头：seq、ch、len、doff，以及 RX 的 fc 和 credit |
+| `sdio-bcdc:` | `brcmfmac.c:1897`（请求）、`:1939`（回复） | BCDC cmd、len、id、iovar 名、status |
 
 固件下载会产生几千条命令，所以默认 `SDIO_TRACE_LIMIT=600`，超过后停止打印命令行，但 SDPCM 和
 BCDC 行不受这个限制。
@@ -579,13 +584,11 @@ sdio-bcdc: RSP cmd=262 len=… id=1 flags=10000 status=0
 ## 14. 待办（按对 3B 的价值排序）
 
 1. **CM3 + SOCRAM 加载路径**，让 3B（BCM43438）能启动固件（第 5.3 节）。
-2. 设置 FBR 块大小，并实现 **CMD53 块模式和多块传输**（主机端 `BLKSIZECNT` 的块数大于 1）。
-   这样可以大幅减少固件下载时间，也有望摆脱 64 B 的传输上限。
-3. **SDPCM credit 流控**：保存 `rx[9]`，发送前检查 `tx_max - tx_seq`；同时检查 RX 序号。
-4. 缓存 backplane 窗口，避免每次访问都发 3 条 CMD52。
-5. 等待 HT_AVAIL；实现 KSO 睡眠和唤醒。
-6. 用事件驱动连接状态，替代轮询 `GET_BSSID`；实现 escan。
-7. 主机侧 DMA（ADMA2）和高速模式（CCCR 0x13 + 50 MHz）。
+2. 实板验证第 16 节的提速改动，并测吞吐（`ARASAN_DMA=1`、`BRCMF_RXGLOM=1` 还没在实板上跑过）。
+3. RX 序号检查；用 `nextlen`（hdr[6]）一次读完下一帧，省掉 64 B 的首读。
+4. 等待 HT_AVAIL；实现 KSO 睡眠和唤醒。
+5. 用事件驱动连接状态，替代轮询 `GET_BSSID`；实现 escan。
+6. DMA 完成改用中断加睡眠，CPU 不再忙等 `DATA_DONE`。
 
 ## 15. 代码导航
 
@@ -600,3 +603,93 @@ sdio-bcdc: RSP cmd=262 len=… id=1 flags=10000 status=0
 | `firmware/BCM43430.*`，`firmware/BCM43455.*` | 固件、NVRAM、CLM |
 | `tools/rpi3_sdio_wifi_svg.py` | 本文三张图 |
 | `tools/sdio_cmd_anim/sdio_cmd_anim.py` | 逐步动画（另一会话制作） |
+
+---
+
+## 16. 提速改动（未在实板验证）
+
+这一节记录针对“64 B 上限、单块 PIO、无流控”所做的改动。QEMU raspi3b 不模拟 Wi-Fi 芯片，
+所以下面的改动只验证了编译和 QEMU 启动（CMD5 照常超时），**都需要在 3B+ 实板上确认**。
+
+### 16.1 64 B 上限：查到的原因
+
+| 线索 | 说明 |
+|---|---|
+| 失败的长度 | 512、256、128 B 的 F1 字节模式 CMD53 报 data CRC 错误，64 B 稳定 |
+| 64 是什么 | BCM4345 F1 的块大小；Linux brcmfmac 也给 F1 设 64 |
+| 以前的驱动 | 从不写 FBR 0x110/0x111，F1 字节模式最长发到 512 B |
+| Linux 的做法 | `sdio_io_rw_ext_helper()` 整块用块模式，字节模式只处理不足一块的尾巴，所以 F1 上从不发超过 64 B 的字节模式传输 |
+| 时钟 | 不是原因：总线实际只有 12.5 MHz（分频错误），比标称还低 |
+
+结论：芯片的 F1 只在不超过块大小的字节模式下可靠（SDIO 规范允许卡这样限制，Linux 也有
+`MMC_QUIRK_BLKSZ_FOR_BYTE_MODE`）。修正方法是设置块大小、把 F1 字节模式限制在 64 B、
+其余走块模式。如果块模式在实板上出错，驱动会打印
+`brcmfmac: F1 block-mode CMD53 failed; byte mode only`，并退回原来的 64 B 字节模式。
+
+### 16.2 改动一览
+
+| # | 项目 | 默认 | 代码 | 退路 |
+|---|---|---|---|---|
+| 1 | FBR 块大小 F1=64、F2=512；F1 字节模式 ≤ 64 B | 开 | `brcmfmac.c:2498`，`sdio.c:381` | 设置失败只打印，块模式不开 |
+| 2 | 块模式 + 多块（最多 511 块/条 CMD53） | 开 | `sdio.c:302`、`:336`；`arasan_sdio.c:301` | 出错后关块模式，回到字节模式 |
+| 2 | backplane 窗口缓存 | 开 | `brcmfmac.c:435` | 任何传输出错都作废缓存 |
+| 2 | 固件按 8 KB 一次写入，并读回末尾 64 B 校验 | 开 | `brcmfmac.c:874` 附近 | 校验失败则加载失败 |
+| 3 | 系统 DMA（DREQ 11）代替 CPU 逐字搬数据 | **关**（`ARASAN_DMA=1`） | `arasan_sdio.c:365`、`:448` | DMA 出错或超时 100 ms 后本次开机改回 PIO |
+| 4 | 50 MHz 高速（CCCR 0x13 EHS） | 开（`SDIO_HS=0` 关） | `sdio.c:545` | 50 MHz 下读回的 CIS 与 25 MHz 不一致就退回 25 MHz |
+| 4 | 时钟分频修正（12.5 → 25 MHz） | 开 | `arasan_sdio.c:230` | 无 |
+| 5 | glom 超帧接收 | 接收代码常开；`bus:rxglom` 请求**关**（`BRCMF_RXGLOM=1`） | `brcmfmac.c:1329`、`:1372`、`:2121` | 固件拒绝就不 glom |
+| 6 | SDPCM credit 流控 + 16 帧发送队列 | 开 | `brcmfmac.c:1071`、`:1130`、`:1611`、`:1746` | 窗口关闭超过 500 ms 就不再相信它，直接发送 |
+| 6 | 只有头的空帧（只更新 credit）不再当成坏帧 | 开 | `brcmfmac.c:1535` | 无 |
+
+### 16.3 ADMA2 为什么没有用
+
+BCM2837 的 Arasan 控制器在 Linux 里（`sdhci-iproc` 的 bcm2835 配置）带
+`SDHCI_QUIRK_MISSING_CAPS`，驱动自己填的能力位里没有 SDMA，也没有 ADMA2，所以 Linux 在这块
+控制器上一直用 PIO。下游 `bcm2835-mmc` 驱动用的是**系统 DMA 控制器**，以 DREQ 11 搬 `EMMC_DATA`。
+本仓库照后一种做法：
+
+- 通道 4（启动时用邮箱查询 `GET_DMA_CHANNELS`，确认这个通道留给 ARM 使用）；
+- 内存一侧用 `0xC0000000 | 物理地址`（VC 看到的不经缓存的别名），外设一侧用 `0x7E300020`；
+- 经过 64 KB 的对齐中转缓冲区，调用者的缓冲区不需要对齐；传输前清理缓存，读完后作废缓存；
+- CPU 仍然要忙等 DMA 结束和 `DATA_DONE`，省下的是逐字读写 MMIO 的开销。
+
+启动时会打印 `arasan-sdio: CAP0=...`，实板上可以看 ADMA2（bit 19）和 SDMA（bit 22）位的实际值。
+
+### 16.4 50 MHz 高速
+
+Pi 3 的 Wi-Fi 总线只有 3.3 V，不能切换到 1.8 V，所以 UHS-I（SDR50/SDR104）用不了，SD 高速
+50 MHz 就是上限。`sdio_set_speed()` 的步骤：
+
+1. 25 MHz 下用一条 CMD53 读 32 B 公共 CIS，作为参照；
+2. CCCR 0x13 有 SHS 位时写 EHS，再把时钟升到 50 MHz（200 MHz / (2×2)）；
+3. 再读一次 CIS 并和参照比较，不一致就清 EHS，退回 25 MHz。
+
+主机侧不设 HS 位，与 Linux 的 `SDHCI_QUIRK_NO_HISPD_BIT` 一致。
+
+### 16.5 credit 流控和发送队列
+
+- 每个收到的帧头都会更新 `tx_max = hdr[9]` 和 `fc = hdr[8]`；如果窗口大于 0x40，按 Linux 的
+  做法只允许再发 2 帧。
+- `brcmfmac_xmit()`：有 credit 且队列为空就直接发；否则放进 16 帧的队列，立即返回，不等待。
+- NAPI 收完帧后清空队列；`tx_work` 每个 tick 再试一次。窗口关闭超过 500 ms 时打印一行，
+  暂时不再相信 credit。
+- 控制帧（BCDC）发送前最多等 100 ms 的 credit，之后照常发送。
+
+### 16.6 glom
+
+描述帧（ch3，hdr[5] bit7）的载荷是一组 16 位子帧长度。驱动随后用一次 F2 传输（块模式）读出
+整个超帧，检查超帧头（长度等于各子帧之和、通道号为 3），再把子帧逐个交给原来的分发流程。
+超过 32 KB 的超帧照样读出（让 FIFO 保持同步），然后丢弃。
+
+### 16.7 实板上怎么看
+
+| 日志 | 含义 |
+|---|---|
+| `arasan-sdio: bus clock 25000000 Hz` / `sdio: high speed, bus clock 50000000 Hz` | 实际时钟 |
+| `brcmfmac: F1 block 64, F2 block 512, block mode on, bus ... Hz (high speed)` | 块大小和模式 |
+| `brcmfmac: firmware download .../...` 的间隔 | 下载速度，应明显快于以前 |
+| `brcmfmac: F1 block-mode CMD53 failed; byte mode only` | 块模式出错，已退回 |
+| `sdio: 50 MHz read-back mismatch; staying at 25 MHz` | 高速没通过检查 |
+| `brcmfmac: SDPCM window shut for 500 ms` | credit 一直没有打开，需要查 |
+
+出问题时可以用 `make SDIO_HS=0`、`make SDIO_TRACE=1` 等开关逐项排查。

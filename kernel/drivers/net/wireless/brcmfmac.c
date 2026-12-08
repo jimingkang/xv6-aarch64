@@ -93,7 +93,7 @@
 
 #define BRCMF_MAX_CORES               16
 #define BRCMF_RAM_BASE_4345           0x00198000U
-#define BRCMF_IO_CHUNK                512
+#define BRCMF_IO_CHUNK                8192   // firmware file -> RAM, per backplane transfer
 #define BRCMF_NVRAM_MAX               4096
 
 #define SDIO_CORE_INTSTATUS           0x20
@@ -117,6 +117,14 @@
 #define SDPCM_CONTROL_CHANNEL         0
 #define SDPCM_EVENT_CHANNEL           1
 #define SDPCM_DATA_CHANNEL            2
+#define SDPCM_GLOM_CHANNEL            3
+#define SDPCM_GLOMDESC_FLAG           0x80   // in the channel byte (hdr[5])
+#define BRCMF_F1_BLOCK_SIZE           64     // as Linux brcmfmac
+#define BRCMF_F2_BLOCK_SIZE           512
+#define BRCMF_TXQ_LEN                 16     // data frames waiting for credit
+#define BRCMF_TXQ_FRAME               1600
+#define BRCMF_GLOM_BUF                32768  // one RX superframe
+#define BRCMF_GLOM_MAX                32     // subframes per superframe
 #define BCDC_DCMD_SET                 0x02
 #define BCDC_DCMD_ERROR               0x01
 #define BRCMF_C_UP                    2
@@ -167,7 +175,9 @@ struct brcmf_chip {
 static uint8 brcmf_io_buf[BRCMF_IO_CHUNK];
 static uint8 brcmf_nvram_raw[BRCMF_NVRAM_MAX];
 static uint8 brcmf_nvram_data[BRCMF_NVRAM_MAX];
-static uint32 brcmf_transfer_limit = BRCMF_IO_CHUNK;
+// Backplane window (SBADDR, F1 0x1000a-c) last written, ~0 = unknown.  F1 is
+// a single resource of the one Wi-Fi chip, so one cache for the driver.
+static uint32 brcmf_window = ~0U;
 
 struct brcmf_bcdc_dcmd {
   uint32 cmd;
@@ -276,6 +286,31 @@ struct brcmf_bus_state {
   int net_rx_len;
   int polling;
   int rx_more;          // last F2 read returned a frame: keep draining
+  // SDPCM credit (window) flow control, as Linux's data_ok(): the firmware
+  // accepts frames with sequence numbers up to tx_max (hdr[9] of every
+  // frame it sends); hdr[8] is a per-precedence flow-control bitmap.
+  uint8 tx_max;
+  uint8 fc;
+  int credit_valid;     // 0 until the first header after firmware start
+  uint32 credit_waits;  // statistics
+  uint32 txq_drops;
+  // Data frames queued while the window is closed, sent by NAPI/tx_work as
+  // soon as a header opens it again.
+  int txq_head;
+  int txq_count;
+  uint64 txq_blocked_since;
+  uint16 txq_len[BRCMF_TXQ_LEN];
+  uint8 txq[BRCMF_TXQ_LEN][BRCMF_TXQ_FRAME];
+  // RX glom: a descriptor frame (channel 3, GLOMDESC) lists subframe
+  // lengths; the superframe that follows is read with one F2 transfer and
+  // handed out one subframe at a time.
+  int glom_n;           // subframes in glom_buf, 0 = none
+  int glom_idx;         // next subframe
+  int glom_pos;         // offset of the next piece
+  int glom_doff;        // superframe header length (skipped in piece 0)
+  uint16 glom_len[BRCMF_GLOM_MAX];
+  uint8 glom_buf[BRCMF_GLOM_BUF];
+  uint32 glom_frames;   // statistics
   int ctl_len;
   uint16 ctl_id;
   int eapol_rx;
@@ -301,6 +336,7 @@ struct brcmf_bus_state {
   struct napi_struct napi;
   struct delayed_work state_work;
   struct delayed_work irq_work;  // re-enables the SDIO IRQ after a spurious one
+  struct delayed_work tx_work;   // retries queued TX frames when credit is late
   int rx_spurious;               // last poll: card had no F1 interrupt pending
   int spurious_run;              // consecutive spurious interrupts, 0 after real work
   uint32 spurious_total;         // statistics, printed by SDIO_TRACE
@@ -331,6 +367,7 @@ static char *brcmf_wq_names[BRCMF_MAX_DEVICES] = {
 static int brcmf_napi_poll(struct napi_struct*, int);
 static void brcmf_state_worker(struct work_struct*);
 static void brcmf_irq_worker(struct work_struct*);
+static void brcmf_tx_worker(struct work_struct*);
 static int brcmf_finish_wpa_handshake(struct brcmf_bus_state*);
 
 static struct brcmf_bus_state *
@@ -349,6 +386,7 @@ brcmf_alloc_bus(void)
                    brcmf_devices[i].wq, brcmf_napi_poll, 16);
     init_delayed_work(&brcmf_devices[i].state_work, brcmf_state_worker);
     init_delayed_work(&brcmf_devices[i].irq_work, brcmf_irq_worker);
+    init_delayed_work(&brcmf_devices[i].tx_work, brcmf_tx_worker);
     return &brcmf_devices[i];
   }
   return 0;
@@ -363,6 +401,7 @@ brcmf_free_bus(struct brcmf_bus_state *bus)
     napi_disable(&bus->napi);
     cancel_delayed_work_sync(&bus->state_work);
     cancel_delayed_work_sync(&bus->irq_work);
+    cancel_delayed_work_sync(&bus->tx_work);
     memset(bus, 0, sizeof(*bus));
   }
 }
@@ -399,6 +438,12 @@ brcmf_set_backplane_window(struct sdio_func *func, uint32 addr)
   uint32 value = window >> 8;
   uint8 byte;
 
+  // Every backplane access used to rewrite all three SBADDR bytes (three
+  // CMD52) even when the window had not moved.  Only this function writes
+  // SBADDR, so skip it when the cached window already matches.
+  if(window == brcmf_window)
+    return 0;
+  brcmf_window = ~0U;
   byte = value & 0xff;
   if(sdio_cmd52(func, 1, SBSDIO_FUNC1_SBADDRLOW, &byte) < 0)
     return -1;
@@ -408,6 +453,7 @@ brcmf_set_backplane_window(struct sdio_func *func, uint32 addr)
   byte = (value >> 16) & 0xff;
   if(sdio_cmd52(func, 1, SBSDIO_FUNC1_SBADDRHIGH, &byte) < 0)
     return -1;
+  brcmf_window = window;
   return 0;
 }
 
@@ -421,8 +467,10 @@ brcmf_backplane_read32(struct sdio_func *func, uint32 addr, uint32 *value)
     return -1;
   sdio_addr = (addr & SBSDIO_SB_OFT_ADDR_MASK) |
               SBSDIO_SB_ACCESS_2_4B_FLAG;
-  if(sdio_cmd53(func, 0, sdio_addr, 1, data, sizeof(data)) < 0)
+  if(sdio_cmd53(func, 0, sdio_addr, 1, data, sizeof(data)) < 0){
+    brcmf_window = ~0U;
     return -1;
+  }
   *value = (uint32)data[0] | ((uint32)data[1] << 8) |
            ((uint32)data[2] << 16) | ((uint32)data[3] << 24);
   return 0;
@@ -456,6 +504,21 @@ brcmf_wait_ticks(int n)
   release(&tickslock);
 }
 
+// Copy `len` bytes to/from backplane address `addr` through the F1 window,
+// one window (32 KB) at a time.  Within a window sdio_rw() uses block-mode
+// CMD53 of 64-byte blocks and byte-mode CMD53 of at most 64 bytes for the
+// tail, as Linux does.
+//
+// The 64-byte limit: the driver used to send byte-mode CMD53 of up to 512
+// bytes on F1 without ever programming the F1 block size (FBR 0x110), and
+// the 3B+ answered 512/256/128-byte transfers with data CRC errors and
+// worked at 64.  64 is the BCM4345's F1 block size; Linux never issues an
+// F1 byte-mode transfer longer than the block size (whole blocks go in block
+// mode), so the chip is only known to handle that.  Byte mode is therefore
+// capped at the block size, and larger transfers use block mode.
+//
+// If block mode fails anyway, fall back to byte mode for the rest of the
+// boot; if byte mode fails, halve its limit (the old behaviour).
 static int
 brcmf_backplane_transfer(struct sdio_func *func, int write, uint32 addr,
                          void *buffer, uint32 len)
@@ -466,25 +529,25 @@ brcmf_backplane_transfer(struct sdio_func *func, int write, uint32 addr,
     uint32 offset = addr & SBSDIO_SB_OFT_ADDR_MASK;
     uint32 chunk = 0x8000 - offset;
     uint32 sdio_addr;
-    if(chunk > brcmf_transfer_limit)
-      chunk = brcmf_transfer_limit;
     if(chunk > len)
       chunk = len;
     if(brcmf_set_backplane_window(func, addr) < 0)
       return -1;
     sdio_addr = offset | SBSDIO_SB_ACCESS_2_4B_FLAG;
-    if(sdio_cmd53(func, write, sdio_addr, 1, p, chunk) < 0){
-      // The Pi 3B+ Wi-Fi path can reject a large byte-mode CMD53 with a
-      // data CRC error even though 32-bit accesses work.  Learn a smaller
-      // transfer size and retry the same address after the host reset.
-      if(chunk <= 4)
+    if(sdio_rw(func, write, sdio_addr, 1, p, chunk) < 0){
+      brcmf_window = ~0U;
+      if(func->block_mode){
+        func->block_mode = 0;
+        printf("brcmfmac: F%d block-mode CMD53 failed; byte mode only\n",
+               func->function);
+        continue;
+      }
+      if(func->max_byte <= 4)
         return -1;
-      brcmf_transfer_limit = chunk / 2;
-      brcmf_transfer_limit &= ~3U;
-      if(brcmf_transfer_limit < 4)
-        brcmf_transfer_limit = 4;
-      printf("brcmfmac: CMD53 retry with max-chunk=%d\n",
-             brcmf_transfer_limit);
+      func->max_byte = (func->max_byte / 2) & ~3U;
+      if(func->max_byte < 4)
+        func->max_byte = 4;
+      printf("brcmfmac: CMD53 retry with max-chunk=%d\n", func->max_byte);
       continue;
     }
     addr += chunk;
@@ -797,6 +860,21 @@ brcmf_write_firmware(struct sdio_func *func, struct brcmf_chip *chip,
            verify, *reset_vector);
     return -1;
   }
+  {
+    // Also read back the end of the image (still in brcmf_io_buf): a
+    // block-mode transfer that went wrong shows up here, not at word 0.
+    static uint8 tail[64];
+    uint32 last = code->size - ((code->size - 1) % BRCMF_IO_CHUNK + 1);
+    uint32 n = code->size - last, from;
+    if(n > sizeof(tail))
+      n = sizeof(tail);
+    from = code->size - n;
+    if(brcmf_backplane_transfer(func, 0, chip->rambase + from, tail, n) < 0 ||
+       memcmp(tail, brcmf_io_buf + (from - last), n) != 0){
+      printf("brcmfmac: firmware tail verify failed at %x\n", from);
+      return -1;
+    }
+  }
   printf("brcmfmac: firmware reset-vector=%x verified\n", *reset_vector);
   return 0;
 }
@@ -955,15 +1033,16 @@ brcmf_start_f2(struct sdio_func *func, struct brcmf_chip *chip)
   return 0;
 }
 
-// Function 2 is a FIFO onto the ChipCommon backplane address.  A complete
-// SDPCM frame may be split into several byte-mode CMD53 operations; the FIFO
-// address itself must not be incremented between operations.
+// Function 2 is a FIFO onto the ChipCommon backplane address.  A frame is
+// moved with block-mode CMD53 of 512-byte blocks plus one byte-mode CMD53
+// for the tail; the FIFO address is not incremented.  A failed F2 transfer
+// cannot be retried (the FIFO has moved on), but later frames fall back to
+// byte mode, then to smaller byte-mode chunks.
 static int
 brcmf_f2_transfer(struct brcmf_bus_state *bus, int write, void *buffer, int length)
 {
-  uint8 *p = buffer;
+  struct sdio_func *f2 = brcmf_bus.f2;
   uint32 addr;
-  int chunk;
 
   if(!brcmf_bus.ready || length <= 0)
     return -1;
@@ -971,16 +1050,44 @@ brcmf_f2_transfer(struct brcmf_bus_state *bus, int write, void *buffer, int leng
     return -1;
   addr = (brcmf_bus.cc_base & SBSDIO_SB_OFT_ADDR_MASK) |
          SBSDIO_SB_ACCESS_2_4B_FLAG;
-  while(length){
-    chunk = length;
-    if(chunk > (int)brcmf_transfer_limit)
-      chunk = brcmf_transfer_limit;
-    if(sdio_cmd53(brcmf_bus.f2, write, addr, 0, p, chunk) < 0)
-      return -1;
-    p += chunk;
-    length -= chunk;
+  if(sdio_rw(f2, write, addr, 0, buffer, length) < 0){
+    brcmf_window = ~0U;
+    if(f2->block_mode){
+      f2->block_mode = 0;
+      printf("brcmfmac: F2 block-mode CMD53 failed; byte mode only\n");
+    } else if(f2->max_byte > 64){
+      f2->max_byte = (f2->max_byte / 2) & ~3U;
+      printf("brcmfmac: F2 byte-mode max-chunk=%d\n", f2->max_byte);
+    }
+    return -1;
   }
   return 0;
+}
+
+// SDPCM credit: room for one more frame when tx_max - tx_seq (mod 256) is
+// non-zero and below 0x80 (Linux's data_ok()).  Before the firmware's first
+// header there is no window yet; send.
+static int
+brcmf_tx_credit_locked(struct brcmf_bus_state *bus)
+{
+  uint8 window;
+  if(!brcmf_bus.credit_valid)
+    return 1;
+  window = brcmf_bus.tx_max - brcmf_bus.tx_seq;
+  return window != 0 && (window & 0x80) == 0;
+}
+
+static void
+brcmf_credit_update_locked(struct brcmf_bus_state *bus, uint8 *hdr)
+{
+  uint8 max = hdr[9];
+  // Linux ignores a window that claims more than 0x40 frames of room (a
+  // corrupt header) and allows two frames instead.
+  if((uint8)(max - brcmf_bus.tx_seq) > 0x40)
+    max = brcmf_bus.tx_seq + 2;
+  brcmf_bus.tx_max = max;
+  brcmf_bus.fc = hdr[8];
+  brcmf_bus.credit_valid = 1;
 }
 
 static void
@@ -1016,6 +1123,20 @@ brcmf_send_ether_locked(struct brcmf_bus_state *bus, void *frame, int length)
   wire_len = (frame_len + 3) & ~3;
   brcmf_sdpcm_header(bus, brcmf_bus.tx, frame_len, SDPCM_DATA_CHANNEL);
   return brcmf_f2_transfer(bus, 1, brcmf_bus.tx, wire_len);
+}
+
+// Send queued data frames while the firmware window allows.
+static void
+brcmf_txq_drain_locked(struct brcmf_bus_state *bus)
+{
+  while(brcmf_bus.txq_count && brcmf_tx_credit_locked(bus)){
+    int i = brcmf_bus.txq_head;
+    brcmf_send_ether_locked(bus, brcmf_bus.txq[i], brcmf_bus.txq_len[i]);
+    brcmf_bus.txq_head = (i + 1) % BRCMF_TXQ_LEN;
+    brcmf_bus.txq_count--;
+  }
+  if(brcmf_bus.txq_count == 0)
+    brcmf_bus.txq_blocked_since = 0;
 }
 
 static int
@@ -1202,6 +1323,103 @@ brcmf_wpa_rx_locked(struct brcmf_bus_state *bus, uint8 *ether, int length)
 // Read one firmware frame.  Firmware pads the first transfer to 64 bytes,
 // which lets the host discover the full frame length before reading the tail.
 // Returns 1 for a frame, 0 when no frame is pending, and -1 on corruption/I/O.
+// Hand out the next subframe of the superframe in glom_buf: 1 = a frame,
+// 0 = superframe used up, -1 = corrupt (the rest of it is dropped).
+static int
+brcmf_glom_next_locked(struct brcmf_bus_state *bus, uint8 *channel,
+                       uint8 **payload, int *payload_len)
+{
+  while(brcmf_bus.glom_idx < brcmf_bus.glom_n){
+    int start = brcmf_bus.glom_pos;
+    int end = start + brcmf_bus.glom_len[brcmf_bus.glom_idx];
+    int hdr = start + (brcmf_bus.glom_idx == 0 ? brcmf_bus.glom_doff : 0);
+    uint8 *h = brcmf_bus.glom_buf + hdr;
+    uint16 length, check;
+    int offset;
+
+    brcmf_bus.glom_pos = end;
+    brcmf_bus.glom_idx++;
+    if(hdr + SDPCM_HEADER_LEN > end)
+      goto bad;
+    length = h[0] | ((uint16)h[1] << 8);
+    check = h[2] | ((uint16)h[3] << 8);
+    if((uint16)(length ^ check) != 0xffff || length < SDPCM_HEADER_LEN ||
+       hdr + length > end)
+      goto bad;
+    offset = h[7];
+    if(offset < SDPCM_HEADER_LEN || offset > length)
+      goto bad;
+    *channel = h[5] & 0x0f;
+    *payload = h + offset;
+    *payload_len = length - offset;
+#if SDIO_TRACE
+    printf("sdio-pcm: RX glom sub %d/%d seq=%d ch=%d len=%d\n",
+           brcmf_bus.glom_idx, brcmf_bus.glom_n, h[4], *channel, length);
+#endif
+    return 1;
+  }
+  brcmf_bus.glom_n = 0;
+  return 0;
+bad:
+  printf("brcmfmac: bad glom subframe %d\n", brcmf_bus.glom_idx);
+  brcmf_bus.glom_n = 0;
+  return -1;
+}
+
+// After a glom descriptor (in brcmf_bus.rx, payload = subframe lengths) read
+// the whole superframe with one F2 transfer.  Returns like rx_frame_locked.
+static int
+brcmf_glom_read_locked(struct brcmf_bus_state *bus, uint8 *desc, int desc_len,
+                       uint8 *channel, uint8 **payload, int *payload_len)
+{
+  int n = desc_len / 2, total = 0;
+  uint16 length, check;
+
+  if(n <= 0 || n > BRCMF_GLOM_MAX){
+    printf("brcmfmac: glom descriptor with %d subframes\n", n);
+    return -1;
+  }
+  for(int i = 0; i < n; i++){
+    brcmf_bus.glom_len[i] = desc[2 * i] | ((uint16)desc[2 * i + 1] << 8);
+    total += brcmf_bus.glom_len[i];
+  }
+  if(total < SDPCM_HEADER_LEN)
+    return -1;
+  if(total > BRCMF_GLOM_BUF){
+    // Too big to keep: still read it so the F2 FIFO stays in step.
+    printf("brcmfmac: glom superframe %d bytes dropped\n", total);
+    while(total > 0){
+      int chunk = total > BRCMF_GLOM_BUF ? BRCMF_GLOM_BUF : total;
+      if(brcmf_f2_transfer(bus, 0, brcmf_bus.glom_buf, chunk) < 0)
+        return -1;
+      total -= chunk;
+    }
+    return 0;
+  }
+  if(brcmf_f2_transfer(bus, 0, brcmf_bus.glom_buf, total) < 0)
+    return -1;
+  length = brcmf_bus.glom_buf[0] | ((uint16)brcmf_bus.glom_buf[1] << 8);
+  check = brcmf_bus.glom_buf[2] | ((uint16)brcmf_bus.glom_buf[3] << 8);
+  if((uint16)(length ^ check) != 0xffff || length != total ||
+     (brcmf_bus.glom_buf[5] & 0x0f) != SDPCM_GLOM_CHANNEL ||
+     brcmf_bus.glom_buf[7] < SDPCM_HEADER_LEN ||
+     brcmf_bus.glom_buf[7] > brcmf_bus.glom_len[0]){
+    printf("brcmfmac: bad glom superframe len=%d total=%d ch=%d\n",
+           length, total, brcmf_bus.glom_buf[5]);
+    return -1;
+  }
+  brcmf_credit_update_locked(bus, brcmf_bus.glom_buf);
+  brcmf_bus.glom_doff = brcmf_bus.glom_buf[7];
+  brcmf_bus.glom_n = n;
+  brcmf_bus.glom_idx = 0;
+  brcmf_bus.glom_pos = 0;
+  brcmf_bus.glom_frames++;
+#if SDIO_TRACE
+  printf("sdio-pcm: RX glom super len=%d subframes=%d\n", total, n);
+#endif
+  return brcmf_glom_next_locked(bus, channel, payload, payload_len);
+}
+
 static int
 brcmf_rx_frame_locked(struct brcmf_bus_state *bus, uint8 *channel,
                       uint8 **payload, int *payload_len)
@@ -1210,6 +1428,12 @@ brcmf_rx_frame_locked(struct brcmf_bus_state *bus, uint8 *channel,
   uint16 length, check;
   int rest, rounded, offset;
 
+  if(brcmf_bus.glom_n){
+    int r = brcmf_glom_next_locked(bus, channel, payload, payload_len);
+    if(r != 0)
+      return r;
+    // superframe used up: go on reading F2 (rx_more is still set)
+  }
   if(!brcmf_bus.rx_more){
     // As Linux's sdio_run_irqs() does, ask the card (CCCR INT_PENDING, one
     // CMD52) whether F1 interrupts before the slower backplane reads, so a
@@ -1282,9 +1506,19 @@ brcmf_rx_frame_locked(struct brcmf_bus_state *bus, uint8 *channel,
 #endif
   if(offset < SDPCM_HEADER_LEN || offset > length)
     return -1;
+  brcmf_credit_update_locked(bus, brcmf_bus.rx);
   *payload = brcmf_bus.rx + offset;
   *payload_len = length - offset;
   brcmf_bus.rx_more = 1;
+  if(*channel == SDPCM_GLOM_CHANNEL){
+    if((brcmf_bus.rx[5] & SDPCM_GLOMDESC_FLAG) == 0){
+      printf("brcmfmac: glom superframe without descriptor dropped\n");
+      *payload_len = 0;
+      return 1;
+    }
+    return brcmf_glom_read_locked(bus, *payload, *payload_len,
+                                  channel, payload, payload_len);
+  }
   return 1;
 }
 
@@ -1298,6 +1532,11 @@ brcmf_rx_dispatch_locked(struct brcmf_bus_state *bus)
   result = brcmf_rx_frame_locked(bus, &channel, &payload, &length);
   if(result <= 0)
     return result;
+  // A header-only frame carries nothing but a new credit window (already
+  // taken by rx_frame_locked).  It used to fail the control-channel length
+  // check and end the NAPI drain as if the bus were corrupt.
+  if(length == 0)
+    return 1;
   if(channel == SDPCM_CONTROL_CHANNEL){
     if(length < (int)sizeof(*dcmd))
       return -1;
@@ -1377,10 +1616,34 @@ brcmfmac_xmit(struct net_device *netdev, void *frame, int length)
     return -1;
   if(!brcmf_bus.handshake_done)
     return -1;
+  if(length < 14 || length > BRCMF_TXQ_FRAME)
+    return -1;
   acquire(&brcmf_bus.lock);
-  result = brcmf_send_ether_locked(bus, frame, length);
+  if(brcmf_bus.txq_count == 0 && brcmf_tx_credit_locked(bus)){
+    // Window open: send now; the caller does not wait for anything.
+    result = brcmf_send_ether_locked(bus, frame, length);
+    release(&brcmf_bus.lock);
+    return result;
+  }
+  if(brcmf_bus.txq_count == BRCMF_TXQ_LEN){
+    brcmf_bus.txq_drops++;
+    release(&brcmf_bus.lock);
+    return -1;
+  }
+  {
+    int i = (brcmf_bus.txq_head + brcmf_bus.txq_count) % BRCMF_TXQ_LEN;
+    memmove(brcmf_bus.txq[i], frame, length);
+    brcmf_bus.txq_len[i] = length;
+    brcmf_bus.txq_count++;
+    brcmf_bus.credit_waits++;
+    if(brcmf_bus.txq_blocked_since == 0)
+      brcmf_bus.txq_blocked_since = workqueue_now() | 1;
+  }
   release(&brcmf_bus.lock);
-  return result;
+  // The firmware reopens the window in the header of its next frame (often
+  // a header-only one), which NAPI handles; tx_work is the fallback.
+  queue_delayed_work(bus->wq, &bus->tx_work, 1);
+  return 0;
 }
 
 static void
@@ -1423,6 +1686,7 @@ brcmf_napi_poll(struct napi_struct *napi, int budget)
     }
   }
   brcmf_bus.polling = 0;
+  brcmf_txq_drain_locked(bus);
   // During the initial /bin/wifi connection, brcmfmac_connect() owns key
   // installation and DHCP sequencing.  Once that connection loop has
   // stopped, NAPI must finish later AP-initiated pairwise rekeys itself.
@@ -1473,6 +1737,33 @@ brcmf_irq_worker(struct work_struct *work)
 {
   (void)work;
   arasan_sdio_irq_complete();
+}
+
+// Fallback for queued TX frames: retry every tick.  If the window has stayed
+// shut for half a second, stop trusting it (credit_valid = 0) and send; the
+// next header from the firmware restores it.
+static void
+brcmf_tx_worker(struct work_struct *work)
+{
+  struct brcmf_bus_state *bus = 0;
+  for(int i = 0; i < BRCMF_MAX_DEVICES; i++)
+    if(work == &brcmf_devices[i].tx_work.work)
+      bus = &brcmf_devices[i];
+  if(bus == 0 || !bus->used || !bus->ready)
+    return;
+  acquire(&brcmf_bus.lock);
+  brcmf_txq_drain_locked(bus);
+  if(brcmf_bus.txq_count &&
+     workqueue_now() - brcmf_bus.txq_blocked_since > 50){
+    printf("brcmfmac: SDPCM window shut for 500 ms (seq=%d max=%d); "
+           "sending %d queued frames\n", brcmf_bus.tx_seq, brcmf_bus.tx_max,
+           brcmf_bus.txq_count);
+    brcmf_bus.credit_valid = 0;
+    brcmf_txq_drain_locked(bus);
+  }
+  if(brcmf_bus.txq_count)
+    queue_delayed_work(bus->wq, &bus->tx_work, 1);
+  release(&brcmf_bus.lock);
 }
 
 static struct brcmf_bus_state *
@@ -1579,6 +1870,18 @@ brcmf_dcmd(struct brcmf_bus_state *bus, uint32 command, void *data, int length,
     return -1;
   mutex_lock(&brcmf_bus.dcmd_lock);
   acquire(&brcmf_bus.lock);
+  // Control frames use the same SDPCM window as data.  Poll for a header
+  // that opens it (up to 100 ms), then send regardless, as before.
+  start = r_cntvct_el0();
+  while(!brcmf_tx_credit_locked(bus) &&
+        r_cntvct_el0() - start < (uint64)r_cntfrq_el0() / 10){
+    int r = brcmf_rx_dispatch_locked(bus);
+    if(r <= 0){
+      release(&brcmf_bus.lock);
+      brcmf_delay_us(100);
+      acquire(&brcmf_bus.lock);
+    }
+  }
   memset(brcmf_bus.tx, 0, sizeof(brcmf_bus.tx));
   request = (struct brcmf_bcdc_dcmd*)(brcmf_bus.tx + SDPCM_HEADER_LEN);
   id = ++brcmf_bus.reqid;
@@ -1796,6 +2099,10 @@ brcmf_control_plane_start(struct brcmf_bus_state *bus, struct sdio_func *func,
   brcmf_bus.cc_base = chip->cc->base;
   brcmf_bus.sdio_base = chip->sdio->base;
   brcmf_bus.tx_seq = 0;
+  brcmf_bus.tx_max = 0;
+  brcmf_bus.credit_valid = 0;
+  brcmf_bus.txq_head = brcmf_bus.txq_count = 0;
+  brcmf_bus.glom_n = 0;
   brcmf_bus.reqid = 0;
   brcmf_bus.ctl_len = 0;
   brcmf_bus.ready = 1;
@@ -1807,6 +2114,16 @@ brcmf_control_plane_start(struct brcmf_bus_state *bus, struct sdio_func *func,
   }
   version[sizeof(version) - 1] = 0;
   printf("brcmfmac: firmware version %s\n", version);
+#if BRCMF_RXGLOM
+  {
+    // As Linux does for hosts with scatter-gather: allowed to fail.
+    uint32 on = 1;
+    if(brcmf_iovar(bus, "bus:rxglom", &on, sizeof(on), 1) < 0)
+      printf("brcmfmac: firmware refused bus:rxglom\n");
+    else
+      printf("brcmfmac: RX glom (superframes) enabled\n");
+  }
+#endif
   if(have_clm && brcmf_download_clm(bus, clm) < 0){
     printf("brcmfmac: CLM download failed\n");
     return -1;
@@ -2175,6 +2492,19 @@ brcmf_probe(struct sdio_func *func)
     return -1;
   }
 
+  // FBR block sizes as Linux brcmfmac: F1 64, F2 512.  Byte-mode CMD53 on
+  // F1 is capped at the block size (see brcmf_backplane_transfer).
+  brcmf_window = ~0U;
+  if(sdio_set_block_size(func, BRCMF_F1_BLOCK_SIZE) < 0)
+    printf("brcmfmac: cannot set F1 block size\n");
+  func->max_byte = BRCMF_F1_BLOCK_SIZE;
+  if(sdio_set_block_size(func->host->functions[1], BRCMF_F2_BLOCK_SIZE) < 0)
+    printf("brcmfmac: cannot set F2 block size\n");
+  func->host->functions[1]->max_byte = 512;
+  printf("brcmfmac: F1 block %d, F2 block %d, block mode %s, bus %d Hz%s\n",
+         func->block_size, func->host->functions[1]->block_size,
+         func->block_mode ? "on" : "off", func->host->clock,
+         func->card && func->card->high_speed ? " (high speed)" : "");
   printf("brcmfmac: F1 ready; F2 deferred until firmware starts\n");
   if(brcmf_clock_prepare(func) < 0){
     printf("brcmfmac: ALP clock unavailable\n");

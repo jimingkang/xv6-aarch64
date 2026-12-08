@@ -13,6 +13,7 @@
 #define EMMC_BASE       (PERIPHERAL_BASE + 0x00300000UL)
 #define GPIO_BASE       (PERIPHERAL_BASE + 0x00200000UL)
 #define MBOX_BASE       (PERIPHERAL_BASE + 0x0000b880UL)
+#define DMA_BASE        (PERIPHERAL_BASE + 0x00007000UL)
 
 #define EMMC_BLKSIZECNT 0x04
 #define EMMC_ARG1       0x08
@@ -41,6 +42,9 @@
 #define C1_SRST_CMD     (1U << 25)
 #define C1_SRST_DATA    (1U << 26)
 
+#define TM_BLKCNT_EN    (1U << 1)
+#define TM_MULTI_BLOCK  (1U << 5)
+
 #define INT_CMD_DONE    (1U << 0)
 #define INT_DATA_DONE   (1U << 1)
 #define INT_WRITE_RDY   (1U << 4)
@@ -67,7 +71,39 @@
 #define MBOX_CLOCK_EMMC 1U
 
 #define SDIO_INIT_CLOCK 400000U
-#define SDIO_DATA_CLOCK 25000000U
+
+// BCM2835 system DMA (ARASAN_DMA).  Channel 4 is a full channel that the VC
+// firmware leaves to the ARM (Linux's brcm,dma-channel-mask 0x7f35); the
+// probe still checks the firmware's mask.  DREQ 11 is the EMMC FIFO.
+#define DMA_CHANNEL     4
+#define DMA_CS          0x00
+#define DMA_CONBLK_AD   0x04
+#define DMA_DEBUG       0x20
+#define DMA_ENABLE      0xff0
+#define DMA_CS_ACTIVE   (1U << 0)
+#define DMA_CS_END      (1U << 1)
+#define DMA_CS_INT      (1U << 2)
+#define DMA_CS_ERROR    (1U << 8)
+#define DMA_CS_WAIT_OUTSTANDING (1U << 28)
+#define DMA_CS_ABORT    (1U << 30)
+#define DMA_CS_RESET    (1U << 31)
+#define DMA_CS_PRIO(p)  ((uint32)(p) << 16)
+#define DMA_CS_PANIC(p) ((uint32)(p) << 20)
+#define DMA_TI_WAIT_RESP (1U << 3)
+#define DMA_TI_DEST_INC  (1U << 4)
+#define DMA_TI_DEST_DREQ (1U << 6)
+#define DMA_TI_SRC_INC   (1U << 8)
+#define DMA_TI_SRC_DREQ  (1U << 10)
+#define DMA_TI_PERMAP(n) ((uint32)(n) << 16)
+#define DMA_DREQ_EMMC    11
+#define DMA_BUS_RAM(pa)  ((uint32)(pa) | 0xc0000000U)   // uncached VC alias
+#define DMA_BUS_EMMC_DATA 0x7e300020U
+#define DMA_BOUNCE_SIZE  (64 * 1024)
+#define MBOX_GET_DMA_CHANNELS 0x00060001U
+
+struct dma_cb {
+  uint32 ti, source_ad, dest_ad, txfr_len, stride, nextconbk, pad[2];
+};
 
 struct arasan_host {
   struct mmc_host mmc;
@@ -80,6 +116,11 @@ static uint32 clock_message[16] __attribute__((aligned(64)));
 static struct device *arasan_device;
 static struct device_driver *arasan_driver;
 static volatile int arasan_card_irq_pending;
+#if ARASAN_DMA
+static struct dma_cb dma_cb __attribute__((aligned(32)));
+static uint8 dma_bounce[DMA_BOUNCE_SIZE] __attribute__((aligned(64)));
+static int dma_ok;
+#endif
 
 static inline volatile uint32 *
 reg(uint64 base, uint32 offset)
@@ -182,16 +223,21 @@ gpio_init(void)
   *reg(GPIO_BASE, 0x9c) = 0;
 }
 
+// SDHCI 3.0 10-bit divided clock: SDCLK = base / (2 * N), N = 0 -> base.
+// (This used a power-of-two N with SDCLK = base / (2 * N) taken as base / N,
+// so "25 MHz" from the Pi 3's 200 MHz base was really 12.5 MHz.)
 static uint32
-clock_divider(uint32 base, uint32 target)
+clock_divider(uint32 base, uint32 target, uint32 *actual)
 {
-  uint32 divisor = (base + target - 1) / target;
-  uint32 power = 1;
-  while(power < divisor && power < 0x400)
-    power <<= 1;
-  if(power > 0x3ff)
-    power = 0x3ff;
-  return ((power & 0xff) << 8) | ((power & 0x300) >> 2);
+  uint32 n = 0;
+  if(target < base){
+    n = (base + 2 * target - 1) / (2 * target);
+    if(n > 0x3ff)
+      n = 0x3ff;
+  }
+  if(actual)
+    *actual = n ? base / (2 * n) : base;
+  return ((n & 0xff) << 8) | ((n & 0x300) >> 2);
 }
 
 static int
@@ -205,12 +251,15 @@ arasan_set_clock(struct mmc_host *mmc, uint32 hz)
   wr(EMMC_CONTROL1, c1);
   delay_us(10);
   c1 &= ~0xffe0U;
-  c1 |= clock_divider(host->base_clock, hz) | C1_CLK_INTLEN;
+  uint32 actual;
+  c1 |= clock_divider(host->base_clock, hz, &actual) | C1_CLK_INTLEN;
   wr(EMMC_CONTROL1, c1);
   if(wait_mask(EMMC_CONTROL1, C1_CLK_STABLE, C1_CLK_STABLE, 1000000) < 0)
     return -1;
   wr(EMMC_CONTROL1, c1 | C1_CLK_EN);
   delay_us(1000);
+  if(hz > SDIO_INIT_CLOCK)
+    printf("arasan-sdio: bus clock %d Hz (asked %d)\n", actual, hz);
   return 0;
 }
 
@@ -244,6 +293,174 @@ wait_interrupt(uint32 wanted, uint32 timeout_us)
   return -1;
 }
 
+// CPU copy through EMMC_DATA, one 32-bit FIFO word at a time: wait for the
+// buffer-ready interrupt of each block, then move block_size bytes.  The
+// caller's buffer may be unaligned and block_size need not be a multiple
+// of 4 (byte-mode CMD53 of any length).
+static int
+arasan_pio_transfer(struct mmc_data *data)
+{
+  int write = data->flags == MMC_DATA_WRITE;
+  uint32 ready = write ? INT_WRITE_RDY : INT_READ_RDY;
+  uint32 available = write ? SR_WRITE_AVAIL : SR_READ_AVAIL;
+  uint8 *p = data->buffer;
+
+  for(uint32 b = 0; b < data->blocks; b++){
+    uint32 left = data->block_size;
+    if(wait_interrupt(ready, 1000000) < 0)
+      return -1;
+    while(left){
+      uint32 n = left < 4 ? left : 4, word = 0;
+      if(wait_mask(EMMC_STATUS, available, available, 1000000) < 0)
+        return -1;
+      if(write){
+        memmove(&word, p, n);
+        wr(EMMC_DATA, word);
+      } else {
+        word = rd(EMMC_DATA);
+        memmove(p, &word, n);
+      }
+      p += n;
+      left -= n;
+    }
+  }
+  return wait_interrupt(INT_DATA_DONE, 1000000);
+}
+
+#if ARASAN_DMA
+static inline volatile uint32 *
+dma_reg(uint32 offset)
+{
+  return reg(DMA_BASE, DMA_CHANNEL * 0x100 + offset);
+}
+
+static void
+cache_range(void *start, uint32 len, int invalidate)
+{
+  uint64 a = (uint64)start & ~63UL, end = (uint64)start + len;
+  for(; a < end; a += 64){
+    if(invalidate)
+      asm volatile("dc civac, %0" :: "r"(a) : "memory");
+    else
+      asm volatile("dc cvac, %0" :: "r"(a) : "memory");
+  }
+  asm volatile("dsb sy" ::: "memory");
+}
+
+static void
+dma_stop(void)
+{
+  *dma_reg(DMA_CS) = DMA_CS_ABORT;
+  delay_us(10);
+  *dma_reg(DMA_CS) = DMA_CS_RESET;
+  delay_us(10);
+}
+
+// Move one CMD53's data with the system DMA engine paced by the EMMC DREQ.
+// Data goes through a cache-line aligned bounce buffer, so the caller's
+// buffer needs no alignment.  Returns 1 when the transfer is not suitable
+// (the caller falls back to PIO), 0 on success, -1 on a DMA/data error,
+// after which DMA stays off for this boot.
+static int
+arasan_dma_transfer(struct mmc_data *data)
+{
+  int write = data->flags == MMC_DATA_WRITE;
+  uint32 len = data->block_size * data->blocks;
+  uint64 start, ticks;
+
+  if((data->block_size & 3) || len > DMA_BOUNCE_SIZE || len < 64)
+    return 1;
+  if(write){
+    memmove(dma_bounce, data->buffer, len);
+    cache_range(dma_bounce, len, 0);
+  } else {
+    cache_range(dma_bounce, len, 1);
+  }
+  memset(&dma_cb, 0, sizeof(dma_cb));
+  dma_cb.ti = DMA_TI_PERMAP(DMA_DREQ_EMMC) | DMA_TI_WAIT_RESP |
+              (write ? DMA_TI_SRC_INC | DMA_TI_DEST_DREQ
+                     : DMA_TI_DEST_INC | DMA_TI_SRC_DREQ);
+  dma_cb.source_ad = write ? DMA_BUS_RAM(V2P(dma_bounce)) : DMA_BUS_EMMC_DATA;
+  dma_cb.dest_ad = write ? DMA_BUS_EMMC_DATA : DMA_BUS_RAM(V2P(dma_bounce));
+  dma_cb.txfr_len = len;
+  cache_range(&dma_cb, sizeof(dma_cb), 0);
+
+  *dma_reg(DMA_CS) = DMA_CS_END | DMA_CS_INT;
+  *dma_reg(DMA_CONBLK_AD) = DMA_BUS_RAM(V2P(&dma_cb));
+  asm volatile("dsb sy" ::: "memory");
+  *dma_reg(DMA_CS) = DMA_CS_ACTIVE | DMA_CS_WAIT_OUTSTANDING |
+                     DMA_CS_PRIO(8) | DMA_CS_PANIC(8);
+
+  ticks = (uint64)r_cntfrq_el0() / 10;       // 100 ms
+  start = r_cntvct_el0();
+  while((*dma_reg(DMA_CS) & DMA_CS_END) == 0){
+    if((*dma_reg(DMA_CS) & DMA_CS_ERROR) || r_cntvct_el0() - start > ticks){
+      printf("arasan-sdio: DMA %s %d bytes failed cs=%x debug=%x; using PIO\n",
+             write ? "write" : "read", len, *dma_reg(DMA_CS),
+             *dma_reg(DMA_DEBUG));
+      dma_stop();
+      dma_ok = 0;
+      return -1;
+    }
+  }
+  *dma_reg(DMA_CS) = DMA_CS_END | DMA_CS_INT;
+  if(wait_interrupt(INT_DATA_DONE, 1000000) < 0){
+    dma_ok = 0;
+    return -1;
+  }
+  if(!write){
+    cache_range(dma_bounce, len, 1);
+    memmove(data->buffer, dma_bounce, len);
+  }
+  return 0;
+}
+
+static uint32
+mailbox_dma_channels(void)
+{
+  uint32 *m = clock_message;
+  memset(m, 0, 64);
+  m[0] = 7 * sizeof(uint32);
+  m[2] = MBOX_GET_DMA_CHANNELS;
+  m[3] = 4;
+  uint32 request = ((uint32)V2P(m) & ~0xfU) | MBOX_PROP_CH;
+  asm volatile("dc cvac, %0" :: "r"(m) : "memory");
+  asm volatile("dsb sy" ::: "memory");
+  uint64 limit = r_cntvct_el0() + r_cntfrq_el0();
+  while(*reg(MBOX_BASE, MBOX_STATUS) & MBOX_FULL)
+    if(r_cntvct_el0() >= limit)
+      return 0;
+  *reg(MBOX_BASE, MBOX_WRITE) = request;
+  for(;;){
+    while(*reg(MBOX_BASE, MBOX_STATUS) & MBOX_EMPTY)
+      if(r_cntvct_el0() >= limit)
+        return 0;
+    if((*reg(MBOX_BASE, MBOX_READ) & 0xf) == MBOX_PROP_CH)
+      break;
+  }
+  asm volatile("dc ivac, %0\n\tdsb sy" :: "r"(m) : "memory");
+  if(m[1] != 0x80000000U || (m[4] & 0x80000000U) == 0)
+    return 0;
+  return m[5];
+}
+
+static void
+arasan_dma_init(void)
+{
+  uint32 mask = mailbox_dma_channels();
+  if((mask & (1U << DMA_CHANNEL)) == 0){
+    printf("arasan-sdio: DMA channel %d not free (mask=%x); PIO\n",
+           DMA_CHANNEL, mask);
+    return;
+  }
+  *reg(DMA_BASE, DMA_ENABLE) |= 1U << DMA_CHANNEL;
+  dma_stop();
+  dma_ok = 1;
+  printf("arasan-sdio: CMD53 data via DMA channel %d (DREQ %d)\n",
+         DMA_CHANNEL, DMA_DREQ_EMMC);
+}
+#endif
+
 static int
 arasan_request(struct mmc_host *mmc, struct mmc_request *mrq)
 {
@@ -267,10 +484,13 @@ arasan_request(struct mmc_host *mmc, struct mmc_request *mrq)
     break;
   }
   if(data){
-    if(data->block_size == 0 || data->block_size > 512 || data->blocks != 1)
+    if(data->block_size == 0 || data->block_size > 512 ||
+       data->blocks == 0 || data->blocks > 511)
       return -1;
     wr(EMMC_BLKSIZECNT, data->block_size | (data->blocks << 16));
-    cmd |= CMD_ISDATA;
+    cmd |= CMD_ISDATA | TM_BLKCNT_EN;
+    if(data->blocks > 1)
+      cmd |= TM_MULTI_BLOCK;   // SDIO: no auto CMD12, the count is in arg
     if(data->flags == MMC_DATA_READ)
       cmd |= TM_DAT_DIR_CH;
   }
@@ -283,26 +503,16 @@ arasan_request(struct mmc_host *mmc, struct mmc_request *mrq)
   command->response[0] = rd(EMMC_RESP0);
 
   if(data){
-    uint32 ready = data->flags == MMC_DATA_WRITE ? INT_WRITE_RDY : INT_READ_RDY;
-    uint32 available = data->flags == MMC_DATA_WRITE ? SR_WRITE_AVAIL : SR_READ_AVAIL;
-    if(wait_interrupt(ready, 1000000) < 0)
+#if ARASAN_DMA
+    int r = dma_ok ? arasan_dma_transfer(data) : 1;
+    if(r < 0)
       goto fail;
-    uint32 staging[128];
-    memset(staging, 0, sizeof(staging));
-    if(data->flags == MMC_DATA_WRITE)
-      memmove(staging, data->buffer, data->block_size);
-    for(uint32 i = 0; i < (data->block_size + 3) / 4; i++){
-      if(wait_mask(EMMC_STATUS, available, available, 1000000) < 0)
-        goto fail;
-      if(data->flags == MMC_DATA_WRITE)
-        wr(EMMC_DATA, staging[i]);
-      else
-        staging[i] = rd(EMMC_DATA);
-    }
-    if(wait_interrupt(INT_DATA_DONE, 1000000) < 0)
+    if(r > 0 && arasan_pio_transfer(data) < 0)
       goto fail;
-    if(data->flags == MMC_DATA_READ)
-      memmove(data->buffer, staging, data->block_size);
+#else
+    if(arasan_pio_transfer(data) < 0)
+      goto fail;
+#endif
   }
   return 0;
 
@@ -348,17 +558,28 @@ arasan_probe(struct device *dev)
   arasan.mmc.parent = dev;
   arasan.mmc.ops = &arasan_ops;
   arasan.mmc.private = &arasan;
+  arasan.mmc.max_blocks = 511;
+  arasan.mmc.max_hz = SDIO_CLOCK_HS;
   dev->driver_data = &arasan;
   if(arasan_set_clock(&arasan.mmc, SDIO_INIT_CLOCK) < 0)
     return -1;
 
   printf("arasan-sdio: host base-clock=%d Hz, probing GPIO34-39\n",
          arasan.base_clock);
+  // CAP0 bit 19 = ADMA2, bit 22 = SDMA.  The BCM2837 instance is wired
+  // without a usable bus master (Linux: SDHCI_QUIRK_MISSING_CAPS, PIO
+  // only), so ADMA2 is not used even if the bit reads as set.
+  printf("arasan-sdio: CAP0=%x (ADMA2 bit %d, SDMA bit %d; not used)\n",
+         rd(EMMC_CAP0), (rd(EMMC_CAP0) >> 19) & 1, (rd(EMMC_CAP0) >> 22) & 1);
+#if ARASAN_DMA
+  arasan_dma_init();
+#endif
+  // sdio_scan_host() picks the data clock (25 MHz, or 50 MHz high speed)
+  // after the card is selected and on the 4-bit bus.
   if(mmc_add_host(&arasan.mmc) < 0){
     printf("arasan-sdio: no SDIO device found\n");
     return 0;
   }
-  arasan_set_clock(&arasan.mmc, SDIO_DATA_CLOCK);
   return 0;
 }
 
