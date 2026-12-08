@@ -9,10 +9,11 @@ Scenes:
   BusyPoll      587db88: DHCP busy-poll ran NAPI 28209 times in 0.6 s
   TailVerify    d732a44: firmware tail read-back from an odd address
   BlockMode     the 64 B limit: byte mode vs FBR block size + block mode
+  NapiModes     NAPI interrupt mode <-> polling mode, budget 16, missed
 
 Render (macOS fonts):
   ANIM_CJK="Hiragino Sans GB" ANIM_MONO=Menlo \
-    manim -qm sdio_fix_anim.py SpuriousOld SpuriousFix BusyPoll TailVerify BlockMode
+    manim -qm sdio_fix_anim.py SpuriousOld SpuriousFix BusyPoll TailVerify BlockMode NapiModes
 Videos go to media/ (not committed).
 """
 import os
@@ -436,3 +437,164 @@ class BlockMode(Base):
         self.play(FadeOut(p2), FadeIn(ok))
         self.say("实板：600 KB 固件 550 ms 写完，没有 block-mode CMD53 failed；50 MHz 高速模式", GRN)
         self.wait(3)
+
+
+# --------------------------------------------------------------- NapiModes
+class NapiModes(Base):
+    """Interrupt mode <-> polling mode: budget 16, missed, low vs high traffic."""
+
+    def construct(self):
+        self.add(title("NAPI 状态机：中断模式 ↔ 轮询模式",
+                       "顶半部只关卡中断 + napi_schedule；brcmf0_wq 里 poll 每轮最多 16 帧；收空才重开中断"))
+        self.cap = None
+        # states
+        self.st_irq = labeled(3.3, 1.35, "中断模式", "等芯片拉低 DAT1", stroke=GRN, fill=LGRN,
+                              mono=False, hs=24).move_to([-3.1, 1.75, 0])
+        self.st_poll = labeled(3.3, 1.35, "轮询模式", "主机主动 CMD52/CMD53", stroke=BLU, fill=LBLU,
+                               mono=False, hs=24).move_to([1.9, 1.75, 0])
+        self.add(self.st_irq, self.st_poll)
+        a1 = Arrow(self.st_irq.get_right() + UP * 0.3, self.st_poll.get_left() + UP * 0.3, buff=0.05,
+                   color=RED_, stroke_width=4, max_tip_length_to_length_ratio=0.12)
+        a2 = Arrow(self.st_poll.get_left() + DOWN * 0.3, self.st_irq.get_right() + DOWN * 0.3, buff=0.05,
+                   color=GRN, stroke_width=4, max_tip_length_to_length_ratio=0.12)
+        l1 = T("DAT1 → IRQ 62", 14, RED_, weight=BOLD).next_to(a1, UP, buff=0.05)
+        l2 = T("收空且 missed=0", 14, GRN, weight=BOLD).next_to(a2, DOWN, buff=0.05)
+        a3 = CurvedArrow(self.st_poll.get_corner(UR) + LEFT * 0.5, self.st_poll.get_corner(UR) + DOWN * 0.45,
+                         angle=-PI * 1.3, color=ORG, stroke_width=4)
+        l3 = T("16 帧用完 / missed=1\n→ 再排一次 poll", 13, ORG).next_to(a3, RIGHT, buff=0.05)
+        self.arrows = {"irq": (a1, l1), "done": (a2, l2), "again": (a3, l3)}
+        self.add(a1, a2, l1, l2, a3, l3)
+        # registers / NAPI fields
+        self.cells = {}
+        fields = [("IRPT_MASK[8]", "1"), ("IRPT_EN[8]", "1"), ("scheduled", "0"), ("missed", "0"),
+                  ("budget", "0/16")]
+        for i, (n, v) in enumerate(fields):
+            x = -3.4 + i * 2.15
+            nm = T(n, 15, INK, mono=True, weight=BOLD).move_to([x, 0.05, 0])
+            vb = box(1.25, 0.5, GRY, WHITE, r=0.06, sw=2).move_to([x, -0.45, 0])
+            vt = T(v, 20, INK, mono=True, weight=BOLD).move_to(vb)
+            self.cells[n] = (vb, vt)
+            self.add(nm, vb, vt)
+        # chip FIFO, bus, net_rx_dev
+        self.fifo_box = labeled(2.0, 1.3, "F2 FIFO", None, stroke=GRN, fill=LGRN, mono=False, hs=17
+                                ).move_to([-5.6, -1.95, 0])
+        self.fifo_box[1].shift(UP * 0.4)
+        self.add(self.fifo_box, T("BCM43455", 15, GRN, weight=BOLD).next_to(self.fifo_box, UP, buff=0.08))
+        self.bus = Line([-4.55, -2.1, 0], [4.35, -2.1, 0], color=BLU, stroke_width=5)
+        self.add(self.bus, T("SDIO 总线：CMD52 CCCR → CMD53 INTSTATUS 清 → CMD53 F2 读帧", 14, BLU)
+                 .next_to(self.bus, UP, buff=0.06))
+        self.rx = labeled(2.0, 1.0, "net_rx_dev", "wlan0", stroke=PUR, fill=LBLU, hs=17).move_to([5.5, -2.1, 0])
+        self.add(self.rx)
+        self.fifo_n = 0
+        self.fifo_g = VGroup()
+        self.add(self.fifo_g)
+        self.state = "irq"
+        self.light("irq", run_time=0.01)
+
+        self.say("初始：中断模式，MASK=1、EN=1，没有 poll 在跑，CPU 不管网卡")
+        self.wait(0.6)
+        # ---- one frame (low traffic)
+        self.say("包少：来 1 帧 → 芯片拉低 DAT1 → IRQ 62", RED_)
+        self.fifo_set(1)
+        self.go_poll()
+        self.say("poll：读走 1 帧 → 再查 CCCR 已是 0 → 收空（1 < 16）")
+        self.poll_frames(1)
+        self.go_irq()
+        self.say("每一帧都要走一遍「关中断 → poll → 重开中断」：包少时重开次数 ≈ 帧数", ORG)
+        for _ in range(2):
+            self.fifo_set(1)
+            self.go_poll(fast=True)
+            self.poll_frames(1, fast=True)
+            self.go_irq(fast=True)
+        self.say("旧代码重开时只开 EN、不重启 MASK → 这一步可能多出一次伪中断（7e999b7 已修）", RED_)
+        self.flash(self.arrows["done"][0], RED_)
+        self.wait(0.5)
+        # ---- burst (high traffic)
+        self.say("包多：FIFO 里一下积了 20 帧 → 一次 IRQ 进入轮询模式", BLU)
+        self.fifo_set(20)
+        self.go_poll()
+        self.say("一轮最多 16 帧（budget），用完了不开中断，直接再排一次 poll", ORG)
+        self.poll_frames(16, fast=True)
+        self.again()
+        self.say("第二轮读 4 帧就收空 → 这时才重开中断：20 帧只用 1 次 IRQ、1 次重开", GRN)
+        self.poll_frames(4, fast=True)
+        self.go_irq()
+        # ---- missed
+        self.say("missed：poll 正在跑时又有 napi_schedule()（poll 钩子、连接看门狗）", PUR)
+        self.fifo_set(2)
+        self.go_poll()
+        self.poll_frames(1)
+        self.set_cell("missed", "1", PUR)
+        self.say("scheduled 已是 1，不能再排 → 只置 missed=1，这次通知不丢", PUR)
+        self.poll_frames(1)
+        self.say("收空了，但 missed=1 → 清掉 missed，再排一次 poll，不回中断模式", ORG)
+        self.set_cell("missed", "0")
+        self.again()
+        self.say("这一轮什么也没读到 → 收空且 missed=0 → 回中断模式", GRN)
+        self.go_irq()
+        self.say("总结：包多停在轮询模式摊薄中断；包少每帧一个来回，重开中断那一步必须做对", INK)
+        self.wait(3)
+
+    # ---- helpers
+    def light(self, which, run_time=0.4):
+        on, off = (self.st_irq, self.st_poll) if which == "irq" else (self.st_poll, self.st_irq)
+        self.play(on[0].animate.set_stroke(width=7).set_fill(opacity=1),
+                  off[0].animate.set_stroke(width=2).set_fill(opacity=0.35), run_time=run_time)
+
+    def set_cell(self, n, v, color=None, run_time=0.3):
+        vb, vt = self.cells[n]
+        c = color or INK
+        nt = T(v, 20, c, mono=True, weight=BOLD).move_to(vb)
+        self.play(Transform(vt, nt), vb.animate.set_stroke(c if color else GRY), run_time=run_time)
+
+    def fifo_set(self, n, run_time=0.4):
+        self.fifo_n = n
+        g = VGroup()
+        for i in range(min(n, 8)):
+            g.add(Square(0.2, fill_color=GRN, fill_opacity=1, stroke_width=0)
+                  .move_to(self.fifo_box.get_center() + [(i % 4) * 0.3 - 0.45, -0.1 - (i // 4) * 0.3, 0]))
+        if n > 8:
+            g.add(T(f"共 {n} 帧", 13, GRN, weight=BOLD).next_to(self.fifo_box, DOWN, buff=0.06))
+        self.play(Transform(self.fifo_g, g) if len(self.fifo_g) else FadeIn(g), run_time=run_time)
+        if not len(self.fifo_g):
+            self.fifo_g = g
+        else:
+            self.remove(g)
+
+    def go_poll(self, fast=False):
+        rt = 0.25 if fast else 0.45
+        a, l = self.arrows["irq"]
+        self.play(Indicate(a, color=RED_), Indicate(l, color=RED_), run_time=rt + 0.2)
+        self.set_cell("IRPT_EN[8]", "0", RED_, run_time=rt)
+        self.set_cell("IRPT_MASK[8]", "0", RED_, run_time=rt)
+        self.set_cell("scheduled", "1", BLU, run_time=rt)
+        self.budget_v = 0
+        self.set_cell("budget", "0/16", run_time=0.1)
+        self.light("poll", run_time=rt)
+
+    def go_irq(self, fast=False):
+        rt = 0.25 if fast else 0.45
+        a, l = self.arrows["done"]
+        self.play(Indicate(a, color=GRN), Indicate(l, color=GRN), run_time=rt + 0.2)
+        self.set_cell("scheduled", "0", run_time=rt)
+        self.set_cell("IRPT_MASK[8]", "1", run_time=rt)
+        self.set_cell("IRPT_EN[8]", "1", run_time=rt)
+        self.light("irq", run_time=rt)
+
+    def again(self):
+        a, l = self.arrows["again"]
+        self.play(Indicate(a, color=ORG), Indicate(l, color=ORG), run_time=0.7)
+        self.budget_v = 0
+        self.set_cell("budget", "0/16")
+
+    def poll_frames(self, k, fast=False):
+        for i in range(k):
+            p = Square(0.22, fill_color=GRN, fill_opacity=1, stroke_width=0).move_to(self.bus.get_start())
+            self.fifo_set(self.fifo_n - 1, run_time=0.08 if fast else 0.2)
+            self.add(p)
+            self.play(p.animate.move_to(self.rx.get_left()), run_time=0.18 if fast else 0.6,
+                      rate_func=linear if fast else smooth)
+            self.remove(p)
+            self.budget_v += 1
+            done = self.budget_v
+            self.set_cell("budget", f"{done}/16", ORG if done >= 16 else None, run_time=0.06 if fast else 0.2)
