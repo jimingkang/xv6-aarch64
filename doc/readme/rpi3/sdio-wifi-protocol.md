@@ -7,7 +7,7 @@
 
 - 实现历史、WPA2、NAPI 和锁的演进见 [`../readme_sdio_wifi.md`](../readme_sdio_wifi.md)。本文不重复
   那些内容，只做“协议规范 ↔ 代码”的逐项对照和缺口清单。
-- 图：`tools/rpi3_sdio_wifi_svg.py` 生成 `images/sdio-wifi-{layers,sequence,formats}.svg`。NAPI 图由 `tools/rpi3_sdio_napi_svg.py` 生成（第 18 节）。
+- 图：`tools/rpi3_sdio_wifi_svg.py` 生成 `images/sdio-wifi-{layers,sequence,formats}.svg`。NAPI 图由 `tools/rpi3_sdio_napi_svg.py` 生成（第 18 节），总线驱动模型图由 `tools/rpi3_sdio_busmodel_svg.py` 生成（第 19 节）。
 - 命令 trace：新增编译开关 `make SDIO_TRACE=1`（`include/kernel/sdio_trace.h`），QEMU 日志在
   `logs/qemu-sdio-trace1.log`。
 
@@ -811,3 +811,15 @@ net.c 忙轮询时调用的 poll 钩子 `brcmfmac_poll_device()` 只在 `arasan_
   - 卡片生成器来自 rpi3-java；
   - 面板和每一拍的内容在 `tools/sdio_wifi_diagrams/step_anim.py`。
 - 正文和面板都按 rpi3-lock 的现状写：50 MHz、块模式、MASK 和 EN 一起开关、末尾按对齐整字校验。寄存器值按驱动的编码算出，时间和长度是示例。
+
+## 19. 从总线驱动模型看数据流
+
+图由 `tools/rpi3_sdio_busmodel_svg.py` 生成。
+
+![总线驱动模型](images/sdio-wifi-bus-model.svg)
+
+- **三层「设备 + 驱动」：** platform_bus 上 `bcm2837-arasan-sdio` 匹配 `arasan_probe`，对上提供 `mmc_host_ops`；sdio_bus（`sdio.c` 的 `sdio_match`/`sdio_probe`）上 `sdio0:1/2`（02d0:a9a6）匹配 brcmfmac；net 子系统里 `wlan0` 带 `brcmf_netdev_ops`。
+- **下一层的设备由上一层的 probe 创建：** `arasan_probe` → `mmc_add_host` → `sdio_scan_host` 枚举出 `sdio0:N` 并 `device_register`；late initcall 里 `sdio_register_driver` 触发 `sdio_match` → `brcmf_probe` → `register_netdev(wlan0)`（brcmfmac.c:2149）。
+- **收包：** IRQ 62 自下往上只是通知（`arasan_sdio_irq` 关卡中断 → `napi_schedule`），真正搬数据是 `brcmf_napi_poll` 往下调 `sdio_cmd52`/`sdio_rw` → `host->ops->request`，再 `net_rx_dev` 往上交。
+- **发包：** `ops->start_xmit`（`brcmfmac_xmit`）→ `sdio_rw(F2, W)` → `request`，一路往下调用。
+- microSD 走另一个 platform 设备 SDHOST（`sdhost.c`/`sd.c`），不经过 sdio_bus。
