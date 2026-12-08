@@ -741,3 +741,28 @@ CMD53 占用 DAT1 时）锁存的 CARD_INT 在重开时立刻再次触发。
 | `brcmfmac: no TX credit (seq . max .); frame dropped` | 固件约 20 ms 没给 credit |
 
 关联失败时，依次试 `make SDIO_HS=0`、`make SDIO_BLOCK_MODE=0`，再用 `make WIFI_TRACE=1` 看停在哪一步。
+
+---
+
+## 17. 实板通信流程：从配置到数据收发
+
+按 3B+ 实板 `make WIFI_TRACE=1` 的启动日志（7e999b7）画出的九个阶段。泳道分别是主机 CPU、Arasan
+控制器、F0（CCCR/FBR）、F1（backplane）、F2 和 CR4 固件、AP；最右一栏是对应的日志行。
+图由 `python3 tools/rpi3_sdio_flow_svg.py` 生成。
+
+- 动画（在浏览器里打开会自动循环播放，约 100 s 一轮）：[sdio-wifi-flow-anim.svg](images/sdio-wifi-flow-anim.svg)
+- 静态全图：
+
+![SDIO Wi-Fi 通信流程](images/sdio-wifi-flow.svg)
+
+| 阶段 | 时间 | 做了什么 |
+|---|---|---|
+| ① 主机控制器上电 | 187 ms | GPIO34–39 切到 ALT3；400 kHz（200 MHz/(2×250)）；CAP0=0，只能 PIO |
+| ② SDIO 枚举 | 213–288 ms | CMD0；CMD5 得到 3 个功能、IORDY；CMD3/7；4 位总线；EHS 后切 50 MHz；读 CIS 得到 02d0:a9a6 |
+| ③ 识别芯片 | 4299–4355 ms | 打开 F1，块大小 64/512；SBADDR 窗口 0x18000000，读 CHIPID=4345 |
+| ④ 下载固件 | 4395–5004 ms | 读 EROM；停住 CR4；609 KB 固件分 19 个窗口用块模式写入（557 ms）；写 NVRAM 和 token；释放 CR4 |
+| ⑤ 控制面就绪 | 5098–5244 ms | 打开 F2（87 ms 后就绪）；邮箱 FWREADY，协议 4；BCDC：ver、clmload、MAC 地址、UP；打开中断 |
+| ⑥ 配置连接参数 | 5534–6129 ms | DOWN/UP、事件掩码、INFRA/AUTH/WSEC/wpa_auth；固件不支持内置握手和 PMK，改由主机做 EAPOL；SET_SSID |
+| ⑦ 关联与四次握手 | 8777–16081 ms | 第一轮 M2 用后备 RSN IE，被路由器忽略；拿到 assoc_req_ies 后，第二轮 M1–M4 成功；wsec_key 装入 PTK 和 GTK |
+| ⑧ DHCP 与 ARP | 16588–16900 ms | DISCOVER/OFFER/REQUEST/ACK 得到 192.168.0.201；ARP 查到网关；SET_PM 0 关闭省电 |
+| ⑨ 稳定收发 | ≥17731 ms | DAT1 中断 → IRQ 62 → NAPI → CCCR 0x05 → INTSTATUS → 读 F2；发帧先看 credit（seq < tx_max） |

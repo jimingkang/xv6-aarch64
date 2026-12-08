@@ -11,6 +11,8 @@
 
 ![总览](images/sdio-fix-overview.svg)
 
+从开机到收发数据的完整流程（九个阶段，有动画）见 [sdio-wifi-protocol.md 第 17 节](sdio-wifi-protocol.md#17-实板通信流程从配置到数据收发)。
+
 | 提交 | 内容 |
 |---|---|
 | `60e306d` | 单个伪中断不再屏蔽 10 ms，连续伪中断才延后 |

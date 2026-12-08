@@ -1,0 +1,212 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="2450" viewBox="0 0 1640 2450" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1640" height="2450" fill="#fafbfc"/><line x1="110" y1="116" x2="110" y2="2430" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="300" y1="116" x2="300" y2="2430" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="490" y1="116" x2="490" y2="2430" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="680" y1="116" x2="680" y2="2430" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="870" y1="116" x2="870" y2="2430" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="1060" y1="116" x2="1060" y2="2430" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<text x="20" y="30" font-size="20" font-weight="bold" fill="#111">树莓派 3B+ 板载 Wi-Fi：从配置到数据收发（实板 WIFI_TRACE=1 日志）</text>
+<text x="20" y="52" font-size="12" fill="#666">泳道：谁和谁通信；箭头上方是动作，最右一栏是对应的日志行。t = 开机后毫秒数</text>
+<rect x="1160" y="70" width="470" height="46" rx="6" fill="#f0f2f5" stroke="#b9c1cc" stroke-width="1.2"/>
+<text x="1170" y="90" font-size="14" font-weight="bold" fill="#444">对应的日志行</text>
+<text x="1170" y="107" font-size="11" fill="#555">make WIFI_TRACE=1，3B+ 实板</text>
+<rect x="28" y="70" width="164" height="46" rx="6" fill="#efe3fb" stroke="#7b3fb3" stroke-width="1.5"/>
+<text x="110" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#7b3fb3">主机 CPU</text>
+<text x="110" y="107" text-anchor="middle" font-size="11" fill="#555">brcmfmac / net</text>
+<rect x="218" y="70" width="164" height="46" rx="6" fill="#dbe9fb" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="300" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#1f5fae">Arasan SDHCI</text>
+<text x="300" y="107" text-anchor="middle" font-size="11" fill="#555">CMD/DAT 线、IRQ 62</text>
+<rect x="408" y="70" width="164" height="46" rx="6" fill="#d7f2ee" stroke="#00796b" stroke-width="1.5"/>
+<text x="490" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#00796b">F0  CCCR/FBR</text>
+<text x="490" y="107" text-anchor="middle" font-size="11" fill="#555">卡公共寄存器</text>
+<rect x="598" y="70" width="164" height="46" rx="6" fill="#fff4c7" stroke="#b07d00" stroke-width="1.5"/>
+<text x="680" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#b07d00">F1  backplane</text>
+<text x="680" y="107" text-anchor="middle" font-size="11" fill="#555">芯片内部总线</text>
+<rect x="788" y="70" width="164" height="46" rx="6" fill="#dff3df" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="870" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#2e7d32">F2 / CR4 固件</text>
+<text x="870" y="107" text-anchor="middle" font-size="11" fill="#555">SDPCM 帧、BCDC</text>
+<rect x="978" y="70" width="164" height="46" rx="6" fill="#ffe6d2" stroke="#c25a00" stroke-width="1.5"/>
+<text x="1060" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#c25a00">AP 路由器</text>
+<text x="1060" y="107" text-anchor="middle" font-size="11" fill="#555">802.11 / EAPOL / IP</text>
+<rect x="10" y="124" width="1620" height="38" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="148" font-size="15" font-weight="bold" fill="#111">① 主机控制器上电</text>
+<text x="250" y="148" font-size="12" fill="#1f5fae" font-weight="bold">t=187 ms</text>
+<text x="380" y="148" font-size="12" fill="#333">GPIO 切到 Arasan，400 kHz 枚举时钟；CAP0=0 → 只能 PIO</text>
+<line x1="114" y1="184" x2="294" y2="184" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="178" font-size="12" fill="#222">GPIO34-39 → ALT3，CMD/DAT 上拉</text>
+<text x="1170" y="188" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi1: arasan probe ... GPIO34-39 ALT3</text>
+<line x1="114" y1="218" x2="294" y2="218" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="212" font-size="12" fill="#222">SDCLK = 200 MHz / (2×250) = 400 kHz</text>
+<text x="1170" y="222" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi1: arasan clock 400000 Hz (divider fa)</text>
+<rect x="10" y="250" width="1620" height="38" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="274" font-size="15" font-weight="bold" fill="#111">② SDIO 枚举</text>
+<text x="250" y="274" font-size="12" fill="#1f5fae" font-weight="bold">t=213–288 ms</text>
+<text x="380" y="274" font-size="12" fill="#333">CMD0/5/3/7 → 4 位总线 → 50 MHz → 读 CIS 认出 02d0:a9a6</text>
+<line x1="304" y1="310" x2="484" y2="310" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="308" y="304" font-size="12" fill="#222">CMD0 复位；CMD5 arg=0</text>
+<line x1="486" y1="344" x2="306" y2="344" stroke="#00796b" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="308" y="338" font-size="12" fill="#222">R4=30ffff00：3 个功能</text>
+<text x="1170" y="348" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi2: CMD5 arg=0 -&gt; OCR=30ffff00 functions=3</text>
+<line x1="304" y1="378" x2="484" y2="378" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="308" y="372" font-size="12" fill="#222">CMD5 arg=ffff00</text>
+<line x1="486" y1="412" x2="306" y2="412" stroke="#00796b" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="308" y="406" font-size="12" fill="#222">R4=b0ffff00：IORDY=1</text>
+<text x="1170" y="416" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi2: CMD5 arg=ffff00 -&gt; R4=b0ffff00 IORDY</text>
+<line x1="304" y1="446" x2="484" y2="446" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="308" y="440" font-size="12" fill="#222">CMD3 → RCA=1；CMD7 选中</text>
+<text x="1170" y="450" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi2: CMD3 -&gt; RCA=1; CMD7 select card</text>
+<line x1="304" y1="480" x2="484" y2="480" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="308" y="474" font-size="12" fill="#222">CMD52 CCCR 0x07=2：4 位总线</text>
+<text x="1170" y="484" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi2: CCCR BUS_INTERFACE=42 (4-bit)</text>
+<line x1="304" y1="514" x2="484" y2="514" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="308" y="508" font-size="12" fill="#222">CCCR 0x13 EHS + CIS 比较 → 50 MHz</text>
+<text x="1170" y="518" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">sdio: high speed, bus clock 50000000 Hz</text>
+<line x1="486" y1="548" x2="116" y2="548" stroke="#00796b" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="542" font-size="12" fill="#222">FBR/CIS：vendor 2d0 device a9a6</text>
+<text x="1170" y="552" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi2: FBR1 class=0 CIS=1000 -&gt; vendor=2d0 device=a9a6</text>
+<rect x="10" y="580" width="1620" height="38" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="604" font-size="15" font-weight="bold" fill="#111">③ 识别芯片（F1）</text>
+<text x="250" y="604" font-size="12" fill="#1f5fae" font-weight="bold">t=4299–4355 ms</text>
+<text x="380" y="604" font-size="12" fill="#333">打开 F1，设块大小；用 backplane 窗口读 CHIPID</text>
+<line x1="114" y1="640" x2="484" y2="640" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="634" font-size="12" fill="#222">IO_ENABLE=2 → IO_READY=2（3 µs）</text>
+<text x="1170" y="644" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi3: CCCR IO_ENABLE=2 -&gt; IO_READY=2</text>
+<line x1="114" y1="674" x2="484" y2="674" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="668" font-size="12" fill="#222">FBR 块大小 F1=64、F2=512</text>
+<text x="1170" y="678" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: F1 block 64, F2 block 512, block mode on</text>
+<line x1="114" y1="708" x2="674" y2="708" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="702" font-size="12" fill="#222">SBADDR=0x18000000；CMD53 读 @8000</text>
+<line x1="676" y1="742" x2="116" y2="742" stroke="#b07d00" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="736" font-size="12" fill="#222">CHIPID=15264345：BCM4345 rev 6</text>
+<text x="1170" y="746" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi3: CHIPID=15264345 chip=4345 rev=6</text>
+<rect x="10" y="774" width="1620" height="38" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="798" font-size="15" font-weight="bold" fill="#111">④ 下载固件</text>
+<text x="250" y="798" font-size="12" fill="#1f5fae" font-weight="bold">t=4395–5004 ms</text>
+<text x="380" y="798" font-size="12" fill="#333">EROM 找核心 → 停 CR4 → 写 609 KB 固件和 NVRAM → 释放 CR4</text>
+<line x1="114" y1="834" x2="674" y2="834" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="828" font-size="12" fill="#222">读 EROM：5 个核心</text>
+<text x="1170" y="838" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi4: EROM: 5 cores ChipCommon=18000000 ...</text>
+<line x1="114" y1="868" x2="674" y2="868" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="862" font-size="12" fill="#222">CR4 CPUHALT，D11 复位</text>
+<text x="1170" y="872" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi4: set_passive: CR4 halted, D11 held in reset</text>
+<line x1="114" y1="902" x2="864" y2="902" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="896" font-size="12" fill="#222">固件 609309 B → TCM 0x198000（块模式，19 窗口）</text>
+<text x="1170" y="906" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi4: BIN 609309 bytes -&gt; TCM 198000, 19 windows, 557 ms</text>
+<line x1="114" y1="936" x2="864" y2="936" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="930" font-size="12" fill="#222">NVRAM 1748 B → RAM 末尾 + token</text>
+<text x="1170" y="940" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi4: NVRAM 1748 bytes -&gt; 25f92c token=fe4b01b4</text>
+<line x1="114" y1="970" x2="864" y2="970" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="964" font-size="12" fill="#222">复位向量写到地址 0，释放 CR4</text>
+<text x="1170" y="974" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi4: set_active: reset vector b83ef198, CR4 released</text>
+<rect x="10" y="1002" width="1620" height="38" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="1026" font-size="15" font-weight="bold" fill="#111">⑤ 打开 F2，控制面就绪</text>
+<text x="250" y="1026" font-size="12" fill="#1f5fae" font-weight="bold">t=5098–5244 ms</text>
+<text x="380" y="1026" font-size="12" fill="#333">固件起来 → 邮箱 FWREADY → 第一批 BCDC 请求 → 开中断</text>
+<line x1="114" y1="1062" x2="484" y2="1062" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1056" font-size="12" fill="#222">IO_ENABLE=6：打开 F2</text>
+<line x1="866" y1="1096" x2="116" y2="1096" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1090" font-size="12" fill="#222">87 ms 后 F2 就绪；邮箱 0x40008 协议 4</text>
+<text x="1170" y="1100" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi5: FWREADY mailbox=40008 protocol=4</text>
+<line x1="114" y1="1130" x2="864" y2="1130" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1124" font-size="12" fill="#222">BCDC GET ver</text>
+<text x="1170" y="1134" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi6: dcmd tx ch=0 id=1 cmd=262 ver GET</text>
+<line x1="866" y1="1164" x2="116" y2="1164" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1158" font-size="12" fill="#222">wl0: 7.45.265</text>
+<text x="1170" y="1168" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: firmware version wl0: ... 7.45.265</text>
+<line x1="114" y1="1198" x2="864" y2="1198" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1192" font-size="12" fill="#222">clmload ×3、cur_etheraddr、UP</text>
+<text x="1170" y="1202" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: wlan0 mac=b8:27:eb:72:b5:f6</text>
+<line x1="114" y1="1232" x2="484" y2="1232" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1226" font-size="12" fill="#222">CCCR INT_ENABLE=3；Arasan CARD_INT → IRQ 62</text>
+<text x="1170" y="1236" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi5: arasan IRPT_EN=CARD_INT -&gt; IRQ 62 enabled</text>
+<rect x="10" y="1264" width="1620" height="38" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="1288" font-size="15" font-weight="bold" fill="#111">⑥ 配置连接参数</text>
+<text x="250" y="1288" font-size="12" fill="#1f5fae" font-weight="bold">t=5534–6129 ms</text>
+<text x="380" y="1288" font-size="12" fill="#333">/bin/wifi：DOWN/UP、事件掩码、INFRA/AUTH/WSEC → SET_SSID</text>
+<line x1="114" y1="1324" x2="864" y2="1324" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1318" font-size="12" fill="#222">DOWN / UP；event_msgs；mpc；rxglom=0</text>
+<text x="1170" y="1328" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi6: cmd=263 bus:rxglom SET</text>
+<line x1="114" y1="1358" x2="864" y2="1358" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1352" font-size="12" fill="#222">SET_INFRA、SET_AUTH、SET_WSEC=AES、wpa_auth</text>
+<text x="1170" y="1362" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi6: cmd=263 bsscfg:wpa_auth SET</text>
+<line x1="866" y1="1392" x2="116" y2="1392" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1386" font-size="12" fill="#222">sup_wpa → -23；SET_WSEC_PMK → -2</text>
+<text x="1170" y="1396" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: SET_WSEC_PMK unsupported; host EAPOL required</text>
+<line x1="114" y1="1426" x2="864" y2="1426" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1420" font-size="12" fill="#222">SET_SSID TP-Link_B114</text>
+<text x="1170" y="1430" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi7: join SET_SSID TP-Link_B114 (WPA2-PSK/AES)</text>
+<line x1="874" y1="1460" x2="1054" y2="1460" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="878" y="1454" font-size="12" fill="#222">802.11 认证 + 关联请求</text>
+<line x1="114" y1="1494" x2="864" y2="1494" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1488" font-size="12" fill="#222">GET_BSSID → -17（还没关联上）</text>
+<text x="1170" y="1498" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi6: cmd=23 GET ... status=-17</text>
+<rect x="10" y="1526" width="1620" height="38" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="1550" font-size="15" font-weight="bold" fill="#111">⑦ 关联与 WPA2 四次握手</text>
+<text x="250" y="1550" font-size="12" fill="#1f5fae" font-weight="bold">t=8777–16081 ms</text>
+<text x="380" y="1550" font-size="12" fill="#333">第一轮 M2 用后备 RSN IE 被拒；取到真实 IE 后第二轮成功</text>
+<line x1="866" y1="1586" x2="116" y2="1586" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1580" font-size="12" fill="#222">事件 ch1 + 超帧 ch3（拆开分发）</text>
+<text x="1170" y="1590" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi9: rx ch=3 len=512 seq=28 tx_max=62</text>
+<line x1="1056" y1="1620" x2="116" y2="1620" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1614" font-size="12" fill="#222">EAPOL M1（ch2）</text>
+<text x="1170" y="1624" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: received EAPOL frame len=113 key-info=08a</text>
+<line x1="114" y1="1654" x2="1054" y2="1654" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1648" font-size="12" fill="#222">M2（后备 RSN IE）×3 → 被忽略</text>
+<text x="1170" y="1658" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: sent WPA2 EAPOL M2 replay=0001 rsn=22 fallback</text>
+<line x1="114" y1="1688" x2="864" y2="1688" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1682" font-size="12" fill="#222">GET_BSSID ok；assoc_req_ies → 真实 RSN IE</text>
+<text x="1170" y="1692" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: association RSN IE captured len=22</text>
+<line x1="1056" y1="1722" x2="116" y2="1722" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1716" font-size="12" fill="#222">M1（重新开始）</text>
+<line x1="114" y1="1756" x2="1054" y2="1756" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1750" font-size="12" fill="#222">M2（真实 RSN IE）</text>
+<text x="1170" y="1760" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: sent WPA2 EAPOL M2 replay=0001 rsn=22 firmware</text>
+<line x1="1056" y1="1790" x2="116" y2="1790" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1784" font-size="12" fill="#222">M3：MIC + 加密的 GTK</text>
+<text x="1170" y="1794" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi7: EAPOL M3 rx key-info=13ca key-data=56</text>
+<line x1="114" y1="1824" x2="864" y2="1824" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1818" font-size="12" fill="#222">wsec_key ×2：装 PTK、GTK</text>
+<text x="1170" y="1828" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi6: cmd=263 bsscfg:wsec_key SET</text>
+<line x1="114" y1="1858" x2="1054" y2="1858" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1852" font-size="12" fill="#222">M4 → 数据端口打开</text>
+<text x="1170" y="1862" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi7: WPA2 done: PTK + GTK installed</text>
+<rect x="10" y="1890" width="1620" height="38" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="1914" font-size="15" font-weight="bold" fill="#111">⑧ DHCP 与 ARP</text>
+<text x="250" y="1914" font-size="12" fill="#1f5fae" font-weight="bold">t=16588–16900 ms</text>
+<text x="380" y="1914" font-size="12" fill="#333">拿到 192.168.0.201，ARP 找到网关，关闭省电</text>
+<line x1="114" y1="1950" x2="1054" y2="1950" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1944" font-size="12" fill="#222">DHCP DISCOVER（ch2 type=800）</text>
+<text x="1170" y="1954" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi10: tx ch=2 len=360 type=800 seq=34</text>
+<line x1="1056" y1="1984" x2="116" y2="1984" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="1978" font-size="12" fill="#222">DHCP OFFER</text>
+<text x="1170" y="1988" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi9: rx ch=2 len=608 seq=52</text>
+<line x1="114" y1="2018" x2="1054" y2="2018" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="2012" font-size="12" fill="#222">DHCP REQUEST → ACK</text>
+<text x="1170" y="2022" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">dhcp: dev=wlan0 address=192.168.0.201</text>
+<line x1="114" y1="2052" x2="1054" y2="2052" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="2046" font-size="12" fill="#222">ARP 查网关</text>
+<text x="1170" y="2056" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">arp: dev=wlan0 gateway 192.168.0.1 is f0:9:d:cb:b1:14</text>
+<line x1="114" y1="2086" x2="864" y2="2086" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="2080" font-size="12" fill="#222">SET_PM 0：关闭省电</text>
+<text x="1170" y="2090" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: power save off</text>
+<rect x="10" y="2118" width="1620" height="38" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="2142" font-size="15" font-weight="bold" fill="#111">⑨ 稳定收发</text>
+<text x="250" y="2142" font-size="12" fill="#1f5fae" font-weight="bold">t≥17731 ms</text>
+<text x="380" y="2142" font-size="12" fill="#333">每帧：DAT1 中断 → NAPI → CCCR → INTSTATUS → F2 读帧；发帧看 credit</text>
+<line x1="866" y1="2178" x2="306" y2="2178" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="308" y="2172" font-size="12" fill="#222">I_HMB_FRAME_IND → DAT1 拉低</text>
+<line x1="296" y1="2212" x2="116" y2="2212" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="2206" font-size="12" fill="#222">CARD_INT → IRQ 62 → 关检测 → NAPI</text>
+<text x="1170" y="2216" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi8: irq DAT1 -&gt; CARD_INT -&gt; IRQ 62 x1</text>
+<line x1="114" y1="2246" x2="484" y2="2246" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="2240" font-size="12" fill="#222">CMD52 读 CCCR 0x05：F1 有中断</text>
+<line x1="114" y1="2280" x2="674" y2="2280" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="2274" font-size="12" fill="#222">读 INTSTATUS=0x40，写 1 清零</text>
+<line x1="866" y1="2314" x2="116" y2="2314" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="2308" font-size="12" fill="#222">CMD53 读 F2：64 B + 余下 → 以太帧</text>
+<text x="1170" y="2318" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi9: rx ch=2 len=60 seq=57 tx_max=78 intstatus=40</text>
+<line x1="114" y1="2348" x2="294" y2="2348" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="2342" font-size="12" fill="#222">读空：清状态，开检测、开 IRQ</text>
+<text x="1170" y="2352" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi11: napi frames=2 drained=1 -&gt; CARD_INT re-enabled</text>
+<line x1="114" y1="2382" x2="864" y2="2382" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="118" y="2376" font-size="12" fill="#222">发帧：seq &lt; tx_max → CMD53 写 F2</text>
+<text x="1170" y="2386" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi10: tx ch=2 len=60 type=806 seq=40 tx_max=80 window=40</text></svg>

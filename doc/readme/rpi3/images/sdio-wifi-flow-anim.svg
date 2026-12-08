@@ -1,0 +1,414 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="700" viewBox="0 0 1640 700" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1640" height="700" fill="#fafbfc"/><rect id="clock" width="1" height="1" fill="none"><animate id="m" attributeName="x" from="0" to="1" dur="102.8s" begin="0s;m.end"/></rect>
+<text x="20" y="30" font-size="20" font-weight="bold" fill="#111">树莓派 3B+ 板载 Wi-Fi：从配置到数据收发（动画）</text>
+<text x="20" y="52" font-size="12" fill="#666">按实板 WIFI_TRACE=1 日志逐阶段播放，约 103 s 一轮，自动循环</text>
+<rect x="1160" y="70" width="470" height="46" rx="6" fill="#f0f2f5" stroke="#b9c1cc" stroke-width="1.2"/>
+<text x="1170" y="90" font-size="14" font-weight="bold" fill="#444">对应的日志行</text>
+<text x="1170" y="107" font-size="11" fill="#555">make WIFI_TRACE=1，3B+ 实板</text>
+<rect x="28" y="70" width="164" height="46" rx="6" fill="#efe3fb" stroke="#7b3fb3" stroke-width="1.5"/>
+<text x="110" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#7b3fb3">主机 CPU</text>
+<text x="110" y="107" text-anchor="middle" font-size="11" fill="#555">brcmfmac / net</text>
+<rect x="218" y="70" width="164" height="46" rx="6" fill="#dbe9fb" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="300" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#1f5fae">Arasan SDHCI</text>
+<text x="300" y="107" text-anchor="middle" font-size="11" fill="#555">CMD/DAT 线、IRQ 62</text>
+<rect x="408" y="70" width="164" height="46" rx="6" fill="#d7f2ee" stroke="#00796b" stroke-width="1.5"/>
+<text x="490" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#00796b">F0  CCCR/FBR</text>
+<text x="490" y="107" text-anchor="middle" font-size="11" fill="#555">卡公共寄存器</text>
+<rect x="598" y="70" width="164" height="46" rx="6" fill="#fff4c7" stroke="#b07d00" stroke-width="1.5"/>
+<text x="680" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#b07d00">F1  backplane</text>
+<text x="680" y="107" text-anchor="middle" font-size="11" fill="#555">芯片内部总线</text>
+<rect x="788" y="70" width="164" height="46" rx="6" fill="#dff3df" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="870" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#2e7d32">F2 / CR4 固件</text>
+<text x="870" y="107" text-anchor="middle" font-size="11" fill="#555">SDPCM 帧、BCDC</text>
+<rect x="978" y="70" width="164" height="46" rx="6" fill="#ffe6d2" stroke="#c25a00" stroke-width="1.5"/>
+<text x="1060" y="90" text-anchor="middle" font-size="14" font-weight="bold" fill="#c25a00">AP 路由器</text>
+<text x="1060" y="107" text-anchor="middle" font-size="11" fill="#555">802.11 / EAPOL / IP</text>
+<line x1="110" y1="116" x2="110" y2="550" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="300" y1="116" x2="300" y2="550" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="490" y1="116" x2="490" y2="550" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="680" y1="116" x2="680" y2="550" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="870" y1="116" x2="870" y2="550" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<line x1="1060" y1="116" x2="1060" y2="550" stroke="#c9d0da" stroke-width="1.2" stroke-dasharray="4 4"/>
+<rect x="22.0" y="640" width="173.8" height="44" rx="5" fill="#eef1f5" stroke="#c5cdd8"><set attributeName="fill" to="#eef1f5" begin="m.begin"/><set attributeName="fill" to="#dbe9fb" begin="m.begin+0.60s"/><set attributeName="stroke" to="#1f5fae" begin="m.begin+0.60s"/><set attributeName="fill" to="#dff3df" begin="m.begin+5.80s"/><set attributeName="stroke" to="#2e7d32" begin="m.begin+5.80s"/><set attributeName="stroke" to="#c5cdd8" begin="m.begin"/></rect>
+<text x="108.9" y="659" text-anchor="middle" font-size="11" font-weight="bold">① 主机控制器上电</text>
+<text x="108.9" y="675" text-anchor="middle" font-size="10" fill="#555">t=187 ms</text>
+<rect x="199.8" y="640" width="173.8" height="44" rx="5" fill="#eef1f5" stroke="#c5cdd8"><set attributeName="fill" to="#eef1f5" begin="m.begin"/><set attributeName="fill" to="#dbe9fb" begin="m.begin+5.80s"/><set attributeName="stroke" to="#1f5fae" begin="m.begin+5.80s"/><set attributeName="fill" to="#dff3df" begin="m.begin+20.60s"/><set attributeName="stroke" to="#2e7d32" begin="m.begin+20.60s"/><set attributeName="stroke" to="#c5cdd8" begin="m.begin"/></rect>
+<text x="286.7" y="659" text-anchor="middle" font-size="11" font-weight="bold">② SDIO 枚举</text>
+<text x="286.7" y="675" text-anchor="middle" font-size="10" fill="#555">t=213–288 ms</text>
+<rect x="377.6" y="640" width="173.8" height="44" rx="5" fill="#eef1f5" stroke="#c5cdd8"><set attributeName="fill" to="#eef1f5" begin="m.begin"/><set attributeName="fill" to="#dbe9fb" begin="m.begin+20.60s"/><set attributeName="stroke" to="#1f5fae" begin="m.begin+20.60s"/><set attributeName="fill" to="#dff3df" begin="m.begin+29.00s"/><set attributeName="stroke" to="#2e7d32" begin="m.begin+29.00s"/><set attributeName="stroke" to="#c5cdd8" begin="m.begin"/></rect>
+<text x="464.4" y="659" text-anchor="middle" font-size="11" font-weight="bold">③ 识别芯片（F1</text>
+<text x="464.4" y="675" text-anchor="middle" font-size="10" fill="#555">t=4299–4355 ms</text>
+<rect x="555.3" y="640" width="173.8" height="44" rx="5" fill="#eef1f5" stroke="#c5cdd8"><set attributeName="fill" to="#eef1f5" begin="m.begin"/><set attributeName="fill" to="#dbe9fb" begin="m.begin+29.00s"/><set attributeName="stroke" to="#1f5fae" begin="m.begin+29.00s"/><set attributeName="fill" to="#dff3df" begin="m.begin+39.00s"/><set attributeName="stroke" to="#2e7d32" begin="m.begin+39.00s"/><set attributeName="stroke" to="#c5cdd8" begin="m.begin"/></rect>
+<text x="642.2" y="659" text-anchor="middle" font-size="11" font-weight="bold">④ 下载固件</text>
+<text x="642.2" y="675" text-anchor="middle" font-size="10" fill="#555">t=4395–5004 ms</text>
+<rect x="733.1" y="640" width="173.8" height="44" rx="5" fill="#eef1f5" stroke="#c5cdd8"><set attributeName="fill" to="#eef1f5" begin="m.begin"/><set attributeName="fill" to="#dbe9fb" begin="m.begin+39.00s"/><set attributeName="stroke" to="#1f5fae" begin="m.begin+39.00s"/><set attributeName="fill" to="#dff3df" begin="m.begin+50.60s"/><set attributeName="stroke" to="#2e7d32" begin="m.begin+50.60s"/><set attributeName="stroke" to="#c5cdd8" begin="m.begin"/></rect>
+<text x="820.0" y="659" text-anchor="middle" font-size="11" font-weight="bold">⑤ 打开 F2，控</text>
+<text x="820.0" y="675" text-anchor="middle" font-size="10" fill="#555">t=5098–5244 ms</text>
+<rect x="910.9" y="640" width="173.8" height="44" rx="5" fill="#eef1f5" stroke="#c5cdd8"><set attributeName="fill" to="#eef1f5" begin="m.begin"/><set attributeName="fill" to="#dbe9fb" begin="m.begin+50.60s"/><set attributeName="stroke" to="#1f5fae" begin="m.begin+50.60s"/><set attributeName="fill" to="#dff3df" begin="m.begin+62.20s"/><set attributeName="stroke" to="#2e7d32" begin="m.begin+62.20s"/><set attributeName="stroke" to="#c5cdd8" begin="m.begin"/></rect>
+<text x="997.8" y="659" text-anchor="middle" font-size="11" font-weight="bold">⑥ 配置连接参数</text>
+<text x="997.8" y="675" text-anchor="middle" font-size="10" fill="#555">t=5534–6129 ms</text>
+<rect x="1088.7" y="640" width="173.8" height="44" rx="5" fill="#eef1f5" stroke="#c5cdd8"><set attributeName="fill" to="#eef1f5" begin="m.begin"/><set attributeName="fill" to="#dbe9fb" begin="m.begin+62.20s"/><set attributeName="stroke" to="#1f5fae" begin="m.begin+62.20s"/><set attributeName="fill" to="#dff3df" begin="m.begin+78.60s"/><set attributeName="stroke" to="#2e7d32" begin="m.begin+78.60s"/><set attributeName="stroke" to="#c5cdd8" begin="m.begin"/></rect>
+<text x="1175.6" y="659" text-anchor="middle" font-size="11" font-weight="bold">⑦ 关联与 WPA</text>
+<text x="1175.6" y="675" text-anchor="middle" font-size="10" fill="#555">t=8777–16081 ms</text>
+<rect x="1266.4" y="640" width="173.8" height="44" rx="5" fill="#eef1f5" stroke="#c5cdd8"><set attributeName="fill" to="#eef1f5" begin="m.begin"/><set attributeName="fill" to="#dbe9fb" begin="m.begin+78.60s"/><set attributeName="stroke" to="#1f5fae" begin="m.begin+78.60s"/><set attributeName="fill" to="#dff3df" begin="m.begin+88.60s"/><set attributeName="stroke" to="#2e7d32" begin="m.begin+88.60s"/><set attributeName="stroke" to="#c5cdd8" begin="m.begin"/></rect>
+<text x="1353.3" y="659" text-anchor="middle" font-size="11" font-weight="bold">⑧ DHCP 与 </text>
+<text x="1353.3" y="675" text-anchor="middle" font-size="10" fill="#555">t=16588–16900 ms</text>
+<rect x="1444.2" y="640" width="173.8" height="44" rx="5" fill="#eef1f5" stroke="#c5cdd8"><set attributeName="fill" to="#eef1f5" begin="m.begin"/><set attributeName="fill" to="#dbe9fb" begin="m.begin+88.60s"/><set attributeName="stroke" to="#1f5fae" begin="m.begin+88.60s"/><set attributeName="fill" to="#dff3df" begin="m.begin+102.80s"/><set attributeName="stroke" to="#2e7d32" begin="m.begin+102.80s"/><set attributeName="stroke" to="#c5cdd8" begin="m.begin"/></rect>
+<text x="1531.1" y="659" text-anchor="middle" font-size="11" font-weight="bold">⑨ 稳定收发</text>
+<text x="1531.1" y="675" text-anchor="middle" font-size="10" fill="#555">t≥17731 ms</text>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+0.60s"/><set attributeName="opacity" to="0" begin="m.begin+5.80s"/>
+<rect x="10" y="126" width="1620" height="34" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="149" font-size="16" font-weight="bold">① 主机控制器上电</text>
+<text x="250" y="149" font-size="12" font-weight="bold" fill="#1f5fae">t=187 ms</text>
+<text x="380" y="149" font-size="12" fill="#333">GPIO 切到 Arasan，400 kHz 枚举时钟；CAP0=0 → 只能 PIO</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+0.60s"/><set attributeName="opacity" to="0" begin="m.begin+5.80s"/>
+<line x1="114" y1="195" x2="294" y2="195" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="188" font-size="12">GPIO34-39 → ALT3，CMD/DAT 上拉</text>
+<text x="1170" y="199" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi1: arasan probe ... GPIO34-39 ALT3</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+0.60s"/><set attributeName="opacity" to="0" begin="m.begin+1.50s"/><animateMotion path="M110,195 L300,195" dur="0.9s" begin="m.begin+0.60s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+2.20s"/><set attributeName="opacity" to="0" begin="m.begin+5.80s"/>
+<line x1="114" y1="235" x2="294" y2="235" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="228" font-size="12">SDCLK = 200 MHz / (2×250) = 400 kHz</text>
+<text x="1170" y="239" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi1: arasan clock 400000 Hz (divider fa)</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+2.20s"/><set attributeName="opacity" to="0" begin="m.begin+3.10s"/><animateMotion path="M110,235 L300,235" dur="0.9s" begin="m.begin+2.20s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+5.80s"/><set attributeName="opacity" to="0" begin="m.begin+20.60s"/>
+<rect x="10" y="126" width="1620" height="34" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="149" font-size="16" font-weight="bold">② SDIO 枚举</text>
+<text x="250" y="149" font-size="12" font-weight="bold" fill="#1f5fae">t=213–288 ms</text>
+<text x="380" y="149" font-size="12" fill="#333">CMD0/5/3/7 → 4 位总线 → 50 MHz → 读 CIS 认出 02d0:a9a6</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+5.80s"/><set attributeName="opacity" to="0" begin="m.begin+20.60s"/>
+<line x1="304" y1="195" x2="484" y2="195" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="308" y="188" font-size="12">CMD0 复位；CMD5 arg=0</text>
+<circle r="6" cx="0" cy="0" fill="#1f5fae" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+5.80s"/><set attributeName="opacity" to="0" begin="m.begin+6.70s"/><animateMotion path="M300,195 L490,195" dur="0.9s" begin="m.begin+5.80s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+7.40s"/><set attributeName="opacity" to="0" begin="m.begin+20.60s"/>
+<line x1="486" y1="235" x2="306" y2="235" stroke="#00796b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="308" y="228" font-size="12">R4=30ffff00：3 个功能</text>
+<text x="1170" y="239" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi2: CMD5 arg=0 -&gt; OCR=30ffff00 functions=3</text>
+<circle r="6" cx="0" cy="0" fill="#00796b" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+7.40s"/><set attributeName="opacity" to="0" begin="m.begin+8.30s"/><animateMotion path="M490,235 L300,235" dur="0.9s" begin="m.begin+7.40s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+9.00s"/><set attributeName="opacity" to="0" begin="m.begin+20.60s"/>
+<line x1="304" y1="275" x2="484" y2="275" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="308" y="268" font-size="12">CMD5 arg=ffff00</text>
+<circle r="6" cx="0" cy="0" fill="#1f5fae" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+9.00s"/><set attributeName="opacity" to="0" begin="m.begin+9.90s"/><animateMotion path="M300,275 L490,275" dur="0.9s" begin="m.begin+9.00s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+10.60s"/><set attributeName="opacity" to="0" begin="m.begin+20.60s"/>
+<line x1="486" y1="315" x2="306" y2="315" stroke="#00796b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="308" y="308" font-size="12">R4=b0ffff00：IORDY=1</text>
+<text x="1170" y="319" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi2: CMD5 arg=ffff00 -&gt; R4=b0ffff00 IORDY</text>
+<circle r="6" cx="0" cy="0" fill="#00796b" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+10.60s"/><set attributeName="opacity" to="0" begin="m.begin+11.50s"/><animateMotion path="M490,315 L300,315" dur="0.9s" begin="m.begin+10.60s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+12.20s"/><set attributeName="opacity" to="0" begin="m.begin+20.60s"/>
+<line x1="304" y1="355" x2="484" y2="355" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="308" y="348" font-size="12">CMD3 → RCA=1；CMD7 选中</text>
+<text x="1170" y="359" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi2: CMD3 -&gt; RCA=1; CMD7 select card</text>
+<circle r="6" cx="0" cy="0" fill="#1f5fae" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+12.20s"/><set attributeName="opacity" to="0" begin="m.begin+13.10s"/><animateMotion path="M300,355 L490,355" dur="0.9s" begin="m.begin+12.20s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+13.80s"/><set attributeName="opacity" to="0" begin="m.begin+20.60s"/>
+<line x1="304" y1="395" x2="484" y2="395" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="308" y="388" font-size="12">CMD52 CCCR 0x07=2：4 位总线</text>
+<text x="1170" y="399" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi2: CCCR BUS_INTERFACE=42 (4-bit)</text>
+<circle r="6" cx="0" cy="0" fill="#1f5fae" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+13.80s"/><set attributeName="opacity" to="0" begin="m.begin+14.70s"/><animateMotion path="M300,395 L490,395" dur="0.9s" begin="m.begin+13.80s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+15.40s"/><set attributeName="opacity" to="0" begin="m.begin+20.60s"/>
+<line x1="304" y1="435" x2="484" y2="435" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="308" y="428" font-size="12">CCCR 0x13 EHS + CIS 比较 → 50 MHz</text>
+<text x="1170" y="439" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">sdio: high speed, bus clock 50000000 Hz</text>
+<circle r="6" cx="0" cy="0" fill="#1f5fae" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+15.40s"/><set attributeName="opacity" to="0" begin="m.begin+16.30s"/><animateMotion path="M300,435 L490,435" dur="0.9s" begin="m.begin+15.40s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+17.00s"/><set attributeName="opacity" to="0" begin="m.begin+20.60s"/>
+<line x1="486" y1="475" x2="116" y2="475" stroke="#00796b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="468" font-size="12">FBR/CIS：vendor 2d0 device a9a6</text>
+<text x="1170" y="479" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi2: FBR1 class=0 CIS=1000 -&gt; vendor=2d0 device=a9a6</text>
+<circle r="6" cx="0" cy="0" fill="#00796b" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+17.00s"/><set attributeName="opacity" to="0" begin="m.begin+17.90s"/><animateMotion path="M490,475 L110,475" dur="0.9s" begin="m.begin+17.00s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+20.60s"/><set attributeName="opacity" to="0" begin="m.begin+29.00s"/>
+<rect x="10" y="126" width="1620" height="34" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="149" font-size="16" font-weight="bold">③ 识别芯片（F1）</text>
+<text x="250" y="149" font-size="12" font-weight="bold" fill="#1f5fae">t=4299–4355 ms</text>
+<text x="380" y="149" font-size="12" fill="#333">打开 F1，设块大小；用 backplane 窗口读 CHIPID</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+20.60s"/><set attributeName="opacity" to="0" begin="m.begin+29.00s"/>
+<line x1="114" y1="195" x2="484" y2="195" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="188" font-size="12">IO_ENABLE=2 → IO_READY=2（3 µs）</text>
+<text x="1170" y="199" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi3: CCCR IO_ENABLE=2 -&gt; IO_READY=2</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+20.60s"/><set attributeName="opacity" to="0" begin="m.begin+21.50s"/><animateMotion path="M110,195 L490,195" dur="0.9s" begin="m.begin+20.60s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+22.20s"/><set attributeName="opacity" to="0" begin="m.begin+29.00s"/>
+<line x1="114" y1="235" x2="484" y2="235" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="228" font-size="12">FBR 块大小 F1=64、F2=512</text>
+<text x="1170" y="239" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: F1 block 64, F2 block 512, block mode on</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+22.20s"/><set attributeName="opacity" to="0" begin="m.begin+23.10s"/><animateMotion path="M110,235 L490,235" dur="0.9s" begin="m.begin+22.20s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+23.80s"/><set attributeName="opacity" to="0" begin="m.begin+29.00s"/>
+<line x1="114" y1="275" x2="674" y2="275" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="268" font-size="12">SBADDR=0x18000000；CMD53 读 @8000</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+23.80s"/><set attributeName="opacity" to="0" begin="m.begin+24.70s"/><animateMotion path="M110,275 L680,275" dur="0.9s" begin="m.begin+23.80s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+25.40s"/><set attributeName="opacity" to="0" begin="m.begin+29.00s"/>
+<line x1="676" y1="315" x2="116" y2="315" stroke="#b07d00" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="308" font-size="12">CHIPID=15264345：BCM4345 rev 6</text>
+<text x="1170" y="319" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi3: CHIPID=15264345 chip=4345 rev=6</text>
+<circle r="6" cx="0" cy="0" fill="#b07d00" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+25.40s"/><set attributeName="opacity" to="0" begin="m.begin+26.30s"/><animateMotion path="M680,315 L110,315" dur="0.9s" begin="m.begin+25.40s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+29.00s"/><set attributeName="opacity" to="0" begin="m.begin+39.00s"/>
+<rect x="10" y="126" width="1620" height="34" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="149" font-size="16" font-weight="bold">④ 下载固件</text>
+<text x="250" y="149" font-size="12" font-weight="bold" fill="#1f5fae">t=4395–5004 ms</text>
+<text x="380" y="149" font-size="12" fill="#333">EROM 找核心 → 停 CR4 → 写 609 KB 固件和 NVRAM → 释放 CR4</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+29.00s"/><set attributeName="opacity" to="0" begin="m.begin+39.00s"/>
+<line x1="114" y1="195" x2="674" y2="195" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="188" font-size="12">读 EROM：5 个核心</text>
+<text x="1170" y="199" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi4: EROM: 5 cores ChipCommon=18000000 ...</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+29.00s"/><set attributeName="opacity" to="0" begin="m.begin+29.90s"/><animateMotion path="M110,195 L680,195" dur="0.9s" begin="m.begin+29.00s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+30.60s"/><set attributeName="opacity" to="0" begin="m.begin+39.00s"/>
+<line x1="114" y1="235" x2="674" y2="235" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="228" font-size="12">CR4 CPUHALT，D11 复位</text>
+<text x="1170" y="239" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi4: set_passive: CR4 halted, D11 held in reset</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+30.60s"/><set attributeName="opacity" to="0" begin="m.begin+31.50s"/><animateMotion path="M110,235 L680,235" dur="0.9s" begin="m.begin+30.60s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+32.20s"/><set attributeName="opacity" to="0" begin="m.begin+39.00s"/>
+<line x1="114" y1="275" x2="864" y2="275" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="268" font-size="12">固件 609309 B → TCM 0x198000（块模式，19 窗口）</text>
+<text x="1170" y="279" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi4: BIN 609309 bytes -&gt; TCM 198000, 19 windows, 557 ms</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+32.20s"/><set attributeName="opacity" to="0" begin="m.begin+33.10s"/><animateMotion path="M110,275 L870,275" dur="0.9s" begin="m.begin+32.20s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+33.80s"/><set attributeName="opacity" to="0" begin="m.begin+39.00s"/>
+<line x1="114" y1="315" x2="864" y2="315" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="308" font-size="12">NVRAM 1748 B → RAM 末尾 + token</text>
+<text x="1170" y="319" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi4: NVRAM 1748 bytes -&gt; 25f92c token=fe4b01b4</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+33.80s"/><set attributeName="opacity" to="0" begin="m.begin+34.70s"/><animateMotion path="M110,315 L870,315" dur="0.9s" begin="m.begin+33.80s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+35.40s"/><set attributeName="opacity" to="0" begin="m.begin+39.00s"/>
+<line x1="114" y1="355" x2="864" y2="355" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="348" font-size="12">复位向量写到地址 0，释放 CR4</text>
+<text x="1170" y="359" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi4: set_active: reset vector b83ef198, CR4 released</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+35.40s"/><set attributeName="opacity" to="0" begin="m.begin+36.30s"/><animateMotion path="M110,355 L870,355" dur="0.9s" begin="m.begin+35.40s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+39.00s"/><set attributeName="opacity" to="0" begin="m.begin+50.60s"/>
+<rect x="10" y="126" width="1620" height="34" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="149" font-size="16" font-weight="bold">⑤ 打开 F2，控制面就绪</text>
+<text x="250" y="149" font-size="12" font-weight="bold" fill="#1f5fae">t=5098–5244 ms</text>
+<text x="380" y="149" font-size="12" fill="#333">固件起来 → 邮箱 FWREADY → 第一批 BCDC 请求 → 开中断</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+39.00s"/><set attributeName="opacity" to="0" begin="m.begin+50.60s"/>
+<line x1="114" y1="195" x2="484" y2="195" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="188" font-size="12">IO_ENABLE=6：打开 F2</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+39.00s"/><set attributeName="opacity" to="0" begin="m.begin+39.90s"/><animateMotion path="M110,195 L490,195" dur="0.9s" begin="m.begin+39.00s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+40.60s"/><set attributeName="opacity" to="0" begin="m.begin+50.60s"/>
+<line x1="866" y1="235" x2="116" y2="235" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="228" font-size="12">87 ms 后 F2 就绪；邮箱 0x40008 协议 4</text>
+<text x="1170" y="239" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi5: FWREADY mailbox=40008 protocol=4</text>
+<circle r="6" cx="0" cy="0" fill="#2e7d32" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+40.60s"/><set attributeName="opacity" to="0" begin="m.begin+41.50s"/><animateMotion path="M870,235 L110,235" dur="0.9s" begin="m.begin+40.60s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+42.20s"/><set attributeName="opacity" to="0" begin="m.begin+50.60s"/>
+<line x1="114" y1="275" x2="864" y2="275" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="268" font-size="12">BCDC GET ver</text>
+<text x="1170" y="279" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi6: dcmd tx ch=0 id=1 cmd=262 ver GET</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+42.20s"/><set attributeName="opacity" to="0" begin="m.begin+43.10s"/><animateMotion path="M110,275 L870,275" dur="0.9s" begin="m.begin+42.20s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+43.80s"/><set attributeName="opacity" to="0" begin="m.begin+50.60s"/>
+<line x1="866" y1="315" x2="116" y2="315" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="308" font-size="12">wl0: 7.45.265</text>
+<text x="1170" y="319" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: firmware version wl0: ... 7.45.265</text>
+<circle r="6" cx="0" cy="0" fill="#2e7d32" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+43.80s"/><set attributeName="opacity" to="0" begin="m.begin+44.70s"/><animateMotion path="M870,315 L110,315" dur="0.9s" begin="m.begin+43.80s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+45.40s"/><set attributeName="opacity" to="0" begin="m.begin+50.60s"/>
+<line x1="114" y1="355" x2="864" y2="355" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="348" font-size="12">clmload ×3、cur_etheraddr、UP</text>
+<text x="1170" y="359" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: wlan0 mac=b8:27:eb:72:b5:f6</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+45.40s"/><set attributeName="opacity" to="0" begin="m.begin+46.30s"/><animateMotion path="M110,355 L870,355" dur="0.9s" begin="m.begin+45.40s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+47.00s"/><set attributeName="opacity" to="0" begin="m.begin+50.60s"/>
+<line x1="114" y1="395" x2="484" y2="395" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="388" font-size="12">CCCR INT_ENABLE=3；Arasan CARD_INT → IRQ 62</text>
+<text x="1170" y="399" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi5: arasan IRPT_EN=CARD_INT -&gt; IRQ 62 enabled</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+47.00s"/><set attributeName="opacity" to="0" begin="m.begin+47.90s"/><animateMotion path="M110,395 L490,395" dur="0.9s" begin="m.begin+47.00s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+50.60s"/><set attributeName="opacity" to="0" begin="m.begin+62.20s"/>
+<rect x="10" y="126" width="1620" height="34" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="149" font-size="16" font-weight="bold">⑥ 配置连接参数</text>
+<text x="250" y="149" font-size="12" font-weight="bold" fill="#1f5fae">t=5534–6129 ms</text>
+<text x="380" y="149" font-size="12" fill="#333">/bin/wifi：DOWN/UP、事件掩码、INFRA/AUTH/WSEC → SET_SSID</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+50.60s"/><set attributeName="opacity" to="0" begin="m.begin+62.20s"/>
+<line x1="114" y1="195" x2="864" y2="195" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="188" font-size="12">DOWN / UP；event_msgs；mpc；rxglom=0</text>
+<text x="1170" y="199" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi6: cmd=263 bus:rxglom SET</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+50.60s"/><set attributeName="opacity" to="0" begin="m.begin+51.50s"/><animateMotion path="M110,195 L870,195" dur="0.9s" begin="m.begin+50.60s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+52.20s"/><set attributeName="opacity" to="0" begin="m.begin+62.20s"/>
+<line x1="114" y1="235" x2="864" y2="235" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="228" font-size="12">SET_INFRA、SET_AUTH、SET_WSEC=AES、wpa_auth</text>
+<text x="1170" y="239" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi6: cmd=263 bsscfg:wpa_auth SET</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+52.20s"/><set attributeName="opacity" to="0" begin="m.begin+53.10s"/><animateMotion path="M110,235 L870,235" dur="0.9s" begin="m.begin+52.20s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+53.80s"/><set attributeName="opacity" to="0" begin="m.begin+62.20s"/>
+<line x1="866" y1="275" x2="116" y2="275" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="268" font-size="12">sup_wpa → -23；SET_WSEC_PMK → -2</text>
+<text x="1170" y="279" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: SET_WSEC_PMK unsupported; host EAPOL required</text>
+<circle r="6" cx="0" cy="0" fill="#2e7d32" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+53.80s"/><set attributeName="opacity" to="0" begin="m.begin+54.70s"/><animateMotion path="M870,275 L110,275" dur="0.9s" begin="m.begin+53.80s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+55.40s"/><set attributeName="opacity" to="0" begin="m.begin+62.20s"/>
+<line x1="114" y1="315" x2="864" y2="315" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="308" font-size="12">SET_SSID TP-Link_B114</text>
+<text x="1170" y="319" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi7: join SET_SSID TP-Link_B114 (WPA2-PSK/AES)</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+55.40s"/><set attributeName="opacity" to="0" begin="m.begin+56.30s"/><animateMotion path="M110,315 L870,315" dur="0.9s" begin="m.begin+55.40s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+57.00s"/><set attributeName="opacity" to="0" begin="m.begin+62.20s"/>
+<line x1="874" y1="355" x2="1054" y2="355" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<text x="878" y="348" font-size="12">802.11 认证 + 关联请求</text>
+<circle r="6" cx="0" cy="0" fill="#2e7d32" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+57.00s"/><set attributeName="opacity" to="0" begin="m.begin+57.90s"/><animateMotion path="M870,355 L1060,355" dur="0.9s" begin="m.begin+57.00s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+58.60s"/><set attributeName="opacity" to="0" begin="m.begin+62.20s"/>
+<line x1="114" y1="395" x2="864" y2="395" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="388" font-size="12">GET_BSSID → -17（还没关联上）</text>
+<text x="1170" y="399" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi6: cmd=23 GET ... status=-17</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+58.60s"/><set attributeName="opacity" to="0" begin="m.begin+59.50s"/><animateMotion path="M110,395 L870,395" dur="0.9s" begin="m.begin+58.60s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+62.20s"/><set attributeName="opacity" to="0" begin="m.begin+78.60s"/>
+<rect x="10" y="126" width="1620" height="34" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="149" font-size="16" font-weight="bold">⑦ 关联与 WPA2 四次握手</text>
+<text x="250" y="149" font-size="12" font-weight="bold" fill="#1f5fae">t=8777–16081 ms</text>
+<text x="380" y="149" font-size="12" fill="#333">第一轮 M2 用后备 RSN IE 被拒；取到真实 IE 后第二轮成功</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+62.20s"/><set attributeName="opacity" to="0" begin="m.begin+78.60s"/>
+<line x1="866" y1="195" x2="116" y2="195" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="188" font-size="12">事件 ch1 + 超帧 ch3（拆开分发）</text>
+<text x="1170" y="199" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi9: rx ch=3 len=512 seq=28 tx_max=62</text>
+<circle r="6" cx="0" cy="0" fill="#2e7d32" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+62.20s"/><set attributeName="opacity" to="0" begin="m.begin+63.10s"/><animateMotion path="M870,195 L110,195" dur="0.9s" begin="m.begin+62.20s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+63.80s"/><set attributeName="opacity" to="0" begin="m.begin+78.60s"/>
+<line x1="1056" y1="235" x2="116" y2="235" stroke="#c25a00" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="228" font-size="12">EAPOL M1（ch2）</text>
+<text x="1170" y="239" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: received EAPOL frame len=113 key-info=08a</text>
+<circle r="6" cx="0" cy="0" fill="#c25a00" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+63.80s"/><set attributeName="opacity" to="0" begin="m.begin+64.70s"/><animateMotion path="M1060,235 L110,235" dur="0.9s" begin="m.begin+63.80s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+65.40s"/><set attributeName="opacity" to="0" begin="m.begin+78.60s"/>
+<line x1="114" y1="275" x2="1054" y2="275" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="268" font-size="12">M2（后备 RSN IE）×3 → 被忽略</text>
+<text x="1170" y="279" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: sent WPA2 EAPOL M2 replay=0001 rsn=22 fallback</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+65.40s"/><set attributeName="opacity" to="0" begin="m.begin+66.30s"/><animateMotion path="M110,275 L1060,275" dur="0.9s" begin="m.begin+65.40s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+67.00s"/><set attributeName="opacity" to="0" begin="m.begin+78.60s"/>
+<line x1="114" y1="315" x2="864" y2="315" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="308" font-size="12">GET_BSSID ok；assoc_req_ies → 真实 RSN IE</text>
+<text x="1170" y="319" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: association RSN IE captured len=22</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+67.00s"/><set attributeName="opacity" to="0" begin="m.begin+67.90s"/><animateMotion path="M110,315 L870,315" dur="0.9s" begin="m.begin+67.00s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+68.60s"/><set attributeName="opacity" to="0" begin="m.begin+78.60s"/>
+<line x1="1056" y1="355" x2="116" y2="355" stroke="#c25a00" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="348" font-size="12">M1（重新开始）</text>
+<circle r="6" cx="0" cy="0" fill="#c25a00" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+68.60s"/><set attributeName="opacity" to="0" begin="m.begin+69.50s"/><animateMotion path="M1060,355 L110,355" dur="0.9s" begin="m.begin+68.60s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+70.20s"/><set attributeName="opacity" to="0" begin="m.begin+78.60s"/>
+<line x1="114" y1="395" x2="1054" y2="395" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="388" font-size="12">M2（真实 RSN IE）</text>
+<text x="1170" y="399" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: sent WPA2 EAPOL M2 replay=0001 rsn=22 firmware</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+70.20s"/><set attributeName="opacity" to="0" begin="m.begin+71.10s"/><animateMotion path="M110,395 L1060,395" dur="0.9s" begin="m.begin+70.20s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+71.80s"/><set attributeName="opacity" to="0" begin="m.begin+78.60s"/>
+<line x1="1056" y1="435" x2="116" y2="435" stroke="#c25a00" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="428" font-size="12">M3：MIC + 加密的 GTK</text>
+<text x="1170" y="439" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi7: EAPOL M3 rx key-info=13ca key-data=56</text>
+<circle r="6" cx="0" cy="0" fill="#c25a00" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+71.80s"/><set attributeName="opacity" to="0" begin="m.begin+72.70s"/><animateMotion path="M1060,435 L110,435" dur="0.9s" begin="m.begin+71.80s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+73.40s"/><set attributeName="opacity" to="0" begin="m.begin+78.60s"/>
+<line x1="114" y1="475" x2="864" y2="475" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="468" font-size="12">wsec_key ×2：装 PTK、GTK</text>
+<text x="1170" y="479" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi6: cmd=263 bsscfg:wsec_key SET</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+73.40s"/><set attributeName="opacity" to="0" begin="m.begin+74.30s"/><animateMotion path="M110,475 L870,475" dur="0.9s" begin="m.begin+73.40s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+75.00s"/><set attributeName="opacity" to="0" begin="m.begin+78.60s"/>
+<line x1="114" y1="515" x2="1054" y2="515" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="508" font-size="12">M4 → 数据端口打开</text>
+<text x="1170" y="519" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi7: WPA2 done: PTK + GTK installed</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+75.00s"/><set attributeName="opacity" to="0" begin="m.begin+75.90s"/><animateMotion path="M110,515 L1060,515" dur="0.9s" begin="m.begin+75.00s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+78.60s"/><set attributeName="opacity" to="0" begin="m.begin+88.60s"/>
+<rect x="10" y="126" width="1620" height="34" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="149" font-size="16" font-weight="bold">⑧ DHCP 与 ARP</text>
+<text x="250" y="149" font-size="12" font-weight="bold" fill="#1f5fae">t=16588–16900 ms</text>
+<text x="380" y="149" font-size="12" fill="#333">拿到 192.168.0.201，ARP 找到网关，关闭省电</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+78.60s"/><set attributeName="opacity" to="0" begin="m.begin+88.60s"/>
+<line x1="114" y1="195" x2="1054" y2="195" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="188" font-size="12">DHCP DISCOVER（ch2 type=800）</text>
+<text x="1170" y="199" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi10: tx ch=2 len=360 type=800 seq=34</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+78.60s"/><set attributeName="opacity" to="0" begin="m.begin+79.50s"/><animateMotion path="M110,195 L1060,195" dur="0.9s" begin="m.begin+78.60s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+80.20s"/><set attributeName="opacity" to="0" begin="m.begin+88.60s"/>
+<line x1="1056" y1="235" x2="116" y2="235" stroke="#c25a00" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="228" font-size="12">DHCP OFFER</text>
+<text x="1170" y="239" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi9: rx ch=2 len=608 seq=52</text>
+<circle r="6" cx="0" cy="0" fill="#c25a00" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+80.20s"/><set attributeName="opacity" to="0" begin="m.begin+81.10s"/><animateMotion path="M1060,235 L110,235" dur="0.9s" begin="m.begin+80.20s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+81.80s"/><set attributeName="opacity" to="0" begin="m.begin+88.60s"/>
+<line x1="114" y1="275" x2="1054" y2="275" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="268" font-size="12">DHCP REQUEST → ACK</text>
+<text x="1170" y="279" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">dhcp: dev=wlan0 address=192.168.0.201</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+81.80s"/><set attributeName="opacity" to="0" begin="m.begin+82.70s"/><animateMotion path="M110,275 L1060,275" dur="0.9s" begin="m.begin+81.80s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+83.40s"/><set attributeName="opacity" to="0" begin="m.begin+88.60s"/>
+<line x1="114" y1="315" x2="1054" y2="315" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="308" font-size="12">ARP 查网关</text>
+<text x="1170" y="319" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">arp: dev=wlan0 gateway 192.168.0.1 is f0:9:d:cb:b1:14</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+83.40s"/><set attributeName="opacity" to="0" begin="m.begin+84.30s"/><animateMotion path="M110,315 L1060,315" dur="0.9s" begin="m.begin+83.40s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+85.00s"/><set attributeName="opacity" to="0" begin="m.begin+88.60s"/>
+<line x1="114" y1="355" x2="864" y2="355" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="348" font-size="12">SET_PM 0：关闭省电</text>
+<text x="1170" y="359" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac: power save off</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+85.00s"/><set attributeName="opacity" to="0" begin="m.begin+85.90s"/><animateMotion path="M110,355 L870,355" dur="0.9s" begin="m.begin+85.00s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+88.60s"/><set attributeName="opacity" to="0" begin="m.begin+102.80s"/>
+<rect x="10" y="126" width="1620" height="34" rx="4" fill="#e9edf3" stroke="#c5cdd8"/>
+<text x="22" y="149" font-size="16" font-weight="bold">⑨ 稳定收发</text>
+<text x="250" y="149" font-size="12" font-weight="bold" fill="#1f5fae">t≥17731 ms</text>
+<text x="380" y="149" font-size="12" fill="#333">每帧：DAT1 中断 → NAPI → CCCR → INTSTATUS → F2 读帧；发帧看 credit</text>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+88.60s"/><set attributeName="opacity" to="0" begin="m.begin+102.80s"/>
+<line x1="866" y1="195" x2="306" y2="195" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<text x="308" y="188" font-size="12">I_HMB_FRAME_IND → DAT1 拉低</text>
+<circle r="6" cx="0" cy="0" fill="#2e7d32" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+88.60s"/><set attributeName="opacity" to="0" begin="m.begin+89.50s"/><animateMotion path="M870,195 L300,195" dur="0.9s" begin="m.begin+88.60s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+90.20s"/><set attributeName="opacity" to="0" begin="m.begin+102.80s"/>
+<line x1="296" y1="235" x2="116" y2="235" stroke="#1f5fae" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="228" font-size="12">CARD_INT → IRQ 62 → 关检测 → NAPI</text>
+<text x="1170" y="239" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi8: irq DAT1 -&gt; CARD_INT -&gt; IRQ 62 x1</text>
+<circle r="6" cx="0" cy="0" fill="#1f5fae" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+90.20s"/><set attributeName="opacity" to="0" begin="m.begin+91.10s"/><animateMotion path="M300,235 L110,235" dur="0.9s" begin="m.begin+90.20s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+91.80s"/><set attributeName="opacity" to="0" begin="m.begin+102.80s"/>
+<line x1="114" y1="275" x2="484" y2="275" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="268" font-size="12">CMD52 读 CCCR 0x05：F1 有中断</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+91.80s"/><set attributeName="opacity" to="0" begin="m.begin+92.70s"/><animateMotion path="M110,275 L490,275" dur="0.9s" begin="m.begin+91.80s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+93.40s"/><set attributeName="opacity" to="0" begin="m.begin+102.80s"/>
+<line x1="114" y1="315" x2="674" y2="315" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="308" font-size="12">读 INTSTATUS=0x40，写 1 清零</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+93.40s"/><set attributeName="opacity" to="0" begin="m.begin+94.30s"/><animateMotion path="M110,315 L680,315" dur="0.9s" begin="m.begin+93.40s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+95.00s"/><set attributeName="opacity" to="0" begin="m.begin+102.80s"/>
+<line x1="866" y1="355" x2="116" y2="355" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="348" font-size="12">CMD53 读 F2：64 B + 余下 → 以太帧</text>
+<text x="1170" y="359" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi9: rx ch=2 len=60 seq=57 tx_max=78 intstatus=40</text>
+<circle r="6" cx="0" cy="0" fill="#2e7d32" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+95.00s"/><set attributeName="opacity" to="0" begin="m.begin+95.90s"/><animateMotion path="M870,355 L110,355" dur="0.9s" begin="m.begin+95.00s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+96.60s"/><set attributeName="opacity" to="0" begin="m.begin+102.80s"/>
+<line x1="114" y1="395" x2="294" y2="395" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="388" font-size="12">读空：清状态，开检测、开 IRQ</text>
+<text x="1170" y="399" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi11: napi frames=2 drained=1 -&gt; CARD_INT re-enabled</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+96.60s"/><set attributeName="opacity" to="0" begin="m.begin+97.50s"/><animateMotion path="M110,395 L300,395" dur="0.9s" begin="m.begin+96.60s" fill="freeze"/></circle>
+</g>
+<g opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+98.20s"/><set attributeName="opacity" to="0" begin="m.begin+102.80s"/>
+<line x1="114" y1="435" x2="864" y2="435" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="118" y="428" font-size="12">发帧：seq &lt; tx_max → CMD53 写 F2</text>
+<text x="1170" y="439" font-size="11" fill="#5f6b78" font-family="Menlo,'SF Mono',Consolas,monospace">wifi10: tx ch=2 len=60 type=806 seq=40 tx_max=80 window=40</text>
+<circle r="6" cx="0" cy="0" fill="#7b3fb3" opacity="0"><set attributeName="opacity" to="0" begin="m.begin"/><set attributeName="opacity" to="1" begin="m.begin+98.20s"/><set attributeName="opacity" to="0" begin="m.begin+99.10s"/><animateMotion path="M110,435 L870,435" dur="0.9s" begin="m.begin+98.20s" fill="freeze"/></circle>
+</g></svg>
