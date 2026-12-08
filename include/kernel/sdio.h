@@ -56,23 +56,23 @@ struct mmc_host_ops {
 #define SDIO_CLOCK_DEFAULT  25000000U
 #define SDIO_CLOCK_HS       50000000U
 
-// Build switches (Makefile: SDIO_HS=, ARASAN_DMA=, BRCMF_RXGLOM=):
+// Build switches (Makefile: SDIO_HS=, SDIO_BLOCK_MODE=, ARASAN_DMA=):
 //   SDIO_HS       1: switch to 50 MHz high speed when the card has SHS and a
 //                    CMD53 read-back at 50 MHz matches the one at 25 MHz.
+//   SDIO_BLOCK_MODE 1: sdio_rw() moves whole blocks with block-mode CMD53
+//                    (needs CCCR SMB); 0: byte-mode CMD53 only.
 //   ARASAN_DMA    1: move CMD53 data with the BCM2835 system DMA engine
 //                    (DREQ 11) instead of CPU reads of EMMC_DATA.  The
 //                    BCM2837 Arasan has no usable SDMA/ADMA2.  Default off:
 //                    not yet tested on hardware.
-//   BRCMF_RXGLOM  1: ask the firmware for RX superframes (bus:rxglom) and
-//                    read each with one CMD53.  Default off: not yet tested.
 #ifndef SDIO_HS
 #define SDIO_HS 1
 #endif
 #ifndef ARASAN_DMA
 #define ARASAN_DMA 0
 #endif
-#ifndef BRCMF_RXGLOM
-#define BRCMF_RXGLOM 0
+#ifndef SDIO_BLOCK_MODE
+#define SDIO_BLOCK_MODE 1
 #endif
 
 struct mmc_host {

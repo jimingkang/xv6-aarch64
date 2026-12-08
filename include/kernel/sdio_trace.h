@@ -9,17 +9,12 @@
 //   make SDIO_TRACE=1   every MMC command issued by sdio.c, decoded:
 //                         "sdio-cmd: CMD5 arg=... R4=... IORDY=. nfn=. ocr=..."
 //                         "sdio-cmd: CMD52 W F1 0x1000a <- 0x80 R5 flags=.."
-//                       and one line per SDPCM frame sent/received on F2:
-//                         "sdio-pcm: TX seq=. ch=. len=. doff=."
-//                         "sdio-pcm: RX seq=. ch=. len=. doff=. fc=. credit=."
-//                       and, when a spurious card-interrupt storm masks the IRQ
-//                       for a tick (sampled at 1, 2, 4, 8... times):
-//                         "sdio-irq: spurious=. deferred=."
+//                       (SDPCM frames and BCDC requests are traced by
+//                       WIFI_TRACE, include/kernel/wifi_trace.h: wifi6/9/10)
 //   make SDIO_TRACE=2   + first 16 data bytes of every CMD53
 //
 // Firmware download issues thousands of CMD52/CMD53, so SDIO_TRACE_LIMIT
-// (default 600) stops the per-command lines after that many; SDPCM lines are
-// not limited.  Use SDIO_TRACE_LIMIT=0 for no limit.
+// (default 600) stops the per-command lines after that many.  Use SDIO_TRACE_LIMIT=0 for no limit.
 #ifndef SDIO_TRACE
 #define SDIO_TRACE 0
 #endif
