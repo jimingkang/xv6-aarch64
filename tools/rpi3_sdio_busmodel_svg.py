@@ -46,16 +46,15 @@ def main():
 
     L3, L2, L1, HW = 162, 352, 560, 768
     # layer 3
-    band(s, L3, 150, '第 3 层  net 子系统（kernel/net/net.c）', '查找：netdev_find("wlan0")', C['purple'], C['lpur'])
-    box(s, 314, L3 + 36, 214, 100, 'device：net_device', ['wlan0', 'mac · mtu · ip_addr', 'priv → brcmf_bus_state'],
+    band(s, L3, 150, '第 3 层  net 子系统（kernel/net/net.c）', '绑定③ net_bus 无 match，register_netdev 即绑定', C['purple'], C['lpur'])
+    box(s, 314, L3 + 36, 214, 100, 'device：net_device', ['wlan0（dev.bus = net_bus）', 'mac · mtu · ip_addr', 'priv → brcmf_bus_state', 'parent → sdio0:1（F1）'],
         C['purple'], '#fff')
-    box(s, 540, L3 + 36, 214, 100, 'driver：brcmfmac 提供', ['register_netdev(&netdev)', 'netdev.ops = &brcmf_netdev_ops',
-                                                           'brcmfmac.c:2149'], C['purple'], '#fff')
+    box(s, 540, L3 + 36, 214, 100, 'driver：brcmfmac 自己填', ['.ops  = &brcmf_netdev_ops', '.priv = bus（= F1 的', '        driver_data）', 'brcmfmac.c:2147–2153'], C['purple'], '#fff')
     box(s, 766, L3 + 36, 234, 100, '接口：net_device_ops', ['.start_xmit = brcmfmac_xmit', '.poll  = brcmfmac_poll_device',
                                                       '上行：net_rx_dev(dev, frame)'], C['purple'], '#fff')
     # layer 2
     band(s, L2, 170, '第 2 层  sdio_bus（mmc/core/sdio.c，总线核心）',
-         '.match = sdio_match  .probe = sdio_probe', C['blue'], C['lblue'])
+         '绑定② .match = sdio_match  .probe = sdio_probe', C['blue'], C['lblue'])
     box(s, 314, L2 + 36, 214, 122, 'device：sdio_func', ['sdio0:1  F1 backplane', 'sdio0:2  F2 帧 FIFO',
                                                        'vendor 0x02d0', 'device 0xa9a6（43455）', '枚举时 device_register'],
         C['blue'], '#fff')
@@ -66,7 +65,7 @@ def main():
                                                         '  整块→块模式，零头→字节模式', 'enable_func · set_block_size',
                                                         'sdio_claim_irq'], C['blue'], '#fff')
     # layer 1
-    band(s, L1, 170, '第 1 层  platform_bus（主机控制器）', '按名字匹配 "bcm2837-arasan-sdio"', C['teal'], C['lteal'])
+    band(s, L1, 170, '第 1 层  platform_bus（主机控制器）', '绑定① 按名字匹配 "bcm2837-arasan-sdio"', C['teal'], C['lteal'])
     box(s, 314, L1 + 36, 214, 122, 'device：platform', ['bcm2837-arasan-sdio', 'MMIO 0x3f300000（EMMC）', 'GPIO34–39 · mailbox',
                                                        'IRQ 62（SDIO_IRQ）'], C['teal'], '#fff')
     box(s, 540, L1 + 36, 214, 122, 'driver：arasan_sdio.c', ['.probe = arasan_probe', '  GPIO、复位、400 kHz', '  mmc_add_host()',
@@ -87,7 +86,7 @@ def main():
             s.line(x + 160, HW + 58, x + 174, HW + 58, col=C['green'])
 
     # inter-layer arrows (creation)
-    for y0, y1, lab in ((L2 + 8, L3 + 150, 'register_netdev(wlan0)'), (L1 + 8, L2 + 170, 'device_register(sdio0:N)'),
+    for y0, y1, lab in ((L2 + 8, L3 + 150, '③ register_netdev(wlan0)'), (L1 + 8, L2 + 170, 'device_register(sdio0:N) → ②'),
                         (HW + 4, L1 + 170, '芯片被 CMD5 枚举到')):
         s.line(420, y0, 420, y1 + 2, col='#444', sw=1.6)
         s.text(428, (y0 + y1) / 2 + 4, lab, size=11.5, fill='#444', mono=lab[0].isascii())
@@ -97,28 +96,34 @@ def main():
         s.text(888, (y0 + y1) / 2 + 4, lab, size=11.5, fill='#444', mono=lab[0].isascii())
 
     # ------------------------------------------------------------ left: probe
-    s.text(20, 92, '绑定：probe 链（启动时）', size=14, weight='bold', fill='#111')
+    s.text(20, 92, '启动：两次总线匹配 + 一次注册', size=14, weight='bold', fill='#111')
+    G = '#666'
     steps = [
-        ('initcall order 1', 'platform_device_register\nplatform_driver_register', C['teal']),
-        ('platform_bus 匹配', 'arasan_probe()\nGPIO · 复位 · 时钟', C['teal']),
-        ('mmc_add_host', 'sdio_scan_host()\nCMD0/5/3/7 · 读 CIS', C['blue']),
-        ('device_register', 'sdio0:1/2/3 挂到 sdio_bus', C['blue']),
-        ('initcall late 2', 'sdio_register_driver\n(&brcmf_driver)', C['blue']),
-        ('sdio_match 命中', '02d0:a9a6 F1 ∈ brcmf_ids\n→ brcmf_probe(F1)', C['blue']),
-        ('brcmf_probe', '下载固件 · F2 ready\nregister_netdev(wlan0)', C['purple']),
-        ('打开卡中断', 'IRQ 62 · NAPI → brcmf0_wq\n从此可以收发', C['purple']),
+        ('main.c:68 先建总线', 'sdio_bus_init(): bus_register\n(&mmc_bus) · (&sdio_bus)', G, ''),
+        ('initcall order 1', 'platform_device_register\nplatform_driver_register', C['teal'], ''),
+        ('platform_bus 按名字匹配', 'arasan_probe()\nGPIO · 复位 · 400 kHz', C['teal'], '绑定①'),
+        ('mmc_add_host', 'host、card 挂 mmc_bus\nsdio_scan_host: CMD5/3/7 · CIS', C['blue'], ''),
+        ('device_register(sdio0:N)', 'F1/F2 挂到 sdio_bus\n02d0:a9a6（sdio.c:693）', C['blue'], ''),
+        ('initcall late 2', 'sdio_register_driver\n(&brcmf_driver)', C['blue'], ''),
+        ('sdio_match 命中 F1', 'brcmf_ids → brcmf_probe(F1)\nF1.driver_data = bus', C['blue'], '绑定②'),
+        ('brcmf_probe 中段', '下载固件 · NVRAM · F2 ready\nBCDC 读 MAC · C_UP', C['purple'], ''),
+        ('register_netdev(wlan0)', 'ops · priv=bus · parent=F1\nnet_bus 无 match，填好即绑定', C['purple'], '绑定③'),
+        ('打开卡中断', 'claim_irq · napi_enable\nIRQ 62 → brcmf0_wq，可收发', C['purple'], ''),
     ]
-    y = 104
-    for i, (h, b, col) in enumerate(steps):
-        s.rect(20, y, 266, 82, fill='#fff', stroke=col, sw=1.3, rx=6)
-        s.o(f'<circle cx="38" cy="{y + 18}" r="10" fill="{col}"/>')
-        s.text(38, y + 22, str(i + 1), size=11, fill='#fff', anchor='middle', weight='bold')
-        s.text(56, y + 22, h, size=12.5, weight='bold', fill=col)
+    y = 102
+    for i, (h, b, col, tag) in enumerate(steps):
+        s.rect(20, y, 266, 66, fill='#fff', stroke=col, sw=2.4 if tag else 1.3, rx=6)
+        s.o(f'<circle cx="36" cy="{y + 16}" r="9" fill="{col}"/>')
+        s.text(36, y + 20, str(i), size=10.5, fill='#fff', anchor='middle', weight='bold')
+        s.text(52, y + 20, h, size=12, weight='bold', fill=col, mono=h[:1].isascii() and ' ' not in h[:8])
+        if tag:
+            s.rect(226, y + 6, 52, 20, fill=col, stroke=col, rx=10)
+            s.text(252, y + 20, tag, size=11, fill='#fff', anchor='middle', weight='bold')
         for j, ln in enumerate(b.split('\n')):
-            s.text(30, y + 44 + j * 17, ln, size=11.5, mono=ln[:1].isascii())
+            s.text(30, y + 38 + j * 16, ln, size=11, mono=ln[:1].isascii())
         if i < len(steps) - 1:
-            s.line(153, y + 82, 153, y + 92, col='#666')
-        y += 94
+            s.line(153, y + 66, 153, y + 74, col='#666')
+        y += 76
 
     # ----------------------------------------------------------- right: flows
     def lane(x, title, col, items, notes):

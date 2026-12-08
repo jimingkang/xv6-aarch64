@@ -819,7 +819,34 @@ net.c 忙轮询时调用的 poll 钩子 `brcmfmac_poll_device()` 只在 `arasan_
 ![总线驱动模型](images/sdio-wifi-bus-model.svg)
 
 - **三层「设备 + 驱动」：** platform_bus 上 `bcm2837-arasan-sdio` 匹配 `arasan_probe`，对上提供 `mmc_host_ops`；sdio_bus（`sdio.c` 的 `sdio_match`/`sdio_probe`）上 `sdio0:1/2`（02d0:a9a6）匹配 brcmfmac；net 子系统里 `wlan0` 带 `brcmf_netdev_ops`。
-- **下一层的设备由上一层的 probe 创建：** `arasan_probe` → `mmc_add_host` → `sdio_scan_host` 枚举出 `sdio0:N` 并 `device_register`；late initcall 里 `sdio_register_driver` 触发 `sdio_match` → `brcmf_probe` → `register_netdev(wlan0)`（brcmfmac.c:2149）。
+- **下一层的设备由上一层的 probe 创建：** `arasan_probe` → `mmc_add_host` → `sdio_scan_host` 枚举出 `sdio0:N` 并 `device_register`；`brcmf_probe` 再造出 `wlan0`。
+
+### 19.1 三步绑定：两次总线匹配 + 一次注册
+
+总线不是控制器建立的：`kernel/init/main.c:68` 在 `do_initcalls()` 之前调用 `sdio_bus_init()`，`bus_register(&mmc_bus)`、`bus_register(&sdio_bus)`（`sdio.c:110`）。全系统只有这一条 sdio_bus，控制器只是往上面挂设备。
+
+| 绑定 | 总线 | 设备 ↔ 驱动 | 怎么关联 | 发生在 |
+|---|---|---|---|---|
+| ① | platform_bus | `bcm2837-arasan-sdio` ↔ `arasan_probe` | 按名字匹配 | initcall order 1，`platform_driver_register` |
+| ② | sdio_bus | `sdio0:1`（F1，02d0:a9a6）↔ brcmfmac 的 `sdio_driver` | `sdio_match` 查 `brcmf_ids`（43430/43455，F1） | late initcall 2，`sdio_register_driver(&brcmf_driver)` |
+| ③ | net_bus（只有名字，无 `.match`/`.probe`，`net.c:121`） | `wlan0` ↔ `brcmf_netdev_ops` | 驱动自己填 `ops`/`priv`，`register_netdev` 即绑定 | `brcmf_probe` 末尾，`brcmf_control_plane_start`（brcmfmac.c:2147–2153） |
+
+- **① 之后：** `arasan_probe` → `mmc_add_host` 把 host 设备挂到 mmc_bus（`sdio.c:729`），`sdio_scan_host` 发 CMD5/3/7、读 CIS，card 挂 mmc_bus（`sdio.c:654`），每个 function 设 `f->dev.bus = &sdio_bus` 后 `device_register`（`sdio.c:693`）。设备先于驱动出现；反过来驱动先注册，`device_register` 时也会触发同样的匹配。
+- **② 绑定的是 function，不是网卡：** `brcmf_probe(F1)` 先 `sdio_enable_func`、枚举 AI core、下载固件和 NVRAM、放开 CR4、等 F2 ready，`func->dev.driver_data = bus`。
+- **③ 只有固件跑起来才会有 wlan0：** BCDC 读到 `cur_etheraddr`、`BRCMF_C_UP` 成功后，填 `netdev.ops = &brcmf_netdev_ops`、`netdev.priv = bus`、`dev.parent = &func->dev`，再 `register_netdev`（它把 `priv` 拷到 `dev.driver_data`，挂到 net_bus，放进 `netdevices[]`，之后按 `netdev_find("wlan0")` 查找）。随后 `sdio_claim_irq`、`napi_enable`、打开卡中断。
+
+所以 brcmfmac 一个模块两种身份：对下是 F1 的 `sdio_driver`，对上是 wlan0 的驱动（就是那张 ops 表）。两边的私有数据指向同一个 `brcmf_bus_state`：
+
+```
+sdio0:1 (F1) ──driver_data──▶ brcmf_bus_state ◀──priv── wlan0
+     ▲                       (bus->lock、NAPI、tx_seq，内嵌 netdev)  │
+     └──────────────────────────── parent ────────────────────────────┘
+```
+
+生命周期也跟着 F1 走：F1 解绑时 `brcmf_remove` 先 `sdio_release_irq` 再 `unregister_netdev`。
+
+### 19.2 数据流
+
 - **收包：** IRQ 62 自下往上只是通知（`arasan_sdio_irq` 关卡中断 → `napi_schedule`），真正搬数据是 `brcmf_napi_poll` 往下调 `sdio_cmd52`/`sdio_rw` → `host->ops->request`，再 `net_rx_dev` 往上交。
 - **发包：** `ops->start_xmit`（`brcmfmac_xmit`）→ `sdio_rw(F2, W)` → `request`，一路往下调用。
 - microSD 走另一个 platform 设备 SDHOST（`sdhost.c`/`sd.c`），不经过 sdio_bus。

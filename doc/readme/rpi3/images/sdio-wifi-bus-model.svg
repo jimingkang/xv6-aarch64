@@ -5,17 +5,19 @@
 <text x="314.0" y="116.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">/bin/wifi → wifi_connect    net.c: arp_rx · ip_rx → tcp_rx / udp_rx · net_dhcp_dev · tcp_send</text>
 <rect x="300.0" y="162.0" width="712.0" height="150.0" rx="10" fill="#efe3fb" fill-opacity="0.55" stroke="#7b3fb3" stroke-width="2"/>
 <text x="314.0" y="184.0" font-size="14.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">第 3 层  net 子系统（kernel/net/net.c）</text>
-<text x="1000.0" y="184.0" font-size="11.5" fill="#666" text-anchor="end" font-weight="normal">查找：netdev_find("wlan0")</text>
+<text x="1000.0" y="184.0" font-size="11.5" fill="#666" text-anchor="end" font-weight="normal">绑定③ net_bus 无 match，register_netdev 即绑定</text>
 <rect x="314.0" y="198.0" width="214.0" height="100.0" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
 <text x="324.0" y="217.0" font-size="13" fill="#7b3fb3" text-anchor="start" font-weight="bold">device：net_device</text>
-<text x="324.0" y="236.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">wlan0</text>
+<text x="324.0" y="236.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">wlan0（dev.bus = net_bus）</text>
 <text x="324.0" y="252.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mac · mtu · ip_addr</text>
 <text x="324.0" y="268.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">priv → brcmf_bus_state</text>
+<text x="324.0" y="284.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">parent → sdio0:1（F1）</text>
 <rect x="540.0" y="198.0" width="214.0" height="100.0" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
-<text x="550.0" y="217.0" font-size="13" fill="#7b3fb3" text-anchor="start" font-weight="bold">driver：brcmfmac 提供</text>
-<text x="550.0" y="236.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">register_netdev(&amp;netdev)</text>
-<text x="550.0" y="252.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">netdev.ops = &amp;brcmf_netdev_ops</text>
-<text x="550.0" y="268.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:2149</text>
+<text x="550.0" y="217.0" font-size="13" fill="#7b3fb3" text-anchor="start" font-weight="bold">driver：brcmfmac 自己填</text>
+<text x="550.0" y="236.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">.ops  = &amp;brcmf_netdev_ops</text>
+<text x="550.0" y="252.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">.priv = bus（= F1 的</text>
+<text x="550.0" y="268.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">        driver_data）</text>
+<text x="550.0" y="284.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:2147–2153</text>
 <rect x="766.0" y="198.0" width="234.0" height="100.0" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
 <text x="776.0" y="217.0" font-size="13" fill="#7b3fb3" text-anchor="start" font-weight="bold">接口：net_device_ops</text>
 <text x="776.0" y="236.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">.start_xmit = brcmfmac_xmit</text>
@@ -23,7 +25,7 @@
 <text x="776.0" y="268.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">上行：net_rx_dev(dev, frame)</text>
 <rect x="300.0" y="352.0" width="712.0" height="170.0" rx="10" fill="#dbe9fb" fill-opacity="0.55" stroke="#1f5fae" stroke-width="2"/>
 <text x="314.0" y="374.0" font-size="14.5" fill="#1f5fae" text-anchor="start" font-weight="bold">第 2 层  sdio_bus（mmc/core/sdio.c，总线核心）</text>
-<text x="1000.0" y="374.0" font-size="11.5" fill="#666" text-anchor="end" font-weight="normal">.match = sdio_match  .probe = sdio_probe</text>
+<text x="1000.0" y="374.0" font-size="11.5" fill="#666" text-anchor="end" font-weight="normal">绑定② .match = sdio_match  .probe = sdio_probe</text>
 <rect x="314.0" y="388.0" width="214.0" height="122.0" rx="6" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
 <text x="324.0" y="407.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold">device：sdio_func</text>
 <text x="324.0" y="426.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sdio0:1  F1 backplane</text>
@@ -47,7 +49,7 @@
 <text x="776.0" y="490.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sdio_claim_irq</text>
 <rect x="300.0" y="560.0" width="712.0" height="170.0" rx="10" fill="#d7f2ee" fill-opacity="0.55" stroke="#00796b" stroke-width="2"/>
 <text x="314.0" y="582.0" font-size="14.5" fill="#00796b" text-anchor="start" font-weight="bold">第 1 层  platform_bus（主机控制器）</text>
-<text x="1000.0" y="582.0" font-size="11.5" fill="#666" text-anchor="end" font-weight="normal">按名字匹配 "bcm2837-arasan-sdio"</text>
+<text x="1000.0" y="582.0" font-size="11.5" fill="#666" text-anchor="end" font-weight="normal">绑定① 按名字匹配 "bcm2837-arasan-sdio"</text>
 <rect x="314.0" y="596.0" width="214.0" height="122.0" rx="6" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
 <text x="324.0" y="615.0" font-size="13" fill="#00796b" text-anchor="start" font-weight="bold">device：platform</text>
 <text x="324.0" y="634.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">bcm2837-arasan-sdio</text>
@@ -86,9 +88,9 @@
 <text x="916.0" y="822.0" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">CR4 固件 → 空口</text>
 <text x="916.0" y="840.0" font-size="11" fill="#666" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">802.11 → AP</text>
 <line x1="420.0" y1="360.0" x2="420.0" y2="314.0" stroke="#444" stroke-width="1.6" marker-end="url(#ar)"/>
-<text x="428.0" y="340.0" font-size="11.5" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">register_netdev(wlan0)</text>
+<text x="428.0" y="340.0" font-size="11.5" fill="#444" text-anchor="start" font-weight="normal">③ register_netdev(wlan0)</text>
 <line x1="420.0" y1="568.0" x2="420.0" y2="524.0" stroke="#444" stroke-width="1.6" marker-end="url(#ar)"/>
-<text x="428.0" y="549.0" font-size="11.5" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">device_register(sdio0:N)</text>
+<text x="428.0" y="549.0" font-size="11.5" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">device_register(sdio0:N) → ②</text>
 <line x1="420.0" y1="772.0" x2="420.0" y2="732.0" stroke="#444" stroke-width="1.6" marker-end="url(#ar)"/>
 <text x="428.0" y="755.0" font-size="11.5" fill="#444" text-anchor="start" font-weight="normal">芯片被 CMD5 枚举到</text>
 <line x1="880.0" y1="314.0" x2="880.0" y2="350.0" stroke="#444" stroke-width="1.6" marker-end="url(#ar)"/>
@@ -97,61 +99,82 @@
 <text x="888.0" y="545.0" font-size="11.5" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">host-&gt;ops-&gt;request</text>
 <line x1="880.0" y1="732.0" x2="880.0" y2="766.0" stroke="#444" stroke-width="1.6" marker-end="url(#ar)"/>
 <text x="888.0" y="753.0" font-size="11.5" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">wr()/rd() 寄存器</text>
-<text x="20.0" y="92.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">绑定：probe 链（启动时）</text>
-<rect x="20.0" y="104.0" width="266.0" height="82.0" rx="6" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.3"/>
-<circle cx="38" cy="122" r="10" fill="#00796b"/>
-<text x="38.0" y="126.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
-<text x="56.0" y="126.0" font-size="12.5" fill="#00796b" text-anchor="start" font-weight="bold">initcall order 1</text>
-<text x="30.0" y="148.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">platform_device_register</text>
-<text x="30.0" y="165.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">platform_driver_register</text>
-<line x1="153.0" y1="186.0" x2="153.0" y2="196.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
-<rect x="20.0" y="198.0" width="266.0" height="82.0" rx="6" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.3"/>
-<circle cx="38" cy="216" r="10" fill="#00796b"/>
-<text x="38.0" y="220.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
-<text x="56.0" y="220.0" font-size="12.5" fill="#00796b" text-anchor="start" font-weight="bold">platform_bus 匹配</text>
-<text x="30.0" y="242.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">arasan_probe()</text>
-<text x="30.0" y="259.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">GPIO · 复位 · 时钟</text>
-<line x1="153.0" y1="280.0" x2="153.0" y2="290.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
-<rect x="20.0" y="292.0" width="266.0" height="82.0" rx="6" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
-<circle cx="38" cy="310" r="10" fill="#1f5fae"/>
-<text x="38.0" y="314.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
-<text x="56.0" y="314.0" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">mmc_add_host</text>
-<text x="30.0" y="336.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sdio_scan_host()</text>
-<text x="30.0" y="353.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">CMD0/5/3/7 · 读 CIS</text>
-<line x1="153.0" y1="374.0" x2="153.0" y2="384.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
-<rect x="20.0" y="386.0" width="266.0" height="82.0" rx="6" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
-<circle cx="38" cy="404" r="10" fill="#1f5fae"/>
-<text x="38.0" y="408.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
-<text x="56.0" y="408.0" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">device_register</text>
-<text x="30.0" y="430.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sdio0:1/2/3 挂到 sdio_bus</text>
-<line x1="153.0" y1="468.0" x2="153.0" y2="478.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
-<rect x="20.0" y="480.0" width="266.0" height="82.0" rx="6" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
-<circle cx="38" cy="498" r="10" fill="#1f5fae"/>
-<text x="38.0" y="502.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
-<text x="56.0" y="502.0" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">initcall late 2</text>
-<text x="30.0" y="524.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sdio_register_driver</text>
-<text x="30.0" y="541.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">(&amp;brcmf_driver)</text>
-<line x1="153.0" y1="562.0" x2="153.0" y2="572.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
-<rect x="20.0" y="574.0" width="266.0" height="82.0" rx="6" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
-<circle cx="38" cy="592" r="10" fill="#1f5fae"/>
-<text x="38.0" y="596.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
-<text x="56.0" y="596.0" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">sdio_match 命中</text>
-<text x="30.0" y="618.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">02d0:a9a6 F1 ∈ brcmf_ids</text>
-<text x="30.0" y="635.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">→ brcmf_probe(F1)</text>
-<line x1="153.0" y1="656.0" x2="153.0" y2="666.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
-<rect x="20.0" y="668.0" width="266.0" height="82.0" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.3"/>
-<circle cx="38" cy="686" r="10" fill="#7b3fb3"/>
-<text x="38.0" y="690.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
-<text x="56.0" y="690.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">brcmf_probe</text>
-<text x="30.0" y="712.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">下载固件 · F2 ready</text>
-<text x="30.0" y="729.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">register_netdev(wlan0)</text>
-<line x1="153.0" y1="750.0" x2="153.0" y2="760.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
-<rect x="20.0" y="762.0" width="266.0" height="82.0" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.3"/>
-<circle cx="38" cy="780" r="10" fill="#7b3fb3"/>
-<text x="38.0" y="784.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
-<text x="56.0" y="784.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">打开卡中断</text>
-<text x="30.0" y="806.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">IRQ 62 · NAPI → brcmf0_wq</text>
-<text x="30.0" y="823.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">从此可以收发</text>
+<text x="20.0" y="92.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">启动：两次总线匹配 + 一次注册</text>
+<rect x="20.0" y="102.0" width="266.0" height="66.0" rx="6" fill="#fff" fill-opacity="1" stroke="#666" stroke-width="1.3"/>
+<circle cx="36" cy="118" r="9" fill="#666"/>
+<text x="36.0" y="122.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">0</text>
+<text x="52.0" y="122.0" font-size="12" fill="#666" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">main.c:68 先建总线</text>
+<text x="30.0" y="140.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sdio_bus_init(): bus_register</text>
+<text x="30.0" y="156.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">(&amp;mmc_bus) · (&amp;sdio_bus)</text>
+<line x1="153.0" y1="168.0" x2="153.0" y2="176.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="20.0" y="178.0" width="266.0" height="66.0" rx="6" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.3"/>
+<circle cx="36" cy="194" r="9" fill="#00796b"/>
+<text x="36.0" y="198.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="52.0" y="198.0" font-size="12" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">initcall order 1</text>
+<text x="30.0" y="216.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">platform_device_register</text>
+<text x="30.0" y="232.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">platform_driver_register</text>
+<line x1="153.0" y1="244.0" x2="153.0" y2="252.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="20.0" y="254.0" width="266.0" height="66.0" rx="6" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="2.4"/>
+<circle cx="36" cy="270" r="9" fill="#00796b"/>
+<text x="36.0" y="274.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="52.0" y="274.0" font-size="12" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">platform_bus 按名字匹配</text>
+<rect x="226.0" y="260.0" width="52.0" height="20.0" rx="10" fill="#00796b" fill-opacity="1" stroke="#00796b" stroke-width="1"/>
+<text x="252.0" y="274.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">绑定①</text>
+<text x="30.0" y="292.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">arasan_probe()</text>
+<text x="30.0" y="308.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">GPIO · 复位 · 400 kHz</text>
+<line x1="153.0" y1="320.0" x2="153.0" y2="328.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="20.0" y="330.0" width="266.0" height="66.0" rx="6" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
+<circle cx="36" cy="346" r="9" fill="#1f5fae"/>
+<text x="36.0" y="350.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="52.0" y="350.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">mmc_add_host</text>
+<text x="30.0" y="368.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">host、card 挂 mmc_bus</text>
+<text x="30.0" y="384.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sdio_scan_host: CMD5/3/7 · CIS</text>
+<line x1="153.0" y1="396.0" x2="153.0" y2="404.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="20.0" y="406.0" width="266.0" height="66.0" rx="6" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
+<circle cx="36" cy="422" r="9" fill="#1f5fae"/>
+<text x="36.0" y="426.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="52.0" y="426.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">device_register(sdio0:N)</text>
+<text x="30.0" y="444.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">F1/F2 挂到 sdio_bus</text>
+<text x="30.0" y="460.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">02d0:a9a6（sdio.c:693）</text>
+<line x1="153.0" y1="472.0" x2="153.0" y2="480.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="20.0" y="482.0" width="266.0" height="66.0" rx="6" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
+<circle cx="36" cy="498" r="9" fill="#1f5fae"/>
+<text x="36.0" y="502.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="52.0" y="502.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">initcall late 2</text>
+<text x="30.0" y="520.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sdio_register_driver</text>
+<text x="30.0" y="536.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">(&amp;brcmf_driver)</text>
+<line x1="153.0" y1="548.0" x2="153.0" y2="556.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="20.0" y="558.0" width="266.0" height="66.0" rx="6" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="2.4"/>
+<circle cx="36" cy="574" r="9" fill="#1f5fae"/>
+<text x="36.0" y="578.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="52.0" y="578.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">sdio_match 命中 F1</text>
+<rect x="226.0" y="564.0" width="52.0" height="20.0" rx="10" fill="#1f5fae" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="252.0" y="578.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">绑定②</text>
+<text x="30.0" y="596.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmf_ids → brcmf_probe(F1)</text>
+<text x="30.0" y="612.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">F1.driver_data = bus</text>
+<line x1="153.0" y1="624.0" x2="153.0" y2="632.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="20.0" y="634.0" width="266.0" height="66.0" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.3"/>
+<circle cx="36" cy="650" r="9" fill="#7b3fb3"/>
+<text x="36.0" y="654.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="52.0" y="654.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">brcmf_probe 中段</text>
+<text x="30.0" y="672.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">下载固件 · NVRAM · F2 ready</text>
+<text x="30.0" y="688.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">BCDC 读 MAC · C_UP</text>
+<line x1="153.0" y1="700.0" x2="153.0" y2="708.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="20.0" y="710.0" width="266.0" height="66.0" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="2.4"/>
+<circle cx="36" cy="726" r="9" fill="#7b3fb3"/>
+<text x="36.0" y="730.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="52.0" y="730.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">register_netdev(wlan0)</text>
+<rect x="226.0" y="716.0" width="52.0" height="20.0" rx="10" fill="#7b3fb3" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="252.0" y="730.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">绑定③</text>
+<text x="30.0" y="748.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ops · priv=bus · parent=F1</text>
+<text x="30.0" y="764.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">net_bus 无 match，填好即绑定</text>
+<line x1="153.0" y1="776.0" x2="153.0" y2="784.0" stroke="#666" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="20.0" y="786.0" width="266.0" height="66.0" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.3"/>
+<circle cx="36" cy="802" r="9" fill="#7b3fb3"/>
+<text x="36.0" y="806.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<text x="52.0" y="806.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold">打开卡中断</text>
+<text x="30.0" y="824.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">claim_irq · napi_enable</text>
+<text x="30.0" y="840.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">IRQ 62 → brcmf0_wq，可收发</text>
 <text x="1140.0" y="92.0" font-size="14" fill="#c62828" text-anchor="middle" font-weight="bold">收包 RX</text>
 <rect x="1030.0" y="104.0" width="220.0" height="62.0" rx="6" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.4"/>
 <text x="1040.0" y="122.0" font-size="12" fill="#c62828" text-anchor="start" font-weight="bold">5  协议栈</text>
