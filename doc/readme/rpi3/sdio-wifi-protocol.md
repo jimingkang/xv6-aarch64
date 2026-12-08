@@ -7,7 +7,7 @@
 
 - 实现历史、WPA2、NAPI 和锁的演进见 [`../readme_sdio_wifi.md`](../readme_sdio_wifi.md)。本文不重复
   那些内容，只做“协议规范 ↔ 代码”的逐项对照和缺口清单。
-- 图：`tools/rpi3_sdio_wifi_svg.py` 生成 `images/sdio-wifi-{layers,sequence,formats}.svg/png`。
+- 图：`tools/rpi3_sdio_wifi_svg.py` 生成 `images/sdio-wifi-{layers,sequence,formats}.svg`。
 - 命令 trace：新增编译开关 `make SDIO_TRACE=1`（`include/kernel/sdio_trace.h`），QEMU 日志在
   `logs/qemu-sdio-trace1.log`。
 
@@ -15,7 +15,7 @@
 > Wi-Fi 芯片**。SD 卡被 `sdhost`（GPIO48–53）占用后，SDHCI 总线上没有设备，所以在 QEMU 里只能
 > 看到 CMD0 和超时的 CMD5（第 8 节）。F1/F2 及之后的各层必须在真机上验证。
 
-![分层与实现状态](images/sdio-wifi-layers.png)
+![分层与实现状态](images/sdio-wifi-layers.svg)
 
 ---
 
@@ -110,7 +110,7 @@ CMD52 abort（CCCR 0x06）以及出错后的卡侧恢复。
 
 ### 2.3 R4 / R5 / R6 响应
 
-图见 `images/sdio-wifi-formats.png`。`RESP0` 是 48 位响应帧中间的 32 位。
+图见 `images/sdio-wifi-formats.svg`。`RESP0` 是 48 位响应帧中间的 32 位。
 
 - **R4**（CMD5）：`[31]` C（IORDY），`[30:28]` I/O 功能数，`[27]` MP（是否还有存储部分），
   `[23:0]` I/O OCR（电压窗口）。没有 CRC。
@@ -470,13 +470,13 @@ struct brcmf_bcdc_header {   // brcmfmac.c:179
 
 ## 11. 时序总览
 
-![启动与收发时序](images/sdio-wifi-sequence.png)
+![启动与收发时序](images/sdio-wifi-sequence.svg)
 
 图中红色横条标出两处会实际停下的地方：QEMU 停在 CMD5；BCM43438 停在核心枚举。
 
 ## 12. 格式速查
 
-![CMD52/53、R4/R5、SDPCM、BCDC、事件格式](images/sdio-wifi-formats.png)
+![CMD52/53、R4/R5、SDPCM、BCDC、事件格式](images/sdio-wifi-formats.svg)
 
 ---
 
