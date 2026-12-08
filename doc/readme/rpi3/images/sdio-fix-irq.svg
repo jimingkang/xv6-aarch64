@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="670" viewBox="0 0 1080 670" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1080" height="670" fill="#fafbfc"/><text x="20.0" y="30.0" font-size="18" fill="#111" text-anchor="start" font-weight="bold">问题 B、C：卡中断风暴和 DHCP 忙轮询</text>
+<text x="20.0" y="52.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">SDHCI 卡中断有两个开关：IRPT_MASK(0x34) bit8 = 检测（status enable），IRPT_EN(0x38) bit8 = 发出 IRQ（signal enable）</text>
+<text x="20.0" y="75.0" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">以前：只开关 IRPT_EN</text>
+<text x="20.0" y="112.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">DAT1</text>
+<line x1="140.0" y1="117.0" x2="1060.0" y2="117.0" stroke="#ccd" stroke-width="1"/>
+<text x="20.0" y="142.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">CARD_INT 状态</text>
+<line x1="140.0" y1="147.0" x2="1060.0" y2="147.0" stroke="#ccd" stroke-width="1"/>
+<text x="20.0" y="172.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">IRQ 62</text>
+<line x1="140.0" y1="177.0" x2="1060.0" y2="177.0" stroke="#ccd" stroke-width="1"/>
+<text x="20.0" y="202.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">NAPI / CMD52</text>
+<line x1="140.0" y1="207.0" x2="1060.0" y2="207.0" stroke="#ccd" stroke-width="1"/>
+<rect x="150.0" y="101.0" width="50.0" height="20.0" rx="3" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="154.0" y="115.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">卡拉低</text>
+<rect x="150.0" y="131.0" width="880.0" height="20.0" rx="3" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<text x="154.0" y="145.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">锁存后一直为 1（检测一直开着）</text>
+<rect x="160.0" y="161.0" width="18.0" height="20.0" rx="3" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<rect x="182.0" y="191.0" width="60.0" height="20.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="186.0" y="205.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">读到帧</text>
+<rect x="260.0" y="161.0" width="18.0" height="20.0" rx="3" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<rect x="282.0" y="191.0" width="60.0" height="20.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="286.0" y="205.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">空读</text>
+<rect x="360.0" y="161.0" width="18.0" height="20.0" rx="3" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<rect x="382.0" y="191.0" width="60.0" height="20.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="386.0" y="205.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">空读</text>
+<rect x="460.0" y="161.0" width="18.0" height="20.0" rx="3" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<rect x="482.0" y="191.0" width="60.0" height="20.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="486.0" y="205.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">空读</text>
+<rect x="560.0" y="161.0" width="18.0" height="20.0" rx="3" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<rect x="582.0" y="191.0" width="60.0" height="20.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="586.0" y="205.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">空读</text>
+<rect x="660.0" y="161.0" width="18.0" height="20.0" rx="3" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<rect x="682.0" y="191.0" width="60.0" height="20.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="686.0" y="205.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">空读</text>
+<rect x="760.0" y="161.0" width="18.0" height="20.0" rx="3" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<rect x="782.0" y="191.0" width="60.0" height="20.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="786.0" y="205.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">空读</text>
+<rect x="860.0" y="161.0" width="18.0" height="20.0" rx="3" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<rect x="882.0" y="191.0" width="60.0" height="20.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="886.0" y="205.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">空读</text>
+<rect x="960.0" y="161.0" width="18.0" height="20.0" rx="3" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<rect x="982.0" y="191.0" width="60.0" height="20.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="986.0" y="205.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">空读</text>
+<text x="140.0" y="229.0" font-size="12" fill="#c62828" text-anchor="start" font-weight="normal">NAPI 处理完一重开 IRPT_EN，锁存的 CARD_INT 立刻再触发；CCCR 0x05 读到 0 → 伪中断。2.4 s 里 269 次，每 8 次延后 1 个 tick</text>
+<text x="20.0" y="285.0" font-size="14" fill="#2e7d32" text-anchor="start" font-weight="bold">现在（7e999b7）：同时开关 IRPT_MASK 和 IRPT_EN</text>
+<text x="20.0" y="322.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">DAT1</text>
+<line x1="140.0" y1="327.0" x2="1060.0" y2="327.0" stroke="#ccd" stroke-width="1"/>
+<text x="20.0" y="352.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">CARD_INT 状态</text>
+<line x1="140.0" y1="357.0" x2="1060.0" y2="357.0" stroke="#ccd" stroke-width="1"/>
+<text x="20.0" y="382.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">IRQ 62</text>
+<line x1="140.0" y1="387.0" x2="1060.0" y2="387.0" stroke="#ccd" stroke-width="1"/>
+<text x="20.0" y="412.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">NAPI / CMD52</text>
+<line x1="140.0" y1="417.0" x2="1060.0" y2="417.0" stroke="#ccd" stroke-width="1"/>
+<rect x="150.0" y="311.0" width="50.0" height="20.0" rx="3" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="154.0" y="325.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">卡拉低</text>
+<rect x="150.0" y="341.0" width="30.0" height="20.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<rect x="160.0" y="371.0" width="18.0" height="20.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<rect x="182.0" y="401.0" width="70.0" height="20.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="186.0" y="415.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">读到帧</text>
+<rect x="260.0" y="341.0" width="350.0" height="20.0" rx="3" fill="#eceff1" fill-opacity="1" stroke="#aaa" stroke-width="1"/>
+<text x="264.0" y="355.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">检测关闭时清掉；重开后保持 0</text>
+<rect x="620.0" y="341.0" width="30.0" height="20.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<rect x="730.0" y="341.0" width="330.0" height="20.0" rx="3" fill="#eceff1" fill-opacity="1" stroke="#aaa" stroke-width="1"/>
+<text x="734.0" y="355.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">只在卡真拉低 DAT1 时才置位</text>
+<rect x="620.0" y="311.0" width="50.0" height="20.0" rx="3" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="624.0" y="325.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">下一帧</text>
+<rect x="630.0" y="371.0" width="18.0" height="20.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<rect x="652.0" y="401.0" width="70.0" height="20.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="656.0" y="415.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">读到帧</text>
+<text x="140.0" y="439.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal">进中断：关检测+关 IRQ；NAPI 结束：先清状态，再开检测、开 IRQ。发命令前清状态时也不再清掉 CARD_INT（会丢真中断）</text>
+<rect x="20.0" y="500.0" width="500.0" height="150.0" rx="4" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="30.0" y="520.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">实板对比（WIFI_TRACE=1）</text>
+<text x="30.0" y="540.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">sup_wpa 之后 2.4 s 的伪中断：269 → 0</text>
+<text x="30.0" y="557.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">到 wifi: associated 的 IRQ 总数：300+ → 35</text>
+<text x="30.0" y="574.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">每个 IRQ 都读到帧（spurious-before=0）</text>
+<text x="30.0" y="591.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">关联时间不变（约 10 s，主要花在 WPA 握手）</text>
+<text x="30.0" y="608.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">SDHCI 规范和 Linux sdhci 都是这样做的</text>
+<rect x="560.0" y="500.0" width="500.0" height="150.0" rx="4" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<text x="570.0" y="520.0" font-size="13" fill="#7b3fb3" text-anchor="start" font-weight="bold">问题 C：DHCP 期间的忙轮询（587db88）</text>
+<text x="570.0" y="540.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">net.c 等回复时循环调用 netdev_poll_one/all</text>
+<text x="570.0" y="557.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">brcmfmac_poll_device() 每次都调度 NAPI，</text>
+<text x="570.0" y="574.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">每次一条 CMD52：0.6 s 里 28209 次空跑</text>
+<text x="570.0" y="591.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">现在只在 arasan_sdio_irq_pending() 时调度，</text>
+<text x="570.0" y="608.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">与连接看门狗一致；帧靠 DAT1 中断送达</text></svg>

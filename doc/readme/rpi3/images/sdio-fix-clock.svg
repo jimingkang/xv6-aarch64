@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="470" viewBox="0 0 1080 470" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1080" height="470" fill="#fafbfc"/><text x="20.0" y="30.0" font-size="18" fill="#111" text-anchor="start" font-weight="bold">问题 4：SDIO 时钟——分频错误和 50 MHz 高速</text>
+<text x="20.0" y="52.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">EMMC 基频由邮箱查询得到：实板 200 MHz（QEMU 50 MHz）</text>
+<rect x="20.0" y="75.0" width="500.0" height="170.0" rx="4" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1.4"/>
+<text x="30.0" y="95.0" font-size="13" fill="#c62828" text-anchor="start" font-weight="bold">以前：分频按 2 的幂</text>
+<text x="30.0" y="115.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">SDCLK = base / 2^k，取不超过目标的最大值</text>
+<text x="30.0" y="132.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">200 MHz / 8  = 25 MHz  ← 应该这样</text>
+<text x="30.0" y="149.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">200 MHz / 16 = 12.5 MHz ← 代码实际给出</text>
+<text x="30.0" y="166.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">标称 25 MHz，实际只有一半</text>
+<text x="30.0" y="183.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">（所以 64 B 上限不是时钟太快造成的）</text>
+<rect x="560.0" y="75.0" width="500.0" height="170.0" rx="4" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="570.0" y="95.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">现在：SDHCI 3.0 的 10 位分频</text>
+<text x="570.0" y="115.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">SDCLK = base / (2N)，N = 1..1023</text>
+<text x="570.0" y="132.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">400 kHz : N = 250 (0xfa)</text>
+<text x="570.0" y="149.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">25 MHz  : N = 4</text>
+<text x="570.0" y="166.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">50 MHz  : N = 2</text>
+<text x="570.0" y="183.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">clock_divider() 返回实际频率并打印</text>
+<text x="20.0" y="270.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">sdio_set_speed()：切到 50 MHz 的步骤（Pi 3 只有 3.3 V，UHS-I 用不了，50 MHz 是上限）</text>
+<rect x="20.0" y="285.0" width="190.0" height="80.0" rx="4" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
+<text x="30.0" y="307.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold">① 25 MHz 读参照</text>
+<text x="30.0" y="328.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">CMD53 读 32 B</text>
+<text x="30.0" y="345.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">公共 CIS</text>
+<line x1="212.0" y1="325.0" x2="230.0" y2="325.0" stroke="#555" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="232.0" y="285.0" width="190.0" height="80.0" rx="4" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
+<text x="242.0" y="307.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold">② CCCR 0x13</text>
+<text x="242.0" y="328.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">SHS=1 才继续；</text>
+<text x="242.0" y="345.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">写 EHS</text>
+<line x1="424.0" y1="325.0" x2="442.0" y2="325.0" stroke="#555" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="444.0" y="285.0" width="190.0" height="80.0" rx="4" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
+<text x="454.0" y="307.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold">③ 主机升频</text>
+<text x="454.0" y="328.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">N=2 → 50 MHz</text>
+<text x="454.0" y="345.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">（不设 HS 位）</text>
+<line x1="636.0" y1="325.0" x2="654.0" y2="325.0" stroke="#555" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="656.0" y="285.0" width="190.0" height="80.0" rx="4" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
+<text x="666.0" y="307.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold">④ 再读 CIS</text>
+<text x="666.0" y="328.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">与参照逐字节</text>
+<text x="666.0" y="345.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">比较</text>
+<line x1="848.0" y1="325.0" x2="866.0" y2="325.0" stroke="#555" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="868.0" y="285.0" width="190.0" height="80.0" rx="4" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.3"/>
+<text x="878.0" y="307.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">⑤ 结果</text>
+<text x="878.0" y="328.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">一致：留在 50 MHz</text>
+<text x="878.0" y="345.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">不一致：清 EHS 回 25</text>
+<text x="20.0" y="390.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">实板日志：</text>
+<text x="90.0" y="390.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">arasan-sdio: bus clock 25000000 Hz (asked 25000000)</text>
+<text x="90.0" y="407.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">arasan-sdio: bus clock 50000000 Hz (asked 50000000)</text>
+<text x="90.0" y="424.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sdio: high speed, bus clock 50000000 Hz</text>
+<text x="20.0" y="452.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">SDIO_HS=0 可停在 25 MHz 做对比；主机侧不设 CONTROL0 的 HS 位，与 Linux 的 SDHCI_QUIRK_NO_HISPD_BIT 一致</text></svg>

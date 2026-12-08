@@ -96,13 +96,13 @@ def grab(pattern):
 # ================================================================== layers
 LAYERS = [
     ("应用 / 网络栈", C["purple"], C["lpur"], [
-        ("/bin/wifi → connect(ssid, psk)：DOWN/UP、event_msgs、SET_SSID…", "brcmfmac.c:2284", "ok"),
-        ("wlan0 net_device：xmit / NAPI 收包 → net_rx_dev", "brcmfmac.c:1670,1693", "ok"),
+        ("/bin/wifi → connect(ssid, psk)：DOWN/UP、event_msgs、SET_SSID…", "brcmfmac.c:2289", "ok"),
+        ("wlan0 net_device：xmit / NAPI 收包 → net_rx_dev", "brcmfmac.c:1670,1698", "ok"),
         ("WPA2 四次握手在主机侧完成（EAPOL 走数据通道）", "brcmfmac.c:1243", "ok"),
     ]),
     ("Broadcom 协议\nBCDC", C["orange"], C["lorange"], [
-        ("ch0 控制：BCDC ioctl 头 16B（cmd/len/flags=id<<16|SET/status）", "brcmfmac.c:207,1881", "ok"),
-        ("iovar = GET_VAR(262)/SET_VAR(263) + \"name\\0\" + 值", "brcmfmac.c:1974", "ok"),
+        ("ch0 控制：BCDC ioctl 头 16B（cmd/len/flags=id<<16|SET/status）", "brcmfmac.c:207,1886", "ok"),
+        ("iovar = GET_VAR(262)/SET_VAR(263) + \"name\\0\" + 值", "brcmfmac.c:1979", "ok"),
         ("ch1 事件：以太头 + bcmeth 10B + event_msg（大端）只打印", "brcmfmac.c:1596", "part"),
         ("ch2 数据：BCDC 数据头 4B（ver2、prio、ifidx、doff）", "brcmfmac.c:1118,1624", "ok"),
         ("优先级/ifidx 解析、多接口、TDLS/P2P、fws 流控(proptxstatus)", "—", "no"),
@@ -119,7 +119,7 @@ LAYERS = [
         ("ChipCommon chipid、EROM 扫描、核复位(wrapper IOCTL/RESET_CTL)", "brcmfmac.c:682,762,791", "ok"),
         ("CR4 (BCM43455)：TCM@0x198000、复位向量写 0、解除 CPUHALT", "brcmfmac.c:734,817,994", "ok"),
         ("CM3 + SOCRAM (BCM43430/43438，树莓派 3B)：RAM@0", "brcmfmac.c:726 (需 CR4)", "no"),
-        ("固件 BIN、NVRAM(TXT+token)、CLM(iovar clmload)", "brcmfmac.c:843,971,2072", "ok"),
+        ("固件 BIN、NVRAM(TXT+token)、CLM(iovar clmload)", "brcmfmac.c:843,971,2077", "ok"),
         ("CHIPCLKCSR：ALP 等待；HT 只置 FORCE_HT 不等 HT_AVAIL", "brcmfmac.c:581,1017", "part"),
         ("邮箱 SDPCM v4、HOSTINTMASK、INTSTATUS W1C、FWREADY", "brcmfmac.c:1008,1459", "ok"),
         ("KSO 睡眠/唤醒、F2 水位以外的 DEVCTL 调优", "—", "no"),
@@ -143,7 +143,7 @@ LAYERS = [
         ("EMMC@0x3F300000：ARG1/CMDTM/RESP0/DATA，PIO，多块", "arasan_sdio.c:471", "ok"),
         ("R4 不检查 CRC/索引；R5/R6/R1 检查", "arasan_sdio.c:485-489", "ok"),
         ("时钟：基频 200 MHz，base/2N 分频，400 kHz → 25/50 MHz", "arasan_sdio.c:233", "ok"),
-        ("卡中断 INT_CARD_INT → GIC IRQ 62 → NAPI；连续 8 次伪中断才延后 1 tick", "arasan_sdio.c:614; trap.c:209", "ok"),
+        ("卡中断 INT_CARD_INT → GIC IRQ 62 → NAPI；连续 8 次伪中断才延后 1 tick", "arasan_sdio.c:647; trap.c:209", "ok"),
         ("多块 PIO；系统 DMA(DREQ 11) 可选；无 ADMA2", "arasan_sdio.c:307,371", "part"),
     ]),
     ("物理层", C["gray"], C["lgray"], [
@@ -229,7 +229,7 @@ SEQ = [
     ("msg", 0, 3, "CMD52 W F1 0x1000e ← ALP_AVAIL_REQ；读到 ALP_AVAIL(0x40)", "brcmfmac.c:581"),
     ("phase", "③ backplane 窗口：读 chipid、扫描 EROM、停 CPU", C["teal"]),
     ("msg", 0, 3, "3×CMD52 W F1 0x1000a/b/c ← 00,00,18（窗口 0x18000000）", "brcmfmac.c:444"),
-    ("msg", 3, 5, "CMD53 R F1 0x8000 4B → ChipCommon 0x18000000 chipid", "brcmfmac.c:2538"),
+    ("msg", 3, 5, "CMD53 R F1 0x8000 4B → ChipCommon 0x18000000 chipid", "brcmfmac.c:2543"),
     ("msg", 3, 5, "读 0x180000fc → EROM，逐条描述符 → 核列表", "brcmfmac.c:682"),
     ("stop", 3, 5, "BCM43430(3B)：没有 CR4 核 → ‘AI core enumeration failed’", C["red"]),
     ("msg", 3, 5, "wrapper IOCTL=CPUHALT、RESET_CTL：停 CR4，D11 保持复位", "brcmfmac.c:817"),
@@ -245,10 +245,10 @@ SEQ = [
     ("msg", 3, 5, "HOSTINTMASK=0xf0|bit29；WATERMARK/DEVCTL/MESBUSY", "brcmfmac.c:1028-1042"),
     ("msg", 5, 3, "TOHOSTMAILBOXDATA：FWREADY/DEVREADY；回 SMB_INT_ACK", "brcmfmac.c:1044-1068"),
     ("phase", "⑥ 控制通道：一条 iovar \"ver\"（brcmf_dcmd）", C["orange"]),
-    ("msg", 0, 4, "CMD53 W F2 fixed：SDPCM(ch0) + BCDC(cmd 262) + \"ver\\0\"", "brcmfmac.c:1881"),
+    ("msg", 0, 4, "CMD53 W F2 fixed：SDPCM(ch0) + BCDC(cmd 262) + \"ver\\0\"", "brcmfmac.c:1886"),
     ("msg", 4, 5, "F2 DMA → 固件队列", ""),
     ("msg", 5, 3, "回复入队：INTSTATUS bit6 FRAME_IND", ""),
-    ("msg", 2, 1, "INT_PENDING bit1 → 中断周期拉低 DAT1 → IRQ 62", "arasan_sdio.c:614"),
+    ("msg", 2, 1, "INT_PENDING bit1 → 中断周期拉低 DAT1 → IRQ 62", "arasan_sdio.c:647"),
     ("msg", 0, 2, "CMD52 R F0 0x05 → bit1=1（不是伪中断）", "brcmfmac.c:1442"),
     ("msg", 0, 3, "CMD53 R F1 INTSTATUS → 写 1 清零（W1C）", "brcmfmac.c:1448-1460"),
     ("msg", 4, 0, "CMD53 R F2 64B 取 len，再读余下 → ch0 → ctl[]，id 匹配", "brcmfmac.c:1480,1587"),
@@ -412,7 +412,7 @@ def formats():
         (8, 4, "flags：id<<16 | ifidx<<12 | SET(2) | ERR(1)", C["lblue"]),
         (12, 4, "status（固件错误码）", C["lred"])], 16, [
         "例：iovar \"ver\" GET → cmd=262 len=259(4+255) flags=0x00010000，载荷 \"ver\\0\"，SDPCM len=287 → 线上 288B；"
-        "回复同 id，载荷为版本字符串（brcmfmac.c:2121）"], unit="byte")
+        "回复同 id，载荷为版本字符串（brcmfmac.c:2126）"], unit="byte")
     y = bitfield(s, X, y, BW, "BCDC 数据头 4 字节（ch1/ch2，struct brcmf_bcdc_header，brcmfmac.c:214）", [
         (0, 1, "flags(ver<<4)", C["lorange"]), (1, 1, "prio", C["lgreen"]),
         (2, 1, "flags2(ifidx)", C["lblue"]), (3, 1, "doff×4", C["lteal"])], 4, [
@@ -425,7 +425,7 @@ def formats():
         (40, 8, "auth/datalen", C["lgray"]), (48, 6, "addr", C["lblue"]),
         (54, 16, "ifname", C["lgray"]), (70, 2, "if/bss", C["lgray"])], 72, [
         "bcmeth = subtype 0x8001、length、version、OUI 00:10:18、usr_subtype 1",
-        "订阅：iovar event_msgs 位图 16B，驱动打开 0,1,2,3,5,6,7,8,9,11,12,16,19,46（SET_SSID/JOIN/AUTH/ASSOC/LINK/PSK_SUP…，brcmfmac.c:2320）"],
+        "订阅：iovar event_msgs 位图 16B，驱动打开 0,1,2,3,5,6,7,8,9,11,12,16,19,46（SET_SSID/JOIN/AUTH/ASSOC/LINK/PSK_SUP…，brcmfmac.c:2325）"],
         unit="byte")
     s.save(os.path.join(OUT, "sdio-wifi-formats.svg"), y + 6)
 

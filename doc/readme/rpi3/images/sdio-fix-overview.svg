@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="532" viewBox="0 0 1180 532" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1180" height="532" fill="#fafbfc"/><text x="20.0" y="30.0" font-size="18" fill="#111" text-anchor="start" font-weight="bold">树莓派 3 SDIO Wi-Fi：问题 → 原因 → 修改 → 实板结果</text>
+<text x="20.0" y="52.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">1–6：原来列出的 6 个 SDIO 问题；A–C：3B+ 实板上新发现的问题</text>
+<rect x="20.0" y="72.0" width="40.0" height="26.0" rx="0" fill="#e3e8ef" fill-opacity="1" stroke="#b0bac8" stroke-width="1"/>
+<text x="28.0" y="90.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">#</text>
+<rect x="60.0" y="72.0" width="190.0" height="26.0" rx="0" fill="#e3e8ef" fill-opacity="1" stroke="#b0bac8" stroke-width="1"/>
+<text x="68.0" y="90.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">问题</text>
+<rect x="250.0" y="72.0" width="300.0" height="26.0" rx="0" fill="#e3e8ef" fill-opacity="1" stroke="#b0bac8" stroke-width="1"/>
+<text x="258.0" y="90.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">原因</text>
+<rect x="550.0" y="72.0" width="300.0" height="26.0" rx="0" fill="#e3e8ef" fill-opacity="1" stroke="#b0bac8" stroke-width="1"/>
+<text x="558.0" y="90.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">修改</text>
+<rect x="850.0" y="72.0" width="70.0" height="26.0" rx="0" fill="#e3e8ef" fill-opacity="1" stroke="#b0bac8" stroke-width="1"/>
+<text x="858.0" y="90.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">状态</text>
+<rect x="920.0" y="72.0" width="240.0" height="26.0" rx="0" fill="#e3e8ef" fill-opacity="1" stroke="#b0bac8" stroke-width="1"/>
+<text x="928.0" y="90.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">实板</text>
+<rect x="20.0" y="98.0" width="40.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="60.0" y="98.0" width="190.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="250.0" y="98.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="550.0" y="98.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="850.0" y="98.0" width="70.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="920.0" y="98.0" width="240.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<text x="40.0" y="126.0" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="bold">1</text>
+<text x="68.0" y="126.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">64 B CRC 上限</text>
+<text x="258.0" y="117.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">F1 字节模式 CMD53 超过块大小(64)</text>
+<text x="258.0" y="134.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">就出 CRC；以前从不设 FBR 块大小</text>
+<text x="558.0" y="117.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">FBR 块大小 F1=64、F2=512；整块走</text>
+<text x="558.0" y="134.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">块模式，字节模式只发零头</text>
+<text x="928.0" y="117.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">固件 600 KB 走块模式写完，</text>
+<text x="928.0" y="134.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">无重试</text>
+<rect x="858.0" y="110.0" width="54.0" height="22.0" rx="11" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="885.0" y="126.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">解决</text>
+<rect x="20.0" y="144.0" width="40.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="60.0" y="144.0" width="190.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="250.0" y="144.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="550.0" y="144.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="850.0" y="144.0" width="70.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="920.0" y="144.0" width="240.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<text x="40.0" y="172.0" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="bold">2</text>
+<text x="68.0" y="172.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">块模式 / 多块 / 窗口缓存</text>
+<text x="258.0" y="163.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">每次最多 64 B；每条 backplane</text>
+<text x="258.0" y="180.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">访问前都写 3 条 CMD52 设窗口</text>
+<text x="558.0" y="163.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">sdio_rw()：最多 511 块/条；</text>
+<text x="558.0" y="180.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">窗口不变就不再写 SBADDR</text>
+<text x="928.0" y="163.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">固件下载 550 ms</text>
+<rect x="858.0" y="156.0" width="54.0" height="22.0" rx="11" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="885.0" y="172.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">解决</text>
+<rect x="20.0" y="190.0" width="40.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="60.0" y="190.0" width="190.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="250.0" y="190.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="550.0" y="190.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="850.0" y="190.0" width="70.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="920.0" y="190.0" width="240.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<text x="40.0" y="218.0" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="bold">3</text>
+<text x="68.0" y="218.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">主机 DMA (ADMA2)</text>
+<text x="258.0" y="209.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">实板 CAP0=0：控制器没有</text>
+<text x="258.0" y="226.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">ADMA2/SDMA（Linux 也只用 PIO）</text>
+<text x="558.0" y="209.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">改用系统 DMA（DREQ 11）：</text>
+<text x="558.0" y="226.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">ARASAN_DMA=1，默认关</text>
+<text x="928.0" y="209.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">硬件做不到 ADMA2；</text>
+<text x="928.0" y="226.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">系统 DMA 未上板</text>
+<rect x="858.0" y="202.0" width="54.0" height="22.0" rx="11" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
+<text x="885.0" y="218.0" font-size="12" fill="#b07d00" text-anchor="middle" font-weight="bold">部分</text>
+<rect x="20.0" y="236.0" width="40.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="60.0" y="236.0" width="190.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="250.0" y="236.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="550.0" y="236.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="850.0" y="236.0" width="70.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="920.0" y="236.0" width="240.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<text x="40.0" y="264.0" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="bold">4</text>
+<text x="68.0" y="264.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">50 MHz 高速</text>
+<text x="258.0" y="255.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">分频按 2 的幂算，标称 25 MHz</text>
+<text x="258.0" y="272.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">实际只有 12.5 MHz</text>
+<text x="558.0" y="255.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">SDHCI 3.0 分频 base/(2N)；CCCR</text>
+<text x="558.0" y="272.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">EHS + CIS 读回比较后切 50 MHz</text>
+<text x="928.0" y="255.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">sdio: high speed,</text>
+<text x="928.0" y="272.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">bus clock 50000000 Hz</text>
+<rect x="858.0" y="248.0" width="54.0" height="22.0" rx="11" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="885.0" y="264.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">解决</text>
+<rect x="20.0" y="282.0" width="40.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="60.0" y="282.0" width="190.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="250.0" y="282.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="550.0" y="282.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="850.0" y="282.0" width="70.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="920.0" y="282.0" width="240.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<text x="40.0" y="310.0" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="bold">5</text>
+<text x="68.0" y="310.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">glom 超帧</text>
+<text x="258.0" y="301.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">自写的 glom 读法在实板上</text>
+<text x="258.0" y="318.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">关联失败</text>
+<text x="558.0" y="301.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">改用 rpi3-java：超帧拆分 +</text>
+<text x="558.0" y="318.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">RF_TERM；bus:rxglom=0</text>
+<text x="928.0" y="301.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">接收正确；不主动</text>
+<text x="928.0" y="318.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">要求 glom</text>
+<rect x="858.0" y="294.0" width="54.0" height="22.0" rx="11" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
+<text x="885.0" y="310.0" font-size="12" fill="#b07d00" text-anchor="middle" font-weight="bold">部分</text>
+<rect x="20.0" y="328.0" width="40.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="60.0" y="328.0" width="190.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="250.0" y="328.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="550.0" y="328.0" width="300.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="850.0" y="328.0" width="70.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="920.0" y="328.0" width="240.0" height="46.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<text x="40.0" y="356.0" font-size="14" fill="#1f5fae" text-anchor="middle" font-weight="bold">6</text>
+<text x="68.0" y="356.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">SDPCM credit 流控</text>
+<text x="258.0" y="347.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">从不看 tx_max，一帧一等</text>
+<text x="558.0" y="347.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">rpi3-java：有 credit 直接发，</text>
+<text x="558.0" y="364.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">没有就边读边等 ≤20 ms</text>
+<text x="928.0" y="347.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">window=40，</text>
+<text x="928.0" y="364.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">credit-wait=0</text>
+<rect x="858.0" y="340.0" width="54.0" height="22.0" rx="11" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="885.0" y="356.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">解决</text>
+<rect x="20.0" y="374.0" width="40.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="60.0" y="374.0" width="190.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="250.0" y="374.0" width="300.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="550.0" y="374.0" width="300.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="850.0" y="374.0" width="70.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="920.0" y="374.0" width="240.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<text x="40.0" y="402.0" font-size="14" fill="#7b3fb3" text-anchor="middle" font-weight="bold">A</text>
+<text x="68.0" y="402.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">固件末尾校验误报</text>
+<text x="258.0" y="393.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">609309 字节不是 4 的倍数，</text>
+<text x="258.0" y="410.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">从奇数地址 0x94bdd 读回错位</text>
+<text x="558.0" y="393.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">只比较对齐的整字；不一致</text>
+<text x="558.0" y="410.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">只警告（d732a44）</text>
+<text x="928.0" y="393.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">reset-vector verified</text>
+<rect x="858.0" y="386.0" width="54.0" height="22.0" rx="11" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="885.0" y="402.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">解决</text>
+<rect x="20.0" y="420.0" width="40.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="60.0" y="420.0" width="190.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="250.0" y="420.0" width="300.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="550.0" y="420.0" width="300.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="850.0" y="420.0" width="70.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="920.0" y="420.0" width="240.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<text x="40.0" y="448.0" font-size="14" fill="#7b3fb3" text-anchor="middle" font-weight="bold">B</text>
+<text x="68.0" y="448.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">卡中断风暴</text>
+<text x="258.0" y="439.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">IRPT_MASK 一直开，只开关</text>
+<text x="258.0" y="456.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">IRPT_EN：重开即再触发</text>
+<text x="558.0" y="439.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">按 SDHCI 规范同时开关检测</text>
+<text x="558.0" y="456.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">与信号（7e999b7）</text>
+<text x="928.0" y="439.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">伪中断 269 → 0；</text>
+<text x="928.0" y="456.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">IRQ 300+ → 35</text>
+<rect x="858.0" y="432.0" width="54.0" height="22.0" rx="11" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="885.0" y="448.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">解决</text>
+<rect x="20.0" y="466.0" width="40.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="60.0" y="466.0" width="190.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="250.0" y="466.0" width="300.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="550.0" y="466.0" width="300.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="850.0" y="466.0" width="70.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<rect x="920.0" y="466.0" width="240.0" height="46.0" rx="0" fill="#f6f1fb" fill-opacity="1" stroke="#d0d6de" stroke-width="1"/>
+<text x="40.0" y="494.0" font-size="14" fill="#7b3fb3" text-anchor="middle" font-weight="bold">C</text>
+<text x="68.0" y="494.0" font-size="13" fill="#222" text-anchor="start" font-weight="bold">DHCP 忙轮询</text>
+<text x="258.0" y="485.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">poll 钩子每次都调度 NAPI，</text>
+<text x="258.0" y="502.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">每次一条 CMD52</text>
+<text x="558.0" y="485.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">只在有挂起中断时调度</text>
+<text x="558.0" y="502.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">（587db88）</text>
+<text x="928.0" y="485.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">0.6 s 内 28209 次空跑；</text>
+<text x="928.0" y="502.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">修改待实板验证</text>
+<rect x="858.0" y="478.0" width="54.0" height="22.0" rx="11" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="885.0" y="494.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">解决</text></svg>

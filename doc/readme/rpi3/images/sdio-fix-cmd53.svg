@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="559" viewBox="0 0 1080 559" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1080" height="559" fill="#fafbfc"/><text x="20.0" y="30.0" font-size="18" fill="#111" text-anchor="start" font-weight="bold">问题 1、2：64 B 上限、块模式和窗口缓存</text>
+<text x="20.0" y="52.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">CMD53 有两种模式：字节模式（count = 字节数）和块模式（count = 块数，块大小由 FBR 设定）</text>
+<rect x="20.0" y="75.0" width="500.0" height="150.0" rx="4" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1.4"/>
+<text x="30.0" y="95.0" font-size="13" fill="#c62828" text-anchor="start" font-weight="bold">以前：只用字节模式，从不设 FBR 块大小</text>
+<text x="30.0" y="115.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">F1 一次发 512 / 256 / 128 B 的字节模式 CMD53</text>
+<text x="30.0" y="132.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">→ 芯片回 data CRC 错误，只有 64 B 稳定</text>
+<text x="30.0" y="149.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">驱动只好把上限一路减半到 64 B</text>
+<text x="30.0" y="166.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">600 KB 固件 = 9500 多条 CMD53，</text>
+<text x="30.0" y="183.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">每条前面还有 3 条 CMD52 设窗口</text>
+<rect x="560.0" y="75.0" width="500.0" height="150.0" rx="4" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.4"/>
+<text x="570.0" y="95.0" font-size="13" fill="#b07d00" text-anchor="start" font-weight="bold">原因：F1 字节模式不能超过块大小</text>
+<text x="570.0" y="115.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">BCM4345 的 F1 块大小是 64 B</text>
+<text x="570.0" y="132.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">SDIO 规范允许卡把字节模式限制在块大小以内</text>
+<text x="570.0" y="149.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">（Linux：MMC_QUIRK_BLKSZ_FOR_BYTE_MODE）</text>
+<text x="570.0" y="166.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">Linux 的 sdio_io_rw_ext_helper() 整块走块模式，</text>
+<text x="570.0" y="183.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">所以 Linux 在 F1 上从不发 &gt;64 B 的字节模式</text>
+<text x="20.0" y="250.0" font-size="14" fill="#2e7d32" text-anchor="start" font-weight="bold">现在：sdio_rw() 把一次传输拆成「整块（块模式）+ 零头（字节模式）」</text>
+<text x="20.0" y="270.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">例：固件最后一段 3101 B，F1 块大小 64</text>
+<rect x="20.0" y="284.0" width="1030.3" height="40.0" rx="2" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<line x1="41.5" y1="286.0" x2="41.5" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="62.9" y1="286.0" x2="62.9" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="84.4" y1="286.0" x2="84.4" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="105.9" y1="286.0" x2="105.9" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="127.3" y1="286.0" x2="127.3" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="148.8" y1="286.0" x2="148.8" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="170.2" y1="286.0" x2="170.2" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="191.7" y1="286.0" x2="191.7" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="213.2" y1="286.0" x2="213.2" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="234.6" y1="286.0" x2="234.6" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="256.1" y1="286.0" x2="256.1" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="277.6" y1="286.0" x2="277.6" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="299.0" y1="286.0" x2="299.0" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="320.5" y1="286.0" x2="320.5" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="342.0" y1="286.0" x2="342.0" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="363.4" y1="286.0" x2="363.4" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="384.9" y1="286.0" x2="384.9" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="406.4" y1="286.0" x2="406.4" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="427.8" y1="286.0" x2="427.8" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="449.3" y1="286.0" x2="449.3" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="470.7" y1="286.0" x2="470.7" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="492.2" y1="286.0" x2="492.2" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="513.7" y1="286.0" x2="513.7" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="535.1" y1="286.0" x2="535.1" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="556.6" y1="286.0" x2="556.6" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="578.1" y1="286.0" x2="578.1" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="599.5" y1="286.0" x2="599.5" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="621.0" y1="286.0" x2="621.0" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="642.5" y1="286.0" x2="642.5" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="663.9" y1="286.0" x2="663.9" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="685.4" y1="286.0" x2="685.4" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="706.8" y1="286.0" x2="706.8" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="728.3" y1="286.0" x2="728.3" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="749.8" y1="286.0" x2="749.8" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="771.2" y1="286.0" x2="771.2" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="792.7" y1="286.0" x2="792.7" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="814.2" y1="286.0" x2="814.2" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="835.6" y1="286.0" x2="835.6" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="857.1" y1="286.0" x2="857.1" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="878.6" y1="286.0" x2="878.6" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="900.0" y1="286.0" x2="900.0" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="921.5" y1="286.0" x2="921.5" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="943.0" y1="286.0" x2="943.0" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="964.4" y1="286.0" x2="964.4" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="985.9" y1="286.0" x2="985.9" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="1007.3" y1="286.0" x2="1007.3" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<line x1="1028.8" y1="286.0" x2="1028.8" y2="322.0" stroke="#9ccc9f" stroke-width="0.6"/>
+<text x="535.1" y="309.0" font-size="13" fill="#2e7d32" text-anchor="middle" font-weight="bold">48 块 × 64 B = 3072 B：一条块模式 CMD53（count=48）</text>
+<rect x="1050.3" y="284.0" width="9.7" height="40.0" rx="2" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="1060.0" y="344.0" font-size="12" fill="#c25a00" text-anchor="end" font-weight="normal">29 B：一条字节模式 CMD53</text>
+<line x1="1055.1" y1="332.0" x2="1055.1" y2="325.0" stroke="#c25a00" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="20.0" y="369.0" width="330.0" height="150.0" rx="4" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="30.0" y="389.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold">块大小（brcmf_probe）</text>
+<text x="30.0" y="409.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">FBR1 0x110/0x111 &lt;- 64</text>
+<text x="30.0" y="426.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">FBR2 0x210/0x211 &lt;- 512</text>
+<text x="30.0" y="443.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">写完读回确认；CCCR SMB=1 且</text>
+<text x="30.0" y="460.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">主机 max_blocks&gt;1 才开块模式</text>
+<text x="30.0" y="477.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">SDIO_BLOCK_MODE=0 可关掉对比</text>
+<rect x="375.0" y="369.0" width="330.0" height="150.0" rx="4" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<text x="385.0" y="389.0" font-size="13" fill="#7b3fb3" text-anchor="start" font-weight="bold">出错退路（brcmf_backplane_transfer）</text>
+<text x="385.0" y="409.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">块模式 CMD53 出错 → 本次开机</text>
+<text x="385.0" y="426.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">改用字节模式</text>
+<text x="385.0" y="443.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">字节模式出错 → 上限减半</text>
+<text x="385.0" y="460.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">（最小 4 B，即原来的行为）</text>
+<text x="385.0" y="477.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">主机每条最多 511 块</text>
+<rect x="730.0" y="369.0" width="330.0" height="150.0" rx="4" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<text x="740.0" y="389.0" font-size="13" fill="#00796b" text-anchor="start" font-weight="bold">窗口缓存（brcmf_set_backplane_window）</text>
+<text x="740.0" y="409.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">backplane 地址高 17 位写进</text>
+<text x="740.0" y="426.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">SBADDR 0x1000a/b/c（3 条 CMD52）</text>
+<text x="740.0" y="443.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">记住当前窗口，相同就跳过</text>
+<text x="740.0" y="460.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">任何传输出错都作废缓存</text>
+<text x="740.0" y="477.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">固件 19 个 32 KB 窗口 → 19 次</text>
+<text x="20.0" y="539.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal">实板：brcmfmac: firmware reset-vector=b83ef198 verified (550 ms, F1 block mode)；全程没有 “block-mode CMD53 failed”</text></svg>

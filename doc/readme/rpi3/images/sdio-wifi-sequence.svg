@@ -64,7 +64,7 @@
 <text x="1030.0" y="520.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:444</text>
 <line x1="605.8" y1="552.0" x2="929.2" y2="552.0" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
 <text x="611.8" y="546.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="normal">CMD53 R F1 0x8000 4B → ChipCommon 0x18000000 chipid</text>
-<text x="1030.0" y="550.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:2538</text>
+<text x="1030.0" y="550.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:2543</text>
 <line x1="605.8" y1="582.0" x2="929.2" y2="582.0" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
 <text x="611.8" y="576.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="normal">读 0x180000fc → EROM，逐条描述符 → 核列表</text>
 <text x="1030.0" y="580.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:682</text>
@@ -110,14 +110,14 @@
 <text x="34.0" y="1014.0" font-size="14" fill="#c25a00" text-anchor="start" font-weight="bold">⑥ 控制通道：一条 iovar "ver"（brcmf_dcmd）</text>
 <line x1="120.8" y1="1046.0" x2="767.5" y2="1046.0" stroke="#b07d00" stroke-width="1.6" marker-end="url(#ar)"/>
 <text x="126.8" y="1040.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="normal">CMD53 W F2 fixed：SDPCM(ch0) + BCDC(cmd 262) + "ver\0"</text>
-<text x="1030.0" y="1044.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1881</text>
+<text x="1030.0" y="1044.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1886</text>
 <line x1="767.5" y1="1076.0" x2="929.2" y2="1076.0" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
 <text x="773.5" y="1070.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="normal">F2 DMA → 固件队列</text>
 <line x1="929.2" y1="1106.0" x2="605.8" y2="1106.0" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
 <text x="611.8" y="1100.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="normal">回复入队：INTSTATUS bit6 FRAME_IND</text>
 <line x1="444.2" y1="1136.0" x2="282.5" y2="1136.0" stroke="#1f5fae" stroke-width="1.6" marker-end="url(#ar)"/>
 <text x="288.5" y="1130.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="normal">INT_PENDING bit1 → 中断周期拉低 DAT1 → IRQ 62</text>
-<text x="1030.0" y="1134.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">arasan_sdio.c:614</text>
+<text x="1030.0" y="1134.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">arasan_sdio.c:647</text>
 <line x1="120.8" y1="1166.0" x2="444.2" y2="1166.0" stroke="#1f5fae" stroke-width="1.6" marker-end="url(#ar)"/>
 <text x="126.8" y="1160.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="normal">CMD52 R F0 0x05 → bit1=1（不是伪中断）</text>
 <text x="1030.0" y="1164.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1442</text>

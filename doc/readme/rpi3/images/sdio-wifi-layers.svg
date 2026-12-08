@@ -10,12 +10,12 @@
 <rect x="30.0" y="102.0" width="170.0" height="86.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
 <text x="115.0" y="150.0" font-size="15" fill="#7b3fb3" text-anchor="middle" font-weight="bold">应用 / 网络栈</text>
 <text x="216.0" y="126.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">/bin/wifi → connect(ssid, psk)：DOWN/UP、event_msgs、SET_SSID…</text>
-<text x="960.0" y="126.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:2284</text>
+<text x="960.0" y="126.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:2289</text>
 <rect x="1290.0" y="113.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="126.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="133.0" x2="1360.0" y2="133.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="150.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">wlan0 net_device：xmit / NAPI 收包 → net_rx_dev</text>
-<text x="960.0" y="150.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1670,1693</text>
+<text x="960.0" y="150.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1670,1698</text>
 <rect x="1290.0" y="137.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="150.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="157.0" x2="1360.0" y2="157.0" stroke="#e3e6ea" stroke-width="1"/>
@@ -28,12 +28,12 @@
 <text x="115.0" y="261.0" font-size="15" fill="#c25a00" text-anchor="middle" font-weight="bold">Broadcom 协议</text>
 <text x="115.0" y="279.0" font-size="15" fill="#c25a00" text-anchor="middle" font-weight="bold">BCDC</text>
 <text x="216.0" y="222.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">ch0 控制：BCDC ioctl 头 16B（cmd/len/flags=id&lt;&lt;16|SET/status）</text>
-<text x="960.0" y="222.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:207,1881</text>
+<text x="960.0" y="222.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:207,1886</text>
 <rect x="1290.0" y="209.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="222.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="229.0" x2="1360.0" y2="229.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="246.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">iovar = GET_VAR(262)/SET_VAR(263) + "name\0" + 值</text>
-<text x="960.0" y="246.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1974</text>
+<text x="960.0" y="246.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:1979</text>
 <rect x="1290.0" y="233.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="246.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="253.0" x2="1360.0" y2="253.0" stroke="#e3e6ea" stroke-width="1"/>
@@ -103,7 +103,7 @@
 <text x="1325.0" y="582.0" font-size="12" fill="#c62828" text-anchor="middle" font-weight="bold">未实现</text>
 <line x1="210.0" y1="589.0" x2="1360.0" y2="589.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="606.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">固件 BIN、NVRAM(TXT+token)、CLM(iovar clmload)</text>
-<text x="960.0" y="606.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:843,971,2072</text>
+<text x="960.0" y="606.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brcmfmac.c:843,971,2077</text>
 <rect x="1290.0" y="593.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="606.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="613.0" x2="1360.0" y2="613.0" stroke="#e3e6ea" stroke-width="1"/>
@@ -201,7 +201,7 @@
 <text x="1325.0" y="1086.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="1093.0" x2="1360.0" y2="1093.0" stroke="#e3e6ea" stroke-width="1"/>
 <text x="216.0" y="1110.0" font-size="13" fill="#222" text-anchor="start" font-weight="normal">卡中断 INT_CARD_INT → GIC IRQ 62 → NAPI；连续 8 次伪中断才延后 1 tick</text>
-<text x="960.0" y="1110.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">arasan_sdio.c:614; trap.c:209</text>
+<text x="960.0" y="1110.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">arasan_sdio.c:647; trap.c:209</text>
 <rect x="1290.0" y="1097.0" width="70.0" height="17.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1325.0" y="1110.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">已实现</text>
 <line x1="210.0" y1="1117.0" x2="1360.0" y2="1117.0" stroke="#e3e6ea" stroke-width="1"/>
