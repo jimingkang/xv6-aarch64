@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="994" viewBox="0 0 1400 994" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1400" height="994" fill="#fafbfc"/><text x="30.0" y="30.0" font-size="22" fill="#222" text-anchor="start" font-weight="bold">SDIO Wi-Fi 各层格式（逐位/逐字节），数值按本仓库代码计算</text>
+<text x="40.0" y="64.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">CMD52 IO_RW_DIRECT 参数（sdio.c:244）</text>
+<rect x="40.0" y="72.0" width="41.2" height="34.0" rx="0" fill="#ffe6d2" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="60.6" y="93.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">R/W</text>
+<text x="42.0" y="119.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">31</text>
+<rect x="81.2" y="72.0" width="123.8" height="34.0" rx="0" fill="#dbe9fb" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="143.1" y="93.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">FN</text>
+<text x="83.2" y="119.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">30</text>
+<text x="203.0" y="119.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">28</text>
+<rect x="205.0" y="72.0" width="41.2" height="34.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="225.6" y="93.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">RAW</text>
+<text x="207.0" y="119.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">27</text>
+<rect x="246.2" y="72.0" width="41.2" height="34.0" rx="0" fill="#fff" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="266.9" y="93.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">0</text>
+<text x="248.2" y="119.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">26</text>
+<rect x="287.5" y="72.0" width="701.2" height="34.0" rx="0" fill="#d7f2ee" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="638.1" y="93.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">寄存器地址（17 位）</text>
+<text x="289.5" y="119.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">25</text>
+<text x="986.8" y="119.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">9</text>
+<rect x="988.8" y="72.0" width="41.2" height="34.0" rx="0" fill="#fff" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="1009.4" y="93.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">0</text>
+<text x="990.8" y="119.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">8</text>
+<rect x="1030.0" y="72.0" width="330.0" height="34.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="1195.0" y="93.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">写数据 / 读时 0</text>
+<text x="1032.0" y="119.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">7</text>
+<text x="1358.0" y="119.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="40.0" y="144.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">读 F0 0x05 INT_PENDING     arg=0x00000a00</text>
+<text x="40.0" y="161.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">写 F1 0x1000a SBADDRLOW=0x80 arg=0x92001480     RAW=1（读后写回）本仓库未用</text>
+<text x="40.0" y="188.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">CMD53 IO_RW_EXTENDED 参数（sdio.c:274）</text>
+<rect x="40.0" y="196.0" width="41.2" height="34.0" rx="0" fill="#ffe6d2" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="60.6" y="217.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">R/W</text>
+<text x="42.0" y="243.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">31</text>
+<rect x="81.2" y="196.0" width="123.8" height="34.0" rx="0" fill="#dbe9fb" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="143.1" y="217.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">FN</text>
+<text x="83.2" y="243.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">30</text>
+<text x="203.0" y="243.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">28</text>
+<rect x="205.0" y="196.0" width="41.2" height="34.0" rx="0" fill="#fde0e0" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="225.6" y="217.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">BLK</text>
+<text x="207.0" y="243.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">27</text>
+<rect x="246.2" y="196.0" width="41.2" height="34.0" rx="0" fill="#dff3df" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="266.9" y="217.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">OP</text>
+<text x="248.2" y="243.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">26</text>
+<rect x="287.5" y="196.0" width="701.2" height="34.0" rx="0" fill="#d7f2ee" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="638.1" y="217.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">起始地址（17 位）</text>
+<text x="289.5" y="243.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">25</text>
+<text x="986.8" y="243.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">9</text>
+<rect x="988.8" y="196.0" width="371.2" height="34.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="1174.4" y="217.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">字节数 / 块数（0 = 512）</text>
+<text x="990.8" y="243.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">8</text>
+<text x="1358.0" y="243.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="40.0" y="268.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">写固件一块 F1 0x9A00 512B 自增    arg=0x95340000     读 F2 帧头 0x8000 64B 固定   arg=0x21000040</text>
+<text x="40.0" y="285.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">BLK=1 块模式：计数为块数，块长取 FBR(fn)+0x10/0x11 —— 本仓库只用 BLK=0，块大小寄存器从未设置</text>
+<text x="40.0" y="312.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">R4（CMD5 响应，48 位帧中的 32 位载荷 = RESP0；无 CRC，arasan_sdio.c:262）</text>
+<rect x="40.0" y="320.0" width="41.2" height="34.0" rx="0" fill="#dff3df" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="60.6" y="341.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">C</text>
+<text x="42.0" y="367.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">31</text>
+<rect x="81.2" y="320.0" width="123.8" height="34.0" rx="0" fill="#dbe9fb" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="143.1" y="341.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">功能数</text>
+<text x="83.2" y="367.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">30</text>
+<text x="203.0" y="367.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">28</text>
+<rect x="205.0" y="320.0" width="41.2" height="34.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="225.6" y="341.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">MP</text>
+<text x="207.0" y="367.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">27</text>
+<rect x="246.2" y="320.0" width="123.8" height="34.0" rx="0" fill="#fff" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="308.1" y="341.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">填充</text>
+<text x="248.2" y="367.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">26</text>
+<text x="368.0" y="367.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">24</text>
+<rect x="370.0" y="320.0" width="990.0" height="34.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="865.0" y="341.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">I/O OCR（电压窗：bit20=3.2-3.3 V，bit21=3.3-3.4 V…）</text>
+<text x="372.0" y="367.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">23</text>
+<text x="1358.0" y="367.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="40.0" y="392.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">C=IORDY（卡已上电就绪）。sdio.c:419 用第一次 R4 的 OCR 作为参数重发 CMD5，直到 C=1；功能数=2（F1、F2）</text>
+<text x="40.0" y="419.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">R5（CMD52/53 响应 RESP0；sdio.c:247 把 flags&amp;0xcb 视为错误）</text>
+<rect x="40.0" y="427.0" width="660.0" height="34.0" rx="0" fill="#fff" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="370.0" y="448.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">填充</text>
+<text x="42.0" y="474.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">31</text>
+<text x="698.0" y="474.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">16</text>
+<rect x="700.0" y="427.0" width="41.2" height="34.0" rx="0" fill="#fde0e0" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="720.6" y="448.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">CRC</text>
+<text x="702.0" y="474.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">15</text>
+<rect x="741.2" y="427.0" width="41.2" height="34.0" rx="0" fill="#fde0e0" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="761.9" y="448.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">ILL</text>
+<text x="743.2" y="474.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">14</text>
+<rect x="782.5" y="427.0" width="82.5" height="34.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="823.8" y="448.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">状态</text>
+<text x="784.5" y="474.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">13</text>
+<text x="863.0" y="474.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">12</text>
+<rect x="865.0" y="427.0" width="41.2" height="34.0" rx="0" fill="#fde0e0" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="885.6" y="448.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">ERR</text>
+<text x="867.0" y="474.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">11</text>
+<rect x="906.2" y="427.0" width="41.2" height="34.0" rx="0" fill="#fff" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="926.9" y="448.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">-</text>
+<text x="908.2" y="474.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">10</text>
+<rect x="947.5" y="427.0" width="41.2" height="34.0" rx="0" fill="#fde0e0" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="968.1" y="448.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">FN</text>
+<text x="949.5" y="474.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">9</text>
+<rect x="988.8" y="427.0" width="41.2" height="34.0" rx="0" fill="#fde0e0" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="1009.4" y="448.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">OOR</text>
+<text x="990.8" y="474.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">8</text>
+<rect x="1030.0" y="427.0" width="330.0" height="34.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="1195.0" y="448.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">读出的数据</text>
+<text x="1032.0" y="474.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">7</text>
+<text x="1358.0" y="474.0" font-size="10" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="40.0" y="499.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">状态 bit13:12 = DIS/CMD/TRN；0xcb00 = COM_CRC_ERROR | ILLEGAL_COMMAND | ERROR | FUNCTION_NUMBER | OUT_OF_RANGE；CMD52 读的值在 bit7:0，从 CMD 线返回</text>
+<text x="40.0" y="526.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">SDPCM 帧头 12 字节（小端；TX brcmfmac.c:980，RX brcmfmac.c:1249-1270）</text>
+<rect x="40.0" y="534.0" width="220.0" height="34.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="150.0" y="555.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">len</text>
+<text x="42.0" y="581.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+0</text>
+<rect x="260.0" y="534.0" width="220.0" height="34.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="370.0" y="555.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">~len</text>
+<text x="262.0" y="581.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+2</text>
+<rect x="480.0" y="534.0" width="110.0" height="34.0" rx="0" fill="#dff3df" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="535.0" y="555.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">seq</text>
+<text x="482.0" y="581.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+4</text>
+<rect x="590.0" y="534.0" width="110.0" height="34.0" rx="0" fill="#dbe9fb" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="645.0" y="555.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">ch|flags</text>
+<text x="592.0" y="581.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+5</text>
+<rect x="700.0" y="534.0" width="110.0" height="34.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="755.0" y="555.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">nextlen</text>
+<text x="702.0" y="581.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+6</text>
+<rect x="810.0" y="534.0" width="110.0" height="34.0" rx="0" fill="#d7f2ee" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="865.0" y="555.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">doff</text>
+<text x="812.0" y="581.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+7</text>
+<rect x="920.0" y="534.0" width="110.0" height="34.0" rx="0" fill="#fde0e0" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="975.0" y="555.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">fc</text>
+<text x="922.0" y="581.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+8</text>
+<rect x="1030.0" y="534.0" width="110.0" height="34.0" rx="0" fill="#fde0e0" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="1085.0" y="555.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">tx_max</text>
+<text x="1032.0" y="581.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+9</text>
+<rect x="1140.0" y="534.0" width="220.0" height="34.0" rx="0" fill="#fff" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="1250.0" y="555.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">保留</text>
+<text x="1142.0" y="581.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+10</text>
+<text x="40.0" y="606.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ch：0=控制(BCDC ioctl) 1=事件 2=数据 3=glom 超帧；doff=载荷起点（本驱动 TX 固定 12）</text>
+<text x="40.0" y="623.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">credit：固件在每个 RX 头里给出 tx_max，主机只能发 seq ∈ [tx_seq, tx_max)；fc 位图按优先级暂停 —— 本驱动不检查</text>
+<text x="40.0" y="650.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">BCDC 控制头 16 字节（ch0，struct brcmf_bcdc_dcmd，brcmfmac.c:172）</text>
+<rect x="40.0" y="658.0" width="330.0" height="34.0" rx="0" fill="#ffe6d2" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="205.0" y="679.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">cmd</text>
+<text x="42.0" y="705.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+0</text>
+<rect x="370.0" y="658.0" width="330.0" height="34.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="535.0" y="679.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">len</text>
+<text x="372.0" y="705.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+4</text>
+<rect x="700.0" y="658.0" width="330.0" height="34.0" rx="0" fill="#dbe9fb" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="865.0" y="679.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">flags：id&lt;&lt;16 | ifidx&lt;&lt;12 | SET(2) | ERR(1)</text>
+<text x="702.0" y="705.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+8</text>
+<rect x="1030.0" y="658.0" width="330.0" height="34.0" rx="0" fill="#fde0e0" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="1195.0" y="679.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">status（固件错误码）</text>
+<text x="1032.0" y="705.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+12</text>
+<text x="40.0" y="730.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">例：iovar "ver" GET → cmd=262 len=259(4+255) flags=0x00010000，载荷 "ver\0"，SDPCM len=287 → 线上 288B；回复同 id，载荷为版本字符串（brcmfmac.c:1776）</text>
+<text x="40.0" y="757.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">BCDC 数据头 4 字节（ch1/ch2，struct brcmf_bcdc_header，brcmfmac.c:179）</text>
+<rect x="40.0" y="765.0" width="330.0" height="34.0" rx="0" fill="#ffe6d2" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="205.0" y="786.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">flags(ver&lt;&lt;4)</text>
+<text x="42.0" y="812.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+0</text>
+<rect x="370.0" y="765.0" width="330.0" height="34.0" rx="0" fill="#dff3df" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="535.0" y="786.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">prio</text>
+<text x="372.0" y="812.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+1</text>
+<rect x="700.0" y="765.0" width="330.0" height="34.0" rx="0" fill="#dbe9fb" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="865.0" y="786.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">flags2(ifidx)</text>
+<text x="702.0" y="812.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+2</text>
+<rect x="1030.0" y="765.0" width="330.0" height="34.0" rx="0" fill="#d7f2ee" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="1195.0" y="786.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">doff×4</text>
+<text x="1032.0" y="812.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+3</text>
+<text x="40.0" y="837.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">TX：flags=0x20（版本 2），其余 0（brcmfmac.c:1006）；RX：跳过 4 + doff×4 字节后是以太帧（brcmfmac.c:1336）</text>
+<text x="40.0" y="864.0" font-size="14" fill="#222" text-anchor="start" font-weight="bold">事件包（ch1 载荷，BCDC 头之后；大端；brcmfmac.c:1303-1328）</text>
+<rect x="40.0" y="872.0" width="256.7" height="34.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="168.3" y="893.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">以太头 type=0x886c</text>
+<text x="42.0" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+0</text>
+<rect x="296.7" y="872.0" width="183.3" height="34.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="388.3" y="893.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">bcmeth 10B</text>
+<text x="298.7" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+14</text>
+<rect x="480.0" y="872.0" width="73.3" height="34.0" rx="0" fill="#ffe6d2" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="516.7" y="893.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">ver|flags</text>
+<text x="482.0" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+24</text>
+<rect x="553.3" y="872.0" width="73.3" height="34.0" rx="0" fill="#fde0e0" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="590.0" y="893.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">event_type</text>
+<text x="555.3" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+28</text>
+<rect x="626.7" y="872.0" width="73.3" height="34.0" rx="0" fill="#ffe6d2" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="663.3" y="893.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">status</text>
+<text x="628.7" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+32</text>
+<rect x="700.0" y="872.0" width="73.3" height="34.0" rx="0" fill="#ffe6d2" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="736.7" y="893.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">reason</text>
+<text x="702.0" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+36</text>
+<rect x="773.3" y="872.0" width="146.7" height="34.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="846.7" y="893.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">auth/datalen</text>
+<text x="775.3" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+40</text>
+<rect x="920.0" y="872.0" width="110.0" height="34.0" rx="0" fill="#dbe9fb" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="975.0" y="893.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">addr</text>
+<text x="922.0" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+48</text>
+<rect x="1030.0" y="872.0" width="293.3" height="34.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="1176.7" y="893.0" font-size="12" fill="#222" text-anchor="middle" font-weight="normal">ifname</text>
+<text x="1032.0" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+54</text>
+<rect x="1323.3" y="872.0" width="36.7" height="34.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#556" stroke-width="1"/>
+<text x="1341.7" y="893.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal">if/bss</text>
+<text x="1325.3" y="919.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+70</text>
+<text x="40.0" y="944.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">bcmeth = subtype 0x8001、length、version、OUI 00:10:18、usr_subtype 1</text>
+<text x="40.0" y="961.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">订阅：iovar event_msgs 位图 16B，驱动打开 0,1,2,3,5,6,7,8,9,11,12,16,19,46（SET_SSID/JOIN/AUTH/ASSOC/LINK/PSK_SUP…，brcmfmac.c:1972）</text></svg>

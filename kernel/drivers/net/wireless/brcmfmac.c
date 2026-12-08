@@ -14,6 +14,7 @@
 #include <kernel/net.h>
 #include <kernel/workqueue.h>
 #include <kernel/module.h>
+#include <kernel/sdio_trace.h>
 
 // Broadcom function-1 backplane aperture.  The three SBADDR registers select
 // one 32 KiB backplane window; bit 15 in the CMD53 address selects 32-bit
@@ -987,6 +988,10 @@ brcmf_sdpcm_header(struct brcmf_bus_state *bus, uint8 *p, uint16 length,
   p[4] = brcmf_bus.tx_seq++;
   p[5] = channel;
   p[7] = SDPCM_HEADER_LEN;
+#if SDIO_TRACE
+  printf("sdio-pcm: TX seq=%d ch=%d len=%d doff=%d\n",
+         p[4], channel, length, p[7]);
+#endif
 }
 
 static int
@@ -1261,6 +1266,13 @@ brcmf_rx_frame_locked(struct brcmf_bus_state *bus, uint8 *channel,
   }
   *channel = brcmf_bus.rx[5] & 0x0f;
   offset = brcmf_bus.rx[7];
+#if SDIO_TRACE
+  // rx[8] = flow-control bitmap, rx[9] = max TX sequence the firmware will
+  // accept (the "credit"); this driver does not yet honour it.
+  printf("sdio-pcm: RX seq=%d ch=%d len=%d nextlen=%d doff=%d fc=%x credit=%d\n",
+         brcmf_bus.rx[4], *channel, length, brcmf_bus.rx[6], offset,
+         brcmf_bus.rx[8], brcmf_bus.rx[9]);
+#endif
   if(offset < SDPCM_HEADER_LEN || offset > length)
     return -1;
   *payload = brcmf_bus.rx + offset;
@@ -1550,6 +1562,14 @@ brcmf_dcmd(struct brcmf_bus_state *bus, uint32 command, void *data, int length,
   frame_len = SDPCM_HEADER_LEN + sizeof(*request) + length;
   wire_len = (frame_len + 3) & ~3;
   brcmf_sdpcm_header(bus, brcmf_bus.tx, frame_len, SDPCM_CONTROL_CHANNEL);
+#if SDIO_TRACE
+  printf("sdio-bcdc: REQ cmd=%d len=%d id=%d %s%s%s\n", command, length, id,
+         set ? "SET" : "GET",
+         (command == BRCMF_C_GET_VAR || command == BRCMF_C_SET_VAR) && data ?
+           " iovar=" : "",
+         (command == BRCMF_C_GET_VAR || command == BRCMF_C_SET_VAR) && data ?
+           (char*)data : "");
+#endif
   brcmf_bus.ctl_len = 0;
   if(brcmf_f2_transfer(bus, 1, brcmf_bus.tx, wire_len) < 0)
     goto out;
@@ -1584,6 +1604,11 @@ brcmf_dcmd(struct brcmf_bus_state *bus, uint32 command, void *data, int length,
     goto out;
   }
   reply = (struct brcmf_bcdc_dcmd*)brcmf_bus.ctl;
+#if SDIO_TRACE
+  printf("sdio-bcdc: RSP cmd=%d len=%d id=%d flags=%x status=%d\n",
+         reply->cmd, reply->len, reply->flags >> 16, reply->flags,
+         reply->status);
+#endif
   if((reply->flags & BCDC_DCMD_ERROR) || reply->status != 0){
     // GET_BSSID returning NOTASSOCIATED is expected while an asynchronous
     // join is in progress; printing it forty times hides the useful event.

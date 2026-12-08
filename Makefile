@@ -297,6 +297,26 @@ $(USBKBD_TRACE_CONFIG): FORCE_USBKBD_TRACE_CONFIG
 $K/drivers/usb/host/dwc2.o $K/drivers/usb/core/usb.o \
 $K/drivers/input/usbkbd.o: $(USBKBD_TRACE_CONFIG) include/kernel/usbkbd_trace.h
 
+# On-board Wi-Fi SDIO path (include/kernel/sdio_trace.h,
+# doc/readme/rpi3/sdio-wifi-protocol.md):
+#   SDIO_TRACE=1  every CMD0/5/3/7/52/53 decoded + one line per SDPCM/BCDC frame
+#   SDIO_TRACE=2  + first 16 data bytes of every CMD53
+#   SDIO_TRACE_LIMIT=n  stop per-command lines after n (default 600, 0 = all)
+SDIO_TRACE ?= 0
+SDIO_TRACE_LIMIT ?= 600
+CFLAGS += -DSDIO_TRACE=$(SDIO_TRACE) -DSDIO_TRACE_LIMIT=$(SDIO_TRACE_LIMIT)
+SDIO_TRACE_CONFIG = $K/.sdio_trace.config
+.PHONY: FORCE_SDIO_TRACE_CONFIG
+FORCE_SDIO_TRACE_CONFIG:
+
+$(SDIO_TRACE_CONFIG): FORCE_SDIO_TRACE_CONFIG
+	@cfg='$(SDIO_TRACE) $(SDIO_TRACE_LIMIT)'; \
+	old=$$(test -f $@ && cat $@ || true); \
+	if test "$$old" != "$$cfg"; then printf '%s\n' "$$cfg" > $@; fi
+
+$K/drivers/mmc/core/sdio.o \
+$K/drivers/net/wireless/brcmfmac.o: $(SDIO_TRACE_CONFIG) include/kernel/sdio_trace.h
+
 # Disable PIE when possible (for Ubuntu 16.10 toolchain)
 ifneq ($(shell $(CC) -dumpspecs 2>/dev/null | grep -e '[^f]no-pie'),)
 CFLAGS += -fno-pie -no-pie

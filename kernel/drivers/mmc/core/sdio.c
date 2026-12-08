@@ -6,6 +6,7 @@
 #include <kernel/defs.h>
 #include <kernel/device.h>
 #include <kernel/sdio.h>
+#include <kernel/sdio_trace.h>
 
 #define CMD0   0
 #define CMD3   3
@@ -118,6 +119,75 @@ sdio_bus_exit(void)
   return bus_unregister(&mmc_bus);
 }
 
+#if SDIO_TRACE
+// One decoded line per command (make SDIO_TRACE=1, see sdio_trace.h).  The
+// argument and response layouts are those of SDIO spec 3.0 sections 5.1-5.3.
+static int sdio_trace_count;
+
+static void
+sdio_trace_cmd(struct mmc_request *mrq, int result)
+{
+  struct mmc_command *c = &mrq->cmd;
+  uint32 a = c->arg, r = c->response[0];
+
+  if(SDIO_TRACE_LIMIT && sdio_trace_count >= SDIO_TRACE_LIMIT){
+    if(sdio_trace_count++ == SDIO_TRACE_LIMIT)
+      printf("sdio-cmd: ... SDIO_TRACE_LIMIT=%d reached, command lines off\n",
+             SDIO_TRACE_LIMIT);
+    return;
+  }
+  sdio_trace_count++;
+  if(result < 0){
+    printf("sdio-cmd: CMD%d arg=%x -> host error (no/bad response)\n",
+           c->opcode, a);
+    return;
+  }
+  switch(c->opcode){
+  case CMD0:
+    printf("sdio-cmd: CMD0 GO_IDLE arg=%x (no response)\n", a);
+    break;
+  case CMD5:
+    printf("sdio-cmd: CMD5 IO_SEND_OP_COND arg=%x R4=%x IORDY=%d nfn=%d mem=%d ocr=%x\n",
+           a, r, (r >> 31) & 1, (r >> 28) & 7, (r >> 27) & 1, r & 0xffffff);
+    break;
+  case CMD3:
+    printf("sdio-cmd: CMD3 SEND_RELATIVE_ADDR R6=%x rca=%x status=%x\n",
+           r, r >> 16, r & 0xffff);
+    break;
+  case CMD7:
+    printf("sdio-cmd: CMD7 SELECT_CARD arg=%x R1b=%x\n", a, r);
+    break;
+  case CMD52:
+    printf("sdio-cmd: CMD52 %s F%d %x %s %x  arg=%x R5 flags=%x state=%d\n",
+           (a >> 31) ? "W" : "R", (a >> 28) & 7, (a >> 9) & 0x1ffff,
+           (a >> 31) ? "<-" : "->",
+           (a >> 31) ? (a & 0xff) : (r & 0xff), a, (r >> 8) & 0xff,
+           (r >> 12) & 3);
+    break;
+  case CMD53:
+    printf("sdio-cmd: CMD53 %s F%d %x %s %s count=%d  arg=%x R5 flags=%x\n",
+           (a >> 31) ? "W" : "R", (a >> 28) & 7, (a >> 9) & 0x1ffff,
+           (a >> 27) & 1 ? "block" : "byte",
+           (a >> 26) & 1 ? "inc" : "fixed",
+           (a & 0x1ff) ? (a & 0x1ff) : 512, a, (r >> 8) & 0xff);
+#if SDIO_TRACE >= 2
+    if(mrq->data){
+      uint8 *b = mrq->data->buffer;
+      int n = mrq->data->block_size < 16 ? mrq->data->block_size : 16;
+      printf("sdio-cmd:   data");
+      for(int i = 0; i < n; i++)
+        printf(" %x", b[i]);
+      printf("\n");
+    }
+#endif
+    break;
+  default:
+    printf("sdio-cmd: CMD%d arg=%x resp=%x\n", c->opcode, a, r);
+    break;
+  }
+}
+#endif
+
 static int
 mmc_request_sync(struct mmc_host *host, struct mmc_request *mrq)
 {
@@ -129,13 +199,21 @@ mmc_request_sync(struct mmc_host *host, struct mmc_request *mrq)
   // is no current proc and no other CPU can submit an MMC request.  xv6's
   // sleeplock records myproc()->pid, so use it only once process context
   // exists.  Runtime control/NAPI/workqueue requests always take the lock.
-  if(myproc() == 0)
-    return host->ops->request(host, mrq);
+  if(myproc() == 0){
+    result = host->ops->request(host, mrq);
+#if SDIO_TRACE
+    sdio_trace_cmd(mrq, result);
+#endif
+    return result;
+  }
   // The command, argument, interrupt-status and data registers belong to the
   // host, not to an SDIO function.  Serialize the whole transaction just as
   // Linux's MMC core serializes access while a caller owns the host.
   acquiresleep(&host->request_lock);
   result = host->ops->request(host, mrq);
+#if SDIO_TRACE
+  sdio_trace_cmd(mrq, result);
+#endif
   releasesleep(&host->request_lock);
   return result;
 }
