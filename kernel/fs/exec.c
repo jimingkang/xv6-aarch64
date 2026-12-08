@@ -46,6 +46,45 @@ srcclose(struct execsrc *src)
   }
 }
 
+// When the init process cannot find its program, show what the root
+// directory actually holds (once): this tells a root partition from an old
+// build, a foreign filesystem or a lookup failure apart.
+static void
+init_list_root(void)
+{
+  static int done;
+  struct inode *dp;
+  struct dirent de;
+  int n = 0;
+
+  if(done)
+    return;
+  done = 1;
+  begin_op();
+  if((dp = namei("/")) == 0){
+    end_op();
+    printf("exec: init: cannot look up \"/\"\n");
+    return;
+  }
+  ilock(dp);
+  printf("exec: init: \"/\" is inode %d type %d size %d; entries:",
+         (int)dp->inum, dp->type, (int)dp->size);
+  for(uint off = 0; n < 40; off += sizeof(de)){
+    if(file_inode_read_locked(dp, 0, (uint64)&de, off, sizeof(de)) != sizeof(de))
+      break;
+    if(de.inum == 0)
+      continue;
+    char name[DIRSIZ + 1];
+    memmove(name, de.name, DIRSIZ);
+    name[DIRSIZ] = 0;
+    printf(" %s", name);
+    n++;
+  }
+  printf(n ? "\n" : " (none)\n");
+  iunlockput(dp);
+  end_op();
+}
+
 static int
 srcopen(struct execsrc *src, char *path)
 {
@@ -208,8 +247,10 @@ exec(char *path, char **argv)
     return -1;
 
   if(srcopen(&src, path) < 0){
-    if(p == initproc)
+    if(p == initproc){
       printf("exec: init: %s not found (or not a regular file)\n", path);
+      init_list_root();
+    }
     if(!shared){
       acquire(&vm->lock);
       vm->execing = 0;
