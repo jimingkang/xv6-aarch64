@@ -302,6 +302,9 @@ struct brcmf_bus_state {
   struct delayed_work state_work;
   struct delayed_work irq_work;  // re-enables the SDIO IRQ after a spurious one
   int rx_spurious;               // last poll: card had no F1 interrupt pending
+  int spurious_run;              // consecutive spurious interrupts, 0 after real work
+  uint32 spurious_total;         // statistics, printed by SDIO_TRACE
+  uint32 spurious_deferred;
   int connect_active;
   int connect_timedout;
   uint64 connect_deadline;
@@ -320,6 +323,10 @@ static char *brcmf_wq_names[BRCMF_MAX_DEVICES] = {
 // Keeping the old field spelling makes the transport code readable while
 // ensuring every access resolves through that function's local bus pointer.
 #define brcmf_bus (*bus)
+
+// Spurious SDIO card interrupts allowed back to back before the IRQ is
+// masked for one tick (see brcmf_napi_poll).
+#define BRCMF_SPURIOUS_BURST 8
 
 static int brcmf_napi_poll(struct napi_struct*, int);
 static void brcmf_state_worker(struct work_struct*);
@@ -1427,12 +1434,33 @@ brcmf_napi_poll(struct napi_struct *napi, int budget)
     printf("brcmfmac: asynchronous WPA2 rekey failed\n");
 
   if(drained && napi_complete_done(napi, work_done)){
-    // The Arasan host reports SDIO card interrupts that the card does not
-    // have pending (CCCR INT_PENDING clear), again as soon as the IRQ is
-    // re-enabled: tens of thousands per second, which kept brcmf0_wq on a
-    // CPU.  After such a spurious one, leave the IRQ masked for a tick.  A
-    // real interrupt is then seen at most one tick (10 ms) late.
-    if(spurious)
+    // The Arasan host can report an SDIO card interrupt that the card does
+    // not have pending (CCCR INT_PENDING clear).  Before the GPPUDCLK1 pull-up
+    // fix that came again as soon as the IRQ was re-enabled, tens of
+    // thousands per second, which kept brcmf0_wq on a CPU.
+    //
+    // Masking the IRQ for a tick after every spurious one also delayed the
+    // next real frame by up to 10 ms: with lock-step protocols (TFTP: one
+    // 512-byte block per round trip) that can cap throughput near 50 KB/s.  So re-enable at once for an isolated spurious interrupt and
+    // fall back to the one-tick mask only when they keep coming back to back
+    // (a storm), which still bounds the cost to BRCMF_SPURIOUS_BURST CMD52s
+    // per tick.
+    int defer = 0;
+    if(spurious){
+      bus->spurious_total++;
+      if(++bus->spurious_run >= BRCMF_SPURIOUS_BURST){
+        bus->spurious_run = 0;
+        bus->spurious_deferred++;
+        defer = 1;
+#if SDIO_TRACE
+        if((bus->spurious_deferred & (bus->spurious_deferred - 1)) == 0)
+          printf("sdio-irq: spurious=%d deferred=%d (IRQ masked 1 tick)\n",
+                 bus->spurious_total, bus->spurious_deferred);
+#endif
+      }
+    } else
+      bus->spurious_run = 0;   // the card really interrupted: not a storm
+    if(defer)
       queue_delayed_work(bus->wq, &bus->irq_work, 1);
     else
       arasan_sdio_irq_complete();

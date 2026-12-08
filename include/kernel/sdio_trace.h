@@ -12,6 +12,9 @@
 //                       and one line per SDPCM frame sent/received on F2:
 //                         "sdio-pcm: TX seq=. ch=. len=. doff=."
 //                         "sdio-pcm: RX seq=. ch=. len=. doff=. fc=. credit=."
+//                       and, when a spurious card-interrupt storm masks the IRQ
+//                       for a tick (sampled at 1, 2, 4, 8... times):
+//                         "sdio-irq: spurious=. deferred=."
 //   make SDIO_TRACE=2   + first 16 data bytes of every CMD53
 //
 // Firmware download issues thousands of CMD52/CMD53, so SDIO_TRACE_LIMIT
