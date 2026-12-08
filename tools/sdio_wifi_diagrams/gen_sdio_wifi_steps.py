@@ -704,7 +704,7 @@ def main(path):
     global out
     body_y = overview()
     y = body_y + 30
-    text(40, y, '0–11 号消息逐步说明（每步开头是循环动画：上排软件上下文，下排 BCM2837 ↔ SDIO 线 ↔ CYW43455）', 18, bold=True)
+    text(40, y, '0–11 号消息逐步说明（每步开头是逐步演示：软件栈 · Arasan 寄存器 · SDIO 线 · CYW43455 内部；浏览器打开后点「下一步」）', 18, bold=True)
     y += 20
     for st in steps:
         y = render_step(st, y)
@@ -717,7 +717,7 @@ def main(path):
                     f'<path d="M0,0L10,5L0,10z" fill="{col}"/></marker>')
     head.append('</defs>')
     head.append(f'<rect width="{W}" height="{H}" fill="#fff"/>')
-    open(path, 'w').write('\n'.join(head + out + ['</svg>']) + '\n')
+    open(path, 'w').write('\n'.join(head + out + [step_anim.script(), '</svg>']) + '\n')
     print(path, H)
 
 

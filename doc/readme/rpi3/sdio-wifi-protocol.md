@@ -800,8 +800,14 @@ CMD53 占用 DAT1 时）锁存的 CARD_INT 在重开时立刻再次触发。
 net.c 忙轮询时调用的 poll 钩子 `brcmfmac_poll_device()` 只在 `arasan_sdio_irq_pending()`
 为真时才调度 NAPI（587db88），帧照样由 DAT1 中断送进来。
 
-**逐步动画**：[sdio-wifi-comm-steps.svg](images/sdio-wifi-comm-steps.svg) 是消息 0–11 的步骤卡片，每张卡片开头都有一段循环动画。上排是软件上下文（启动上下文、/bin/wifi、net.c、brcmf0_wq、IRQ 62、sdio/mmc core），下排是硬件：BCM2837（Arasan）↔ CLK/CMD/DAT0–3 ↔ CYW43455（F0/F1/F2/CR4）↔ AP。在浏览器里打开就会播放。
+**逐步演示**：[sdio-wifi-comm-steps.svg](images/sdio-wifi-comm-steps.svg) 是消息 0–11 的步骤卡片，每张卡片开头有一个交互面板：重来、上一步、下一步、自动。
 
+- 面板内容：
+  - 左边：软件栈（/bin/wifi、net.c、brcmf0_wq、IRQ 62 顶半部、sdio.c、启动上下文、microSD bootfs）；
+  - 中间：Arasan 的 11 个寄存器，每一拍显示这条命令写入或读回的值（BLKSIZECNT/ARG1/CMDTM/RESP0/DATA/INTERRUPT/IRPT_MASK/IRPT_EN …），下面是代码框和 CLK/CMD/DAT0–3；
+  - 右边：CYW43455 内部，有 F0 CCCR、F1 窗口寄存器、F2 FIFO，以及 backplane 上的 ChipCommon、SDIO core（INTSTATUS/HOSTINTMASK/mailbox）、CR4、TCM（进度条）、D11，最后是 AP。
+- 面板靠 SVG 里的 JavaScript 运行，要在浏览器里**直接打开 SVG 文件**。在 Markdown 里以图片嵌入时只显示静态布局。
 - 生成命令：`python3 tools/sdio_wifi_diagrams/gen_sdio_wifi_steps.py doc/readme/rpi3/images/sdio-wifi-comm-steps.svg`
-- 卡片生成器来自 rpi3-java，动画脚本是 `tools/sdio_wifi_diagrams/step_anim.py`。
-- 正文和动画都按 rpi3-lock 的现状写：50 MHz、块模式、MASK 和 EN 一起开关、末尾按对齐整字校验。
+  - 卡片生成器来自 rpi3-java；
+  - 面板和每一拍的内容在 `tools/sdio_wifi_diagrams/step_anim.py`。
+- 正文和面板都按 rpi3-lock 的现状写：50 MHz、块模式、MASK 和 EN 一起开关、末尾按对齐整字校验。寄存器值按驱动的编码算出，时间和长度是示例。
