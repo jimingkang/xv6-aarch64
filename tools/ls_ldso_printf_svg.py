@@ -13,7 +13,7 @@ import os, re, struct, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rpi3_sdio_wifi_svg import Svg, C, esc, MONO  # noqa: E402
-from ls_elf_svg import run, RE, sections, rodata, disasm, annotate  # noqa: E402
+from ls_elf_svg import run, RE, OD, sections, rodata, disasm, annotate  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'doc/readme/images')
@@ -77,11 +77,12 @@ def main():
     ls = os.path.join(ROOT, 'user/_ls')
     libc = os.path.join(ROOT, 'user/libc.so')
     secs, syms, strtab, rela, got, got0 = elf_tables(ls)
-    lsyms = {}
+    lsyms, lsize = {}, {}
     for ln in run(RE, '--dyn-syms', '-W', libc).splitlines():
         m = re.match(r'\s*(\d+): ([0-9a-f]+)\s+\d+ (\w+)\s+(\w+)\s+\w+\s+(\w+) (\S+)$', ln)
         if m and m.group(5) != 'UND':
             lsyms[m.group(6)] = (int(m.group(1)), int(m.group(2), 16))
+            lsize[m.group(6)] = int(ln.split()[2])
     nlibc = secs_libc = None
     lsecs = {x['name']: x for x in sections(libc)}
     nlibc = lsecs['.dynsym']['size'] // 24
@@ -104,6 +105,7 @@ def main():
     pf_name = syms[pf_sym]['name']
     pf_lidx, pf_lval = lsyms[PF]
     pf_rt = LIBC_BASE + pf_lval
+    lsym_size = lsize[PF]
 
     s = Svg(W)
     s.text(W / 2, 32, f'/bin/ls 装入后两个 LOAD 里有什么，以及 ld-xv6.so 怎样把 {PF} 的 GOT 槽填成 libc 地址', size=19,
@@ -341,11 +343,38 @@ def main():
     lsym_y = y3 + 65
     num(s, X3 + W3 - 14, y3 + 30, '7', R)
     y3 += 104
-    box(s, X3, y3, W3, 66, '.text（libc）', '0x3260 起', '#fff1e4', O)
-    hl(s, X3 + 3, y3 + 24, W3 - 6, 16, R)
-    s.text(X3 + 8, y3 + 36, f'0x{pf_rt:x}  <printf>', size=10, mono=True, fill=R, weight='bold')
-    s.text(X3 + 8, y3 + 56, '92 B；内部再调 vfprintf / write', size=9.6, fill=GR)
-    ltext_y = y3 + 32
+    # printf in libc, disassembled
+    pfd = []
+    for ln in run(OD, '-d', '--no-show-raw-insn', f'--start-address=0x{pf_lval:x}',
+                  f'--stop-address=0x{pf_lval + lsym_size:x}', libc).splitlines():
+        m = re.match(r'^\s+([0-9a-f]+):\t(\S+)\t?(.*)$', ln)
+        if m:
+            pfd.append((int(m.group(1), 16), m.group(2), re.sub(r'\s*//.*$', '', m.group(3)).strip()))
+    PNOTE = {0x4e8c: '144 B 栈帧', 0x4e94: 'x1..x7 存进保存区', 0x4e98: '__stack = sp+0x90',
+             0x4e9c: '__stack / __gr_top', 0x4ea0: '__vr_top', 0x4ea8: '__gr_offs = −56',
+             0x4eb0: 'x1 = fmt', 0x4eb4: '__vr_offs = 0', 0x4eb8: 'w0 = 1（stdout）',
+             0x4ec0: '拷 va_list → sp+16', 0x4ed0: 'x2 = &ap', 0x4ee0: '恢复 x29/x30', 0x4ee4: '回到 ls'}
+    ph_ = 44 + len(pfd) * 12.2 + 24
+    box(s, X3, y3, W3, ph_, '.text（libc）', f'printf {lsym_size} B', '#fff1e4', O)
+    hl(s, X3 + 3, y3 + 22, W3 - 6, 15, R)
+    s.text(X3 + 8, y3 + 33, f'0x{pf_rt:x} <printf>', size=10, mono=True, fill=R, weight='bold')
+    ltext_y = y3 + 29
+    for j, (a, op, ins) in enumerate(pfd):
+        yy = y3 + 50 + j * 12.2
+        call = op == 'bl'
+        if call:
+            hl(s, X3 + 3, yy - 9.5, W3 - 6, 12.2, B, op=0.12)
+            ins = re.sub(r'^[0-9a-f]+ <(.+)>$', r'\1', ins)
+        s.text(X3 + 6, yy, f'{a:x}', size=8.8, mono=True, fill=GR)
+        s.text(X3 + 32, yy, op, size=8.8, mono=True, fill=B if call else '#333', weight='bold' if call else 'normal')
+        s.text(X3 + 62, yy, ins.replace(', ', ',')[:20], size=8.8, mono=True, fill=B if call else '#333')
+        nt = PNOTE.get(a, '')
+        if call:
+            nt = 'LOCAL 函数，直接 bl'
+        if nt:
+            s.text(X3 + 182, yy, nt, size=8.6, fill=B if call else GR)
+    s.text(X3 + 8, y3 + ph_ - 8, '可变参数打包成 va_list，交给 vfdprintf(1, fmt, ap)', size=9.2, fill=GR)
+    y3 += ph_ - 66
     y3 += 80
     box(s, X3, y3, W3, 64, 'libc 自己的 .rela.plt', '', '#fff1e4', O)
     s.text(X3 + 8, y3 + 34, '74 个 JUMP_SLOT，指向 libc 自身', size=9.8, fill='#333')

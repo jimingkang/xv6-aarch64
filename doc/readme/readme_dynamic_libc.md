@@ -653,4 +653,5 @@ asm volatile("dsb ish; isb");
   - `.dynstr` 0x20 处是 `"printf"`，它就是 `"fprintf"` 去掉第一个字节，两者共用后缀。
   - `resolve` 先在主程序里 `lookup`，`.dynsym[2]` 是 UND，被跳过，没找到。再到 libc 里 `lookup`：从 [1] 开始逐项比较名字，在 [11] 找到 `printf`，value 是 0x4e8c。
   - `*where = 0x3fefff5000 + 0x4e8c = 0x3fefff9e8c`，覆盖 GOT 槽 0x1a48 原来的 0x4b8。
+- **libc 里的 printf（右列）：** 一共 23 条指令，92 字节。它先把 `x1..x7` 存进栈上的寄存器保存区，然后按 AAPCS64 构造 `va_list`：`__stack = sp+0x90`、`__gr_top`、`__vr_top`、`__gr_offs = −56`、`__vr_offs = 0`。接着设 `w0 = 1`（stdout），`bl vfdprintf`。`vfdprintf` 是 LOCAL 符号，所以是直接 PC 相对调用，不经过 PLT。
 - **顺序：** `relocate(&libc)` 先修 libc 自己的 74 项，再 `relocate(&main)` 修 `/bin/ls` 的 13 项。全部在调用 `main` 之前完成，也就是立即绑定，所以 PLT0 和 `GOT[0..2]` 用不到。运行时 `bl printf@plt` 执行 `adrp x16, 0x1000; ldr x17, [x16, #0xa48]; br x17`，直接跳进 libc，不再经过 ld.so。
