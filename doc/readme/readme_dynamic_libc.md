@@ -615,10 +615,13 @@ asm volatile("dsb ish; isb");
 
 ## 16. 图解：ELF 头和程序头指向哪里
 
-图由 `tools/ls_elfhdr_svg.py` 生成：ELF 头和程序头用 Python `struct` 直接从 `user/_ls` 解码，节的偏移取自 `aarch64-elf-readelf -SW`。
+图由 `tools/ls_elfhdr_svg.py` 生成：ELF 头和程序头用 Python `struct` 直接从 `user/_ls` 解码，节的偏移和 `.dynamic` 各项取自 `aarch64-elf-readelf -SW` / `-dW`。画法参考了 `doc/svg/echo-elf-dyn_loader.svg` 和 `doc/svg/echo-elf-layout.svg`（它们画的是旧构建的 `/bin/echo`）。
 
 ![ELF 头与程序头的指向](images/ls-elf-header.svg)
 
+- **两种视图：** 中间一列是文件，也就是链接视图：按偏移从上到下排列各个节，节头表展开写出每一项。右边一列是内存，也就是执行视图：只有两个 LOAD 段，用梯形画出「文件范围 → 虚拟地址」。下方虚线框里的部分不加载。
 - **ELF 头（文件 0x00–0x3f）：** 按字段着色。`e_entry = 0x5a8` 是入口的虚拟地址（`main`，ld.so 经 `AT_ENTRY` 调用），`e_phoff = 0x40` 指向程序头表，`e_shoff = 0x21e8` 指向文件末尾的节头表，`e_shstrndx = 25` 指向节名表 `.shstrtab`。
-- **程序头表（5 × 56 字节）：** 每一项连到它描述的文件范围。两个 `LOAD` 用梯形画出「文件 → 虚拟地址」的映射：LOAD #1 原样放到 0x0，LOAD #2 从文件 0x900 放到 0x1900，多出的 0x20 字节是 `.bss`，补零。
-- **为什么只加载两项：** exec 的 `loadimage` 只处理 `PT_LOAD`。`PHDR`、`INTERP`、`DYNAMIC` 指向的范围已经在两个 LOAD 里面，它们只是指针，其中 `INTERP` 由内核在加载前直接从文件读出。调试信息、`.symtab` 和节头表不在任何 LOAD 里，所以实际只装入 `0x8f9 + 0x1a8 = 2721` 字节。
+- **程序头 → 段（左侧括号）：** LOAD #1 覆盖 ELF 头到 `.rodata`，原样放到 0x0；LOAD #2 覆盖 `.dynamic` 到 `.got.plt`，从文件 0x900 放到 0x1900，再补 0x20 字节零作为 `.bss`。PHDR、INTERP、DYNAMIC 的括号都落在这两个 LOAD 之内。
+- **节头 → 节（左侧蓝线）：** 节头表每一项连回它描述的节。这些只给 ld、readelf、gdb 用，运行时没有人读。`[12] .bss` 是 NOBITS，不占文件空间。
+- **节与节之间的引用（右侧）：** `.dynamic` 的 `{tag, val}` 指向各张表（绿色虚线），这是 ld-xv6 的目录：NEEDED 和 STRTAB 指向 `.dynstr`，HASH、SYMTAB、JMPREL、PLTGOT 分别指向 `.hash`、`.dynsym`、`.rela.plt`、`.got.plt`。`.rela.plt` 的 `r_offset` 指向 GOT 槽，`sym` 指向 `.dynsym`（青色）。`.plt` 的桩读 GOT 槽（红色）。
+- **为什么只加载两项：** exec 的 `loadimage` 只处理 `PT_LOAD`。其余三个程序头指向的范围已经在 LOAD 里面，它们只是指针，其中 INTERP 由内核在加载前直接从文件读出。调试信息、`.symtab` 和节头表不在任何 LOAD 里，所以实际只装入 `0x8f9 + 0x1a8 = 2721` 字节。

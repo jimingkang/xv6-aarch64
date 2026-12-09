@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Where the ELF header and the program headers of /bin/ls point: the 64
 header bytes field by field, the five program headers, the file layout they
-describe and how the two PT_LOAD segments land in memory.
+describe, the references between sections (section headers -> sections,
+.dynamic tags -> tables, .rela.plt -> GOT/.dynsym, PLT -> GOT) and how the
+two PT_LOAD segments land in memory (link view vs execution view).
 
   python3 tools/ls_elfhdr_svg.py [user/_ls]  ->  doc/readme/images/ls-elf-header.svg
 
 The header and program headers are decoded here with struct; section
 offsets come from aarch64-elf-readelf -SW (READELF= to override).
 """
-import os, struct, sys
+import os, re, struct, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rpi3_sdio_wifi_svg import Svg, C  # noqa: E402
@@ -120,132 +122,194 @@ def main():
         y += 22
     left_bottom = y
 
-    # ---------------------------------------------------------- file layout
-    FX, FW = 730, 250
-    s.text(FX, 88, '文件（偏移）', size=14, weight='bold', fill='#111')
+    # ---------------------------------------------------------- file layout (link view)
+    FX, FW = 770, 300
+    s.text(FX, 84, '文件 = 链接视图：节（readelf -S）', size=14, weight='bold', fill='#111')
     load1, load2 = [p for p in phs if p['type'] == 1]
-    debug_start = min(x['off'] for x in secs if x['name'] in ('.comment',) or x['name'].startswith('.debug'))
-    rows = [  # (start, end, label, kind)
-        (0, e_ehsize, 'ELF 头', 'l1'),
-        (e_phoff, e_phoff + e_phnum * e_phentsize, '程序头表', 'l1'),
-        (byname['.interp']['off'], byname['.hash']['off'], '.interp', 'l1'),
-        (byname['.hash']['off'], byname['.plt']['off'], '.hash .dynsym .dynstr .rela.plt', 'l1'),
-        (byname['.plt']['off'], byname['.text']['off'], '.plt', 'l1'),
-        (byname['.text']['off'], byname['.rodata']['off'], '.text', 'l1'),
-        (byname['.rodata']['off'], load1['off'] + load1['fsz'], '.rodata', 'l1'),
-        (load1['off'] + load1['fsz'], load2['off'], '对齐填充', 'pad'),
-        (byname['.dynamic']['off'], byname['.got']['off'], '.dynamic', 'l2'),
-        (byname['.got']['off'], load2['off'] + load2['fsz'], '.got .got.plt', 'l2'),
-        (load2['off'] + load2['fsz'], e_shoff, '.comment .debug_* .symtab .strtab .shstrtab', 'no'),
-        (e_shoff, shend, '节头表', 'no'),
+    dyn = []
+    for ln in subprocess.run([os.environ.get('READELF', 'aarch64-elf-readelf'), '-dW', path], check=True,
+                             capture_output=True, text=True).stdout.splitlines():
+        m = re.match(r'\s*0x[0-9a-f]+ \((\w+)\)\s+(.*)$', ln)
+        if m:
+            dyn.append((m.group(1), m.group(2).strip()))
+    secidx = {x['name']: i + 1 for i, x in enumerate(secs)}
+    nload = [x for x in secs if x['flags'] and 'A' in x['flags']]
+    dbg = [x for x in secs if x['name'] == '.comment' or x['name'].startswith('.debug')]
+    sht_lines = [(f"[{secidx[x['name']]:>2}] {x['name']:<10} 0x{x['off']:x}" + ('  NOBITS，不占文件' if x['type'] == 'NOBITS' else ''),
+                  x['name']) for x in nload]
+    sht_lines.append((f"[{secidx[dbg[0]['name']]}–{secidx[dbg[-1]['name']]}] .comment .debug_*", 'debug'))
+    sht_lines.append((f"[{secidx['.symtab']}–{secidx['.shstrtab']}] .symtab .strtab .shstrtab", 'syms'))
+
+    def dv(tag):
+        return next((v for t, v in dyn if t == tag), '')
+    ent = [
+        ('ehdr', 'ELF 头', 0, [f'e_entry 0x{e_entry:x} · e_phoff 0x{e_phoff:x}', f'e_shoff 0x{e_shoff:x} · e_shstrndx {e_shstrndx}'], 'l1'),
+        ('phdr', '程序头表', e_phoff, [f"[{i}] {PT.get(p['type'], '?'):<8} off 0x{p['off']:<4x} va 0x{p['va']:x}" for i, p in enumerate(phs)], 'l1'),
+        ('.interp', '.interp', byname['.interp']['off'], ['"/lib/ld-xv6.so\\0"'], 'l1'),
+        ('.hash', '.hash', byname['.hash']['off'], ['nbucket 3 · nchain 15'], 'l1'),
+        ('.dynsym', '.dynsym', byname['.dynsym']['off'], ['15 × 24 B：[1..12,14] UND 函数，[13] _stack'], 'l1'),
+        ('.dynstr', '.dynstr', byname['.dynstr']['off'], ['"\\0strcpy\\0memmove\\0…libc.so\\0_stack"'], 'l1'),
+        ('.rela.plt', '.rela.plt', byname['.rela.plt']['off'], ['13 × 24 B JUMP_SLOT：r_offset → GOT 槽', '                   sym → .dynsym'], 'l1'),
+        ('.plt', '.plt', byname['.plt']['off'], ['PLT0 + 13 桩：ldr x17, [GOT 槽]; br'], 'l1'),
+        ('.text', '.text', byname['.text']['off'], ['main 0x5a8 · fmtname 0x5f8 · ls 0x6a4'], 'l1'),
+        ('.rodata', '.rodata', byname['.rodata']['off'], ['7 个字符串（"ls: cannot open %s\\n" …）'], 'l1'),
+        ('pad', '对齐填充', load1['off'] + load1['fsz'], [], 'pad'),
+        ('.dynamic', '.dynamic', byname['.dynamic']['off'],
+         [f'NEEDED   {dv("NEEDED").split("[")[-1].rstrip("]")}', f'HASH     {dv("HASH")}', f'STRTAB   {dv("STRTAB")}',
+          f'SYMTAB   {dv("SYMTAB")}', f'PLTGOT   {dv("PLTGOT")}', f'JMPREL   {dv("JMPREL")}',
+          f'PLTRELSZ {dv("PLTRELSZ").split()[0]} · PLTREL RELA', 'STRSZ · SYMENT · DEBUG · FLAGS_1 PIE · NULL'], 'l2'),
+        ('.got', '.got', byname['.got']['off'], ['[0] = 0x1900（_DYNAMIC 的地址）'], 'l2'),
+        ('.got.plt', '.got.plt', byname['.got.plt']['off'], ['[0..2] 保留，GOT[2] = 0', '0x1a40… 13 槽，初值 0x4b8 = PLT0'], 'l2'),
+        ('debug', '.comment .debug_*', dbg[0]['off'], [f'{len(dbg)} 节，gdb 用'], 'no'),
+        ('syms', '.symtab .strtab .shstrtab', byname['.symtab']['off'], ['全部符号 · 符号名 · 节名（e_shstrndx）'], 'no'),
+        ('sht', '节头表', e_shoff, [t for t, _ in sht_lines], 'no'),
     ]
-    hts = {'ELF 头': 34, '程序头表': 52, '.interp': 22, '.text': 52, '对齐填充': 16, '节头表': 40,
-           '.comment .debug_* .symtab .strtab .shstrtab': 54}
+    LH = 15
     y = 100
-    fpos = {}
-    for st, en, lab, kind in rows:
-        h = hts.get(lab, 30)
+    fpos, subs = {}, {}
+    for key, lab, off, lines, kind in ent:
+        h = 22 + LH * len(lines) + (4 if lines else -8)
         fill = {'l1': C['lteal'], 'l2': C['lyel'], 'pad': '#fff', 'no': C['lgray']}[kind]
         stroke = {'l1': T, 'l2': GOLD, 'pad': '#ccc', 'no': '#aaa'}[kind]
         s.rect(FX, y, FW, h, fill=fill, stroke=stroke, sw=1.2, rx=0)
-        s.text(FX + FW - 6, y + 12, f'0x{st:x}', size=10, mono=True, anchor='end', fill=GR)
-        s.text(FX + 8, y + h / 2 + 4, lab if len(lab) < 34 else '.comment .debug_* .symtab …', size=11 if len(lab) < 24 else 10.5, mono=lab[0] == '.', weight='bold' if kind != 'pad' else 'normal',
-               fill='#222' if kind != 'pad' else GR)
-        fpos[lab] = (y, y + h)
+        s.text(FX + FW - 6, y + 13, f'0x{off:x}', size=10, mono=True, anchor='end', fill=GR)
+        s.text(FX + 8, y + 14 if lines else y + 10, lab, size=11.5 if lines else 9.5, mono=lab[0] == '.',
+               weight='bold' if kind != 'pad' else 'normal', fill='#222' if kind != 'pad' else GR)
+        subs[key] = []
+        for j, ln in enumerate(lines):
+            ly = y + 30 + j * LH
+            s.text(FX + 14, ly, ln, size=9.8, mono=ln[:1].isascii(), fill='#333')
+            subs[key].append(ly - 4)
+        fpos[key] = (y, y + h)
         y += h
     s.text(FX + FW - 6, y + 14, f'0x{shend:x}（文件末尾）', size=10, mono=True, anchor='end', fill=GR)
-    file_bottom = y
+    file_bottom = y + 20
 
-    # ---------------------------------------------------------- memory layout
-    MX, MW = 1120, 200
-    s.text(MX, 88, '内存（虚拟地址）', size=14, weight='bold', fill='#111')
-    l1top, l1bot = fpos['ELF 头'][0], fpos['.rodata'][1]
-    mrows = [(l1top, l1bot, 0x0, 'LOAD #1 内容', 'l1')]
-    y = l1bot
-    mrows.append((y, y + 26, load1['va'] + load1['fsz'], '零（uvmalloc 清零）', 'pad'))
-    y += 26
-    m2top = y
-    y += (fpos['.got .got.plt'][1] - fpos['.dynamic'][0])
-    mrows.append((m2top, y, load2['va'], 'LOAD #2 内容', 'l2'))
-    mrows.append((y, y + 24, load2['va'] + load2['fsz'], '.bss 0x%x：零' % (load2['msz'] - load2['fsz']), 'l2b'))
-    y += 24
-    mrows.append((y, y + 26, load2['va'] + load2['msz'], '余量；0x2000 起 ld-xv6.so', 'pad'))
-    y += 26
+    # ---------------------------------------------------------- memory (execution view)
+    MX, MW = 1250, 140
+    s.text(MX - 50, 84, '内存 = 执行视图：段', size=14, weight='bold', fill='#111')
+    l1top, l1bot = fpos['ehdr'][0], fpos['.rodata'][1]
+    f2top, f2bot = fpos['.dynamic'][0], fpos['.got.plt'][1]
+    m2top = l1bot + 30
+    m2bot = m2top + (f2bot - f2top)
+    mrows = [(l1top, l1bot, 0x0, 'LOAD #1', 'l1'), (l1bot, m2top, load1['va'] + load1['fsz'], '零', 'pad'),
+             (m2top, m2bot, load2['va'], 'LOAD #2', 'l2'),
+             (m2bot, m2bot + 26, load2['va'] + load2['fsz'], '.bss 0x%x 零' % (load2['msz'] - load2['fsz']), 'l2b'),
+             (m2bot + 26, m2bot + 50, load2['va'] + load2['msz'], '余量', 'pad')]
+    # trapezoids behind everything else on the right
+    for (fa, fb, ma, mb, col) in ((l1top, l1bot, l1top, l1bot, T), (f2top, f2bot, m2top, m2bot, GOLD)):
+        s.o(f'<path d="M{FX + FW},{fa} L{MX},{ma} L{MX},{mb} L{FX + FW},{fb} Z" fill="{col}" fill-opacity="0.10" '
+            f'stroke="{col}" stroke-width="1" stroke-dasharray="4 3"/>')
     for a, b, va, lab, kind in mrows:
         fill = {'l1': C['lteal'], 'l2': C['lyel'], 'l2b': '#fffbe6', 'pad': '#fff'}[kind]
         stroke = {'l1': T, 'l2': GOLD, 'l2b': GOLD, 'pad': '#ccc'}[kind]
         s.rect(MX, a, MW, b - a, fill=fill, stroke=stroke, sw=1.2, rx=0, dash=kind == 'l2b')
         s.text(MX + MW - 6, a + 12, f'0x{va:x}', size=10, mono=True, anchor='end', fill=GR)
         if kind == 'l1':
-            for st, en, fl, k2 in rows:
-                if k2 == 'l1':
-                    fa_, fb_ = fpos[fl]
-                    s.line(MX, fb_, MX + MW, fb_, col='#9cc', sw=0.8, arrow=False)
-                    s.text(MX + 8, (fa_ + fb_) / 2 + 4, fl if len(fl) < 24 else '.hash … .rela.plt', size=10.5, mono=fl[0] == '.', fill='#355')
+            for key in ('ehdr', 'phdr', '.interp', '.hash', '.dynsym', '.dynstr', '.rela.plt', '.plt', '.text'):
+                s.line(MX, fpos[key][1], MX + MW, fpos[key][1], col='#9cc', sw=0.8, arrow=False)
+            s.text(MX + 8, (a + b) / 2 - 8, 'LOAD #1  R E', size=12, weight='bold', fill=T)
+            s.text(MX + 8, (a + b) / 2 + 8, '文件 0x0+0x%x' % load1['fsz'], size=10, mono=True, fill=T)
+            s.text(MX + 8, (a + b) / 2 + 22, '→ VA 0x0', size=10, mono=True, fill=T)
+        elif kind == 'l2':
+            s.text(MX + 8, (a + b) / 2 - 8, 'LOAD #2  RW', size=12, weight='bold', fill=GOLD)
+            s.text(MX + 8, (a + b) / 2 + 8, '文件 0x%x+0x%x' % (load2['off'], load2['fsz']), size=10, mono=True, fill=GOLD)
+            s.text(MX + 8, (a + b) / 2 + 22, '→ VA 0x%x' % load2['va'], size=10, mono=True, fill=GOLD)
+        else:
+            s.text(MX + 8, (a + b) / 2 + 4, lab, size=10.5, fill=GR if kind == 'pad' else GOLD)
+    ntop = max(fpos['debug'][0], m2bot + 70)
+    s.rect(MX, ntop, MW, fpos['sht'][1] - ntop, fill='#fff', stroke='#bbb', rx=4, dash=True)
+    s.text(MX + MW / 2, (ntop + fpos['sht'][1]) / 2, '不加载进内存', size=12, anchor='middle', fill=GR, weight='bold')
+    s.text(MX + MW / 2, (ntop + fpos['sht'][1]) / 2 + 18, '只给 ld / readelf / gdb', size=10, anchor='middle', fill=GR)
+    # runtime pointers into memory
+    for key, lab1, lab2, col in (('phdr', 'AT_PHDR', 'base+e_phoff', P), ('.text', 'e_entry', 'AT_ENTRY', R)):
+        ty = (fpos[key][0] + fpos[key][1]) / 2
+        s.line(MX + MW + 26, ty, MX + MW + 2, ty, col=col, sw=2)
+        s.text(MX + MW + 30, ty - 2, lab1, size=10.5, mono=True, weight='bold', fill=col)
+        s.text(MX + MW + 30, ty + 12, lab2, size=9.5, mono=True, fill=col)
+
+    # ---------------------------------------------------------- right lane: references inside the file
+    def rlink(y0, y1, lane, col, dash=False, sw=1.3):
+        da = ' stroke-dasharray="5 3"' if dash else ''
+        s.o(f'<path d="M{FX + FW},{y0} H{lane} V{y1} H{FX + FW + 2}" fill="none" stroke="{col}" stroke-width="{sw}"{da} '
+            f'marker-end="url(#ar)"/>')
+    DG = C['green']
+    dyn_targets = [(0, '.dynstr'), (1, '.hash'), (2, '.dynstr'), (3, '.dynsym'), (4, '.got.plt'), (5, '.rela.plt')]
+    for j, (k, tgt) in enumerate(dyn_targets):
+        rlink(subs['.dynamic'][k], fpos[tgt][0] + 8 + j % 2 * 4, FX + FW + 14 + j * 9, DG, dash=True)
+    rlink(subs['.rela.plt'][0], fpos['.got.plt'][0] + 20, FX + FW + 76, T, sw=1.5)
+    rlink(subs['.rela.plt'][1], fpos['.dynsym'][0] + 18, FX + FW + 84, T, sw=1.5)
+    rlink(subs['.plt'][0], fpos['.got.plt'][0] + 28, FX + FW + 92, R, sw=1.5)
+
+    # ---------------------------------------------------------- left lane: section headers -> sections
+    tgt_key = {'.interp': '.interp', '.hash': '.hash', '.dynsym': '.dynsym', '.dynstr': '.dynstr', '.rela.plt': '.rela.plt',
+               '.plt': '.plt', '.text': '.text', '.rodata': '.rodata', '.dynamic': '.dynamic', '.got': '.got',
+               '.got.plt': '.got.plt', 'debug': 'debug', 'syms': 'syms'}
+    k = 0
+    for (txt, name), ly in zip(sht_lines, subs['sht']):
+        if name not in tgt_key:
             continue
-        s.text(MX + 8, a + (b - a) / 2 + 4, lab, size=10.5 if kind in ('pad', 'l2b') else 11.5,
-               weight='bold' if kind in ('l1', 'l2') else 'normal', fill='#222' if kind != 'pad' else GR)
-    # mapping trapezoids
-    f2top, f2bot = fpos['.dynamic'][0], fpos['.got .got.plt'][1]
-    for (fa, fb, ma, mb, col, lab) in ((l1top, l1bot, l1top, l1bot, T, 'LOAD #1 R E\n0x0+0x8f9 → 0x0'),
-                                       (f2top, f2bot, m2top, m2top + (f2bot - f2top), GOLD,
-                                        'LOAD #2 RW\n0x900+0x1a8 → 0x1900')):
-        s.o(f'<path d="M{FX + FW},{fa} L{MX},{ma} L{MX},{mb} L{FX + FW},{fb} Z" fill="{col}" fill-opacity="0.12" '
-            f'stroke="{col}" stroke-width="1" stroke-dasharray="4 3"/>')
-        for j, t in enumerate(lab.split('\n')):
-            s.text((FX + FW + MX) / 2, (fa + fb + ma + mb) / 4 - 4 + j * 15, t, size=11 if j == 0 else 10.5,
-                   anchor='middle', weight='bold' if j == 0 else 'normal', fill=col, mono=j == 1)
-    # entry marker on memory .text
-    ty = (fpos['.text'][0] + fpos['.text'][1]) / 2
-    s.line(MX + MW + 40, ty, MX + MW + 2, ty, col=R, sw=2)
-    s.text(MX + MW + 44, ty - 4, 'e_entry', size=11, mono=True, weight='bold', fill=R)
-    s.text(MX + MW + 44, ty + 12, '0x5a8 = main', size=10.5, mono=True, fill=R)
-    s.text(MX + MW + 44, ty + 26, '（ld.so 经 AT_ENTRY 调用）', size=10, fill=R)
-    s.line(MX + MW + 40, (fpos['程序头表'][0] + fpos['程序头表'][1]) / 2, MX + MW + 2,
-           (fpos['程序头表'][0] + fpos['程序头表'][1]) / 2, col=P, sw=1.6)
-    s.text(MX + MW + 44, fpos['程序头表'][0] + 22, 'AT_PHDR', size=11, mono=True, weight='bold', fill=P)
-    s.text(MX + MW + 44, fpos['程序头表'][0] + 38, '= base + e_phoff', size=10.5, mono=True, fill=P)
+        lane = FX - 44 - k * 5
+        ty = fpos[tgt_key[name]][0] + 10
+        s.o(f'<path d="M{FX},{ly} H{lane} V{ty} H{FX - 2}" fill="none" stroke="{B}" stroke-width="1" '
+            f'stroke-opacity="0.75" marker-end="url(#ar)"/>')
+        k += 1
+    lane_left = FX - 44 - k * 5
 
     # ---------------------------------------------------------- header arrows
-    def harrow(name, ty, col, label, dash=False):
+    def harrow(name, ty, col, dash=False):
         y0 = rowy[name] + 9
-        path = f'M{LX + 560},{y0} C{LX + 620},{y0} {FX - 90},{ty} {FX - 2},{ty}'
         da = ' stroke-dasharray="5 4"' if dash else ''
-        s.o(f'<path d="{path}" fill="none" stroke="{col}" stroke-width="1.8"{da} marker-end="url(#ar)"/>')
-        if label:
-            s.text(FX - 64, ty - 6, label, size=10, fill=col, anchor='end')
-    harrow('e_phoff', fpos['程序头表'][0] + 10, T, '')
-    harrow('e_shoff', fpos['节头表'][0] + 12, B, '')
-    harrow('e_shstrndx', fpos['.comment .debug_* .symtab .strtab .shstrtab'][1] - 8, B, '', dash=True)
-    harrow('e_entry', (fpos['.text'][0] + fpos['.text'][1]) / 2, R, '')
+        s.o(f'<path d="M{LX + 560},{y0} C{LX + 600},{y0} {lane_left - 10},{ty} {FX - 2},{ty}" fill="none" stroke="{col}" '
+            f'stroke-width="1.8"{da} marker-end="url(#ar)"/>')
+    harrow('e_phoff', fpos['phdr'][0] + 8, T)
+    harrow('e_shoff', fpos['sht'][0] + 8, B)
+    harrow('e_shstrndx', fpos['syms'][0] + 16, B, dash=True)
+    harrow('e_entry', fpos['.text'][0] + 14, R)
 
-    # ---------------------------------------------------------- program header brackets on the file bar
-    def span_y(off, size):
-        for st, en, lab, kind in rows:
-            if st <= off < max(en, st + 1):
-                a, b = fpos[lab]
-                y0 = a + (b - a) * (off - st) / max(en - st, 1)
-                break
-        end = off + size
-        for st, en, lab, kind in rows:
-            if st < end <= en:
-                a, b = fpos[lab]
-                return y0, a + (b - a) * (end - st) / max(en - st, 1)
-        return y0, y0 + 6
+    # ---------------------------------------------------------- program header brackets and links
+    def at(off):
+        for key, lab, o, lines, kind in ent:
+            a, b = fpos[key]
+            if key == 'phdr' and o <= off < o + e_phnum * e_phentsize:
+                return a
+        return None
+    spans = []
+    for p in phs:
+        t = p['type']
+        if t == 6:
+            spans.append(fpos['phdr'])
+        elif t == 3:
+            spans.append(fpos['.interp'])
+        elif t == 2:
+            spans.append(fpos['.dynamic'])
+        elif p['off'] == 0:
+            spans.append((fpos['ehdr'][0], fpos['.rodata'][1]))
+        else:
+            spans.append((fpos['.dynamic'][0], fpos['.got.plt'][1]))
     for i, p in enumerate(phs):
-        y0, y1 = span_y(p['off'], max(p['fsz'], 1))
-        if p['type'] == 1:
-            y1 = fpos['.rodata'][1] if p['off'] == 0 else fpos['.got .got.plt'][1]
-        bx = FX - 18 - i * 0  # same column; colours tell them apart
-        bx = FX - 60 + i * 10
-        s.o(f'<path d="M{bx + 6},{y0 + 1} h-6 V{y1 - 1} h6" fill="none" stroke="{phcol[i]}" stroke-width="2.4"/>')
-        # link from the program header row
+        y0, y1 = spans[i]
+        bx = FX - 10 - (i % 3) * 8 if p['type'] != 1 else FX - 34 + (0 if p['off'] == 0 else 8)
+        s.o(f'<path d="M{bx + 6},{y0 + 2} h-6 V{y1 - 2} h6" fill="none" stroke="{phcol[i]}" stroke-width="2.6"/>')
         sy = phy[i] + 11
-        s.o(f'<path d="M{LX + 560},{sy} C{LX + 600},{sy} {bx - 30},{(y0 + y1) / 2} {bx - 2},{(y0 + y1) / 2}" fill="none" '
-            f'stroke="{phcol[i]}" stroke-width="1.2" stroke-opacity="0.75" marker-end="url(#ar)"/>')
+        my = (y0 + y1) / 2
+        s.o(f'<path d="M{LX + 560},{sy} C{LX + 610},{sy} {lane_left - 30},{my} {bx - 2},{my}" fill="none" '
+            f'stroke="{phcol[i]}" stroke-width="1.3" stroke-opacity="0.8" marker-end="url(#ar)"/>')
 
-    # ---------------------------------------------------------- notes
-    y = max(left_bottom, file_bottom, y) + 30
+    # ---------------------------------------------------------- legend + notes
+    y = max(left_bottom, file_bottom, m2bot + 50) + 20
+    leg = [('#111', False, 'ELF 头字段 → 位置（e_phoff / e_shoff / e_shstrndx / e_entry）'),
+           (T, False, '程序头 → 段内容（括号：exec、ld.so 用）'),
+           (B, False, '节头 → 节（ld、readelf、gdb 用；运行时不读）'),
+           (DG, True, '.dynamic {tag, val} → 各张表（ld-xv6 的目录）'),
+           (T, False, '.rela.plt：r_offset → GOT 槽，sym → .dynsym'),
+           (R, False, '.plt 桩读 GOT 槽；e_entry → main')]
+    for i, (col, dash, t) in enumerate(leg):
+        lx, ly = 20 + (i % 3) * 490, y + (i // 3) * 20
+        da = ' stroke-dasharray="5 3"' if dash else ''
+        s.o(f'<line x1="{lx}" y1="{ly}" x2="{lx + 30}" y2="{ly}" stroke="{col}" stroke-width="2"{da} marker-end="url(#ar)"/>')
+        s.text(lx + 38, ly + 4, t, size=11, fill='#333')
+    y += 40
     s.rect(20, y, 1460, 126, fill='#fff', stroke='#bbb', rx=8)
     s.text(36, y + 24, '为什么加载时只有两项', size=14, weight='bold', fill='#111')
     notes = [
