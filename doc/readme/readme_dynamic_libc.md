@@ -671,6 +671,8 @@ asm volatile("dsb ish; isb");
 - **第 7 步（resolve）：**
   - `.dynsym[2]` 在 `0x1b8 + 2×24 = 0x1e8`：`st_name 0x20`，`info 0x12`（GLOBAL、FUNC），`shndx 0`（UND），`st_value 0`。
   - `.dynstr` 的 `0x320 + 0x20 = 0x340` 处是 `"printf\0"`，它和从 0x33f 开始的 `"fprintf"` 共用同一串字节。
+- **lookup 的流程：** 从 `i = 1` 开始循环：读 `.dynsym[i]`；如果是 UND 或 LOCAL 就 `i++`；否则用 `strtab + st_name` 取出名字，和要找的名字比较；相等就返回 `base + st_value`，扫完都没找到就返回 0。
+- **为什么拿到名字还要再找一次：** `resolve` 读的是 ls 自己的 `.dynsym[2]`，它只说明 ls「需要一个叫 printf 的函数」，`shndx` 是 UND，`st_value` 是 0，里面没有地址。地址只记录在定义它的映像里，也就是 libc 的 `.dynsym[11]`。两边的序号不同（2 和 11），也不共用同一张表，唯一能把它们对上的就是名字字符串。所以 `lookup` 要拿着这个名字，到各个映像的 `.dynsym` 里逐一比较：先查 main，再查 libc，主程序里定义的同名符号优先。正因为链接时只记名字，不记地址，libc 里 printf 的位置变了，ls 也不需要重新链接。
 - **第 7 步（lookup）：**
   - `lookup(main)` 逐项检查 ls 的 14 个符号。其中 13 个是 UND，直接 `continue`；`[13] _stack` 拿来比较，第 0 个字节就不同。`[2]` 的名字恰好是 `"printf"`，但它是 UND，所以也被跳过，结果是没找到。
   - `lookup(libc)` 从 libc 的 `.dynsym`（文件 0x788，共 225 项）的 [1] 开始，逐项用 `streq` 比较名字。图里列出了每一项在第几个字节和 `"printf"` 不同。到 `[11]`（文件 0x890）名字相等：`st_name 0x450` 指向 libc `.dynstr` 0x20f0 处的 `"printf"`，`shndx 6` 是 `.text`，`st_value 0x4e8c`。找到后立即返回，后面的项不再比较，也没有用到 `.hash` 的桶。

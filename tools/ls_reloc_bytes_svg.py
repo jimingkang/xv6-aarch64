@@ -198,8 +198,74 @@ def main():
            'st_value = 0、st_size = 0：ls 里没有 printf 的定义。', size=10.5, fill='#333')
     s.text(hx, y + 188, f'st_shndx = 0（SHN_UNDEF）：ls 只是「用」printf，定义在别处，所以要按名字去找。', size=10.5, fill='#333')
 
-    # ---------------------------------------------------------------- step 7c/7d: lookups
+    # ---------------------------------------------------------------- lookup flow + why search again
     y = 522
+    FH = 262
+    panel(s, 20, y, W - 40, FH, '7', R, 'lookup 的流程，以及「已经拿到名字，为什么还要再找」')
+    nodes = [('i = 1', 'n', '从 [1] 起，[0] 是空符号'),
+             ('i < nsyms ?', 'd', 'nsyms = hash[1]'),
+             ('s = &symtab[i]', 'n', '读 .dynsym 的 24 字节'),
+             ('UND 或 LOCAL ?', 'd', '看 shndx、info'),
+             ('name = strtab\n+ s->st_name', 'n', '到 .dynstr 取字符串'),
+             ('streq(name,\n"printf") ?', 'd', '逐字节比较'),
+             ('value = base\n+ st_value', 'g', 'return 1')]
+    NW, NG, NH = 126, 16, 48
+    ny = y + 56
+    nx = [40 + k * (NW + NG) for k in range(len(nodes))]
+    for k, (t, kind, sub) in enumerate(nodes):
+        x = nx[k]
+        fill = {'n': C['lblue'], 'd': '#fff4e0', 'g': C['lgreen']}[kind]
+        stroke = {'n': B, 'd': O, 'g': G}[kind]
+        s.rect(x, ny, NW, NH, fill=fill, stroke=stroke, sw=1.5, rx=4 if kind != 'd' else 14)
+        ls_ = t.split('\n')
+        for j, tl in enumerate(ls_):
+            s.text(x + NW / 2, ny + NH / 2 + 4 + (j - (len(ls_) - 1) / 2) * 14, tl, size=10.5, mono=True, anchor='middle',
+                   fill='#222', weight='bold' if kind == 'd' else 'normal')
+        s.text(x + NW / 2, ny - 6, sub, size=9.5, anchor='middle', fill=GR)
+        if k:
+            yes = 'yes' if nodes[k - 1][1] == 'd' and k - 1 in (1, 5) else ('no' if k - 1 == 3 else '')
+            s.line(nx[k - 1] + NW, ny + NH / 2, x - 2, ny + NH / 2, col='#555', sw=1.5)
+            if yes:
+                s.text(x - NG / 2, ny + NH / 2 - 5, yes, size=9, anchor='middle', fill=G if yes == 'yes' else R)
+    # back edges through an i++ box
+    iy = ny + NH + 44
+    ix = nx[3]
+    s.rect(ix, iy, NW, 30, fill='#f4f4f4', stroke='#888', sw=1.3, rx=4)
+    s.text(ix + NW / 2, iy + 20, 'i++', size=11, mono=True, anchor='middle', weight='bold')
+    path(s, f'M{nx[3] + NW / 2},{ny + NH} V{iy - 2}', O, sw=1.4)
+    s.text(nx[3] + NW / 2 + 6, ny + NH + 22, 'yes：跳过', size=9.5, fill=O)
+    path(s, f'M{nx[5] + NW / 2},{ny + NH} V{iy + 15} H{ix + NW + 2}', O, sw=1.4)
+    s.text(nx[5] + NW / 2 + 6, ny + NH + 22, 'no：不等', size=9.5, fill=O)
+    path(s, f'M{ix},{iy + 15} H{nx[1] + NW / 2} V{ny + NH + 2}', O, sw=1.4)
+    # return 0
+    ry = iy + 50
+    s.rect(nx[1], ry, NW, 30, fill=C['lred'], stroke=R, sw=1.3, rx=4)
+    s.text(nx[1] + NW / 2, ry + 20, 'return 0', size=11, mono=True, anchor='middle', weight='bold', fill=R)
+    path(s, f'M{nx[1] + 14},{ny + NH} V{ry - 2}', R, sw=1.4)
+    s.text(nx[1] + 18, ry - 8, 'no：扫完', size=9.5, fill=R)
+    s.text(nx[3] + NW + 12, iy + 52, 'ls：[1]–[12]、[14] 都是 UND，在 UND 判断处被跳过；[13] _stack 不等 → return 0',
+           size=10.3, fill=B)
+    s.text(nx[3] + NW + 12, iy + 70, f'libc：[1]–[10] 名字不等，[{hit["i"]}] 相等 → 0x{LIBC_BASE:x} + 0x{hit["value"]:x}',
+           size=10.3, fill=B)
+    # why
+    wx = nx[-1] + NW + 26
+    s.rect(wx, y + 40, W - 40 - wx, FH - 52, fill='#fbf7ff', stroke=P, sw=1.2, rx=6)
+    s.text(wx + 12, y + 60, '为什么拿到名字后还要再找一次？', size=12.5, weight='bold', fill=P)
+    why = [('resolve 查的是 ls 自己的表：', '#222', True),
+           (f'.dynsym[{sym}] 只说「我要一个叫 printf 的函数」，', '#333', False),
+           ('shndx = UND、st_value = 0，没有地址。', '#333', False),
+           ('地址只在定义它的映像里：', '#222', True),
+           (f'libc .dynsym[{hit["i"]}]：shndx 6、st_value 0x{hit["value"]:x}。', '#333', False),
+           (f'两边序号不同（{sym} 和 {hit["i"]}），表也不共享，', '#333', False),
+           ('唯一的联系就是名字字符串。', '#333', False),
+           ('所以拿名字去定义方的 .dynsym 里比：', '#222', True),
+           ('先 main 后 libc：主程序定义的同名符号优先。', '#333', False),
+           ('链接时只记名字：libc 里 printf 换了位置，ls 不用重新链接。', '#333', False)]
+    for j, (t, col, b) in enumerate(why):
+        s.text(wx + 12 + (0 if b else 10), y + 82 + j * 17, t, size=10.5, fill=col, weight='bold' if b else 'normal')
+
+    # ---------------------------------------------------------------- step 7c/7d: lookups
+    y = 522 + FH + 16
     rows_ls = lsy[1:]
     rows_c = csy[1:hit['i'] + 1]
     RH = 17
