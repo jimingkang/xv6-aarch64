@@ -13,7 +13,7 @@
 相关文档：`readme_process_trap.md` 第二部分（写时复制、页缓存、mmap），书第 4.7 节和第 8.5 节。
 
 > **两套实现**：第 1–10 节描述的是云端实验分支 `wip-cow-mmap-ldso` 上的 `/lib/ld.so`（用 mmap 从页缓存装载 libc、全系统共享、写时复制）。
-> 你源码树 `rpi3-dynmodel` 当前使用的是 **`/lib/ld-xv6.so`**：用 `pread` 把 libc 读进 sbrk 堆，每个进程一份私有副本。它的完整分析见**第 11 节**。
+> 你源码树 `rpi3-dynmodel` 当前使用的是 **`/lib/ld-xv6.so`**：先用匿名 `mmap` 要一块 RWX 区域，再用 `pread` 把 libc 读进去，每个进程一份私有副本。它的完整分析见**第 11 节**。
 > PLT/GOT 机制（第 3 节）、重定位类型（第 7 节）对两者完全相同。
 
 ---
@@ -312,7 +312,7 @@ aarch64-elf-objdump -s -j .got.plt user/_sh           # GOT 初值
 用户程序以 `-fno-pie` 编译、`-pie` 链接，只读段里的指针表需要 RELATIVE 重定位，所以带 `DT_TEXTREL`（usertests 就是这样）。程序是 exec 装进来的私有可写副本，改了没关系；库的代码页是所有进程共用的只读页，不能改。
 
 **为什么不做延迟绑定？**
-延迟绑定需要 PLT0 解析入口和运行时的符号查找服务（glibc 的 `_dl_runtime_resolve`）。xv6 的程序都很小，启动时一次性绑定更简单：一个 `echo` 只需要 3 条，libc 也只有 71 条。
+延迟绑定需要 PLT0 解析入口和运行时的符号查找服务（glibc 的 `_dl_runtime_resolve`）。xv6 的程序都很小，启动时一次性绑定更简单：一个 `echo` 只需要 3 条，libc 也只有 74 条。
 
 **ld.so 自己怎么做到不需要重定位？**
 `-fPIC -fvisibility=hidden` 加 `-Bsymbolic`：所有对自身代码和数据的访问都是 PC 相对的，链接器不需要留下任何 GOT 项。唯一的例外是带指针初值的全局变量，ld.so 刻意避免了这种写法，所以 `readelf -r user/ld.so` 显示没有重定位。
@@ -333,7 +333,7 @@ aarch64-elf-objdump -s -j .got.plt user/_sh           # GOT 初值
 
 ## 11. 当前源码树的实现：`/lib/ld-xv6.so`
 
-`rpi3-dynmodel` 工作区里的实现（`user/ldso.c` 348 行，加上 `kernel/fs/exec.c`、`Makefile`、`mkfs/mkfs.c` 的修改）走的是同一条 Linux 路线：内核只映射程序和解释器，libc 的加载和重定位都在用户态完成。但它的装载方式更简单：**不用 mmap，而是 `pread` + `sbrk`**。本节按执行顺序分析，最后列出发现的问题。下面的数字取自你 Mac 上这次构建的二进制。
+`rpi3-dynmodel` 工作区里的实现（`user/ldso.c` 360 行，加上 `kernel/fs/exec.c`、`Makefile`、`mkfs/mkfs.c` 的修改）走的是同一条 Linux 路线：内核只映射程序和解释器，libc 的加载和重定位都在用户态完成。但它的装载方式更简单：**匿名 `mmap` + `pread`，不从页缓存映射文件**（最初的版本用 `sbrk` 把 libc 接在栈后面，现在已改为 mmap）。本节按执行顺序分析，最后列出发现的问题。下面的数字取自你 Mac 上这次构建的二进制。
 
 ### 11.1 构建与安装
 
@@ -399,62 +399,68 @@ ldso_start(argc, argv)                         ← 普通 C 函数，栈帧 0x53
  ├─ load_libc(&libc)
  │    ├─ fd = open("/lib/libc.so")
  │    ├─ pread ELF 头；pread 程序头（最多 16 个）
- │    ├─ maxend = max(p_vaddr + p_memsz)       libc：0xa2c0 + 0x390 = 0xa650
- │    ├─ base = sbrk(PGROUNDUP(maxend))         一次向堆要 0xb000（11 页），新页已被清零
+ │    ├─ maxend = max(p_vaddr + p_memsz)       libc：0xa7f8 + 0x3c0 = 0xabb8
+ │    ├─ base = mmap(0, 0xb000, RWX, MAP_PRIVATE|MAP_ANONYMOUS)
+ │    │      独立 VMA，自顶向下分配，首次落在 MMAP_TOP - 0xb000 = 0x3fefff5000
+ │    │      页在 pread 写入时才缺页分配，先清零
  │    ├─ 对每个 PT_LOAD：pread(fd, base + p_vaddr, p_filesz, p_offset)   .bss 自然为 0
  │    └─ close(fd)；parse_dynamic(libc)
- ├─ relocate(&libc, &main, &libc)              先 libc：71 条 JUMP_SLOT
+ ├─ relocate(&libc, &main, &libc)              先 libc：74 条 JUMP_SLOT
  ├─ relocate(&main, &main, &libc)              再主程序：RELATIVE + JUMP_SLOT/GLOB_DAT
  ├─ write(2, "ld.so: relocated libc.so in user space\n")
  └─ status = main(argc, argv)；exit(status)
 ```
 
-**符号查找**（`lookup`）：在动态符号表上**线性扫描**（`DT_HASH` 只用来取符号个数 `nchain`），顺序是主程序在前、libc 在后，所以程序可以覆盖 libc 的函数。弱符号找不到时取 0。libc 有 212 个全局函数，71 个 JUMP_SLOT 槽，每次 exec 大约要做 71 × 212 / 2 ≈ 7500 次字符串比较，对 xv6 的程序规模可以接受。
+**符号查找**（`lookup`）：在动态符号表上**线性扫描**（`DT_HASH` 只用来取符号个数 `nchain`），顺序是主程序在前、libc 在后，所以程序可以覆盖 libc 的函数。弱符号找不到时取 0。libc 有 212 个全局函数，74 个 JUMP_SLOT 槽，每次 exec 大约要做 74 × 212 / 2 ≈ 7800 次字符串比较，对 xv6 的程序规模可以接受。
 
 **支持的重定位**：NONE、RELATIVE、ABS64、GLOB_DAT、JUMP_SLOT，和第 7 节相同。遇到其他类型、越界写或找不到强符号，就报 `ld.so: relocation failed` 并以 127 退出。
 
 ### 11.4 /bin/sh 的地址空间（按这次构建推算）
 
 ```
-0x0000 ┌────────────────────────┐
-       │ sh 代码 R-X 0..0x1ab9  │  exec 装入（私有）
-       │ sh 数据 RW 0x2ac0..2e10 │  ld-xv6 改写其 GOT
-0x3000 ├────────────────────────┤  interpbase = PGROUNDUP(0x2e10)
-       │ ld-xv6.so 代码/数据     │  exec 装入（私有），0x3000..0x4d20
-0x5000 ├────────────────────────┤
-       │ 保护页                  │
-0x6000 │ 用户栈 4 页             │
-0xa000 ├────────────────────────┤  exec 结束时的 sz
-       │ libc.so  0xa000..0x14fff│  ld-xv6 sbrk(0xb000) 后用 pread 读入（私有）
-0x15000├────────────────────────┤
-       │ malloc 的堆 …           │  sbrk(0) 从这里开始
+0x0000       ┌──────────────────────────┐
+             │ sh 代码 R-X 0..0x1ab9     │  exec 装入（私有）
+             │ sh 数据 RW 0x2ac0..0x2e10 │  ld-xv6 改写其 GOT
+0x3000       ├──────────────────────────┤  interpbase = PGROUNDUP(0x2e10)
+             │ ld-xv6.so 代码/数据        │  exec 装入（私有），0x3000..0x4da8
+0x5000       ├──────────────────────────┤
+             │ 保护页                     │
+0x6000       │ 用户栈 4 页                │
+0xa000       ├──────────────────────────┤  exec 结束时的 sz = brk 起点
+             │ malloc 的堆 …（RW，不可执行）│  sbrk(0) 从这里开始，按需缺页
+             ⋮                            ⋮
+0x3fefff5000 ├──────────────────────────┤  ld-xv6 mmap(0xb000, RWX) 的返回值
+             │ libc 代码 0x0..0x97f2      │  pread 读入（私有），缺页时分配
+             │ libc 数据 0xa7f8..0xabb8   │  含 .got.plt，ld-xv6 改写
+0x3ff0000000 └──────────────────────────┘  MMAP_TOP
 ```
 
-所有页都是这个进程私有的，用户可读、可写、可执行（`uvmalloc` 的属性是 `PTE_NORMAL|PTE_U`）。
+exec 装入的页（主程序、ld-xv6.so、栈）用户可读、可写、可执行（`uvmalloc` 的属性是 `PTE_NORMAL|PTE_U`）。libc 所在的 VMA 带 `VM_EXEC`，缺页时 PTE 不带 `PTE_UXN`，也是 RWX。brk 堆按需缺页，页带 `PTE_UXN`，不可执行。
 
 ### 11.5 和第一步、和 wip 分支的对比
 
 | | 第一步（内核加载，c0aeb0e） | **ld-xv6.so（当前工作区）** | /lib/ld.so（wip 分支） |
 |---|---|---|---|
-| 谁加载 libc | 内核 exec | 用户态，`pread` | 用户态，`mmap` |
-| libc 放在哪 | 主程序之后 | sbrk 堆的起点 | mmap 区 `0x10_0000_xxxx` |
+| 谁加载 libc | 内核 exec | 用户态，匿名 `mmap` + `pread` | 用户态，`mmap` 文件 |
+| libc 放在哪 | 主程序之后 | mmap 区顶部 `0x3fefff5000` | mmap 区 `0x10_0000_xxxx` |
 | libc 代码页 | 跨进程共享（内核缓存） | **每个进程一份** | 共享（页缓存） |
 | libc 页属性 | 代码只读 | 全部 RW+X | 代码只读，数据 COW |
-| fork | 整页复制（共享页除外） | 整页复制，包括 libc | 写时复制 |
+| fork | 整页复制（共享页除外） | 写时复制（`uvmcopy` + `dup_mmap`） | 写时复制 |
 | 依赖 | 只有 libc.so | 只有 libc.so | 多个，在 /lib 下搜索 |
 | 符号查找 | 线性扫描 | 线性扫描 | SysV 哈希 |
 | 自重定位 | — | 不需要（依赖“无重定位”） | 有（RELATIVE） |
-| 需要的内核功能 | 无 | 只要 `pread`、`sbrk` | mmap、页缓存、COW |
+| 需要的内核功能 | 无 | `pread`、匿名 `mmap` | mmap、页缓存、COW |
 | 没有 PT_INTERP 的 ET_DYN | 支持 | **拒绝** | 走内核兼容路径 |
 
-`ld-xv6.so` 的优点是对内核要求最少：不需要 mmap、页缓存，也不需要写时复制，内核的 `exec` 也是三者中最干净的。代价是丢掉了第一步得到的物理内存共享：每个进程要多花 11 页放 libc，fork 时还要再复制一遍。
+`ld-xv6.so` 的优点是对内核要求少：只要匿名 mmap，不需要把文件页缓存映射进用户空间，内核的 `exec` 也是三者中最干净的。代价是丢掉了第一步得到的物理内存共享：每次 exec 后都要多花 11 页放 libc。fork 之后父子靠写时复制共用这些页，直到一方写入。
 
 ### 11.6 问题与建议
 
 **1. I-cache 一致性：真机上的隐患（建议优先处理）**
 
-`ld-xv6.so` 用 `pread` 把 libc 的**代码**写进堆页。内核写这些页走的是 `copyout`，也就是数据缓存，之后没有任何 I-cache 维护：
+`ld-xv6.so` 用 `pread` 把 libc 的**代码**写进匿名 mmap 页。内核写这些页走的是 `copyout`，也就是数据缓存，之后没有任何 I-cache 维护：
 - `exec` 末尾的 `uvmsync_icache(pagetable, sz)` 在 ld-xv6 运行之前就做完了，那时 libc 还没读进来；
+- 缺页处理对 `VM_EXEC` 页做的 `sync_icache_page`（`kernel/mm/mmap.c:520`）发生在页刚清零、`copyout` 写入之前，也帮不上；
 - `SCTLR_EL1` 没有设置 UCI（bit 26），EL0 无法自己执行 `dc cvau`/`ic ivau`，执行了会陷入。
 
 Cortex-A53 的 I-cache 不会侦听 D-cache。刚写进去的指令可能还在 L1 D-cache 里没写回，取指却从 L2 或内存拿到旧内容（比如 kalloc 填充的垃圾 `0x05`，或上一个使用者留下的代码）。这正是书第 4 章"缓存与 TLB：三个真机故障"中故障二（ls 跳到了不属于它的代码）那一类问题。QEMU 不模拟缓存，所以在 QEMU 里永远看不到。两种修法：
@@ -472,9 +478,9 @@ asm volatile("dsb ish; isb");
 // (b) 内核提供一个系统调用 cacheflush(addr, len)，内部复用 uvmsync_icache 的那段 dc cvau + ic ialluis。
 ```
 
-**2. libc 在 sbrk 堆里，每个进程一份，不共享**
-- 每个动态进程多占 11 页（44 KiB）；fork 时 `uvmcopy` 把它们整页复制。
-- libc 和用户堆挨在一起：用户程序 `sbrk` 负数缩到 0xa000 以下时，会把 libc 一起释放掉，下一次库调用就会出错。usertests 的 `sbrkbugs` 正是这样的测试，它只要求内核不崩溃，所以仍能通过。
+**2. libc 是每个进程一份的匿名映射，不跨 exec 共享**
+- 每次 exec 后多占 11 页（44 KiB）；fork 时 `dup_mmap` 让父子按写时复制共用，直到一方写入。
+- 已修复：最初的版本用 `sbrk` 把 libc 放在堆的起点，用户程序 `sbrk` 负数缩到 libc 以下时会把它一起释放，下一次库调用就出错（usertests 的 `sbrkbugs` 只要求内核不崩溃，所以没发现）。现在 libc 在独立的 mmap VMA 里，`sbrk` 碰不到，brk 堆也因此可以保持不可执行。
 - 如果想恢复共享，有两条路：
   - 按 wip 分支的做法，用 mmap 从页缓存映射；
   - 内核保留第一步那样的 libc 代码页缓存，再提供一个"映射共享库代码"的系统调用给 ld-xv6 用。
@@ -508,12 +514,12 @@ asm volatile("dsb ish; isb");
 | `exec: invalid interpreter /lib/ld-xv6.so` | 内核 | 不是 AArch64 ET_DYN，或段布局与主程序冲突 |
 | `ld.so: invalid auxiliary vector` | ld-xv6 | 内核没有压 auxv，或栈布局不对 |
 | `ld.so: invalid main dynamic image` | ld-xv6 | 主程序缺 PT_DYNAMIC 或 DT_HASH |
-| `ld.so: cannot load /lib/libc.so` | ld-xv6 | DT_NEEDED 不是唯一的 "libc.so"、文件缺失，或 sbrk 失败 |
+| `ld.so: cannot load /lib/libc.so` | ld-xv6 | DT_NEEDED 不是唯一的 "libc.so"、文件缺失，或 mmap 失败 |
 | `ld.so: relocation failed` | ld-xv6 | 不支持的重定位类型、找不到强符号，或越界 |
 
 ## 12. 图解：`/bin/echo` 的文件布局与运行时绑定
 
-本节用两张图把前面的内容串起来。图中的偏移、地址和符号值都取自这次构建的 `readelf -h -l -S -d -r --dyn-syms` 与 `objdump -DD user/_echo`，libc 基址 `0x9000` 是按下文推算的值。
+本节用两张图把前面的内容串起来。图中的偏移、地址和符号值都取自这次构建的 `readelf -h -l -S -d -r --dyn-syms` 与 `objdump -DD user/_echo`，libc 基址 `0x3fefff5000` 是按下文推算的值。
 
 ### 12.1 文件布局：头部表、节和段
 
@@ -559,17 +565,17 @@ asm volatile("dsb ish; isb");
 | ② | 内核 `exec` | 发现 `PT_INTERP`，把 `/lib/ld-xv6.so` 装到 `PGROUNDUP(0x14b0) = 0x2000`；分配 1 个保护页和 4 页栈（`0x4000`–`0x9000`），压入 argv、envp 和 auxv（`AT_PHDR=0x40`、`AT_BASE=0x2000`、`AT_ENTRY=0x2c8` 等） |
 | ③ | 内核 `exec` | `elr = 0x2000 + 0x750 = 0x2750`（`ldso_start`），`eret` 回到 EL0 |
 | ④ | ld-xv6 | 从 `argv + argc + 2` 找到 auxv，用 `AT_PHDR` 扫描程序头找到 `PT_DYNAMIC 0x1358`，读出 `NEEDED`、`SYMTAB`、`HASH`、`JMPREL` |
-| ⑤ | ld-xv6 | `open("/lib/libc.so")`，`sbrk` 得到基址 `0x9000`，`pread` 两个 PT_LOAD；先处理 libc 自己的 71 个 `JUMP_SLOT` |
-| ⑥ | ld-xv6 | 处理 `_echo` 的 `.rela.plt`。以 exit 为例：`sym=2` 是 `"exit"`，在主程序里是 UND，于是查 libc 的 `.hash` 和 `.dynsym`，得到 `st_value = 0x3cc0`，写入 `[0x14a0] = 0x9000 + 0x3cc0 = 0xccc0`。write、strlen 同理（`0xc250`、`0xcde0`） |
+| ⑤ | ld-xv6 | `open("/lib/libc.so")`，`mmap(0xb000, RWX)` 得到基址 `0x3fefff5000`，`pread` 两个 PT_LOAD；先处理 libc 自己的 74 个 `JUMP_SLOT` |
+| ⑥ | ld-xv6 | 处理 `_echo` 的 `.rela.plt`。以 exit 为例：`sym=2` 是 `"exit"`，在主程序里是 UND，于是查 libc 的 `.hash` 和 `.dynsym`，得到 `st_value = 0x400c`，写入 `[0x14a0] = 0x3fefff5000 + 0x400c = 0x3fefff900c`。write、strlen 同理（`0x3fefff8410`、`0x3fefff912c`） |
 | ⑦ | ld-xv6 | 以 `(argc, argv)` 调用 `AT_ENTRY = 0x2c8`，即 main |
-| ⑧ | 程序 | `bl exit@plt`（`0x2a8`），存根执行 `ldr x17, [0x14a0]` 得到 `0xccc0`，再 `br x17` 进入 libc 的 `exit`，最后 `svc #0` 进入内核 |
+| ⑧ | 程序 | `bl exit@plt`（`0x2a8`），存根执行 `ldr x17, [0x14a0]` 得到 `0x3fefff900c`，再 `br x17` 进入 libc 的 `exit`，最后 `svc #0` 进入内核 |
 
 **说明**
 
-- **libc 基址 `0x9000` 是怎么来的。** ld-xv6.so 的段止于 `0x2000 + 0x1d20 = 0x3d20`，向上取页得 `0x4000`。保护页占 `0x4000`–`0x5000`，4 页栈占 `0x5000`–`0x9000`，所以 exec 结束时 `sz = 0x9000`，ld-xv6 的第一次 `sbrk` 正好从这里开始。libc 代码段是 `0x9000`–`0x122ba`，数据段是 `0x132c0`–`0x13650`，`sbrk(0xb000)` 之后堆从 `0x14000` 开始。程序更大时这些值会整体上移（参见 §11.4 的 `/bin/sh`：libc 在 `0xa000`）。
+- **libc 基址 `0x3fefff5000` 是怎么来的。** exec 结束后进程里还没有任何 mmap 区域（旧的已被 `exit_mmap` 卸掉）。ld-xv6 的 `mmap(0, 0xb000, …)` 走 `get_unmapped_area`，在 `[MMAP_MIN, MMAP_TOP)` 里自顶向下找空洞，第一块就是 `MMAP_TOP - 0xb000 = 0x3ff0000000 - 0xb000`。所以这个基址和主程序大小无关，每个动态程序都一样。libc 代码段是 `0x3fefff5000`–`0x3feffff7f2`，数据段从 `0x3feffff7f8` 开始，`.got.plt` 在 `+0xa900`。
 - **内核从不查符号。** ①–③ 只负责“按程序头摆字节、建栈、跳到解释器”。符号查找和 GOT 填写全部在 EL0 由 ld-xv6 完成（④–⑥）。
 - **绑定只发生一次。** ⑥ 结束后，`_echo` 的 3 个 GOT 槽已经是 libc 的真实地址。此后每次调用都只是“bl 到 PLT，读 GOT，br 跳转”三步，不再经过 ld-xv6。
-- **真机注意 I-cache。** ⑤ 中 libc 的代码是通过 `pread` 以数据写入堆页的。在 Cortex-A53 上，执行之前需要先做 I-cache 维护，见 §11.6 第 1 条。
+- **真机注意 I-cache。** ⑤ 中 libc 的代码是通过 `pread` 以数据写入匿名 mmap 页的。在 Cortex-A53 上，执行之前需要先做 I-cache 维护，见 §11.6 第 1 条。
 
 ## 13. 图解：fork → exec → ld-xv6.so → main（当前代码）
 
@@ -584,4 +590,4 @@ asm volatile("dsb ish; isb");
 | ③ ld.so | 用户 EL0 | 从 `argv + argc + 2` 读 auxv；按 `AT_PHDR` 找 `PT_DYNAMIC`；`DT_NEEDED` 必须是唯一的 `libc.so`；`mmap` 0xb000 RWX 后 `pread` 两个 LOAD；先重定位 libc（74 个 `JUMP_SLOT`），再重定位 ls（13 个）；调用 `AT_ENTRY` | `user/ldso.c` |
 | ④ main | 用户 EL0 | `bl printf@plt` → `ldr x17, [GOT 0x1a48]` → `br x17` 直接进入 libc；`main` 返回后 ld.so 调 `exit` | 程序用 `-e main` 链接，没有 crt0 |
 
-**和 §11、§12 的不同：** libc 现在用 `mmap(PROT_READ|PROT_WRITE|PROT_EXEC, MAP_PRIVATE|MAP_ANONYMOUS)` 放进独立的 VMA，`get_unmapped_area` 自顶向下分配，第一次映射落在 `MMAP_TOP - 0xb000 = 0x3fefff5000`，不再用 `sbrk` 接在栈后面，所以 brk 堆保持不可执行。因为 libc 在 mmap 区里，fork 时由 `dup_mmap` 按 COW 继承，exec 时由 `exit_mmap` 卸掉，ld.so 每次 exec 都重新加载。
+**libc 放在哪：** 用 `mmap(PROT_READ|PROT_WRITE|PROT_EXEC, MAP_PRIVATE|MAP_ANONYMOUS)` 放进独立的 VMA，第一次映射落在 `MMAP_TOP - 0xb000 = 0x3fefff5000`（§11.3、§12.2 已按此更新）。因为 libc 在 mmap 区里，fork 时由 `dup_mmap` 按 COW 继承，exec 时由 `exit_mmap` 卸掉，ld.so 每次 exec 都重新加载。
