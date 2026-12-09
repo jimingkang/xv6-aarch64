@@ -17,7 +17,7 @@ from ls_elf_svg import run, RE, OD, sections, rodata, disasm, annotate  # noqa: 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'doc/readme/images')
-W = 1840
+W = 2230
 T, GOLD, P, B, R, G, GR, O = C['teal'], C['gold'], C['purple'], C['blue'], C['red'], C['green'], C['gray'], C['orange']
 LIBC_BASE = 0x3fefff5000
 LH = 12.6  # disassembly line height
@@ -323,69 +323,271 @@ def main():
     s.text(X2 + 6, y + 20, '初值 0x4b8 = PLT0：若做延迟绑定，第一次调用会进 PLT0；', size=10, fill=GR)
     s.text(X2 + 6, y + 35, 'ld-xv6 在 main 之前全部填好（立即绑定）。', size=10, fill=GR)
 
-    # ======================================================== libc + ld.so
-    X3, W3 = X2 + W2 + 30, W - 20 - (X2 + W2 + 30)
+    # ======================================================== libc: load_libc + its own relocation
+    X3, W3 = X2 + W2 + 30, W - 50 - (X2 + W2 + 30)
+    lc = open(libc, 'rb').read()
+    cs = lsecs
+    cdyn = []
+    for ln in run(RE, '-dW', libc).splitlines():
+        m = re.match(r'\s*0x[0-9a-f]+ \((\w+)\)\s+(.*)$', ln)
+        if m:
+            cdyn.append((m.group(1), m.group(2).strip()))
+    cph = []
+    phoff, = struct.unpack_from('<Q', lc, 0x20)
+    phnum, = struct.unpack_from('<H', lc, 0x38)
+    for i in range(phnum):
+        cph.append(struct.unpack_from('<IIQQQQQQ', lc, phoff + i * 56))
+    cl = [p for p in cph if p[0] == 1]
+    maxend = max(p[3] + p[6] for p in cl)
+    csym = []
+    for i in range(cs['.dynsym']['size'] // 24):
+        nm, info, oth, shn, val, sz = struct.unpack_from('<IBBHQQ', lc, cs['.dynsym']['off'] + i * 24)
+        csym.append((i, nm, cstr(lc[cs['.dynstr']['off']:], nm), info, shn, val))
+    crel = [struct.unpack_from('<QQq', lc, cs['.rela.plt']['off'] + i * 24) for i in range(cs['.rela.plt']['size'] // 24)]
+    gp = cs['.got.plt']
+
+    def cgot(a):
+        return struct.unpack_from('<Q', lc, gp['off'] + a - gp['va'])[0]
+
+    def cfind(name):
+        return next(x for x in csym[1:] if x[2] == name and x[4] != 0 and (x[3] >> 4) in (1, 2))
+    WR = 'write'
+    w_i = next(i for i, r in enumerate(crel) if csym[r[1] >> 32][2] == WR)
+    w_off, w_info, _ = crel[w_i]
+    w_sym = cfind(WR)
+    w_rt = LIBC_BASE + w_sym[5]
+    w_where = LIBC_BASE + w_off
+    WB = B
+
     y3 = Y1
     s.rect(X3, y3, W3, 22, fill=O, stroke=O, rx=6)
-    s.text(X3 + 10, y3 + 16, 'libc.so（ld-xv6 mmap 装入）', size=12.5, weight='bold', fill='#fff')
-    lb = [('base', f'mmap(0, 0xb000, RWX, PRIVATE|ANON)', '#333'),
-          ('', f'= MMAP_TOP − 0xb000 = 0x{LIBC_BASE:x}', O),
-          ('', 'pread 两个 LOAD；parse_dynamic(libc)', '#333')]
-    for j, (k, t, col) in enumerate(lb):
-        s.text(X3 + 10, y3 + 42 + j * 15, t, size=9.8, mono=t[:1].isascii(), fill=col)
-    y3 += 90
-    box(s, X3, y3, W3, 92, '.dynsym（libc）', f'{nlibc} 项', '#fff1e4', O)
-    s.text(X3 + 8, y3 + 34, 'lookup(libc, "printf")：', size=10, fill='#333')
-    s.text(X3 + 8, y3 + 49, f'从 [1] 线性比较名字（不用 .hash 桶）', size=9.6, fill=GR)
-    hl(s, X3 + 3, y3 + 57, W3 - 6, 15, R)
-    s.text(X3 + 8, y3 + 69, f'[{pf_lidx}] printf  value 0x{pf_lval:x}  FUNC', size=10, mono=True, fill=R, weight='bold')
-    s.text(X3 + 8, y3 + 85, f'→ base + 0x{pf_lval:x} = 0x{pf_rt:x}', size=9.8, mono=True, fill=R)
-    lsym_y = y3 + 65
-    num(s, X3 + W3 - 14, y3 + 30, '7', R)
-    y3 += 104
-    # printf in libc, disassembled
+    s.text(X3 + 10, y3 + 16, 'libc.so：第 4 步 load_libc 装入，第 5 步 relocate(&libc) 改它自己的 GOT', size=12.5, weight='bold',
+           fill='#fff')
+    y3 += 30
+    # ---- load_libc
+    lines4 = [
+        ('open("/lib/libc.so")', '只认这一个 DT_NEEDED'),
+        (f'pread(&eh, 64, 0)', f'ET_DYN · phoff {phoff} · phnum {phnum}'),
+        (f'pread(ph, {phnum}×56, {phoff})', ' · '.join(
+            f'{ {1: "LOAD", 2: "DYNAMIC"}.get(p[0], p[0])} off 0x{p[2]:x}→va 0x{p[3]:x} fsz 0x{p[5]:x}' for p in cph[:2])),
+        (f'maxend = 0x{cl[-1][3]:x}+0x{cl[-1][6]:x} = 0x{maxend:x}', f'→ mmap 长度 PGROUNDUP = 0x{(maxend + 0xfff) & ~0xfff:x}'),
+        ('mmap(0, 0xb000, RWX, PRIVATE|ANON)', f'内核选 MMAP_TOP − 0xb000 = 0x{LIBC_BASE:x}；页在第一次写时才分配、清零'),
+        *[(f'pread(base+0x{p[3]:x}, 0x{p[5]:x}, off 0x{p[2]:x})', f'LOAD → 0x{LIBC_BASE + p[3]:x}' +
+           ('（.bss 0x%x 不读，已是零）' % (p[6] - p[5]) if p[6] > p[5] else '')) for p in cl],
+        (f'dynamic = base+0x{cph[2][3]:x}; parse_dynamic(libc)', f'JMPREL 0x{cs[".rela.plt"]["va"]:x} · PLTRELSZ {cs[".rela.plt"]["size"]} '
+                                                                 f'= {len(crel)}×24 · nsyms {len(csym)}'),
+    ]
+    h4 = 30 + len(lines4) * 30
+    box(s, X3, y3, W3, h4, 'load_libc（user/ldso.c）', '第 4 步', '#fff1e4', O)
+    num(s, X3 + W3 - 70, y3 + 11, '4', G)
+    for j, (a, b) in enumerate(lines4):
+        yy = y3 + 34 + j * 30
+        s.text(X3 + 10, yy, a, size=10.2, mono=True, fill='#222', weight='bold')
+        s.text(X3 + 22, yy + 14, b, size=9.6, mono=b[:1].isascii(), fill=GR)
+    y3 += h4 + 12
+
+    # ---- libc LOAD #1
+    f1top = y3
+    s.rect(X3, y3, 380, 20, fill=T, stroke=T, rx=5)
+    s.text(X3 + 8, y3 + 14, f'libc LOAD #1  0x{LIBC_BASE:x}–0x{LIBC_BASE + cl[0][5] - 1:x}  R E', size=11, weight='bold', fill='#fff')
+    y3 += 26
+    lst = [('.hash', '.dynsym', '.dynstr', '.rela.plt', '.plt', '.text', '.rodata')]
+    for j, n in enumerate(lst[0]):
+        x = X3 + 10 + (j % 4) * 150
+        yy = y3 + 12 + (j // 4) * 15
+        s.text(x, yy, f'{n} 0x{cs[n]["va"]:x}', size=9.6, mono=True, fill='#333')
+    y3 += 38
+    # .dynsym excerpt
+    rows = [csym[1], csym[2], None, csym[pf_lidx], None, w_sym, None]
+    dh_ = 30 + len(rows) * 13.5
+    box(s, X3 + 8, y3, W3 - 16, dh_, '.dynsym（libc）', f'0x{cs[".dynsym"]["va"]:x} · {len(csym)} 项 · lookup 逐项比较',
+        '#eef6f5', T)
+    lsym_y = None
+    for j, x in enumerate(rows):
+        yy = y3 + 32 + j * 13.5
+        if x is None:
+            s.text(X3 + 18, yy, '…', size=10, mono=True, fill=GR)
+            continue
+        i, nm, name, info, shn, val = x
+        col = R if name == PF else (WB if name == WR else '#333')
+        if name in (PF, WR):
+            hl(s, X3 + 11, yy - 10, W3 - 22, 13, col)
+        s.text(X3 + 18, yy, f'[{i:>3}] st_name 0x{nm:<4x} {name:<14} GLOBAL FUNC  shndx {shn}  value 0x{val:x}',
+               size=9.5, mono=True, fill=col, weight='bold' if name in (PF, WR) else 'normal')
+        if name == PF:
+            lsym_y = yy - 4
+            s.text(X3 + W3 - 14, yy, f'→ 0x{pf_rt:x}', size=9.5, mono=True, fill=R, anchor='end', weight='bold')
+        if name == WR:
+            wsym_y = yy - 4
+            s.text(X3 + W3 - 14, yy, f'→ 0x{w_rt:x}', size=9.5, mono=True, fill=WB, anchor='end', weight='bold')
+    num(s, X3 + 140, y3 + 11, '7', R)
+    y3 += dh_ + 8
+    # .rela.plt excerpt
+    rr = [crel[0], crel[1], None, crel[w_i], None]
+    rh_ = 30 + len(rr) * 13.5
+    box(s, X3 + 8, y3, W3 - 16, rh_, '.rela.plt（libc）', f'0x{cs[".rela.plt"]["va"]:x} · {len(crel)} 项，sym 全是 libc 自己定义的',
+        '#eef6f5', T)
+    for j, r in enumerate(rr):
+        yy = y3 + 32 + j * 13.5
+        if r is None:
+            s.text(X3 + 18, yy, '…', size=10, mono=True, fill=GR)
+            continue
+        off, info, add = r
+        nm = csym[info >> 32][2]
+        col = WB if nm == WR else '#333'
+        if nm == WR:
+            hl(s, X3 + 11, yy - 10, W3 - 22, 13, WB)
+            wrel_y = yy - 4
+        s.text(X3 + 18, yy, f'r_offset 0x{off:x}  r_info 0x{info:x}  sym {info >> 32:<3} JUMP_SLOT  {nm}', size=9.5,
+               mono=True, fill=col, weight='bold' if nm == WR else 'normal')
+    num(s, X3 + 150, y3 + 11, '5', O)
+    y3 += rh_ + 8
+    # .plt write stub
+    wplt = next(a for a in range(cs['.plt']['va'] + 32, cs['.plt']['va'] + cs['.plt']['size'], 16)
+                if struct.unpack_from('<I', lc, a + 4)[0] >> 10 & 0xfff == ((w_off & 0xfff) >> 3))
+    box(s, X3 + 8, y3, W3 - 16, 78, '.plt（libc）', f'0x{cs[".plt"]["va"]:x} · PLT0 + {len(crel)} 桩', '#eef6f5', T)
+    for j, t in enumerate([f'{WR}@plt 0x{wplt:x}（运行时 0x{LIBC_BASE + wplt:x}）',
+                           f'  adrp x16, 0x{w_off & ~0xfff:x}      x16 = base + 0x{w_off & ~0xfff:x}（PC 相对，自动带上 base）',
+                           f'  ldr  x17, [x16, #0x{w_off & 0xfff:x}]  x17 = GOT[base + 0x{w_off:x}]',
+                           '  add x16, x16, #0x%x ; br x17' % (w_off & 0xfff)]):
+        s.text(X3 + 18, y3 + 32 + j * 13, t, size=9.5, mono=True, fill=WB if j else '#222', weight='bold' if j == 0 else 'normal')
+    wplt_y = y3 + 28 + 2 * 13
+    y3 += 86
+    # .text: printf + putc
     pfd = []
     for ln in run(OD, '-d', '--no-show-raw-insn', f'--start-address=0x{pf_lval:x}',
                   f'--stop-address=0x{pf_lval + lsym_size:x}', libc).splitlines():
         m = re.match(r'^\s+([0-9a-f]+):\t(\S+)\t?(.*)$', ln)
         if m:
             pfd.append((int(m.group(1), 16), m.group(2), re.sub(r'\s*//.*$', '', m.group(3)).strip()))
+    pc_addr = next(int(l.split()[1], 16) for l in run(RE, '-sW', libc).splitlines()
+                   if l.split()[-1:] == ['putc'] and 'FUNC' in l)
+    pc = (None, 0, 'putc', 0, 6, pc_addr)
+    pcd = []
+    for ln in run(OD, '-d', '--no-show-raw-insn', f'--start-address=0x{pc[5]:x}', f'--stop-address=0x{pc[5] + 0x28:x}',
+                  libc).splitlines():
+        m = re.match(r'^\s+([0-9a-f]+):\t(\S+)\t?(.*)$', ln)
+        if m:
+            pcd.append((int(m.group(1), 16), m.group(2), re.sub(r'\s*//.*$', '', m.group(3)).strip()))
     PNOTE = {0x4e8c: '144 B 栈帧', 0x4e94: 'x1..x7 存进保存区', 0x4e98: '__stack = sp+0x90',
              0x4e9c: '__stack / __gr_top', 0x4ea0: '__vr_top', 0x4ea8: '__gr_offs = −56',
              0x4eb0: 'x1 = fmt', 0x4eb4: '__vr_offs = 0', 0x4eb8: 'w0 = 1（stdout）',
-             0x4ec0: '拷 va_list → sp+16', 0x4ed0: 'x2 = &ap', 0x4ee0: '恢复 x29/x30', 0x4ee4: '回到 ls'}
-    ph_ = 44 + len(pfd) * 12.2 + 24
-    box(s, X3, y3, W3, ph_, '.text（libc）', f'printf {lsym_size} B', '#fff1e4', O)
-    hl(s, X3 + 3, y3 + 22, W3 - 6, 15, R)
-    s.text(X3 + 8, y3 + 33, f'0x{pf_rt:x} <printf>', size=10, mono=True, fill=R, weight='bold')
-    ltext_y = y3 + 29
-    for j, (a, op, ins) in enumerate(pfd):
-        yy = y3 + 50 + j * 12.2
-        call = op == 'bl'
-        if call:
-            hl(s, X3 + 3, yy - 9.5, W3 - 6, 12.2, B, op=0.12)
-            ins = re.sub(r'^[0-9a-f]+ <(.+)>$', r'\1', ins)
-        s.text(X3 + 6, yy, f'{a:x}', size=8.8, mono=True, fill=GR)
-        s.text(X3 + 32, yy, op, size=8.8, mono=True, fill=B if call else '#333', weight='bold' if call else 'normal')
-        s.text(X3 + 62, yy, ins.replace(', ', ',')[:20], size=8.8, mono=True, fill=B if call else '#333')
-        nt = PNOTE.get(a, '')
-        if call:
-            nt = 'LOCAL 函数，直接 bl'
-        if nt:
-            s.text(X3 + 182, yy, nt, size=8.6, fill=B if call else GR)
-    s.text(X3 + 8, y3 + ph_ - 8, '可变参数打包成 va_list，交给 vfdprintf(1, fmt, ap)', size=9.2, fill=GR)
-    y3 += ph_ - 66
+             0x4ec0: '拷 va_list → sp+16', 0x4ed0: 'x2 = &ap', 0x4ee0: '恢复 x29/x30', 0x4ee4: '回到 ls',
+             pc[5] + 0x4: 'n = 1', pc[5] + 0x10: 'x1 = &c'}
+    LHc = 12.4
+    th_ = 40 + (len(pfd) + len(pcd) + 2) * LHc + 8
+    box(s, X3 + 8, y3, W3 - 16, th_, '.text（libc）', f'0x{cs[".text"]["va"]:x} · printf {lsym_size} B → vfdprintf → putc → write@plt',
+        '#f7fbfb', T)
+    ltext_y = y3 + 31
+    yy = y3 + 34
+
+    def dis(lst, title, col_t):
+        nonlocal yy
+        s.text(X3 + 18, yy, title, size=10, mono=True, weight='bold', fill=col_t)
+        yy += LHc
+        for a, op, ins in lst:
+            call = op == 'bl'
+            plt_ = call and '@plt' in ins
+            if call:
+                ins = re.sub(r'^[0-9a-f]+ <(.+)>$', r'\1', ins)
+                hl(s, X3 + 11, yy - 9.5, W3 - 22, LHc, WB, op=0.15 if plt_ else 0.08)
+            s.text(X3 + 18, yy, f'{a:x}', size=9, mono=True, fill=GR)
+            s.text(X3 + 52, yy, op, size=9, mono=True, fill=WB if call else '#333', weight='bold' if call else 'normal')
+            s.text(X3 + 88, yy, ins.replace(', ', ',')[:28], size=9, mono=True, fill=WB if call else '#333')
+            nt = PNOTE.get(a, '')
+            if call:
+                nt = 'LOCAL 函数：直接 bl，不经 PLT' if not plt_ else '导出函数：经 PLT → GOT（libc 自己的重定位）'
+            if nt:
+                s.text(X3 + 290, yy, nt, size=9, fill=WB if call else GR, weight='bold' if plt_ else 'normal')
+            if plt_:
+                dis.bl_y = yy - 4
+            yy += LHc
+    hl(s, X3 + 11, yy - 10, W3 - 22, 14, R)
+    dis(pfd, f'<printf> 0x{pf_lval:x} = 0x{pf_rt:x}', R)
+    dis(pcd, f'<putc> 0x{pc[5]:x}（static；vfdprintf 每输出一个字符调用一次）', '#222')
+    bl_w_y = dis.bl_y
+    y3 += th_ + 8
+    s.rect(X3, f1top, W3, y3 - f1top, fill='none', stroke=T, sw=2.2, rx=8)
+    y3 += 10
+
+    # ---- libc LOAD #2
+    f2top = y3
+    l2 = cl[1]
+    s.rect(X3, y3, 420, 20, fill=GOLD, stroke=GOLD, rx=5)
+    s.text(X3 + 8, y3 + 14, f'libc LOAD #2  0x{LIBC_BASE + l2[3]:x}–0x{LIBC_BASE + l2[3] + l2[6] - 1:x}  RW', size=11,
+           weight='bold', fill='#fff')
+    y3 += 28
+    half = (len(cdyn) + 1) // 2
+    dh2 = 30 + half * 13.5
+    box(s, X3 + 8, y3, W3 - 16, dh2, '.dynamic（libc）', f'0x{l2[3]:x} · {len(cdyn)} 项 · 第 4 步 parse_dynamic 读', C['lyel'], GOLD)
+    for j, (tag, val) in enumerate(cdyn):
+        v = val.split('[')[-1].rstrip(']') if tag == 'SONAME' else val.split()[0]
+        s.text(X3 + 18 + (j // half) * 290, y3 + 32 + (j % half) * 13.5, f'{tag:<9} {v}', size=9.5, mono=True, fill='#333')
+    y3 += dh2 + 8
+    g0 = cs['.got']
+    box(s, X3 + 8, y3, W3 - 16, 36, '.got（libc）', f'0x{g0["va"]:x}', C['lyel'], GOLD)
+    s.text(X3 + 18, y3 + 30, f'[0] = 0x{struct.unpack_from("<Q", lc, g0["off"])[0]:x}（_DYNAMIC 的链接地址；libc 没有 RELATIVE 重定位，不加 base，也没人读）',
+           size=9.4, fill='#333')
+    y3 += 44
+    grows = [(gp['va'] + k * 8, None) for k in range(3)] + [(crel[0][0], crel[0]), (crel[1][0], crel[1]), None,
+                                                           (w_off, crel[w_i]), None]
+    gh2 = 44 + len(grows) * 14
+    box(s, X3 + 8, y3, W3 - 16, gh2, '.got.plt（libc）', f'0x{gp["va"]:x} · 3 + {len(crel)} 槽 · 地址都要加 base', C['lyel'], GOLD)
+    s.text(X3 + 18, y3 + 30, '槽（运行时地址）           文件初值   relocate(&libc) 写入后', size=9.3, mono=True, fill=GR)
+    for j, g in enumerate(grows):
+        yy = y3 + 44 + j * 14
+        if g is None:
+            s.text(X3 + 18, yy, '…', size=10, mono=True, fill=GR)
+            continue
+        a, r = g
+        if r is None:
+            after, nm = '不填', ''
+        else:
+            nm = csym[r[1] >> 32][2]
+            after = f'0x{LIBC_BASE + cfind(nm)[5]:x}'
+        col = WB if nm == WR else '#333'
+        if nm == WR:
+            hl(s, X3 + 11, yy - 10, W3 - 22, 13.5, WB)
+            wgot_y = yy - 4
+        s.text(X3 + 18, yy, f'0x{a:x}（0x{LIBC_BASE + a:x}）  0x{cgot(a):<6x}  {after}', size=9.4, mono=True, fill=col,
+               weight='bold' if nm == WR else 'normal')
+        s.text(X3 + W3 - 16, yy, nm, size=9, mono=True, anchor='end', fill=GR)
+    y3 += gh2 + 8
+    box(s, X3 + 8, y3, W3 - 16, 34, '.data .bss', f'0x{cs[".data"]["va"]:x} / 0x{cs[".bss"]["va"]:x}', '#fffbe6', GOLD)
+    s.text(X3 + 140, y3 + 15, f'.bss 0x{cs[".bss"]["size"]:x} B：memsz − filesz，匿名页本来就是零', size=9.4, fill='#333')
+    y3 += 42
+    s.rect(X3, f2top, W3, y3 - f2top, fill='none', stroke=GOLD, sw=2.2, rx=8)
+    y3 += 12
+
+    # ---- step 5 worked example
+    ex = [
+        f'relocate_table(&libc, JMPREL base+0x{cs[".rela.plt"]["va"]:x}, {cs[".rela.plt"]["size"]} B) 第 {w_i + 1} 项：',
+        f'  r_offset 0x{w_off:x} · sym {w_info >> 32} → libc .dynsym[{w_info >> 32}] st_name → "{WR}"',
+        f'  resolve：lookup(main, "{WR}") ls 没有定义 → lookup(libc, "{WR}") 命中 [{w_sym[0]}] value 0x{w_sym[5]:x}',
+        f'  value = 0x{LIBC_BASE:x} + 0x{w_sym[5]:x} = 0x{w_rt:x}',
+        f'  where = libc base + r_offset = 0x{LIBC_BASE:x} + 0x{w_off:x} = 0x{w_where:x}   ← 这里也加 base',
+        f'  *where：0x{cgot(w_off):x}（PLT0）→ 0x{w_rt:x}',
+        '运行时：ls → printf → vfdprintf → putc → bl write@plt → ldr GOT → write → svc',
+    ]
+    eh = 28 + len(ex) * 15
+    s.rect(X3, y3, W3, eh, fill=C['lblue'], stroke=WB, sw=1.4, rx=6)
+    num(s, X3 + 16, y3 + 15, '5', O)
+    s.text(X3 + 32, y3 + 19, f'relocate(&libc)：以 {WR} 为例（libc 自己调用自己导出的函数，也走 GOT）', size=11.5, weight='bold', fill=WB)
+    for j, t in enumerate(ex):
+        s.text(X3 + 12, y3 + 38 + j * 15, t, size=9.8, mono=t[:1].isascii(), fill='#222' if j < 6 else WB,
+               weight='bold' if j in (3, 6) else 'normal')
+    y3 += eh + 12
+    s.rect(X3, y3, W3, 70, fill=C['lpur'], stroke=P, sw=1.4, rx=6)
+    s.text(X3 + 10, y3 + 18, 'ld-xv6.so  VA 0x2000（exec 已装入）· ldso_start 的顺序：', size=11.5, weight='bold', fill=P)
+    s.text(X3 + 10, y3 + 38, 'main_image → parse_dynamic → load_libc → relocate(&libc) → relocate(&main) → entry()', size=9.8,
+           mono=True, fill='#333')
+    s.text(X3 + 10, y3 + 56, '全部在 main 之前完成：立即绑定，PLT0 / GOT[0..2] 永远不用', size=10, fill=P, weight='bold')
     y3 += 80
-    box(s, X3, y3, W3, 64, 'libc 自己的 .rela.plt', '', '#fff1e4', O)
-    s.text(X3 + 8, y3 + 34, '74 个 JUMP_SLOT，指向 libc 自身', size=9.8, fill='#333')
-    s.text(X3 + 8, y3 + 50, '第 5 步先修它，再修 /bin/ls', size=9.8, fill='#333')
-    num(s, X3 + W3 - 14, y3 + 12, '5', O)
-    y3 += 80
-    s.rect(X3, y3, W3, 116, fill=C['lpur'], stroke=P, sw=1.4, rx=6)
-    s.text(X3 + 10, y3 + 18, 'ld-xv6.so  VA 0x2000（exec 已装入）', size=11.5, weight='bold', fill=P)
-    for j, t in enumerate(['ldso_start(argc, argv)', '  main_image / parse_dynamic', '  load_libc', '  relocate(&libc) → relocate(&main)',
-                           '    relocate_table → resolve → lookup', '  entry(argc, argv) = main 0x5a8']):
-        s.text(X3 + 10, y3 + 36 + j * 13.5, t, size=9.6, mono=True, fill='#333')
+    # arrows inside libc column (blue = write chain)
+    lane = X3 + W3 + 8
+    path(s, f'M{X3 + W3 - 2},{bl_w_y} H{lane} V{wplt_y + 4} H{X3 + W3 - 10}', WB, sw=1.5)
+    path(s, f'M{X3 + W3 - 2},{wplt_y + 14} H{lane + 8} V{wgot_y} H{X3 + W3 - 10}', WB, sw=1.5, dash=True)
+    path(s, f'M{X3 + W3 - 2},{wrel_y} H{lane + 16} V{wgot_y + 3} H{X3 + W3 - 10}', T, sw=1.3, dash=True)
 
     # ======================================================== arrows (printf chain)
     RL = X1 + W1   # right edge of LOAD #1
@@ -428,13 +630,13 @@ def main():
     halo(s, gl - 14, ya + 22, 'SYMTAB', size=9.5, mono=True, fill=G, anchor='end')
 
     # ======================================================== steps
-    y = max(Y1 + H1, y3 + 120) + 24
+    y = Y1 + H1 + 24
     steps = [
         ('1', P, 'ldso_start', '从栈上的 auxv 取 AT_PHDR 0x40、AT_PHNUM 5、AT_ENTRY 0x5a8（exec 填的）。'),
         ('2', P, 'main_image', '扫描内存里的程序头，PT_DYNAMIC → .dynamic 在 0x1900；主程序 base = 0。'),
         ('3', G, 'parse_dynamic', '读 .dynamic：HASH 0x168、STRTAB 0x320、SYMTAB 0x1b8、JMPREL 0x380、PLTRELSZ 312、PLTREL RELA；nsyms = hash[1] = 15。'),
-        ('4', G, 'load_libc', 'DT_NEEDED 0x4a → "libc.so"；open + mmap 0xb000 → 0x%x，pread 两个 LOAD，再 parse_dynamic(libc)。' % LIBC_BASE),
-        ('5', O, 'relocate(&libc)', '先修 libc 自己的 74 个 JUMP_SLOT（它们也是在 main 和 libc 里查名字）。'),
+        ('4', G, 'load_libc', 'DT_NEEDED 0x4a → "libc.so"；open，读 ELF 头和 3 个程序头，mmap 0xb000 匿名内存 → 0x%x，pread 两个 LOAD 到 base + vaddr，再 parse_dynamic(libc)。' % LIBC_BASE),
+        ('5', O, 'relocate(&libc)', '先修 libc 自己的 74 个 JUMP_SLOT：where = libc base + r_offset，value 也在 main、libc 里按名字查（如 write → 0x3fefff8410）。改的是 libc 的 .got.plt，.dynsym 本身不改。'),
         ('6', R, 'relocate(&main)', f'relocate_table(0x380, 312 B) 逐项处理；第 {pf_i + 1} 项 r_offset 0x{pf_off:x}，'
                                     f'r_info 0x{pf_info:x} → sym {pf_sym}、type 1026 JUMP_SLOT。'),
         ('7', R, 'resolve / lookup', f'.dynsym[{pf_sym}] 是 UND GLOBAL，st_name 0x{pf_name:x} → "printf"；lookup(main) 跳过 UND 未命中，'
@@ -442,15 +644,18 @@ def main():
         ('8', R, '*where = value', f'value = 0x{pf_rt:x} + addend 0，写进 GOT 槽 0x{pf_off:x}，覆盖初值 0x4b8；其余 12 槽同理，GOT[0..2] 不填。'),
         ('9', O, '运行时', f'ld-xv6 调 entry(argc, argv) 进入 main；bl {PF}@plt → adrp/ldr 读 GOT 0x{pf_off:x} → br x17 直接进 libc，不再经过 ld.so。'),
     ]
-    s.rect(20, y, W - 40, 28 + len(steps) * 19 + 10, fill='#fff', stroke='#bbb', rx=8)
+    s.rect(20, y, X3 - 40, 28 + len(steps) * 19 + 10, fill='#fff', stroke='#bbb', rx=8)
     s.text(36, y + 22, f'ld-xv6.so 处理 {PF} 动态加载项的步骤（user/ldso.c）', size=13.5, weight='bold', fill='#111')
     for i, (n, col, fn, t) in enumerate(steps):
         yy = y + 46 + i * 19
         num(s, 46, yy - 4, n, col)
         s.text(62, yy, fn, size=11.2, mono=fn[:1].isascii(), weight='bold', fill=col)
-        s.text(200, yy, t, size=11.2, fill='#222')
+        s.text(180, yy, t, size=10.4, fill='#222')
     os.makedirs(OUT, exist_ok=True)
-    s.save(os.path.join(OUT, 'ls-ldso-printf.svg'), y + 28 + len(steps) * 19 + 24)
+    out_ = os.path.join(OUT, 'ls-ldso-printf.svg')
+    s.save(out_, max(y + 28 + len(steps) * 19 + 24, y3 + 10))
+    t_ = open(out_).read().replace('<svg ', '<svg xml:space="preserve" ', 1)
+    open(out_, 'w').write(t_)
 
 
 if __name__ == '__main__':

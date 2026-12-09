@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1840" height="1741" viewBox="0 0 1840 1741" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1840" height="1741" fill="#fafbfc"/><text x="920.0" y="32.0" font-size="19" fill="#111" text-anchor="middle" font-weight="bold">/bin/ls 装入后两个 LOAD 里有什么，以及 ld-xv6.so 怎样把 printf 的 GOT 槽填成 libc 地址</text>
-<text x="920.0" y="54.0" font-size="12" fill="#666" text-anchor="middle" font-weight="normal">全部内容取自 user/_ls、user/libc.so（struct 解码 + readelf / objdump）· 圆圈数字 = ld-xv6 的步骤（见底部） · 红色 = printf 这一条重定位的路径</text>
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="2230" height="1948" viewBox="0 0 2230 1948" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="2230" height="1948" fill="#fafbfc"/><text x="1115.0" y="32.0" font-size="19" fill="#111" text-anchor="middle" font-weight="bold">/bin/ls 装入后两个 LOAD 里有什么，以及 ld-xv6.so 怎样把 printf 的 GOT 槽填成 libc 地址</text>
+<text x="1115.0" y="54.0" font-size="12" fill="#666" text-anchor="middle" font-weight="normal">全部内容取自 user/_ls、user/libc.so（struct 解码 + readelf / objdump）· 圆圈数字 = ld-xv6 的步骤（见底部） · 红色 = printf 这一条重定位的路径</text>
 <rect x="32.0" y="134.0" width="300.0" height="214.0" rx="4" fill="#f4f8f8" fill-opacity="1" stroke="#9cc" stroke-width="1.2"/>
 <text x="40.0" y="149.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">ELF 头 · 程序头 · .interp · .hash</text>
 <text x="326.0" y="148.0" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x0</text>
@@ -874,131 +874,265 @@
 <rect x="1160.0" y="104.0" width="340.0" height="666.5" rx="8" fill="none" fill-opacity="1" stroke="#b07d00" stroke-width="2.4"/>
 <text x="1166.0" y="790.5" font-size="10" fill="#666" text-anchor="start" font-weight="normal">初值 0x4b8 = PLT0：若做延迟绑定，第一次调用会进 PLT0；</text>
 <text x="1166.0" y="805.5" font-size="10" fill="#666" text-anchor="start" font-weight="normal">ld-xv6 在 main 之前全部填好（立即绑定）。</text>
-<rect x="1530.0" y="104.0" width="290.0" height="22.0" rx="6" fill="#c25a00" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
-<text x="1540.0" y="120.0" font-size="12.5" fill="#fff" text-anchor="start" font-weight="bold">libc.so（ld-xv6 mmap 装入）</text>
-<text x="1540.0" y="146.0" font-size="9.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap(0, 0xb000, RWX, PRIVATE|ANON)</text>
-<text x="1540.0" y="161.0" font-size="9.8" fill="#c25a00" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">= MMAP_TOP − 0xb000 = 0x3fefff5000</text>
-<text x="1540.0" y="176.0" font-size="9.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">pread 两个 LOAD；parse_dynamic(libc)</text>
-<rect x="1530.0" y="194.0" width="290.0" height="92.0" rx="4" fill="#fff1e4" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="1538.0" y="209.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.dynsym（libc）</text>
-<text x="1814.0" y="208.0" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">225 项</text>
-<text x="1538.0" y="228.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal">lookup(libc, "printf")：</text>
-<text x="1538.0" y="243.0" font-size="9.6" fill="#666" text-anchor="start" font-weight="normal">从 [1] 线性比较名字（不用 .hash 桶）</text>
-<rect x="1533.0" y="251.0" width="284.0" height="15.0" rx="2" fill="#c62828" fill-opacity="0.18" stroke="#c62828" stroke-width="1.2"/>
-<text x="1538.0" y="263.0" font-size="10" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">[11] printf  value 0x4e8c  FUNC</text>
-<text x="1538.0" y="279.0" font-size="9.8" fill="#c62828" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">→ base + 0x4e8c = 0x3fefff9e8c</text>
-<circle cx="1806" cy="224" r="9.5" fill="#c62828"/>
-<text x="1806.0" y="228.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
-<rect x="1530.0" y="298.0" width="290.0" height="348.6" rx="4" fill="#fff1e4" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="1538.0" y="313.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.text（libc）</text>
-<text x="1814.0" y="312.0" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">printf 92 B</text>
-<rect x="1533.0" y="320.0" width="284.0" height="15.0" rx="2" fill="#c62828" fill-opacity="0.18" stroke="#c62828" stroke-width="1.2"/>
-<text x="1538.0" y="331.0" font-size="10" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff9e8c &lt;printf&gt;</text>
-<text x="1536.0" y="348.0" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4e8c</text>
-<text x="1562.0" y="348.0" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
-<text x="1592.0" y="348.0" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x29,x30,[sp,#-144]!</text>
-<text x="1712.0" y="348.0" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">144 B 栈帧</text>
-<text x="1536.0" y="360.2" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4e90</text>
-<text x="1562.0" y="360.2" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mov</text>
-<text x="1592.0" y="360.2" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x29,sp</text>
-<text x="1536.0" y="372.4" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4e94</text>
-<text x="1562.0" y="372.4" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
-<text x="1592.0" y="372.4" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,x2,[sp,#88]</text>
-<text x="1712.0" y="372.4" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">x1..x7 存进保存区</text>
-<text x="1536.0" y="384.6" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4e98</text>
-<text x="1562.0" y="384.6" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">add</text>
-<text x="1592.0" y="384.6" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,sp,#0x90</text>
-<text x="1712.0" y="384.6" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">__stack = sp+0x90</text>
-<text x="1536.0" y="396.8" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4e9c</text>
-<text x="1562.0" y="396.8" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
-<text x="1592.0" y="396.8" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,x1,[sp,#48]</text>
-<text x="1712.0" y="396.8" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">__stack / __gr_top</text>
-<text x="1536.0" y="409.0" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ea0</text>
-<text x="1562.0" y="409.0" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">add</text>
-<text x="1592.0" y="409.0" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,sp,#0x50</text>
-<text x="1712.0" y="409.0" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">__vr_top</text>
-<text x="1536.0" y="421.2" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ea4</text>
-<text x="1562.0" y="421.2" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">str</text>
-<text x="1592.0" y="421.2" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,[sp,#64]</text>
-<text x="1536.0" y="433.4" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ea8</text>
-<text x="1562.0" y="433.4" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mov</text>
-<text x="1592.0" y="433.4" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">w1,#0xffffffc8</text>
-<text x="1712.0" y="433.4" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">__gr_offs = −56</text>
-<text x="1536.0" y="445.6" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4eac</text>
-<text x="1562.0" y="445.6" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">str</text>
-<text x="1592.0" y="445.6" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">w1,[sp,#72]</text>
-<text x="1536.0" y="457.8" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4eb0</text>
-<text x="1562.0" y="457.8" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mov</text>
-<text x="1592.0" y="457.8" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,x0</text>
-<text x="1712.0" y="457.8" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">x1 = fmt</text>
-<text x="1536.0" y="470.0" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4eb4</text>
-<text x="1562.0" y="470.0" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">str</text>
-<text x="1592.0" y="470.0" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">wzr,[sp,#76]</text>
-<text x="1712.0" y="470.0" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">__vr_offs = 0</text>
-<text x="1536.0" y="482.2" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4eb8</text>
-<text x="1562.0" y="482.2" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mov</text>
-<text x="1592.0" y="482.2" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">w0,#0x1</text>
-<text x="1712.0" y="482.2" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">w0 = 1（stdout）</text>
-<text x="1536.0" y="494.4" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ebc</text>
-<text x="1562.0" y="494.4" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
-<text x="1592.0" y="494.4" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x3,x4,[sp,#104]</text>
-<text x="1536.0" y="506.6" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ec0</text>
-<text x="1562.0" y="506.6" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldp</text>
-<text x="1592.0" y="506.6" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x2,x3,[sp,#48]</text>
-<text x="1712.0" y="506.6" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">拷 va_list → sp+16</text>
-<text x="1536.0" y="518.8" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ec4</text>
-<text x="1562.0" y="518.8" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
-<text x="1592.0" y="518.8" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x2,x3,[sp,#16]</text>
-<text x="1536.0" y="531.0" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ec8</text>
-<text x="1562.0" y="531.0" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldp</text>
-<text x="1592.0" y="531.0" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x2,x3,[sp,#64]</text>
-<text x="1536.0" y="543.2" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ecc</text>
-<text x="1562.0" y="543.2" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
-<text x="1592.0" y="543.2" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x2,x3,[sp,#32]</text>
-<text x="1536.0" y="555.4" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ed0</text>
-<text x="1562.0" y="555.4" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">add</text>
-<text x="1592.0" y="555.4" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x2,sp,#0x10</text>
-<text x="1712.0" y="555.4" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">x2 = &amp;ap</text>
-<text x="1536.0" y="567.6" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ed4</text>
-<text x="1562.0" y="567.6" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
-<text x="1592.0" y="567.6" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x5,x6,[sp,#120]</text>
-<text x="1536.0" y="579.8" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ed8</text>
-<text x="1562.0" y="579.8" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">str</text>
-<text x="1592.0" y="579.8" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x7,[sp,#136]</text>
-<rect x="1533.0" y="582.5" width="284.0" height="12.2" rx="2" fill="#1f5fae" fill-opacity="0.12" stroke="#1f5fae" stroke-width="1.2"/>
-<text x="1536.0" y="592.0" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4edc</text>
-<text x="1562.0" y="592.0" font-size="8.8" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">bl</text>
-<text x="1592.0" y="592.0" font-size="8.8" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vfdprintf</text>
-<text x="1712.0" y="592.0" font-size="8.6" fill="#1f5fae" text-anchor="start" font-weight="normal">LOCAL 函数，直接 bl</text>
-<text x="1536.0" y="604.2" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ee0</text>
-<text x="1562.0" y="604.2" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldp</text>
-<text x="1592.0" y="604.2" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x29,x30,[sp],#144</text>
-<text x="1712.0" y="604.2" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">恢复 x29/x30</text>
-<text x="1536.0" y="616.4" font-size="8.8" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ee4</text>
-<text x="1562.0" y="616.4" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ret</text>
-<text x="1592.0" y="616.4" font-size="8.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
-<text x="1712.0" y="616.4" font-size="8.6" fill="#666" text-anchor="start" font-weight="normal">回到 ls</text>
-<text x="1538.0" y="638.6" font-size="9.2" fill="#666" text-anchor="start" font-weight="normal">可变参数打包成 va_list，交给 vfdprintf(1, fmt, ap)</text>
-<rect x="1530.0" y="660.6" width="290.0" height="64.0" rx="4" fill="#fff1e4" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="1538.0" y="675.6" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">libc 自己的 .rela.plt</text>
-<text x="1538.0" y="694.6" font-size="9.8" fill="#333" text-anchor="start" font-weight="normal">74 个 JUMP_SLOT，指向 libc 自身</text>
-<text x="1538.0" y="710.6" font-size="9.8" fill="#333" text-anchor="start" font-weight="normal">第 5 步先修它，再修 /bin/ls</text>
-<circle cx="1806" cy="672.5999999999999" r="9.5" fill="#c25a00"/>
-<text x="1806.0" y="676.6" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
-<rect x="1530.0" y="740.6" width="290.0" height="116.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
-<text x="1540.0" y="758.6" font-size="11.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">ld-xv6.so  VA 0x2000（exec 已装入）</text>
-<text x="1540.0" y="776.6" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldso_start(argc, argv)</text>
-<text x="1540.0" y="790.1" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  main_image / parse_dynamic</text>
-<text x="1540.0" y="803.6" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  load_libc</text>
-<text x="1540.0" y="817.1" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  relocate(&amp;libc) → relocate(&amp;main)</text>
-<text x="1540.0" y="830.6" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">    relocate_table → resolve → lookup</text>
-<text x="1540.0" y="844.1" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  entry(argc, argv) = main 0x5a8</text>
+<rect x="1530.0" y="104.0" width="650.0" height="22.0" rx="6" fill="#c25a00" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="1540.0" y="120.0" font-size="12.5" fill="#fff" text-anchor="start" font-weight="bold">libc.so：第 4 步 load_libc 装入，第 5 步 relocate(&amp;libc) 改它自己的 GOT</text>
+<rect x="1530.0" y="134.0" width="650.0" height="270.0" rx="4" fill="#fff1e4" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="1538.0" y="149.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">load_libc（user/ldso.c）</text>
+<text x="2174.0" y="148.0" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">第 4 步</text>
+<circle cx="2110" cy="145" r="9.5" fill="#2e7d32"/>
+<text x="2110.0" y="149.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="1540.0" y="168.0" font-size="10.2" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">open("/lib/libc.so")</text>
+<text x="1552.0" y="182.0" font-size="9.6" fill="#666" text-anchor="start" font-weight="normal">只认这一个 DT_NEEDED</text>
+<text x="1540.0" y="198.0" font-size="10.2" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">pread(&amp;eh, 64, 0)</text>
+<text x="1552.0" y="212.0" font-size="9.6" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ET_DYN · phoff 64 · phnum 3</text>
+<text x="1540.0" y="228.0" font-size="10.2" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">pread(ph, 3×56, 64)</text>
+<text x="1552.0" y="242.0" font-size="9.6" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">LOAD off 0x0→va 0x0 fsz 0x97f2 · LOAD off 0x97f8→va 0xa7f8 fsz 0x374</text>
+<text x="1540.0" y="258.0" font-size="10.2" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">maxend = 0xa7f8+0x3c0 = 0xabb8</text>
+<text x="1552.0" y="272.0" font-size="9.6" fill="#666" text-anchor="start" font-weight="normal">→ mmap 长度 PGROUNDUP = 0xb000</text>
+<text x="1540.0" y="288.0" font-size="10.2" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">mmap(0, 0xb000, RWX, PRIVATE|ANON)</text>
+<text x="1552.0" y="302.0" font-size="9.6" fill="#666" text-anchor="start" font-weight="normal">内核选 MMAP_TOP − 0xb000 = 0x3fefff5000；页在第一次写时才分配、清零</text>
+<text x="1540.0" y="318.0" font-size="10.2" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">pread(base+0x0, 0x97f2, off 0x0)</text>
+<text x="1552.0" y="332.0" font-size="9.6" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">LOAD → 0x3fefff5000</text>
+<text x="1540.0" y="348.0" font-size="10.2" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">pread(base+0xa7f8, 0x374, off 0x97f8)</text>
+<text x="1552.0" y="362.0" font-size="9.6" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">LOAD → 0x3feffff7f8（.bss 0x4c 不读，已是零）</text>
+<text x="1540.0" y="378.0" font-size="10.2" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">dynamic = base+0xa7f8; parse_dynamic(libc)</text>
+<text x="1552.0" y="392.0" font-size="9.6" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">JMPREL 0x26b0 · PLTRELSZ 1776 = 74×24 · nsyms 225</text>
+<rect x="1530.0" y="416.0" width="380.0" height="20.0" rx="5" fill="#00796b" fill-opacity="1" stroke="#00796b" stroke-width="1"/>
+<text x="1538.0" y="430.0" font-size="11" fill="#fff" text-anchor="start" font-weight="bold">libc LOAD #1  0x3fefff5000–0x3fefffe7f1  R E</text>
+<text x="1540.0" y="454.0" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">.hash 0xe8</text>
+<text x="1690.0" y="454.0" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">.dynsym 0x788</text>
+<text x="1840.0" y="454.0" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">.dynstr 0x1ca0</text>
+<text x="1990.0" y="454.0" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">.rela.plt 0x26b0</text>
+<text x="1540.0" y="469.0" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">.plt 0x2da0</text>
+<text x="1690.0" y="469.0" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">.text 0x3260</text>
+<text x="1840.0" y="469.0" font-size="9.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">.rodata 0x8d10</text>
+<rect x="1538.0" y="480.0" width="634.0" height="124.5" rx="4" fill="#eef6f5" fill-opacity="1" stroke="#00796b" stroke-width="1.2"/>
+<text x="1546.0" y="495.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.dynsym（libc）</text>
+<text x="2166.0" y="494.0" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x788 · 225 项 · lookup 逐项比较</text>
+<text x="1548.0" y="512.0" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[  1] st_name 0x59e  putchar        GLOBAL FUNC  shndx 6  value 0x61a8</text>
+<text x="1548.0" y="525.5" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[  2] st_name 0x49a  clock_gettime  GLOBAL FUNC  shndx 6  value 0x5adc</text>
+<text x="1548.0" y="539.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…</text>
+<rect x="1541.0" y="542.5" width="628.0" height="13.0" rx="2" fill="#c62828" fill-opacity="0.18" stroke="#c62828" stroke-width="1.2"/>
+<text x="1548.0" y="552.5" font-size="9.5" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">[ 11] st_name 0x450  printf         GLOBAL FUNC  shndx 6  value 0x4e8c</text>
+<text x="2166.0" y="552.5" font-size="9.5" fill="#c62828" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">→ 0x3fefff9e8c</text>
+<text x="1548.0" y="566.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…</text>
+<rect x="1541.0" y="569.5" width="628.0" height="13.0" rx="2" fill="#1f5fae" fill-opacity="0.18" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="1548.0" y="579.5" font-size="9.5" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">[ 90] st_name 0x1be  write          GLOBAL FUNC  shndx 6  value 0x3410</text>
+<text x="2166.0" y="579.5" font-size="9.5" fill="#1f5fae" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">→ 0x3fefff8410</text>
+<text x="1548.0" y="593.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…</text>
+<circle cx="1670" cy="491" r="9.5" fill="#c62828"/>
+<text x="1670.0" y="495.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<rect x="1538.0" y="612.5" width="634.0" height="97.5" rx="4" fill="#eef6f5" fill-opacity="1" stroke="#00796b" stroke-width="1.2"/>
+<text x="1546.0" y="627.5" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.rela.plt（libc）</text>
+<text x="2166.0" y="626.5" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x26b0 · 74 项，sym 全是 libc 自己定义的</text>
+<text x="1548.0" y="644.5" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">r_offset 0xa918  r_info 0x600000402  sym 6   JUMP_SLOT  __syscall</text>
+<text x="1548.0" y="658.0" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">r_offset 0xa920  r_info 0xa00000402  sym 10  JUMP_SLOT  socket_accept</text>
+<text x="1548.0" y="671.5" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…</text>
+<rect x="1541.0" y="675.0" width="628.0" height="13.0" rx="2" fill="#1f5fae" fill-opacity="0.18" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="1548.0" y="685.0" font-size="9.5" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">r_offset 0xaa08  r_info 0x5a00000402  sym 90  JUMP_SLOT  write</text>
+<text x="1548.0" y="698.5" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…</text>
+<circle cx="1680" cy="623.5" r="9.5" fill="#c25a00"/>
+<text x="1680.0" y="627.5" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<rect x="1538.0" y="718.0" width="634.0" height="78.0" rx="4" fill="#eef6f5" fill-opacity="1" stroke="#00796b" stroke-width="1.2"/>
+<text x="1546.0" y="733.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.plt（libc）</text>
+<text x="2166.0" y="732.0" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x2da0 · PLT0 + 74 桩</text>
+<text x="1548.0" y="750.0" font-size="9.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">write@plt 0x2fa0（运行时 0x3fefff7fa0）</text>
+<text x="1548.0" y="763.0" font-size="9.5" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  adrp x16, 0xa000      x16 = base + 0xa000（PC 相对，自动带上 base）</text>
+<text x="1548.0" y="776.0" font-size="9.5" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  ldr  x17, [x16, #0xa08]  x17 = GOT[base + 0xaa08]</text>
+<text x="1548.0" y="789.0" font-size="9.5" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  add x16, x16, #0xa08 ; br x17</text>
+<rect x="1538.0" y="804.0" width="634.0" height="482.0" rx="4" fill="#f7fbfb" fill-opacity="1" stroke="#00796b" stroke-width="1.2"/>
+<text x="1546.0" y="819.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.text（libc）</text>
+<text x="2166.0" y="818.0" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3260 · printf 92 B → vfdprintf → putc → write@plt</text>
+<rect x="1541.0" y="828.0" width="628.0" height="14.0" rx="2" fill="#c62828" fill-opacity="0.18" stroke="#c62828" stroke-width="1.2"/>
+<text x="1548.0" y="838.0" font-size="10" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">&lt;printf&gt; 0x4e8c = 0x3fefff9e8c</text>
+<text x="1548.0" y="850.4" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4e8c</text>
+<text x="1582.0" y="850.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
+<text x="1618.0" y="850.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x29,x30,[sp,#-144]!</text>
+<text x="1820.0" y="850.4" font-size="9" fill="#666" text-anchor="start" font-weight="normal">144 B 栈帧</text>
+<text x="1548.0" y="862.8" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4e90</text>
+<text x="1582.0" y="862.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mov</text>
+<text x="1618.0" y="862.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x29,sp</text>
+<text x="1548.0" y="875.2" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4e94</text>
+<text x="1582.0" y="875.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
+<text x="1618.0" y="875.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,x2,[sp,#88]</text>
+<text x="1820.0" y="875.2" font-size="9" fill="#666" text-anchor="start" font-weight="normal">x1..x7 存进保存区</text>
+<text x="1548.0" y="887.6" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4e98</text>
+<text x="1582.0" y="887.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">add</text>
+<text x="1618.0" y="887.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,sp,#0x90</text>
+<text x="1820.0" y="887.6" font-size="9" fill="#666" text-anchor="start" font-weight="normal">__stack = sp+0x90</text>
+<text x="1548.0" y="900.0" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4e9c</text>
+<text x="1582.0" y="900.0" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
+<text x="1618.0" y="900.0" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,x1,[sp,#48]</text>
+<text x="1820.0" y="900.0" font-size="9" fill="#666" text-anchor="start" font-weight="normal">__stack / __gr_top</text>
+<text x="1548.0" y="912.4" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ea0</text>
+<text x="1582.0" y="912.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">add</text>
+<text x="1618.0" y="912.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,sp,#0x50</text>
+<text x="1820.0" y="912.4" font-size="9" fill="#666" text-anchor="start" font-weight="normal">__vr_top</text>
+<text x="1548.0" y="924.8" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ea4</text>
+<text x="1582.0" y="924.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">str</text>
+<text x="1618.0" y="924.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,[sp,#64]</text>
+<text x="1548.0" y="937.2" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ea8</text>
+<text x="1582.0" y="937.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mov</text>
+<text x="1618.0" y="937.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">w1,#0xffffffc8</text>
+<text x="1820.0" y="937.2" font-size="9" fill="#666" text-anchor="start" font-weight="normal">__gr_offs = −56</text>
+<text x="1548.0" y="949.6" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4eac</text>
+<text x="1582.0" y="949.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">str</text>
+<text x="1618.0" y="949.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">w1,[sp,#72]</text>
+<text x="1548.0" y="962.0" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4eb0</text>
+<text x="1582.0" y="962.0" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mov</text>
+<text x="1618.0" y="962.0" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,x0</text>
+<text x="1820.0" y="962.0" font-size="9" fill="#666" text-anchor="start" font-weight="normal">x1 = fmt</text>
+<text x="1548.0" y="974.4" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4eb4</text>
+<text x="1582.0" y="974.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">str</text>
+<text x="1618.0" y="974.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">wzr,[sp,#76]</text>
+<text x="1820.0" y="974.4" font-size="9" fill="#666" text-anchor="start" font-weight="normal">__vr_offs = 0</text>
+<text x="1548.0" y="986.8" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4eb8</text>
+<text x="1582.0" y="986.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mov</text>
+<text x="1618.0" y="986.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">w0,#0x1</text>
+<text x="1820.0" y="986.8" font-size="9" fill="#666" text-anchor="start" font-weight="normal">w0 = 1（stdout）</text>
+<text x="1548.0" y="999.2" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ebc</text>
+<text x="1582.0" y="999.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
+<text x="1618.0" y="999.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x3,x4,[sp,#104]</text>
+<text x="1548.0" y="1011.6" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ec0</text>
+<text x="1582.0" y="1011.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldp</text>
+<text x="1618.0" y="1011.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x2,x3,[sp,#48]</text>
+<text x="1820.0" y="1011.6" font-size="9" fill="#666" text-anchor="start" font-weight="normal">拷 va_list → sp+16</text>
+<text x="1548.0" y="1024.0" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ec4</text>
+<text x="1582.0" y="1024.0" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
+<text x="1618.0" y="1024.0" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x2,x3,[sp,#16]</text>
+<text x="1548.0" y="1036.4" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ec8</text>
+<text x="1582.0" y="1036.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldp</text>
+<text x="1618.0" y="1036.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x2,x3,[sp,#64]</text>
+<text x="1548.0" y="1048.8" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ecc</text>
+<text x="1582.0" y="1048.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
+<text x="1618.0" y="1048.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x2,x3,[sp,#32]</text>
+<text x="1548.0" y="1061.2" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ed0</text>
+<text x="1582.0" y="1061.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">add</text>
+<text x="1618.0" y="1061.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x2,sp,#0x10</text>
+<text x="1820.0" y="1061.2" font-size="9" fill="#666" text-anchor="start" font-weight="normal">x2 = &amp;ap</text>
+<text x="1548.0" y="1073.6" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ed4</text>
+<text x="1582.0" y="1073.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
+<text x="1618.0" y="1073.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x5,x6,[sp,#120]</text>
+<text x="1548.0" y="1086.0" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ed8</text>
+<text x="1582.0" y="1086.0" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">str</text>
+<text x="1618.0" y="1086.0" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x7,[sp,#136]</text>
+<rect x="1541.0" y="1088.9" width="628.0" height="12.4" rx="2" fill="#1f5fae" fill-opacity="0.08" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="1548.0" y="1098.4" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4edc</text>
+<text x="1582.0" y="1098.4" font-size="9" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">bl</text>
+<text x="1618.0" y="1098.4" font-size="9" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vfdprintf</text>
+<text x="1820.0" y="1098.4" font-size="9" fill="#1f5fae" text-anchor="start" font-weight="normal">LOCAL 函数：直接 bl，不经 PLT</text>
+<text x="1548.0" y="1110.8" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ee0</text>
+<text x="1582.0" y="1110.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldp</text>
+<text x="1618.0" y="1110.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x29,x30,[sp],#144</text>
+<text x="1820.0" y="1110.8" font-size="9" fill="#666" text-anchor="start" font-weight="normal">恢复 x29/x30</text>
+<text x="1548.0" y="1123.2" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4ee4</text>
+<text x="1582.0" y="1123.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ret</text>
+<text x="1618.0" y="1123.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<text x="1820.0" y="1123.2" font-size="9" fill="#666" text-anchor="start" font-weight="normal">回到 ls</text>
+<text x="1548.0" y="1135.6" font-size="10" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">&lt;putc&gt; 0x4a1c（static；vfdprintf 每输出一个字符调用一次）</text>
+<text x="1548.0" y="1148.0" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4a1c</text>
+<text x="1582.0" y="1148.0" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">stp</text>
+<text x="1618.0" y="1148.0" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x29,x30,[sp,#-32]!</text>
+<text x="1548.0" y="1160.4" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4a20</text>
+<text x="1582.0" y="1160.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mov</text>
+<text x="1618.0" y="1160.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">w2,#0x1</text>
+<text x="1820.0" y="1160.4" font-size="9" fill="#666" text-anchor="start" font-weight="normal">n = 1</text>
+<text x="1548.0" y="1172.8" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4a24</text>
+<text x="1582.0" y="1172.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mov</text>
+<text x="1618.0" y="1172.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x29,sp</text>
+<text x="1548.0" y="1185.2" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4a28</text>
+<text x="1582.0" y="1185.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">strb</text>
+<text x="1618.0" y="1185.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">w1,[sp,#31]</text>
+<text x="1548.0" y="1197.6" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4a2c</text>
+<text x="1582.0" y="1197.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">add</text>
+<text x="1618.0" y="1197.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x1,sp,#0x1f</text>
+<text x="1820.0" y="1197.6" font-size="9" fill="#666" text-anchor="start" font-weight="normal">x1 = &amp;c</text>
+<rect x="1541.0" y="1200.5" width="628.0" height="12.4" rx="2" fill="#1f5fae" fill-opacity="0.15" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="1548.0" y="1210.0" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4a30</text>
+<text x="1582.0" y="1210.0" font-size="9" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">bl</text>
+<text x="1618.0" y="1210.0" font-size="9" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">write@plt</text>
+<text x="1820.0" y="1210.0" font-size="9" fill="#1f5fae" text-anchor="start" font-weight="bold">导出函数：经 PLT → GOT（libc 自己的重定位）</text>
+<text x="1548.0" y="1222.4" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4a34</text>
+<text x="1582.0" y="1222.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">cmp</text>
+<text x="1618.0" y="1222.4" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">w0,#0x1</text>
+<text x="1548.0" y="1234.8" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4a38</text>
+<text x="1582.0" y="1234.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">cset</text>
+<text x="1618.0" y="1234.8" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">w0,eq</text>
+<text x="1548.0" y="1247.2" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4a3c</text>
+<text x="1582.0" y="1247.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldp</text>
+<text x="1618.0" y="1247.2" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x29,x30,[sp],#32</text>
+<text x="1548.0" y="1259.6" font-size="9" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4a40</text>
+<text x="1582.0" y="1259.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ret</text>
+<text x="1618.0" y="1259.6" font-size="9" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<rect x="1530.0" y="416.0" width="650.0" height="878.0" rx="8" fill="none" fill-opacity="1" stroke="#00796b" stroke-width="2.2"/>
+<rect x="1530.0" y="1304.0" width="420.0" height="20.0" rx="5" fill="#b07d00" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
+<text x="1538.0" y="1318.0" font-size="11" fill="#fff" text-anchor="start" font-weight="bold">libc LOAD #2  0x3feffff7f8–0x3feffffbb7  RW</text>
+<rect x="1538.0" y="1332.0" width="634.0" height="111.0" rx="4" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.2"/>
+<text x="1546.0" y="1347.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.dynamic（libc）</text>
+<text x="2166.0" y="1346.0" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa7f8 · 11 项 · 第 4 步 parse_dynamic 读</text>
+<text x="1548.0" y="1364.0" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">SONAME    libc.so</text>
+<text x="1548.0" y="1377.5" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">HASH      0xe8</text>
+<text x="1548.0" y="1391.0" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">STRTAB    0x1ca0</text>
+<text x="1548.0" y="1404.5" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">SYMTAB    0x788</text>
+<text x="1548.0" y="1418.0" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">STRSZ     2575</text>
+<text x="1548.0" y="1431.5" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">SYMENT    24</text>
+<text x="1838.0" y="1364.0" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PLTGOT    0xa900</text>
+<text x="1838.0" y="1377.5" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PLTRELSZ  1776</text>
+<text x="1838.0" y="1391.0" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PLTREL    RELA</text>
+<text x="1838.0" y="1404.5" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">JMPREL    0x26b0</text>
+<text x="1838.0" y="1418.0" font-size="9.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">NULL      0x0</text>
+<rect x="1538.0" y="1451.0" width="634.0" height="36.0" rx="4" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.2"/>
+<text x="1546.0" y="1466.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.got（libc）</text>
+<text x="2166.0" y="1465.0" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa8f8</text>
+<text x="1548.0" y="1481.0" font-size="9.4" fill="#333" text-anchor="start" font-weight="normal">[0] = 0xa7f8（_DYNAMIC 的链接地址；libc 没有 RELATIVE 重定位，不加 base，也没人读）</text>
+<rect x="1538.0" y="1495.0" width="634.0" height="156.0" rx="4" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.2"/>
+<text x="1546.0" y="1510.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.got.plt（libc）</text>
+<text x="2166.0" y="1509.0" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa900 · 3 + 74 槽 · 地址都要加 base</text>
+<text x="1548.0" y="1525.0" font-size="9.3" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">槽（运行时地址）           文件初值   relocate(&amp;libc) 写入后</text>
+<text x="1548.0" y="1539.0" font-size="9.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa900（0x3feffff900）  0x0       不填</text>
+<text x="2164.0" y="1539.0" font-size="9" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<text x="1548.0" y="1553.0" font-size="9.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa908（0x3feffff908）  0x0       不填</text>
+<text x="2164.0" y="1553.0" font-size="9" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<text x="1548.0" y="1567.0" font-size="9.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa910（0x3feffff910）  0x0       不填</text>
+<text x="2164.0" y="1567.0" font-size="9" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<text x="1548.0" y="1581.0" font-size="9.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa918（0x3feffff918）  0x2da0    0x3fefff98e8</text>
+<text x="2164.0" y="1581.0" font-size="9" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">__syscall</text>
+<text x="1548.0" y="1595.0" font-size="9.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa920（0x3feffff920）  0x2da0    0x3fefff8afc</text>
+<text x="2164.0" y="1595.0" font-size="9" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">socket_accept</text>
+<text x="1548.0" y="1609.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…</text>
+<rect x="1541.0" y="1613.0" width="628.0" height="13.5" rx="2" fill="#1f5fae" fill-opacity="0.18" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="1548.0" y="1623.0" font-size="9.4" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0xaa08（0x3feffffa08）  0x2da0    0x3fefff8410</text>
+<text x="2164.0" y="1623.0" font-size="9" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">write</text>
+<text x="1548.0" y="1637.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…</text>
+<rect x="1538.0" y="1659.0" width="634.0" height="34.0" rx="4" fill="#fffbe6" fill-opacity="1" stroke="#b07d00" stroke-width="1.2"/>
+<text x="1546.0" y="1674.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.data .bss</text>
+<text x="2166.0" y="1673.0" font-size="9.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xab68 / 0xab70</text>
+<text x="1670.0" y="1674.0" font-size="9.4" fill="#333" text-anchor="start" font-weight="normal">.bss 0x48 B：memsz − filesz，匿名页本来就是零</text>
+<rect x="1530.0" y="1304.0" width="650.0" height="397.0" rx="8" fill="none" fill-opacity="1" stroke="#b07d00" stroke-width="2.2"/>
+<rect x="1530.0" y="1713.0" width="650.0" height="133.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<circle cx="1546" cy="1728.0" r="9.5" fill="#c25a00"/>
+<text x="1546.0" y="1732.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="1562.0" y="1732.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">relocate(&amp;libc)：以 write 为例（libc 自己调用自己导出的函数，也走 GOT）</text>
+<text x="1542.0" y="1751.0" font-size="9.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">relocate_table(&amp;libc, JMPREL base+0x26b0, 1776 B) 第 31 项：</text>
+<text x="1542.0" y="1766.0" font-size="9.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  r_offset 0xaa08 · sym 90 → libc .dynsym[90] st_name → "write"</text>
+<text x="1542.0" y="1781.0" font-size="9.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  resolve：lookup(main, "write") ls 没有定义 → lookup(libc, "write") 命中 [90] value 0x3410</text>
+<text x="1542.0" y="1796.0" font-size="9.8" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">  value = 0x3fefff5000 + 0x3410 = 0x3fefff8410</text>
+<text x="1542.0" y="1811.0" font-size="9.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  where = libc base + r_offset = 0x3fefff5000 + 0xaa08 = 0x3feffffa08   ← 这里也加 base</text>
+<text x="1542.0" y="1826.0" font-size="9.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  *where：0x2da0（PLT0）→ 0x3fefff8410</text>
+<text x="1542.0" y="1841.0" font-size="9.8" fill="#1f5fae" text-anchor="start" font-weight="bold">运行时：ls → printf → vfdprintf → putc → bl write@plt → ldr GOT → write → svc</text>
+<rect x="1530.0" y="1858.0" width="650.0" height="70.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<text x="1540.0" y="1876.0" font-size="11.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">ld-xv6.so  VA 0x2000（exec 已装入）· ldso_start 的顺序：</text>
+<text x="1540.0" y="1896.0" font-size="9.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">main_image → parse_dynamic → load_libc → relocate(&amp;libc) → relocate(&amp;main) → entry()</text>
+<text x="1540.0" y="1914.0" font-size="10" fill="#7b3fb3" text-anchor="start" font-weight="bold">全部在 main 之前完成：立即绑定，PLT0 / GOT[0..2] 永远不用</text>
+<path d="M2178,1206.000000000001 H2188 V776.0 H2170" fill="none" stroke="#1f5fae" stroke-width="1.5" stroke-opacity="1" marker-end="url(#ar)"/>
+<path d="M2178,786.0 H2196 V1619.0 H2170" fill="none" stroke="#1f5fae" stroke-width="1.5" stroke-dasharray="6 4" stroke-opacity="1" marker-end="url(#ar)"/>
+<path d="M2178,681.0 H2204 V1622.0 H2170" fill="none" stroke="#00796b" stroke-width="1.3" stroke-dasharray="6 4" stroke-opacity="1" marker-end="url(#ar)"/>
 <path d="M214,411.9 C214,376.9 339,257.1 339,217.1 V197.1 H348" fill="none" stroke="#c62828" stroke-width="1.6" stroke-opacity="1" marker-end="url(#ar)"/>
 <text x="222.0" y="382.5" font-size="10" fill="#c62828" font-weight="bold" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">sym 2 → .dynsym[2]</text>
 <path d="M720,197.1 C736,197.1 730,220.8 800,220.8" fill="none" stroke="#c62828" stroke-width="1.6" stroke-opacity="1" marker-end="url(#ar)"/>
-<path d="M1112,220.8 H1142 V92 H1516 V259 H1532" fill="none" stroke="#c62828" stroke-width="1.6" stroke-opacity="1" marker-end="url(#ar)"/>
+<path d="M1112,220.8 H1142 V92 H1516 V548.5 H1532" fill="none" stroke="#c62828" stroke-width="1.6" stroke-opacity="1" marker-end="url(#ar)"/>
 <text x="1190.0" y="88.0" font-size="10.5" fill="#c62828" font-weight="bold" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">7  resolve："printf" → lookup(main) 未找到（UND）→ lookup(libc)</text>
-<path d="M1534,275 C1490,275 1490,516.5 1496,516.5" fill="none" stroke="#c62828" stroke-width="2" stroke-opacity="1" marker-end="url(#ar)"/>
+<path d="M1534,564.5 C1490,564.5 1490,516.5 1496,516.5" fill="none" stroke="#c62828" stroke-width="2" stroke-opacity="1" marker-end="url(#ar)"/>
 <text x="1524.0" y="540.5" font-size="10.5" fill="#c62828" font-weight="bold" text-anchor="end" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">8 *where</text>
 <path d="M52,420.9 V577.2 H1138 V519.5 H1172" fill="none" stroke="#00796b" stroke-width="1.6" stroke-dasharray="6 4" stroke-opacity="1" marker-end="url(#ar)"/>
 <text x="62.0" y="581.2" font-size="10" fill="#00796b" font-weight="bold" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">r_offset 0x1a48 = 要写的 GOT 槽</text>
@@ -1006,47 +1140,47 @@
 <text x="796.0" y="562.2" font-size="10.5" fill="#c25a00" font-weight="bold" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">9  .text 里 5 处 bl printf@plt（红框）都跳到这个桩</text>
 <path d="M1106,481.2 H1148 V512.5 H1172" fill="none" stroke="#c25a00" stroke-width="1.6" stroke-opacity="1" marker-end="url(#ar)"/>
 <text x="1114.0" y="477.2" font-size="10" fill="#c25a00" font-weight="bold" text-anchor="end" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">ldr x17</text>
-<path d="M1496,520.5 C1470,520.5 1460,327 1532,327" fill="none" stroke="#c25a00" stroke-width="1.6" stroke-dasharray="6 4" stroke-opacity="1" marker-end="url(#ar)"/>
+<path d="M1496,520.5 C1470,520.5 1460,835.0 1532,835.0" fill="none" stroke="#c25a00" stroke-width="1.6" stroke-dasharray="6 4" stroke-opacity="1" marker-end="url(#ar)"/>
 <text x="1524.0" y="556.5" font-size="10" fill="#c25a00" font-weight="bold" text-anchor="end" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">br x17</text>
 <path d="M1174,309.0 H1148 V374 H1126" fill="none" stroke="#2e7d32" stroke-width="1.3" stroke-dasharray="6 4" stroke-opacity="1" marker-end="url(#ar)"/>
 <path d="M1174,207.5 H1142 V140 H1126" fill="none" stroke="#2e7d32" stroke-width="1.3" stroke-dasharray="6 4" stroke-opacity="1" marker-end="url(#ar)"/>
 <text x="1140.0" y="388.0" font-size="9.5" fill="#2e7d32" font-weight="normal" text-anchor="end" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">JMPREL</text>
 <text x="1134.0" y="156.0" font-size="9.5" fill="#2e7d32" font-weight="normal" text-anchor="end" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">SYMTAB</text>
-<rect x="20.0" y="1518.2" width="1800.0" height="209.0" rx="8" fill="#fff" fill-opacity="1" stroke="#bbb" stroke-width="1"/>
+<rect x="20.0" y="1518.2" width="1490.0" height="209.0" rx="8" fill="#fff" fill-opacity="1" stroke="#bbb" stroke-width="1"/>
 <text x="36.0" y="1540.2" font-size="13.5" fill="#111" text-anchor="start" font-weight="bold">ld-xv6.so 处理 printf 动态加载项的步骤（user/ldso.c）</text>
 <circle cx="46" cy="1560.2" r="9.5" fill="#7b3fb3"/>
 <text x="46.0" y="1564.2" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
 <text x="62.0" y="1564.2" font-size="11.2" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">ldso_start</text>
-<text x="200.0" y="1564.2" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">从栈上的 auxv 取 AT_PHDR 0x40、AT_PHNUM 5、AT_ENTRY 0x5a8（exec 填的）。</text>
+<text x="180.0" y="1564.2" font-size="10.4" fill="#222" text-anchor="start" font-weight="normal">从栈上的 auxv 取 AT_PHDR 0x40、AT_PHNUM 5、AT_ENTRY 0x5a8（exec 填的）。</text>
 <circle cx="46" cy="1579.2" r="9.5" fill="#7b3fb3"/>
 <text x="46.0" y="1583.2" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
 <text x="62.0" y="1583.2" font-size="11.2" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">main_image</text>
-<text x="200.0" y="1583.2" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">扫描内存里的程序头，PT_DYNAMIC → .dynamic 在 0x1900；主程序 base = 0。</text>
+<text x="180.0" y="1583.2" font-size="10.4" fill="#222" text-anchor="start" font-weight="normal">扫描内存里的程序头，PT_DYNAMIC → .dynamic 在 0x1900；主程序 base = 0。</text>
 <circle cx="46" cy="1598.2" r="9.5" fill="#2e7d32"/>
 <text x="46.0" y="1602.2" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
 <text x="62.0" y="1602.2" font-size="11.2" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">parse_dynamic</text>
-<text x="200.0" y="1602.2" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">读 .dynamic：HASH 0x168、STRTAB 0x320、SYMTAB 0x1b8、JMPREL 0x380、PLTRELSZ 312、PLTREL RELA；nsyms = hash[1] = 15。</text>
+<text x="180.0" y="1602.2" font-size="10.4" fill="#222" text-anchor="start" font-weight="normal">读 .dynamic：HASH 0x168、STRTAB 0x320、SYMTAB 0x1b8、JMPREL 0x380、PLTRELSZ 312、PLTREL RELA；nsyms = hash[1] = 15。</text>
 <circle cx="46" cy="1617.2" r="9.5" fill="#2e7d32"/>
 <text x="46.0" y="1621.2" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
 <text x="62.0" y="1621.2" font-size="11.2" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">load_libc</text>
-<text x="200.0" y="1621.2" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">DT_NEEDED 0x4a → "libc.so"；open + mmap 0xb000 → 0x3fefff5000，pread 两个 LOAD，再 parse_dynamic(libc)。</text>
+<text x="180.0" y="1621.2" font-size="10.4" fill="#222" text-anchor="start" font-weight="normal">DT_NEEDED 0x4a → "libc.so"；open，读 ELF 头和 3 个程序头，mmap 0xb000 匿名内存 → 0x3fefff5000，pread 两个 LOAD 到 base + vaddr，再 parse_dynamic(libc)。</text>
 <circle cx="46" cy="1636.2" r="9.5" fill="#c25a00"/>
 <text x="46.0" y="1640.2" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
 <text x="62.0" y="1640.2" font-size="11.2" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">relocate(&amp;libc)</text>
-<text x="200.0" y="1640.2" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">先修 libc 自己的 74 个 JUMP_SLOT（它们也是在 main 和 libc 里查名字）。</text>
+<text x="180.0" y="1640.2" font-size="10.4" fill="#222" text-anchor="start" font-weight="normal">先修 libc 自己的 74 个 JUMP_SLOT：where = libc base + r_offset，value 也在 main、libc 里按名字查（如 write → 0x3fefff8410）。改的是 libc 的 .got.plt，.dynsym 本身不改。</text>
 <circle cx="46" cy="1655.2" r="9.5" fill="#c62828"/>
 <text x="46.0" y="1659.2" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
 <text x="62.0" y="1659.2" font-size="11.2" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">relocate(&amp;main)</text>
-<text x="200.0" y="1659.2" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">relocate_table(0x380, 312 B) 逐项处理；第 2 项 r_offset 0x1a48，r_info 0x200000402 → sym 2、type 1026 JUMP_SLOT。</text>
+<text x="180.0" y="1659.2" font-size="10.4" fill="#222" text-anchor="start" font-weight="normal">relocate_table(0x380, 312 B) 逐项处理；第 2 项 r_offset 0x1a48，r_info 0x200000402 → sym 2、type 1026 JUMP_SLOT。</text>
 <circle cx="46" cy="1674.2" r="9.5" fill="#c62828"/>
 <text x="46.0" y="1678.2" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
 <text x="62.0" y="1678.2" font-size="11.2" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">resolve / lookup</text>
-<text x="200.0" y="1678.2" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">.dynsym[2] 是 UND GLOBAL，st_name 0x20 → "printf"；lookup(main) 跳过 UND 未命中，lookup(libc) 找到 [11] value 0x4e8c，加上 libc base。</text>
+<text x="180.0" y="1678.2" font-size="10.4" fill="#222" text-anchor="start" font-weight="normal">.dynsym[2] 是 UND GLOBAL，st_name 0x20 → "printf"；lookup(main) 跳过 UND 未命中，lookup(libc) 找到 [11] value 0x4e8c，加上 libc base。</text>
 <circle cx="46" cy="1693.2" r="9.5" fill="#c62828"/>
 <text x="46.0" y="1697.2" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
 <text x="62.0" y="1697.2" font-size="11.2" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">*where = value</text>
-<text x="200.0" y="1697.2" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">value = 0x3fefff9e8c + addend 0，写进 GOT 槽 0x1a48，覆盖初值 0x4b8；其余 12 槽同理，GOT[0..2] 不填。</text>
+<text x="180.0" y="1697.2" font-size="10.4" fill="#222" text-anchor="start" font-weight="normal">value = 0x3fefff9e8c + addend 0，写进 GOT 槽 0x1a48，覆盖初值 0x4b8；其余 12 槽同理，GOT[0..2] 不填。</text>
 <circle cx="46" cy="1712.2" r="9.5" fill="#c25a00"/>
 <text x="46.0" y="1716.2" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
 <text x="62.0" y="1716.2" font-size="11.2" fill="#c25a00" text-anchor="start" font-weight="bold">运行时</text>
-<text x="200.0" y="1716.2" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">ld-xv6 调 entry(argc, argv) 进入 main；bl printf@plt → adrp/ldr 读 GOT 0x1a48 → br x17 直接进 libc，不再经过 ld.so。</text></svg>
+<text x="180.0" y="1716.2" font-size="10.4" fill="#222" text-anchor="start" font-weight="normal">ld-xv6 调 entry(argc, argv) 进入 main；bl printf@plt → adrp/ldr 读 GOT 0x1a48 → br x17 直接进 libc，不再经过 ld.so。</text></svg>

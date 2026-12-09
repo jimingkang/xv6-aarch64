@@ -647,6 +647,11 @@ asm volatile("dsb ish; isb");
 
 - **LOAD #1（VA 0x0，R E）：** 第一行是 ELF 头、程序头、`.interp`、`.hash`，以及 `.dynsym` 全部 15 项和 `.dynstr` 全部字符串。第二行是 `.rela.plt` 全部 13 项和 `.plt`（PLT0 加上展开的 `printf@plt` 桩）。下面是 `.text` 的完整反汇编，main、fmtname、ls 共 188 条，5 处 `bl printf@plt` 用红框标出。最后一行是 `.rodata` 的字符串。
 - **LOAD #2（VA 0x1900，RW）：** `.dynamic` 的 13 项及各自指向的表；`.got[0] = 0x1900`；`.got.plt` 的 16 个槽，每槽列出文件初值（保留的 3 个槽是 0，其余是 `0x4b8` = PLT0）和 ld-xv6 写入后的 libc 地址；最后是 `.bss`。
+- **libc 一列（第 4、5 步）：**
+  - **`load_libc`：** 先 `open("/lib/libc.so")`，用 `pread` 读 ELF 头和 3 个程序头。算出 `maxend = 0xa7f8 + 0x3c0 = 0xabb8`，调用 `mmap(0, 0xb000, RWX, PRIVATE|ANON)` 得到 base 0x3fefff5000。再用两次 `pread` 把两个 LOAD 读到 `base + vaddr`：LOAD #1 读 0x97f2 字节；LOAD #2 读到 0x3fefffF7f8，共 0x374 字节，`.bss` 不读，匿名页本来就是零。最后对 `base + 0xa7f8` 处的 `.dynamic` 调用 `parse_dynamic`。
+  - **libc 的两个 LOAD 段：** 按运行时地址画出，包括 `.dynsym`（225 项，标出 [11] printf 和 [90] write）、`.rela.plt`（74 项）、`write@plt` 桩、`.text`（printf 和 putc 的反汇编），以及 `.dynamic`、`.got`、`.got.plt`（每个槽写入前后的值）。
+  - **`relocate(&libc)`，以 write 为例：** 调用链是 printf → vfdprintf（static）→ putc（static）→ `bl write@plt`。write 是导出函数，所以 libc 调用自己也要经过 PLT 和 GOT。这一项的 `r_offset` 是 0xaa08，`sym` 是 90。查找时 `lookup(main)` 没找到，`lookup(libc)` 找到 [90]，value 为 0x3410。最后 `*(base + 0xaa08) = base + 0x3410`，也就是 `*0x3feffffa08 = 0x3fefff8410`。和 ls 不同，这里写入的地址也要加上 libc 的 base，因为 libc 被放在 0x3fefff5000，而不是 0。被修改的是 libc 的 `.got.plt`，`.dynsym` 本身没有变。
+  - **libc 的 `.got[0]`：** 值是 0xa7f8，是链接时的地址。libc 没有 RELATIVE 重定位，所以这个值不会被加上 base；好在运行时也没有代码读它。
 - **printf 这一项（红色路径）：**
   - `.rela.plt` 第 2 项：`r_offset 0x1a48`，`r_info` 的高 32 位是符号序号 2。
   - `.dynsym[2]`：UND GLOBAL，`st_name 0x20`。
