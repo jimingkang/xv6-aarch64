@@ -478,12 +478,12 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
 \begin{enumerate}
   \item 由 \code{AT\_PHDR} 找到主程序的 \code{PT\_DYNAMIC}（主程序基址视为 0），解析 \code{DT\_*}，符号个数取自 \code{DT\_HASH} 的 \code{nchain}；
   \item 要求 \code{DT\_NEEDED} 恰好一个且就是 \code{"libc.so"}；
-  \item \code{load\_libc()}：\code{open("/lib/libc.so")}，用 \code{pread} 读 ELF 头和程序头，按最大段尾 \code{0xa650} 调用 \code{sbrk(0xb000)} 向堆要 11 页，再把每个 PT\_LOAD 用 \code{pread} 读到 \code{base + p\_vaddr}；\code{sbrk} 的新页已经清零，\code{.bss} 不用另外处理；
-  \item 先重定位 libc（71 条 \code{JUMP\_SLOT}），再重定位主程序；符号在“主程序 $\to$ libc”中\emph{线性}查找，因此程序可以覆盖 libc 的函数；
+  \item \code{load\_libc()}：\code{open("/lib/libc.so")}，用 \code{pread} 读 ELF 头和程序头，按最大段尾 \code{0xabb8} 调用 \code{mmap(0, 0xb000, RWX, MAP\_PRIVATE|MAP\_ANONYMOUS)} 要一块独立的匿名区，内核从 \code{MMAP\_TOP} 往下分配，得到 \code{0x3fefff5000}；再把每个 PT\_LOAD 用 \code{pread} 读到 \code{base + p\_vaddr}。匿名页在第一次写入时才分配并清零，\code{.bss} 不用另外处理；
+  \item 先重定位 libc（74 条 \code{JUMP\_SLOT}），再重定位主程序；符号在“主程序 $\to$ libc”中\emph{线性}查找，因此程序可以覆盖 libc 的函数；
   \item 向 stderr 打印 \code{ld.so: relocated libc.so in user space}，以 \code{(argc, argv)} 调用 \code{AT\_ENTRY}，再用返回值 \code{exit}。
 \end{enumerate}
 
-按这次构建推算，\file{/bin/sh} 的地址空间是：程序 \code{0x0}--\code{0x2e10}，\file{ld-xv6.so} \code{0x3000}--\code{0x4d20}，保护页和 4 页栈 \code{0x5000}--\code{0x9fff}，libc \code{0xa000}--\code{0x14fff}，\code{malloc} 的堆从 \code{0x15000} 开始。所有页都是这个进程私有的，可读、可写、可执行。
+按这次构建推算，\file{/bin/sh} 的地址空间是：程序 \code{0x0}--\code{0x2e10}，\file{ld-xv6.so} \code{0x3000}--\code{0x4d20}，保护页和 4 页栈 \code{0x5000}--\code{0x9fff}，\code{malloc} 的堆从 \code{0xa000} 开始向上长；libc 不在堆里，而在 mmap 区 \code{0x3fefff5000}--\code{0x3feffffff}。libc 所在的 VMA 在 fork 时由 \code{dup\_mmap} 按写时复制继承，在 exec 时由 \code{exit\_mmap} 卸掉。所有页都是这个进程私有的，可读、可写、可执行。
 
 \begin{table}[htbp]
   \centering
@@ -495,11 +495,11 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
     & 内核加载（第一步） & \file{ld-xv6.so}（当前） & \file{ld.so}（实验分支） \\
     \midrule
     谁加载 & 内核 \code{exec} & 用户态，\code{pread} & 用户态，\code{mmap} \\
-    libc 位置 & 主程序之后 & \code{sbrk} 堆起点 & mmap 区 \\
+    libc 位置 & 主程序之后 & mmap 区（匿名页 + \code{pread}） & mmap 区（映射文件） \\
     代码页 & 跨进程共享 & 每进程一份 & 页缓存共享 \\
     fork & 整页复制 & 整页复制 & 写时复制 \\
     依赖 & 仅 libc & 仅 libc & 多个，\file{/lib} 搜索 \\
-    内核需要 & 装载器 & \code{pread}、\code{sbrk} & mmap、页缓存、COW \\
+    内核需要 & 装载器 & \code{pread}、匿名 \code{mmap} & mmap、页缓存、COW \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -507,8 +507,8 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
 \paragraph{问题与建议.} 对内核要求最少是 \file{ld-xv6.so} 最大的优点，表~\ref{tab:ldso-compare} 也列出了它的代价。分析代码时还发现以下几点：
 
 \begin{itemize}
-  \item \textbf{I-cache 一致性（真机隐患）}：libc 的代码是由内核 \code{copyout} 经数据缓存写进堆页的，之后没有做 I-cache 维护——\code{exec} 末尾的 \code{uvmsync\_icache()} 在解释器运行之前就已结束，而 \reg{SCTLR\_EL1} 没有设置 UCI（bit 26），EL0 不能自己执行 \code{dc cvau}/\code{ic ivau}。Cortex-A53 的 I-cache 不侦听 D-cache，取指可能拿到旧内容，正是第~\ref{sec:caches} 节故障二那一类问题；QEMU 不模拟缓存，所以看不出来。修法：像 Linux 一样打开 UCI，让解释器在读完代码段后逐行 \code{dc cvau}、\code{dsb ish}、\code{ic ivau}、\code{dsb ish; isb}；或者由内核提供一个 \code{cacheflush(addr, len)} 系统调用。
-  \item \textbf{libc 与堆相邻}：用户 \code{sbrk} 负数缩到 libc 以下会把 libc 一起释放；每个进程多占 11 页，fork 时还要整页复制。
+  \item \textbf{I-cache 一致性（真机隐患）}：libc 的代码是由内核 \code{copyout} 经数据缓存写进堆页的，之后没有做 I-cache 维护——\code{exec} 末尾的 \code{uvmsync\_icache()} 在解释器运行之前就已结束，而 \reg{SCTLR\_EL1} 没有设置 UCI（bit 26），EL0 不能自己执行 \code{dc cvau}/\code{ic ivau}。改用 \code{mmap} 后问题仍在：\file{mmap.c} 在缺页、把新页清零时做了一次 \code{sync\_icache\_page}，但那发生在 \code{pread} 写入代码\emph{之前}。Cortex-A53 的 I-cache 不侦听 D-cache，取指可能拿到旧内容，正是第~\ref{sec:caches} 节故障二那一类问题；QEMU 不模拟缓存，所以看不出来。修法：像 Linux 一样打开 UCI，让解释器在读完代码段后逐行 \code{dc cvau}、\code{dsb ish}、\code{ic ivau}、\code{dsb ish; isb}；或者由内核提供一个 \code{cacheflush(addr, len)} 系统调用。
+  \item \textbf{libc 映射是 RWX}：解释器还没有 \code{mprotect}，libc 的代码段和数据段都以可读、可写、可执行映射；每个进程仍各有 11 页私有副本，fork 时按写时复制共享，直到被写。（早先的版本用 \code{sbrk} 把 libc 放在堆底，会被用户 \code{sbrk} 负数一起释放，现已改为独立的 mmap 区。）
   \item \textbf{依赖“无重定位”}：以后若在 \file{ldso.c} 里写出带指针初值的全局变量，链接器会生成 \code{R\_AARCH64\_RELATIVE}，而解释器不处理它，结果是\emph{静默}出错。建议在 Makefile 里检查 \code{readelf -r} 为空，或者用 \code{AT\_BASE} 做自重定位。
   \item \textbf{模式戳未改名}：\code{exec} 现在拒绝没有 \code{PT\_INTERP} 的 \code{ET\_DYN}，但 \file{.dynamic-user} 戳没变；从旧链接方式切换过来时如果没有 \code{make clean}，开机会报 \code{exec: dynamic /init has no valid PT\_INTERP}，随后 \code{panic: init exiting}。
   \item 每次 \code{exec} 都会打印两行（内核的 \code{-> interpreter} 和解释器的 \code{relocated libc.so}）；\code{AT\_PHDR} 用 \code{e\_phoff} 而不是 \code{PT\_PHDR}；报错前缀仍是 \code{ld.so:}。
@@ -517,7 +517,7 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
 \subsection{图解：\file{/bin/echo} 的文件布局与运行时绑定}
 \label{sec:echo-figs}
 
-本小节用两张图把前面的内容串起来。图中的偏移、地址和符号值都取自这次构建的 \code{readelf -h -l -S -d -r --dyn-syms} 和 \code{objdump -DD user/\_echo}；libc 基址 \code{0x9000} 是按下文推算的值。
+本小节用两张图把前面的内容串起来。图中的偏移、地址和符号值都取自较早一次构建的 \code{readelf -h -l -S -d -r --dyn-syms} 和 \code{objdump -DD user/\_echo}；那时 ld-xv6 还用 \code{sbrk} 装 libc，基址 \code{0x9000} 是按下文推算的值。当前代码改用 \code{mmap}，基址见第~\ref{sec:ls-figs} 节。
 
 \begin{figure}[p]
   \centering
@@ -576,7 +576,7 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
     3 & 内核 & \code{elr = 0x2000 + 0x750 = 0x2750}（\code{ldso\_start}），\code{eret} 回到 EL0 \\
     4 & ld-xv6 & 用 \code{argv + argc + 2} 找到 auxv，用 \code{AT\_PHDR} 扫描程序头，找到 \code{PT\_DYNAMIC 0x1358}，读出 \code{NEEDED}、\code{SYMTAB}、\code{HASH}、\code{JMPREL} \\
     5 & ld-xv6 & \code{open("/lib/libc.so")}，\code{sbrk} 得到基址 \code{0x9000}，\code{pread} 两个 PT\_LOAD；先处理 libc 自己的 71 个 \code{JUMP\_SLOT} \\
-    6 & ld-xv6 & 处理 \code{\_echo} 的 \code{.rela.plt}：\code{sym=2} 是 \code{"exit"}，在主程序中是 UND，于是查 libc 的 \code{.hash} 和 \code{.dynsym}，得到 \code{0x3cc0}，写入 \code{[0x14a0] = 0x9000 + 0x3cc0 = 0xccc0}；write、strlen 同理 \\
+    6 & ld-xv6 & 处理 \code{\_echo} 的 \code{.rela.plt}：\code{sym=2} 是 \code{"exit"}，在主程序中是 UND，于是在 libc 的 \code{.dynsym} 里逐项比较名字，得到 \code{0x3cc0}，写入 \code{[0x14a0] = 0x9000 + 0x3cc0 = 0xccc0}；write、strlen 同理 \\
     7 & ld-xv6 & 以 \code{(argc, argv)} 调用 \code{AT\_ENTRY = 0x2c8}，即 \code{main} \\
     8 & 程序 & \code{bl exit@plt}（\code{0x2a8}）$\to$ \code{ldr x17, [0x14a0]} 得到 \code{0xccc0} $\to$ \code{br x17} 进入 libc 的 \code{exit} $\to$ \code{svc \#0} \\
     \bottomrule
@@ -591,6 +591,113 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
   \item \textbf{绑定只发生一次。} 步骤 6 之后，每次库函数调用都只是“\code{bl} 到 PLT，读 GOT，\code{br} 跳转”三步，不再经过 ld-xv6。
   \item \textbf{真机注意 I-cache。} 步骤 5 中 libc 的代码是以数据的形式写入堆页的，在 Cortex-A53 上执行之前需要先做 I-cache 维护，见第~\ref{sec:ldxv6} 节的“问题与建议”。
 \end{itemize}
+
+\subsection{图解：\file{/bin/ls} 从 \code{exec} 到 \code{printf} 的绑定（当前代码）}
+\label{sec:ls-figs}
+
+本小节的七张图都针对当前构建的 \file{/bin/ls}，由 \file{tools/} 下的脚本直接读 \file{user/\_ls}、\file{user/ld-xv6.so}、\file{user/libc.so} 生成（\code{struct} 解码，加上 \code{aarch64-elf-readelf}、\code{objdump}），重新构建后再跑一次脚本，图就会跟着更新。libc 的基址 \code{0x3fefff5000} 是 ld-xv6 的 \code{mmap} 返回值（\code{MMAP\_TOP - 0xb000}）；物理地址取自 \code{MMU\_TRACE=3} 的一次实测（pid 19）。
+
+\paragraph{总览.} 图~\ref{fig:ls-fork-exec} 把一次 \code{fork} + \code{exec("/bin/ls")} 分成四个阶段：
+\begin{enumerate}
+  \item \code{fork}：\code{do\_clone(SIGCHLD)}；\code{uvmcopy} 把可写页两边改成写时复制，\code{dup\_mmap} 连同已重定位的 libc 一起继承。
+  \item \code{exec}：读 ELF 头，\code{readinterp} 取出 \code{PT\_INTERP}；\code{loadimage} 把 ls 放在 0，把 ld-xv6 放在 \code{PGROUNDUP(0x1ac8) = 0x2000}；分配栈，压入 argv、envp、auxv；\code{exit\_mmap} 卸掉旧 libc；最后 \code{elr = 0x2784}，即 \code{ldso\_start}。
+  \item ld-xv6：装入 libc，先重定位 libc（74 项），再重定位 ls（13 项），然后调用 \code{main}。
+  \item \code{main}：\code{bl printf@plt} 读 GOT 槽，直接进入 libc。
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fork-exec-ldso.pdf}
+  \caption{\code{fork} $\to$ \code{exec} $\to$ \file{ld-xv6.so} $\to$ \code{main}（\file{/bin/ls}）}
+  \label{fig:ls-fork-exec}
+\end{figure}
+
+\paragraph{ELF 头、程序头与节.} 图~\ref{fig:ls-elf-header} 的左边是 ELF 头的 64 个字节和程序头表，中间按文件偏移画出各节（链接视图），右边是两个 LOAD 段在内存里的位置（执行视图）。图中的箭头有四类：
+\begin{itemize}
+  \item 头部字段指向各张表：\code{e\_phoff}、\code{e\_shoff}、\code{e\_shstrndx}、\code{e\_entry}；
+  \item 节头表的每一项指向它描述的节；
+  \item \code{.dynamic} 的 \code{\{tag, val\}} 指向各张表；
+  \item \code{.rela.plt} 指向 GOT 槽和 \code{.dynsym}，PLT 桩读 GOT 槽。
+\end{itemize}
+程序头有 5 项，但 exec 只装两项：\code{loadimage} 对 \code{type != PT\_LOAD} 一律 \code{continue}。PHDR（\code{0x40}）和 INTERP（\code{0x158}）落在 LOAD~\#1 里，DYNAMIC（\code{0x900}）落在 LOAD~\#2 里，它们只是指向某块内容的指针；INTERP 由内核在装载之前直接从文件读出。两个 LOAD 按权限划分：LOAD~\#1 是只读可执行，包含代码和常量；LOAD~\#2 可读写，包含 GOT 和 \code{.bss}。LOAD~\#2 的 \code{vaddr - off = 0x1000}，所以代码和数据不会落在同一页。调试信息、\code{.symtab} 和节头表不在任何 LOAD 里，实际装入的只有 \code{0x8f9 + 0x1a8 = 2721} 字节。
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=0.92\textheight,keepaspectratio]{ls-elf-header.pdf}
+  \caption{\file{/bin/ls} 的 ELF 头、程序头、节头与 \code{.dynamic} 的指向：链接视图与执行视图}
+  \label{fig:ls-elf-header}
+\end{figure}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=0.92\textheight,keepaspectratio]{ls-elf-segments.pdf}
+  \caption{\file{/bin/ls} 的段、节与完整反汇编（紫色 \code{bl xxx@plt} 需要 GOT，绿色本地 \code{bl} 与蓝色 \code{adrp+add} 不需要重定位）}
+  \label{fig:ls-elf-segments}
+\end{figure}
+
+\paragraph{\code{exec} 怎样装入两个 LOAD.} 图~\ref{fig:exec-ls-load} 的左边是文件，右边是 exec 的临时变量、新页表和用户页（页内按比例画）。每条线\emph{上}写着执行这一步的函数，线\emph{下}写着它做了什么。\code{loadimage} 和 \code{loadseg} 分工如下：
+\begin{itemize}
+  \item \code{loadimage} 先扫一遍程序头，只算出范围 \code{[0, maxend = 0x1ac8)}，不碰内存；
+  \item 然后一次 \code{uvmalloc} 分配 2 页并清零，两个段之间的空隙和 \code{.bss} 因此都已经是零；
+  \item 再扫一遍，对每个 LOAD 调一次 \code{loadseg(va, off, filesz)}。
+\end{itemize}
+\code{loadseg} 只负责拷字节：\code{uva2ka(新页表, va)} 取得物理页的内核地址，再用 \code{srcread} 从文件读入。新页表直到最后 \code{switchuvm()} 才装进 \reg{TTBR0\_EL1}。LOAD~\#1 写入第 0 页开头的 \code{0x8f9} 字节；LOAD~\#2 从第 1 页页内 \code{0x900} 处开始写 \code{0x1a8} 字节。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{exec-ls-load.pdf}
+  \caption{\code{exec("/bin/ls")}：两个 \code{PT\_LOAD} 怎样被读进来、放进进程的页里}
+  \label{fig:exec-ls-load}
+\end{figure}
+
+\paragraph{PLT 与 GOT.} 图~\ref{fig:ls-plt-got} 只看 \code{printf} 这一条：
+\begin{itemize}
+  \item \code{.rela.plt} 的第 2 项：\code{r\_offset 0x1a48}，\code{sym 2}，类型 \code{JUMP\_SLOT}；
+  \item ld-xv6 把 \code{0x3fefff5000 + 0x4e8c} 写进 \code{0x1a48}；
+  \item 运行时 \code{bl 0x4e8} 进入 \code{printf@plt}，桩执行 \code{adrp x16, 0x1000; ldr x17, [x16, \#0xa48]; br x17}。
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{ls-plt-got.pdf}
+  \caption{PLT / GOT 与 \file{/bin/ls} 中 \code{printf} 的一条 \code{JUMP\_SLOT} 重定位}
+  \label{fig:ls-plt-got}
+\end{figure}
+
+\paragraph{两个 LOAD 的内容与 libc 的装载.} 图~\ref{fig:ls-ldso-printf} 把三块内容摆在一起：
+\begin{itemize}
+  \item ls 的 LOAD~\#1：\code{.dynsym}、\code{.dynstr}、\code{.rela.plt}、\code{.plt}，以及 188 条 \code{.text} 反汇编；
+  \item ls 的 LOAD~\#2：\code{.dynamic}、\code{.got}，以及 \code{.got.plt} 每个槽写入前后的值；
+  \item libc：\code{load\_libc} 的 8 个调用、libc 两个 LOAD 段的内容、\code{printf} 和 \code{putc} 的反汇编。
+\end{itemize}
+libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \code{bl vfdprintf}。\code{vfdprintf} 是 LOCAL 函数，所以不经过 PLT。\code{putc} 调用 \code{write} 时却要经过 \code{write@plt}，因为 \code{write} 是导出函数：libc 调用自己导出的函数，也要走自己的 GOT。第 5 步就是把这些槽填上，例如 \code{*(base + 0xaa08) = base + 0x3410}。和 ls 不同，这里要写的地址也要加上 libc 的 base。整个过程改的是 \code{.got.plt}，\code{.dynsym} 本身一个字节都不变。
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=0.92\textheight,keepaspectratio]{ls-ldso-printf.pdf}
+  \caption{\file{/bin/ls} 两个 LOAD 段的内容、\code{load\_libc} 与 libc 自己的重定位，以及 ld-xv6 填写 \code{printf} 的 GOT 槽}
+  \label{fig:ls-ldso-printf}
+\end{figure}
+
+\paragraph{第 6--8 步的字节.} 图~\ref{fig:ls-reloc-bytes} 把 \code{printf} 这一条重定位展开到逐个字节：
+\begin{enumerate}
+  \item \code{.rela.plt} 在 \code{0x398} 处的 24 字节拆成三个字段：\code{r\_offset 0x1a48}；\code{r\_info 0x2\_00000402}，低 32 位是类型，高 32 位是符号序号；\code{r\_addend 0}。
+  \item \code{.dynsym[2]} 在 \code{0x1e8}：\code{st\_name 0x20}，\code{shndx 0}，即 UND。
+  \item \code{.dynstr} 的 \code{0x340} 处是 \code{"printf\textbackslash 0"}，它和 \code{"fprintf"} 共用后缀。
+  \item \code{lookup(main)} 跳过 ls 的所有 UND 项，没有找到。
+  \item \code{lookup(libc)} 从 [1] 开始，用 \code{streq} 逐项比较名字，到 [11] 命中：\code{st\_value 0x4e8c}。它是线性扫描，不用 \code{.hash} 的桶。
+  \item GOT 槽的 8 个字节从 \code{b8 04 00 \ldots} 变成 \code{8c 9e ff ef 3f 00 00 00}。
+\end{enumerate}
+拿到名字之后还要再查一次，是因为 \code{resolve} 读到的是 ls 自己的 \code{.dynsym[2]}：它只说明“需要一个叫 \code{printf} 的函数”，里面没有地址。地址只记在定义它的映像里，两边的序号也不同（2 和 11），唯一能对上的就是名字。先查 \code{main} 是为了让主程序自己的定义优先。对 ls 来说这一步什么也查不到，但处理 libc 的 74 项时用的是同一段代码。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{ls-reloc-bytes.pdf}
+  \caption{ld-xv6 第 6、7、8 步的字节：\code{printf} 的 \code{JUMP\_SLOT} 怎样变成 GOT 槽里的 libc 地址}
+  \label{fig:ls-reloc-bytes}
+\end{figure}
+
+\paragraph{立即绑定.} \code{ldso\_start} 的顺序是 \code{load\_libc} $\to$ \code{relocate(\&libc)} $\to$ \code{relocate(\&main)} $\to$ \code{entry()}。进入 \code{main} 之前，87 个 GOT 槽已经全部写成真实地址。因此 GOT 的初值（ls 是 \code{0x4b8}，libc 是 \code{0x2da0}，都指向 PLT0）、PLT0 本身以及 \code{GOT[0..2]} 永远不会被用到。要实现延迟绑定，ld-xv6 需要往 \code{GOT[1]} 写入模块标识，往 \code{GOT[2]} 写入解析函数的地址，并保留各槽的初值；第一次调用时经 PLT0 进入解析函数，解析完再回填槽。
 
 \subsection{进一步：用 \code{mmap} 装载并共享（实验分支）}
 \label{sec:ldso}
