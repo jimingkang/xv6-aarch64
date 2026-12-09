@@ -612,3 +612,13 @@ asm volatile("dsb ish; isb");
 - **节表：** 左边的括号标出每个节落在哪个 LOAD。`.comment`、`.debug_*`、`.symtab`、`.strtab`、`.shstrtab` 不进任何段，exec 不读它们。
 - **内存：** 第二个 LOAD 的 `vaddr − off = 0x1000`，所以代码和数据不在同一页。`MemSiz − FileSiz = 0x20` 是 `.bss`，由 `uvmalloc` 分配的零页提供。
 - **反汇编：** 每条指令按寻址方式着色。紫色是 `bl xxx@plt`，需要 GOT 重定位；绿色是本地 `bl`；蓝色是 `adrp + add`，PC 相对取 `.rodata` 或 `.bss` 的地址。后两种都不需要重定位，所以 `_ls` 只有 13 条 `JUMP_SLOT`，没有 `.rela.dyn`。
+
+## 16. 图解：ELF 头和程序头指向哪里
+
+图由 `tools/ls_elfhdr_svg.py` 生成：ELF 头和程序头用 Python `struct` 直接从 `user/_ls` 解码，节的偏移取自 `aarch64-elf-readelf -SW`。
+
+![ELF 头与程序头的指向](images/ls-elf-header.svg)
+
+- **ELF 头（文件 0x00–0x3f）：** 按字段着色。`e_entry = 0x5a8` 是入口的虚拟地址（`main`，ld.so 经 `AT_ENTRY` 调用），`e_phoff = 0x40` 指向程序头表，`e_shoff = 0x21e8` 指向文件末尾的节头表，`e_shstrndx = 25` 指向节名表 `.shstrtab`。
+- **程序头表（5 × 56 字节）：** 每一项连到它描述的文件范围。两个 `LOAD` 用梯形画出「文件 → 虚拟地址」的映射：LOAD #1 原样放到 0x0，LOAD #2 从文件 0x900 放到 0x1900，多出的 0x20 字节是 `.bss`，补零。
+- **为什么只加载两项：** exec 的 `loadimage` 只处理 `PT_LOAD`。`PHDR`、`INTERP`、`DYNAMIC` 指向的范围已经在两个 LOAD 里面，它们只是指针，其中 `INTERP` 由内核在加载前直接从文件读出。调试信息、`.symtab` 和节头表不在任何 LOAD 里，所以实际只装入 `0x8f9 + 0x1a8 = 2721` 字节。
