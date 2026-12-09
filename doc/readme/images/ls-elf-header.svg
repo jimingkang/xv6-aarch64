@@ -492,4 +492,6 @@
 <text x="36.0" y="1341.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">按权限分两段：</text>
 <text x="176.0" y="1341.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">只读可执行（代码 + 常量，未用 -z separate-code）和可读写（GOT 要被 ld.so 改写、.bss）；vaddr − off = 0x1000，代码与数据不共页。</text>
 <text x="36.0" y="1360.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">其余不加载：</text>
-<text x="176.0" y="1360.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">.comment/.debug_*/.symtab/.strtab/.shstrtab 和节头表（0xaa8–0x2868）只给链接器和调试器；实际装入 0x8f9 + 0x1a8 = 2721 字节。</text></svg>
+<text x="176.0" y="1360.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">.comment/.debug_*/.symtab/.strtab/.shstrtab 和节头表（0xaa8–0x2868）只给链接器和调试器；实际装入 0x8f9 + 0x1a8 = 2721 字节。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="721" height="326" patternTransform="rotate(-30)"><text x="46" y="163" font-family="Helvetica, Arial, sans-serif" font-size="46" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="407" y="298" font-family="Helvetica, Arial, sans-serif" font-size="46" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="1395" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

@@ -89,4 +89,6 @@
 <text x="740.0" y="443.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">记住当前窗口，相同就跳过</text>
 <text x="740.0" y="460.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">任何传输出错都作废缓存</text>
 <text x="740.0" y="477.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">固件 19 个 32 KB 窗口 → 19 次</text>
-<text x="20.0" y="539.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal">实板：brcmfmac: firmware reset-vector=b83ef198 verified (550 ms, F1 block mode)；全程没有 “block-mode CMD53 failed”</text></svg>
+<text x="20.0" y="539.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal">实板：brcmfmac: firmware reset-vector=b83ef198 verified (550 ms, F1 block mode)；全程没有 “block-mode CMD53 failed”</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="289" height="130" patternTransform="rotate(-30)"><text x="19" y="65" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="163" y="119" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1080" height="559" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

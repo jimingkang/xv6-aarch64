@@ -140,4 +140,5 @@
 <path d="M900,630 C930,630 930,610 958,610" stroke="#d1700b" stroke-width="1.6" fill="none" marker-end="url(#ao)"/>
 <text x="60" y="950" class="s" text-anchor="start">对应代码：include/kernel/mm.h，kernel/mm/mmap.c；页表位在 kernel/aarch64.h。</text>
 <text x="60" y="972" class="r" text-anchor="start">锁顺序（外 → 内）：vm-&gt;mmap_lock → inode 锁 → vm-&gt;lock → pcache.lock</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="522" height="236" patternTransform="rotate(-30)"><text x="34" y="118" font-family="Helvetica, Arial, sans-serif" font-size="34" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="295" y="215" font-family="Helvetica, Arial, sans-serif" font-size="34" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="1010" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

@@ -80,4 +80,6 @@
 <text x="570.0" y="557.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">brcmfmac_poll_device() 每次都调度 NAPI，</text>
 <text x="570.0" y="574.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">每次一条 CMD52：0.6 s 里 28209 次空跑</text>
 <text x="570.0" y="591.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">现在只在 arasan_sdio_irq_pending() 时调度，</text>
-<text x="570.0" y="608.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">与连接看门狗一致；帧靠 DAT1 中断送达</text></svg>
+<text x="570.0" y="608.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">与连接看门狗一致；帧靠 DAT1 中断送达</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="346" height="156" patternTransform="rotate(-30)"><text x="22" y="78" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="195" y="143" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1080" height="670" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

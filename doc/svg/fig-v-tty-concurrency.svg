@@ -129,4 +129,5 @@
     <text x="0" y="152" class="t">• pty master 的 write 只把字节塞进对端 flip buffer（只受 input 侧空间限制），回显由 flush_to_ldisc 工作队列异步完成，写者不会等回显。</text>
     <text x="0" y="176" class="t">• 修复建议：ptyecho 改为非阻塞（output 满就丢回显，或单独小环），或在 ptyqput 中对 master→echo 情况直接返回；同时让 master 的 EPOLLOUT 也考虑 output 余量。</text>
   </g>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="553" height="250" patternTransform="rotate(-30)"><text x="36" y="125" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="312" y="228" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="1070" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

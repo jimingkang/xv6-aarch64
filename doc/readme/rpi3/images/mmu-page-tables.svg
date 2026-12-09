@@ -231,4 +231,5 @@
 <text x="850" y="1476" font-size="12" text-anchor="start" font-weight="normal" fill="#222">• 三级：L1（1 GiB）→ L2（2 MiB，可作块）→ L3（4 KiB 页），每级正好一页。</text>
 <text x="850" y="1496" font-size="12" text-anchor="start" font-weight="normal" fill="#222">• fork：uvmcopy() 只共享 + 标 COW，写时 cow_break() 才复制。</text>
 <text x="850" y="1516" font-size="12" text-anchor="start" font-weight="normal" fill="#222">• 根表数只受内存限制；进程内核栈映射在 TTBR1 的 KSTACK 区。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="806" height="364" patternTransform="rotate(-30)"><text x="52" y="182" font-family="Helvetica, Arial, sans-serif" font-size="52" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="455" y="333" font-family="Helvetica, Arial, sans-serif" font-size="52" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1640" height="1560" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

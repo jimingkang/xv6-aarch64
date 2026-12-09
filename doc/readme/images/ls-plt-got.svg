@@ -171,4 +171,6 @@
 <text x="36.0" y="722.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">其他类型：</text>
 <text x="150.0" y="722.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">RELATIVE = base + addend（自身指针，不查符号）；GLOB_DAT = 外部变量地址进 .got；ABS64 = 数据里的绝对地址。ld-xv6 支持这四种。</text>
 <text x="36.0" y="740.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">libc 也有 PLT：</text>
-<text x="150.0" y="740.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">libc 内部互调（printf → vprintf）也走自己的 PLT/GOT，允许程序覆盖 libc 函数；所以查找顺序是先主程序、后 libc。</text></svg>
+<text x="150.0" y="740.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">libc 内部互调（printf → vprintf）也走自己的 PLT/GOT，允许程序覆盖 libc 函数；所以查找顺序是先主程序、后 libc。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="398" height="180" patternTransform="rotate(-30)"><text x="26" y="90" font-family="Helvetica, Arial, sans-serif" font-size="26" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="225" y="164" font-family="Helvetica, Arial, sans-serif" font-size="26" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="770" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

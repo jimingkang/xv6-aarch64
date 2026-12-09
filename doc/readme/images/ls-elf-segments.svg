@@ -809,4 +809,6 @@
 <text x="36.0" y="1771.5" font-size="13" fill="#111" text-anchor="start" font-weight="bold">读图要点</text>
 <text x="36.0" y="1791.5" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">· ls 自己的函数和常量全是 PC 相对寻址，所以没有 .rela.dyn、没有 RELATIVE；整个程序只有 .got.plt 的 13 个槽需要 ld.so 填。</text>
 <text x="36.0" y="1807.5" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">· fmtname 调了 5 次 strlen：编译器不知道它是纯函数，每次都走 PLT → GOT → libc。0x6f8 是尾调用（b fprintf@plt）。</text>
-<text x="36.0" y="1823.5" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">· .rodata 的 M（merge）标志：0x8ac "ls: cannot stat %s\n" 被 fprintf 和 printf 两处共用。</text></svg>
+<text x="36.0" y="1823.5" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">· .rodata 的 M（merge）标志：0x8ac "ls: cannot stat %s\n" 被 fprintf 和 printf 两处共用。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="775" height="350" patternTransform="rotate(-30)"><text x="50" y="175" font-family="Helvetica, Arial, sans-serif" font-size="50" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="438" y="320" font-family="Helvetica, Arial, sans-serif" font-size="50" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="1846" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

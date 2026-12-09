@@ -1183,4 +1183,6 @@
 <circle cx="46" cy="1712.2" r="9.5" fill="#c25a00"/>
 <text x="46.0" y="1716.2" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
 <text x="62.0" y="1716.2" font-size="11.2" fill="#c25a00" text-anchor="start" font-weight="bold">运行时</text>
-<text x="180.0" y="1716.2" font-size="10.4" fill="#222" text-anchor="start" font-weight="normal">ld-xv6 调 entry(argc, argv) 进入 main；bl printf@plt → adrp/ldr 读 GOT 0x1a48 → br x17 直接进 libc，不再经过 ld.so。</text></svg>
+<text x="180.0" y="1716.2" font-size="10.4" fill="#222" text-anchor="start" font-weight="normal">ld-xv6 调 entry(argc, argv) 进入 main；bl printf@plt → adrp/ldr 读 GOT 0x1a48 → br x17 直接进 libc，不再经过 ld.so。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="1006" height="455" patternTransform="rotate(-30)"><text x="65" y="227" font-family="Helvetica, Arial, sans-serif" font-size="65" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="568" y="416" font-family="Helvetica, Arial, sans-serif" font-size="65" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="2230" height="1948" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

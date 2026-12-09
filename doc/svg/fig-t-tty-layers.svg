@@ -187,4 +187,5 @@
     <text x="1000" y="15" class="lk">🔒 xxx</text><text x="1060" y="15" class="s">= spinlock（acquire 时 push_off 关本核中断）</text>
     <text x="0" y="48" class="s">注：tty 子系统里全部是 spinlock，没有 sleeplock/mutex；“睡眠”一律靠 sleep(chan, spinlock) 在等待时临时放锁。</text>
   </g>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="548" height="247" patternTransform="rotate(-30)"><text x="35" y="124" font-family="Helvetica, Arial, sans-serif" font-size="35" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="309" y="226" font-family="Helvetica, Arial, sans-serif" font-size="35" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="1060" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

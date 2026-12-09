@@ -482,4 +482,6 @@
 <text x="1070.0" y="1317.0" font-size="10.8" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">ldr  x17, [x16, #0xa48]  ← 读这个槽</text>
 <text x="1070.0" y="1335.0" font-size="10.8" fill="#c25a00" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">add  x16, x16, #0xa48</text>
 <text x="1070.0" y="1353.0" font-size="10.8" fill="#c25a00" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">br   x17  → 0x3fefff9e8c</text>
-<path d="M1066,1317 C1040,1317 1040,1356 1030,1356" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/></svg>
+<path d="M1066,1317 C1040,1317 1040,1356 1030,1356" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="732" height="331" patternTransform="rotate(-30)"><text x="47" y="165" font-family="Helvetica, Arial, sans-serif" font-size="47" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="413" y="302" font-family="Helvetica, Arial, sans-serif" font-size="47" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1720" height="1417" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

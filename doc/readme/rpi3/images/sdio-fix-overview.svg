@@ -152,4 +152,6 @@
 <text x="928.0" y="485.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">0.6 s 内 28209 次空跑；</text>
 <text x="928.0" y="502.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">修改待实板验证</text>
 <rect x="858.0" y="478.0" width="54.0" height="22.0" rx="11" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
-<text x="885.0" y="494.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">解决</text></svg>
+<text x="885.0" y="494.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">解决</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="275" height="124" patternTransform="rotate(-30)"><text x="18" y="62" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="155" y="113" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1180" height="532" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

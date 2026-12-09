@@ -123,4 +123,6 @@
 <text x="570.0" y="495.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">我自写的 glom/发送队列在实板上关联失败，已删除</text>
 <text x="570.0" y="512.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">bus:rxglom=0：不主动请求超帧，</text>
 <text x="570.0" y="529.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">固件自己发来的照常拆开</text>
-<text x="570.0" y="546.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">所以「一次 CMD53 读多帧」的提速没有做</text></svg>
+<text x="570.0" y="546.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">所以「一次 CMD53 读多帧」的提速没有做</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="307" height="139" patternTransform="rotate(-30)"><text x="20" y="69" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="174" y="127" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1080" height="595" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

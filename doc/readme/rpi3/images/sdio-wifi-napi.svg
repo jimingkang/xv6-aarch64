@@ -195,4 +195,6 @@
 <rect x="690.0" y="712.0" width="790.0" height="82.0" rx="6" fill="#eceff1" fill-opacity="1" stroke="#bbb" stroke-width="1"/>
 <text x="704.0" y="736.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">net_dhcp_dev() 等回复 → netdev_poll_all() → brcmfmac_poll_device()   (brcmfmac.c:1690)</text>
 <text x="704.0" y="758.0" font-size="12" fill="#c62828" text-anchor="start" font-weight="normal">以前：每次都 napi_schedule → ④ 里一条 CMD52 读到 0 → DHCP 0.6 s 空跑 28209 次</text>
-<text x="704.0" y="780.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal">587db88：先看 arasan_sdio_irq_pending()，只有 ② 置过才调度 NAPI；帧照样由 DAT1 中断送进来</text></svg>
+<text x="704.0" y="780.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal">587db88：先看 arasan_sdio_irq_pending()，只有 ② 置过才调度 NAPI；帧照样由 DAT1 中断送进来</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="429" height="194" patternTransform="rotate(-30)"><text x="28" y="97" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="242" y="177" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="830" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

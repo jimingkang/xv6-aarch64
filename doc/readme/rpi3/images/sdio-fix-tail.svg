@@ -63,4 +63,6 @@
 <text x="570.0" y="370.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">QEMU 不模拟 Wi-Fi 芯片，这段代码跑不到</text>
 <text x="570.0" y="387.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">修改（d732a44）：只比对齐整字，</text>
 <text x="570.0" y="404.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">不一致只打印 warning，复位向量检查照旧</text>
-<text x="20.0" y="476.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal">实板：修改后 brcmfmac: firmware reset-vector=b83ef198 verified，没有 warning：说明块模式写入本身是对的，只是校验写错了</text></svg>
+<text x="20.0" y="476.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal">实板：修改后 brcmfmac: firmware reset-vector=b83ef198 verified，没有 warning：说明块模式写入本身是对的，只是校验写错了</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="256" height="116" patternTransform="rotate(-30)"><text x="17" y="58" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="145" y="106" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1080" height="496" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

@@ -252,4 +252,6 @@
 <text x="36.0" y="964.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">问题按层定位：</text>
 <text x="170.0" y="964.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">伪中断 → 第 1 层卡中断开关；固件末尾校验 → 第 2 层 backplane 32 位访问；DHCP 忙轮询 → 第 2/3 层之间的 ops-&gt;poll。</text>
 <text x="36.0" y="982.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">别混两套「SD」：</text>
-<text x="170.0" y="982.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">microSD 是另一个 platform 设备 SDHOST（sdhost.c / sd.c），当块设备挂 FAT32，不进 sdio_bus，也不被 sdio_scan_host 枚举。</text></svg>
+<text x="170.0" y="982.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">microSD 是另一个 platform 设备 SDHOST（sdhost.c / sd.c），当块设备挂 FAT32，不进 sdio_bus，也不被 sdio_scan_host 枚举。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="524" height="237" patternTransform="rotate(-30)"><text x="34" y="118" font-family="Helvetica, Arial, sans-serif" font-size="34" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="296" y="216" font-family="Helvetica, Arial, sans-serif" font-size="34" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="1014" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

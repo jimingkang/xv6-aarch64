@@ -256,4 +256,6 @@
 <text x="36.0" y="912.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">简化之处：</text>
 <text x="160.0" y="912.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">只认一个 /lib/libc.so；全部立即绑定；整块读入不按需缺页；全部 RWX；无 ASLR。</text>
 <text x="36.0" y="930.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">静态程序：</text>
-<text x="160.0" y="930.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">DYNAMIC_USER=0 链接为 ET_EXEC（-N -Ttext 0），exec 直接把 elr 设成 main，不经过 ld.so。</text></svg>
+<text x="160.0" y="930.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">DYNAMIC_USER=0 链接为 ET_EXEC（-N -Ttext 0），exec 直接把 elr 设成 main，不经过 ld.so。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="497" height="224" patternTransform="rotate(-30)"><text x="32" y="112" font-family="Helvetica, Arial, sans-serif" font-size="32" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="281" y="205" font-family="Helvetica, Arial, sans-serif" font-size="32" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="962" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

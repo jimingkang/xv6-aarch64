@@ -168,4 +168,5 @@
 <text x="1032" y="881" class="s" text-anchor="start">共享 vm（vfork 子进程）：不动原 vm 的 VMA，</text>
 <text x="1032" y="900" class="s" text-anchor="start">    换到 vmspace_wrap() 的新 vm</text>
 <text x="1032" y="919" class="s" text-anchor="start">线程组里还有别的线程 → exec 返回 -1</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="506" height="229" patternTransform="rotate(-30)"><text x="33" y="114" font-family="Helvetica, Arial, sans-serif" font-size="33" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="286" y="209" font-family="Helvetica, Arial, sans-serif" font-size="33" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="980" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

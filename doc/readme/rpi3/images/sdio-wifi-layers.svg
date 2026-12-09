@@ -222,4 +222,6 @@
 <rect x="1290.0" y="1193.0" width="70.0" height="17.0" rx="8" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
 <text x="1325.0" y="1206.0" font-size="12" fill="#b07d00" text-anchor="middle" font-weight="bold">部分</text>
 <text x="30.0" y="1242.0" font-size="13" fill="#c62828" text-anchor="start" font-weight="normal">注：BCM43430 即树莓派 3B 上的 CYW43438（SDIO 02d0:a9a6）。它的 CPU 是 Cortex-M3、RAM 在 SOCRAM 核，本驱动的 brcmf_scan_cores() 必须找到 CR4(0x83e)，</text>
-<text x="30.0" y="1262.0" font-size="13" fill="#c62828" text-anchor="start" font-weight="normal">所以 3B 上会停在 “AI core enumeration failed”；3B+ 的 BCM43455 走的是已实现的 CR4 路径。QEMU raspi3b 不模拟任何 Wi-Fi 芯片，枚举在 CMD5 超时。</text></svg>
+<text x="30.0" y="1262.0" font-size="13" fill="#c62828" text-anchor="start" font-weight="normal">所以 3B 上会停在 “AI core enumeration failed”；3B+ 的 BCM43455 走的是已实现的 CR4 路径。QEMU raspi3b 不模拟任何 Wi-Fi 芯片，枚举在 CMD5 超时。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="662" height="299" patternTransform="rotate(-30)"><text x="43" y="150" font-family="Helvetica, Arial, sans-serif" font-size="43" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="374" y="273" font-family="Helvetica, Arial, sans-serif" font-size="43" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1400" height="1282" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

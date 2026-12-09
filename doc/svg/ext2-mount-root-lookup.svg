@@ -112,4 +112,5 @@
 <path d="M235.0 606V634" fill="none" stroke="#1f2328" stroke-width="1.6" marker-end="url(#mk)"/>
 <path d="M235.0 716V804" fill="none" stroke="#1f2328" stroke-width="1.6" marker-end="url(#mk)"/>
 <text x="30" y="916" font-size="12.5" fill="#6b7280" text-anchor="start">和普通 mount 的区别：类型来自 rootfstype=，设备节点 /dev/root 是内核在 rootfs 里自己建的，flags 带 VFS_MOUNT_ROOTLOG。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="480" height="217" patternTransform="rotate(-30)"><text x="31" y="108" font-family="Helvetica, Arial, sans-serif" font-size="31" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="271" y="198" font-family="Helvetica, Arial, sans-serif" font-size="31" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1340" height="930" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

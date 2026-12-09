@@ -161,4 +161,5 @@
     <text x="440" y="181" class="s">上面任何一个睡眠者</text>
     <text x="900" y="181" class="s">signal_pgrp / kill：置 killed 后 make_runnable，读者醒来检查 killed 返回 -1</text>
   </g>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="558" height="252" patternTransform="rotate(-30)"><text x="36" y="126" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="315" y="230" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="1080" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

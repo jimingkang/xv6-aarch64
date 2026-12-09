@@ -148,4 +148,5 @@
 <path d="M1080,921 L1108,921" stroke="#1f2328" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
 <text x="40" y="1010" class="s" text-anchor="start">测试：user/mmaptest.c 覆盖以上所有路径（QEMU raspi3b：49 项 PASS）；mmaptest fb 只画彩条。</text>
 <text x="40" y="1032" class="r" text-anchor="start">已知限制：没有 COW（fork 复制私有页）；write() 不会更新已映射的共享页，需要 msync/munmap 之后两边才一致；没有 mprotect/mremap。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="563" height="254" patternTransform="rotate(-30)"><text x="36" y="127" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="318" y="233" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1500" height="1090" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

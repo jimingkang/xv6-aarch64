@@ -462,4 +462,5 @@
 <text x="40" y="1461.6" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">2. 两半都是 L1 → L2 → L3 三级（4 KiB 粒度、39 位 VA、无 L0）；内核线性映射在 L2 就用 2 MiB 块结束。</text>
 <text x="40" y="1481.6" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">3. 内核 17 个表页来自 memblock（4 MiB 以下自顶向下，永不释放）；用户 3 个表页和 9 个数据页来自伙伴系统。</text>
 <text x="40" y="1501.6" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">4. 用户 PTE = 0x…74B：Normal-WB、AP=01（EL0 RW）、AF、ISH，没有 UXN/PXN；fork 时可写页改成 RO + COW。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="825" height="373" patternTransform="rotate(-30)"><text x="53" y="186" font-family="Helvetica, Arial, sans-serif" font-size="53" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="466" y="341" font-family="Helvetica, Arial, sans-serif" font-size="53" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="2310" height="1597.6" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

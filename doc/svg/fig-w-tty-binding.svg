@@ -203,4 +203,6 @@
 <text x="46" y="1142" class="t" text-anchor="start">绑定分三处：设备↔驱动靠 platform_match 按名字配对；设备文件↔函数靠 inode.major 查 chrdevs[] 表（chrdev_open 时拷进 f-&gt;f_op）；</text>
 <text x="46" y="1168" class="t" text-anchor="start">进程↔终端靠 p-&gt;ctty / p-&gt;sid / p-&gt;pgid（login 的 tty_attach 设置，fork 继承），中断↔驱动则是 devintr 里写死的 if(irq == UART0_IRQ)。</text>
 <text x="46" y="1194" class="t" text-anchor="start">对比 Linux：Linux 的 uart_register_driver + uart_add_one_port 会生成 tty_driver/tty_port，/dev/ttyS0 由 tty_register_device 动态创建，</text>
-<text x="46" y="1220" class="t" text-anchor="start">/dev/console 是 major 5 指向当前 console= 的那个 tty，/dev/tty 也是 major 5（minor 0）按 current-&gt;signal-&gt;tty 转发；中断由驱动 request_irq 绑定。</text></svg>
+<text x="46" y="1220" class="t" text-anchor="start">/dev/console 是 major 5 指向当前 console= 的那个 tty，/dev/tty 也是 major 5（minor 0）按 current-&gt;signal-&gt;tty 转发；中断由驱动 request_irq 绑定。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="666" height="301" patternTransform="rotate(-30)"><text x="43" y="150" font-family="Helvetica, Arial, sans-serif" font-size="43" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="376" y="275" font-family="Helvetica, Arial, sans-serif" font-size="43" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1600" height="1290" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

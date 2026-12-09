@@ -73,4 +73,5 @@
 <text x="1715.0" y="796" font-family="'Noto Sans CJK SC','Noto Sans SC','PingFang SC',sans-serif" font-size="19" fill="#6b5ca8" font-weight="400" text-anchor="middle">ld-xv6 的目录</text>
 <line x1="1614" y1="759.0" x2="1600" y2="759.0" stroke="#8a7bb8" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#arp)"/>
 <text x="920.0" y="1296" font-family="'Noto Sans CJK SC','Noto Sans SC','PingFang SC',sans-serif" font-size="24" fill="#888" font-weight="400" text-anchor="middle">user/_echo · 5592 字节 · PIE (ET_DYN) · 入口 0x2c8 · 依据 readelf -h -l -S</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="687" height="310" patternTransform="rotate(-30)"><text x="44" y="155" font-family="Helvetica, Arial, sans-serif" font-size="44" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="388" y="284" font-family="Helvetica, Arial, sans-serif" font-size="44" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1840" height="1330" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

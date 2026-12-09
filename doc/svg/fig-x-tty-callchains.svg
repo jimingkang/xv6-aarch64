@@ -199,4 +199,6 @@
 <text x="36" y="814" class="m" text-anchor="start">DWC2_IRQ → devintr → dwc2_irq() → URB 完成 → usbkbd_irq_complete（🔒kbd-&gt;lock，只 queue_work）→ kworker 线程 → usbkbd_rx_work</text>
 <text x="36" y="838" class="m" text-anchor="start">→ usbkbd_key()：HID 码查 keymap/shiftmap，Ctrl 变控制字符，方向键 emit_escape(ESC [ A/B/C/D) → consoleintr(c)  （此时已放掉 kbd-&gt;lock）</text>
 <text x="36" y="862" class="m" text-anchor="start">→ 之后与串口完全相同：cons.lock、回显、wakeup(&amp;cons.r)、^C。另外同一事件还经 input_report_key 发给 evdev（/dev/input/event0），两路互不依赖。</text>
-<text x="36" y="890" class="s" text-anchor="start">颜色：蓝=输入环 cons，绿=write 路径，橙=同步输出，紫=tty 会话层，红=中断入口。🔒 = spinlock（acquire 时关本核中断）。</text></svg>
+<text x="36" y="890" class="s" text-anchor="start">颜色：蓝=输入环 cons，绿=write 路径，橙=同步输出，紫=tty 会话层，红=中断入口。🔒 = spinlock（acquire 时关本核中断）。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="480" height="217" patternTransform="rotate(-30)"><text x="31" y="108" font-family="Helvetica, Arial, sans-serif" font-size="31" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="271" y="198" font-family="Helvetica, Arial, sans-serif" font-size="31" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1600" height="930" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>

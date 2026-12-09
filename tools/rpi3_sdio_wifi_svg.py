@@ -75,6 +75,9 @@ class Svg:
                 f'<rect width="{self.w}" height="{h:.0f}" fill="#fafbfc"/>')
         with open(path, "w") as f:
             f.write(head + "\n".join(self.out) + "</svg>\n")
+        # every generated figure carries the author watermark (tools/svg_watermark.py)
+        from svg_watermark import watermark_file
+        watermark_file(path)
         print("wrote", path)
 
 
