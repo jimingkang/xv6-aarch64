@@ -638,3 +638,19 @@ asm volatile("dsb ish; isb");
 - **7–8 第二遍拷贝：** 每个 LOAD 调一次 `loadseg`：`uva2ka(新表, va)` 找到物理页的内核地址，再用 `srcread` 拷 `filesz` 字节。LOAD #1 写满第 0 页的前 0x8f9 字节；LOAD #2 从第 1 页页内 0x900 开始写 0x1a8 字节，后面 0x20 字节的 `.bss` 不读。
 - **9 解释器：** 对 ld-xv6.so 以 `base = 0x2000` 重复第 5–8 步。
 - **10–12 栈和提交：** `uvmalloc(0x4000, 0x9000)` 分配保护页和栈，`uvmclear` 去掉保护页的 `PTE_U`。`copyout` 把字符串、argv、envp 和 auxv 写到栈顶。最后设置 `elr = 0x2784`、`sp = 0x8f50`，`switchuvm` 把新 L1 装进 TTBR0，旧页表交给 `uvmfree`。
+
+## 18. 图解：两个 LOAD 里的内容，以及 ld-xv6 怎样填 printf 的 GOT 槽
+
+图由 `tools/ls_ldso_printf_svg.py` 生成。所有内容都从 `user/_ls` 和 `user/libc.so` 读出：`.dynsym`、`.rela.plt`、`.got.plt` 用 `struct` 解码，其余用 readelf/objdump。libc 的基址 0x3fefff5000 是 ld-xv6 的 `mmap` 放置它的位置。
+
+![LOAD #1 / LOAD #2 内容与 printf 的动态重定位](images/ls-ldso-printf.svg)
+
+- **LOAD #1（VA 0x0，R E）：** 第一行是 ELF 头、程序头、`.interp`、`.hash`，以及 `.dynsym` 全部 15 项和 `.dynstr` 全部字符串。第二行是 `.rela.plt` 全部 13 项和 `.plt`（PLT0 加上展开的 `printf@plt` 桩）。下面是 `.text` 的完整反汇编，main、fmtname、ls 共 188 条，5 处 `bl printf@plt` 用红框标出。最后一行是 `.rodata` 的字符串。
+- **LOAD #2（VA 0x1900，RW）：** `.dynamic` 的 13 项及各自指向的表；`.got[0] = 0x1900`；`.got.plt` 的 16 个槽，每槽列出文件初值（保留的 3 个槽是 0，其余是 `0x4b8` = PLT0）和 ld-xv6 写入后的 libc 地址；最后是 `.bss`。
+- **printf 这一项（红色路径）：**
+  - `.rela.plt` 第 2 项：`r_offset 0x1a48`，`r_info` 的高 32 位是符号序号 2。
+  - `.dynsym[2]`：UND GLOBAL，`st_name 0x20`。
+  - `.dynstr` 0x20 处是 `"printf"`，它就是 `"fprintf"` 去掉第一个字节，两者共用后缀。
+  - `resolve` 先在主程序里 `lookup`，`.dynsym[2]` 是 UND，被跳过，没找到。再到 libc 里 `lookup`：从 [1] 开始逐项比较名字，在 [11] 找到 `printf`，value 是 0x4e8c。
+  - `*where = 0x3fefff5000 + 0x4e8c = 0x3fefff9e8c`，覆盖 GOT 槽 0x1a48 原来的 0x4b8。
+- **顺序：** `relocate(&libc)` 先修 libc 自己的 74 项，再 `relocate(&main)` 修 `/bin/ls` 的 13 项。全部在调用 `main` 之前完成，也就是立即绑定，所以 PLT0 和 `GOT[0..2]` 用不到。运行时 `bl printf@plt` 执行 `adrp x16, 0x1000; ldr x17, [x16, #0xa48]; br x17`，直接跳进 libc，不再经过 ld.so。
