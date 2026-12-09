@@ -601,3 +601,14 @@ asm volatile("dsb ish; isb");
 - **左：** `_ls` 里参与动态链接的节，按两个 PT_LOAD 分组。只读段里是 `.dynsym`、`.dynstr`、`.rela.plt`、`.plt`、`.text`，可写段里是 `.dynamic` 和 `.got.plt`。`"printf"` 没有单独的字符串，它是 `"fprintf"` 的后缀（`.dynstr + 0x20 = 0x340`）。
 - **中：** ld-xv6 处理 `.rela.plt` 里 printf 这一条：`r_offset 0x1a48`，`r_info 0x0000_0002_0000_0402` 拆成 sym 2 和 type `R_AARCH64_JUMP_SLOT`，查到 libc 的 `printf = 0x4e8c`，把 `0x3fefff5000 + 0x4e8c = 0x3fefff9e8c` 写进 `0x1a48`。
 - **右：** 运行时 `bl 0x4e8` → `printf@plt`（`adrp` / `ldr [x16, #0xa48]` / `br x17`）→ GOT 槽 → libc。GOT 槽的文件初值 `0x4b8` 指向 PLT0，那是给延迟绑定用的，ld-xv6 立即绑定，所以从不走到。
+
+## 15. 图解：`/bin/ls` 的 segment、section 与完整反汇编
+
+图由 `tools/ls_elf_svg.py` 生成。它运行时调用 `aarch64-elf-readelf -lSW` 和 `aarch64-elf-objdump -d -s` 读 `user/_ls`，所以重新构建后再跑一次，图就会跟着更新（也可以用 `READELF=`、`OBJDUMP=` 换工具链，或者把别的程序路径作为参数传进去）。
+
+![_ls 的段、节与反汇编](images/ls-elf-segments.svg)
+
+- **程序头：** 5 项里只有两个 `LOAD` 被 exec 装入。`PHDR`、`INTERP`、`DYNAMIC` 只是指向 LOAD 里某一块的指针，分别给 ld.so（`AT_PHDR`）、内核（`readinterp`）和 ld.so（`parse_dynamic`）用。
+- **节表：** 左边的括号标出每个节落在哪个 LOAD。`.comment`、`.debug_*`、`.symtab`、`.strtab`、`.shstrtab` 不进任何段，exec 不读它们。
+- **内存：** 第二个 LOAD 的 `vaddr − off = 0x1000`，所以代码和数据不在同一页。`MemSiz − FileSiz = 0x20` 是 `.bss`，由 `uvmalloc` 分配的零页提供。
+- **反汇编：** 每条指令按寻址方式着色。紫色是 `bl xxx@plt`，需要 GOT 重定位；绿色是本地 `bl`；蓝色是 `adrp + add`，PC 相对取 `.rodata` 或 `.bss` 的地址。后两种都不需要重定位，所以 `_ls` 只有 13 条 `JUMP_SLOT`，没有 `.rela.dyn`。
