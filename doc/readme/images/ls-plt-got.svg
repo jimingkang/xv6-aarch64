@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="770" viewBox="0 0 1500 770" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1500" height="770" fill="#fafbfc"/><text x="20.0" y="32.0" font-size="19" fill="#111" text-anchor="start" font-weight="bold">PLT / GOT 与动态重定位：/bin/ls 里的一次 printf</text>
+<text x="20.0" y="54.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">代码段从不修改：调用先到 PLT 桩，桩从 GOT 槽里取地址再跳；ld-xv6.so 按 .rela.plt 把 libc 里的真实地址写进 GOT 槽。数字取自 aarch64-elf-readelf / objdump。</text>
+<text x="20.0" y="84.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">user/_ls 文件（readelf -S）</text>
+<rect x="20.0" y="96.0" width="450.0" height="22.0" rx="3" fill="#eceff1" fill-opacity="1" stroke="#bbb" stroke-width="1"/>
+<text x="28.0" y="111.0" font-size="11" fill="#444" text-anchor="start" font-weight="bold">LOAD #1  R E  文件 0x0–0x8f9 → VA 0x0（只读代码）</text>
+<rect x="20.0" y="124.0" width="450.0" height="28.0" rx="4" fill="#fff" fill-opacity="1" stroke="#666" stroke-width="1.4"/>
+<rect x="20.0" y="124.0" width="5.0" height="28.0" rx="0" fill="#666" fill-opacity="1" stroke="#666" stroke-width="1"/>
+<text x="34.0" y="141.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x158</text>
+<text x="90.0" y="141.0" font-size="12.5" fill="#666" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.interp</text>
+<text x="180.0" y="141.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">"/lib/ld-xv6.so"：exec 据此加载 ld.so</text>
+<rect x="20.0" y="158.0" width="450.0" height="28.0" rx="4" fill="#fff" fill-opacity="1" stroke="#666" stroke-width="1.4"/>
+<rect x="20.0" y="158.0" width="5.0" height="28.0" rx="0" fill="#666" fill-opacity="1" stroke="#666" stroke-width="1"/>
+<text x="34.0" y="175.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x168</text>
+<text x="90.0" y="175.0" font-size="12.5" fill="#666" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.hash</text>
+<text x="180.0" y="175.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">nbucket 3, nchain 15：ld-xv6 只取符号个数</text>
+<rect x="20.0" y="192.0" width="450.0" height="60.0" rx="4" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<rect x="20.0" y="192.0" width="5.0" height="60.0" rx="0" fill="#1f5fae" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="34.0" y="209.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1b8</text>
+<text x="90.0" y="209.0" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.dynsym</text>
+<text x="180.0" y="209.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[1] strcpy   UND</text>
+<text x="180.0" y="225.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[2] printf   UND  value 0  st_name 0x20</text>
+<text x="180.0" y="241.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">…  [14] close</text>
+<circle cx="454" cy="205" r="10" fill="#7b3fb3"/>
+<text x="454.0" y="209.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">③</text>
+<rect x="20.0" y="258.0" width="450.0" height="44.0" rx="4" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<rect x="20.0" y="258.0" width="5.0" height="44.0" rx="0" fill="#1f5fae" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="34.0" y="275.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x320</text>
+<text x="90.0" y="275.0" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.dynstr</text>
+<text x="180.0" y="275.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x33f "fprintf\0"：printf = 0x340</text>
+<text x="180.0" y="291.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">（与 fprintf 共用后缀）</text>
+<circle cx="454" cy="271" r="10" fill="#7b3fb3"/>
+<text x="454.0" y="275.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">③</text>
+<rect x="20.0" y="308.0" width="450.0" height="60.0" rx="4" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<rect x="20.0" y="308.0" width="5.0" height="60.0" rx="0" fill="#7b3fb3" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="34.0" y="325.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x380</text>
+<text x="90.0" y="325.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.rela.plt</text>
+<text x="180.0" y="325.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">13 条 Elf64_Rela，每条 24 字节</text>
+<text x="180.0" y="341.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">r_offset 0x1a48  r_info 0x2_00000402</text>
+<text x="180.0" y="357.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">r_addend 0</text>
+<circle cx="454" cy="321" r="10" fill="#7b3fb3"/>
+<text x="454.0" y="325.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">②</text>
+<rect x="20.0" y="374.0" width="450.0" height="44.0" rx="4" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<rect x="20.0" y="374.0" width="5.0" height="44.0" rx="0" fill="#2e7d32" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="34.0" y="391.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x4b8</text>
+<text x="90.0" y="391.0" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.plt</text>
+<text x="180.0" y="391.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PLT0 0x4b8：ldr x17, GOT[2]; br x17</text>
+<text x="180.0" y="407.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">printf@plt 0x4e8：adrp / ldr / add / br</text>
+<rect x="20.0" y="424.0" width="450.0" height="28.0" rx="4" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<rect x="20.0" y="424.0" width="5.0" height="28.0" rx="0" fill="#2e7d32" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="34.0" y="441.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x5a8</text>
+<text x="90.0" y="441.0" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.text</text>
+<text x="180.0" y="441.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x780: bl 0x4e8 &lt;printf@plt&gt;</text>
+<rect x="20.0" y="458.0" width="450.0" height="22.0" rx="3" fill="#eceff1" fill-opacity="1" stroke="#bbb" stroke-width="1"/>
+<text x="28.0" y="473.0" font-size="11" fill="#444" text-anchor="start" font-weight="bold">LOAD #2  RW   文件 0x900 → VA 0x1900（可写数据）</text>
+<rect x="20.0" y="486.0" width="450.0" height="44.0" rx="4" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<rect x="20.0" y="486.0" width="5.0" height="44.0" rx="0" fill="#7b3fb3" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="34.0" y="503.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1900</text>
+<text x="90.0" y="503.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.dynamic</text>
+<text x="180.0" y="503.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">NEEDED libc.so · HASH · SYMTAB · STRTAB</text>
+<text x="180.0" y="519.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">JMPREL 0x380 · PLTRELSZ 312 = 13 × 24</text>
+<circle cx="454" cy="499" r="10" fill="#7b3fb3"/>
+<text x="454.0" y="503.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">①</text>
+<rect x="20.0" y="536.0" width="450.0" height="44.0" rx="4" fill="#fff" fill-opacity="1" stroke="#b07d00" stroke-width="1.4"/>
+<rect x="20.0" y="536.0" width="5.0" height="44.0" rx="0" fill="#b07d00" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
+<text x="34.0" y="553.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1a28</text>
+<text x="90.0" y="553.0" font-size="12.5" fill="#b07d00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.got.plt</text>
+<text x="180.0" y="553.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">GOT[0..2] 保留，GOT[2] = 0</text>
+<text x="180.0" y="569.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1a48 printf 槽 = 0x4b8（指向 PLT0）</text>
+<circle cx="454" cy="549" r="10" fill="#7b3fb3"/>
+<text x="454.0" y="553.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">⑥</text>
+<text x="510.0" y="84.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">ld-xv6.so 处理一条 .rela.plt（user/ldso.c）</text>
+<rect x="510.0" y="96.0" width="450.0" height="62.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="528" cy="112" r="10" fill="#7b3fb3"/>
+<text x="528.0" y="116.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">①</text>
+<text x="546.0" y="117.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">parse_dynamic：读 .dynamic</text>
+<text x="546.0" y="136.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">JMPREL 0x380、PLTRELSZ 312 → 13 条</text>
+<text x="546.0" y="152.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">SYMTAB 0x1b8、STRTAB 0x320、HASH 0x168</text>
+<line x1="735.0" y1="158.0" x2="735.0" y2="168.0" stroke="#7b3fb3" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="510.0" y="170.0" width="450.0" height="94.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="528" cy="186" r="10" fill="#7b3fb3"/>
+<text x="528.0" y="190.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">②</text>
+<text x="546.0" y="191.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">取一条 Rela：relocate_table</text>
+<text x="546.0" y="210.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">r_offset = 0x1a48  → where = base 0 + 0x1a48</text>
+<text x="546.0" y="226.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">r_info   = 0x0000_0002_0000_0402</text>
+<text x="546.0" y="242.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">  高 32 位 sym = 2，低 32 位 type = 0x402</text>
+<text x="546.0" y="258.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">  0x402 = 1026 = R_AARCH64_JUMP_SLOT</text>
+<line x1="735.0" y1="264.0" x2="735.0" y2="274.0" stroke="#7b3fb3" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="510.0" y="276.0" width="450.0" height="62.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="528" cy="292" r="10" fill="#7b3fb3"/>
+<text x="528.0" y="296.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">③</text>
+<text x="546.0" y="297.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">符号名：.dynsym[2] → .dynstr</text>
+<text x="546.0" y="316.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">st_name 0x20 → 0x320 + 0x20 = "printf"</text>
+<text x="546.0" y="332.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">shndx = UND：ls 里没有定义</text>
+<line x1="735.0" y1="338.0" x2="735.0" y2="348.0" stroke="#7b3fb3" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="510.0" y="350.0" width="450.0" height="78.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="528" cy="366" r="10" fill="#7b3fb3"/>
+<text x="528.0" y="370.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">④</text>
+<text x="546.0" y="371.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">resolve("printf")：先 ls 后 libc</text>
+<text x="546.0" y="390.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">lookup(ls)：UND 跳过 → 没找到</text>
+<text x="546.0" y="406.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">lookup(libc)：[11] printf value 0x4e8c</text>
+<text x="546.0" y="422.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">（线性扫描 .dynsym，逐个 streq）</text>
+<line x1="735.0" y1="428.0" x2="735.0" y2="438.0" stroke="#7b3fb3" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="510.0" y="440.0" width="450.0" height="78.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="528" cy="456" r="10" fill="#7b3fb3"/>
+<text x="528.0" y="460.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">⑤</text>
+<text x="546.0" y="461.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">算值：S + A</text>
+<text x="546.0" y="480.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">libc.base + st_value + addend</text>
+<text x="546.0" y="496.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">= 0x3fefff5000 + 0x4e8c + 0</text>
+<text x="546.0" y="512.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">= 0x3fefff9e8c</text>
+<line x1="735.0" y1="518.0" x2="735.0" y2="528.0" stroke="#7b3fb3" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="510.0" y="530.0" width="450.0" height="62.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<circle cx="528" cy="546" r="10" fill="#7b3fb3"/>
+<text x="528.0" y="550.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">⑥</text>
+<text x="546.0" y="551.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">写 GOT：*where = value</text>
+<text x="546.0" y="570.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">*(uint64 *)0x1a48 = 0x3fefff9e8c</text>
+<text x="546.0" y="586.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">13 条逐一做完（libc 自己的 74 条先做）</text>
+<text x="1010.0" y="84.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">运行时：ls 调用 printf（objdump -d）</text>
+<rect x="1010.0" y="96.0" width="470.0" height="52.0" rx="6" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1022.0" y="116.0" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">.text  0x780</text>
+<text x="1022.0" y="136.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">97ffff5a   bl 0x4e8 &lt;printf@plt&gt;</text>
+<text x="1470.0" y="116.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">PC 相对，无需重定位</text>
+<line x1="1160.0" y1="148.0" x2="1160.0" y2="172.0" stroke="#333" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="1168.0" y="165.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal">imm26 = −0xa6，×4 = −0x298：0x780 − 0x298 = 0x4e8</text>
+<rect x="1010.0" y="174.0" width="470.0" height="104.0" rx="6" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1022.0" y="194.0" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">.plt  printf@plt  0x4e8（只读、可执行）</text>
+<text x="1022.0" y="214.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">adrp x16, 0x1000</text>
+<text x="1240.0" y="214.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">; GOT 所在页</text>
+<text x="1022.0" y="230.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldr  x17, [x16, #0xa48]</text>
+<text x="1240.0" y="230.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">; x17 = *(0x1a48)</text>
+<text x="1022.0" y="246.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">add  x16, x16, #0xa48</text>
+<text x="1240.0" y="246.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">; 槽地址，延迟绑定才用</text>
+<text x="1022.0" y="262.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">br   x17</text>
+<text x="1240.0" y="262.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">; 跳到槽里的地址</text>
+<line x1="1160.0" y1="278.0" x2="1160.0" y2="300.0" stroke="#333" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="1168.0" y="294.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal">ldr 读 GOT 槽</text>
+<rect x="1010.0" y="302.0" width="470.0" height="120.0" rx="6" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.6"/>
+<text x="1022.0" y="322.0" font-size="12.5" fill="#b07d00" text-anchor="start" font-weight="bold">.got.plt  0x1a48  printf 槽（可写数据）</text>
+<circle cx="1462" cy="318" r="10" fill="#7b3fb3"/>
+<text x="1462.0" y="322.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">⑥</text>
+<rect x="1022.0" y="334.0" width="210.0" height="76.0" rx="4" fill="#fff" fill-opacity="1" stroke="#bbb" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="1032.0" y="352.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">填之前（文件里的初值）</text>
+<text x="1032.0" y="374.0" font-size="12" fill="#c62828" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x00000000000004b8</text>
+<text x="1032.0" y="394.0" font-size="11" fill="#c62828" text-anchor="start" font-weight="normal">→ PLT0</text>
+<rect x="1250.0" y="334.0" width="218.0" height="76.0" rx="4" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
+<text x="1260.0" y="352.0" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="normal">填之后（ld-xv6 ⑥ 写入）</text>
+<text x="1260.0" y="374.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x0000003fefff9e8c</text>
+<text x="1260.0" y="394.0" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="normal">→ libc printf</text>
+<line x1="1232.0" y1="372.0" x2="1248.0" y2="372.0" stroke="#7b3fb3" stroke-width="1.6" marker-end="url(#ar)"/>
+<line x1="1120.0" y1="422.0" x2="1120.0" y2="450.0" stroke="#c62828" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<rect x="1010.0" y="452.0" width="220.0" height="92.0" rx="6" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="1020.0" y="470.0" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold">PLT0 0x4b8（延迟绑定入口）</text>
+<text x="1020.0" y="488.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldr x17, [GOT[2] 0x1a38]; br</text>
+<text x="1020.0" y="506.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">glibc：_dl_runtime_resolve</text>
+<text x="1020.0" y="524.0" font-size="10.5" fill="#c62828" text-anchor="start" font-weight="normal">ld-xv6：GOT[2] = 0，从不走到</text>
+<text x="1020.0" y="540.0" font-size="10.5" fill="#c62828" text-anchor="start" font-weight="normal">（若 GOT 没填 → elr = 0 异常）</text>
+<line x1="1360.0" y1="422.0" x2="1360.0" y2="450.0" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1368.0" y="442.0" font-size="10.5" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">br x17</text>
+<rect x="1250.0" y="452.0" width="230.0" height="92.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
+<text x="1260.0" y="470.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">libc.so  printf</text>
+<text x="1260.0" y="490.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">base 0x3fefff5000</text>
+<text x="1260.0" y="508.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+ st_value 0x4e8c</text>
+<text x="1260.0" y="526.0" font-size="11" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">= 0x3fefff9e8c</text>
+<rect x="20.0" y="620.0" width="1460.0" height="136.0" rx="8" fill="#fff" fill-opacity="1" stroke="#bbb" stroke-width="1"/>
+<text x="36.0" y="644.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">概念</text>
+<text x="36.0" y="668.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">动态重定位：</text>
+<text x="150.0" y="668.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">链接时不知道的地址先留一条「把符号 S 的地址填到 r_offset」的记录（.rela.*），加载后由 ld.so 补上；只改可写数据（GOT），代码页不动。</text>
+<text x="36.0" y="686.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">为什么要 PLT：</text>
+<text x="150.0" y="686.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">bl 只能跳到链接时已知的 PC 相对目标。PLT 桩就在 ls 自己里面，地址已知；真正的目标放进 GOT，运行时再填。</text>
+<text x="36.0" y="704.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">立即绑定：</text>
+<text x="150.0" y="704.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">ld-xv6 在 main 之前填完全部槽（ls 13 条、libc 74 条），以后每次调用只是 bl → ldr → br；glibc 默认延迟绑定，第一次经 PLT0 解析。</text>
+<text x="36.0" y="722.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">其他类型：</text>
+<text x="150.0" y="722.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">RELATIVE = base + addend（自身指针，不查符号）；GLOB_DAT = 外部变量地址进 .got；ABS64 = 数据里的绝对地址。ld-xv6 支持这四种。</text>
+<text x="36.0" y="740.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">libc 也有 PLT：</text>
+<text x="150.0" y="740.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">libc 内部互调（printf → vprintf）也走自己的 PLT/GOT，允许程序覆盖 libc 函数；所以查找顺序是先主程序、后 libc。</text></svg>

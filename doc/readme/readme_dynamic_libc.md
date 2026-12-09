@@ -591,3 +591,13 @@ asm volatile("dsb ish; isb");
 | ④ main | 用户 EL0 | `bl printf@plt` → `ldr x17, [GOT 0x1a48]` → `br x17` 直接进入 libc；`main` 返回后 ld.so 调 `exit` | 程序用 `-e main` 链接，没有 crt0 |
 
 **libc 放在哪：** 用 `mmap(PROT_READ|PROT_WRITE|PROT_EXEC, MAP_PRIVATE|MAP_ANONYMOUS)` 放进独立的 VMA，第一次映射落在 `MMAP_TOP - 0xb000 = 0x3fefff5000`（§11.3、§12.2 已按此更新）。因为 libc 在 mmap 区里，fork 时由 `dup_mmap` 按 COW 继承，exec 时由 `exit_mmap` 卸掉，ld.so 每次 exec 都重新加载。
+
+## 14. 图解：PLT / GOT 与一条 JUMP_SLOT 重定位（`/bin/ls` 的 printf）
+
+图由 `tools/plt_got_svg.py` 生成，数字取自 `aarch64-elf-readelf -SdrW --dyn-syms` 和 `aarch64-elf-objdump -d -s`，libc 基址按 §12.2 取 `0x3fefff5000`。
+
+![PLT/GOT 重定位](images/ls-plt-got.svg)
+
+- **左：** `_ls` 里参与动态链接的节，按两个 PT_LOAD 分组。只读段里是 `.dynsym`、`.dynstr`、`.rela.plt`、`.plt`、`.text`，可写段里是 `.dynamic` 和 `.got.plt`。`"printf"` 没有单独的字符串，它是 `"fprintf"` 的后缀（`.dynstr + 0x20 = 0x340`）。
+- **中：** ld-xv6 处理 `.rela.plt` 里 printf 这一条：`r_offset 0x1a48`，`r_info 0x0000_0002_0000_0402` 拆成 sym 2 和 type `R_AARCH64_JUMP_SLOT`，查到 libc 的 `printf = 0x4e8c`，把 `0x3fefff5000 + 0x4e8c = 0x3fefff9e8c` 写进 `0x1a48`。
+- **右：** 运行时 `bl 0x4e8` → `printf@plt`（`adrp` / `ldr [x16, #0xa48]` / `br x17`）→ GOT 槽 → libc。GOT 槽的文件初值 `0x4b8` 指向 PLT0，那是给延迟绑定用的，ld-xv6 立即绑定，所以从不走到。
