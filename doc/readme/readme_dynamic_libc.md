@@ -570,3 +570,18 @@ asm volatile("dsb ish; isb");
 - **内核从不查符号。** ①–③ 只负责“按程序头摆字节、建栈、跳到解释器”。符号查找和 GOT 填写全部在 EL0 由 ld-xv6 完成（④–⑥）。
 - **绑定只发生一次。** ⑥ 结束后，`_echo` 的 3 个 GOT 槽已经是 libc 的真实地址。此后每次调用都只是“bl 到 PLT，读 GOT，br 跳转”三步，不再经过 ld-xv6。
 - **真机注意 I-cache。** ⑤ 中 libc 的代码是通过 `pread` 以数据写入堆页的。在 Cortex-A53 上，执行之前需要先做 I-cache 维护，见 §11.6 第 1 条。
+
+## 13. 图解：fork → exec → ld-xv6.so → main（当前代码）
+
+图由 `tools/exec_ldso_svg.py` 生成，例子是 `/bin/ls`，地址取自当前构建的 `aarch64-elf-readelf -lrd user/_ls user/ld-xv6.so user/libc.so`。
+
+![fork exec ld.so](images/fork-exec-ldso.svg)
+
+| 阶段 | 谁 | 做什么 | 代码 |
+|---|---|---|---|
+| ① fork | 内核 | `do_clone(SIGCHLD)`，`uvmcopy` 把可写页两边改成 `PTE_RO\|PTE_COW`，`dup_mmap` 连同已重定位的 libc 一起继承，子进程 `x0 = 0` | `kernel/core/proc.c:1408`、`kernel/mm/vm.c` |
+| ② exec | 内核 EL1 | 读 ELF 头（ET_DYN → 动态），`readinterp` 取 `PT_INTERP`；`loadimage` 把 ls 放在 0、ld.so 放在 `PGROUNDUP(0x1ac8) = 0x2000`；保护页 + 4 页栈，压 argv / envp / auxv；`exit_mmap` 卸掉旧 libc；`elr = 0x2000 + 0x784`（`ldso_start`） | `kernel/fs/exec.c:217` |
+| ③ ld.so | 用户 EL0 | 从 `argv + argc + 2` 读 auxv；按 `AT_PHDR` 找 `PT_DYNAMIC`；`DT_NEEDED` 必须是唯一的 `libc.so`；`mmap` 0xb000 RWX 后 `pread` 两个 LOAD；先重定位 libc（74 个 `JUMP_SLOT`），再重定位 ls（13 个）；调用 `AT_ENTRY` | `user/ldso.c` |
+| ④ main | 用户 EL0 | `bl printf@plt` → `ldr x17, [GOT 0x1a48]` → `br x17` 直接进入 libc；`main` 返回后 ld.so 调 `exit` | 程序用 `-e main` 链接，没有 crt0 |
+
+**和 §11、§12 的不同：** libc 现在用 `mmap(PROT_READ|PROT_WRITE|PROT_EXEC, MAP_PRIVATE|MAP_ANONYMOUS)` 放进独立的 VMA，`get_unmapped_area` 自顶向下分配，第一次映射落在 `MMAP_TOP - 0xb000 = 0x3fefff5000`，不再用 `sbrk` 接在栈后面，所以 brk 堆保持不可执行。因为 libc 在 mmap 区里，fork 时由 `dup_mmap` 按 COW 继承，exec 时由 `exit_mmap` 卸掉，ld.so 每次 exec 都重新加载。

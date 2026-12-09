@@ -1,0 +1,259 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="962" viewBox="0 0 1500 962" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1500" height="962" fill="#fafbfc"/><text x="20.0" y="32.0" font-size="19" fill="#111" text-anchor="start" font-weight="bold">fork → exec → ld-xv6.so → main：动态程序 /bin/ls 是怎样跑起来的</text>
+<text x="20.0" y="54.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">内核只映射主程序和解释器、把信息放进 auxv；打开 libc、查符号、填 GOT 全在用户态的 ld.so 里做（与 Linux 同样分工）。地址取自当前构建的 readelf。</text>
+<rect x="20.0" y="72.0" width="350.0" height="300.0" rx="10" fill="#dbe9fb" fill-opacity="0.6" stroke="#1f5fae" stroke-width="1.8"/>
+<rect x="20.0" y="72.0" width="350.0" height="34.0" rx="10" fill="#1f5fae" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="20.0" y="92.0" width="350.0" height="14.0" rx="0" fill="#1f5fae" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="32.0" y="95.0" font-size="14.5" fill="#fff" text-anchor="start" font-weight="bold">① fork（sh 进程）</text>
+<text x="360.0" y="95.0" font-size="11" fill="#fff" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">proc.c:1408</text>
+<circle cx="40" cy="124" r="8" fill="#1f5fae"/>
+<text x="40.0" y="128.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="54.0" y="128.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">do_clone(SIGCHLD)，不带 CLONE_VM</text>
+<circle cx="40" cy="143" r="8" fill="#1f5fae"/>
+<text x="40.0" y="147.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="54.0" y="147.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">uvmcopy：父子映射同一批物理页</text>
+<text x="54.0" y="166.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">   可写页两边都改成 PTE_RO | PTE_COW</text>
+<text x="54.0" y="185.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">   谁先写谁复制那一页</text>
+<circle cx="40" cy="200" r="8" fill="#1f5fae"/>
+<text x="40.0" y="204.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="54.0" y="204.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">dup_mmap：mmap 区一起继承</text>
+<text x="54.0" y="223.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">   sh 已重定位好的 libc 也在里面</text>
+<circle cx="40" cy="238" r="8" fill="#1f5fae"/>
+<text x="40.0" y="242.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="54.0" y="242.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">子进程 trapframe-&gt;x0 = 0</text>
+<text x="54.0" y="261.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">   fork 在子进程返回 0</text>
+<circle cx="40" cy="276" r="8" fill="#1f5fae"/>
+<text x="40.0" y="280.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="54.0" y="280.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">子进程 exec("/bin/ls", argv)</text>
+<rect x="30.0" y="328.0" width="330.0" height="34.0" rx="6" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="195.0" y="350.0" font-size="11.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">fork 不加载任何东西</text>
+<rect x="390.0" y="72.0" width="350.0" height="300.0" rx="10" fill="#d7f2ee" fill-opacity="0.6" stroke="#00796b" stroke-width="1.8"/>
+<rect x="390.0" y="72.0" width="350.0" height="34.0" rx="10" fill="#00796b" fill-opacity="1" stroke="#00796b" stroke-width="1"/>
+<rect x="390.0" y="92.0" width="350.0" height="14.0" rx="0" fill="#00796b" fill-opacity="1" stroke="#00796b" stroke-width="1"/>
+<text x="402.0" y="95.0" font-size="14.5" fill="#fff" text-anchor="start" font-weight="bold">② exec（内核，EL1）</text>
+<text x="730.0" y="95.0" font-size="11" fill="#fff" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">fs/exec.c:217</text>
+<circle cx="410" cy="124" r="8" fill="#00796b"/>
+<text x="410.0" y="128.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="424.0" y="128.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">读 ELF 头：AArch64，ET_DYN → 动态</text>
+<circle cx="410" cy="143" r="8" fill="#00796b"/>
+<text x="410.0" y="147.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="424.0" y="147.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">readinterp：PT_INTERP 段</text>
+<text x="424.0" y="166.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">   = "/lib/ld-xv6.so"</text>
+<circle cx="410" cy="181" r="8" fill="#00796b"/>
+<text x="410.0" y="185.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="424.0" y="185.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">uvmcreate 新页表</text>
+<circle cx="410" cy="200" r="8" fill="#00796b"/>
+<text x="410.0" y="204.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="424.0" y="204.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">loadimage(ls, base 0)</text>
+<text x="424.0" y="223.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">   uvmalloc 清零 + loadseg 拷文件内容</text>
+<circle cx="410" cy="238" r="8" fill="#00796b"/>
+<text x="410.0" y="242.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="424.0" y="242.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">loadimage(ld.so, base 0x2000)</text>
+<circle cx="410" cy="257" r="8" fill="#00796b"/>
+<text x="410.0" y="261.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="424.0" y="261.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">保护页 + 4 页栈；压 argv/envp/auxv</text>
+<circle cx="410" cy="276" r="8" fill="#00796b"/>
+<text x="410.0" y="280.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="424.0" y="280.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">exit_mmap 卸掉旧 libc，换页表</text>
+<circle cx="410" cy="295" r="8" fill="#00796b"/>
+<text x="410.0" y="299.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="424.0" y="299.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">elr = 0x2000+0x784 = ldso_start</text>
+<text x="424.0" y="318.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">   x0 = argc，x1 = sp，spsr = 0 → EL0</text>
+<rect x="400.0" y="328.0" width="330.0" height="34.0" rx="6" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="565.0" y="350.0" font-size="11.5" fill="#00796b" text-anchor="middle" font-weight="bold">不打开 libc、不查符号、不重定位</text>
+<rect x="760.0" y="72.0" width="350.0" height="300.0" rx="10" fill="#efe3fb" fill-opacity="0.6" stroke="#7b3fb3" stroke-width="1.8"/>
+<rect x="760.0" y="72.0" width="350.0" height="34.0" rx="10" fill="#7b3fb3" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<rect x="760.0" y="92.0" width="350.0" height="14.0" rx="0" fill="#7b3fb3" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="772.0" y="95.0" font-size="14.5" fill="#fff" text-anchor="start" font-weight="bold">③ ld-xv6.so（EL0）</text>
+<text x="1100.0" y="95.0" font-size="11" fill="#fff" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">user/ldso.c</text>
+<circle cx="780" cy="124" r="8" fill="#7b3fb3"/>
+<text x="780.0" y="128.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="794.0" y="128.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">auxv = argv + argc + 2</text>
+<text x="794.0" y="147.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">   取 PHDR / PHNUM / ENTRY</text>
+<circle cx="780" cy="162" r="8" fill="#7b3fb3"/>
+<text x="780.0" y="166.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="794.0" y="166.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">main_image：PT_DYNAMIC → parse_dynamic</text>
+<circle cx="780" cy="181" r="8" fill="#7b3fb3"/>
+<text x="780.0" y="185.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="794.0" y="185.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">DT_NEEDED 只能有一个：libc.so</text>
+<circle cx="780" cy="200" r="8" fill="#7b3fb3"/>
+<text x="780.0" y="204.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="794.0" y="204.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">open("/lib/libc.so")</text>
+<text x="794.0" y="223.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">   mmap 0xb000 RWX，pread 两个 LOAD</text>
+<circle cx="780" cy="238" r="8" fill="#7b3fb3"/>
+<text x="780.0" y="242.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="794.0" y="242.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">relocate(libc)：74 个 JUMP_SLOT</text>
+<circle cx="780" cy="257" r="8" fill="#7b3fb3"/>
+<text x="780.0" y="261.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="794.0" y="261.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">relocate(ls)：13 个 JUMP_SLOT → GOT</text>
+<circle cx="780" cy="276" r="8" fill="#7b3fb3"/>
+<text x="780.0" y="280.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="794.0" y="280.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">打印 relocated libc.so in user space</text>
+<circle cx="780" cy="295" r="8" fill="#7b3fb3"/>
+<text x="780.0" y="299.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="794.0" y="299.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">entry(argc, argv)，返回后 exit</text>
+<rect x="770.0" y="328.0" width="330.0" height="34.0" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="935.0" y="350.0" font-size="11.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">自身无重定位项，不用 libc，只走 raw syscall</text>
+<rect x="1130.0" y="72.0" width="350.0" height="300.0" rx="10" fill="#dff3df" fill-opacity="0.6" stroke="#2e7d32" stroke-width="1.8"/>
+<rect x="1130.0" y="72.0" width="350.0" height="34.0" rx="10" fill="#2e7d32" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<rect x="1130.0" y="92.0" width="350.0" height="14.0" rx="0" fill="#2e7d32" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="1142.0" y="95.0" font-size="14.5" fill="#fff" text-anchor="start" font-weight="bold">④ ls 的 main（EL0）</text>
+<text x="1470.0" y="95.0" font-size="11" fill="#fff" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">-e main，无 crt0</text>
+<circle cx="1150" cy="124" r="8" fill="#2e7d32"/>
+<text x="1150.0" y="128.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="1164.0" y="128.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">main(argc, argv)</text>
+<circle cx="1150" cy="143" r="8" fill="#2e7d32"/>
+<text x="1150.0" y="147.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="1164.0" y="147.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">printf(...) 编译成 bl printf@plt</text>
+<circle cx="1150" cy="162" r="8" fill="#2e7d32"/>
+<text x="1150.0" y="166.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="1164.0" y="166.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PLT 桩：adrp/ldr x17, GOT[0x1a48]</text>
+<text x="1164.0" y="185.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">   br x17</text>
+<circle cx="1150" cy="200" r="8" fill="#2e7d32"/>
+<text x="1150.0" y="204.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="1164.0" y="204.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">GOT 已被 ③-6 填好</text>
+<text x="1164.0" y="223.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">   直接跳进 libc 的 printf</text>
+<circle cx="1150" cy="238" r="8" fill="#2e7d32"/>
+<text x="1150.0" y="242.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="1164.0" y="242.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">libc write() → svc → 内核</text>
+<circle cx="1150" cy="257" r="8" fill="#2e7d32"/>
+<text x="1150.0" y="261.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="1164.0" y="261.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">main 返回 → ld.so xexit(status)</text>
+<text x="1164.0" y="280.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal"></text>
+<text x="1164.0" y="299.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">立即绑定：没有 _dl_runtime_resolve</text>
+<rect x="1140.0" y="328.0" width="330.0" height="34.0" rx="6" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="1305.0" y="350.0" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">之后的库调用：PLT → GOT → libc</text>
+<line x1="372.0" y1="222.0" x2="388.0" y2="222.0" stroke="#333" stroke-width="2.2" marker-end="url(#ar)"/>
+<line x1="742.0" y1="222.0" x2="758.0" y2="222.0" stroke="#333" stroke-width="2.2" marker-end="url(#ar)"/>
+<line x1="1112.0" y1="222.0" x2="1128.0" y2="222.0" stroke="#333" stroke-width="2.2" marker-end="url(#ar)"/>
+<text x="20.0" y="418.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">exec 之后 / ld.so 之后的 ls 地址空间</text>
+<text x="104.0" y="439.0" font-size="10.5" fill="#333" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x0000</text>
+<rect x="112.0" y="434.0" width="200.0" height="46.0" rx="0" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<text x="120.0" y="461.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">ls 代码 .text .plt</text>
+<text x="306.0" y="461.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">R E</text>
+<text x="320.0" y="461.0" font-size="10.5" fill="#00796b" text-anchor="start" font-weight="normal">exec</text>
+<text x="104.0" y="485.0" font-size="10.5" fill="#333" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1900</text>
+<rect x="112.0" y="480.0" width="200.0" height="46.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<text x="120.0" y="507.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">ls 数据 .dynamic .got</text>
+<text x="306.0" y="507.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">RW</text>
+<text x="320.0" y="507.0" font-size="10.5" fill="#00796b" text-anchor="start" font-weight="normal">exec 放 · ld.so 填 GOT</text>
+<text x="104.0" y="531.0" font-size="10.5" fill="#333" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x2000</text>
+<rect x="112.0" y="526.0" width="200.0" height="46.0" rx="0" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<text x="120.0" y="553.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">ld-xv6.so</text>
+<text x="306.0" y="553.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1da8</text>
+<text x="320.0" y="553.0" font-size="10.5" fill="#00796b" text-anchor="start" font-weight="normal">exec</text>
+<text x="104.0" y="577.0" font-size="10.5" fill="#333" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x4000</text>
+<rect x="112.0" y="572.0" width="200.0" height="26.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#999" stroke-width="1.4"/>
+<text x="120.0" y="589.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">保护页（清 PTE_U）</text>
+<text x="104.0" y="603.0" font-size="10.5" fill="#333" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x5000</text>
+<rect x="112.0" y="598.0" width="200.0" height="50.0" rx="0" fill="#fff" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<text x="120.0" y="627.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">用户栈 4 页</text>
+<text x="306.0" y="627.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">↑ sp</text>
+<text x="320.0" y="627.0" font-size="10.5" fill="#00796b" text-anchor="start" font-weight="normal">exec 压 argv/auxv</text>
+<text x="104.0" y="653.0" font-size="10.5" fill="#333" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x9000</text>
+<rect x="112.0" y="648.0" width="200.0" height="26.0" rx="0" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1.4"/>
+<text x="120.0" y="665.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">brk 堆起点（sz）</text>
+<text x="320.0" y="665.0" font-size="10.5" fill="#999" text-anchor="start" font-weight="normal">malloc / sbrk</text>
+<path d="M112,682 l20,8 l-20,8 M312,682 l-20,8 l20,8" fill="none" stroke="#999"/>
+<text x="212.0" y="694.0" font-size="11" fill="#666" text-anchor="middle" font-weight="normal">⋯ 约 256 GiB 空洞 ⋯</text>
+<text x="104.0" y="709.0" font-size="10.5" fill="#333" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff5000</text>
+<rect x="112.0" y="704.0" width="200.0" height="50.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<text x="120.0" y="733.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">libc.so（0xb000）</text>
+<text x="306.0" y="733.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">RWX</text>
+<text x="320.0" y="733.0" font-size="10.5" fill="#7b3fb3" text-anchor="start" font-weight="normal">ld.so mmap + pread</text>
+<text x="104.0" y="759.0" font-size="10.5" fill="#333" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3ff0000000</text>
+<line x1="112.0" y1="754.0" x2="312.0" y2="754.0" stroke="#999" stroke-width="1.3"/>
+<text x="118.0" y="770.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">MMAP_TOP（mmap 自顶向下分配）</text>
+<text x="20.0" y="788.0" font-size="11" fill="#c62828" text-anchor="start" font-weight="normal">全部页 PTE_U、可读写可执行：exec 不分段设权限，ld.so 也还没有 mprotect。</text>
+<text x="20.0" y="806.0" font-size="11" fill="#c62828" text-anchor="start" font-weight="normal">主程序基址固定为 0，没有 ASLR。</text>
+<text x="500.0" y="418.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">exec 交给 ld.so 的初始栈（x1 = sp）</text>
+<text x="536.0" y="451.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">sp →</text>
+<rect x="542.0" y="434.0" width="120.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="550.0" y="450.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">argv[0]</text>
+<rect x="662.0" y="434.0" width="270.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="670.0" y="450.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">→ "ls"（栈顶的字符串区）</text>
+<text x="536.0" y="475.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<rect x="542.0" y="458.0" width="120.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="550.0" y="474.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">argv[1]</text>
+<rect x="662.0" y="458.0" width="270.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="670.0" y="474.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">NULL</text>
+<text x="536.0" y="499.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<rect x="542.0" y="482.0" width="120.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="550.0" y="498.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">envp[0]</text>
+<rect x="662.0" y="482.0" width="270.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="670.0" y="498.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">NULL（没有环境变量）</text>
+<text x="536.0" y="523.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<rect x="542.0" y="506.0" width="120.0" height="24.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="550.0" y="522.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">AT_PHDR    3</text>
+<rect x="662.0" y="506.0" width="270.0" height="24.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="670.0" y="522.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x40     ls 的程序头</text>
+<text x="536.0" y="547.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<rect x="542.0" y="530.0" width="120.0" height="24.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="550.0" y="546.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">AT_PHENT   4</text>
+<rect x="662.0" y="530.0" width="270.0" height="24.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="670.0" y="546.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">56</text>
+<text x="536.0" y="571.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<rect x="542.0" y="554.0" width="120.0" height="24.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="550.0" y="570.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">AT_PHNUM   5</text>
+<rect x="662.0" y="554.0" width="270.0" height="24.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="670.0" y="570.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">5</text>
+<text x="536.0" y="595.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<rect x="542.0" y="578.0" width="120.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="550.0" y="594.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">AT_PAGESZ  6</text>
+<rect x="662.0" y="578.0" width="270.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="670.0" y="594.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4096</text>
+<text x="536.0" y="619.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<rect x="542.0" y="602.0" width="120.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="550.0" y="618.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">AT_BASE    7</text>
+<rect x="662.0" y="602.0" width="270.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="670.0" y="618.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x2000   ld.so 基址</text>
+<text x="536.0" y="643.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<rect x="542.0" y="626.0" width="120.0" height="24.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="550.0" y="642.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">AT_ENTRY   9</text>
+<rect x="662.0" y="626.0" width="270.0" height="24.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="670.0" y="642.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x5a8    ls 的 main</text>
+<text x="536.0" y="667.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<rect x="542.0" y="650.0" width="120.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="550.0" y="666.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">AT_NULL    0</text>
+<rect x="662.0" y="650.0" width="270.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="670.0" y="666.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="542.0" y="694.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">高地址 0x9000：字符串 "ls\0"，16 字节对齐</text>
+<rect x="542.0" y="706.0" width="14.0" height="12.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#888" stroke-width="1"/>
+<text x="562.0" y="716.0" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="normal">ld.so 真正用到的项</text>
+<text x="542.0" y="738.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">ldso_start(argc, argv)：auxv 从 argv + argc + 2 开始</text>
+<text x="542.0" y="756.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">（跳过 argv 末尾的 NULL 和 envp 的 NULL）</text>
+<text x="980.0" y="418.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">一次库调用：printf 怎样绑定到 libc</text>
+<rect x="1020.0" y="438.0" width="300.0" height="47.0" rx="6" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1030.0" y="456.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">ls .text</text>
+<text x="1030.0" y="474.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">bl printf@plt</text>
+<rect x="1020.0" y="510.0" width="300.0" height="81.0" rx="6" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1030.0" y="528.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">ls .plt（只读代码）</text>
+<text x="1030.0" y="546.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">adrp x16, 0x1000</text>
+<text x="1030.0" y="563.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldr  x17, [x16, #0xa48]</text>
+<text x="1030.0" y="580.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">br   x17</text>
+<rect x="1020.0" y="612.0" width="300.0" height="64.0" rx="6" fill="#fff" fill-opacity="1" stroke="#b07d00" stroke-width="1.5"/>
+<text x="1030.0" y="630.0" font-size="12" fill="#b07d00" text-anchor="start" font-weight="bold">ls .got.plt  0x1a48（可写数据）</text>
+<text x="1030.0" y="648.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">填之前：0x4b8 = PLT0（延迟绑定入口，不会走到）</text>
+<text x="1030.0" y="665.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">填之后：libc_base + printf 偏移</text>
+<rect x="1020.0" y="702.0" width="300.0" height="47.0" rx="6" fill="#fff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.5"/>
+<text x="1030.0" y="720.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold">libc.so  printf</text>
+<text x="1030.0" y="738.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff5000 + st_value</text>
+<line x1="1170.0" y1="485.0" x2="1170.0" y2="508.0" stroke="#333" stroke-width="1.8" marker-end="url(#ar)"/>
+<line x1="1170.0" y1="591.0" x2="1170.0" y2="610.0" stroke="#333" stroke-width="1.8" marker-end="url(#ar)"/>
+<line x1="1170.0" y1="676.0" x2="1170.0" y2="700.0" stroke="#333" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="1178.0" y="692.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal">br 跳到 GOT 里的地址</text>
+<rect x="1332.0" y="616.0" width="140.0" height="56.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1402.0" y="638.0" font-size="12" fill="#7b3fb3" text-anchor="middle" font-weight="bold">ld.so ③-6</text>
+<text x="1402.0" y="656.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">resolve("printf")</text>
+<line x1="1332.0" y1="644.0" x2="1324.0" y2="644.0" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="1020.0" y="772.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">查找顺序：先 ls 再 libc（程序可覆盖 libc 函数），</text>
+<text x="1020.0" y="790.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">线性扫描符号表；弱符号找不到填 0。</text>
+<rect x="20.0" y="828.0" width="1460.0" height="118.0" rx="8" fill="#fff" fill-opacity="1" stroke="#bbb" stroke-width="1"/>
+<text x="36.0" y="852.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">要点</text>
+<text x="36.0" y="876.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">fork 便宜、exec 贵：</text>
+<text x="160.0" y="876.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">fork 靠 COW 继承已重定位的 libc；exec 先 exit_mmap 卸掉旧 libc，ld.so 每次重新 open + pread 约 40 KB + 87 次符号查找。</text>
+<text x="36.0" y="894.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">ld.so 自举条件：</text>
+<text x="160.0" y="894.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">链接为 -shared -Bsymbolic -e ldso_start，readelf 显示没有任何重定位项，所以内核放在 0x2000 也能直接跑。</text>
+<text x="36.0" y="912.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">简化之处：</text>
+<text x="160.0" y="912.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">只认一个 /lib/libc.so；全部立即绑定；整块读入不按需缺页；全部 RWX；无 ASLR。</text>
+<text x="36.0" y="930.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">静态程序：</text>
+<text x="160.0" y="930.0" font-size="12" fill="#222" text-anchor="start" font-weight="normal">DYNAMIC_USER=0 链接为 ET_EXEC（-N -Ttext 0），exec 直接把 elr 设成 main，不经过 ld.so。</text></svg>
