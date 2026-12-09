@@ -655,3 +655,27 @@ asm volatile("dsb ish; isb");
   - `*where = 0x3fefff5000 + 0x4e8c = 0x3fefff9e8c`，覆盖 GOT 槽 0x1a48 原来的 0x4b8。
 - **libc 里的 printf（右列）：** 一共 23 条指令，92 字节。它先把 `x1..x7` 存进栈上的寄存器保存区，然后按 AAPCS64 构造 `va_list`：`__stack = sp+0x90`、`__gr_top`、`__vr_top`、`__gr_offs = −56`、`__vr_offs = 0`。接着设 `w0 = 1`（stdout），`bl vfdprintf`。`vfdprintf` 是 LOCAL 符号，所以是直接 PC 相对调用，不经过 PLT。
 - **顺序：** `relocate(&libc)` 先修 libc 自己的 74 项，再 `relocate(&main)` 修 `/bin/ls` 的 13 项。全部在调用 `main` 之前完成，也就是立即绑定，所以 PLT0 和 `GOT[0..2]` 用不到。运行时 `bl printf@plt` 执行 `adrp x16, 0x1000; ldr x17, [x16, #0xa48]; br x17`，直接跳进 libc，不再经过 ld.so。
+
+## 19. 图解：第 6、7、8 步的字节
+
+图由 `tools/ls_reloc_bytes_svg.py` 生成，字节全部用 `struct` 从 `user/_ls` 和 `user/libc.so` 读出。它把第 18 节里 printf 的红色路径展开到逐个字节。
+
+![printf 重定位的字节级过程](images/ls-reloc-bytes.svg)
+
+- **第 6 步：** `.rela.plt` 第 2 项在 `0x380 + 1×24 = 0x398`，共 24 字节，拆成三个字段：
+  - `r_offset = 0x1a48`：要写的 GOT 槽；
+  - `r_info = 0x2_00000402`：低 32 位是类型 1026（JUMP_SLOT），高 32 位是符号序号 2；
+  - `r_addend = 0`。
+
+  这些是链接器写进文件的，位于只读的 LOAD #1，ld.so 只读不改。
+- **第 7 步（resolve）：**
+  - `.dynsym[2]` 在 `0x1b8 + 2×24 = 0x1e8`：`st_name 0x20`，`info 0x12`（GLOBAL、FUNC），`shndx 0`（UND），`st_value 0`。
+  - `.dynstr` 的 `0x320 + 0x20 = 0x340` 处是 `"printf\0"`，它和从 0x33f 开始的 `"fprintf"` 共用同一串字节。
+- **第 7 步（lookup）：**
+  - `lookup(main)` 逐项检查 ls 的 14 个符号。其中 13 个是 UND，直接 `continue`；`[13] _stack` 拿来比较，第 0 个字节就不同。`[2]` 的名字恰好是 `"printf"`，但它是 UND，所以也被跳过，结果是没找到。
+  - `lookup(libc)` 从 libc 的 `.dynsym`（文件 0x788，共 225 项）的 [1] 开始，逐项用 `streq` 比较名字。图里列出了每一项在第几个字节和 `"printf"` 不同。到 `[11]`（文件 0x890）名字相等：`st_name 0x450` 指向 libc `.dynstr` 0x20f0 处的 `"printf"`，`shndx 6` 是 `.text`，`st_value 0x4e8c`。找到后立即返回，后面的项不再比较，也没有用到 `.hash` 的桶。
+- **第 8 步：**
+  - `value = 0x3fefff5000 + 0x4e8c + 0 = 0x3fefff9e8c`。
+  - `*(uint64 *)0x1a48 = value`：GOT 槽的 8 个字节从 `b8 04 00 00 00 00 00 00` 变成 `8c 9e ff ef 3f 00 00 00`。
+
+  `printf@plt` 的指令不变，只是之后 `ldr x17, [x16, #0xa48]` 读到的是新值。

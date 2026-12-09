@@ -1,0 +1,423 @@
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1720" height="1139" viewBox="0 0 1720 1139" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1720" height="1139" fill="#fafbfc"/><text x="860.0" y="32.0" font-size="19" fill="#111" text-anchor="middle" font-weight="bold">ld-xv6 第 6、7、8 步的字节：printf 的 JUMP_SLOT 怎样变成 GOT 槽里的 libc 地址</text>
+<text x="860.0" y="54.0" font-size="12" fill="#666" text-anchor="middle" font-weight="normal">所有字节都取自 user/_ls 和 user/libc.so（小端：低字节在左）· /bin/ls 的 base = 0，所以文件偏移 = 虚拟地址；libc 的 base = 0x3fefff5000（ld-xv6 mmap 的返回值）</text>
+<rect x="20.0" y="74.0" width="1680.0" height="44.0" rx="6" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.2"/>
+<text x="32.0" y="92.0" font-size="11.5" fill="#b07d00" text-anchor="start" font-weight="bold">第 3 步已从 .dynamic 读出：</text>
+<text x="220.0" y="92.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">DT_JMPREL</text>
+<text x="220.0" y="109.0" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x380  .rela.plt</text>
+<text x="470.0" y="92.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">DT_PLTRELSZ</text>
+<text x="470.0" y="109.0" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">312  13 × 24 B</text>
+<text x="720.0" y="92.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">DT_SYMTAB</text>
+<text x="720.0" y="109.0" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1b8  .dynsym</text>
+<text x="970.0" y="92.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">DT_STRTAB</text>
+<text x="970.0" y="109.0" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x320  .dynstr</text>
+<text x="1220.0" y="92.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">libc DT_SYMTAB</text>
+<text x="1220.0" y="109.0" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x788  225 项</text>
+<text x="1470.0" y="92.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">libc DT_STRTAB</text>
+<text x="1470.0" y="109.0" font-size="10.5" fill="#555" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1ca0  + base</text>
+<rect x="20.0" y="134.0" width="1680.0" height="150.0" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<circle cx="40" cy="154" r="12" fill="#c62828"/>
+<text x="40.0" y="158.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="60.0" y="159.0" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">relocate_table：读 .rela.plt 的第 2 项（下标 1）</text>
+<text x="1688.0" y="158.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">地址 = DT_JMPREL 0x380 + 1 × 24 = 0x398</text>
+<text x="112.0" y="195.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x398</text>
+<rect x="120.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#00796b" fill-opacity="0.22" stroke="#00796b" stroke-width="1"/>
+<text x="131.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">48</text>
+<rect x="145.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#00796b" fill-opacity="0.22" stroke="#00796b" stroke-width="1"/>
+<text x="156.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">1a</text>
+<rect x="170.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#00796b" fill-opacity="0.22" stroke="#00796b" stroke-width="1"/>
+<text x="181.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="195.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#00796b" fill-opacity="0.22" stroke="#00796b" stroke-width="1"/>
+<text x="206.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="220.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#00796b" fill-opacity="0.22" stroke="#00796b" stroke-width="1"/>
+<text x="231.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="245.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#00796b" fill-opacity="0.22" stroke="#00796b" stroke-width="1"/>
+<text x="256.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="270.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#00796b" fill-opacity="0.22" stroke="#00796b" stroke-width="1"/>
+<text x="281.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="295.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#00796b" fill-opacity="0.22" stroke="#00796b" stroke-width="1"/>
+<text x="306.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="320.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#c25a00" fill-opacity="0.22" stroke="#c25a00" stroke-width="1"/>
+<text x="331.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">02</text>
+<rect x="345.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#c25a00" fill-opacity="0.22" stroke="#c25a00" stroke-width="1"/>
+<text x="356.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">04</text>
+<rect x="370.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#c25a00" fill-opacity="0.22" stroke="#c25a00" stroke-width="1"/>
+<text x="381.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="395.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#c25a00" fill-opacity="0.22" stroke="#c25a00" stroke-width="1"/>
+<text x="406.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="420.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="431.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">02</text>
+<rect x="445.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="456.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="470.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="481.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="495.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="506.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="520.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="531.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="545.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="556.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="570.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="581.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="595.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="606.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="620.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="631.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="645.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="656.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="670.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="681.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="695.0" y="180.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="706.5" y="195.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<path d="M121,206 v5 H317 v-5" fill="none" stroke="#00796b" stroke-width="1.6"/>
+<text x="219.0" y="224.0" font-size="10.5" fill="#00796b" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">r_offset = 0x1a48</text>
+<text x="219.0" y="238.0" font-size="10" fill="#333" text-anchor="middle" font-weight="normal">要写的地址（GOT 槽）</text>
+<path d="M321,206 v5 H417 v-5" fill="none" stroke="#c25a00" stroke-width="1.6"/>
+<text x="369.0" y="224.0" font-size="10.5" fill="#c25a00" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">type 0x402</text>
+<text x="369.0" y="238.0" font-size="10" fill="#333" text-anchor="middle" font-weight="normal">低 32 位 JUMP_SLOT</text>
+<path d="M421,206 v5 H517 v-5" fill="none" stroke="#c62828" stroke-width="1.6"/>
+<text x="469.0" y="224.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">sym = 2</text>
+<text x="469.0" y="238.0" font-size="10" fill="#333" text-anchor="middle" font-weight="normal">高 32 位</text>
+<path d="M521,206 v5 H717 v-5" fill="none" stroke="#666" stroke-width="1.6"/>
+<text x="619.0" y="224.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">r_addend = 0</text>
+<text x="619.0" y="238.0" font-size="10" fill="#333" text-anchor="middle" font-weight="normal">最后加到值上</text>
+<text x="760.0" y="192.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">uint type   = ELF64_R_TYPE(r_info);   // 0x402</text>
+<text x="760.0" y="210.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">uint symbol = ELF64_R_SYM(r_info);    // 2</text>
+<text x="760.0" y="228.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">where = img-&gt;base + r_offset;       // 0 + 0x1a48</text>
+<text x="760.0" y="246.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">resolve(img, 2, main, libc, &amp;sym);  // 进第 7 步</text>
+<text x="760.0" y="270.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">这 24 字节是链接器写进文件的，在只读的 LOAD #1 里，ld.so 只读不改。</text>
+<rect x="20.0" y="300.0" width="1680.0" height="206.0" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<circle cx="40" cy="320" r="12" fill="#c62828"/>
+<text x="40.0" y="324.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="60.0" y="325.0" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">resolve：序号 2 → .dynsym[2] → st_name → .dynstr 里的名字</text>
+<text x="1688.0" y="324.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">.dynsym[2] 地址 = DT_SYMTAB 0x1b8 + 2 × 24 = 0x1e8</text>
+<text x="112.0" y="361.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1e8</text>
+<rect x="120.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="131.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">20</text>
+<rect x="145.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="156.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="170.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="181.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="195.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="206.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="220.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#7b3fb3" fill-opacity="0.22" stroke="#7b3fb3" stroke-width="1"/>
+<text x="231.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">12</text>
+<rect x="245.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="256.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="270.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#c25a00" fill-opacity="0.22" stroke="#c25a00" stroke-width="1"/>
+<text x="281.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="295.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#c25a00" fill-opacity="0.22" stroke="#c25a00" stroke-width="1"/>
+<text x="306.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="320.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="331.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="345.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="356.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="370.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="381.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="395.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="406.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="420.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="431.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="445.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="456.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="470.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="481.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="495.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="506.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="520.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="531.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="545.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="556.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="570.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="581.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="595.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="606.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="620.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="631.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="645.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="656.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="670.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="681.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="695.0" y="346.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="706.5" y="361.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<path d="M121,372 v5 H217 v-5" fill="none" stroke="#c62828" stroke-width="1.6"/>
+<text x="169.0" y="390.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">st_name 0x20</text>
+<text x="169.0" y="404.0" font-size="10" fill="#333" text-anchor="middle" font-weight="normal">.dynstr 偏移</text>
+<path d="M221,372 v5 H242 v-5" fill="none" stroke="#7b3fb3" stroke-width="1.6"/>
+<text x="231.5" y="390.0" font-size="10.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">12</text>
+<path d="M271,372 v5 H317 v-5" fill="none" stroke="#c25a00" stroke-width="1.6"/>
+<text x="294.0" y="390.0" font-size="10.5" fill="#c25a00" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">shndx 0</text>
+<text x="294.0" y="404.0" font-size="10" fill="#333" text-anchor="middle" font-weight="normal">UND</text>
+<path d="M321,372 v5 H517 v-5" fill="none" stroke="#666" stroke-width="1.6"/>
+<text x="419.0" y="390.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">st_value = 0</text>
+<text x="419.0" y="404.0" font-size="10" fill="#333" text-anchor="middle" font-weight="normal">ls 里没有</text>
+<path d="M521,372 v5 H717 v-5" fill="none" stroke="#666" stroke-width="1.6"/>
+<text x="619.0" y="390.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">st_size = 0</text>
+<path d="M470,230 C470,290 170,310 170,344" fill="none" stroke="#c62828" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="480.0" y="288.0" font-size="10.5" fill="#c62828" font-weight="bold" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">sym 2 × 24</text>
+<text x="750.0" y="340.0" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold">.dynstr：0x320 + 0x20 = 0x340</text>
+<text x="782.0" y="365.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x337</text>
+<rect x="790.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1"/>
+<text x="800.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">6b</text>
+<text x="800.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">k</text>
+<rect x="813.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1"/>
+<text x="823.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<text x="823.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">\0</text>
+<rect x="836.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1"/>
+<text x="846.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">66</text>
+<text x="846.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">f</text>
+<rect x="859.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1"/>
+<text x="869.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">73</text>
+<text x="869.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">s</text>
+<rect x="882.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1"/>
+<text x="892.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">74</text>
+<text x="892.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">t</text>
+<rect x="905.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1"/>
+<text x="915.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">61</text>
+<text x="915.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">a</text>
+<rect x="928.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1"/>
+<text x="938.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">74</text>
+<text x="938.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">t</text>
+<rect x="951.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1"/>
+<text x="961.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<text x="961.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">\0</text>
+<rect x="974.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="984.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">66</text>
+<text x="984.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">f</text>
+<rect x="997.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1007.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">70</text>
+<text x="1007.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p</text>
+<rect x="1020.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1030.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">72</text>
+<text x="1030.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">r</text>
+<rect x="1043.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1053.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">69</text>
+<text x="1053.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">i</text>
+<rect x="1066.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1076.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">6e</text>
+<text x="1076.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">n</text>
+<rect x="1089.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1099.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">74</text>
+<text x="1099.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">t</text>
+<rect x="1112.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1122.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">66</text>
+<text x="1122.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">f</text>
+<rect x="1135.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1145.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<text x="1145.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">\0</text>
+<rect x="1158.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1"/>
+<text x="1168.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">72</text>
+<text x="1168.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">r</text>
+<rect x="1181.0" y="350.0" width="21.0" height="22.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1"/>
+<text x="1191.5" y="365.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">65</text>
+<text x="1191.5" y="386.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">e</text>
+<path d="M998,392 v5 H1155 v-5" fill="none" stroke="#c62828" stroke-width="1.6"/>
+<text x="1076.5" y="410.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">"printf\0"  @0x340</text>
+<text x="1076.5" y="424.0" font-size="10" fill="#333" text-anchor="middle" font-weight="normal">与 "fprintf"（从 0x33f 起）共用后缀</text>
+<path d="M170,412 V440 H1066 V432" fill="none" stroke="#c62828" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="180.0" y="434.0" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">name = strtab + st_name = 0x320 + 0x20 = 0x340 → "printf"</text>
+<text x="120.0" y="466.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal">info 0x12 = (GLOBAL 1 &lt;&lt; 4) | FUNC 2；st_value = 0、st_size = 0：ls 里没有 printf 的定义。</text>
+<text x="120.0" y="488.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal">st_shndx = 0（SHN_UNDEF）：ls 只是「用」printf，定义在别处，所以要按名字去找。</text>
+<rect x="20.0" y="522.0" width="1680.0" height="405.0" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<circle cx="40" cy="542" r="12" fill="#c62828"/>
+<text x="40.0" y="546.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="60.0" y="547.0" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">lookup(img, "printf")：从 [1] 起逐项比较名字，跳过 UND 和 LOCAL，命中即返回 base + st_value</text>
+<text x="40.0" y="574.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">① lookup(main = /bin/ls, base 0)</text>
+<text x="40.0" y="592.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[i]  st_name  名字        info  shndx  结果</text>
+<text x="40.0" y="610.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 1] 0x01     strcpy      0x12  UND  </text>
+<text x="385.0" y="610.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<rect x="36.0" y="615.0" width="560.0" height="16.0" rx="2" fill="#c62828" fill-opacity="0.12" stroke="#c62828" stroke-width="1"/>
+<text x="40.0" y="627.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 2] 0x20     printf      0x12  UND  </text>
+<text x="385.0" y="627.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="644.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 3] 0x08     memmove     0x12  UND  </text>
+<text x="385.0" y="644.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="661.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 4] 0x10     readlink    0x12  UND  </text>
+<text x="385.0" y="661.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="678.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 5] 0x19     fstat       0x12  UND  </text>
+<text x="385.0" y="678.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="695.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 6] 0x1f     fprintf     0x12  UND  </text>
+<text x="385.0" y="695.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="712.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 7] 0x27     read        0x12  UND  </text>
+<text x="385.0" y="712.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="729.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 8] 0x2c     memset      0x12  UND  </text>
+<text x="385.0" y="729.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="746.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 9] 0x1a     stat        0x12  UND  </text>
+<text x="385.0" y="746.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="763.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[10] 0x33     exit        0x12  UND  </text>
+<text x="385.0" y="763.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="780.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[11] 0x38     strlen      0x12  UND  </text>
+<text x="385.0" y="780.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="797.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[12] 0x3f     open        0x12  UND  </text>
+<text x="385.0" y="797.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="814.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[13] 0x52     _stack      0x10  13   </text>
+<text x="385.0" y="814.0" font-size="10" fill="#1f5fae" text-anchor="start" font-weight="normal">比较：第 0 字节 '_' ≠ 'p'</text>
+<text x="40.0" y="831.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[14] 0x44     close       0x12  UND  </text>
+<text x="385.0" y="831.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">UND → continue</text>
+<text x="40.0" y="852.0" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold">[2] 名字就是 "printf"，但 shndx = UND 先被跳过：没找到 → return 0</text>
+<text x="640.0" y="574.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">② lookup(libc, base 0x3fefff5000)：libc .dynsym 在文件 0x788，225 项</text>
+<text x="640.0" y="592.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[i]  文件偏移  st_name  .dynstr 地址  名字            info shndx st_value</text>
+<text x="1240.0" y="592.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal">与 "printf" 比较（streq）</text>
+<text x="640.0" y="610.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 1] 0x7a0     0x59e    0x223e       putchar         0x12 6     0x61a8  </text>
+<text x="1240.0" y="610.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">第 1 字节 'u'≠'r'</text>
+<text x="640.0" y="627.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 2] 0x7b8     0x49a    0x213a       clock_gettime   0x12 6     0x5adc  </text>
+<text x="1240.0" y="627.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">第 0 字节 'c'≠'p'</text>
+<text x="640.0" y="644.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 3] 0x7d0     0x192    0x1e32       net_dhcp        0x12 6     0x3a24  </text>
+<text x="1240.0" y="644.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">第 0 字节 'n'≠'p'</text>
+<text x="640.0" y="661.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 4] 0x7e8     0x999    0x2639       ssh_x25519      0x12 6     0x8724  </text>
+<text x="1240.0" y="661.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">第 0 字节 's'≠'p'</text>
+<text x="640.0" y="678.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 5] 0x800     0x30f    0x1faf       strcpy          0x12 6     0x403c  </text>
+<text x="1240.0" y="678.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">第 0 字节 's'≠'p'</text>
+<text x="640.0" y="695.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 6] 0x818     0x12     0x1cb2       __syscall       0x10 6     0x48e8  </text>
+<text x="1240.0" y="695.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">第 0 字节 '_'≠'p'</text>
+<text x="640.0" y="712.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 7] 0x830     0x56e    0x220e       epoll_create1   0x12 6     0x6070  </text>
+<text x="1240.0" y="712.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">第 0 字节 'e'≠'p'</text>
+<text x="640.0" y="729.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 8] 0x848     0x1c     0x1cbc       waitpid         0x12 6     0x33ac  </text>
+<text x="1240.0" y="729.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">第 0 字节 'w'≠'p'</text>
+<text x="640.0" y="746.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[ 9] 0x860     0x303    0x1fa3       ioctl           0x12 6     0x3fcc  </text>
+<text x="1240.0" y="746.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">第 0 字节 'i'≠'p'</text>
+<text x="640.0" y="763.0" font-size="10" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">[10] 0x878     0x1dc    0x1e7c       socket_accept   0x12 6     0x3afc  </text>
+<text x="1240.0" y="763.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">第 0 字节 's'≠'p'</text>
+<rect x="636.0" y="768.0" width="1024.0" height="16.0" rx="2" fill="#c62828" fill-opacity="0.15" stroke="#c62828" stroke-width="1"/>
+<text x="640.0" y="780.0" font-size="10" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">[11] 0x890     0x450    0x20f0       printf          0x12 6     0x4e8c  </text>
+<text x="1240.0" y="780.0" font-size="10" fill="#c62828" text-anchor="start" font-weight="bold">✓ 相等，命中</text>
+<text x="640.0" y="799.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">[12…224] 不再比较：找到即 return 1（不用 .hash 桶，线性扫描）</text>
+<text x="640.0" y="829.0" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold">[11] 的 24 字节：</text>
+<text x="772.0" y="830.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x890</text>
+<rect x="780.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="790.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">50</text>
+<rect x="802.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="812.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">04</text>
+<rect x="824.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="834.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="846.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="856.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="868.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#7b3fb3" fill-opacity="0.22" stroke="#7b3fb3" stroke-width="1"/>
+<text x="878.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">12</text>
+<rect x="890.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="900.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="912.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#c25a00" fill-opacity="0.22" stroke="#c25a00" stroke-width="1"/>
+<text x="922.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">06</text>
+<rect x="934.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#c25a00" fill-opacity="0.22" stroke="#c25a00" stroke-width="1"/>
+<text x="944.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="956.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#2e7d32" fill-opacity="0.22" stroke="#2e7d32" stroke-width="1"/>
+<text x="966.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">8c</text>
+<rect x="978.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#2e7d32" fill-opacity="0.22" stroke="#2e7d32" stroke-width="1"/>
+<text x="988.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">4e</text>
+<rect x="1000.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#2e7d32" fill-opacity="0.22" stroke="#2e7d32" stroke-width="1"/>
+<text x="1010.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1022.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#2e7d32" fill-opacity="0.22" stroke="#2e7d32" stroke-width="1"/>
+<text x="1032.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1044.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#2e7d32" fill-opacity="0.22" stroke="#2e7d32" stroke-width="1"/>
+<text x="1054.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1066.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#2e7d32" fill-opacity="0.22" stroke="#2e7d32" stroke-width="1"/>
+<text x="1076.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1088.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#2e7d32" fill-opacity="0.22" stroke="#2e7d32" stroke-width="1"/>
+<text x="1098.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1110.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#2e7d32" fill-opacity="0.22" stroke="#2e7d32" stroke-width="1"/>
+<text x="1120.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1132.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="1142.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">5c</text>
+<rect x="1154.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="1164.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1176.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="1186.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1198.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="1208.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1220.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="1230.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1242.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="1252.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1264.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="1274.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1286.0" y="815.0" width="20.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="1296.0" y="830.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<path d="M781,841 v5 H865 v-5" fill="none" stroke="#c62828" stroke-width="1.6"/>
+<text x="823.0" y="859.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">name 0x450</text>
+<path d="M869,841 v5 H887 v-5" fill="none" stroke="#7b3fb3" stroke-width="1.6"/>
+<text x="878.0" y="859.0" font-size="10.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x12</text>
+<path d="M913,841 v5 H953 v-5" fill="none" stroke="#c25a00" stroke-width="1.6"/>
+<text x="933.0" y="859.0" font-size="10.5" fill="#c25a00" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">shndx 6</text>
+<path d="M957,841 v5 H1129 v-5" fill="none" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="1043.0" y="859.0" font-size="10.5" fill="#2e7d32" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">st_value = 0x4e8c</text>
+<path d="M1133,841 v5 H1305 v-5" fill="none" stroke="#666" stroke-width="1.6"/>
+<text x="1219.0" y="859.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">st_size = 92</text>
+<text x="640.0" y="885.0" font-size="10.5" fill="#333" text-anchor="start" font-weight="normal">libc .dynstr 0x1ca0 + 0x450 = 0x20f0：</text>
+<text x="932.0" y="886.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x20f0</text>
+<rect x="940.0" y="871.0" width="20.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="950.0" y="886.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">70</text>
+<text x="950.0" y="907.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p</text>
+<rect x="962.0" y="871.0" width="20.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="972.0" y="886.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">72</text>
+<text x="972.0" y="907.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">r</text>
+<rect x="984.0" y="871.0" width="20.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="994.0" y="886.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">69</text>
+<text x="994.0" y="907.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">i</text>
+<rect x="1006.0" y="871.0" width="20.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1016.0" y="886.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">6e</text>
+<text x="1016.0" y="907.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">n</text>
+<rect x="1028.0" y="871.0" width="20.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1038.0" y="886.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">74</text>
+<text x="1038.0" y="907.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">t</text>
+<rect x="1050.0" y="871.0" width="20.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1060.0" y="886.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">66</text>
+<text x="1060.0" y="907.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">f</text>
+<rect x="1072.0" y="871.0" width="20.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1082.0" y="886.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<text x="1082.0" y="907.0" font-size="11" fill="#444" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">\0</text>
+<text x="1106.0" y="887.0" font-size="10.5" fill="#c25a00" text-anchor="start" font-weight="normal">shndx 6 = .text：libc 定义了它</text>
+<rect x="20.0" y="943.0" width="1680.0" height="176.0" rx="8" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<circle cx="40" cy="963" r="12" fill="#c62828"/>
+<text x="40.0" y="967.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="60.0" y="968.0" font-size="14" fill="#c62828" text-anchor="start" font-weight="bold">*where = value：只改 GOT 槽这 8 个字节</text>
+<text x="1688.0" y="967.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">relocate_table 末尾</text>
+<text x="60.0" y="1001.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">value = libc base     + st_value   + r_addend</text>
+<text x="60.0" y="1021.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">      = 0x3fefff5000  + 0x4e8c     + 0</text>
+<text x="60.0" y="1041.0" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">      = 0x3fefff9e8c</text>
+<text x="60.0" y="1061.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">where = ls base 0 + r_offset 0x1a48（第 6 步读出）→ *(uint64 *)0x1a48 = value</text>
+<text x="760.0" y="995.0" font-size="12" fill="#b07d00" text-anchor="start" font-weight="bold">.got.plt 槽 0x1a48（LOAD #2，可写）</text>
+<text x="756.0" y="1023.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">写之前（文件初值）</text>
+<text x="822.0" y="1022.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1a48</text>
+<rect x="830.0" y="1007.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="841.5" y="1022.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">b8</text>
+<rect x="855.0" y="1007.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="866.5" y="1022.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">04</text>
+<rect x="880.0" y="1007.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="891.5" y="1022.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="905.0" y="1007.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="916.5" y="1022.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="930.0" y="1007.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="941.5" y="1022.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="955.0" y="1007.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="966.5" y="1022.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="980.0" y="1007.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="991.5" y="1022.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1005.0" y="1007.0" width="23.0" height="22.0" rx="2" fill="#666" fill-opacity="0.22" stroke="#666" stroke-width="1"/>
+<text x="1016.5" y="1022.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<path d="M831,1033 v5 H1027 v-5" fill="none" stroke="#666" stroke-width="1.6"/>
+<text x="929.0" y="1051.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x4b8 = PLT0</text>
+<text x="756.0" y="1083.0" font-size="10.5" fill="#c62828" text-anchor="end" font-weight="bold">ld-xv6 写之后</text>
+<text x="822.0" y="1082.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1a48</text>
+<rect x="830.0" y="1067.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="841.5" y="1082.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">8c</text>
+<rect x="855.0" y="1067.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="866.5" y="1082.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">9e</text>
+<rect x="880.0" y="1067.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="891.5" y="1082.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ff</text>
+<rect x="905.0" y="1067.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="916.5" y="1082.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ef</text>
+<rect x="930.0" y="1067.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="941.5" y="1082.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">3f</text>
+<rect x="955.0" y="1067.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="966.5" y="1082.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="980.0" y="1067.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="991.5" y="1082.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<rect x="1005.0" y="1067.0" width="23.0" height="22.0" rx="2" fill="#c62828" fill-opacity="0.22" stroke="#c62828" stroke-width="1"/>
+<text x="1016.5" y="1082.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">00</text>
+<path d="M831,1093 v5 H1027 v-5" fill="none" stroke="#c62828" stroke-width="1.6"/>
+<text x="929.0" y="1111.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff9e8c = libc printf</text>
+<path d="M992.5,1035 V1065" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1070.0" y="1003.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">printf@plt 0x4e8（LOAD #1，不改）</text>
+<text x="1070.0" y="1021.0" font-size="10.8" fill="#c25a00" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">adrp x16, 0x1000</text>
+<text x="1070.0" y="1039.0" font-size="10.8" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">ldr  x17, [x16, #0xa48]  ← 读这个槽</text>
+<text x="1070.0" y="1057.0" font-size="10.8" fill="#c25a00" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">add  x16, x16, #0xa48</text>
+<text x="1070.0" y="1075.0" font-size="10.8" fill="#c25a00" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">br   x17  → 0x3fefff9e8c</text>
+<path d="M1066,1039 C1040,1039 1040,1078 1030,1078" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/></svg>
