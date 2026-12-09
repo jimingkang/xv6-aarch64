@@ -625,3 +625,16 @@ asm volatile("dsb ish; isb");
 - **节头 → 节（左侧蓝线）：** 节头表每一项连回它描述的节。这些只给 ld、readelf、gdb 用，运行时没有人读。`[12] .bss` 是 NOBITS，不占文件空间。
 - **节与节之间的引用（右侧）：** `.dynamic` 的 `{tag, val}` 指向各张表（绿色虚线），这是 ld-xv6 的目录：NEEDED 和 STRTAB 指向 `.dynstr`，HASH、SYMTAB、JMPREL、PLTGOT 分别指向 `.hash`、`.dynsym`、`.rela.plt`、`.got.plt`。`.rela.plt` 的 `r_offset` 指向 GOT 槽，`sym` 指向 `.dynsym`（青色）。`.plt` 的桩读 GOT 槽（红色）。
 - **为什么只加载两项：** exec 的 `loadimage` 只处理 `PT_LOAD`。其余三个程序头指向的范围已经在 LOAD 里面，它们只是指针，其中 INTERP 由内核在加载前直接从文件读出。调试信息、`.symtab` 和节头表不在任何 LOAD 里，所以实际只装入 `0x8f9 + 0x1a8 = 2721` 字节。
+
+## 17. 图解：exec 怎样把两个 PT_LOAD 读进进程的页
+
+图由 `tools/exec_load_svg.py` 生成，版式参考 rpi3 的 exec-ls 页表图。左边是 `/bin/ls`、`/lib/ld-xv6.so` 和 argv，右边是 exec 栈上的临时变量、新页表和用户页（页内按比例画）。每条线上写的是执行这一步的函数，线下写的是它做了什么。物理地址取自 MMU_TRACE=3 实测（pid 19）。
+
+![exec 加载 /bin/ls 的过程](images/exec-ls-load.svg)
+
+- **1–3 读文件头：** `srcopen` 打开文件；`srcread` 把 64 字节 ELF 头读进栈上的 `struct elfhdr` 并检查；`readinterp` 遍历程序头找到 `PT_INTERP`，直接从文件 0x158 读出 `"/lib/ld-xv6.so"`。
+- **4 新页表：** `uvmcreate` 分配一页清零的 L1。此时 TTBR0 还是旧页表，失败可以整张丢掉。
+- **5–6 第一遍和分配：** `loadimage` 第一遍只读程序头，跳过 PHDR、INTERP、DYNAMIC，从两个 LOAD 算出 `maxend = 0x1ac8`。接着 `uvmalloc(0, 0x1ac8)` 一次分配 2 页并清零，同时用 `walk` 建出 L2、L3。所以两段之间的空隙和 `.bss` 不用特意处理。
+- **7–8 第二遍拷贝：** 每个 LOAD 调一次 `loadseg`：`uva2ka(新表, va)` 找到物理页的内核地址，再用 `srcread` 拷 `filesz` 字节。LOAD #1 写满第 0 页的前 0x8f9 字节；LOAD #2 从第 1 页页内 0x900 开始写 0x1a8 字节，后面 0x20 字节的 `.bss` 不读。
+- **9 解释器：** 对 ld-xv6.so 以 `base = 0x2000` 重复第 5–8 步。
+- **10–12 栈和提交：** `uvmalloc(0x4000, 0x9000)` 分配保护页和栈，`uvmclear` 去掉保护页的 `PTE_U`。`copyout` 把字符串、argv、envp 和 auxv 写到栈顶。最后设置 `elr = 0x2784`、`sp = 0x8f50`，`switchuvm` 把新 L1 装进 TTBR0，旧页表交给 `uvmfree`。
