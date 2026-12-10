@@ -40,7 +40,7 @@ def cells(s, x, y, n, cw, ch, fill, stroke, labels=None, dash=False):
 def main():
     s = Svg(W)
     s.text(W / 2, 34, '页缓存 pcache 与块缓存 bcache：两层缓存，各管一件事', size=21, anchor='middle', weight='bold')
-    s.text(W / 2, 58, '左：/lib/libc.so 的一页怎样从磁盘到达进程；右：两者逐项对比；下：read()/write() 经过页缓存的过程（xv6-aarch64，rpi3-lock）',
+    s.text(W / 2, 58, '左：/lib/libc.so 的一页怎样从磁盘到达进程（③ mmap 缺页，⑤⑥⑦ read/write）；右：两者逐项对比（xv6-aarch64，rpi3-lock）',
            size=12.5, anchor='middle', fill=GR)
 
     # ---------------- left: layers ----------------
@@ -51,8 +51,8 @@ def main():
                                                 'read(fd, buf, n) → buf 在自己的页'], B, C['lblue'])
     box(s, L + 310, py, 280, 128, '进程 B：/bin/sh', ['mmap(libc.so, MAP_PRIVATE)', 'PTE → 同一个物理页',
                                                   '写 .got.plt → 写时复制成私有页'], B, C['lblue'])
-    box(s, L + 620, py, 280, 128, '进程 C：cat /lib/libc.so', ['read(fd, buf, 4096)', '不 mmap，也经过页缓存：',
-                                                           '缓存页 → buf（不命中才读块缓存）'], P, C['lpur'])
+    box(s, L + 620, py, 280, 128, '进程 C：read / write 文件', ['read(fd, buf, 4096)   ⑤', 'write(fd, buf, n)     ⑥ ⑦',
+                                                           '不 mmap，也经过页缓存'], P, C['lpur'])
     # syscall/fault boundary
     s.o(f'<line x1="{L}" y1="{py + 150}" x2="{L + LW}" y2="{py + 150}" stroke="#999" stroke-dasharray="8 5"/>')
     s.text(L + 850, py + 145, '用户态 EL0 ↑   内核 EL1 ↓', size=11, anchor='end', fill=GR)
@@ -121,8 +121,15 @@ def main():
     # read() path for C
     rx = L + 24 + 4 * 84 + 40
     path(s, f'M{L + 590},{cy + 150} H{L + 605} V{cy + 22} H{L + 870} V{py + 130}', P, sw=2)
-    s.text(L + 618, cy + 190, '⑤ read()：缓存页 → 用户 buf', size=11.4, fill=P, weight='bold')
-    s.text(L + 618, cy + 208, '（不命中时先经块缓存填进缓存页）', size=11, fill=P)
+    s.text(L + 618, cy + 178, '⑤ read：pcache_read 查缓存页 → 拷到 buf', size=11.4, fill=P, weight='bold')
+    s.text(L + 618, cy + 195, '   命中直接拷；不命中先经 ② 填一页再拷', size=11, fill=P)
+    # write(): write through to the buffer cache, then refresh cached pages
+    path(s, f'M{L + 900},{py + 100} H{L + 918} V{by + 30} H{L + 902}', R, sw=2)
+    s.text(L + 910, by - 22, '⑥ write：写穿到', size=11.4, fill=R, weight='bold', anchor='end')
+    s.text(L + 910, by - 7, '块缓存 → 日志/磁盘', size=11, fill=R, anchor='end')
+    path(s, f'M{L + 640},{by - 2} V{cy + 225} H{L + 592}', R, sw=2)
+    s.text(L + 650, cy + 240, '⑦ pcache_write_refresh：把写到的', size=11.4, fill=R, weight='bold')
+    s.text(L + 650, cy + 255, '已缓存页从文件重读', size=11, fill=R)
 
     # ---------------- right: comparison ----------------
     X = L + LW + 30
@@ -186,55 +193,7 @@ def main():
     for i, t in enumerate(notes):
         s.text(X + 14, ny + 52 + i * 21, t, size=11.8, fill='#3b2d00')
 
-    # ---------------- bottom: read()/write() through the page cache ----------------
-    y0 = max(dy + 58, ny + 330) + 10
-    PW = W - 60
-    s.rect(30, y0, PW, 536, fill='#ffffff', stroke=P, rx=8, sw=1.8)
-    s.text(46, y0 + 28, '⑥ read() / write() 经过页缓存的过程（603ee74 起；xv6fs、ext2 的普通文件）', size=16, weight='bold', fill=P)
-    s.text(46, y0 + 50, 'mmap 和 read/write 用同一份缓存页；FAT32、procfs、netfs 按路径命名、没有稳定 inode 号，仍走旧路径（read_at 直接读块缓存）',
-           size=11.8, fill=GR)
-    flows = [
-        ('读', P, C['lpur'], [
-            ('1  read(fd, buf, n)', ['generic_file_fread（read）', 'filepread（pread）', 'ireadlock(ip)：inode 读锁']),
-            ('2  pcache_read', ['普通文件 + 有 inode 号？', '否 → PCACHE_NOCACHE，', '    回到旧路径 read_at', 'n 截到文件尾']),
-            ('3  逐页查缓存', ['key = dev<<32 | inum', 'index = off / 4096', '命中：get_page 钉住', '→ PcacheReadHit+1']),
-            ('4  不命中：填一页', ['kalloc + file_fill_locked', 'read_at：块缓存 → 新页', '（块缓存不命中才读盘）', 'insert：mapcount 0, persist']),
-            ('5  拷给用户', ['either_copyout：页 → buf', 'put_page 松开', '下一页重复 3–5', 'ireadunlock；返回字节数']),
-        ]),
-        ('写', R, C['lred'], [
-            ('1  write(fd, buf, n)', ['generic_file_fwrite', 'filepwrite（pwrite）', '→ file_write_at']),
-            ('2  加锁', ['begin_op（xv6fs 日志事务）', 'ilock(ip)：inode 写锁', '读者、缺页填页都被挡住', '按日志容量分块循环']),
-            ('3  写穿', ['f_op->write_at', '用户 buf → 块缓存', '→ 日志 / 磁盘', '文件变大则更新 size']),
-            ('4  刷新缓存页', ['pcache_write_refresh', '只处理已在缓存的页：', 'read_at 把写到的范围重读', '不在缓存的页不管']),
-            ('5  解锁', ['iunlock；end_op', '映射这页的进程立刻看到', '之后的 read 也读到新内容', 'mmap 写回时源页=缓存页，跳过']),
-        ]),
-    ]
-    bw = (PW - 16 - 40 - 4 * 22 + 12 - 16) / 5   # last box ends 16 px inside the panel
-    for k, (tag, col, fill, steps) in enumerate(flows):
-        yy = y0 + 70 + k * 172
-        s.rect(46, yy, 30, 150, fill=fill, stroke=col, rx=5)
-        s.text(61, yy + 82, tag, size=15, anchor='middle', weight='bold', fill=col)
-        for i, (t, ls) in enumerate(steps):
-            x = 46 + 40 + i * (bw + 22)
-            s.rect(x, yy, bw - 12, 150, fill=fill, stroke=col, rx=6, sw=1.3)
-            s.text(x + 10, yy + 22, t, size=12.6, weight='bold', fill=col, mono=t[3:4].isascii())
-            for j, l in enumerate(ls):
-                s.text(x + 10, yy + 46 + j * 23, l, size=11.2, fill='#222', mono=l[:1].isascii() and l.strip()[:1].isascii())
-            if i < 4:
-                path(s, f'M{x + bw - 12},{yy + 75} H{x + bw + 8}', col, sw=1.6)
-    # lifecycle row
-    ly = y0 + 70 + 2 * 172
-    s.rect(46, ly, PW - 32, 100, fill=C['lgreen'], stroke=G, rx=6, sw=1.3)
-    s.text(60, ly + 24, '缓存页的寿命', size=13.5, weight='bold', fill=G)
-    life = [
-        '• 最后一个映射消失、文件也关了，页仍留在缓存里（persist：干净、空闲），下次 read/mmap 直接命中。',
-        '• 失效：ftruncate / O_TRUNC 丢掉新文件尾之后的页（还被映射的清零超出部分）；删除文件（iput 时 nlink = 0）丢掉全部页；卸载文件系统丢掉该设备的页。',
-        '• 回收：__alloc_pages 分配失败 → pcache_reclaim 丢掉 mapcount = 0 且 page_count = 1 的页再试（PcacheReclaim）；被钉住或被映射的页不动。',
-    ]
-    for i, t in enumerate(life):
-        s.text(60, ly + 48 + i * 20, t, size=11.6, fill='#1f3d1f')
-
-    h = y0 + 536 + 40
+    h = max(dy + 58, ny + 330) + 40
     s.text(30, h - 14, '源码：kernel/fs/bio.c bread/brelse；kernel/mm/mmap.c shared_page_get / file_fill_page / put_user_page / '
                        'pcache_read / pcache_write_refresh / pcache_reclaim；kernel/fs/file.c file_write_at；'
                        'kernel/mm/vm.c cow_break；include/kernel/param.h NBUF。', size=10.5, fill=GR)
