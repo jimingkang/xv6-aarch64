@@ -1,0 +1,315 @@
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1860" height="1246" viewBox="0 0 1860 1246" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1860" height="1246" fill="#fafbfc"/><text x="930.0" y="34.0" font-size="21" fill="#222" text-anchor="middle" font-weight="bold">匿名内存 + pread  对比  私有文件映射：同样把 libc.so 装进进程，区别在哪里</text>
+<text x="930.0" y="58.0" font-size="12.5" fill="#666" text-anchor="middle" font-weight="normal">libc.so：LOAD #1 文件 0x0+0x97f2 → 0x0（代码、只读），LOAD #2 文件 0x97f8+0x374 → 0xa7f8（GOT/数据）；共 0xb000 = 11 页：10 页代码 + 1 页数据</text>
+<rect x="30.0" y="74.0" width="1800.0" height="50.0" rx="6" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
+<text x="48.0" y="96.0" font-size="14" fill="#5a4100" text-anchor="start" font-weight="bold">结论：在今天的 xv6 里两种做法都要把镜像从块缓存拷一份到每个进程的私有页，拷贝次数一样。</text>
+<text x="48.0" y="116.0" font-size="12.5" fill="#5a4100" text-anchor="start" font-weight="normal">区别在于：谁来拷（用户态 pread / 内核缺页处理）、什么时候拷（一次全拷 / 用到哪页拷哪页）、内核是否知道这页「来自 libc.so 第 N 页」——只有知道来源，才能像 Linux 那样让只读页直接共用页缓存（C 栏），一次都不拷。</text>
+<rect x="30.0" y="140.0" width="586.0" height="790.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<rect x="30.0" y="140.0" width="586.0" height="36.0" rx="8" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<circle cx="52" cy="158" r="12" fill="#c62828"/>
+<text x="52.0" y="163.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">A</text>
+<text x="72.0" y="164.0" font-size="14.5" fill="#c62828" text-anchor="start" font-weight="bold">匿名内存 + pread（ld-xv6 现在的做法）</text>
+<circle cx="52" cy="196" r="8" fill="none" stroke="#c62828"/>
+<text x="52.0" y="200.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold">1</text>
+<text x="68.0" y="200.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap(0, 0xb000, RWX, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)</text>
+<text x="68.0" y="221.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 建一个 VMA：vm_file = 0（没有来源），一页都不分配</text>
+<circle cx="52" cy="238" r="8" fill="none" stroke="#c62828"/>
+<text x="52.0" y="242.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold">2</text>
+<text x="68.0" y="242.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">pread(fd, base+0x0, 0x97f2, 0x0)   // LOAD #1</text>
+<text x="68.0" y="263.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 内核 filepread → read_at 往用户地址写</text>
+<text x="68.0" y="284.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 碰到没映射的页：缺页 → kalloc + memset 0（白清零）</text>
+<text x="68.0" y="305.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 块缓存 → 私有页（拷贝 ①）</text>
+<circle cx="52" cy="322" r="8" fill="none" stroke="#c62828"/>
+<text x="52.0" y="326.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold">3</text>
+<text x="68.0" y="326.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">pread(fd, base+0xa7f8, 0x374, 0x97f8)   // LOAD #2</text>
+<circle cx="52" cy="343" r="8" fill="none" stroke="#c62828"/>
+<text x="52.0" y="347.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold">4</text>
+<text x="68.0" y="347.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">relocate：写 .got.plt → 页早就私有，直接写</text>
+<text x="68.0" y="368.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">一次把 11 页全读进来，用不到的代码页也读</text>
+<rect x="70.0" y="410.0" width="506.0" height="40.0" rx="4" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1"/>
+<text x="323.0" y="427.0" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">磁盘：/lib/libc.so</text>
+<text x="323.0" y="443.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="normal">ext2 数据块</text>
+<rect x="70.0" y="484.0" width="506.0" height="40.0" rx="4" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1"/>
+<text x="323.0" y="501.0" font-size="12.5" fill="#00796b" text-anchor="middle" font-weight="bold">块缓存 bcache（buf，内核）</text>
+<text x="323.0" y="517.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="normal">按 1 KB 块缓存文件内容；不是进程能映射的页</text>
+<path d="M323.0,450 V482" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<text x="331.0" y="470.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">读盘（只在不命中时）</text>
+<rect x="140.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="178.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="216.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="254.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="292.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="330.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="368.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="406.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="444.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="482.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="520.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="132.0" y="732.2" font-size="12" fill="#222" text-anchor="end" font-weight="bold">进程 A</text>
+<text x="349.0" y="756.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="normal">11 页私有物理页（kalloc）</text>
+<rect x="140.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="178.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="216.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="254.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="292.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="330.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="368.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="406.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="444.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="482.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="520.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="132.0" y="832.2" font-size="12" fill="#222" text-anchor="end" font-weight="bold">进程 B</text>
+<text x="349.0" y="856.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="normal">11 页私有物理页（kalloc）</text>
+<path d="M289.0,524 V712" fill="none" stroke="#c62828" stroke-width="1.8" marker-end="url(#ar)"/>
+<path d="M576,504 H600 V827 H560" fill="none" stroke="#c62828" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="297.0" y="564.0" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold">拷贝 ①（进程 A）</text>
+<text x="297.0" y="580.0" font-size="10.5" fill="#c62828" text-anchor="start" font-weight="normal">pread → read_at 拷到用户页</text>
+<text x="297.0" y="596.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">先清零再覆盖</text>
+<text x="592.0" y="780.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold">拷贝 ②（进程 B，</text>
+<text x="592.0" y="796.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="bold">同样再拷一遍）</text>
+<rect x="50.0" y="876.0" width="546.0" height="30.0" rx="5" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<text x="323.0" y="896.0" font-size="12.5" fill="#c62828" text-anchor="middle" font-weight="bold">2 个进程：22 页；N 个进程：N × 11 页</text>
+<rect x="634.0" y="140.0" width="586.0" height="790.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
+<rect x="634.0" y="140.0" width="586.0" height="36.0" rx="8" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
+<circle cx="656" cy="158" r="12" fill="#7b3fb3"/>
+<text x="656.0" y="163.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">B</text>
+<text x="676.0" y="164.0" font-size="14.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">私有文件映射 MAP_PRIVATE + fd（xv6 内核现状）</text>
+<circle cx="656" cy="196" r="8" fill="none" stroke="#7b3fb3"/>
+<text x="656.0" y="200.0" font-size="10.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">1</text>
+<text x="672.0" y="200.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap(0, 0xa000, R|X, MAP_PRIVATE, fd, 0)        // LOAD #1</text>
+<text x="672.0" y="221.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap(base+0xa000, 0x1000, RW, MAP_PRIVATE|MAP_FIXED, fd, 0x9000)</text>
+<text x="672.0" y="242.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ VMA：vm_file = libc.so，vm_pgoff = 页号（知道来源）</text>
+<circle cx="656" cy="259" r="8" fill="none" stroke="#7b3fb3"/>
+<text x="656.0" y="263.0" font-size="10.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">2</text>
+<text x="672.0" y="263.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">进程第一次碰某页 → 缺页 handle_mm_fault</text>
+<text x="672.0" y="284.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 私有分支：kalloc → file_fill_page(memset 0 + read_at)</text>
+<text x="672.0" y="305.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 块缓存 → 私有页（拷贝 ①），用到哪页拷哪页</text>
+<circle cx="656" cy="322" r="8" fill="none" stroke="#7b3fb3"/>
+<text x="656.0" y="326.0" font-size="10.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">3</text>
+<text x="672.0" y="326.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">relocate：写 .got.plt → 该页已是私有副本，直接写</text>
+<text x="672.0" y="347.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">不需要 pread；没碰过的代码页不读</text>
+<text x="672.0" y="368.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">但每个进程仍各拷一份 → 还是不共享</text>
+<rect x="674.0" y="410.0" width="506.0" height="40.0" rx="4" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1"/>
+<text x="927.0" y="427.0" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">磁盘：/lib/libc.so</text>
+<text x="927.0" y="443.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="normal">ext2 数据块</text>
+<rect x="674.0" y="484.0" width="506.0" height="40.0" rx="4" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1"/>
+<text x="927.0" y="501.0" font-size="12.5" fill="#00796b" text-anchor="middle" font-weight="bold">块缓存 bcache（buf，内核）</text>
+<text x="927.0" y="517.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="normal">按 1 KB 块缓存文件内容；不是进程能映射的页</text>
+<path d="M927.0,450 V482" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<text x="935.0" y="470.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">读盘（只在不命中时）</text>
+<rect x="744.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="782.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="820.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="858.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="896.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="934.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="972.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1010.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1048.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1086.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1124.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="736.0" y="732.2" font-size="12" fill="#222" text-anchor="end" font-weight="bold">进程 A</text>
+<text x="953.0" y="756.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="normal">11 页私有物理页（kalloc）</text>
+<rect x="744.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="782.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="820.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="858.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="896.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="934.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="972.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1010.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1048.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1086.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1124.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="736.0" y="832.2" font-size="12" fill="#222" text-anchor="end" font-weight="bold">进程 B</text>
+<text x="953.0" y="856.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="normal">11 页私有物理页（kalloc）</text>
+<path d="M893.0,524 V712" fill="none" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<path d="M1180,504 H1204 V827 H1164" fill="none" stroke="#7b3fb3" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="901.0" y="564.0" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="bold">拷贝 ①（进程 A）</text>
+<text x="901.0" y="580.0" font-size="10.5" fill="#7b3fb3" text-anchor="start" font-weight="normal">缺页 → file_fill_page 拷到新页</text>
+<text x="901.0" y="596.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">用到哪页拷哪页</text>
+<text x="1196.0" y="780.0" font-size="11" fill="#7b3fb3" text-anchor="end" font-weight="bold">拷贝 ②（进程 B，</text>
+<text x="1196.0" y="796.0" font-size="11" fill="#7b3fb3" text-anchor="end" font-weight="bold">同样再拷一遍）</text>
+<rect x="654.0" y="876.0" width="546.0" height="30.0" rx="5" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="927.0" y="896.0" font-size="12.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">2 个进程：最多 22 页（只算碰过的页）；N × ≤11</text>
+<rect x="1238.0" y="140.0" width="586.0" height="790.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.6"/>
+<rect x="1238.0" y="140.0" width="586.0" height="36.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.6"/>
+<circle cx="1260" cy="158" r="12" fill="#2e7d32"/>
+<text x="1260.0" y="163.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">C</text>
+<text x="1280.0" y="164.0" font-size="14.5" fill="#2e7d32" text-anchor="start" font-weight="bold">私有文件映射，读缺页走页缓存（Linux）</text>
+<circle cx="1260" cy="196" r="8" fill="none" stroke="#2e7d32"/>
+<text x="1260.0" y="200.0" font-size="10.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">1</text>
+<text x="1276.0" y="200.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">同 B：两次 mmap(MAP_PRIVATE, fd)，VMA 记着文件和页号</text>
+<circle cx="1260" cy="217" r="8" fill="none" stroke="#2e7d32"/>
+<text x="1260.0" y="221.0" font-size="10.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">2</text>
+<text x="1276.0" y="221.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">读缺页（取指令、读 .rodata）</text>
+<text x="1276.0" y="242.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 查页缓存（inode, 页号）：有就直接映射，没有才读一次</text>
+<text x="1276.0" y="263.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ PTE 设成只读，mapcount++，不拷贝</text>
+<circle cx="1260" cy="280" r="8" fill="none" stroke="#2e7d32"/>
+<text x="1260.0" y="284.0" font-size="10.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">3</text>
+<text x="1276.0" y="284.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">写缺页（relocate 写 .got.plt）</text>
+<text x="1276.0" y="305.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 写时复制：kalloc + 拷贝这一页，PTE 改成可写私有页</text>
+<text x="1276.0" y="326.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 只有被写的 1 页变成私有副本</text>
+<text x="1276.0" y="347.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">代码页全系统一份；内存紧时没写过的页可直接丢掉，</text>
+<text x="1276.0" y="368.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">下次缺页再从文件读（匿名页只能换出到 swap）</text>
+<rect x="1278.0" y="410.0" width="506.0" height="40.0" rx="4" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1"/>
+<text x="1531.0" y="427.0" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">磁盘：/lib/libc.so</text>
+<text x="1531.0" y="443.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="normal">ext2 数据块</text>
+<rect x="1278.0" y="484.0" width="506.0" height="40.0" rx="4" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1"/>
+<text x="1531.0" y="501.0" font-size="12.5" fill="#00796b" text-anchor="middle" font-weight="bold">块缓存 bcache（buf，内核）</text>
+<text x="1531.0" y="517.0" font-size="10.5" fill="#666" text-anchor="middle" font-weight="normal">按 1 KB 块缓存文件内容；不是进程能映射的页</text>
+<path d="M1531.0,450 V482" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
+<text x="1539.0" y="470.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">读盘（只在不命中时）</text>
+<rect x="1278.0" y="584.0" width="506.0" height="64.0" rx="4" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="1290.0" y="602.0" font-size="11.5" fill="#2e7d32" text-anchor="start" font-weight="bold">页缓存 pcache（key = inode, 页号；mapcount = 映射它的 PTE 数）</text>
+<rect x="1348.0" y="612.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1386.0" y="612.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1424.0" y="612.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1462.0" y="612.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1500.0" y="612.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1538.0" y="612.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1576.0" y="612.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1614.0" y="612.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1652.0" y="612.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1690.0" y="612.0" width="36.0" height="26.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<rect x="1728.0" y="612.0" width="36.0" height="26.0" rx="2" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="1340.0" y="630.0" font-size="11.5" fill="#2e7d32" text-anchor="end" font-weight="bold">一份</text>
+<path d="M1531.0,524 V582" fill="none" stroke="#00796b" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="1539.0" y="548.0" font-size="10.5" fill="#00796b" text-anchor="start" font-weight="bold">拷贝 ①：全系统只这一次</text>
+<rect x="1348.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1386.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1424.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1462.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1500.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1538.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1576.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1614.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1652.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1690.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="1340.0" y="732.2" font-size="12" fill="#222" text-anchor="end" font-weight="bold">进程 A</text>
+<text x="1366.0" y="731.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1404.0" y="731.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1442.0" y="731.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1480.0" y="731.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1518.0" y="731.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1556.0" y="731.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1594.0" y="731.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1632.0" y="731.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1670.0" y="731.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1708.0" y="731.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<rect x="1728.0" y="714.0" width="36.0" height="26.0" rx="2" fill="#ffe6d2" fill-opacity="1" stroke="#c62828" stroke-width="1.8"/>
+<text x="1746.0" y="731.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold">私</text>
+<rect x="1348.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1386.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1424.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1462.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1500.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1538.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1576.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1614.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1652.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="1690.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="1340.0" y="832.2" font-size="12" fill="#222" text-anchor="end" font-weight="bold">进程 B</text>
+<text x="1366.0" y="831.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1404.0" y="831.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1442.0" y="831.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1480.0" y="831.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1518.0" y="831.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1556.0" y="831.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1594.0" y="831.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1632.0" y="831.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1670.0" y="831.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<text x="1708.0" y="831.0" font-size="11" fill="#1f5fae" text-anchor="middle" font-weight="normal">→</text>
+<rect x="1728.0" y="814.0" width="36.0" height="26.0" rx="2" fill="#ffe6d2" fill-opacity="1" stroke="#c62828" stroke-width="1.8"/>
+<text x="1746.0" y="831.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold">私</text>
+<path d="M1366.0,638 V712" fill="none" stroke="#1f5fae" stroke-width="1.1" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<path d="M1556.0,638 V712" fill="none" stroke="#1f5fae" stroke-width="1.1" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<path d="M1708.0,638 V712" fill="none" stroke="#1f5fae" stroke-width="1.1" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<path d="M1350,638 C1308,724 1308,794 1352,812" fill="none" stroke="#1f5fae" stroke-width="1.1" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<text x="1538.0" y="700.0" font-size="10.5" fill="#1f5fae" text-anchor="middle" font-weight="normal">PTE 只读，指向页缓存里同一物理页（虚线框 = 没有自己的页）</text>
+<path d="M1746.0,638 V712" fill="none" stroke="#c62828" stroke-width="1.6" marker-end="url(#ar)"/>
+<path d="M1765.0,625.0 H1808 V827 H1767.0" fill="none" stroke="#c62828" stroke-width="1.4" marker-end="url(#ar)"/>
+<text x="1800.0" y="764.0" font-size="10.5" fill="#c62828" text-anchor="end" font-weight="normal">写 GOT 时各自</text>
+<text x="1800.0" y="778.0" font-size="10.5" fill="#c62828" text-anchor="end" font-weight="bold">写时复制 ②③</text>
+<rect x="1258.0" y="876.0" width="546.0" height="30.0" rx="5" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="1531.0" y="896.0" font-size="12.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">2 个进程：10 + 2 × 1 = 12 页；N 个：10 + N × 1</text>
+<rect x="30.0" y="946.0" width="14.0" height="14.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="50.0" y="958.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">代码页（LOAD #1，10 页，只读可执行）</text>
+<rect x="330.0" y="946.0" width="14.0" height="14.0" rx="2" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="350.0" y="958.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">数据页（LOAD #2：.dynamic .got .got.plt .data .bss，1 页，要写）</text>
+<rect x="760.0" y="946.0" width="14.0" height="14.0" rx="2" fill="#fff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="780.0" y="958.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">只有 PTE、没有自己的物理页</text>
+<rect x="30.0" y="980.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="40.0" y="998.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold"></text>
+<rect x="230.0" y="980.0" width="520.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="240.0" y="998.0" font-size="12" fill="#c62828" text-anchor="start" font-weight="bold">A 匿名内存 + pread</text>
+<rect x="750.0" y="980.0" width="520.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="760.0" y="998.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold">B 私有文件映射（xv6 现状）</text>
+<rect x="1270.0" y="980.0" width="560.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="1280.0" y="998.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">C 私有文件映射（Linux）</text>
+<rect x="30.0" y="1006.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="40.0" y="1024.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">VMA 记录</text>
+<rect x="230.0" y="1006.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="240.0" y="1024.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">vm_file = 0，只知道「一段要清零的内存」</text>
+<rect x="750.0" y="1006.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="760.0" y="1024.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">vm_file = libc.so，vm_pgoff = 页号</text>
+<rect x="1270.0" y="1006.0" width="560.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="1280.0" y="1024.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">同 B</text>
+<rect x="30.0" y="1032.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="40.0" y="1050.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">页的初始内容</text>
+<rect x="230.0" y="1032.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="240.0" y="1050.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">全 0；内容由 ld-xv6 用 pread 写进去</text>
+<rect x="750.0" y="1032.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="760.0" y="1050.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">文件对应页（内核缺页时读）</text>
+<rect x="1270.0" y="1032.0" width="560.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="1280.0" y="1050.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">文件对应页（页缓存里那一页）</text>
+<rect x="30.0" y="1058.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="40.0" y="1076.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">谁拷贝、何时拷</text>
+<rect x="230.0" y="1058.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="240.0" y="1076.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">用户态发起，mmap 后一次全拷</text>
+<rect x="750.0" y="1058.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="760.0" y="1076.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">内核缺页时，用到哪页拷哪页</text>
+<rect x="1270.0" y="1058.0" width="560.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="1280.0" y="1076.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">读：不拷；写：那一页写时复制</text>
+<rect x="30.0" y="1084.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="40.0" y="1102.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">每个进程拷几页</text>
+<rect x="230.0" y="1084.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="240.0" y="1102.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">11（含先清零 11 页）</text>
+<rect x="750.0" y="1084.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="760.0" y="1102.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">≤ 11（碰过的页）</text>
+<rect x="1270.0" y="1084.0" width="560.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="1280.0" y="1102.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">1（只有被写的数据页）</text>
+<rect x="30.0" y="1110.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="40.0" y="1128.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">两个进程能否共用代码页</text>
+<rect x="230.0" y="1110.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="240.0" y="1128.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">不能：内核不知道两块匿名页内容相同</text>
+<rect x="750.0" y="1110.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="760.0" y="1128.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">不能：私有分支不查页缓存</text>
+<rect x="1270.0" y="1110.0" width="560.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="1280.0" y="1128.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">能：同一 (inode, 页号) 一份物理页</text>
+<rect x="30.0" y="1136.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="40.0" y="1154.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">内存紧张时</text>
+<rect x="230.0" y="1136.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="240.0" y="1154.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">只能换出到 swap（xv6 没有 swap）</text>
+<rect x="750.0" y="1136.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="760.0" y="1154.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">同 A（xv6 现状）</text>
+<rect x="1270.0" y="1136.0" width="560.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="1280.0" y="1154.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">没写过的页直接丢，下次缺页再读文件</text>
+<rect x="30.0" y="1162.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="40.0" y="1180.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">写入会不会回到文件</text>
+<rect x="230.0" y="1162.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="240.0" y="1180.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">不会</text>
+<rect x="750.0" y="1162.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="760.0" y="1180.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">不会（MAP_PRIVATE）</text>
+<rect x="1270.0" y="1162.0" width="560.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="1280.0" y="1180.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">不会（写的是副本）</text>
+<rect x="30.0" y="1188.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="40.0" y="1206.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">用户态要做的事</text>
+<rect x="230.0" y="1188.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="240.0" y="1206.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">mmap + pread + 自己算段的位置</text>
+<rect x="750.0" y="1188.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="760.0" y="1206.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">每个 LOAD 一次 mmap；.bss 另补匿名页</text>
+<rect x="1270.0" y="1188.0" width="560.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<text x="1280.0" y="1206.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">同 B</text>
+<text x="30.0" y="1232.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：user/ldso.c load_libc（A）；kernel/mm/mmap.c handle_mm_fault 私有分支 / file_fill_page（B）、shared_page_get + pcache（C 要复用的共享页缓存）。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="644" height="291" patternTransform="rotate(-30)"><text x="42" y="145" font-family="Helvetica, Arial, sans-serif" font-size="42" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="363" y="266" font-family="Helvetica, Arial, sans-serif" font-size="42" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1860" height="1246" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>
