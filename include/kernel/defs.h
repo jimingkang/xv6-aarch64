@@ -261,6 +261,10 @@ uint64          kmanagedpages(void);
 uint64          kpcppages(void);
 struct cow_stat { uint64 shared, copied, reused; };
 extern struct cow_stat cow_stat;
+// mmap page cache: pages now cached, pages ever read into it, and private
+// file faults that mapped a cached page instead of copying it.
+struct pcache_stat { uint64 pages, filled, private_mapped; };
+extern struct pcache_stat pcache_stat;
 void            buddy_selftest(void);
 void            page_alloc_init(void);
 

@@ -14,6 +14,7 @@
 
 #define PGSIZE 4096UL
 #define PGROUNDUP(x) (((x) + PGSIZE - 1) & ~(PGSIZE - 1))
+#define PGROUNDDOWN(x) ((x) & ~(PGSIZE - 1))
 
 #define ET_DYN       3
 #define PT_DYNAMIC   2
@@ -78,9 +79,10 @@ static int xopen(const char *p) { return sc(SYS_open, (long)p, 0, 0, 0); }
 static int xclose(int fd) { return sc(SYS_close, fd, 0, 0, 0); }
 static int xpread(int fd, void *p, int n, uint64 off)
 { return sc(SYS_pread, fd, (long)p, n, off); }
-static void *xmmap(uint64 len, int prot, int flags, int fd, uint64 off)
+static void *xmmap_at(uint64 addr, uint64 len, int prot, int flags, int fd,
+                      uint64 off)
 {
-  return (void *)__syscall(SYS_mmap, 0, len, prot, flags, fd, off);
+  return (void *)__syscall(SYS_mmap, addr, len, prot, flags, fd, off);
 }
 static void xwrite(const char *s, int n)
 { sc(SYS_write, 2, (long)s, n, 0); }
@@ -299,15 +301,15 @@ static int load_libc(struct image *img)
   for(uint i = 0; i < eh.phnum; i++)
     if(ph[i].type == ELF_PROG_LOAD && ph[i].vaddr + ph[i].memsz > maxend)
       maxend = ph[i].vaddr + ph[i].memsz;
-  // A brk heap is data and must remain non-executable.  Load the DSO into a
-  // dedicated VMA instead: this also keeps ld.so independent of malloc's
-  // small-object arena and lets lazy-brk pages retain RW+NX permissions.
-  // This small loader has no mprotect(2) yet, so the bootstrap mapping is
-  // RWX while relocations are applied.  Segment-specific permissions can be
-  // tightened once mprotect is added.
-  char *base = xmmap(PGROUNDUP(maxend),
-                     PROT_READ | PROT_WRITE | PROT_EXEC,
-                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  // Map the DSO from the file, as Linux's ld.so does, so that its pages can
+  // come from the kernel's page cache: a read fault on a private file
+  // mapping maps the cached page itself, so every process shares one copy
+  // of libc's text until it stores to a page.  First reserve the whole image
+  // with one read+exec mapping of the file at offset 0 (this already is the
+  // text segment, whose vaddr equals its offset), then map each segment that
+  // differs over it with MAP_FIXED and its own permissions.
+  char *base = xmmap_at(0, PGROUNDUP(maxend), PROT_READ | PROT_EXEC,
+                        MAP_PRIVATE, fd, 0);
   if(base == (char *)-1)
     return -1;
   zero(img, sizeof(*img));
@@ -318,10 +320,35 @@ static int load_libc(struct image *img)
       img->dynamic = img->base + ph[i].vaddr;
       img->dynamicsz = ph[i].memsz;
     }
-    if(ph[i].type == ELF_PROG_LOAD && ph[i].filesz &&
-       xpread(fd, (void *)(img->base + ph[i].vaddr), ph[i].filesz,
-              ph[i].off) != (int)ph[i].filesz)
+    if(ph[i].type != ELF_PROG_LOAD)
+      continue;
+    uint64 va = ph[i].vaddr, start = PGROUNDDOWN(va);
+    uint64 fend = va + ph[i].filesz, mend = va + ph[i].memsz;
+    int prot = PROT_READ;
+    if(ph[i].flags & ELF_PROG_FLAG_WRITE)
+      prot |= PROT_WRITE;
+    if(ph[i].flags & ELF_PROG_FLAG_EXEC)
+      prot |= PROT_EXEC;
+    if((va - ph[i].off) % PGSIZE != 0)
       return -1;
+    // .data/.got: a writable private mapping of the file.  Its pages are
+    // still the cached ones until relocation writes them (copy-on-write).
+    if(ph[i].filesz && (va != ph[i].off || prot != (PROT_READ | PROT_EXEC)) &&
+       xmmap_at(img->base + start, PGROUNDUP(fend) - start, prot,
+                MAP_PRIVATE | MAP_FIXED, fd,
+                ph[i].off - (va - start)) == (void *)-1)
+      return -1;
+    if(mend > fend && (prot & PROT_WRITE)){
+      // .bss: clear the rest of the last file page (it holds whatever
+      // follows the segment in the file), then anonymous zero pages.
+      uint64 fpage = PGROUNDUP(fend);
+      zero((void *)(img->base + fend), fpage - fend);
+      if(mend > fpage &&
+         xmmap_at(img->base + fpage, PGROUNDUP(mend) - fpage, prot,
+                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) ==
+           (void *)-1)
+        return -1;
+    }
   }
   xclose(fd);
   return img->dynamic && parse_dynamic(img) == 0 ? 0 : -1;

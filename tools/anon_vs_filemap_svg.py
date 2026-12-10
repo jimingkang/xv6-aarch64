@@ -61,14 +61,14 @@ def main():
                       f'（GOT/数据）；共 0x{span:x} = {npg} 页：{ncode} 页代码 + {ndata} 页数据', size=12.5, anchor='middle', fill=GR)
     # answer banner
     s.rect(30, 74, W - 60, 50, fill=C['lyel'], stroke=GOLD, rx=6)
-    s.text(48, 96, '结论：在今天的 xv6 里两种做法都要把镜像从块缓存拷一份到每个进程的私有页，拷贝次数一样。', size=14, weight='bold', fill='#5a4100')
+    s.text(48, 96, '结论：A、B 两种做法都要把镜像从块缓存拷一份到每个进程的私有页，拷贝次数一样（这是 xv6 改动前的情况）。', size=14, weight='bold', fill='#5a4100')
     s.text(48, 116, '区别在于：谁来拷（用户态 pread / 内核缺页处理）、什么时候拷（一次全拷 / 用到哪页拷哪页）、内核是否知道这页「来自 libc.so 第 N 页」——'
-                    '只有知道来源，才能像 Linux 那样让只读页直接共用页缓存（C 栏），一次都不拷。', size=12.5, fill='#5a4100')
+                    '只有知道来源，才能让只读页直接共用页缓存（C 栏，现在的 xv6 和 Linux），一次都不拷。', size=12.5, fill='#5a4100')
 
     lanes = [
-        ('A', '匿名内存 + pread（ld-xv6 现在的做法）', R, C['lred']),
-        ('B', '私有文件映射 MAP_PRIVATE + fd（xv6 内核现状）', P, C['lpur']),
-        ('C', '私有文件映射，读缺页走页缓存（Linux）', G, C['lgreen']),
+        ('A', '匿名内存 + pread（ld-xv6 原来的做法）', R, C['lred']),
+        ('B', '私有文件映射 MAP_PRIVATE + fd（xv6 改动前）', P, C['lpur']),
+        ('C', '私有文件映射，读缺页走页缓存（Linux；xv6 现在）', G, C['lgreen']),
     ]
     lw, gap, x0, y0 = 586, 18, 30, 140
     steps = {
@@ -204,13 +204,13 @@ def main():
     # comparison table
     ty = ly + 34
     rows = [
-        ('', 'A 匿名内存 + pread', 'B 私有文件映射（xv6 现状）', 'C 私有文件映射（Linux）'),
+        ('', 'A 匿名内存 + pread（原 ld-xv6）', 'B 私有文件映射（xv6 改动前）', 'C 私有文件映射（Linux；xv6 现在）'),
         ('VMA 记录', 'vm_file = 0，只知道「一段要清零的内存」', 'vm_file = libc.so，vm_pgoff = 页号', '同 B'),
         ('页的初始内容', '全 0；内容由 ld-xv6 用 pread 写进去', '文件对应页（内核缺页时读）', '文件对应页（页缓存里那一页）'),
         ('谁拷贝、何时拷', '用户态发起，mmap 后一次全拷', '内核缺页时，用到哪页拷哪页', '读：不拷；写：那一页写时复制'),
         ('每个进程拷几页', f'{npg}（含先清零 {npg} 页）', f'≤ {npg}（碰过的页）', f'{ndata}（只有被写的数据页）'),
         ('两个进程能否共用代码页', '不能：内核不知道两块匿名页内容相同', '不能：私有分支不查页缓存', '能：同一 (inode, 页号) 一份物理页'),
-        ('内存紧张时', '只能换出到 swap（xv6 没有 swap）', '同 A（xv6 现状）', '没写过的页直接丢，下次缺页再读文件'),
+        ('内存紧张时', '只能换出到 swap（xv6 没有 swap）', '同 A', '没写过的页可直接丢，下次缺页再读文件（Linux）'),
         ('写入会不会回到文件', '不会', '不会（MAP_PRIVATE）', '不会（写的是副本）'),
         ('用户态要做的事', 'mmap + pread + 自己算段的位置', '每个 LOAD 一次 mmap；.bss 另补匿名页', '同 B'),
     ]
@@ -227,7 +227,7 @@ def main():
                    weight='bold' if hdr else 'normal', fill=(colr if (i == 0 and colr) else '#222'))
             xx += cws[j]
     h = ty + len(rows) * rh + 24
-    s.text(30, h - 6, '源码：user/ldso.c load_libc（A）；kernel/mm/mmap.c handle_mm_fault 私有分支 / file_fill_page（B）、shared_page_get + pcache（C 要复用的共享页缓存）。',
+    s.text(30, h - 6, '源码：user/ldso.c load_libc（A 是旧版，C 是现版）；kernel/mm/mmap.c __handle_mm_fault 私有文件分支 → shared_page_get + get_page，PTE 只读 + PTE_COW；vm.c cow_break → put_user_page。',
            size=10.5, fill=GR)
     out = os.path.join(OUT, 'anon-vs-filemap.svg')
     s.save(out, h + 8)

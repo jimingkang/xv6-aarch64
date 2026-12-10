@@ -11,7 +11,13 @@
 //   pcache.lock    spinlock: the shared page cache.
 //
 // Page ownership:
-//   private (anonymous or MAP_PRIVATE file)  one PTE owns a kalloc() page
+//   private anonymous, or a private file     one PTE owns a kalloc() page
+//   page that has been written               (shared copy-on-write by fork)
+//   private file page, not yet written       the page-cache page itself,
+//                                            mapped read-only + PTE_COW; the
+//                                            PTE holds a page reference and a
+//                                            mapcount, the first store copies
+//                                            it (Linux filemap_fault + do_wp_page)
 //   shared file                              a pcache_page, mapcount = PTEs;
 //                                            freed with its last mapping
 //   shared anonymous (and /dev/zero)         a pcache_page kept until the
@@ -45,13 +51,18 @@
 #define MAXUVA (1ULL << 38)     // TTBR0 covers [0, 256 GiB)
 
 static struct kmem_cache vma_cache;
+struct pcache_stat pcache_stat;
 
 // ---------------------------------------------------------------------------
-// Shared page cache.  A page shared by MAP_SHARED mappings is identified by
+// Page cache.  A page shared by MAP_SHARED mappings, or read through a
+// MAP_PRIVATE file mapping, is identified by
 // (key, index): key is the in-memory inode for a file (all struct files of
 // one inode share it) or the shm_object of shared anonymous memory; index is
-// the page offset within that object.  A file page lives exactly as long as
-// some PTE maps it: dirty pages are written back before their last mapping
+// the page offset within that object.  mapcount counts every PTE that maps
+// the page, shared or private; a private PTE also holds a page reference, so
+// the page count is 1 (the cache) + private PTEs and cow_break() always copies
+// rather than reuses it.  A file page lives exactly as long as some PTE maps
+// it: dirty pages are written back before their last mapping
 // goes away, so dropping the entry loses nothing.  An anonymous page has no
 // backing store and lives as long as its shm_object (Linux shmem inode),
 // which every VMA sharing the memory references, mapped or not.
@@ -77,6 +88,18 @@ static struct {
   struct kmem_cache page_cache;
   struct kmem_cache shm_cache;
 } pcache;
+
+// Release a page that has left the hash (pcache.lock not held).
+static void
+pcache_free(struct pcache_page *p)
+{
+  struct page *pg = virt_to_page(P2V(p->pa));
+
+  pg->flags &= ~PG_pcache;
+  pg->freelist = 0;
+  kfree(P2V(p->pa));
+  kmem_cache_free(&pcache.page_cache, p);
+}
 
 static struct pcache_page**
 pcache_slot(uint64 key, uint64 index)
@@ -122,11 +145,35 @@ pcache_put(uint64 key, uint64 index, int keep)
   if(--p->mapcount == 0 && !keep){
     *pp = p->next;
     pa = p->pa;
+    pcache_stat.pages--;
   }
   release(&pcache.lock);
-  if(pa){
-    kfree(P2V(pa));
-    kmem_cache_free(&pcache.page_cache, p);
+  if(pa)
+    pcache_free(p);
+}
+
+// A private PTE stops mapping pg: drop its page reference and, for a
+// page-cache page, its mapping.  Called for every private user page that is
+// unmapped or replaced by a copy-on-write copy (vm.c cow_break).
+void
+put_user_page(struct page *pg)
+{
+  struct pcache_page *p = (pg->flags & PG_pcache) ? pg->freelist : 0;
+
+  put_page(pg);
+  if(p)
+    pcache_put(p->key, p->index, 0);
+}
+
+// One more private PTE maps pg (fork).
+static void
+get_user_page(struct page *pg)
+{
+  get_page(pg);
+  if(pg->flags & PG_pcache){
+    acquire(&pcache.lock);
+    ((struct pcache_page *)pg->freelist)->mapcount++;
+    release(&pcache.lock);
   }
 }
 
@@ -170,8 +217,8 @@ shm_put(uint64 key)
       if(p->mapcount != 0)
         panic("shm_put: page still mapped");
       *pp = p->next;
-      kfree(P2V(p->pa));
-      kmem_cache_free(&pcache.page_cache, p);
+      pcache_stat.pages--;
+      pcache_free(p);
     }
   }
   release(&pcache.lock);
@@ -440,6 +487,10 @@ shared_page_get(struct vm_area_struct *vma, uint64 index, uint64 *pa)
   np->index = index;
   np->pa = V2P(mem);
   np->mapcount = 1;
+  virt_to_page(mem)->flags |= PG_pcache;
+  virt_to_page(mem)->freelist = np;
+  pcache_stat.pages++;
+  pcache_stat.filled++;
   np->next = *pcache_slot(key, index);
   *pcache_slot(key, index) = np;
   release(&pcache.lock);
@@ -452,7 +503,7 @@ __handle_mm_fault(struct vmspace *vm, uint64 va, int flags)
 {
   struct vm_area_struct *vma = find_vma(vm, va);
   int write = (flags & FAULT_FLAG_WRITE) != 0;
-  int special = 0, r;
+  int special = 0, cached = 0, r;
   uint64 index, pa;
   pte_t *pte;
 
@@ -499,6 +550,15 @@ __handle_mm_fault(struct vmspace *vm, uint64 va, int flags)
   } else if(vma->vm_flags & VM_SHARED){
     if((r = shared_page_get(vma, index, &pa)) != VM_FAULT_OK)
       return r;
+  } else if(vma->vm_file && !write){
+    // Private file page, read: map the page-cache page itself, read-only
+    // (Linux filemap_fault).  Every process mapping the same page of the
+    // file shares one frame until it stores to it; cow_break() then gives
+    // it a private copy.
+    if((r = shared_page_get(vma, index, &pa)) != VM_FAULT_OK)
+      return r;
+    get_page(virt_to_page(P2V(pa)));
+    cached = 1;
   } else {
     char *mem = kalloc();
     if(mem == 0)
@@ -515,7 +575,7 @@ __handle_mm_fault(struct vmspace *vm, uint64 va, int flags)
 
   // A shared file page starts clean (read-only) unless this is the store
   // that dirties it.  Private and anonymous pages get the VMA's permission.
-  int writable = (vma->vm_flags & VM_WRITE) &&
+  int writable = (vma->vm_flags & VM_WRITE) && !cached &&
                  (!vma_is_shared_file(vma) || write);
   if((vma->vm_flags & VM_EXEC) && !special)
     sync_icache_page(pa);
@@ -528,12 +588,17 @@ __handle_mm_fault(struct vmspace *vm, uint64 va, int flags)
       ;
     else if(vma->vm_flags & VM_SHARED)
       pcache_put(vma_key(vma), index, vma->vm_file == 0);
+    else if(cached)
+      put_user_page(virt_to_page(P2V(pa)));
     else
       kfree(P2V(pa));
     return pte ? VM_FAULT_OK : VM_FAULT_OOM;
   }
   *pte = PA2PTE(pa) | vma_pte_flags(vma, writable) | PTE_AF | PTE_V |
-         (special ? PTE_SPECIAL : 0);
+         (special ? PTE_SPECIAL : 0) |
+         (cached && (vma->vm_flags & VM_WRITE) ? PTE_COW : 0);
+  if(cached)
+    pcache_stat.private_mapped++;
   flush_tlb();
   release(&vm->lock);
   return VM_FAULT_OK;
@@ -771,7 +836,7 @@ zap_range(struct vm_area_struct *vma, uint64 start, uint64 end, int writeback)
       if(vma->vm_flags & VM_SHARED)
         pcache_put(vma_key(vma), batch[i].index, vma->vm_file == 0);
       else
-        put_page(virt_to_page(P2V(batch[i].pa)));   // may be COW-shared
+        put_user_page(virt_to_page(P2V(batch[i].pa)));  // COW / page cache
     }
   }
 }
@@ -1021,7 +1086,7 @@ dup_mmap(struct vmspace *old, struct vmspace *new)
         // Private page: share copy-on-write, like uvmcopy().
         if((*pte & PTE_U) && (*pte & PTE_RO) == 0)
           *pte |= PTE_RO | PTE_COW;
-        get_page(virt_to_page(P2V(PTE2PA(*pte))));
+        get_user_page(virt_to_page(P2V(PTE2PA(*pte))));
         *npte = *pte;
         cow_stat.shared++;
       }

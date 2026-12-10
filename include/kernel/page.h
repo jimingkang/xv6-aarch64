@@ -84,6 +84,7 @@ struct page {
 #define PG_head     0x04        // first page of an allocated order > 0 block
 #define PG_slab     0x08        // owned by a kmem_cache (kfree() routes there)
 #define PG_pcp      0x10        // free, parked on a per-CPU list
+#define PG_pcache   0x20        // in mmap's page cache; freelist -> pcache_page
 
 struct free_area {
   struct list_head free_list;
@@ -107,6 +108,7 @@ void         drain_all_pages(void);            // per-CPU lists -> buddy
 
 void         get_page(struct page *pg);
 void         put_page(struct page *pg);         // frees an order-0 page at 0
+void         put_user_page(struct page *pg);    // put_page + page-cache map count (mmap.c)
 int          page_count(struct page *pg);
 
 // Fill buf with a /proc/buddyinfo style line; returns bytes written.

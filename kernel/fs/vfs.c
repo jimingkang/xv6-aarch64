@@ -641,7 +641,13 @@ proc_memread(int iomem, uint64 off, void *dst, int n)
     p = putnum(p, limit, cow_stat.copied);
     p = putstr(p, limit, " pages\nCowReused:      ");
     p = putnum(p, limit, cow_stat.reused);
-    p = putstr(p, limit, " pages\nMemorySource:   ");
+    p = putstr(p, limit, " pages\nPageCache:      ");
+    p = putnum(p, limit, pcache_stat.pages);
+    p = putstr(p, limit, " pages (mmap)\nPcacheFilled:   ");
+    p = putnum(p, limit, pcache_stat.filled);
+    p = putstr(p, limit, " pages\nPcachePrivMap:  ");
+    p = putnum(p, limit, pcache_stat.private_mapped);
+    p = putstr(p, limit, " faults\nMemorySource:   ");
     p = putstr(p, limit, memblock_source);
     p = putstr(p, limit, "\nSee /proc/iomem for the physical layout, /proc/buddyinfo and /proc/slabinfo for the allocators.\n");
   } else {

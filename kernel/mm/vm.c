@@ -948,7 +948,7 @@ cow_break(pagetable_t pagetable, struct spinlock *lk, uint64 va)
   // Every CPU must stop using the old translation before the reference is
   // dropped: the other sharer may free the page as soon as it is the last.
   flush_tlb();
-  put_page(pg);
+  put_user_page(pg);              // may be a page-cache page (private file map)
   cow_stat.copied++;
   MMTRACE("cow: va %p copied pa %p -> new pa %p\n", va, pa, V2P(mem));
  out:

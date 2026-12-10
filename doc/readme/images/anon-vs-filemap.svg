@@ -1,13 +1,13 @@
 <svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1860" height="1246" viewBox="0 0 1860 1246" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1860" height="1246" fill="#fafbfc"/><text x="930.0" y="34.0" font-size="21" fill="#222" text-anchor="middle" font-weight="bold">匿名内存 + pread  对比  私有文件映射：同样把 libc.so 装进进程，区别在哪里</text>
 <text x="930.0" y="58.0" font-size="12.5" fill="#666" text-anchor="middle" font-weight="normal">libc.so：LOAD #1 文件 0x0+0x97f2 → 0x0（代码、只读），LOAD #2 文件 0x97f8+0x374 → 0xa7f8（GOT/数据）；共 0xb000 = 11 页：10 页代码 + 1 页数据</text>
 <rect x="30.0" y="74.0" width="1800.0" height="50.0" rx="6" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
-<text x="48.0" y="96.0" font-size="14" fill="#5a4100" text-anchor="start" font-weight="bold">结论：在今天的 xv6 里两种做法都要把镜像从块缓存拷一份到每个进程的私有页，拷贝次数一样。</text>
-<text x="48.0" y="116.0" font-size="12.5" fill="#5a4100" text-anchor="start" font-weight="normal">区别在于：谁来拷（用户态 pread / 内核缺页处理）、什么时候拷（一次全拷 / 用到哪页拷哪页）、内核是否知道这页「来自 libc.so 第 N 页」——只有知道来源，才能像 Linux 那样让只读页直接共用页缓存（C 栏），一次都不拷。</text>
+<text x="48.0" y="96.0" font-size="14" fill="#5a4100" text-anchor="start" font-weight="bold">结论：A、B 两种做法都要把镜像从块缓存拷一份到每个进程的私有页，拷贝次数一样（这是 xv6 改动前的情况）。</text>
+<text x="48.0" y="116.0" font-size="12.5" fill="#5a4100" text-anchor="start" font-weight="normal">区别在于：谁来拷（用户态 pread / 内核缺页处理）、什么时候拷（一次全拷 / 用到哪页拷哪页）、内核是否知道这页「来自 libc.so 第 N 页」——只有知道来源，才能让只读页直接共用页缓存（C 栏，现在的 xv6 和 Linux），一次都不拷。</text>
 <rect x="30.0" y="140.0" width="586.0" height="790.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
 <rect x="30.0" y="140.0" width="586.0" height="36.0" rx="8" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
 <circle cx="52" cy="158" r="12" fill="#c62828"/>
 <text x="52.0" y="163.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">A</text>
-<text x="72.0" y="164.0" font-size="14.5" fill="#c62828" text-anchor="start" font-weight="bold">匿名内存 + pread（ld-xv6 现在的做法）</text>
+<text x="72.0" y="164.0" font-size="14.5" fill="#c62828" text-anchor="start" font-weight="bold">匿名内存 + pread（ld-xv6 原来的做法）</text>
 <circle cx="52" cy="196" r="8" fill="none" stroke="#c62828"/>
 <text x="52.0" y="200.0" font-size="10.5" fill="#c62828" text-anchor="middle" font-weight="bold">1</text>
 <text x="68.0" y="200.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap(0, 0xb000, RWX, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)</text>
@@ -72,7 +72,7 @@
 <rect x="634.0" y="140.0" width="586.0" height="36.0" rx="8" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
 <circle cx="656" cy="158" r="12" fill="#7b3fb3"/>
 <text x="656.0" y="163.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">B</text>
-<text x="676.0" y="164.0" font-size="14.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">私有文件映射 MAP_PRIVATE + fd（xv6 内核现状）</text>
+<text x="676.0" y="164.0" font-size="14.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">私有文件映射 MAP_PRIVATE + fd（xv6 改动前）</text>
 <circle cx="656" cy="196" r="8" fill="none" stroke="#7b3fb3"/>
 <text x="656.0" y="200.0" font-size="10.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">1</text>
 <text x="672.0" y="200.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap(0, 0xa000, R|X, MAP_PRIVATE, fd, 0)        // LOAD #1</text>
@@ -135,7 +135,7 @@
 <rect x="1238.0" y="140.0" width="586.0" height="36.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.6"/>
 <circle cx="1260" cy="158" r="12" fill="#2e7d32"/>
 <text x="1260.0" y="163.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">C</text>
-<text x="1280.0" y="164.0" font-size="14.5" fill="#2e7d32" text-anchor="start" font-weight="bold">私有文件映射，读缺页走页缓存（Linux）</text>
+<text x="1280.0" y="164.0" font-size="14.5" fill="#2e7d32" text-anchor="start" font-weight="bold">私有文件映射，读缺页走页缓存（Linux；xv6 现在）</text>
 <circle cx="1260" cy="196" r="8" fill="none" stroke="#2e7d32"/>
 <text x="1260.0" y="200.0" font-size="10.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">1</text>
 <text x="1276.0" y="200.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">同 B：两次 mmap(MAP_PRIVATE, fd)，VMA 记着文件和页号</text>
@@ -241,11 +241,11 @@
 <rect x="30.0" y="980.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="40.0" y="998.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold"></text>
 <rect x="230.0" y="980.0" width="520.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="240.0" y="998.0" font-size="12" fill="#c62828" text-anchor="start" font-weight="bold">A 匿名内存 + pread</text>
+<text x="240.0" y="998.0" font-size="12" fill="#c62828" text-anchor="start" font-weight="bold">A 匿名内存 + pread（原 ld-xv6）</text>
 <rect x="750.0" y="980.0" width="520.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="760.0" y="998.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold">B 私有文件映射（xv6 现状）</text>
+<text x="760.0" y="998.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold">B 私有文件映射（xv6 改动前）</text>
 <rect x="1270.0" y="980.0" width="560.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="1280.0" y="998.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">C 私有文件映射（Linux）</text>
+<text x="1280.0" y="998.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">C 私有文件映射（Linux；xv6 现在）</text>
 <rect x="30.0" y="1006.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="40.0" y="1024.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">VMA 记录</text>
 <rect x="230.0" y="1006.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
@@ -291,9 +291,9 @@
 <rect x="230.0" y="1136.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="240.0" y="1154.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">只能换出到 swap（xv6 没有 swap）</text>
 <rect x="750.0" y="1136.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="760.0" y="1154.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">同 A（xv6 现状）</text>
+<text x="760.0" y="1154.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">同 A</text>
 <rect x="1270.0" y="1136.0" width="560.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="1280.0" y="1154.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">没写过的页直接丢，下次缺页再读文件</text>
+<text x="1280.0" y="1154.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">没写过的页可直接丢，下次缺页再读文件（Linux）</text>
 <rect x="30.0" y="1162.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="40.0" y="1180.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">写入会不会回到文件</text>
 <rect x="230.0" y="1162.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
@@ -310,6 +310,6 @@
 <text x="760.0" y="1206.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">每个 LOAD 一次 mmap；.bss 另补匿名页</text>
 <rect x="1270.0" y="1188.0" width="560.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="1280.0" y="1206.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">同 B</text>
-<text x="30.0" y="1232.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：user/ldso.c load_libc（A）；kernel/mm/mmap.c handle_mm_fault 私有分支 / file_fill_page（B）、shared_page_get + pcache（C 要复用的共享页缓存）。</text>
+<text x="30.0" y="1232.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：user/ldso.c load_libc（A 是旧版，C 是现版）；kernel/mm/mmap.c __handle_mm_fault 私有文件分支 → shared_page_get + get_page，PTE 只读 + PTE_COW；vm.c cow_break → put_user_page。</text>
 <g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="644" height="291" patternTransform="rotate(-30)"><text x="42" y="145" font-family="Helvetica, Arial, sans-serif" font-size="42" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="363" y="266" font-family="Helvetica, Arial, sans-serif" font-size="42" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1860" height="1246" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

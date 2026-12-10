@@ -13,7 +13,7 @@
 相关文档：`readme_process_trap.md` 第二部分（写时复制、页缓存、mmap），书第 4.7 节和第 8.5 节。
 
 > **两套实现**：第 1–10 节描述的是云端实验分支 `wip-cow-mmap-ldso` 上的 `/lib/ld.so`（用 mmap 从页缓存装载 libc、全系统共享、写时复制）。
-> 你源码树 `rpi3-dynmodel` 当前使用的是 **`/lib/ld-xv6.so`**：先用匿名 `mmap` 要一块 RWX 区域，再用 `pread` 把 libc 读进去，每个进程一份私有副本。它的完整分析见**第 11 节**。
+> 你源码树 `rpi3-dynmodel` 当前使用的是 **`/lib/ld-xv6.so`**。第 11–19 节分析的是它较早的装载方式：先用匿名 `mmap` 要一块 RWX 区域，再用 `pread` 把 libc 读进去，每个进程一份私有副本。现在它改为按段 `mmap(MAP_PRIVATE)` libc.so 文件，代码页由内核页缓存共享，见**第 21 节**。
 > PLT/GOT 机制（第 3 节）、重定位类型（第 7 节）对两者完全相同。
 
 ---
@@ -693,8 +693,78 @@ asm volatile("dsb ish; isb");
 
 （`python3 tools/anon_vs_filemap_svg.py` 生成，页数读自 `user/libc.so`。）
 
-在今天的 xv6 里，两种做法都要把 libc 的镜像从块缓存拷一份到每个进程的私有页，拷贝次数一样。区别有三点：
+在改动前的 xv6 里（A、B 两栏），两种做法都要把 libc 的镜像从块缓存拷一份到每个进程的私有页，拷贝次数一样。现在 xv6 已经按 C 栏实现，见第 21 节。A、B 的区别有三点：
 
 - **谁来拷、什么时候拷**：匿名内存由 ld-xv6 自己用 `pread` 一次把 11 页全读进来，而且每页先被缺页处理清零一次再被覆盖；私有文件映射由内核在缺页时用 `file_fill_page` 读，用到哪页读哪页。
 - **内核知不知道页的来源**：匿名 VMA 的 `vm_file = 0`，内核只知道「一段要清零的内存」；文件映射的 VMA 记着 `libc.so` 和页号。
-- **能不能共享**：只有知道来源，才可能像 Linux 那样让读缺页直接映射页缓存里的那一页（C 栏），代码页全系统一份，只有写 GOT 的数据页按写时复制变成私有。xv6 的 `handle_mm_fault` 私有分支现在不查页缓存，所以 B 栏和 A 栏一样不共享；要得到 C 栏，需要让私有文件映射的读缺页走 `shared_page_get` 那套页缓存，写缺页再复制。
+- **能不能共享**：只有知道来源，才可能像 Linux 那样让读缺页直接映射页缓存里的那一页（C 栏），代码页全系统一份，只有写 GOT 的数据页按写时复制变成私有。改动前 xv6 的 `handle_mm_fault` 私有分支不查页缓存，所以 B 栏和 A 栏一样不共享；第 21 节让私有文件映射的读缺页走 `shared_page_get` 那套页缓存，写缺页再复制，得到 C 栏。
+
+## 21. 实现：私有文件映射的读缺页走页缓存，libc 代码全系统一份
+
+### 21.1 页缓存（pcache）和块缓存（bcache）的区别
+
+![页缓存与块缓存](images/pcache-vs-bcache.svg)
+
+（`python3 tools/pcache_vs_bcache_svg.py` 生成。）
+
+两者都是内核里的「文件内容在内存里的副本」，但层次、单位和用途都不同：
+
+| | 块缓存 bcache（`kernel/fs/bio.c`） | 页缓存 pcache（`kernel/mm/mmap.c`） |
+|---|---|---|
+| 缓存的是什么 | 块设备上的一个块 | 某个文件（或共享匿名对象）的一页 |
+| 索引 | (dev, 块号) | (inode 指针, 文件内页号)；匿名共享内存用 shm_object |
+| 单位 | 设备块大小：512 B（整卡扇区）、1 KB（xv6fs）、4 KB（ext2） | 一个 4 KB 物理页 |
+| 容量 | 固定 `NBUF = 64` 个 buf，LRU 复用 | 不固定：映射到才有，最后一个映射消失就释放 |
+| 谁用 | 所有文件系统读写：`read()`、`write()`、目录、inode、日志 | 只有 mmap：共享映射，以及现在的私有文件映射的读缺页 |
+| 能不能映射给用户进程 | 不能：buf 是内核临时借用的，`brelse` 后可能装别的块 | 能：PTE 直接指向这一页 |
+| 并发 | 每个 buf 一把 sleeplock，一次一个使用者 | 只读页可同时被多个进程的 PTE 映射（mapcount） |
+| 和磁盘的一致 | bwrite / 日志提交 | 共享映射的脏页在 msync、munmap、exit 时写回 |
+
+数据的流向是：磁盘 →（`bread`）→ bcache 的块 →（`read_at`，即 `file_fill_page`）→ pcache 的页 →（PTE）→ 进程。所以页缓存的内容是从块缓存拷过来的，页缓存在块缓存之上。Linux 里 `read()` 也直接走页缓存（块缓存只剩元数据），xv6 的 `read()` 仍然只走块缓存，不经过 pcache。
+
+### 21.2 改了什么
+
+内核（`kernel/mm/mmap.c`、`kernel/mm/vm.c`、`include/kernel/page.h`）：
+
+1. **读缺页**：`__handle_mm_fault` 新增「私有文件映射、读访问」分支。它调用 `shared_page_get` 拿到页缓存里的那一页（没有就从文件读一次），再对它 `get_page`，然后把 PTE 设成只读；如果 VMA 可写，再加上 `PTE_COW`。
+2. **计数约定**：`mapcount` 统计映射这一页的所有 PTE，共享和私有都算，最后一个映射消失时释放；私有 PTE 另外还持有一个页引用，所以 `page_count = 1（缓存）+ 私有 PTE 数` ≥ 2。这样现成的 `cow_break` 永远会复制，不会走「最后一个共享者，原地改可写」那条路去改缓存。
+3. **反向指针**：页缓存的页打上 `PG_pcache`，`struct page` 的 `freelist` 字段指向它的 `pcache_page`（相当于 Linux 的 `page->mapping`）。新增的 `put_user_page` 会先 `put_page`，再对 `PG_pcache` 页做 `pcache_put`。三处释放私有用户页的地方都改用它：
+   - `cow_break` 复制之后；
+   - `zap_range`（munmap、exit）；
+   - 缺页竞争失败时撤销。
+
+   fork（`dup_mmap`）复制私有 PTE 时改用 `get_user_page`，同时增加页引用和 `mapcount`。
+4. **统计**：`/proc/meminfo` 新增三行：
+   - `PageCache`：当前在缓存里的页数；
+   - `PcacheFilled`：累计从文件读进缓存的页数；
+   - `PcachePrivMap`：累计由私有映射直接映射缓存页的缺页次数。
+
+用户态（`user/ldso.c` 的 `load_libc`）：
+
+- 不再用「匿名 mmap 加 pread」，改成和 Linux 的 ld.so 一样按段映射文件：
+  1. `mmap(0, 0xb000, R|X, MAP_PRIVATE, fd, 0)`：占住整个映像，同时也就是代码段（LOAD #1 的 vaddr 等于文件偏移）；
+  2. `mmap(base + 0xa000, 0x1000, R|W, MAP_PRIVATE|MAP_FIXED, fd, 0x9000)`：数据段（`.dynamic .got .got.plt .data`）；
+  3. 把 `.bss` 所在页里 `p_filesz` 之后的部分清零；`.bss` 如果超过这一页，再补匿名页。
+- 基址仍然是 `0x3fefff5000`，第 13–19 节的地址都不变。
+- libc 不再是 RWX：代码段只读可执行，数据段可读写但不可执行。
+
+### 21.3 一次 printf 绑定现在怎样经过页缓存
+
+- **ld-xv6 读 libc 的 `.dynsym` / `.dynstr`**：读缺页命中页缓存，PTE 只读，不拷贝。
+- **relocate 写 `.got.plt`（0x3feffffa08 等）**：写到只读 + `PTE_COW` 的页上，触发 `cow_break`，复制出这一页的私有副本，再对缓存页调用 `put_user_page`。
+- **ls 执行 `printf`（libc 代码页）**：取指缺页命中页缓存，和 sh、cat 等进程共用同一个物理页。
+
+### 21.4 测试（QEMU raspi3b）
+
+- 登录后连续运行 `cat /proc/meminfo`、`ls`、`echo`，以及管道 `ls /bin | wc`：
+  - `PageCache` 稳定在 6 页，即 libc 实际被用到的代码页；
+  - `PcacheFilled` 只缓慢增长：所有进程都缓存命中，只有缓存页在没人映射时被释放后才重新读入；
+  - `PcachePrivMap` 随进程数增长。
+- 以下测试全部通过：
+  - `mmaptest`：43 项全过，包括 file private 的五项：内容正确、末页尾部为零、写入不回文件、偏移、拒绝非对齐偏移；
+  - `cowtest`；
+  - `forktest`；
+  - `clonetest`：含 vfork 加 exec；
+  - `posixtest`；
+  - `threadtest`。
+- 跑完之后 `PageCache` 回到 6 页，没有泄漏。

@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Page cache (pcache, mm/mmap.c) vs. buffer cache (bcache, fs/bio.c).
+
+  python3 tools/pcache_vs_bcache_svg.py  ->  doc/readme/images/pcache-vs-bcache.svg
+
+Left: where each cache sits between the disk and a process, following one
+page of /lib/libc.so (ext2, 4 KiB blocks) and one read() call.  Right: the
+two caches side by side.
+"""
+import os, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rpi3_sdio_wifi_svg import Svg, C  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'doc/readme/images')
+W = 1820
+B, O, R, G, GR, P, T, GOLD = C['blue'], C['orange'], C['red'], C['green'], C['gray'], C['purple'], C['teal'], C['gold']
+
+
+def path(s, d, col, sw=1.6, dash=False):
+    da = ' stroke-dasharray="6 4"' if dash else ''
+    s.o(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{sw}"{da} marker-end="url(#ar)"/>')
+
+
+def box(s, x, y, w, h, title, lines, col, fill, tsize=14):
+    s.rect(x, y, w, h, fill=fill, stroke=col, rx=7, sw=1.6)
+    s.text(x + 14, y + 23, title, size=tsize, weight='bold', fill=col)
+    for i, t in enumerate(lines):
+        s.text(x + 14, y + 46 + i * 19, t, size=11.6, mono=t[:1].isascii() and not t.startswith('('), fill='#333')
+
+
+def cells(s, x, y, n, cw, ch, fill, stroke, labels=None, dash=False):
+    for i in range(n):
+        s.rect(x + i * cw, y, cw - 3, ch, fill=fill, stroke=stroke, rx=2, dash=dash)
+        if labels:
+            s.text(x + i * cw + (cw - 3) / 2, y + ch / 2 + 4, labels[i], size=10, anchor='middle', mono=True)
+
+
+def main():
+    s = Svg(W)
+    s.text(W / 2, 34, '页缓存 pcache 与块缓存 bcache：两层缓存，各管一件事', size=21, anchor='middle', weight='bold')
+    s.text(W / 2, 58, '左：/lib/libc.so 的一页怎样从磁盘到达进程；右：两者逐项对比（xv6-aarch64，rpi3-lock）',
+           size=12.5, anchor='middle', fill=GR)
+
+    # ---------------- left: layers ----------------
+    L, LW = 30, 900
+    # processes
+    py = 86
+    box(s, L, py, 280, 128, '进程 A：/bin/ls', ['mmap(libc.so, MAP_PRIVATE)', 'PTE → 页缓存的页（只读）',
+                                                'read(fd, buf, n) → buf 在自己的页'], B, C['lblue'])
+    box(s, L + 310, py, 280, 128, '进程 B：/bin/sh', ['mmap(libc.so, MAP_PRIVATE)', 'PTE → 同一个物理页',
+                                                  '写 .got.plt → 写时复制成私有页'], B, C['lblue'])
+    box(s, L + 620, py, 280, 128, '进程 C：cat /lib/libc.so', ['read(fd, buf, 4096)', '不 mmap：不经过页缓存',
+                                                           '数据直接从块缓存拷到 buf'], P, C['lpur'])
+    # syscall/fault boundary
+    s.o(f'<line x1="{L}" y1="{py + 150}" x2="{L + LW}" y2="{py + 150}" stroke="#999" stroke-dasharray="8 5"/>')
+    s.text(L + 850, py + 145, '用户态 EL0 ↑   内核 EL1 ↓', size=11, anchor='end', fill=GR)
+
+    # pcache
+    cy = py + 196
+    s.rect(L, cy, 590, 250, fill=C['lgreen'], stroke=G, rx=8, sw=1.8)
+    s.text(L + 14, cy + 25, '页缓存 pcache', size=15, weight='bold', fill=G)
+    s.text(L + 450, cy + 25, 'kernel/mm/mmap.c', size=12, mono=True, fill=G)
+    cells(s, L + 24, cy + 40, 6, 74, 40, '#ffffff', G, ['ls 0', 'ls 1', 'libc 0', 'libc 1', 'libc 2', 'libc 9'])
+    s.text(L + 24, cy + 102, '哈希：(key = inode 指针, index = 文件内页号) → struct pcache_page；单位 4 KB 物理页', size=11.2, fill='#333')
+    s.text(L + 24, cy + 121, 'PTE 可以直接指向这些页', size=11.2, fill='#333')
+    for i, t in enumerate(['inode=libc', 'idx 1', 'idx 2', 'idx 3', 'idx 9', 'inode=ls']):
+        pass
+    s.text(L + 24, cy + 146 - 2, 'pcache_page { key, index, pa, mapcount }', size=11.2, mono=True, fill=G)
+    s.text(L + 24, cy + 165, 'mapcount = 映射这页的 PTE 数（共享 + 私有）', size=11.2, fill='#333')
+    s.text(L + 24, cy + 184, 'struct page：flags |= PG_pcache，freelist → pcache_page', size=11.2, fill='#333')
+    s.text(L + 24, cy + 203, '私有 PTE 另持一个页引用：page_count = 1 + 私有 PTE 数', size=11.2, fill='#333')
+    s.text(L + 24, cy + 222, '最后一个映射消失（mapcount = 0）→ 页释放；没有固定容量', size=11.2, fill='#333')
+    s.text(L + 24, cy + 241, '只有 mmap 用它：MAP_SHARED、私有文件映射的读缺页、共享匿名内存', size=11.2, fill=R, weight='bold')
+
+    # private copy box (B's GOT)
+    s.rect(L + 620, cy + 40, 280, 120, fill=C['lorange'], stroke=O, rx=7, sw=1.4)
+    s.text(L + 634, cy + 63, '私有页（kalloc）', size=13.5, weight='bold', fill=O)
+    s.text(L + 634, cy + 85, '进程 B 写 GOT → cow_break', size=11.4, fill='#333')
+    s.text(L + 634, cy + 104, '复制页缓存的页 → 新页', size=11.4, fill='#333')
+    s.text(L + 634, cy + 123, 'put_user_page：mapcount−1', size=11.4, fill='#333')
+    s.text(L + 634, cy + 142, '不再属于页缓存', size=11.4, fill=GR)
+
+    # bcache
+    by = cy + 290
+    s.rect(L, by, LW, 200, fill=C['lteal'], stroke=T, rx=8, sw=1.8)
+    s.text(L + 14, by + 25, '块缓存 bcache（kernel/fs/bio.c）', size=15, weight='bold', fill=T)
+    s.text(L + 14, by + 46, '链表 + LRU：(dev, blockno) → struct buf；固定 NBUF = 64 个，每个占一页', size=11.6, fill='#333')
+    s.text(L + 14, by + 65, '块大小随设备：512 B（整卡扇区）、1 KB（xv6fs）、4 KB（ext2 根分区）', size=11.6, fill='#333')
+    cells(s, L + 24, by + 82, 10, 84, 40, '#ffffff', T,
+          ['inode', 'bitmap', 'dir', 'libc b0', 'libc b1', 'libc b2', 'log', 'sb', 'libc b9', '…'])
+    s.text(L + 24, by + 145, 'bread → 用（持 buf 的 sleeplock）→ brelse；brelse 后这个 buf 随时可能装别的块', size=11.2, fill='#333')
+    s.text(L + 24, by + 164, '所有文件系统 I/O 都经过它：read/write、目录、inode、位图、日志、file_fill_page', size=11.2, fill='#333')
+    s.text(L + 24, by + 183, '不能映射给进程：内核只能短暂借用，所以要拷到页缓存的页或用户 buf', size=11.2, fill=R, weight='bold')
+
+    # disk
+    dy = by + 230
+    s.rect(L, dy, LW, 58, fill=C['lgray'], stroke=GR, rx=8, sw=1.4)
+    s.text(L + 14, dy + 24, '磁盘：SD 卡 mmcblk0p3（ext2）', size=14, weight='bold')
+    s.text(L + 14, dy + 45, '/lib/libc.so 186440 字节 = 46 个 4 KB 块；块号由 inode 的块映射给出', size=11.6, fill='#333')
+
+    # arrows
+    path(s, f'M{L + 120},{dy - 2} V{by + 202}', GR)
+    s.text(L + 126, dy - 10, '① bread：不命中才读盘（DMA/PIO）', size=11, fill=GR)
+    # bcache -> pcache via file_fill_page
+    fx = L + 24 + 3 * 84 + 40
+    path(s, f'M{fx},{by + 82} V{cy + 252}', T, sw=2)
+    s.text(fx - 10, by - 24, '② file_fill_page → read_at', size=11.4, fill=T, weight='bold', anchor='end')
+    s.text(fx - 10, by - 8, '块缓存 → 页缓存（拷贝）', size=11.4, fill=T, weight='bold', anchor='end')
+    # pcache -> processes A and B (PTE, no copy)
+    ax = L + 24 + 2 * 74 + 35
+    bx = L + 24 + 3 * 74 + 35
+    path(s, f'M{ax},{cy + 40} V{py + 130}', G, sw=2, dash=True)
+    path(s, f'M{bx},{cy + 40} C{bx},{py + 175} {L + 450},{py + 175} {L + 450},{py + 130}', G, sw=2, dash=True)
+    s.text(ax - 10, cy - 22, '③ 读缺页：PTE 直接', size=11.4, fill=G, weight='bold', anchor='end')
+    s.text(ax - 10, cy - 6, '指向缓存页（不拷贝）', size=11.4, fill=G, weight='bold', anchor='end')
+    # B write -> private copy
+    path(s, f'M{L + 540},{py + 128} C{L + 560},{py + 190} {L + 720},{py + 170} {L + 740},{cy + 38}', O, sw=1.8)
+    s.text(L + 752, cy + 10, '④ 写：COW', size=11.4, fill=O, weight='bold')
+    # read() path for C
+    rx = L + 24 + 4 * 84 + 40
+    path(s, f'M{rx},{by + 82} V{by - 20} H{L + 605} V{cy + 22} H{L + 870} V{py + 130}', P, sw=2)
+    s.text(L + 618, cy + 190, '⑤ read()：块缓存 → 用户 buf', size=11.4, fill=P, weight='bold')
+    s.text(L + 618, cy + 208, '（copyout，不经过页缓存）', size=11, fill=P)
+
+    # ---------------- right: comparison ----------------
+    X = L + LW + 30
+    TW = W - X - 30
+    rows = [
+        ('', '块缓存 bcache', '页缓存 pcache'),
+        ('源码', 'kernel/fs/bio.c', 'kernel/mm/mmap.c'),
+        ('缓存的是', '块设备上的一个块', '文件（或共享匿名对象）的一页'),
+        ('索引', '(dev, blockno)', '(inode 指针, 页号) / shm_object'),
+        ('单位', '设备块：512 B / 1 KB / 4 KB', '4 KB 物理页'),
+        ('容量', '固定 NBUF = 64，LRU 复用', '不固定：有映射才存在'),
+        ('生命周期', 'brelse 后可被别的块复用', 'mapcount 归零即释放'),
+        ('使用者', '所有文件系统 I/O', '只有 mmap'),
+        ('能否映射给进程', '不能（内核临时借用）', '能（PTE 指向它）'),
+        ('并发', '每个 buf 一把 sleeplock', '多个 PTE 同时只读映射'),
+        ('写回磁盘', 'bwrite / 日志提交', '共享脏页：msync、munmap、exit'),
+        ('在谁之上', '块设备驱动（blkdev）', '块缓存（经 read_at 读入）'),
+        ('Linux 对应', 'buffer_head（只剩元数据）', 'page cache（read 也走它）'),
+    ]
+    cw0 = 150
+    cw1 = (TW - cw0) / 2
+    rh = 31
+    ty = 90
+    for i, row in enumerate(rows):
+        xx = X
+        for j, cell in enumerate(row):
+            w = cw0 if j == 0 else cw1
+            hdr = i == 0 or j == 0
+            bg = '#f3f5f7' if hdr else ('#ffffff')
+            if i == 0 and j == 1:
+                bg = C['lteal']
+            if i == 0 and j == 2:
+                bg = C['lgreen']
+            s.rect(xx, ty + i * rh, w, rh, fill=bg, stroke='#c8ccd0', rx=0)
+            col = '#222'
+            if i == 0:
+                col = [None, T, G][j] or '#222'
+            s.text(xx + 10, ty + i * rh + 20, cell, size=12.5 if hdr else 11.6, weight='bold' if hdr else 'normal',
+                   fill=col, mono=(i > 0 and j > 0 and cell[:1].isascii() and cell[:1].isalpha()))
+            xx += w
+
+    # notes under the table
+    ny = ty + len(rows) * rh + 30
+    s.rect(X, ny, TW, 330, fill=C['lyel'], stroke=GOLD, rx=7)
+    s.text(X + 14, ny + 26, '要点', size=14, weight='bold', fill='#5a4100')
+    notes = [
+        '• 层次：磁盘 → 块缓存 → 页缓存 → PTE。页缓存的内容是',
+        '  从块缓存拷过来的（file_fill_page），它在块缓存之上。',
+        '• 块缓存的 buf 只是内核的临时借用：brelse 之后可能被',
+        '  换成别的块，所以不能让进程的 PTE 指向它。',
+        '• 页缓存的页是稳定的物理页：同一 (inode, 页号) 全系统',
+        '  一份，多个进程的 PTE 可以同时指向它。libc 代码因此',
+        '  只占一份内存（/proc/meminfo 的 PageCache）。',
+        '• 私有映射读时共享缓存页（只读 + PTE_COW），写时',
+        '  cow_break 复制出私有页，缓存页本身永远不被改。',
+        '• xv6 的 read()/write() 不经过页缓存，只走块缓存；',
+        '  Linux 的 read() 也走页缓存，块缓存只管元数据。',
+        '• 一致性：write() 改了块缓存，已在页缓存里的旧页不会',
+        '  自动更新（Linux 因为 read/write 共用页缓存没有这个问题）。',
+    ]
+    for i, t in enumerate(notes):
+        s.text(X + 14, ny + 52 + i * 21, t, size=11.8, fill='#3b2d00')
+
+    h = max(dy + 58, ny + 330) + 40
+    s.text(30, h - 14, '源码：kernel/fs/bio.c bread/brelse；kernel/mm/mmap.c shared_page_get / file_fill_page / put_user_page；'
+                       'kernel/mm/vm.c cow_break；include/kernel/param.h NBUF。', size=10.5, fill=GR)
+    out = os.path.join(OUT, 'pcache-vs-bcache.svg')
+    s.save(out, h)
+    txt = open(out).read().replace('<svg ', '<svg xml:space="preserve" ', 1)
+    open(out, 'w').write(txt)
+
+
+if __name__ == '__main__':
+    main()

@@ -478,12 +478,18 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
 \begin{enumerate}
   \item 由 \code{AT\_PHDR} 找到主程序的 \code{PT\_DYNAMIC}（主程序基址视为 0），解析 \code{DT\_*}，符号个数取自 \code{DT\_HASH} 的 \code{nchain}；
   \item 要求 \code{DT\_NEEDED} 恰好一个且就是 \code{"libc.so"}；
-  \item \code{load\_libc()}：\code{open("/lib/libc.so")}，用 \code{pread} 读 ELF 头和程序头，按最大段尾 \code{0xabb8} 调用 \code{mmap(0, 0xb000, RWX, MAP\_PRIVATE|MAP\_ANONYMOUS)} 要一块独立的匿名区，内核从 \code{MMAP\_TOP} 往下分配，得到 \code{0x3fefff5000}；再把每个 PT\_LOAD 用 \code{pread} 读到 \code{base + p\_vaddr}。匿名页在第一次写入时才分配并清零，\code{.bss} 不用另外处理；
+  \item \code{load\_libc()}：\code{open("/lib/libc.so")}，用 \code{pread} 读 ELF 头和程序头，然后像 Linux 的 \file{ld.so} 一样\emph{按段映射文件}：
+  \begin{enumerate}
+    \item 按最大段尾 \code{0xabb8} 调用 \code{mmap(0, 0xb000, R|X, MAP\_PRIVATE, fd, 0)}，占住整个映像。内核从 \code{MMAP\_TOP} 往下分配，得到 \code{0x3fefff5000}。这次映射本身就是代码段，因为 LOAD \#1 的 vaddr 等于它的文件偏移；
+    \item 再用 \code{mmap(base + 0xa000, 0x1000, R|W, MAP\_PRIVATE|MAP\_FIXED, fd, 0x9000)} 把数据段（\code{.dynamic .got .got.plt .data}）盖上去；
+    \item 最后把 \code{.bss} 所在页里 \code{p\_filesz} 之后的部分清零。
+  \end{enumerate}
+  代码页由内核页缓存提供，全系统一份；数据页在第一次写入时复制成私有页（第~\ref{sec:pcache-private} 节）。较早的版本用匿名 \code{mmap} 加 \code{pread}，每个进程一份私有副本；
   \item 先重定位 libc（74 条 \code{JUMP\_SLOT}），再重定位主程序；符号在“主程序 $\to$ libc”中\emph{线性}查找，因此程序可以覆盖 libc 的函数；
   \item 向 stderr 打印 \code{ld.so: relocated libc.so in user space}，以 \code{(argc, argv)} 调用 \code{AT\_ENTRY}，再用返回值 \code{exit}。
 \end{enumerate}
 
-按这次构建推算，\file{/bin/sh} 的地址空间是：程序 \code{0x0}--\code{0x2e10}，\file{ld-xv6.so} \code{0x3000}--\code{0x4d20}，保护页和 4 页栈 \code{0x5000}--\code{0x9fff}，\code{malloc} 的堆从 \code{0xa000} 开始向上长；libc 不在堆里，而在 mmap 区 \code{0x3fefff5000}--\code{0x3feffffff}。libc 所在的 VMA 在 fork 时由 \code{dup\_mmap} 按写时复制继承，在 exec 时由 \code{exit\_mmap} 卸掉。所有页都是这个进程私有的，可读、可写、可执行。
+按这次构建推算，\file{/bin/sh} 的地址空间是：程序 \code{0x0}--\code{0x2e10}，\file{ld-xv6.so} \code{0x3000}--\code{0x4d20}，保护页和 4 页栈 \code{0x5000}--\code{0x9fff}，\code{malloc} 的堆从 \code{0xa000} 开始向上长；libc 不在堆里，而在 mmap 区 \code{0x3fefff5000}--\code{0x3feffffff}。libc 所在的两个 VMA 在 fork 时由 \code{dup\_mmap} 继承，在 exec 时由 \code{exit\_mmap} 卸掉。代码页（R|X）是页缓存里与其他进程共用的页；数据页（R|W，不可执行）被重定位写过之后是这个进程私有的。
 
 \begin{table}[htbp]
   \centering
@@ -494,12 +500,12 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
     \toprule
     & 内核加载（第一步） & \file{ld-xv6.so}（当前） & \file{ld.so}（实验分支） \\
     \midrule
-    谁加载 & 内核 \code{exec} & 用户态，\code{pread} & 用户态，\code{mmap} \\
-    libc 位置 & 主程序之后 & mmap 区（匿名页 + \code{pread}） & mmap 区（映射文件） \\
-    代码页 & 跨进程共享 & 每进程一份 & 页缓存共享 \\
+    谁加载 & 内核 \code{exec} & 用户态，\code{mmap} 文件 & 用户态，\code{mmap} \\
+    libc 位置 & 主程序之后 & mmap 区（映射文件） & mmap 区（映射文件） \\
+    代码页 & 跨进程共享 & 页缓存共享 & 页缓存共享 \\
     fork & 整页复制 & 整页复制 & 写时复制 \\
     依赖 & 仅 libc & 仅 libc & 多个，\file{/lib} 搜索 \\
-    内核需要 & 装载器 & \code{pread}、匿名 \code{mmap} & mmap、页缓存、COW \\
+    内核需要 & 装载器 & mmap、页缓存、COW & mmap、页缓存、COW \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -507,8 +513,8 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
 \paragraph{问题与建议.} 对内核要求最少是 \file{ld-xv6.so} 最大的优点，表~\ref{tab:ldso-compare} 也列出了它的代价。分析代码时还发现以下几点：
 
 \begin{itemize}
-  \item \textbf{I-cache 一致性（真机隐患）}：libc 的代码是由内核 \code{copyout} 经数据缓存写进堆页的，之后没有做 I-cache 维护——\code{exec} 末尾的 \code{uvmsync\_icache()} 在解释器运行之前就已结束，而 \reg{SCTLR\_EL1} 没有设置 UCI（bit 26），EL0 不能自己执行 \code{dc cvau}/\code{ic ivau}。改用 \code{mmap} 后问题仍在：\file{mmap.c} 在缺页、把新页清零时做了一次 \code{sync\_icache\_page}，但那发生在 \code{pread} 写入代码\emph{之前}。Cortex-A53 的 I-cache 不侦听 D-cache，取指可能拿到旧内容，正是第~\ref{sec:caches} 节故障二那一类问题；QEMU 不模拟缓存，所以看不出来。修法：像 Linux 一样打开 UCI，让解释器在读完代码段后逐行 \code{dc cvau}、\code{dsb ish}、\code{ic ivau}、\code{dsb ish; isb}；或者由内核提供一个 \code{cacheflush(addr, len)} 系统调用。
-  \item \textbf{libc 映射是 RWX}：解释器还没有 \code{mprotect}，libc 的代码段和数据段都以可读、可写、可执行映射；每个进程仍各有 11 页私有副本，fork 时按写时复制共享，直到被写。（早先的版本用 \code{sbrk} 把 libc 放在堆底，会被用户 \code{sbrk} 负数一起释放，现已改为独立的 mmap 区。）
+  \item \textbf{I-cache 一致性（已随页缓存解决）}：较早的版本由内核 \code{copyout} 把 libc 的代码经数据缓存写进匿名页，之后没有做 I-cache 维护。\file{mmap.c} 只在缺页清零时做过一次 \code{sync\_icache\_page}，而那发生在 \code{pread} 写入代码\emph{之前}。Cortex-A53 的 I-cache 不侦听 D-cache，取指可能拿到旧内容，属于第~\ref{sec:caches} 节故障二那一类问题；QEMU 不模拟缓存，所以看不出来。现在代码页来自页缓存：内核用 \code{file\_fill\_page} 填好页之后，在建立可执行 PTE 时调用 \code{sync\_icache\_page}，顺序正确，EL0 不需要再做缓存维护。
+  \item \textbf{段权限}：解释器还没有 \code{mprotect}，但现在每段 \code{mmap} 时就给出自己的权限：代码段 R|X，数据段 R|W 不可执行，libc 不再是 RWX。（早先的版本用 \code{sbrk} 把 libc 放在堆底，会被用户 \code{sbrk} 负数一起释放；之后改成一块 RWX 的匿名 mmap 区。）
   \item \textbf{依赖“无重定位”}：以后若在 \file{ldso.c} 里写出带指针初值的全局变量，链接器会生成 \code{R\_AARCH64\_RELATIVE}，而解释器不处理它，结果是\emph{静默}出错。建议在 Makefile 里检查 \code{readelf -r} 为空，或者用 \code{AT\_BASE} 做自重定位。
   \item \textbf{模式戳未改名}：\code{exec} 现在拒绝没有 \code{PT\_INTERP} 的 \code{ET\_DYN}，但 \file{.dynamic-user} 戳没变；从旧链接方式切换过来时如果没有 \code{make clean}，开机会报 \code{exec: dynamic /init has no valid PT\_INTERP}，随后 \code{panic: init exiting}。
   \item 每次 \code{exec} 都会打印两行（内核的 \code{-> interpreter} 和解释器的 \code{relocated libc.so}）；\code{AT\_PHDR} 用 \code{e\_phoff} 而不是 \code{PT\_PHDR}；报错前缀仍是 \code{ld.so:}。
@@ -699,10 +705,106 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
 
 \paragraph{立即绑定.} \code{ldso\_start} 的顺序是 \code{load\_libc} $\to$ \code{relocate(\&libc)} $\to$ \code{relocate(\&main)} $\to$ \code{entry()}。进入 \code{main} 之前，87 个 GOT 槽已经全部写成真实地址。因此 GOT 的初值（ls 是 \code{0x4b8}，libc 是 \code{0x2da0}，都指向 PLT0）、PLT0 本身以及 \code{GOT[0..2]} 永远不会被用到。要实现延迟绑定，ld-xv6 需要往 \code{GOT[1]} 写入模块标识，往 \code{GOT[2]} 写入解析函数的地址，并保留各槽的初值；第一次调用时经 PLT0 进入解析函数，解析完再回填槽。
 
+\subsection{页缓存：libc 的代码全系统一份（当前代码）}
+\label{sec:pcache-private}
+
+第~\ref{sec:ls-figs} 节的图~\ref{fig:ls-ldso-printf} 画的是较早的装载方式：ld-xv6 先用匿名 \code{mmap} 要一块内存，再用 \code{pread} 把 libc 读进去。地址和重定位过程都没有变，变的只是 libc 的页从哪里来。本小节说明现在的做法：私有文件映射的读缺页直接映射页缓存里的页，写缺页时才复制。
+
+\paragraph{匿名内存与私有文件映射.} 两种方式装进来的 libc，进程看到的内容完全相同，写入也都不会回到文件。区别在于内核是否知道这一页「来自 \file{libc.so} 的第 N 页」，见图~\ref{fig:anon-vs-filemap}：
+\begin{itemize}
+  \item \textbf{A 栏，匿名内存 + \code{pread}}：VMA 的 \code{vm\_file = 0}。ld-xv6 一次把 11 页全部读进来，每页先在缺页时清零一次，再被 \code{pread} 覆盖。
+  \item \textbf{B 栏，改动前的私有文件映射}：VMA 记着文件和页号，缺页时才用 \code{file\_fill\_page} 读入，但每次都 \code{kalloc} 一页新的。所以 A、B 两栏的每个进程都各拷一份。
+  \item \textbf{C 栏，现在的 xv6，也是 Linux 的做法}：读缺页查页缓存，PTE 直接指向缓存页（只读，加 \code{PTE\_COW}）；写缺页时才复制。两个进程合起来，从 22 页降到 $10 + 2\times1 = 12$ 页。
+\end{itemize}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{figure/anon-vs-filemap.pdf}
+  \caption{同样把 libc 装进进程：匿名内存 + \code{pread}、改动前的私有文件映射、读缺页走页缓存的私有文件映射}
+  \label{fig:anon-vs-filemap}
+\end{figure}
+
+\paragraph{页缓存和块缓存.} 内核里有两层文件内容的缓存，见图~\ref{fig:pcache-vs-bcache}。
+
+\begin{itemize}
+  \item \textbf{块缓存 bcache}（\file{bio.c}）：
+    \begin{itemize}
+      \item 按 (dev, 块号) 缓存设备块，块大小 512\,B、1\,KB 或 4\,KB；
+      \item 固定 \code{NBUF = 64} 个 buf，按 LRU 复用；
+      \item 所有文件系统 I/O 都经过它；
+      \item buf 只是内核的临时借用，\code{brelse} 之后可能装别的块，所以不能映射给进程。
+    \end{itemize}
+  \item \textbf{页缓存 pcache}（\file{mmap.c}）：
+    \begin{itemize}
+      \item 按（inode，文件内页号）缓存 4\,KB 物理页，内容由 \code{file\_fill\_page} 从块缓存拷来；
+      \item PTE 可以直接指向这些页；
+      \item 有映射才存在，最后一个映射消失就释放；
+      \item 只有 mmap 使用它。xv6 的 \code{read()}/\code{write()} 仍然只走块缓存；Linux 的 \code{read()} 也走页缓存，块缓存只管元数据。
+    \end{itemize}
+\end{itemize}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{figure/pcache-vs-bcache.pdf}
+  \caption{页缓存与块缓存：\file{/lib/libc.so} 的一页怎样从磁盘到达进程，以及两者逐项对比}
+  \label{fig:pcache-vs-bcache}
+\end{figure}
+
+\paragraph{内核改了什么.} 共有四处，都在 \file{kernel/mm/mmap.c}、\file{vm.c} 和 \file{page.h}：
+
+\begin{enumerate}
+  \item \textbf{读缺页}：\code{\_\_handle\_mm\_fault} 新增「私有文件映射、读访问」分支。它用 \code{shared\_page\_get} 取得缓存页（不在缓存里就从文件读一次），再对它 \code{get\_page}，然后建立只读 PTE；如果 VMA 可写，PTE 再加上 \code{PTE\_COW}。
+  \item \textbf{计数约定}：
+    \begin{itemize}
+      \item \code{mapcount} 统计映射这一页的所有 PTE，共享和私有都算，归零时释放；
+      \item 私有 PTE 另外持有一个页引用，所以 $\mathit{page\_count} = 1 + \text{私有 PTE 数} \ge 2$。
+    \end{itemize}
+    这样现成的 \code{cow\_break} 总是复制，永远不会走「最后一个共享者，原地改为可写」那条路去改动缓存页。
+  \item \textbf{反向指针}：缓存页打上 \code{PG\_pcache}，\code{struct page} 的 \code{freelist} 字段指向它的 \code{pcache\_page}，相当于 Linux 的 \code{page->mapping}。新增 \code{put\_user\_page}：先 \code{put\_page}，如果是缓存页再 \code{pcache\_put}。三处释放私有页的地方都改用它：
+    \begin{itemize}
+      \item \code{cow\_break} 复制之后；
+      \item \code{zap\_range}（munmap、exit）；
+      \item 缺页竞争失败时撤销。
+    \end{itemize}
+  \item \textbf{fork}：\code{dup\_mmap} 复制私有 PTE 时改用 \code{get\_user\_page}，同时增加页引用和 \code{mapcount}。
+\end{enumerate}
+
+另外，\file{/proc/meminfo} 新增三行：
+\begin{itemize}
+  \item \code{PageCache}：当前缓存的页数；
+  \item \code{PcacheFilled}：累计从文件读入缓存的页数；
+  \item \code{PcachePrivMap}：累计私有映射直接使用缓存页的缺页次数。
+\end{itemize}
+
+\paragraph{一次 \code{printf} 绑定经过页缓存的路径.}
+\begin{itemize}
+  \item ld-xv6 读 libc 的 \code{.dynsym}/\code{.dynstr}：读缺页命中缓存，不拷贝。
+  \item \code{relocate} 写 \code{.got.plt}：只读加 \code{PTE\_COW} 的页触发 \code{cow\_break}，复制出这一页的私有副本，再对缓存页调用 \code{put\_user\_page}。
+  \item ls 执行 \code{printf}：取指缺页命中缓存，和 sh、cat 等进程共用同一物理页。
+\end{itemize}
+
+\paragraph{测试.} 在 QEMU（raspi3b）里：
+\begin{itemize}
+  \item 连续运行 \code{cat /proc/meminfo}、\code{ls}、\code{echo} 和 \code{ls /bin | wc}：
+    \begin{itemize}
+      \item \code{PageCache} 稳定在 6 页，即 libc 实际用到的代码页；
+      \item \code{PcacheFilled} 只缓慢增长；
+      \item \code{PcachePrivMap} 随进程数增长。
+    \end{itemize}
+  \item 以下测试全部通过，跑完后 \code{PageCache} 仍是 6 页，没有泄漏：
+    \begin{itemize}
+      \item \code{mmaptest} 的 43 项，含 file private 的五项：内容、末页清零、写入不回文件、偏移、拒绝非对齐偏移；
+      \item \code{cowtest}、\code{forktest}；
+      \item \code{clonetest}，含 vfork 加 exec；
+      \item \code{posixtest}、\code{threadtest}。
+    \end{itemize}
+\end{itemize}
+
+
 \subsection{进一步：用 \code{mmap} 装载并共享（实验分支）}
 \label{sec:ldso}
 
-\file{ld-xv6.so} 让每个进程都有一份私有的 libc。实验分支 \code{wip-cow-mmap-ldso} 在第~\ref{sec:sharedpages} 节的引用计数、写时复制、页缓存和 \code{mmap} 之上，换了一个用 \code{mmap} 装库的解释器 \file{/lib/ld.so}：libc 的代码页全系统只有一份，数据页写时复制。本小节描述这个版本，它尚未合入当前源码树。
+较早的 \file{ld-xv6.so} 让每个进程都有一份私有的 libc（现在的做法见第~\ref{sec:pcache-private} 节）。实验分支 \code{wip-cow-mmap-ldso} 在第~\ref{sec:sharedpages} 节的引用计数、写时复制、页缓存和 \code{mmap} 之上，换了一个用 \code{mmap} 装库的解释器 \file{/lib/ld.so}：libc 的代码页全系统只有一份，数据页写时复制。本小节描述这个版本，它尚未合入当前源码树。
 
 \paragraph{链接方式.} 用户程序改为
 
