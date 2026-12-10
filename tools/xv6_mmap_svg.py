@@ -36,7 +36,7 @@ def main():
     s = Svg(W)
     s.text(W / 2, 40, 'xv6 的 mmap：调用时只建 VMA，内存没涨；第一次访问时才缺页、分配', size=24,
            anchor='middle', weight='bold')
-    s.text(W / 2, 66, '例子：/bin/sh 里 ld-xv6 映射 libc.so 的两个 VMA，再加一个 mmap(0, 0x3000, RW, MAP_PRIVATE|MAP_ANONYMOUS)'
+    s.text(W / 2, 66, '例子：/bin/sh 里 ld-xv6 按段把 libc.so 私有文件映射成两个 VMA（见 ②），另有一个无关的 mmap(0, 0x3000, RW, MAP_PRIVATE|MAP_ANONYMOUS)'
                       '；源码 kernel/fs/sysfile.c、kernel/mm/mmap.c、include/kernel/mm.h', size=13, anchor='middle', fill=GR)
 
     # ------------------------------------------------------------------ call chain
@@ -92,7 +92,7 @@ def main():
     s.text(VX + 210, VY - 10, 'proc->vm', size=11, fill=P, mono=True)
 
     vmas = [
-        ('匿名 VMA', LIBC - 0x3000, LIBC, 'rw-p', 'vm_pgoff = 0', 'vm_file = 0（匿名）', O, C['lorange']),
+        ('匿名（非 libc）', LIBC - 0x3000, LIBC, 'rw-p', 'vm_pgoff = 0', 'vm_file = 0（匿名）', O, C['lorange']),
         ('libc 代码 VMA', LIBC, LIBC + 0xa000, 'r-xp', 'vm_pgoff = 0', 'vm_file → libc.so', G, C['lgreen']),
         ('libc 数据 VMA', LIBC + 0xa000, LIBC + 0xb000, 'rw-p', 'vm_pgoff = 9', 'vm_file → libc.so', G, C['lgreen']),
     ]
@@ -125,7 +125,7 @@ def main():
         ('MMAP_TOP 之上 256 MiB 留空', 30, C['lgray'], GR),
         ('libc 数据  0x3feffff000', 34, C['lgreen'], G),
         ('libc 代码  0x3fefff5000', 46, C['lgreen'], G),
-        ('匿名  0x3fefff2000', 34, C['lorange'], O),
+        ('匿名（malloc 等）0x3fefff2000', 34, C['lorange'], O),
         ('… mmap 区，自顶向下分配 …', 120, '#ffffff', GR),
         ('MMAP_MIN = 64 GiB', 22, C['lgray'], GR),
         ('↑ 堆 start_brk … brk（惰性）', 70, C['lyel'], GOLD),
@@ -202,10 +202,39 @@ def main():
     s.text(CX + 12, CY + 162, 'read()/write() 不经过这里，只走块缓存 bcache', size=10.8, fill=GR)
     path(s, f'M{IX + 60},{IY + 66} V{CY - 2}', T, sw=1.3, dash=True)
 
+    # ------------------------------------------------------------------ ld-xv6 per-segment mapping
+    LY = 850
+    s.rect(30, LY, W - 60, 236, fill='#ffffff', stroke=G, rx=8, sw=1.6)
+    s.text(46, LY + 28, '② 例子：ld-xv6 按段映射 libc.so（user/ldso.c load_libc）——全是 MAP_PRIVATE 文件映射，不再是「匿名内存 + pread 拷贝」',
+           size=15, weight='bold', fill=G)
+    s.text(46, LY + 50, 'libc.so 的 PT_LOAD：代码 off 0 / va 0 / filesz 0x97f2 R E；数据 off 0x97f8 / va 0xa7f8 / filesz 0x374 / memsz 0x3c0 RW'
+                        '（.dynamic .got .data，.bss 尾 0x4c 字节）', size=11.5, fill='#333', mono=False)
+    steps = [
+        ('1  预留整个镜像', ['base = mmap(0, 0xb000, R|X,', '    MAP_PRIVATE, fd, 0)', '→ 一个 r-xp VMA，vm_pgoff 0',
+                             '代码段 va == off，这一步', '已经就是代码段的映射'], G, C['lgreen']),
+        ('2  数据段覆盖最后一页', ['mmap(base+0xa000, 0x1000, R|W,', '    MAP_PRIVATE|MAP_FIXED, fd, 0x9000)',
+                                  '→ __do_munmap 切掉末页', '→ 新 rw-p VMA，vm_pgoff 9', '（va−off 须是页的整数倍）'], G, C['lgreen']),
+        ('3  清 .bss 尾部', ['zero(base+0xab6c, 0x494)', '→ 写缺页，页还不在：', 'kalloc + file_fill_page',
+                            '成为 A 私有页，不进页缓存', '.bss 超出一页才再 mmap 匿名'], O, C['lorange']),
+        ('4  close(fd)，重定位', ['VMA 仍持有 vm_file', '重定位写 .got → 改的是', '第 3 步的私有页',
+                                 '代码页从未被写过', ''], P, C['lpur']),
+        ('5  调用 printf：取指缺页', ['私有文件映射 · 读缺页', 'shared_page_get(libc, 4)', '→ 映射页缓存里那一页',
+                                    'PTE 只读，全系统一份', 'PageCache 不随进程数增长'], R, C['lred']),
+    ]
+    sw_ = (W - 60 - 32 - 4 * 18) / 5
+    for i, (t, ls, col, fill) in enumerate(steps):
+        x = 46 + i * (sw_ + 18)
+        s.rect(x, LY + 66, sw_, 150, fill=fill, stroke=col, rx=6, sw=1.4)
+        s.text(x + 10, LY + 88, t, size=12.5, weight='bold', fill=col)
+        for j, l in enumerate(ls):
+            s.text(x + 10, LY + 110 + j * 20, l, size=10.6, fill='#222', mono=l[:1].isascii() and l.strip()[:1].isascii())
+        if i < 4:
+            path(s, f'M{x + sw_},{LY + 141} H{x + sw_ + 16}', GR, sw=1.4)
+
     # ------------------------------------------------------------------ fault path
-    FY0 = 860
+    FY0 = LY + 236 + 24
     s.rect(30, FY0, W - 60, 380, fill='#ffffff', stroke=R, rx=8, sw=1.6)
-    s.text(46, FY0 + 28, '② 第一次访问映射里的地址：缺页，内存这时才涨', size=15, weight='bold', fill=R)
+    s.text(46, FY0 + 28, '③ 第一次访问映射里的地址：缺页，内存这时才涨', size=15, weight='bold', fill=R)
     flow = [
         ('EL0 访问 va', 'ldr/str/取指 → 页表里没有 PTE\n→ Data/Instruction Abort'),
         ('usertrap()', 'kernel/core/trap.c\n读 FAR_EL1 = va'),

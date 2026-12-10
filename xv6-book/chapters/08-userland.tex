@@ -798,6 +798,7 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
       \item \code{do\_mmap} 定地址（\code{get\_unmapped\_area} 从 \code{MMAP\_TOP} 往下找，\code{MAP\_FIXED} 则先 \code{\_\_do\_munmap}），然后分配并填好一个 \code{vm\_area\_struct}，其中 \code{vm\_file = filedup(f)}，最后 \code{vma\_link} 把它按地址插入链表；
       \item 页表和页缓存都不动，所以 mmap 一个 1\,GB 文件，内存不涨。
     \end{itemize}
+  \item \textbf{例子：ld-xv6 按段映射 libc}：先用 \code{MAP\_PRIVATE} 把整个镜像映射成 R|X（这一步就是代码段的映射），再用 \code{MAP\_FIXED} 把数据页覆盖映射成可写（\code{vm\_pgoff} 为 9）；清零 .bss 尾部的那次写缺页让数据页成为私有页，而代码页由读缺页映射页缓存里的页，全系统只有一份；
   \item \textbf{第一次访问时缺页、分配}：经 \code{usertrap} $\to$ \code{handle\_user\_mm\_fault} $\to$ \code{\_\_handle\_mm\_fault}，先 \code{find\_vma}，再算出文件内页号，然后按 VMA 的类型分支：
     \begin{itemize}
       \item 共享文件映射：使用页缓存里的页；

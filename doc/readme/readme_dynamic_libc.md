@@ -801,7 +801,15 @@ asm volatile("dsb ish; isb");
 
 整个过程既不碰页表，也不碰页缓存，所以 mmap 一个 1 GB 文件，MemFree 不变。（`MAP_POPULATE` 例外：它会在返回前逐页缺页。）
 
-**② 第一次访问时缺页，内存这时才涨。** 缺页经过 `usertrap` → `handle_user_mm_fault` → `__handle_mm_fault`：先 `find_vma`，再算 `index = vm_pgoff + (va - vm_start)/4096`，然后按 VMA 的类型分支：
+**② 例子：ld-xv6 按段映射 libc.so（`load_libc`）。** 用的全是 `MAP_PRIVATE` 文件映射，不再是「匿名内存 + pread 拷贝」：
+
+1. `mmap(0, 0xb000, R|X, MAP_PRIVATE, fd, 0)` 预留整个镜像。代码段的 va 等于文件偏移，所以这一步就已经是代码段的映射。
+2. `mmap(base+0xa000, 0x1000, R|W, MAP_PRIVATE|MAP_FIXED, fd, 0x9000)` 映射数据段：`__do_munmap` 先切掉镜像的最后一页，再建一个 rw-p、`vm_pgoff = 9` 的 VMA。
+3. 清零 .bss 在最后一个文件页里的尾部。这是一次写缺页，页还不在，所以走 `kalloc` + `file_fill_page`，成为私有页，不进页缓存。.bss 超出这一页时，才再映射一段匿名内存。
+4. `close(fd)` 之后，VMA 仍然持有 `vm_file`；重定位写 .got，改的是第 3 步得到的私有页。
+5. 调用 printf 时取指缺页，走私有文件映射的读缺页：`shared_page_get` 映射页缓存里的那一页，PTE 只读，全系统只有一份。
+
+**③ 第一次访问时缺页，内存这时才涨。** 缺页经过 `usertrap` → `handle_user_mm_fault` → `__handle_mm_fault`：先 `find_vma`，再算 `index = vm_pgoff + (va - vm_start)/4096`，然后按 VMA 的类型分支：
 
 | VMA 类型 | 缺页时做什么 |
 |---|---|
