@@ -54,7 +54,7 @@ def main():
     # processes
     py = 86
     box(s, L, py, 280, 128, '进程 A：/bin/ls', ['mmap(libc.so, MAP_PRIVATE)', 'PTE → 页缓存的页（只读）',
-                                                'read(fd, buf, n) → buf 在自己的页'], B, C['lblue'])
+                                                '读这些地址：普通 load，不进内核'], B, C['lblue'])
     box(s, L + 310, py, 280, 128, '进程 B：/bin/sh', ['mmap(libc.so, MAP_PRIVATE)', 'PTE → 同一个物理页',
                                                   '写 .got.plt → 写时复制成私有页'], B, C['lblue'])
     # C's calls and the kernel hooks 603ee74 added behind each of them
@@ -77,7 +77,7 @@ def main():
     s.rect(L, cy, 590, 250, fill=C['lgreen'], stroke=G, rx=8, sw=1.8)
     s.text(L + 14, cy + 25, '页缓存 pcache', size=15, weight='bold', fill=G)
     s.text(L + 450, cy + 25, 'kernel/mm/mmap.c', size=12, mono=True, fill=G)
-    cells(s, L + 24, cy + 40, 6, 74, 40, '#ffffff', G, ['ls 0', 'ls 1', 'libc 0', 'libc 1', 'libc 2', 'libc 9'])
+    cells(s, L + 24, cy + 40, 6, 74, 40, '#ffffff', G, ['ls 0', 'ls 1', 'libc 0', 'libc 2', 'libc 9', 'libc 1'])
     s.text(L + 24, cy + 102, '哈希：(key = dev<<32|inum, index = 文件内页号) → struct pcache_page；单位 4 KB 物理页', size=11.2, fill='#333')
     s.text(L + 24, cy + 121, 'PTE 可以直接指向这些页', size=11.2, fill='#333')
     for i, t in enumerate(['inode=libc', 'idx 1', 'idx 2', 'idx 3', 'idx 9', 'inode=ls']):
@@ -90,8 +90,8 @@ def main():
     s.text(L + 24, cy + 241, 'mmap 和 read()/write() 共用：write() 写穿到文件系统后刷新缓存页', size=11.2, fill=R, weight='bold')
 
     # version tags for libc page 1 (see the timeline at the bottom)
-    pill(s, L + 24 + 3 * 74 + 35.5, cy + 74, 'v1 → v2', GOLD)
-    s.rect(L + 24 + 3 * 74, cy + 40, 71, 40, fill='none', stroke=GOLD, rx=2, sw=2)
+    pill(s, L + 24 + 5 * 74 + 35.5, cy + 74, 'v1 → v2', GOLD)
+    s.rect(L + 24 + 5 * 74, cy + 40, 71, 40, fill='none', stroke=GOLD, rx=2, sw=2)
     pill(s, L + 222, py + 6, '看到 v1 → v2', GOLD)
     pill(s, L + 310 + 222, py + 6, "写过后 v1'", O, C['lorange'])
     pill(s, L + 620 + 238, py + 6, 'buf=快照', P, C['lpur'])
@@ -130,13 +130,14 @@ def main():
     path(s, f'M{L + 120},{dy - 2} V{by + 202}', GR)
     s.text(L + 126, dy - 10, '① bread：不命中才读盘（DMA/PIO）', size=11, fill=GR)
     # bcache -> pcache via file_fill_page
-    fx = L + 24 + 3 * 84 + 40
-    path(s, f'M{fx},{by + 82} V{cy + 252}', T, sw=2)
-    s.text(fx - 10, by - 24, '② file_fill_page → read_at', size=11.4, fill=T, weight='bold', anchor='end')
-    s.text(fx - 10, by - 8, '块缓存 → 页缓存（拷贝）', size=11.4, fill=T, weight='bold', anchor='end')
+    # libc b1 (block cache) -> libc 1 (page cache): the miss path of ③ and ⑤
+    fx = L + 24 + 4 * 84 + 40
+    path(s, f'M{fx},{by + 82} V{by - 34} H{L + 440} V{cy + 252}', T, sw=2)
+    s.text(fx - 10, by - 22, '② 不命中才填页：read_at 读块缓存', size=11.4, fill=T, weight='bold', anchor='end')
+    s.text(fx - 10, by - 7, 'libc b1 → libc 1（拷贝）', size=11.4, fill=T, weight='bold', anchor='end')
     # pcache -> processes A and B (PTE, no copy)
     ax = L + 24 + 2 * 74 + 35
-    bx = L + 24 + 3 * 74 + 35
+    bx = L + 24 + 5 * 74 + 35
     path(s, f'M{bx - 16},{cy + 40} C{bx - 16},{cy - 10} {ax},{cy - 40} {ax},{py + 130}', G, sw=2, dash=True)
     path(s, f'M{bx},{cy + 40} C{bx},{py + 175} {L + 450},{py + 175} {L + 450},{py + 130}', G, sw=2, dash=True)
     s.text(ax - 10, cy - 22, '③ 读缺页：PTE 直接', size=11.4, fill=G, weight='bold', anchor='end')
@@ -144,7 +145,7 @@ def main():
     # B write -> private copy
     # B stores to a read-only cached page: cow_break copies it into a new
     # private page (cache page -> copy), and B's store goes to the copy.
-    path(s, f'M{L + 520},{cy + 40} C{L + 560},{cy + 10} {L + 640},{cy + 10} {L + 670},{cy + 38}', O, sw=1.8, dash=True)
+    path(s, f'M{bx + 26},{cy + 40} C{L + 520},{cy + 6} {L + 640},{cy + 10} {L + 670},{cy + 38}', O, sw=1.8, dash=True)
     s.text(L + 612, cy + 4, '④ 复制', size=11.4, fill=O, weight='bold', anchor='middle')
     path(s, f'M{L + 545},{py + 130} C{L + 560},{py + 180} {L + 780},{py + 200} {L + 780},{cy + 38}', O, sw=1.8)
     s.text(L + 772, cy - 30, '④ B 写 GOT：cow_break 先复制缓存页，', size=11.4, fill=O, weight='bold', anchor='end')
@@ -152,7 +153,7 @@ def main():
     # read() path for C
     rx = L + 24 + 4 * 84 + 40
     # runs under the private-page box and up its right side, label on the line
-    path(s, f'M{L + 590},{cy + 172} H{L + 908} V{py + 150} H{L + 880} V{py + 130}', P, sw=2)
+    path(s, f'M{L + 24 + 5 * 74 + 71},{cy + 60} H{L + 605} V{cy + 172} H{L + 908} V{py + 150} H{L + 880} V{py + 130}', P, sw=2)
     s.text(L + 618, cy + 190, '⑤ fread / filepread → pcache_read', size=11.4, fill=P, weight='bold')
     s.text(L + 618, cy + 206, '   命中：钉住后拷到 buf；不命中先经 ② 填页', size=11, fill=P)
     # write(): write through to the buffer cache, then refresh cached pages

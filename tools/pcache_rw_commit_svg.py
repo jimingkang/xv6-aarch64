@@ -189,7 +189,52 @@ def main():
         '✗ key 是 inode 指针，页随映射消失  →  ✓ (dev,inum) + persist',
         '✗ cow_break 可能原地改缓存页  →  ✓ 缓存持有引用，必复制'])
 
-    h = dy + 52 + 44
+    # ---------------- read path: before vs after 603ee74 ----------------
+    by0 = dy + 52 + 20
+    s.rect(30, by0, W - 60, 246, fill='#ffffff', stroke='#999', rx=10, sw=1.4)
+    s.text(46, by0 + 28, 'read(fd, buf, n) 的路径：603ee74 之前 vs 之后（读 /lib/libc.so 偏移 0x1000，4 KB）',
+           size=15, weight='bold', fill='#222')
+
+    def chain(y, label, lcol, boxes, note):
+        s.text(46, y + 30, label, size=13.5, weight='bold', fill=lcol)
+        x = 170
+        for i, (t1, t2, col, fill) in enumerate(boxes):
+            w = 240
+            s.rect(x, y, w, 52, fill=fill, stroke=col, rx=6, sw=1.5)
+            s.text(x + 10, y + 21, t1, size=12, weight='bold', fill=col, mono=True)
+            s.text(x + 10, y + 41, t2, size=10.8, fill='#333')
+            if t1 == '命中 / 不命中':
+                s.text(x + 10, y + 70, '不命中：read_at → bread 填一页、插入', size=10.8, fill=CT)
+                s.rect(x, y + 56, w + 60, 20, fill='none', stroke=CT, rx=4, sw=1, dash=True)
+            if i < len(boxes) - 1:
+                path(s, f'M{x + w},{y + 26} H{x + w + 26}', col, sw=1.8)
+            x += w + 26
+        s.text(x + 4, y + 22, note[0], size=11.4, fill=lcol, weight='bold')
+        for i, t in enumerate(note[1:]):
+            s.text(x + 4, y + 42 + i * 18, t, size=11, fill='#333')
+
+    WH, LB = '#ffffff', C['lblue']
+    chain(by0 + 50, '改之前', R, [
+        ('generic_file_fread', 'ireadlock', CR, WH),
+        ('f_op->read_at', 'ext2_read_at：按 off 算块号', CT, '#e6f4f1'),
+        ('bread(dev, blk)', '64 个 buf 的 LRU；不在就读 SD 卡', CT, '#e6f4f1'),
+        ('either_copyout', 'buf → 用户 buf；brelse', CR, WH)],
+        ['每次 read 都走块缓存',
+         '页缓存只给 mmap 用，读不到它；',
+         '文件稍大，块缓存就被挤掉'])
+    chain(by0 + 140, '改之后', G, [
+        ('generic_file_fread', 'ireadlock', CR, WH),
+        ('pcache_read', '按 (dev,inum,页号) 查', G, C['lgreen']),
+        ('命中 / 不命中', '命中：get_page 钉住，直接用', G, C['lgreen']),
+        ('either_copyout', '缓存页 → 用户 buf；put_page', CR, WH)],
+        ['第二次起直接从缓存页拷',
+         '页不随映射消失（persist），只在',
+         '截断 / 删除 / 卸载 / 内存回收时丢'])
+    s.text(46, by0 + 232, '不变：write() 照旧写穿到块缓存和磁盘（⑥），只多了 ⑦ 刷新；FAT32 / procfs / netfs 的 read 仍走改之前的路径。'
+                          'usertests 一轮：PcacheReadHit 2092 页，PcacheReadFill 99 页。',
+           size=11.4, fill='#555')
+
+    h = by0 + 246 + 44
     s.text(30, h - 16, '源码：kernel/mm/mmap.c pcache_read / pcache_write_refresh / pcache_truncate / pcache_purge_dev / pcache_reclaim；'
                        'kernel/fs/file.c；kernel/fs/sysfile.c；kernel/fs/fs.c iput / fs_umount；kernel/mm/kalloc.c __alloc_pages。',
            size=10.5, fill=GR)
