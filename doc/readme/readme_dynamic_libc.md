@@ -782,3 +782,39 @@ asm volatile("dsb ish; isb");
   - `posixtest`；
   - `threadtest`。
 - 跑完之后 `PageCache` 回到 6 页，没有泄漏。
+
+## 22. 图解：xv6 的 mmap——调用时只建 VMA，缺页时才分配
+
+![xv6 的 mmap](images/xv6-mmap.svg)
+
+（`python3 tools/xv6_mmap_svg.py` 生成。例子是 /bin/sh 里 ld-xv6 映射 libc 的两个 VMA，再加一个匿名 mmap。）
+
+**① `mmap()` 调用时，只登记不分配：**
+
+1. `sys_mmap`（`kernel/fs/sysfile.c`）先用 `fget(fd)` 从 `files->fd[fd]` 取出 `struct file`，然后调用 `do_mmap`。
+2. `do_mmap`（`kernel/mm/mmap.c`）做这些事：
+   - 检查参数，把 prot 换成 `vm_flags`，在 `mmap_lock` 下定地址：`MAP_FIXED` 先 `__do_munmap` 腾位置，否则 `get_unmapped_area` 从 `MMAP_TOP` 往下找空洞；
+   - 从 `vma_cache` 分配一个 `vm_area_struct`，填好 `vm_start`、`vm_end`、`vm_flags`、`vm_pgoff`，并用 `vm_file = filedup(f)` 让 VMA 自己持有文件引用；
+   - 设备文件调用 `f_op->mmap`；共享匿名映射调用 `shm_create`；
+   - 最后 `vma_link` 按地址插入 `vm->mmap` 链表。
+3. 回到 `sys_mmap`，`fileclose(f)` 放掉 `fget` 拿的那份引用，所以 mmap 之后 `close(fd)`，映射仍然有效。
+
+整个过程既不碰页表，也不碰页缓存，所以 mmap 一个 1 GB 文件，MemFree 不变。（`MAP_POPULATE` 例外：它会在返回前逐页缺页。）
+
+**② 第一次访问时缺页，内存这时才涨。** 缺页经过 `usertrap` → `handle_user_mm_fault` → `__handle_mm_fault`：先 `find_vma`，再算 `index = vm_pgoff + (va - vm_start)/4096`，然后按 VMA 的类型分支：
+
+| VMA 类型 | 缺页时做什么 |
+|---|---|
+| 共享文件映射 | `shared_page_get`：查 pcache，没有就从块缓存读入；PTE 先设只读，第一次写入时改成可写，即标记为脏 |
+| 私有文件映射，读 | 映射页缓存里的页，只读加 `PTE_COW`，和别的进程共用 |
+| 私有文件映射，写（页还不在） | `kalloc` + `file_fill_page`，直接成为私有页 |
+| 私有匿名映射 | `kalloc` + 清零 |
+| 共享匿名映射 | 清零的页放进 pcache，key 是 `shm_object` |
+| 设备 | `f_op->mmap` 时已经用 `remap_pfn_range` 装好了 PTE，不会缺页 |
+
+和 Linux 的差别：
+- **VMA 怎么存：** xv6 用按地址排序的单链表，Linux 用 maple tree。
+- **合并：** xv6 不合并相邻的 VMA。
+- **页缓存的组织：** xv6 用一个全局哈希，key 是 (inode, 页号)；Linux 是每个 inode 一棵 xarray（`i_mapping`）。
+- **匿名页读缺页：** xv6 直接分配一页；Linux 先映射全系统共用的零页。
+- **内存回收：** xv6 没有回收和 swap。

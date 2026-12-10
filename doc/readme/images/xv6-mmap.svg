@@ -1,0 +1,276 @@
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1900" height="1270" viewBox="0 0 1900 1270" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1900" height="1270" fill="#fafbfc"/><text x="950.0" y="40.0" font-size="24" fill="#222" text-anchor="middle" font-weight="bold">xv6 的 mmap：调用时只建 VMA，内存没涨；第一次访问时才缺页、分配</text>
+<text x="950.0" y="66.0" font-size="13" fill="#666" text-anchor="middle" font-weight="normal">例子：/bin/sh 里 ld-xv6 映射 libc.so 的两个 VMA，再加一个 mmap(0, 0x3000, RW, MAP_PRIVATE|MAP_ANONYMOUS)；源码 kernel/fs/sysfile.c、kernel/mm/mmap.c、include/kernel/mm.h</text>
+<rect x="30.0" y="92.0" width="600.0" height="699.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="44.0" y="118.0" font-size="15" fill="#1f5fae" text-anchor="start" font-weight="bold">① mmap() 调用时：只登记，不分配</text>
+<text x="48.0" y="150.0" font-size="12.2" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">sys_mmap()</text>
+<text x="60.0" y="164.0" font-size="10.3" fill="#666" text-anchor="start" font-weight="normal">kernel/fs/sysfile.c</text>
+<text x="58.0" y="181.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="74.0" y="181.0" font-size="12.2" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">argaddr/argint 取 6 个参数</text>
+<text x="58.0" y="212.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="74.0" y="212.0" font-size="12.2" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">f = fget(fd)</text>
+<text x="86.0" y="226.0" font-size="10.3" fill="#666" text-anchor="start" font-weight="normal">经 files-&gt;fd[fd] 取 struct file，ref+1（匿名映射跳过）</text>
+<text x="58.0" y="243.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="74.0" y="243.0" font-size="12.2" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">do_mmap(f, addr, len, prot, flags, off)</text>
+<text x="86.0" y="257.0" font-size="10.3" fill="#666" text-anchor="start" font-weight="normal">kernel/mm/mmap.c</text>
+<text x="84.0" y="274.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="274.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal">检查 flags/prot/off 对齐；len 取整到页</text>
+<text x="84.0" y="305.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="305.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">prot → vm_flags：VM_READ/WRITE/EXEC/SHARED</text>
+<text x="84.0" y="336.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="336.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal">文件：readable？f_op-&gt;mmap 或通用路径</text>
+<text x="112.0" y="350.0" font-size="10.3" fill="#666" text-anchor="start" font-weight="normal">通用路径要求 FD_INODE + read_at</text>
+<text x="84.0" y="367.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="367.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">down_write(&amp;vm-&gt;mmap_lock)</text>
+<text x="84.0" y="398.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="398.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">MAP_FIXED ? __do_munmap(覆盖区) :</text>
+<text x="110.0" y="429.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="126.0" y="429.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">get_unmapped_area(vm, len)</text>
+<text x="138.0" y="443.0" font-size="10.3" fill="#666" text-anchor="start" font-weight="normal">从 MMAP_TOP 往下找空洞</text>
+<text x="84.0" y="460.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="460.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vma = kmem_cache_alloc(&amp;vma_cache)</text>
+<text x="84.0" y="491.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="491.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_start/end, vm_flags, vm_pgoff = off/4096</text>
+<text x="84.0" y="522.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="522.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_file = filedup(f)</text>
+<text x="112.0" y="536.0" font-size="10.3" fill="#666" text-anchor="start" font-weight="normal">VMA 自己持有文件引用</text>
+<text x="84.0" y="553.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="553.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">f_op-&gt;mmap(f, vma)？</text>
+<text x="112.0" y="567.0" font-size="10.3" fill="#666" text-anchor="start" font-weight="normal">设备：remap_pfn_range 直接装 PTE</text>
+<text x="84.0" y="584.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="584.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal">共享匿名：vm_shmkey = shm_create()</text>
+<text x="84.0" y="615.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="615.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vma_link(vm, vma)</text>
+<text x="112.0" y="629.0" font-size="10.3" fill="#666" text-anchor="start" font-weight="normal">按地址插入有序链表（持 vm-&gt;lock）</text>
+<text x="84.0" y="646.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="100.0" y="646.0" font-size="12.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">up_write；MAP_POPULATE ? 逐页 handle_mm_fault</text>
+<text x="58.0" y="677.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="74.0" y="677.0" font-size="12.2" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">fileclose(f)</text>
+<text x="86.0" y="691.0" font-size="10.3" fill="#666" text-anchor="start" font-weight="normal">放掉 fget 那份引用；VMA 那份还在</text>
+<text x="58.0" y="708.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">└</text>
+<text x="74.0" y="708.0" font-size="12.2" fill="#1f5fae" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">return addr</text>
+<rect x="44.0" y="739.0" width="572.0" height="52.0" rx="5" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
+<text x="56.0" y="760.0" font-size="12" fill="#5a4100" text-anchor="start" font-weight="bold">结果：多了一个 vm_area_struct（约 80 字节），页表里没有新 PTE，</text>
+<text x="56.0" y="779.0" font-size="12" fill="#5a4100" text-anchor="start" font-weight="bold">页缓存里也没有新页——mmap 一个 1 GB 文件，MemFree 不变。</text>
+<rect x="680.0" y="120.0" width="300.0" height="196.0" rx="8" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="692.0" y="142.0" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">struct vmspace（mm_struct）</text>
+<rect x="692.0" y="154.0" width="276.0" height="22.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="700.0" y="169.0" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">pagetable  TTBR0 页表根</text>
+<rect x="692.0" y="180.0" width="276.0" height="22.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="700.0" y="195.0" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sz         镜像+栈的顶</text>
+<rect x="692.0" y="206.0" width="276.0" height="22.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="700.0" y="221.0" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">start_brk / brk  堆</text>
+<rect x="692.0" y="232.0" width="276.0" height="22.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="700.0" y="247.0" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap_lock  rw 信号量</text>
+<rect x="692.0" y="258.0" width="276.0" height="22.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="700.0" y="273.0" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">lock       PTE 与链表</text>
+<rect x="692.0" y="284.0" width="276.0" height="22.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="700.0" y="299.0" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap  → VMA 链表头</text>
+<text x="890.0" y="110.0" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">proc-&gt;vm</text>
+<rect x="680.0" y="370.0" width="300.0" height="130.0" rx="7" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.5"/>
+<text x="692.0" y="390.0" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">vm_area_struct：匿名 VMA</text>
+<rect x="692.0" y="400.0" width="276.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="700.0" y="414.5" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_start 0x3fefff2000</text>
+<rect x="692.0" y="423.0" width="276.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="700.0" y="437.5" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_end   0x3fefff5000</text>
+<rect x="692.0" y="446.0" width="134.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="700.0" y="460.5" font-size="10.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">rw-p  vm_pgoff = 0</text>
+<rect x="830.0" y="446.0" width="138.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="838.0" y="460.5" font-size="10.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_file = 0（匿名）</text>
+<text x="694.0" y="488.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_next →</text>
+<path d="M830,500 V518" fill="none" stroke="#666" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="680.0" y="520.0" width="300.0" height="130.0" rx="7" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="692.0" y="540.0" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">vm_area_struct：libc 代码 VMA</text>
+<rect x="692.0" y="550.0" width="276.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="700.0" y="564.5" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_start 0x3fefff5000</text>
+<rect x="692.0" y="573.0" width="276.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="700.0" y="587.5" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_end   0x3feffff000</text>
+<rect x="692.0" y="596.0" width="134.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="700.0" y="610.5" font-size="10.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">r-xp  vm_pgoff = 0</text>
+<rect x="830.0" y="596.0" width="138.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="838.0" y="610.5" font-size="10.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_file → libc.so</text>
+<text x="694.0" y="638.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_next →</text>
+<path d="M830,650 V668" fill="none" stroke="#666" stroke-width="1.2" marker-end="url(#ar)"/>
+<rect x="680.0" y="670.0" width="300.0" height="130.0" rx="7" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="692.0" y="690.0" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">vm_area_struct：libc 数据 VMA</text>
+<rect x="692.0" y="700.0" width="276.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="700.0" y="714.5" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_start 0x3feffff000</text>
+<rect x="692.0" y="723.0" width="276.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="700.0" y="737.5" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_end   0x3ff0000000</text>
+<rect x="692.0" y="746.0" width="134.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="700.0" y="760.5" font-size="10.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">rw-p  vm_pgoff = 9</text>
+<rect x="830.0" y="746.0" width="138.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="838.0" y="760.5" font-size="10.2" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_file → libc.so</text>
+<text x="694.0" y="788.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_next = 0</text>
+<path d="M968,295 C1010,320 1010,340 920,368" fill="none" stroke="#1f5fae" stroke-width="1.4" marker-end="url(#ar)"/>
+<text x="692.0" y="356.0" font-size="10.8" fill="#666" text-anchor="start" font-weight="normal">按地址排序的单链表（Linux：maple tree）</text>
+<path d="M624,456 C660,456 640,560 678,560" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<text x="636.0" y="448.0" font-size="11" fill="#c25a00" text-anchor="start" font-weight="bold">创建 VMA</text>
+<path d="M624,611 C670,611 650,290 678,290" fill="none" stroke="#1f5fae" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<text x="1140.0" y="110.0" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">用户地址空间（TTBR0，0 – 256 GiB）</text>
+<rect x="1040.0" y="120.0" width="200.0" height="30.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.2"/>
+<text x="1140.0" y="139.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">MMAP_TOP 之上 256 MiB 留空</text>
+<rect x="1040.0" y="150.0" width="200.0" height="34.0" rx="0" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="1140.0" y="171.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">libc 数据  0x3feffff000</text>
+<rect x="1040.0" y="184.0" width="200.0" height="46.0" rx="0" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="1140.0" y="211.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">libc 代码  0x3fefff5000</text>
+<rect x="1040.0" y="230.0" width="200.0" height="34.0" rx="0" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="1140.0" y="251.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">匿名  0x3fefff2000</text>
+<rect x="1040.0" y="264.0" width="200.0" height="120.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#666" stroke-width="1.2"/>
+<text x="1140.0" y="328.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">… mmap 区，自顶向下分配 …</text>
+<rect x="1040.0" y="384.0" width="200.0" height="22.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.2"/>
+<text x="1140.0" y="399.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">MMAP_MIN = 64 GiB</text>
+<rect x="1040.0" y="406.0" width="200.0" height="70.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.2"/>
+<text x="1140.0" y="445.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">↑ 堆 start_brk … brk（惰性）</text>
+<rect x="1040.0" y="476.0" width="200.0" height="34.0" rx="0" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="1140.0" y="497.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">栈 4 页 + 保护页</text>
+<rect x="1040.0" y="510.0" width="200.0" height="30.0" rx="0" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="1140.0" y="529.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">ld-xv6.so</text>
+<rect x="1040.0" y="540.0" width="200.0" height="34.0" rx="0" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="1140.0" y="561.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">/bin/sh 镜像（从 0 开始）</text>
+<text x="1244.0" y="154.0" font-size="9.6" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">← 0x3ff0000000</text>
+<text x="1244.0" y="574.0" font-size="9.6" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">← 0</text>
+<rect x="1040.0" y="592.0" width="200.0" height="40.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1"/>
+<text x="1140.0" y="610.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">内核（TTBR1，0xffffff80…）</text>
+<text x="1140.0" y="626.0" font-size="10" fill="#666" text-anchor="middle" font-weight="normal">不在这张页表里</text>
+<path d="M980,410 C1020,410 1000,247 1038,247" fill="none" stroke="#c25a00" stroke-width="1.4" marker-end="url(#ar)"/>
+<path d="M980,560 C1020,560 1000,207 1038,207" fill="none" stroke="#2e7d32" stroke-width="1.4" marker-end="url(#ar)"/>
+<path d="M980,710 C1020,710 1000,167 1038,167" fill="none" stroke="#2e7d32" stroke-width="1.4" marker-end="url(#ar)"/>
+<rect x="1335.0" y="100.0" width="250.0" height="118.0" rx="8" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.5"/>
+<text x="1347.0" y="122.0" font-size="13" fill="#7b3fb3" text-anchor="start" font-weight="bold">struct proc（/bin/sh）</text>
+<rect x="1347.0" y="132.0" width="226.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1355.0" y="146.5" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">pid</text>
+<rect x="1347.0" y="156.0" width="226.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1355.0" y="170.5" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm    → struct vmspace</text>
+<rect x="1347.0" y="180.0" width="226.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1355.0" y="194.5" font-size="10.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">files → files_struct</text>
+<path d="M1347,166 H1313 V84 H880 V118" fill="none" stroke="#7b3fb3" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="1600.0" y="100.0" width="270.0" height="150.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.3"/>
+<text x="1612.0" y="122.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">files_struct（打开文件表）</text>
+<rect x="1612.0" y="134.0" width="246.0" height="24.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1620.0" y="150.0" font-size="10.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">fd[0..2]  控制台</text>
+<rect x="1612.0" y="164.0" width="246.0" height="24.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1620.0" y="180.0" font-size="10.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">fd[3]  → struct file（libc.so）</text>
+<rect x="1612.0" y="194.0" width="246.0" height="24.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1620.0" y="210.0" font-size="10.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…  NOFILE 项</text>
+<path d="M1573,190 C1605,190 1570,160 1598,160" fill="none" stroke="#7b3fb3" stroke-width="1.3" marker-end="url(#ar)"/>
+<text x="1612.0" y="240.0" font-size="10.2" fill="#666" text-anchor="start" font-weight="normal">ld-xv6 mmap 之后 close(fd)：这一项清空</text>
+<rect x="1600.0" y="300.0" width="270.0" height="182.0" rx="8" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.5"/>
+<text x="1612.0" y="322.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold">struct file（include/kernel/file.h）</text>
+<rect x="1612.0" y="332.0" width="246.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1620.0" y="346.5" font-size="10.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">type = FD_INODE</text>
+<rect x="1612.0" y="356.0" width="246.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1620.0" y="370.5" font-size="10.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ref  fd 表 + 每个 VMA 各 1</text>
+<rect x="1612.0" y="380.0" width="246.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1620.0" y="394.5" font-size="10.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">f_op → 文件系统操作</text>
+<rect x="1612.0" y="404.0" width="246.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1620.0" y="418.5" font-size="10.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ip   → struct inode</text>
+<rect x="1612.0" y="428.0" width="246.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1620.0" y="442.5" font-size="10.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">readable / writable</text>
+<rect x="1612.0" y="452.0" width="246.0" height="21.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1620.0" y="466.5" font-size="10.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">off（mmap 不用）</text>
+<path d="M1740,188 V298" fill="none" stroke="#7b3fb3" stroke-width="1.3" marker-end="url(#ar)"/>
+<path d="M968,606 C1100,606 1540,420 1598,420" fill="none" stroke="#2e7d32" stroke-width="1.3" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<path d="M968,756 C1100,756 1540,420 1598,420" fill="none" stroke="#2e7d32" stroke-width="1.3" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<text x="1320.0" y="510.0" font-size="10.8" fill="#2e7d32" text-anchor="start" font-weight="normal">vm_file：VMA 自己的引用（filedup）</text>
+<rect x="1600.0" y="520.0" width="270.0" height="66.0" rx="8" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1.3"/>
+<text x="1612.0" y="542.0" font-size="12" fill="#00796b" text-anchor="start" font-weight="bold">struct inode（libc.so，ext2）</text>
+<text x="1612.0" y="564.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">size 186440；块映射 → 磁盘块</text>
+<text x="1612.0" y="580.0" font-size="10.8" fill="#c62828" text-anchor="start" font-weight="bold">inode 指针 = 页缓存的 key</text>
+<path d="M1740,482 V518" fill="none" stroke="#7b3fb3" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="1300.0" y="640.0" width="570.0" height="170.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="1312.0" y="664.0" font-size="12.5" fill="#2e7d32" text-anchor="start" font-weight="bold">页缓存 pcache：全局哈希（Linux：每个 inode 一棵 xarray）</text>
+<text x="1312.0" y="686.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">key = (inode 指针 | shm_object, 文件内页号)，64 个桶</text>
+<rect x="1314.0" y="700.0" width="86.0" height="40.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="1357.0" y="725.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">libc 0</text>
+<rect x="1406.0" y="700.0" width="86.0" height="40.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="1449.0" y="725.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">libc 1</text>
+<rect x="1498.0" y="700.0" width="86.0" height="40.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="1541.0" y="725.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">libc 2</text>
+<rect x="1590.0" y="700.0" width="86.0" height="40.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="1633.0" y="725.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">libc 4</text>
+<rect x="1682.0" y="700.0" width="86.0" height="40.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="1725.0" y="725.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">libc 5</text>
+<rect x="1774.0" y="700.0" width="86.0" height="40.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="1817.0" y="725.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">shm k,0</text>
+<text x="1312.0" y="764.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">每页：pcache_page{key, index, pa, mapcount}；struct page 打 PG_pcache</text>
+<text x="1312.0" y="784.0" font-size="10.8" fill="#333" text-anchor="start" font-weight="normal">只有缺页时才往这里加页；最后一个映射消失就释放</text>
+<text x="1312.0" y="802.0" font-size="10.8" fill="#666" text-anchor="start" font-weight="normal">read()/write() 不经过这里，只走块缓存 bcache</text>
+<path d="M1660,586 V638" fill="none" stroke="#00796b" stroke-width="1.3" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="30.0" y="860.0" width="1840.0" height="380.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<text x="46.0" y="888.0" font-size="15" fill="#c62828" text-anchor="start" font-weight="bold">② 第一次访问映射里的地址：缺页，内存这时才涨</text>
+<rect x="46.0" y="906.0" width="270.0" height="70.0" rx="6" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<text x="56.0" y="926.0" font-size="12.2" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">EL0 访问 va</text>
+<text x="56.0" y="946.0" font-size="10.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">ldr/str/取指 → 页表里没有 PTE</text>
+<text x="56.0" y="963.0" font-size="10.6" fill="#333" text-anchor="start" font-weight="normal">→ Data/Instruction Abort</text>
+<path d="M316,941 H344" fill="none" stroke="#c62828" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="346.0" y="906.0" width="270.0" height="70.0" rx="6" fill="#fff5f5" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<text x="356.0" y="926.0" font-size="12.2" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">usertrap()</text>
+<text x="356.0" y="946.0" font-size="10.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kernel/core/trap.c</text>
+<text x="356.0" y="963.0" font-size="10.6" fill="#333" text-anchor="start" font-weight="normal">读 FAR_EL1 = va</text>
+<path d="M616,941 H644" fill="none" stroke="#c62828" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="646.0" y="906.0" width="270.0" height="70.0" rx="6" fill="#fff5f5" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<text x="656.0" y="926.0" font-size="12.2" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">handle_user_mm_fault</text>
+<text x="656.0" y="946.0" font-size="10.6" fill="#333" text-anchor="start" font-weight="normal">写且 PTE_COW → cow_break</text>
+<text x="656.0" y="963.0" font-size="10.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">va 在 brk 堆 → 堆缺页</text>
+<path d="M916,941 H944" fill="none" stroke="#c62828" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="946.0" y="906.0" width="270.0" height="70.0" rx="6" fill="#fff5f5" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<text x="956.0" y="926.0" font-size="12.2" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">__handle_mm_fault</text>
+<text x="956.0" y="946.0" font-size="10.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">find_vma(vm, va)</text>
+<text x="956.0" y="963.0" font-size="10.6" fill="#333" text-anchor="start" font-weight="normal">查权限 VM_READ/WRITE/EXEC</text>
+<path d="M1216,941 H1244" fill="none" stroke="#c62828" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="1246.0" y="906.0" width="270.0" height="70.0" rx="6" fill="#fff5f5" fill-opacity="1" stroke="#c62828" stroke-width="1"/>
+<text x="1256.0" y="926.0" font-size="12.2" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">index =</text>
+<text x="1256.0" y="946.0" font-size="10.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm_pgoff +</text>
+<text x="1256.0" y="963.0" font-size="10.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">(va − vm_start)/4096</text>
+<rect x="46.0" y="1010.0" width="289.7" height="150.0" rx="6" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="56.0" y="1030.0" font-size="11.8" fill="#2e7d32" text-anchor="start" font-weight="bold">文件 · MAP_SHARED</text>
+<text x="56.0" y="1052.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">shared_page_get(vma, index)</text>
+<text x="56.0" y="1072.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">查 pcache；没有就 kalloc +</text>
+<text x="56.0" y="1092.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">file_fill_page（块缓存 → 新页）</text>
+<text x="56.0" y="1112.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mapcount++；PTE 先只读，</text>
+<text x="56.0" y="1132.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">第一次写时再改可写（= 脏）</text>
+<path d="M1381.0,976 C1381.0,990 190.83333333333334,984 190.83333333333334,1008" fill="none" stroke="#2e7d32" stroke-width="1.1" marker-end="url(#ar)"/>
+<rect x="349.7" y="1010.0" width="289.7" height="150.0" rx="6" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="359.7" y="1030.0" font-size="11.8" fill="#2e7d32" text-anchor="start" font-weight="bold">文件 · MAP_PRIVATE · 读</text>
+<text x="359.7" y="1052.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">shared_page_get + get_page</text>
+<text x="359.7" y="1072.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PTE 只读（VMA 可写则加 PTE_COW）</text>
+<text x="359.7" y="1092.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">和别的进程共用缓存页</text>
+<text x="359.7" y="1112.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">例：libc 代码页</text>
+<text x="359.7" y="1132.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<path d="M1381.0,976 C1381.0,990 494.5,984 494.5,1008" fill="none" stroke="#2e7d32" stroke-width="1.1" marker-end="url(#ar)"/>
+<rect x="653.3" y="1010.0" width="289.7" height="150.0" rx="6" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="663.3" y="1030.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">文件 · MAP_PRIVATE · 写（页不在）</text>
+<text x="663.3" y="1052.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kalloc + file_fill_page</text>
+<text x="663.3" y="1072.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">直接成为私有页，PTE 可写</text>
+<text x="663.3" y="1092.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">不进页缓存</text>
+<text x="663.3" y="1112.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">例：ld-xv6 清 .bss → libc 数据页</text>
+<text x="663.3" y="1132.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">已在的 COW 页：cow_break 复制</text>
+<path d="M1381.0,976 C1381.0,990 798.1666666666667,984 798.1666666666667,1008" fill="none" stroke="#c25a00" stroke-width="1.1" marker-end="url(#ar)"/>
+<rect x="957.0" y="1010.0" width="289.7" height="150.0" rx="6" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="967.0" y="1030.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">匿名 · MAP_PRIVATE</text>
+<text x="967.0" y="1052.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kalloc + memset 0</text>
+<text x="967.0" y="1072.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">私有页，PTE 按 VMA 权限</text>
+<text x="967.0" y="1092.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">（Linux 读时先映射共用零页）</text>
+<text x="967.0" y="1112.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">例：malloc 大块、本图匿名 VMA</text>
+<text x="967.0" y="1132.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">fork 后写时复制</text>
+<path d="M1381.0,976 C1381.0,990 1101.8333333333333,984 1101.8333333333333,1008" fill="none" stroke="#c25a00" stroke-width="1.1" marker-end="url(#ar)"/>
+<rect x="1260.7" y="1010.0" width="289.7" height="150.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
+<text x="1270.7" y="1030.0" font-size="11.8" fill="#7b3fb3" text-anchor="start" font-weight="bold">匿名 · MAP_SHARED / /dev/zero</text>
+<text x="1270.7" y="1052.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">shared_page_get(key = shm_object)</text>
+<text x="1270.7" y="1072.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kalloc + memset 0，进 pcache</text>
+<text x="1270.7" y="1092.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">页一直留到 shm_object 销毁</text>
+<text x="1270.7" y="1112.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">fork 的父子共用这一页</text>
+<text x="1270.7" y="1132.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">（PostgreSQL 的 shared_buffers 就是这种）</text>
+<path d="M1381.0,976 C1381.0,990 1405.5,984 1405.5,1008" fill="none" stroke="#7b3fb3" stroke-width="1.1" marker-end="url(#ar)"/>
+<rect x="1564.3" y="1010.0" width="289.7" height="150.0" rx="6" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.4"/>
+<text x="1574.3" y="1030.0" font-size="11.8" fill="#666" text-anchor="start" font-weight="bold">设备 · VM_PFNMAP</text>
+<text x="1574.3" y="1052.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">f_op-&gt;mmap 时 remap_pfn_range</text>
+<text x="1574.3" y="1072.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">已装好 PTE，不缺页</text>
+<text x="1574.3" y="1092.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">或 vm_ops-&gt;fault 返回帧号</text>
+<text x="1574.3" y="1112.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal">例：/dev/fb0、/dev/mem</text>
+<text x="1574.3" y="1132.0" font-size="10.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<path d="M1381.0,976 C1381.0,990 1709.1666666666667,984 1709.1666666666667,1008" fill="none" stroke="#666" stroke-width="1.1" marker-end="url(#ar)"/>
+<text x="46.0" y="1192.0" font-size="11.6" fill="#333" text-anchor="start" font-weight="normal">最后：sync_icache_page（可执行页）→ 在 vm-&gt;lock 下写 PTE（PA | 权限 | PTE_AF | PTE_V）→ flush_tlb → 回到 EL0 重新执行那条指令。  munmap / exit：zap_range 拆 PTE，共享文件的脏页 writeback_page 写回，私有页 put_user_page。</text>
+<text x="46.0" y="1214.0" font-size="11.6" fill="#666" text-anchor="start" font-weight="normal">对比 Linux：VMA 用 maple tree、相邻 VMA 会合并、页缓存挂在 inode-&gt;i_mapping、匿名读缺页先映射零页、内存紧张时回收干净的文件页；xv6 都做了简化，但「mmap 只建 VMA，缺页才分配」这条主线相同。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="656" height="296" patternTransform="rotate(-30)"><text x="42" y="148" font-family="Helvetica, Arial, sans-serif" font-size="42" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="370" y="271" font-family="Helvetica, Arial, sans-serif" font-size="42" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1900" height="1270" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>
