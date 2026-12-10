@@ -186,13 +186,13 @@ def main():
     s.rect(IX, IY, 270, 66, fill=C['lteal'], stroke=T, rx=8, sw=1.3)
     s.text(IX + 12, IY + 22, 'struct inode（libc.so，ext2）', size=12, weight='bold', fill=T)
     s.text(IX + 12, IY + 44, 'size 186440；块映射 → 磁盘块', size=10.8, fill='#333')
-    s.text(IX + 12, IY + 60, 'inode 指针 = 页缓存的 key', size=10.8, fill=R, weight='bold')
+    s.text(IX + 12, IY + 60, '(dev, inum) = 页缓存的 key', size=10.8, fill=R, weight='bold')
     path(s, f'M{SX + 140},{SY + 182} V{IY - 2}', P, sw=1.3)
 
     CX, CY = 1300, 650
     s.rect(CX, CY, 570, 180, fill=C['lgreen'], stroke=G, rx=8, sw=1.6)
     s.text(CX + 12, CY + 22, '页缓存 pcache：全局哈希（Linux：每个 inode 一棵 xarray）', size=12.5, weight='bold', fill=G)
-    s.text(CX + 12, CY + 42, 'key = (inode 指针 | shm_object, 文件内页号)；每页 pcache_page{key, index, pa, mapcount}', size=10.6, fill='#333')
+    s.text(CX + 12, CY + 42, 'key = (dev<<32|inum | shm_object, 文件内页号)；每页 pcache_page{key, index, pa, mapcount}', size=10.6, fill='#333')
     hit = {0, 1, 2, 4, 5, 9}
     for k in range(10):
         x = CX + 14 + k * 44
@@ -205,8 +205,8 @@ def main():
     s.text(CX + 14, CY + 108, '↑ libc.so 文件页 0–9（= 代码 VMA）：只有被读缺页碰过的才在；mc = mapcount = 指向它的 PTE 数', size=10.4, fill=G)
     s.text(CX + 12, CY + 130, 'sh 和 ls 两个进程的代码 PTE 都指向这同一批页（只读 + PTE_COW），所以 mapcount = 2', size=10.8, fill='#333',
            weight='bold')
-    s.text(CX + 12, CY + 150, '最后一个映射消失（munmap/exit 的 put_user_page）才释放；数据页、私有匿名页不进这里', size=10.6, fill='#333')
-    s.text(CX + 12, CY + 170, 'read()/write() 不经过这里，只走块缓存 bcache', size=10.6, fill=GR)
+    s.text(CX + 12, CY + 150, '映射消失后作为干净的空闲页留着，内存不够时回收；数据页、私有匿名页不进这里', size=10.6, fill='#333')
+    s.text(CX + 12, CY + 170, 'read()/write() 也用这些页：read 从这里拷出，write 写穿后刷新', size=10.6, fill=GR)
     path(s, f'M{IX + 60},{IY + 66} V{CY - 2}', T, sw=1.3, dash=True)
     s.text(IX + 68, IY + 92, '不命中：file_fill_page', size=10.2, fill=T)
     s.text(IX + 68, IY + 108, '经块缓存读入新缓存页', size=10.2, fill=T)

@@ -51,8 +51,8 @@ def main():
                                                 'read(fd, buf, n) → buf 在自己的页'], B, C['lblue'])
     box(s, L + 310, py, 280, 128, '进程 B：/bin/sh', ['mmap(libc.so, MAP_PRIVATE)', 'PTE → 同一个物理页',
                                                   '写 .got.plt → 写时复制成私有页'], B, C['lblue'])
-    box(s, L + 620, py, 280, 128, '进程 C：cat /lib/libc.so', ['read(fd, buf, 4096)', '不 mmap：不经过页缓存',
-                                                           '数据直接从块缓存拷到 buf'], P, C['lpur'])
+    box(s, L + 620, py, 280, 128, '进程 C：cat /lib/libc.so', ['read(fd, buf, 4096)', '不 mmap，也经过页缓存：',
+                                                           '缓存页 → buf（不命中才读块缓存）'], P, C['lpur'])
     # syscall/fault boundary
     s.o(f'<line x1="{L}" y1="{py + 150}" x2="{L + LW}" y2="{py + 150}" stroke="#999" stroke-dasharray="8 5"/>')
     s.text(L + 850, py + 145, '用户态 EL0 ↑   内核 EL1 ↓', size=11, anchor='end', fill=GR)
@@ -63,7 +63,7 @@ def main():
     s.text(L + 14, cy + 25, '页缓存 pcache', size=15, weight='bold', fill=G)
     s.text(L + 450, cy + 25, 'kernel/mm/mmap.c', size=12, mono=True, fill=G)
     cells(s, L + 24, cy + 40, 6, 74, 40, '#ffffff', G, ['ls 0', 'ls 1', 'libc 0', 'libc 1', 'libc 2', 'libc 9'])
-    s.text(L + 24, cy + 102, '哈希：(key = inode 指针, index = 文件内页号) → struct pcache_page；单位 4 KB 物理页', size=11.2, fill='#333')
+    s.text(L + 24, cy + 102, '哈希：(key = dev<<32|inum, index = 文件内页号) → struct pcache_page；单位 4 KB 物理页', size=11.2, fill='#333')
     s.text(L + 24, cy + 121, 'PTE 可以直接指向这些页', size=11.2, fill='#333')
     for i, t in enumerate(['inode=libc', 'idx 1', 'idx 2', 'idx 3', 'idx 9', 'inode=ls']):
         pass
@@ -71,8 +71,8 @@ def main():
     s.text(L + 24, cy + 165, 'mapcount = 映射这页的 PTE 数（共享 + 私有）', size=11.2, fill='#333')
     s.text(L + 24, cy + 184, 'struct page：flags |= PG_pcache，freelist → pcache_page', size=11.2, fill='#333')
     s.text(L + 24, cy + 203, '私有 PTE 另持一个页引用：page_count = 1 + 私有 PTE 数', size=11.2, fill='#333')
-    s.text(L + 24, cy + 222, '最后一个映射消失（mapcount = 0）→ 页释放；没有固定容量', size=11.2, fill='#333')
-    s.text(L + 24, cy + 241, '只有 mmap 用它：MAP_SHARED、私有文件映射的读缺页、共享匿名内存', size=11.2, fill=R, weight='bold')
+    s.text(L + 24, cy + 222, 'mapcount = 0 后仍留着（空闲、干净）；内存不够时 pcache_reclaim 回收', size=11.2, fill='#333')
+    s.text(L + 24, cy + 241, 'mmap 和 read()/write() 共用：write() 写穿到文件系统后刷新缓存页', size=11.2, fill=R, weight='bold')
 
     # private copy box (B's GOT)
     s.rect(L + 620, cy + 40, 280, 120, fill=C['lorange'], stroke=O, rx=7, sw=1.4)
@@ -120,9 +120,9 @@ def main():
     s.text(L + 752, cy + 10, '④ 写：COW', size=11.4, fill=O, weight='bold')
     # read() path for C
     rx = L + 24 + 4 * 84 + 40
-    path(s, f'M{rx},{by + 82} V{by - 20} H{L + 605} V{cy + 22} H{L + 870} V{py + 130}', P, sw=2)
-    s.text(L + 618, cy + 190, '⑤ read()：块缓存 → 用户 buf', size=11.4, fill=P, weight='bold')
-    s.text(L + 618, cy + 208, '（copyout，不经过页缓存）', size=11, fill=P)
+    path(s, f'M{L + 590},{cy + 150} H{L + 605} V{cy + 22} H{L + 870} V{py + 130}', P, sw=2)
+    s.text(L + 618, cy + 190, '⑤ read()：缓存页 → 用户 buf', size=11.4, fill=P, weight='bold')
+    s.text(L + 618, cy + 208, '（不命中时先经块缓存填进缓存页）', size=11, fill=P)
 
     # ---------------- right: comparison ----------------
     X = L + LW + 30
@@ -131,11 +131,11 @@ def main():
         ('', '块缓存 bcache', '页缓存 pcache'),
         ('源码', 'kernel/fs/bio.c', 'kernel/mm/mmap.c'),
         ('缓存的是', '块设备上的一个块', '文件（或共享匿名对象）的一页'),
-        ('索引', '(dev, blockno)', '(inode 指针, 页号) / shm_object'),
+        ('索引', '(dev, blockno)', '(dev, inum, 页号) / shm_object'),
         ('单位', '设备块：512 B / 1 KB / 4 KB', '4 KB 物理页'),
-        ('容量', '固定 NBUF = 64，LRU 复用', '不固定：有映射才存在'),
-        ('生命周期', 'brelse 后可被别的块复用', 'mapcount 归零即释放'),
-        ('使用者', '所有文件系统 I/O', '只有 mmap'),
+        ('容量', '固定 NBUF = 64，LRU 复用', '不固定：占空闲内存，不够时回收'),
+        ('生命周期', 'brelse 后可被别的块复用', '截断/删除/卸载或回收时释放'),
+        ('使用者', '元数据 + 文件数据的底层', 'mmap 和普通文件 read/write'),
         ('能否映射给进程', '不能（内核临时借用）', '能（PTE 指向它）'),
         ('并发', '每个 buf 一把 sleeplock', '多个 PTE 同时只读映射'),
         ('写回磁盘', 'bwrite / 日志提交', '共享脏页：msync、munmap、exit'),
@@ -178,10 +178,10 @@ def main():
         '  只占一份内存（/proc/meminfo 的 PageCache）。',
         '• 私有映射读时共享缓存页（只读 + PTE_COW），写时',
         '  cow_break 复制出私有页，缓存页本身永远不被改。',
-        '• xv6 的 read()/write() 不经过页缓存，只走块缓存；',
-        '  Linux 的 read() 也走页缓存，块缓存只管元数据。',
-        '• 一致性：write() 改了块缓存，已在页缓存里的旧页不会',
-        '  自动更新（Linux 因为 read/write 共用页缓存没有这个问题）。',
+        '• read()/write() 也走页缓存（xv6fs、ext2 的普通文件）：',
+        '  read 从缓存页拷出；write 写穿到文件系统，再刷新缓存页，',
+        '  所以 mmap 与 read/write 看到同一份数据。',
+        '• 文件数据仍会在块缓存里再存一份（Linux 的块缓存只管元数据）。',
     ]
     for i, t in enumerate(notes):
         s.text(X + 14, ny + 52 + i * 21, t, size=11.8, fill='#3b2d00')

@@ -736,10 +736,10 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
     \end{itemize}
   \item \textbf{页缓存 pcache}（\file{mmap.c}）：
     \begin{itemize}
-      \item 按（inode，文件内页号）缓存 4\,KB 物理页，内容由 \code{file\_fill\_page} 从块缓存拷来；
+      \item 按（dev，inum，文件内页号）缓存 4\,KB 物理页，内容由 \code{file\_fill\_page} 从块缓存拷来；
       \item PTE 可以直接指向这些页；
-      \item 有映射才存在，最后一个映射消失就释放；
-      \item 只有 mmap 使用它。xv6 的 \code{read()}/\code{write()} 仍然只走块缓存；Linux 的 \code{read()} 也走页缓存，块缓存只管元数据。
+      \item 最后一个映射消失后，页作为干净的空闲页留下，内存不够时由 \code{pcache\_reclaim} 回收；
+      \item mmap 和普通文件的 \code{read()}/\code{write()} 共用它（见下文「read/write 走页缓存」）；文件数据仍会在块缓存里多存一份，Linux 的块缓存则只管元数据。
     \end{itemize}
 \end{itemize}
 
@@ -788,6 +788,17 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
   \caption{页缓存共享的过程：libc 代码页 P4 被三个进程共用，数据页各自私有，右栏是每步之后的计数}
   \label{fig:pcache-share}
 \end{figure}
+
+\paragraph{read/write 走页缓存.} xv6fs 和 ext2 上的普通文件，\code{read()}、\code{pread()} 和 \code{write()} 现在也经过页缓存（Linux \code{filemap\_read} 的简化版）：
+\begin{itemize}
+  \item \textbf{读}：\code{pcache\_read} 在 inode 读锁下按页找缓存页，没有就分配一页、经块缓存读入、插入缓存；拷给用户期间用 \code{get\_page} 钉住这一页，防止被回收。
+  \item \textbf{写}：仍然写穿到文件系统（\code{file\_write\_at}），然后 \code{pcache\_write\_refresh} 把被写到的缓存页从文件重读一遍。mmap 和 read/write 由此看到同一份数据：以前 \code{write()} 只改块缓存，已经映射的页看不到新内容，共享映射写回时还会用旧内容盖掉它。
+  \item \textbf{键和寿命}：键从 inode 指针改成 \code{(dev<<32)|inum}。inode 指针在引用归零后会被回收给别的文件，(dev, inum) 则在文件存在期间不变，所以页可以在最后一个映射、最后一次打开之后继续留着（\code{persist}）。FAT32、procfs、netfs 这类按路径命名的文件系统没有稳定的 inode 号，仍按旧规则：键是 inode 指针，页随最后一个映射释放，\code{read()} 不走缓存。
+  \item \textbf{失效}：\code{ftruncate} 和 \code{O\_TRUNC} 丢掉新文件尾之后的空闲页，仍被映射的页清零超出部分；文件被删除、inode 即将释放时（\code{iput} 里 \code{nlink == 0}）丢掉它的全部页；卸载文件系统时丢掉该设备的全部页。
+  \item \textbf{回收}：页分配器（\code{\_\_alloc\_pages}）分配失败、排空各 CPU 的页链后仍失败，就调用 \code{pcache\_reclaim}，丢掉没有映射、没被钉住的空闲页再试。这些页都是干净的，丢掉不损失数据。
+  \item \textbf{写时复制不受影响}：缓存自己持有的那个页引用一直保留到页被丢掉，私有 PTE 再各加一个，所以被私有映射的缓存页 \code{page\_count} 仍至少是 2，\code{cow\_break} 一定复制。
+\end{itemize}
+测试程序 \file{user/pcachetest.c} 覆盖：先 \code{write()} 后读、映射看到后来的 \code{write()}、共享映射里的写入立即被 \code{read()} 读到、私有映射在写之前跟随文件、截断后再扩大读到零、删除后重建同名文件不读到旧页。
 
 \paragraph{xv6 的 mmap 全貌.} 图~\ref{fig:xv6-mmap} 把 \code{mmap} 拆成两半。
 

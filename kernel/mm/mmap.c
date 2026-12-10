@@ -25,6 +25,14 @@
 //                                            dies: the memory has no file
 //   VM_PFNMAP (device)                       no owner; PTE_SPECIAL is set
 //
+// read()/write() (generic_file_fread, filepread, file_write_at) use the same
+// cache for regular files of inode-numbered filesystems (xv6fs, ext2): read
+// copies out of cached pages, filling missing ones; write goes through to the
+// filesystem as before and then refreshes any cached page it touched, so mmap
+// and read/write see one copy of the data.  Such pages are keyed by
+// (dev, inum), outlive their last mapping ("idle") and are reclaimed when the
+// page allocator runs dry; truncate, unlink and umount drop them.
+//
 // Dirty tracking: Cortex-A53 has no hardware dirty bit, so a MAP_SHARED file
 // page is first mapped read-only even in a PROT_WRITE VMA.  The first store
 // takes a permission fault and handle_mm_fault() makes the PTE writable;
@@ -47,11 +55,14 @@
 #include <kernel/page.h>
 #include <kernel/memblock.h>
 #include <kernel/slab.h>
+#include <kernel/vfs.h>
+#include <kernel/stat.h>
 
 #define MAXUVA (1ULL << 38)     // TTBR0 covers [0, 256 GiB)
 
 static struct kmem_cache vma_cache;
 struct pcache_stat pcache_stat;
+static int pcache_ready;        // mmap_init() done: pcache_reclaim() may run
 
 // ---------------------------------------------------------------------------
 // Page cache.  A page shared by MAP_SHARED mappings, or read through a
@@ -60,10 +71,16 @@ struct pcache_stat pcache_stat;
 // one inode share it) or the shm_object of shared anonymous memory; index is
 // the page offset within that object.  mapcount counts every PTE that maps
 // the page, shared or private; a private PTE also holds a page reference, so
-// the page count is 1 (the cache) + private PTEs and cow_break() always copies
-// rather than reuses it.  A file page lives exactly as long as some PTE maps
-// it: dirty pages are written back before their last mapping
-// goes away, so dropping the entry loses nothing.  An anonymous page has no
+// the page count is 1 (the cache) + private PTEs (+ read() pins while
+// copying) and cow_break() always copies rather than reuses it.
+//
+// A file page of an inode-numbered filesystem (persist) is keyed by
+// (dev << 32 | inum), stable while the file exists, and stays cached after its
+// last mapping: it is always clean then (write() writes through, munmap writes
+// dirty shared pages back), so pcache_reclaim() may drop it at any time.  On
+// path-named filesystems (FAT32, procfs, netfs) the key is the in-memory inode,
+// which may be recycled once unreferenced, so such a page still goes with its
+// last mapping and read() does not use the cache.  An anonymous page has no
 // backing store and lives as long as its shm_object (Linux shmem inode),
 // which every VMA sharing the memory references, mapped or not.
 // ---------------------------------------------------------------------------
@@ -73,6 +90,7 @@ struct pcache_page {
   uint64 index;
   uint64 pa;
   int mapcount;
+  int persist;                  // file page kept when idle (see above)
 };
 
 struct shm_object {
@@ -80,7 +98,7 @@ struct shm_object {
   int ref;                      // VMAs sharing this memory
 };
 
-#define PCACHE_HASH 64
+#define PCACHE_HASH 1024
 
 static struct {
   struct spinlock lock;         // also protects shm_object.ref
@@ -142,7 +160,7 @@ pcache_put(uint64 key, uint64 index, int keep)
       break;
   if(p == 0)
     panic("pcache_put");
-  if(--p->mapcount == 0 && !keep){
+  if(--p->mapcount == 0 && !keep && !p->persist){
     *pp = p->next;
     pa = p->pa;
     pcache_stat.pages--;
@@ -239,6 +257,7 @@ mmap_init(void)
                      sizeof(struct shm_object), 16) < 0)
     panic("mmap slab caches");
   initlock(&pcache.lock, "pcache");
+  pcache_ready = 1;
 }
 
 static int
@@ -248,10 +267,22 @@ vma_is_shared_file(struct vm_area_struct *vma)
          vma->vm_file != 0;
 }
 
+// Cache key of a file's pages.  *persist says whether idle pages may stay.
+static uint64
+file_key(struct inode *ip, int *persist)
+{
+  struct super_block *sb = getsuper(ip->dev);
+  int keep = sb != 0 && !sb->pathbased;
+
+  if(persist)
+    *persist = keep;
+  return keep ? ((uint64)ip->dev << 32) | ip->inum : (uint64)ip;
+}
+
 static uint64
 vma_key(struct vm_area_struct *vma)
 {
-  return vma->vm_file ? (uint64)vma->vm_file->ip : vma->vm_shmkey;
+  return vma->vm_file ? file_key(vma->vm_file->ip, 0) : vma->vm_shmkey;
 }
 
 static uint64
@@ -386,21 +417,25 @@ pa_kernel_mapped(uint64 pa)
 // page lies wholly beyond end of file (Linux raises SIGBUS there too).  The
 // tail of the last partial page reads as zeros.
 static int
-file_fill_page(struct file *f, uint64 off, char *kva)
+file_fill_locked(struct file *f, uint64 off, char *kva)
 {
   struct inode *ip = f->ip;
-  int r;
 
   memset(kva, 0, PGSIZE);
-  ireadlock(ip);
-  if(off >= ip->size){
-    ireadunlock(ip);
+  if(off >= ip->size)
     return VM_FAULT_SIGBUS;
-  }
   uint n = ip->size - off < PGSIZE ? ip->size - off : PGSIZE;
-  r = f->f_op->read_at(f, 0, (uint64)kva, off, n);
-  ireadunlock(ip);
-  return r < 0 ? VM_FAULT_SIGBUS : VM_FAULT_OK;
+  return f->f_op->read_at(f, 0, (uint64)kva, off, n) < 0 ? VM_FAULT_SIGBUS
+                                                         : VM_FAULT_OK;
+}
+
+static int
+file_fill_page(struct file *f, uint64 off, char *kva)
+{
+  ireadlock(f->ip);
+  int r = file_fill_locked(f, off, kva);
+  ireadunlock(f->ip);
+  return r;
 }
 
 // Write one dirty page back, never extending the file: bytes past EOF in the
@@ -437,12 +472,36 @@ sync_icache_page(uint64 pa)
 // Page fault
 // ---------------------------------------------------------------------------
 
+// Link a newly filled page into the cache.  Caller holds pcache.lock and
+// has checked that (key, index) is absent.
+static void
+pcache_insert_locked(struct pcache_page *np, uint64 key, uint64 index,
+                     char *mem, int persist, int mapcount)
+{
+  np->key = key;
+  np->index = index;
+  np->pa = V2P(mem);
+  np->mapcount = mapcount;
+  np->persist = persist;
+  virt_to_page(mem)->flags |= PG_pcache;
+  virt_to_page(mem)->freelist = np;
+  pcache_stat.pages++;
+  pcache_stat.filled++;
+  np->next = *pcache_slot(key, index);
+  *pcache_slot(key, index) = np;
+}
+
 // Find or create the shared page (key, index) and take one mapping on it.
+// A file page is filled and published under the inode's read lock, so a
+// concurrent write() (inode write lock) either sees it to refresh it or
+// happens before the fill reads the file.
 static int
 shared_page_get(struct vm_area_struct *vma, uint64 index, uint64 *pa)
 {
-  uint64 key = vma_key(vma);
-  struct pcache_page *p;
+  struct inode *ip = vma->vm_file ? vma->vm_file->ip : 0;
+  int persist = 0;
+  uint64 key = ip ? file_key(ip, &persist) : vma->vm_shmkey;
+  struct pcache_page *p, *np;
   char *mem;
   int r;
 
@@ -459,43 +518,259 @@ shared_page_get(struct vm_area_struct *vma, uint64 index, uint64 *pa)
   // then publish it unless another fault won the race meanwhile.
   if((mem = kalloc()) == 0)
     return VM_FAULT_OOM;
-  if(vma->vm_file){
-    if((r = file_fill_page(vma->vm_file, index * PGSIZE, mem)) != 0){
+  if((np = kmem_cache_alloc(&pcache.page_cache)) == 0){
+    kfree(mem);
+    return VM_FAULT_OOM;
+  }
+  if(ip){
+    ireadlock(ip);
+    if((r = file_fill_locked(vma->vm_file, index * PGSIZE, mem)) != 0){
+      ireadunlock(ip);
       kfree(mem);
+      kmem_cache_free(&pcache.page_cache, np);
       return r;
     }
   } else
     memset(mem, 0, PGSIZE);
 
-  struct pcache_page *np = kmem_cache_alloc(&pcache.page_cache);
   acquire(&pcache.lock);
   if((p = pcache_lookup(key, index)) != 0){
     p->mapcount++;
     *pa = p->pa;
     release(&pcache.lock);
+    if(ip)
+      ireadunlock(ip);
     kfree(mem);
-    if(np)
-      kmem_cache_free(&pcache.page_cache, np);
+    kmem_cache_free(&pcache.page_cache, np);
     return VM_FAULT_OK;
   }
-  if(np == 0){
-    release(&pcache.lock);
-    kfree(mem);
-    return VM_FAULT_OOM;
-  }
-  np->key = key;
-  np->index = index;
-  np->pa = V2P(mem);
-  np->mapcount = 1;
-  virt_to_page(mem)->flags |= PG_pcache;
-  virt_to_page(mem)->freelist = np;
-  pcache_stat.pages++;
-  pcache_stat.filled++;
-  np->next = *pcache_slot(key, index);
-  *pcache_slot(key, index) = np;
+  pcache_insert_locked(np, key, index, mem, persist, 1);
   release(&pcache.lock);
+  if(ip)
+    ireadunlock(ip);
   *pa = np->pa;
   return VM_FAULT_OK;
+}
+
+// ---------------------------------------------------------------------------
+// read()/write() through the page cache
+// ---------------------------------------------------------------------------
+
+// Cached page (key, index) of f, pinned with a page reference, filled from
+// the file if absent.  Caller holds the inode lock (read or write).
+static char *
+pcache_get_pinned(struct file *f, uint64 key, uint64 index)
+{
+  struct pcache_page *p, *np;
+  char *mem;
+
+  acquire(&pcache.lock);
+  if((p = pcache_lookup(key, index)) != 0){
+    get_page(virt_to_page(P2V(p->pa)));
+    release(&pcache.lock);
+    pcache_stat.read_hits++;
+    return P2V(p->pa);
+  }
+  release(&pcache.lock);
+
+  if((mem = kalloc()) == 0)
+    return 0;
+  if((np = kmem_cache_alloc(&pcache.page_cache)) == 0){
+    kfree(mem);
+    return 0;
+  }
+  if(file_fill_locked(f, index * PGSIZE, mem) != VM_FAULT_OK){
+    kfree(mem);
+    kmem_cache_free(&pcache.page_cache, np);
+    return 0;
+  }
+  acquire(&pcache.lock);
+  if((p = pcache_lookup(key, index)) != 0){
+    // Another reader (also holding the read lock) filled it meanwhile.
+    get_page(virt_to_page(P2V(p->pa)));
+    release(&pcache.lock);
+    kfree(mem);
+    kmem_cache_free(&pcache.page_cache, np);
+    return P2V(p->pa);
+  }
+  pcache_insert_locked(np, key, index, mem, 1, 0);
+  get_page(virt_to_page(mem));
+  release(&pcache.lock);
+  pcache_stat.read_fills++;
+  return mem;
+}
+
+// read(f) of n bytes at off into dst through the page cache (Linux
+// filemap_read).  Caller holds the inode read lock.  Returns the bytes read,
+// -1 on a copy fault, or PCACHE_NOCACHE when f does not use the cache.
+int
+pcache_read(struct file *f, int user_dst, uint64 dst, uint64 off, int n)
+{
+  struct inode *ip = f->ip;
+  int persist, total = 0;
+  uint64 key = file_key(ip, &persist);
+
+  if(!persist || ip->type != T_FILE || f->f_op->read_at == 0 || n < 0)
+    return PCACHE_NOCACHE;
+  if(off >= ip->size)
+    return 0;
+  if(n > ip->size - off)
+    n = ip->size - off;
+  while(n > 0){
+    uint64 po = off % PGSIZE;
+    int len = PGSIZE - po < n ? PGSIZE - po : n;
+    char *kva = pcache_get_pinned(f, key, off / PGSIZE);
+    if(kva == 0){
+      // Out of memory: read the rest directly.
+      int r = f->f_op->read_at(f, user_dst, dst, off, n);
+      return r < 0 ? (total ? total : r) : total + r;
+    }
+    int bad = either_copyout(user_dst, dst, kva + po, len) < 0;
+    put_page(virt_to_page(kva));
+    if(bad)
+      return total ? total : -1;
+    total += len;
+    off += len;
+    dst += len;
+    n -= len;
+  }
+  return total;
+}
+
+// write() changed [off, off+n) of f on disk: reload the cached pages it
+// touched, so mmap and later reads see the new bytes.  Caller holds the
+// inode write lock.  Skips the page src lies in when the writer is mmap
+// writeback of that very page (its contents are already current).
+void
+pcache_write_refresh(struct file *f, uint64 off, int n, int user_src,
+                     uint64 src)
+{
+  struct inode *ip = f->ip;
+  int persist;
+  uint64 key = file_key(ip, &persist);
+
+  if(!persist || ip->type != T_FILE || f->f_op->read_at == 0)
+    return;
+  while(n > 0){
+    uint64 po = off % PGSIZE;
+    int len = PGSIZE - po < n ? PGSIZE - po : n;
+    struct pcache_page *p;
+    char *kva = 0;
+
+    acquire(&pcache.lock);
+    if((p = pcache_lookup(key, off / PGSIZE)) != 0){
+      kva = P2V(p->pa);
+      if(!user_src && src >= (uint64)kva && src < (uint64)kva + PGSIZE)
+        kva = 0;
+      else
+        get_page(virt_to_page(kva));
+    }
+    release(&pcache.lock);
+    if(kva){
+      f->f_op->read_at(f, 0, (uint64)kva + po, off, len);
+      put_page(virt_to_page(kva));
+    }
+    off += len;
+    src += len;
+    n -= len;
+  }
+}
+
+// Remove the idle cached pages at or beyond byte size that match() selects
+// (at most limit); with zero, also clear the bytes beyond size of selected
+// pages that are still mapped or pinned.  Returns pages freed.
+static int
+pcache_drop(int (*match)(struct pcache_page *, uint64), uint64 arg,
+            uint64 size, int zero, int limit)
+{
+  static int cursor;
+  struct pcache_page *freed = 0, *p;
+  int n = 0;
+
+  acquire(&pcache.lock);
+  for(int k = 0; k < PCACHE_HASH && n < limit; k++){
+    int h = (cursor + k) % PCACHE_HASH;
+    struct pcache_page **pp = &pcache.hash[h];
+    while((p = *pp) != 0){
+      uint64 start = p->index * PGSIZE;
+      if(!p->persist || !match(p, arg) || start + PGSIZE <= size){
+        pp = &p->next;
+        continue;
+      }
+      if(start >= size && p->mapcount == 0 &&
+         page_count(virt_to_page(P2V(p->pa))) == 1){
+        *pp = p->next;
+        p->next = freed;
+        freed = p;
+        pcache_stat.pages--;
+        if(++n >= limit){
+          cursor = h;
+          break;
+        }
+        continue;
+      }
+      if(zero){
+        // Still mapped (or being read): keep it, but past EOF it reads zeros.
+        uint64 from = start >= size ? 0 : size - start;
+        memset((char *)P2V(p->pa) + from, 0, PGSIZE - from);
+      }
+      pp = &p->next;
+    }
+  }
+  release(&pcache.lock);
+  while((p = freed) != 0){
+    freed = p->next;
+    pcache_free(p);
+  }
+  return n;
+}
+
+static int
+match_key(struct pcache_page *p, uint64 key)
+{
+  return p->key == key;
+}
+
+static int
+match_dev(struct pcache_page *p, uint64 dev)
+{
+  return (p->key >> 32) == dev;
+}
+
+static int
+match_any(struct pcache_page *p, uint64 unused)
+{
+  return 1;
+}
+
+// ip's file was truncated to size (or freed: size 0).  Caller holds its lock.
+void
+pcache_truncate(struct inode *ip, uint64 size)
+{
+  int persist;
+  uint64 key = file_key(ip, &persist);
+
+  if(persist)
+    pcache_drop(match_key, key, size, 1, 1 << 30);
+}
+
+// Filesystem dev is going away: no file of it is open or mapped any more.
+void
+pcache_purge_dev(uint dev)
+{
+  pcache_drop(match_dev, dev, 0, 0, 1 << 30);
+}
+
+// The page allocator ran dry: drop up to want idle clean file pages.
+// Called without allocator locks; takes only pcache.lock and frees pages.
+int
+pcache_reclaim(int want)
+{
+  if(!pcache_ready)
+    return 0;
+  int n = pcache_drop(match_any, 0, 0, 0, want);
+  pcache_stat.reclaimed += n;
+  return n;
 }
 
 static int

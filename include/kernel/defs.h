@@ -261,10 +261,20 @@ uint64          kmanagedpages(void);
 uint64          kpcppages(void);
 struct cow_stat { uint64 shared, copied, reused; };
 extern struct cow_stat cow_stat;
-// mmap page cache: pages now cached, pages ever read into it, and private
-// file faults that mapped a cached page instead of copying it.
-struct pcache_stat { uint64 pages, filled, private_mapped; };
+// Page cache (kernel/mm/mmap.c): pages now cached, pages ever read into it,
+// private file faults that mapped a cached page instead of copying it,
+// read() pages served from the cache / filled into it, idle pages reclaimed.
+struct pcache_stat { uint64 pages, filled, private_mapped,
+                     read_hits, read_fills, reclaimed; };
 extern struct pcache_stat pcache_stat;
+struct file;
+struct inode;
+int             pcache_read(struct file*, int, uint64, uint64, int);
+void            pcache_write_refresh(struct file*, uint64, int, int, uint64);
+#define PCACHE_NOCACHE (-2)   // pcache_read: file not cached, use read_at
+void            pcache_truncate(struct inode*, uint64);
+void            pcache_purge_dev(uint);
+int             pcache_reclaim(int);
 void            buddy_selftest(void);
 void            page_alloc_init(void);
 

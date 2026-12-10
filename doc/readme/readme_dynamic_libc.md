@@ -720,15 +720,15 @@ A、B 两种做法都要把 libc 的镜像从块缓存拷一份到每个进程�
 | | 块缓存 bcache（`kernel/fs/bio.c`） | 页缓存 pcache（`kernel/mm/mmap.c`） |
 |---|---|---|
 | 缓存的是什么 | 块设备上的一个块 | 某个文件（或共享匿名对象）的一页 |
-| 索引 | (dev, 块号) | (inode 指针, 文件内页号)；匿名共享内存用 shm_object |
+| 索引 | (dev, 块号) | (dev, inum, 文件内页号)；匿名共享内存用 shm_object |
 | 单位 | 设备块大小：512 B（整卡扇区）、1 KB（xv6fs）、4 KB（ext2） | 一个 4 KB 物理页 |
-| 容量 | 固定 `NBUF = 64` 个 buf，LRU 复用 | 不固定：映射到才有，最后一个映射消失就释放 |
-| 谁用 | 所有文件系统读写：`read()`、`write()`、目录、inode、日志 | 只有 mmap：共享映射，以及现在的私有文件映射的读缺页 |
+| 容量 | 固定 `NBUF = 64` 个 buf，LRU 复用 | 不固定：占用空闲内存，不够时由 `pcache_reclaim` 回收空闲页 |
+| 谁用 | 所有文件系统读写的底层：目录、inode、日志，以及文件数据 | mmap，以及普通文件的 `read()`/`write()`（第 24 节） |
 | 能不能映射给用户进程 | 不能：buf 是内核临时借用的，`brelse` 后可能装别的块 | 能：PTE 直接指向这一页 |
 | 并发 | 每个 buf 一把 sleeplock，一次一个使用者 | 只读页可同时被多个进程的 PTE 映射（mapcount） |
 | 和磁盘的一致 | bwrite / 日志提交 | 共享映射的脏页在 msync、munmap、exit 时写回 |
 
-数据的流向是：磁盘 →（`bread`）→ bcache 的块 →（`read_at`，即 `file_fill_page`）→ pcache 的页 →（PTE）→ 进程。所以页缓存的内容是从块缓存拷过来的，页缓存在块缓存之上。Linux 里 `read()` 也直接走页缓存（块缓存只剩元数据），xv6 的 `read()` 仍然只走块缓存，不经过 pcache。
+数据的流向是：磁盘 →（`bread`）→ bcache 的块 →（`read_at`，即 `file_fill_page`）→ pcache 的页 →（PTE）→ 进程。所以页缓存的内容是从块缓存拷过来的，页缓存在块缓存之上。现在 xv6 的 `read()`/`write()` 也走页缓存（第 24 节）；不同的是文件数据仍会在块缓存里多存一份，Linux 的块缓存只剩元数据。
 
 ### 21.2 改了什么
 
@@ -857,3 +857,39 @@ A、B 两种做法都要把 libc 的镜像从块缓存拷一份到每个进程�
 - 数据段：`.got` / `.data` 要被每个进程各自修改。用 `MAP_SHARED` 的话，所有进程会改同一页，脏页还会写回磁盘上的 `libc.so`，把文件改坏。
 
 Linux 的 ld.so 装载共享库同样用 `MAP_PRIVATE`。
+
+## 24. 实现：read()/write() 走页缓存
+
+xv6fs 和 ext2 上的普通文件，`read()`、`pread()`、`write()` 现在都经过 mmap 用的那份页缓存（`kernel/mm/mmap.c`），mmap 和 read/write 由此看到同一份数据。
+
+| 改动 | 位置 | 做什么 |
+|---|---|---|
+| 读 | `pcache_read`，由 `generic_file_fread`、`filepread` 调用 | 在 inode 读锁下按页找缓存页，没有就分配一页、经块缓存读入、插入缓存；拷给用户期间 `get_page` 钉住，防止被回收 |
+| 写 | `file_write_at` → `pcache_write_refresh` | 照旧写穿到文件系统，再把被写到的缓存页从文件重读一遍。mmap 写回脏页时，源地址就是那一页，跳过 |
+| 键 | `file_key` | 从 inode 指针改成 `(dev<<32)\|inum`；`pcache_page.persist = 1`：最后一个映射消失后页仍留着（干净、空闲） |
+| 截断 | `filetruncate`、`open(O_TRUNC)` → `pcache_truncate` | 丢掉新文件尾之后的空闲页；还被映射的页，清零超出文件尾的部分 |
+| 删除 | `iput` 里 `nlink == 0` 时 | 丢掉这个文件的全部页（它的 inode 号马上会被复用） |
+| 卸载 | `fs_umount` → `pcache_purge_dev` | 丢掉该设备的全部页 |
+| 回收 | `__alloc_pages` 分配失败时 → `pcache_reclaim` | 丢掉没有映射、没被钉住的空闲页，再试分配 |
+| 统计 | `/proc/meminfo` | 新增 `PcacheReadHit`、`PcacheReadFill`、`PcacheReclaim` |
+
+为什么不能再用 inode 指针当键：内存里的 inode 在引用归零后会被 `iget` 拿去装别的文件。以前页缓存只有被映射的页，而映射持有文件、文件持有 inode，所以指针不会被复用。现在没有映射的页也要留着，必须改用在文件存在期间不变的 (dev, inum)。
+
+FAT32、procfs、netfs 这类按路径命名的文件系统没有稳定的 inode 号，仍按旧规则：键是 inode 指针，页随最后一个映射释放，`read()` 不走缓存。
+
+`cow_break` 的那个陷阱仍然被挡住：缓存自己持有的页引用一直保留到页被丢掉，私有 PTE 再各加一个，所以被私有映射的缓存页 `page_count` 至少是 2，`cow_break` 一定复制。
+
+还没做的：
+- 文件数据在块缓存里仍会多存一份：Linux 的块缓存只管元数据，数据直接读进页缓存的页；
+- `write()` 是写穿的，没有延迟写回；
+- 没有预读；
+- exec 装主程序和 ld-xv6 仍然用拷贝，不走页缓存。
+
+测试：`user/pcachetest.c`（输出 `pcachetest: OK`）覆盖：
+- 先 `write()` 后读，第二次读命中缓存；
+- 已有的映射看得到后来的 `write()`；
+- 共享映射里的写入立即被 `read()` 读到；
+- 私有映射在自己写之前跟随文件，写之后保留自己的副本；
+- 截断后再扩大，扩出来的部分读到零；
+- 删除后重建同名文件，不会读到旧页；
+- `O_TRUNC` 之后的短写。

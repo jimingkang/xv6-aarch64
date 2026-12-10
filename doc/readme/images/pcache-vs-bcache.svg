@@ -13,8 +13,8 @@
 <rect x="650.0" y="86.0" width="280.0" height="128.0" rx="7" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
 <text x="664.0" y="109.0" font-size="14" fill="#7b3fb3" text-anchor="start" font-weight="bold">进程 C：cat /lib/libc.so</text>
 <text x="664.0" y="132.0" font-size="11.6" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">read(fd, buf, 4096)</text>
-<text x="664.0" y="151.0" font-size="11.6" fill="#333" text-anchor="start" font-weight="normal">不 mmap：不经过页缓存</text>
-<text x="664.0" y="170.0" font-size="11.6" fill="#333" text-anchor="start" font-weight="normal">数据直接从块缓存拷到 buf</text>
+<text x="664.0" y="151.0" font-size="11.6" fill="#333" text-anchor="start" font-weight="normal">不 mmap，也经过页缓存：</text>
+<text x="664.0" y="170.0" font-size="11.6" fill="#333" text-anchor="start" font-weight="normal">缓存页 → buf（不命中才读块缓存）</text>
 <line x1="30" y1="236" x2="930" y2="236" stroke="#999" stroke-dasharray="8 5"/>
 <text x="880.0" y="231.0" font-size="11" fill="#666" text-anchor="end" font-weight="normal">用户态 EL0 ↑   内核 EL1 ↓</text>
 <rect x="30.0" y="282.0" width="590.0" height="250.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.8"/>
@@ -32,14 +32,14 @@
 <text x="385.5" y="346.0" font-size="10" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">libc 2</text>
 <rect x="424.0" y="322.0" width="71.0" height="40.0" rx="2" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="459.5" y="346.0" font-size="10" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">libc 9</text>
-<text x="54.0" y="384.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">哈希：(key = inode 指针, index = 文件内页号) → struct pcache_page；单位 4 KB 物理页</text>
+<text x="54.0" y="384.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">哈希：(key = dev&lt;&lt;32|inum, index = 文件内页号) → struct pcache_page；单位 4 KB 物理页</text>
 <text x="54.0" y="403.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">PTE 可以直接指向这些页</text>
 <text x="54.0" y="426.0" font-size="11.2" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">pcache_page { key, index, pa, mapcount }</text>
 <text x="54.0" y="447.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">mapcount = 映射这页的 PTE 数（共享 + 私有）</text>
 <text x="54.0" y="466.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">struct page：flags |= PG_pcache，freelist → pcache_page</text>
 <text x="54.0" y="485.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">私有 PTE 另持一个页引用：page_count = 1 + 私有 PTE 数</text>
-<text x="54.0" y="504.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">最后一个映射消失（mapcount = 0）→ 页释放；没有固定容量</text>
-<text x="54.0" y="523.0" font-size="11.2" fill="#c62828" text-anchor="start" font-weight="bold">只有 mmap 用它：MAP_SHARED、私有文件映射的读缺页、共享匿名内存</text>
+<text x="54.0" y="504.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">mapcount = 0 后仍留着（空闲、干净）；内存不够时 pcache_reclaim 回收</text>
+<text x="54.0" y="523.0" font-size="11.2" fill="#c62828" text-anchor="start" font-weight="bold">mmap 和 read()/write() 共用：write() 写穿到文件系统后刷新缓存页</text>
 <rect x="650.0" y="322.0" width="280.0" height="120.0" rx="7" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
 <text x="664.0" y="345.0" font-size="13.5" fill="#c25a00" text-anchor="start" font-weight="bold">私有页（kalloc）</text>
 <text x="664.0" y="367.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">进程 B 写 GOT → cow_break</text>
@@ -87,9 +87,9 @@
 <text x="227.0" y="276.0" font-size="11.4" fill="#2e7d32" text-anchor="end" font-weight="bold">指向缓存页（不拷贝）</text>
 <path d="M570,214 C590,276 750,256 770,320" fill="none" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
 <text x="782.0" y="292.0" font-size="11.4" fill="#c25a00" text-anchor="start" font-weight="bold">④ 写：COW</text>
-<path d="M430,654 V552 H635 V304 H900 V216" fill="none" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
-<text x="648.0" y="472.0" font-size="11.4" fill="#7b3fb3" text-anchor="start" font-weight="bold">⑤ read()：块缓存 → 用户 buf</text>
-<text x="648.0" y="490.0" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="normal">（copyout，不经过页缓存）</text>
+<path d="M620,432 H635 V304 H900 V216" fill="none" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="648.0" y="472.0" font-size="11.4" fill="#7b3fb3" text-anchor="start" font-weight="bold">⑤ read()：缓存页 → 用户 buf</text>
+<text x="648.0" y="490.0" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="normal">（不命中时先经块缓存填进缓存页）</text>
 <rect x="960.0" y="90.0" width="150.0" height="31.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="970.0" y="110.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold"></text>
 <rect x="1110.0" y="90.0" width="340.0" height="31.0" rx="0" fill="#d7f2ee" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
@@ -113,7 +113,7 @@
 <rect x="1110.0" y="183.0" width="340.0" height="31.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="1120.0" y="203.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">(dev, blockno)</text>
 <rect x="1450.0" y="183.0" width="340.0" height="31.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="1460.0" y="203.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">(inode 指针, 页号) / shm_object</text>
+<text x="1460.0" y="203.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">(dev, inum, 页号) / shm_object</text>
 <rect x="960.0" y="214.0" width="150.0" height="31.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="970.0" y="234.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">单位</text>
 <rect x="1110.0" y="214.0" width="340.0" height="31.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
@@ -125,19 +125,19 @@
 <rect x="1110.0" y="245.0" width="340.0" height="31.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="1120.0" y="265.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">固定 NBUF = 64，LRU 复用</text>
 <rect x="1450.0" y="245.0" width="340.0" height="31.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="1460.0" y="265.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">不固定：有映射才存在</text>
+<text x="1460.0" y="265.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">不固定：占空闲内存，不够时回收</text>
 <rect x="960.0" y="276.0" width="150.0" height="31.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="970.0" y="296.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">生命周期</text>
 <rect x="1110.0" y="276.0" width="340.0" height="31.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="1120.0" y="296.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">brelse 后可被别的块复用</text>
 <rect x="1450.0" y="276.0" width="340.0" height="31.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="1460.0" y="296.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mapcount 归零即释放</text>
+<text x="1460.0" y="296.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">截断/删除/卸载或回收时释放</text>
 <rect x="960.0" y="307.0" width="150.0" height="31.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="970.0" y="327.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">使用者</text>
 <rect x="1110.0" y="307.0" width="340.0" height="31.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="1120.0" y="327.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">所有文件系统 I/O</text>
+<text x="1120.0" y="327.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">元数据 + 文件数据的底层</text>
 <rect x="1450.0" y="307.0" width="340.0" height="31.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="1460.0" y="327.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">只有 mmap</text>
+<text x="1460.0" y="327.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap 和普通文件 read/write</text>
 <rect x="960.0" y="338.0" width="150.0" height="31.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="970.0" y="358.0" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">能否映射给进程</text>
 <rect x="1110.0" y="338.0" width="340.0" height="31.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
@@ -179,10 +179,10 @@
 <text x="974.0" y="701.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">  只占一份内存（/proc/meminfo 的 PageCache）。</text>
 <text x="974.0" y="722.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 私有映射读时共享缓存页（只读 + PTE_COW），写时</text>
 <text x="974.0" y="743.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">  cow_break 复制出私有页，缓存页本身永远不被改。</text>
-<text x="974.0" y="764.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• xv6 的 read()/write() 不经过页缓存，只走块缓存；</text>
-<text x="974.0" y="785.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">  Linux 的 read() 也走页缓存，块缓存只管元数据。</text>
-<text x="974.0" y="806.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 一致性：write() 改了块缓存，已在页缓存里的旧页不会</text>
-<text x="974.0" y="827.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">  自动更新（Linux 因为 read/write 共用页缓存没有这个问题）。</text>
+<text x="974.0" y="764.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• read()/write() 也走页缓存（xv6fs、ext2 的普通文件）：</text>
+<text x="974.0" y="785.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">  read 从缓存页拷出；write 写穿到文件系统，再刷新缓存页，</text>
+<text x="974.0" y="806.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">  所以 mmap 与 read/write 看到同一份数据。</text>
+<text x="974.0" y="827.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 文件数据仍会在块缓存里再存一份（Linux 的块缓存只管元数据）。</text>
 <text x="30.0" y="886.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：kernel/fs/bio.c bread/brelse；kernel/mm/mmap.c shared_page_get / file_fill_page / put_user_page；kernel/mm/vm.c cow_break；include/kernel/param.h NBUF。</text>
 <g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="465" height="210" patternTransform="rotate(-30)"><text x="30" y="105" font-family="Helvetica, Arial, sans-serif" font-size="30" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="262" y="192" font-family="Helvetica, Arial, sans-serif" font-size="30" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1820" height="900" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

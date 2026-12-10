@@ -209,6 +209,8 @@ file_write_at(struct file *f, int user_src, uint64 addr, uint64 off, int n)
     begin_op();
     ilock(ip);
     int r = f->f_op->write_at(f, user_src, addr + i, off + i, n1);
+    if(r > 0)
+      pcache_write_refresh(f, off + i, r, user_src, addr + i);
     iunlock(ip);
     end_op();
     if(r <= 0)
@@ -256,7 +258,9 @@ generic_file_fread(struct file *f, int user_dst, uint64 addr, int n)
     return -1;
   mutex_lock(&f->pos_lock);
   ireadlock(f->ip);
-  r = f->f_op->read_at(f, user_dst, addr, f->off, n);
+  r = pcache_read(f, user_dst, addr, f->off, n);
+  if(r == PCACHE_NOCACHE)
+    r = f->f_op->read_at(f, user_dst, addr, f->off, n);
   if(r > 0)
     f->off += r;
   ireadunlock(f->ip);
@@ -317,7 +321,9 @@ filepread(struct file *f, uint64 addr, int n, uint64 off)
      f->f_op->read_at == 0)
     return -1;
   ireadlock(f->ip);
-  r = f->f_op->read_at(f, 1, addr, off, n);
+  r = pcache_read(f, 1, addr, off, n);
+  if(r == PCACHE_NOCACHE)
+    r = f->f_op->read_at(f, 1, addr, off, n);
   ireadunlock(f->ip);
   VFSTRACE("file_pread: dev=%d ino=%d off=%p requested=%d result=%d\n",
            f->ip->dev, f->ip->inum, off, n, r);
@@ -346,6 +352,8 @@ filetruncate(struct file *f, uint64 size)
   ilock(f->ip);
   if(f->ip->iop->truncate)
     r = f->ip->iop->truncate(f->ip, size);
+  if(r == 0)
+    pcache_truncate(f->ip, size);
   iunlock(f->ip);
   end_op();
   VFSTRACE("file_truncate: dev=%d ino=%d size=%p result=%d\n",

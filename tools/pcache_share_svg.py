@@ -174,7 +174,7 @@ def main():
         '• 私有 PTE 多持一个页引用，所以 page_count ≥ 2：若某进程对一个「先读后写」的私有文件页（RO + PTE_COW 的缓存页）写入，cow_break 看到',
         '  page_count > 1 一定复制，然后 put_user_page 同时减 page_count 和 mapcount——缓存页本身永远不会被私有写入改动。',
         '• 数据页若先被写（本图第 2 步），缺页直接走私有分支 kalloc + file_fill_page，根本不进页缓存；libc 的数据页每个进程一份，这是必须的。',
-        '• 页缓存的页只活到最后一个映射消失（第 8 步）；xv6 不像 Linux 那样把干净页留在内存里，下次需要时再从块缓存读一次。',
+        '• 第 8 步是 cd17b70 时的行为；现在 ext2/xv6fs 文件的页在最后一个映射消失后作为干净的空闲页留在缓存里，内存不够时才由 pcache_reclaim 回收。',
     ]
     for i, t in enumerate(notes):
         s.text(46, ny + 52 + i * 20, t, size=11.8, fill='#3b2d00')
