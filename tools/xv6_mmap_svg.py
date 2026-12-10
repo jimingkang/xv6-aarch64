@@ -189,18 +189,46 @@ def main():
     s.text(IX + 12, IY + 60, 'inode 指针 = 页缓存的 key', size=10.8, fill=R, weight='bold')
     path(s, f'M{SX + 140},{SY + 182} V{IY - 2}', P, sw=1.3)
 
-    CX, CY = 1300, 640
-    s.rect(CX, CY, 570, 170, fill=C['lgreen'], stroke=G, rx=8, sw=1.6)
-    s.text(CX + 12, CY + 24, '页缓存 pcache：全局哈希（Linux：每个 inode 一棵 xarray）', size=12.5, weight='bold', fill=G)
-    s.text(CX + 12, CY + 46, 'key = (inode 指针 | shm_object, 文件内页号)，64 个桶', size=11, fill='#333')
-    labs = ['libc 0', 'libc 1', 'libc 2', 'libc 4', 'libc 5', 'shm k,0']
-    for i, l in enumerate(labs):
-        s.rect(CX + 14 + i * 92, CY + 60, 86, 40, fill='#ffffff', stroke=G if i < 5 else O, rx=4)
-        s.text(CX + 14 + i * 92 + 43, CY + 85, l, size=10.6, anchor='middle', mono=True)
-    s.text(CX + 12, CY + 124, '每页：pcache_page{key, index, pa, mapcount}；struct page 打 PG_pcache', size=10.8, fill='#333')
-    s.text(CX + 12, CY + 144, '只有缺页时才往这里加页；最后一个映射消失就释放', size=10.8, fill='#333')
-    s.text(CX + 12, CY + 162, 'read()/write() 不经过这里，只走块缓存 bcache', size=10.8, fill=GR)
+    CX, CY = 1300, 650
+    s.rect(CX, CY, 570, 180, fill=C['lgreen'], stroke=G, rx=8, sw=1.6)
+    s.text(CX + 12, CY + 22, '页缓存 pcache：全局哈希（Linux：每个 inode 一棵 xarray）', size=12.5, weight='bold', fill=G)
+    s.text(CX + 12, CY + 42, 'key = (inode 指针 | shm_object, 文件内页号)；每页 pcache_page{key, index, pa, mapcount}', size=10.6, fill='#333')
+    hit = {0, 1, 2, 4, 5, 9}
+    for k in range(10):
+        x = CX + 14 + k * 44
+        s.rect(x, CY + 56, 40, 36, fill='#ffffff' if k in hit else 'none', stroke=G, rx=3, dash=k not in hit)
+        s.text(x + 20, CY + 72, str(k), size=10.6, anchor='middle', mono=True, fill=G if k in hit else GR)
+        s.text(x + 20, CY + 86, 'mc 2' if k in hit else '未读', size=8.8, anchor='middle', fill='#333' if k in hit else GR)
+    s.rect(CX + 14 + 10 * 44 + 10, CY + 56, 96, 36, fill='#ffffff', stroke=P, rx=3)
+    s.text(CX + 14 + 10 * 44 + 58, CY + 72, 'shm k, 0', size=10.4, anchor='middle', mono=True, fill=P)
+    s.text(CX + 14 + 10 * 44 + 58, CY + 86, '共享匿名', size=8.8, anchor='middle', fill='#333')
+    s.text(CX + 14, CY + 108, '↑ libc.so 文件页 0–9（= 代码 VMA）：只有被读缺页碰过的才在；mc = mapcount = 指向它的 PTE 数', size=10.4, fill=G)
+    s.text(CX + 12, CY + 130, 'sh 和 ls 两个进程的代码 PTE 都指向这同一批页（只读 + PTE_COW），所以 mapcount = 2', size=10.8, fill='#333',
+           weight='bold')
+    s.text(CX + 12, CY + 150, '最后一个映射消失（munmap/exit 的 put_user_page）才释放；数据页、私有匿名页不进这里', size=10.6, fill='#333')
+    s.text(CX + 12, CY + 170, 'read()/write() 不经过这里，只走块缓存 bcache', size=10.6, fill=GR)
     path(s, f'M{IX + 60},{IY + 66} V{CY - 2}', T, sw=1.3, dash=True)
+    s.text(IX + 68, IY + 92, '不命中：file_fill_page', size=10.2, fill=T)
+    s.text(IX + 68, IY + 108, '经块缓存读入新缓存页', size=10.2, fill=T)
+
+    # private pages next to the address space: where the other two VMAs' pages live
+    QX, QW = 1040, 200
+    s.rect(QX, 660, QW, 74, fill=C['lorange'], stroke=O, rx=6, sw=1.4)
+    s.text(QX + 10, 680, 'libc 数据页（sh 私有）', size=11.6, weight='bold', fill=O)
+    s.text(QX + 10, 698, 'kalloc + file_fill_page', size=10.2, mono=True)
+    s.text(QX + 10, 714, '清 .bss 尾时写缺页、页不在', size=10, fill='#333')
+    s.text(QX + 10, 728, '→ 直接私有，不进 pcache', size=10, fill='#333')
+    s.rect(QX, 748, QW, 62, fill=C['lorange'], stroke=O, rx=6, sw=1.4)
+    s.text(QX + 10, 768, '匿名页（sh 私有）', size=11.6, weight='bold', fill=O)
+    s.text(QX + 10, 786, 'kalloc + memset 0', size=10.2, mono=True)
+    s.text(QX + 10, 802, '第一次访问时才分配', size=10, fill='#333')
+    # PTE arrows: address-space segment -> physical page
+    ya_data, ya_code, ya_anon = AY + 30 + 17, AY + 30 + 34 + 23, AY + 30 + 34 + 46 + 17
+    path(s, f'M{AX + AW},{ya_code} H{CX + 24} V{CY - 2}', G, sw=1.8)
+    s.text(CX + 30, CY - 40, '代码 PTE：读缺页', size=10.4, fill=G, weight='bold')
+    s.text(CX + 30, CY - 25, '→ 指向缓存页', size=10.4, fill=G, weight='bold')
+    path(s, f'M{AX + AW},{ya_data} H{AX + AW + 22} V{697} H{QX + QW + 2}', O, sw=1.5)
+    path(s, f'M{AX + AW},{ya_anon} H{AX + AW + 40} V{779} H{QX + QW + 2}', O, sw=1.5)
 
     # ------------------------------------------------------------------ ld-xv6 per-segment mapping
     LY = 850

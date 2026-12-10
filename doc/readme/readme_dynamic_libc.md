@@ -797,6 +797,13 @@ A、B 两种做法都要把 libc 的镜像从块缓存拷一份到每个进程�
 
 （`python3 tools/xv6_mmap_svg.py` 生成。例子是 /bin/sh 里 ld-xv6 映射 libc 的两个 VMA，再加一个匿名 mmap。）
 
+图右下画出了三个 VMA 的页最终落在哪里：
+- **libc 代码页**：代码 VMA 的 PTE 读缺页后指向页缓存里的页（只读加 `PTE_COW`），sh 和 ls 共用同一批页，mapcount = 2；
+- **libc 数据页**：私有页，是清 .bss 尾时写缺页 `kalloc` 来的；
+- **匿名页**：第一次访问时 `kalloc` 再清零。
+
+后两种都不进 pcache。
+
 **① `mmap()` 调用时，只登记不分配：**
 
 1. `sys_mmap`（`kernel/fs/sysfile.c`）先用 `fget(fd)` 从 `files->fd[fd]` 取出 `struct file`，然后调用 `do_mmap`。
