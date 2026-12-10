@@ -117,12 +117,12 @@ def main():
     s.text(ax - 10, cy - 6, '指向缓存页（不拷贝）', size=11.4, fill=G, weight='bold', anchor='end')
     # B write -> private copy
     # B stores to a read-only cached page: cow_break copies it into a new
-    # private page (cache page -> copy), then B's PTE points at the copy.
+    # private page (cache page -> copy), and B's store goes to the copy.
     path(s, f'M{L + 520},{cy + 40} C{L + 560},{cy + 10} {L + 640},{cy + 10} {L + 670},{cy + 38}', O, sw=1.8, dash=True)
     s.text(L + 612, cy + 4, '④ 复制', size=11.4, fill=O, weight='bold', anchor='middle')
-    path(s, f'M{L + 780},{cy + 38} C{L + 780},{py + 200} {L + 560},{py + 180} {L + 545},{py + 130}', O, sw=1.8)
-    s.text(L + 772, cy - 30, '④ B 写 GOT：cow_break 复制缓存页，', size=11.4, fill=O, weight='bold', anchor='end')
-    s.text(L + 772, cy - 15, 'B 的 PTE 改指私有页', size=11, fill=O, anchor='end')
+    path(s, f'M{L + 545},{py + 130} C{L + 560},{py + 180} {L + 780},{py + 200} {L + 780},{cy + 38}', O, sw=1.8)
+    s.text(L + 772, cy - 30, '④ B 写 GOT：cow_break 先复制缓存页，', size=11.4, fill=O, weight='bold', anchor='end')
+    s.text(L + 772, cy - 15, 'B 的写入落到私有页（PTE 改指它）', size=11, fill=O, anchor='end')
     # read() path for C
     rx = L + 24 + 4 * 84 + 40
     path(s, f'M{L + 590},{cy + 150} H{L + 605} V{cy + 22} H{L + 870} V{py + 130}', P, sw=2)
