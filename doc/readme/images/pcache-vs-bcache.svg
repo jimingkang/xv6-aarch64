@@ -85,8 +85,11 @@
 <path d="M311,322 C311,261 480,261 480,216" fill="none" stroke="#2e7d32" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#ar)"/>
 <text x="227.0" y="260.0" font-size="11.4" fill="#2e7d32" text-anchor="end" font-weight="bold">③ 读缺页：PTE 直接</text>
 <text x="227.0" y="276.0" font-size="11.4" fill="#2e7d32" text-anchor="end" font-weight="bold">指向缓存页（不拷贝）</text>
-<path d="M570,214 C590,276 750,256 770,320" fill="none" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
-<text x="782.0" y="292.0" font-size="11.4" fill="#c25a00" text-anchor="start" font-weight="bold">④ 写：COW</text>
+<path d="M550,322 C590,292 670,292 700,320" fill="none" stroke="#c25a00" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<text x="642.0" y="286.0" font-size="11.4" fill="#c25a00" text-anchor="middle" font-weight="bold">④ 复制</text>
+<path d="M810,320 C810,286 590,266 575,216" fill="none" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
+<text x="802.0" y="252.0" font-size="11.4" fill="#c25a00" text-anchor="end" font-weight="bold">④ B 写 GOT：cow_break 复制缓存页，</text>
+<text x="802.0" y="267.0" font-size="11" fill="#c25a00" text-anchor="end" font-weight="normal">B 的 PTE 改指私有页</text>
 <path d="M620,432 H635 V304 H900 V216" fill="none" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
 <text x="648.0" y="460.0" font-size="11.4" fill="#7b3fb3" text-anchor="start" font-weight="bold">⑤ read：pcache_read 查缓存页 → 拷到 buf</text>
 <text x="648.0" y="477.0" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="normal">   命中直接拷；不命中先经 ② 填一页再拷</text>
