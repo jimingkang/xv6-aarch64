@@ -242,7 +242,62 @@ def main():
             '• 这正是 MAP_PRIVATE 的语义，user/pcachetest.c 测的就是它：私有映射在自己写之前跟随文件，写之后保留自己的副本。']):
         s.text(46, ly + i * 20, t, size=11.8, fill='#333')
 
-    h = y0 + ph + 40
+    # ---------------- bottom 2: 4 and 6 change the same byte x ----------------
+    y1 = y0 + ph + 16
+    cards = [
+        ('1  先 ④ 后 ⑥', O, C['lorange'], [
+            'B 看到 x = b，其余字节停在 v1',
+            '  （④ 那一刻的快照，新旧混合）',
+            '文件、缓存页、A、⑤ read：x = c',
+            '两边都「成功」，没有报错',
+            'B 退出 / munmap：私有页丢掉，',
+            '  b 从未进过文件']),
+        ('2  先 ⑥ 后 ④', O, C['lorange'], [
+            '⑦ 已把缓存页刷成 v2',
+            '④ 复制的是 v2，再写 x = b',
+            'B：x = b，其余是 v2',
+            '其他人：x = c',
+            '结论同 1：同一位置，',
+            '  B 看自己的值，别人看文件的']),
+        ('3  ④ ⑥ 同时发生', R, C['lred'], [
+            'cow_break 复制时，⑦ 正在刷新',
+            '→ 副本可能半新半旧（v1/v2 混合）',
+            '复制完 B 才写 x，所以 B 的 x 一定是 b',
+            'Linux 也不保证 mmap 与 write()',
+            '  之间的原子性',
+            '（xv6 这两段的锁未逐行核对）']),
+        ('4  若 B 用 MAP_SHARED', P, C['lpur'], [
+            'B、C 改的是同一个缓存页：真正在争',
+            '后写的赢：C 后写 → ⑦ 只重读',
+            '  写到的范围，x = c',
+            'B 后写 → x = b，写回时覆盖文件里的 c',
+            '没有锁、没有冲突检测：',
+            '  要协调得靠 flock / fcntl 锁']),
+        ('5  实例：运行时覆盖 libc.so', G, C['lgreen'], [
+            'cp 原地写同一文件（= ⑥）：',
+            '  已 COW 的页（GOT）不变',
+            '  未写过的代码页立刻换成新指令',
+            '  → 一半旧代码一半新代码，易崩溃',
+            '正确做法：写新文件再 rename：',
+            '  新 inode = 新 key，旧进程不受影响']),
+    ]
+    gap = 12
+    cw = (PW - 32 - gap * (len(cards) - 1)) / len(cards)
+    chh = 44 + 6 * 21 + 14
+    ph2 = 62 + chh + 20
+    s.rect(30, y1, PW, ph2, fill='#ffffff', stroke=O, rx=8, sw=1.6)
+    s.text(46, y1 + 28, '如果 ④ 和 ⑥ 改的是同一个位置 x：B 往 x 写 b，C 用 write() 往 x 写 c，原值 a',
+           size=15, weight='bold', fill=O)
+    s.text(46, y1 + 50, '不会冲突，也不会合并：B 的副本和文件各存一个值；B 写的值只在 B 的内存里，永远不进文件',
+           size=11.8, fill=GR)
+    for i, (t, col, fill, ls) in enumerate(cards):
+        x = 46 + i * (cw + gap)
+        s.rect(x, y1 + 62, cw, chh, fill=fill, stroke=col, rx=6, sw=1.3)
+        s.text(x + 10, y1 + 62 + 24, t, size=13, weight='bold', fill=col)
+        for j, l in enumerate(ls):
+            s.text(x + 10, y1 + 62 + 48 + j * 21, l, size=11.3, fill='#222')
+
+    h = y1 + ph2 + 40
     s.text(30, h - 14, '源码：kernel/fs/bio.c bread/brelse；kernel/mm/mmap.c shared_page_get / file_fill_page / put_user_page / '
                        'pcache_read / pcache_write_refresh / pcache_reclaim；kernel/fs/file.c file_write_at；'
                        'kernel/mm/vm.c cow_break；include/kernel/param.h NBUF。', size=10.5, fill=GR)

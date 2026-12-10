@@ -1,4 +1,4 @@
-<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1820" height="1230" viewBox="0 0 1820 1230" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1820" height="1230" fill="#fafbfc"/><text x="910.0" y="34.0" font-size="21" fill="#222" text-anchor="middle" font-weight="bold">页缓存 pcache 与块缓存 bcache：两层缓存，各管一件事</text>
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1820" height="1512" viewBox="0 0 1820 1512" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1820" height="1512" fill="#fafbfc"/><text x="910.0" y="34.0" font-size="21" fill="#222" text-anchor="middle" font-weight="bold">页缓存 pcache 与块缓存 bcache：两层缓存，各管一件事</text>
 <text x="910.0" y="58.0" font-size="12.5" fill="#666" text-anchor="middle" font-weight="normal">左：/lib/libc.so 的一页怎样从磁盘到达进程（③ mmap 缺页，⑤⑥⑦ read/write）；右：两者逐项对比（xv6-aarch64，rpi3-lock）</text>
 <rect x="30.0" y="86.0" width="280.0" height="128.0" rx="7" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
 <text x="44.0" y="109.0" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 A：/bin/ls</text>
@@ -270,6 +270,49 @@
 <text x="46.0" y="1136.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="normal">• ④ 的写入只落在 B 的私有页：不进缓存页，不进文件，A 和 ⑤ 都看不到；B 从此和文件「脱钩」，⑥ 之后也看不到 v2。</text>
 <text x="46.0" y="1156.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="normal">• ⑥ 写进文件后 ⑦ 立刻刷新缓存页：凡是 PTE 还指向缓存页的映射（A、没写过这页的 B）马上看到 v2，之后的 ⑤ read 也读到 v2。</text>
 <text x="46.0" y="1176.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="normal">• 这正是 MAP_PRIVATE 的语义，user/pcachetest.c 测的就是它：私有映射在自己写之前跟随文件，写之后保留自己的副本。</text>
-<text x="30.0" y="1216.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：kernel/fs/bio.c bread/brelse；kernel/mm/mmap.c shared_page_get / file_fill_page / put_user_page / pcache_read / pcache_write_refresh / pcache_reclaim；kernel/fs/file.c file_write_at；kernel/mm/vm.c cow_break；include/kernel/param.h NBUF。</text>
-<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="636" height="287" patternTransform="rotate(-30)"><text x="41" y="144" font-family="Helvetica, Arial, sans-serif" font-size="41" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="359" y="262" font-family="Helvetica, Arial, sans-serif" font-size="41" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1820" height="1230" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+<rect x="30.0" y="1206.0" width="1760.0" height="266.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1.6"/>
+<text x="46.0" y="1234.0" font-size="15" fill="#c25a00" text-anchor="start" font-weight="bold">如果 ④ 和 ⑥ 改的是同一个位置 x：B 往 x 写 b，C 用 write() 往 x 写 c，原值 a</text>
+<text x="46.0" y="1256.0" font-size="11.8" fill="#666" text-anchor="start" font-weight="normal">不会冲突，也不会合并：B 的副本和文件各存一个值；B 写的值只在 B 的内存里，永远不进文件</text>
+<rect x="46.0" y="1268.0" width="336.0" height="184.0" rx="6" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="56.0" y="1292.0" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">1  先 ④ 后 ⑥</text>
+<text x="56.0" y="1316.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">B 看到 x = b，其余字节停在 v1</text>
+<text x="56.0" y="1337.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  （④ 那一刻的快照，新旧混合）</text>
+<text x="56.0" y="1358.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">文件、缓存页、A、⑤ read：x = c</text>
+<text x="56.0" y="1379.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">两边都「成功」，没有报错</text>
+<text x="56.0" y="1400.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">B 退出 / munmap：私有页丢掉，</text>
+<text x="56.0" y="1421.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  b 从未进过文件</text>
+<rect x="394.0" y="1268.0" width="336.0" height="184.0" rx="6" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="404.0" y="1292.0" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">2  先 ⑥ 后 ④</text>
+<text x="404.0" y="1316.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">⑦ 已把缓存页刷成 v2</text>
+<text x="404.0" y="1337.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">④ 复制的是 v2，再写 x = b</text>
+<text x="404.0" y="1358.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">B：x = b，其余是 v2</text>
+<text x="404.0" y="1379.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">其他人：x = c</text>
+<text x="404.0" y="1400.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">结论同 1：同一位置，</text>
+<text x="404.0" y="1421.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  B 看自己的值，别人看文件的</text>
+<rect x="742.0" y="1268.0" width="336.0" height="184.0" rx="6" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1.3"/>
+<text x="752.0" y="1292.0" font-size="13" fill="#c62828" text-anchor="start" font-weight="bold">3  ④ ⑥ 同时发生</text>
+<text x="752.0" y="1316.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">cow_break 复制时，⑦ 正在刷新</text>
+<text x="752.0" y="1337.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">→ 副本可能半新半旧（v1/v2 混合）</text>
+<text x="752.0" y="1358.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">复制完 B 才写 x，所以 B 的 x 一定是 b</text>
+<text x="752.0" y="1379.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">Linux 也不保证 mmap 与 write()</text>
+<text x="752.0" y="1400.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  之间的原子性</text>
+<text x="752.0" y="1421.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">（xv6 这两段的锁未逐行核对）</text>
+<rect x="1090.0" y="1268.0" width="336.0" height="184.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.3"/>
+<text x="1100.0" y="1292.0" font-size="13" fill="#7b3fb3" text-anchor="start" font-weight="bold">4  若 B 用 MAP_SHARED</text>
+<text x="1100.0" y="1316.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">B、C 改的是同一个缓存页：真正在争</text>
+<text x="1100.0" y="1337.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">后写的赢：C 后写 → ⑦ 只重读</text>
+<text x="1100.0" y="1358.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  写到的范围，x = c</text>
+<text x="1100.0" y="1379.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">B 后写 → x = b，写回时覆盖文件里的 c</text>
+<text x="1100.0" y="1400.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">没有锁、没有冲突检测：</text>
+<text x="1100.0" y="1421.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  要协调得靠 flock / fcntl 锁</text>
+<rect x="1438.0" y="1268.0" width="336.0" height="184.0" rx="6" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.3"/>
+<text x="1448.0" y="1292.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">5  实例：运行时覆盖 libc.so</text>
+<text x="1448.0" y="1316.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">cp 原地写同一文件（= ⑥）：</text>
+<text x="1448.0" y="1337.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  已 COW 的页（GOT）不变</text>
+<text x="1448.0" y="1358.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  未写过的代码页立刻换成新指令</text>
+<text x="1448.0" y="1379.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  → 一半旧代码一半新代码，易崩溃</text>
+<text x="1448.0" y="1400.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">正确做法：写新文件再 rename：</text>
+<text x="1448.0" y="1421.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  新 inode = 新 key，旧进程不受影响</text>
+<text x="30.0" y="1498.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：kernel/fs/bio.c bread/brelse；kernel/mm/mmap.c shared_page_get / file_fill_page / put_user_page / pcache_read / pcache_write_refresh / pcache_reclaim；kernel/fs/file.c file_write_at；kernel/mm/vm.c cow_break；include/kernel/param.h NBUF。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="781" height="353" patternTransform="rotate(-30)"><text x="50" y="176" font-family="Helvetica, Arial, sans-serif" font-size="50" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="441" y="323" font-family="Helvetica, Arial, sans-serif" font-size="50" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1820" height="1512" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>
