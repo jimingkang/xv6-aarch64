@@ -199,7 +199,50 @@ def main():
     for i, t in enumerate(notes):
         s.text(X + 14, ny + 52 + i * 21, t, size=11.8, fill='#3b2d00')
 
-    h = max(dy + 58, ny + 330) + 40
+    # ---------------- bottom: how 4, 5, 6/7 interact on one cached page ----------------
+    y0 = max(dy + 58, ny + 330) + 10
+    PW = W - 60
+    cols = [('时刻 / 动作', 330), ('缓存页（页缓存里那一页）', 250), ('进程 A（PTE 指向缓存页）', 250),
+            ('进程 B（私有映射）', 300), ('⑤ C 的 read() 读到', 210), ('文件（块缓存 / 磁盘）', PW - 32 - 1340)]
+    rows = [
+        ('t0  开始：A、B 都只读过这一页（③）', ['v1', 'v1', 'v1（PTE 指向缓存页）', 'v1', 'v1'], [0, 0, 0, 0, 0]),
+        ('t1  ④ B 写这一页：cow_break', ['v1（不变）', 'v1', "v1'（自己的私有副本）", 'v1', 'v1'], [0, 0, 2, 0, 0]),
+        ('t2  ⑥ C write() 写穿 → ⑦ 刷新缓存页', ['v2', 'v2（同一物理页，立刻看到）', "v1'（看不到 v2）", '—', 'v2'], [1, 1, 2, 0, 1]),
+        ('t3  ⑤ C read()', ['v2', 'v2', "v1'", 'v2', 'v2'], [1, 1, 2, 1, 1]),
+        ('对照：B 若在 t1 没写这一页', ['v2', 'v2', 'v2（仍指向缓存页，跟随文件）', 'v2', 'v2'], [1, 1, 1, 1, 1]),
+    ]
+    rh = 30
+    ph = 70 + rh * (len(rows) + 1) + 70
+    s.rect(30, y0, PW, ph, fill='#ffffff', stroke=P, rx=8, sw=1.6)
+    s.text(46, y0 + 28, '④ ⑤ ⑥ ⑦ 的关系：它们作用在同一个缓存页上（以 libc 的某一页为例，假设有人写这个文件）',
+           size=15, weight='bold', fill=P)
+    s.text(46, y0 + 50, 'v1 = 原内容，v2 = C 用 write() 写进文件的新内容，v1\' = B 自己写过的私有副本', size=11.8, fill=GR)
+    ty0 = y0 + 62
+    x = 46
+    for name, w in cols:
+        s.rect(x, ty0, w, rh, fill=C['lpur'], stroke='#c8b5e0', rx=0, sw=1)
+        s.text(x + 10, ty0 + 20, name, size=12, weight='bold', fill=P)
+        x += w
+    fills = ['#ffffff', C['lgreen'], C['lorange']]
+    for r, (act, vals, kinds) in enumerate(rows):
+        yy = ty0 + rh * (r + 1)
+        x = 46
+        col0 = R if '⑥' in act else (O if '④' in act else (P if '⑤' in act else '#333'))
+        s.rect(x, yy, cols[0][1], rh, fill='#fafafa', stroke='#ddd', rx=0, sw=1)
+        s.text(x + 10, yy + 20, act, size=11.8, fill=col0, weight='bold' if col0 != '#333' else 'normal')
+        x += cols[0][1]
+        for (name, w), v, k in zip(cols[1:], vals, kinds):
+            s.rect(x, yy, w, rh, fill=fills[k], stroke='#ddd', rx=0, sw=1)
+            s.text(x + 10, yy + 20, v, size=11.8, fill='#222', mono=v[:2].isascii() and v[:1] != '—')
+            x += w
+    ly = ty0 + rh * (len(rows) + 1) + 24
+    for i, t in enumerate([
+            '• ④ 的写入只落在 B 的私有页：不进缓存页，不进文件，A 和 ⑤ 都看不到；B 从此和文件「脱钩」，⑥ 之后也看不到 v2。',
+            '• ⑥ 写进文件后 ⑦ 立刻刷新缓存页：凡是 PTE 还指向缓存页的映射（A、没写过这页的 B）马上看到 v2，之后的 ⑤ read 也读到 v2。',
+            '• 这正是 MAP_PRIVATE 的语义，user/pcachetest.c 测的就是它：私有映射在自己写之前跟随文件，写之后保留自己的副本。']):
+        s.text(46, ly + i * 20, t, size=11.8, fill='#333')
+
+    h = y0 + ph + 40
     s.text(30, h - 14, '源码：kernel/fs/bio.c bread/brelse；kernel/mm/mmap.c shared_page_get / file_fill_page / put_user_page / '
                        'pcache_read / pcache_write_refresh / pcache_reclaim；kernel/fs/file.c file_write_at；'
                        'kernel/mm/vm.c cow_break；include/kernel/param.h NBUF。', size=10.5, fill=GR)
