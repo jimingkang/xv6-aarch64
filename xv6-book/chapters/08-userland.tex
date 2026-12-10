@@ -815,6 +815,22 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
   \label{fig:xv6-mmap}
 \end{figure}
 
+\paragraph{五种映射的区别.} 图~\ref{fig:mmap-kinds} 把私有文件、共享文件、私有匿名、共享匿名和设备五种映射并排比较：PTE 指向哪一页、页从哪里来、写了去哪里。
+
+ld-xv6 映射 libc 仍用 \code{MAP\_PRIVATE}，这次改的是私有文件映射的读缺页，让它直接映射页缓存里的页。
+\begin{itemize}
+  \item 代码段：读时就共享页缓存里的页，内存和 \code{MAP\_SHARED} 一样省；
+  \item 数据段：\code{.got}、\code{.data} 要被每个进程各自修改，用 \code{MAP\_SHARED} 会让所有进程改同一页，还会把脏页写回 \code{libc.so}，把文件改坏。
+\end{itemize}
+「读时共享、写时私有」正是 \code{MAP\_PRIVATE} 加页缓存加写时复制的语义。
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{figure/mmap-kinds.pdf}
+  \caption{五种 mmap 映射：私有文件、共享文件、私有匿名、共享匿名、设备}
+  \label{fig:mmap-kinds}
+\end{figure}
+
 \paragraph{一次 \code{printf} 绑定经过页缓存的路径.}
 \begin{itemize}
   \item ld-xv6 读 libc 的 \code{.dynsym}/\code{.dynstr}：读缺页命中缓存，不拷贝。

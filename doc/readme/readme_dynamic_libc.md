@@ -818,3 +818,19 @@ asm volatile("dsb ish; isb");
 - **页缓存的组织：** xv6 用一个全局哈希，key 是 (inode, 页号)；Linux 是每个 inode 一棵 xarray（`i_mapping`）。
 - **匿名页读缺页：** xv6 直接分配一页；Linux 先映射全系统共用的零页。
 - **内存回收：** xv6 没有回收和 swap。
+
+## 23. 图解：五种 mmap 映射的区别
+
+![五种 mmap 映射](images/mmap-kinds.svg)
+
+（`python3 tools/mmap_kinds_svg.py` 生成。）
+
+- **是否共享**：看两个进程的 PTE 是否指向同一物理页、一方写了另一方能否看见。
+- **有没有名字**：看不相关的进程能否找到这块内存——文件和设备靠路径（inode），共享匿名映射只能靠 fork 继承，私有匿名映射谁也找不到。
+
+**ld-xv6 映射 libc 仍是 `MAP_PRIVATE`。** 第 21 节的改动没有把它换成 `MAP_SHARED`，改的是内核里私有文件映射的读缺页：以前 `kalloc` 一页再拷文件（每个进程一份），现在直接映射页缓存里的那一页（全系统一份），写时再复制。
+
+- 代码段：读时共享已经达到 `MAP_SHARED` 的省内存效果；万一被改写（如调试器打断点），也只复制自己那一页。
+- 数据段：`.got` / `.data` 要被每个进程各自修改。用 `MAP_SHARED` 的话，所有进程会改同一页，脏页还会写回磁盘上的 `libc.so`，把文件改坏。
+
+Linux 的 ld.so 装载共享库同样用 `MAP_PRIVATE`。

@@ -1,0 +1,200 @@
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1900" height="1091" viewBox="0 0 1900 1091" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1900" height="1091" fill="#fafbfc"/><text x="950.0" y="40.0" font-size="24" fill="#222" text-anchor="middle" font-weight="bold">xv6 的五种 mmap 映射：PTE 指向哪一页、页从哪里来、写了去哪里</text>
+<text x="950.0" y="66.0" font-size="13" fill="#666" text-anchor="middle" font-weight="normal">共享与否看「两个进程的 PTE 是否指向同一物理页、写了对方能否看见」；有无名字看「不相关进程能否找到它」（kernel/mm/mmap.c __handle_mm_fault）</text>
+<rect x="30.0" y="90.0" width="355.2" height="520.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.8"/>
+<rect x="30.0" y="90.0" width="355.2" height="56.0" rx="8" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.8"/>
+<text x="207.6" y="114.0" font-size="15.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">① 私有文件映射</text>
+<text x="207.6" y="135.0" font-size="11.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">MAP_PRIVATE, fd</text>
+<rect x="42.0" y="166.0" width="159.6" height="70.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="121.8" y="186.0" font-size="12.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">进程 A</text>
+<rect x="50.0" y="196.0" width="143.6" height="26.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="121.8" y="213.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">PTE 只读+COW</text>
+<text x="46.0" y="294.0" font-size="10.6" fill="#c25a00" text-anchor="start" font-weight="bold">A 写后 → A′</text>
+<rect x="213.6" y="166.0" width="159.6" height="70.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="293.4" y="186.0" font-size="12.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">进程 B</text>
+<rect x="221.6" y="196.0" width="143.6" height="26.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="293.4" y="213.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">PTE 只读</text>
+<rect x="218.3" y="340.0" width="149.2" height="64.0" rx="6" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="292.8" y="366.0" font-size="12.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">缓存页 P</text>
+<text x="292.8" y="386.0" font-size="9.8" fill="#222" text-anchor="middle" font-weight="normal">pcache (inode,页号)</text>
+<rect x="47.8" y="340.0" width="149.2" height="64.0" rx="6" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.6"/>
+<text x="122.4" y="366.0" font-size="12.5" fill="#c25a00" text-anchor="middle" font-weight="bold">私有副本 A′</text>
+<text x="122.4" y="386.0" font-size="9.8" fill="#222" text-anchor="middle" font-weight="normal">kalloc，只属 A</text>
+<text x="42.0" y="326.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">物理页</text>
+<path d="M121.8,258 C121.8,299.0 292.848,299.0 292.848,338" fill="none" stroke="#1f5fae" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<path d="M293.4,236 C293.4,288.0 292.848,288.0 292.848,338" fill="none" stroke="#1f5fae" stroke-width="1.5" marker-end="url(#ar)"/>
+<path d="M101.8,236 C101.8,280 122.352,280 122.352,338" fill="none" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
+<rect x="48.0" y="500.0" width="319.2" height="52.0" rx="6" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.3"/>
+<text x="207.6" y="522.0" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">libc.so（磁盘）</text>
+<text x="207.6" y="541.0" font-size="10.2" fill="#444" text-anchor="middle" font-weight="normal">缺页读入 P；写永不回写</text>
+<path d="M280.848,500 V406" stroke="#b07d00" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<text x="274.8" y="488.0" font-size="10.2" fill="#b07d00" text-anchor="end" font-weight="normal">读入</text>
+<text x="296.8" y="488.0" font-size="10.2" fill="#c62828" text-anchor="start" font-weight="normal">✗ 写不回</text>
+<text x="207.6" y="590.0" font-size="12" fill="#2e7d32" text-anchor="middle" font-weight="bold">A、B 共享同一页，直到谁写谁复制</text>
+<rect x="401.2" y="90.0" width="355.2" height="520.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.8"/>
+<rect x="401.2" y="90.0" width="355.2" height="56.0" rx="8" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1.8"/>
+<text x="578.8" y="114.0" font-size="15.5" fill="#00796b" text-anchor="middle" font-weight="bold">② 共享文件映射</text>
+<text x="578.8" y="135.0" font-size="11.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">MAP_SHARED, fd</text>
+<rect x="413.2" y="166.0" width="159.6" height="70.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="493.0" y="186.0" font-size="12.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">进程 A</text>
+<rect x="421.2" y="196.0" width="143.6" height="26.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="493.0" y="213.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">PTE 可写（脏）</text>
+<rect x="584.8" y="166.0" width="159.6" height="70.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="664.6" y="186.0" font-size="12.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">进程 B</text>
+<rect x="592.8" y="196.0" width="143.6" height="26.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="664.6" y="213.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">PTE 可写</text>
+<rect x="504.2" y="340.0" width="149.2" height="64.0" rx="6" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1.6"/>
+<text x="578.8" y="366.0" font-size="12.5" fill="#00796b" text-anchor="middle" font-weight="bold">缓存页 P</text>
+<text x="578.8" y="386.0" font-size="9.8" fill="#222" text-anchor="middle" font-weight="normal">pcache (inode,页号)</text>
+<text x="413.2" y="326.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">物理页</text>
+<path d="M493.0,236 C493.0,288.0 578.8,288.0 578.8,338" fill="none" stroke="#1f5fae" stroke-width="1.5" marker-end="url(#ar)"/>
+<path d="M664.5999999999999,236 C664.5999999999999,288.0 578.8,288.0 578.8,338" fill="none" stroke="#1f5fae" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="419.2" y="500.0" width="319.2" height="52.0" rx="6" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.3"/>
+<text x="578.8" y="522.0" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">数据文件（磁盘）</text>
+<text x="578.8" y="541.0" font-size="10.2" fill="#444" text-anchor="middle" font-weight="normal">读入 P；msync/munmap/exit 写回</text>
+<path d="M566.8,500 V406" stroke="#b07d00" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<text x="560.8" y="488.0" font-size="10.2" fill="#b07d00" text-anchor="end" font-weight="normal">读入</text>
+<path d="M590.8,404 V498" stroke="#c62828" stroke-width="1.8" fill="none" marker-end="url(#ar)"/>
+<text x="596.8" y="488.0" font-size="10.2" fill="#c62828" text-anchor="start" font-weight="normal">写回</text>
+<text x="578.8" y="590.0" font-size="12" fill="#00796b" text-anchor="middle" font-weight="bold">A、B 共享同一页，写互相可见</text>
+<rect x="772.4" y="90.0" width="355.2" height="520.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1.8"/>
+<rect x="772.4" y="90.0" width="355.2" height="56.0" rx="8" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.8"/>
+<text x="950.0" y="114.0" font-size="15.5" fill="#c25a00" text-anchor="middle" font-weight="bold">③ 私有匿名映射</text>
+<text x="950.0" y="135.0" font-size="11.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">MAP_PRIVATE|MAP_ANONYMOUS</text>
+<rect x="784.4" y="166.0" width="159.6" height="70.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="864.2" y="186.0" font-size="12.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">进程 A</text>
+<rect x="792.4" y="196.0" width="143.6" height="26.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="864.2" y="213.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">PTE 可写</text>
+<rect x="956.0" y="166.0" width="159.6" height="70.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1035.8" y="186.0" font-size="12.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">进程 B</text>
+<rect x="964.0" y="196.0" width="143.6" height="26.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1035.8" y="213.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">PTE 可写</text>
+<rect x="790.2" y="340.0" width="149.2" height="64.0" rx="6" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.6"/>
+<text x="864.8" y="366.0" font-size="12.5" fill="#c25a00" text-anchor="middle" font-weight="bold">零页 a</text>
+<text x="864.8" y="386.0" font-size="9.8" fill="#222" text-anchor="middle" font-weight="normal">kalloc+清零</text>
+<rect x="960.7" y="340.0" width="149.2" height="64.0" rx="6" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.6"/>
+<text x="1035.2" y="366.0" font-size="12.5" fill="#c25a00" text-anchor="middle" font-weight="bold">零页 b</text>
+<text x="1035.2" y="386.0" font-size="9.8" fill="#222" text-anchor="middle" font-weight="normal">kalloc+清零</text>
+<text x="784.4" y="326.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">物理页</text>
+<path d="M864.1999999999999,236 C864.1999999999999,288.0 864.752,288.0 864.752,338" fill="none" stroke="#1f5fae" stroke-width="1.5" marker-end="url(#ar)"/>
+<path d="M1035.8,236 C1035.8,288.0 1035.248,288.0 1035.248,338" fill="none" stroke="#1f5fae" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="790.4" y="500.0" width="319.2" height="52.0" rx="6" fill="#fafafa" fill-opacity="1" stroke="#666" stroke-width="1.3"/>
+<text x="950.0" y="522.0" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">（无后备）</text>
+<text x="950.0" y="541.0" font-size="10.2" fill="#444" text-anchor="middle" font-weight="normal">内容从 0 开始，进程退出即丢</text>
+<text x="950.0" y="590.0" font-size="12" fill="#c25a00" text-anchor="middle" font-weight="bold">各自一页，互不相干</text>
+<rect x="1143.6" y="90.0" width="355.2" height="520.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.8"/>
+<rect x="1143.6" y="90.0" width="355.2" height="56.0" rx="8" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.8"/>
+<text x="1321.2" y="114.0" font-size="15.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">④ 共享匿名映射</text>
+<text x="1321.2" y="135.0" font-size="11.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">MAP_SHARED|MAP_ANONYMOUS</text>
+<rect x="1155.6" y="166.0" width="159.6" height="70.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1235.4" y="186.0" font-size="12.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">父进程</text>
+<rect x="1163.6" y="196.0" width="143.6" height="26.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1235.4" y="213.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">PTE 可写</text>
+<rect x="1327.2" y="166.0" width="159.6" height="70.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1407.0" y="186.0" font-size="12.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">fork 的子进程</text>
+<rect x="1335.2" y="196.0" width="143.6" height="26.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1407.0" y="213.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">PTE 可写</text>
+<rect x="1246.6" y="340.0" width="149.2" height="64.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
+<text x="1321.2" y="366.0" font-size="12.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">共享页 S</text>
+<text x="1321.2" y="386.0" font-size="9.8" fill="#222" text-anchor="middle" font-weight="normal">pcache (shm_object,页号)</text>
+<text x="1155.6" y="326.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">物理页</text>
+<path d="M1235.3999999999999,236 C1235.3999999999999,288.0 1321.1999999999998,288.0 1321.1999999999998,338" fill="none" stroke="#1f5fae" stroke-width="1.5" marker-end="url(#ar)"/>
+<path d="M1406.9999999999998,236 C1406.9999999999998,288.0 1321.1999999999998,288.0 1321.1999999999998,338" fill="none" stroke="#1f5fae" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="1161.6" y="500.0" width="319.2" height="52.0" rx="6" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.3"/>
+<text x="1321.2" y="522.0" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">shm_object（内核对象）</text>
+<text x="1321.2" y="541.0" font-size="10.2" fill="#444" text-anchor="middle" font-weight="normal">无名字，靠 fork 继承；引用归零才释放</text>
+<path d="M1321.1999999999998,500 V406" stroke="#666" stroke-width="1.4" stroke-dasharray="4 3" fill="none"/>
+<text x="1321.2" y="590.0" font-size="12" fill="#7b3fb3" text-anchor="middle" font-weight="bold">父子共享同一页，写互相可见</text>
+<rect x="1514.8" y="90.0" width="355.2" height="520.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#666" stroke-width="1.8"/>
+<rect x="1514.8" y="90.0" width="355.2" height="56.0" rx="8" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.8"/>
+<text x="1692.4" y="114.0" font-size="15.5" fill="#666" text-anchor="middle" font-weight="bold">⑤ 设备映射 VM_PFNMAP</text>
+<text x="1692.4" y="135.0" font-size="11.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">MAP_SHARED, /dev/fb0 的 fd</text>
+<rect x="1526.8" y="166.0" width="159.6" height="70.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1606.6" y="186.0" font-size="12.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">进程 A</text>
+<rect x="1534.8" y="196.0" width="143.6" height="26.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1606.6" y="213.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">PTE 设备/NC 属性</text>
+<rect x="1698.4" y="166.0" width="159.6" height="70.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1778.2" y="186.0" font-size="12.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">进程 B</text>
+<rect x="1706.4" y="196.0" width="143.6" height="26.0" rx="4" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1778.2" y="213.0" font-size="10.6" fill="#222" text-anchor="middle" font-weight="normal">PTE 设备/NC</text>
+<rect x="1617.8" y="340.0" width="149.2" height="64.0" rx="6" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.6"/>
+<text x="1692.4" y="366.0" font-size="12.5" fill="#666" text-anchor="middle" font-weight="bold">物理帧 F</text>
+<text x="1692.4" y="386.0" font-size="9.8" fill="#222" text-anchor="middle" font-weight="normal">显存/寄存器，无 struct page</text>
+<text x="1526.8" y="326.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">物理页</text>
+<path d="M1606.6,236 C1606.6,288.0 1692.3999999999999,288.0 1692.3999999999999,338" fill="none" stroke="#1f5fae" stroke-width="1.5" marker-end="url(#ar)"/>
+<path d="M1778.1999999999998,236 C1778.1999999999998,288.0 1692.3999999999999,288.0 1692.3999999999999,338" fill="none" stroke="#1f5fae" stroke-width="1.5" marker-end="url(#ar)"/>
+<rect x="1532.8" y="500.0" width="319.2" height="52.0" rx="6" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.3"/>
+<text x="1692.4" y="522.0" font-size="12.5" fill="#222" text-anchor="middle" font-weight="bold">硬件（帧缓冲、MMIO）</text>
+<text x="1692.4" y="541.0" font-size="10.2" fill="#444" text-anchor="middle" font-weight="normal">mmap 时 remap_pfn_range 直接装 PTE</text>
+<path d="M1692.3999999999999,500 V406" stroke="#666" stroke-width="1.4" stroke-dasharray="4 3" fill="none"/>
+<text x="1692.4" y="590.0" font-size="12" fill="#666" text-anchor="middle" font-weight="bold">直接是硬件的那一页</text>
+<rect x="30.0" y="635.0" width="1840.0" height="274.0" rx="6" fill="#ffffff" fill-opacity="1" stroke="#666" stroke-width="1"/>
+<rect x="180.0" y="635.0" width="338.0" height="30.0" rx="0" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
+<text x="349.0" y="655.0" font-size="12.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">私有文件映射</text>
+<rect x="518.0" y="635.0" width="338.0" height="30.0" rx="0" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1"/>
+<text x="687.0" y="655.0" font-size="12.5" fill="#00796b" text-anchor="middle" font-weight="bold">共享文件映射</text>
+<rect x="856.0" y="635.0" width="338.0" height="30.0" rx="0" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1"/>
+<text x="1025.0" y="655.0" font-size="12.5" fill="#c25a00" text-anchor="middle" font-weight="bold">私有匿名映射</text>
+<rect x="1194.0" y="635.0" width="338.0" height="30.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1"/>
+<text x="1363.0" y="655.0" font-size="12.5" fill="#7b3fb3" text-anchor="middle" font-weight="bold">共享匿名映射</text>
+<rect x="1532.0" y="635.0" width="338.0" height="30.0" rx="0" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1"/>
+<text x="1701.0" y="655.0" font-size="12.5" fill="#666" text-anchor="middle" font-weight="bold">设备映射 VM_PFNMAP</text>
+<rect x="31.0" y="665.0" width="1838.0" height="30.0" rx="0" fill="#f6f6f6" fill-opacity="1" stroke="none" stroke-width="1"/>
+<text x="42.0" y="685.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">内容从哪来</text>
+<text x="190.0" y="685.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">文件</text>
+<text x="528.0" y="685.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">文件</text>
+<text x="866.0" y="685.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">全 0</text>
+<text x="1204.0" y="685.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">全 0</text>
+<text x="1542.0" y="685.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">设备</text>
+<text x="42.0" y="715.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">读缺页</text>
+<text x="190.0" y="715.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">shared_page_get + get_page；PTE 只读</text>
+<text x="528.0" y="715.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">shared_page_get；PTE 先只读</text>
+<text x="866.0" y="715.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">kalloc + memset 0</text>
+<text x="1204.0" y="715.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">shared_page_get(key=shm)</text>
+<text x="1542.0" y="715.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">不缺页（已装 PTE）</text>
+<rect x="31.0" y="725.0" width="1838.0" height="30.0" rx="0" fill="#f6f6f6" fill-opacity="1" stroke="none" stroke-width="1"/>
+<text x="42.0" y="745.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">写</text>
+<text x="190.0" y="745.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">cow_break 复制成私有页</text>
+<text x="528.0" y="745.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">直接写缓存页，置脏</text>
+<text x="866.0" y="745.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">直接写自己的页</text>
+<text x="1204.0" y="745.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">直接写共享页</text>
+<text x="1542.0" y="745.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">直接写硬件</text>
+<text x="42.0" y="775.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">写回文件</text>
+<text x="190.0" y="775.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">从不</text>
+<text x="528.0" y="775.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">msync / munmap / exit</text>
+<text x="866.0" y="775.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">—</text>
+<text x="1204.0" y="775.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">—</text>
+<text x="1542.0" y="775.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">—</text>
+<rect x="31.0" y="785.0" width="1838.0" height="30.0" rx="0" fill="#f6f6f6" fill-opacity="1" stroke="none" stroke-width="1"/>
+<text x="42.0" y="805.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">fork 之后</text>
+<text x="190.0" y="805.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">仍共享缓存页（只读）</text>
+<text x="528.0" y="805.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">共享同一页</text>
+<text x="866.0" y="805.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">写时复制</text>
+<text x="1204.0" y="805.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">共享同一页</text>
+<text x="1542.0" y="805.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">共享同一帧</text>
+<text x="42.0" y="835.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">别的进程怎么找到</text>
+<text x="190.0" y="835.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">打开同一文件（inode）</text>
+<text x="528.0" y="835.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">打开同一文件（inode）</text>
+<text x="866.0" y="835.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">找不到</text>
+<text x="1204.0" y="835.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">只能 fork 继承</text>
+<text x="1542.0" y="835.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">打开同一设备</text>
+<rect x="31.0" y="845.0" width="1838.0" height="30.0" rx="0" fill="#f6f6f6" fill-opacity="1" stroke="none" stroke-width="1"/>
+<text x="42.0" y="865.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">xv6 例子</text>
+<text x="190.0" y="865.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">ld-xv6 映射 libc 代码段和数据段</text>
+<text x="528.0" y="865.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">mmaptest file shared</text>
+<text x="866.0" y="865.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">malloc 大块、libc .bss 尾部</text>
+<text x="1204.0" y="865.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">mmaptest 共享匿名、/dev/zero</text>
+<text x="1542.0" y="865.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">/dev/fb0、/dev/mem、/dev/video0</text>
+<text x="42.0" y="895.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">典型应用</text>
+<text x="190.0" y="895.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">装载程序和动态库；只读大文件</text>
+<text x="528.0" y="895.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">原地改文件、数据库页、文件做 IPC</text>
+<text x="866.0" y="895.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">堆、线程栈、JIT 缓冲</text>
+<text x="1204.0" y="895.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">fork 型服务器共享区（PostgreSQL）</text>
+<text x="1542.0" y="895.0" font-size="11" fill="#222" text-anchor="start" font-weight="normal">显存、寄存器、DMA 缓冲</text>
+<rect x="30.0" y="929.0" width="1840.0" height="132.0" rx="8" fill="#fde0e0" fill-opacity="1" stroke="#c62828" stroke-width="1.6"/>
+<text x="46.0" y="955.0" font-size="15" fill="#c62828" text-anchor="start" font-weight="bold">为什么 ld-xv6 映射 libc 仍用 MAP_PRIVATE，而不是 MAP_SHARED？</text>
+<text x="46.0" y="981.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal">这次改的不是映射类型，而是内核里「私有文件映射」的读缺页：以前 kalloc 一页再拷文件（每个进程一份），现在直接映射页缓存里的那一页（全系统一份）。</text>
+<text x="46.0" y="1001.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal">代码段：MAP_PRIVATE 读缺页就已经共享缓存页了，效果和 MAP_SHARED 一样省内存，但多一层保护——即使有人改写（如调试器打断点），也只复制自己那页。</text>
+<text x="46.0" y="1021.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal">数据段：.got/.data 要被每个进程各自重定位、修改。若用 MAP_SHARED，所有进程会改同一页，而且脏页还会写回磁盘上的 libc.so，把文件改坏。</text>
+<text x="46.0" y="1041.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal">所以要「读时共享、写时私有」——这正是 MAP_PRIVATE + 页缓存 + COW 的语义；Linux 的 ld.so 装载每个共享库也是 MAP_PRIVATE。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="564" height="255" patternTransform="rotate(-30)"><text x="36" y="127" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="318" y="233" font-family="Helvetica, Arial, sans-serif" font-size="36" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1900" height="1091" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>
