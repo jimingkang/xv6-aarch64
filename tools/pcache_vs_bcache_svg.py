@@ -125,9 +125,10 @@ def main():
     s.text(L + 772, cy - 15, 'B 的写入落到私有页（PTE 改指它）', size=11, fill=O, anchor='end')
     # read() path for C
     rx = L + 24 + 4 * 84 + 40
-    path(s, f'M{L + 590},{cy + 150} H{L + 605} V{cy + 22} H{L + 870} V{py + 130}', P, sw=2)
-    s.text(L + 618, cy + 178, '⑤ read：pcache_read 查缓存页 → 拷到 buf', size=11.4, fill=P, weight='bold')
-    s.text(L + 618, cy + 195, '   命中直接拷；不命中先经 ② 填一页再拷', size=11, fill=P)
+    # runs under the private-page box and up its right side, label on the line
+    path(s, f'M{L + 590},{cy + 172} H{L + 908} V{py + 150} H{L + 880} V{py + 130}', P, sw=2)
+    s.text(L + 618, cy + 190, '⑤ read：pcache_read 查缓存页 → 拷到 C 的 buf', size=11.4, fill=P, weight='bold')
+    s.text(L + 618, cy + 206, '   命中直接拷；不命中先经 ② 填一页再拷', size=11, fill=P)
     # write(): write through to the buffer cache, then refresh cached pages
     path(s, f'M{L + 900},{py + 100} H{L + 918} V{by + 30} H{L + 902}', R, sw=2)
     s.text(L + 910, by - 22, '⑥ write：写穿到', size=11.4, fill=R, weight='bold', anchor='end')

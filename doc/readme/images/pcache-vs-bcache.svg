@@ -90,9 +90,9 @@
 <path d="M575,216 C590,266 810,286 810,320" fill="none" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
 <text x="802.0" y="252.0" font-size="11.4" fill="#c25a00" text-anchor="end" font-weight="bold">④ B 写 GOT：cow_break 先复制缓存页，</text>
 <text x="802.0" y="267.0" font-size="11" fill="#c25a00" text-anchor="end" font-weight="normal">B 的写入落到私有页（PTE 改指它）</text>
-<path d="M620,432 H635 V304 H900 V216" fill="none" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
-<text x="648.0" y="460.0" font-size="11.4" fill="#7b3fb3" text-anchor="start" font-weight="bold">⑤ read：pcache_read 查缓存页 → 拷到 buf</text>
-<text x="648.0" y="477.0" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="normal">   命中直接拷；不命中先经 ② 填一页再拷</text>
+<path d="M620,454 H938 V236 H910 V216" fill="none" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<text x="648.0" y="472.0" font-size="11.4" fill="#7b3fb3" text-anchor="start" font-weight="bold">⑤ read：pcache_read 查缓存页 → 拷到 C 的 buf</text>
+<text x="648.0" y="488.0" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="normal">   命中直接拷；不命中先经 ② 填一页再拷</text>
 <path d="M930,186 H948 V602 H932" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#ar)"/>
 <text x="940.0" y="550.0" font-size="11.4" fill="#c62828" text-anchor="end" font-weight="bold">⑥ write：写穿到</text>
 <text x="940.0" y="565.0" font-size="11" fill="#c62828" text-anchor="end" font-weight="normal">块缓存 → 日志/磁盘</text>
