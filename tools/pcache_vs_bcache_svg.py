@@ -57,8 +57,17 @@ def main():
                                                 'read(fd, buf, n) → buf 在自己的页'], B, C['lblue'])
     box(s, L + 310, py, 280, 128, '进程 B：/bin/sh', ['mmap(libc.so, MAP_PRIVATE)', 'PTE → 同一个物理页',
                                                   '写 .got.plt → 写时复制成私有页'], B, C['lblue'])
-    box(s, L + 620, py, 280, 128, '进程 C：read / write 文件', ['read(fd, buf, 4096)   ⑤', 'write(fd, buf, n)     ⑥ ⑦',
-                                                           '不 mmap，也经过页缓存'], P, C['lpur'])
+    # C's calls and the kernel hooks 603ee74 added behind each of them
+    s.rect(L + 620, py, 280, 128, fill=C['lpur'], stroke=P, rx=7, sw=1.6)
+    s.text(L + 634, py + 23, '进程 C：read / write 文件', size=14, weight='bold', fill=P)
+    for i, (a_, b_) in enumerate([('read/pread', '→ pcache_read ⑤'),
+                                  ('write/pwrite', '→ file_write_at ⑥'),
+                                  ('', '→ pcache_write_refresh ⑦'),
+                                  ('ftruncate/O_TRUNC', '→ pcache_truncate')]):
+        s.text(L + 634, py + 46 + i * 19, a_, size=11.2, mono=True, fill='#333')
+        s.text(L + 886, py + 46 + i * 19, b_, size=11.2, mono=True, fill=P if i == 0 else (R if i < 3 else O),
+               anchor='end', weight='bold')
+    s.text(L + 634, py + 122, '内核入口：603ee74 加的调用点', size=10, fill=GR)
     # syscall/fault boundary
     s.o(f'<line x1="{L}" y1="{py + 150}" x2="{L + LW}" y2="{py + 150}" stroke="#999" stroke-dasharray="8 5"/>')
     s.text(L + 850, py + 145, '用户态 EL0 ↑   内核 EL1 ↓', size=11, anchor='end', fill=GR)
@@ -144,15 +153,15 @@ def main():
     rx = L + 24 + 4 * 84 + 40
     # runs under the private-page box and up its right side, label on the line
     path(s, f'M{L + 590},{cy + 172} H{L + 908} V{py + 150} H{L + 880} V{py + 130}', P, sw=2)
-    s.text(L + 618, cy + 190, '⑤ read：pcache_read 查缓存页 → 拷到 C 的 buf', size=11.4, fill=P, weight='bold')
-    s.text(L + 618, cy + 206, '   命中直接拷；不命中先经 ② 填一页再拷', size=11, fill=P)
+    s.text(L + 618, cy + 190, '⑤ fread / filepread → pcache_read', size=11.4, fill=P, weight='bold')
+    s.text(L + 618, cy + 206, '   命中：钉住后拷到 buf；不命中先经 ② 填页', size=11, fill=P)
     # write(): write through to the buffer cache, then refresh cached pages
     path(s, f'M{L + 900},{py + 100} H{L + 918} V{by + 30} H{L + 902}', R, sw=2)
-    s.text(L + 910, by - 22, '⑥ write：写穿到', size=11.4, fill=R, weight='bold', anchor='end')
-    s.text(L + 910, by - 7, '块缓存 → 日志/磁盘', size=11, fill=R, anchor='end')
+    s.text(L + 910, by - 22, '⑥ file_write_at（ilock）→ write_at', size=11.4, fill=R, weight='bold', anchor='end')
+    s.text(L + 910, by - 7, '写穿：块缓存 → 日志/磁盘', size=11, fill=R, anchor='end')
     path(s, f'M{L + 640},{by - 2} V{cy + 225} H{L + 592}', R, sw=2)
-    s.text(L + 650, cy + 240, '⑦ pcache_write_refresh：把写到的', size=11.4, fill=R, weight='bold')
-    s.text(L + 650, cy + 255, '已缓存页从文件重读', size=11, fill=R)
+    s.text(L + 650, cy + 240, '⑦ pcache_write_refresh（ilock 下）：', size=11.4, fill=R, weight='bold')
+    s.text(L + 650, cy + 255, '把写到的已缓存页从文件重读', size=11, fill=R)
 
     # ---------------- right: comparison ----------------
     X = L + LW + 30
