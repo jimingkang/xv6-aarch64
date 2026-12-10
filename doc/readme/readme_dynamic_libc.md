@@ -860,6 +860,8 @@ Linux 的 ld.so 装载共享库同样用 `MAP_PRIVATE`。
 
 ## 24. 实现：read()/write() 走页缓存
 
+第 21.1 节那张图的下半部分（⑥）按步骤画出了读、写两条路径和缓存页的寿命。
+
 xv6fs 和 ext2 上的普通文件，`read()`、`pread()`、`write()` 现在都经过 mmap 用的那份页缓存（`kernel/mm/mmap.c`），mmap 和 read/write 由此看到同一份数据。
 
 | 改动 | 位置 | 做什么 |
