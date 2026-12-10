@@ -61,14 +61,14 @@ def main():
                       f'（GOT/数据）；共 0x{span:x} = {npg} 页：{ncode} 页代码 + {ndata} 页数据', size=12.5, anchor='middle', fill=GR)
     # answer banner
     s.rect(30, 74, W - 60, 50, fill=C['lyel'], stroke=GOLD, rx=6)
-    s.text(48, 96, '结论：A、B 两种做法都要把镜像从块缓存拷一份到每个进程的私有页，拷贝次数一样（这是 xv6 改动前的情况）。', size=14, weight='bold', fill='#5a4100')
+    s.text(48, 96, '结论：A、B 两种做法都要把镜像从块缓存拷一份到每个进程的私有页，拷贝次数一样。A 是 cd17b70 之前真实跑的代码；B 是假设（ld-xv6 用文件映射、内核缺页仍是旧的），从未单独提交过。', size=14, weight='bold', fill='#5a4100')
     s.text(48, 116, '区别在于：谁来拷（用户态 pread / 内核缺页处理）、什么时候拷（一次全拷 / 用到哪页拷哪页）、内核是否知道这页「来自 libc.so 第 N 页」——'
                     '只有知道来源，才能让只读页直接共用页缓存（C 栏，现在的 xv6 和 Linux），一次都不拷。', size=12.5, fill='#5a4100')
 
     lanes = [
-        ('A', '匿名内存 + pread（ld-xv6 原来的做法）', R, C['lred']),
-        ('B', '私有文件映射 MAP_PRIVATE + fd（xv6 改动前）', P, C['lpur']),
-        ('C', '私有文件映射，读缺页走页缓存（Linux；xv6 现在）', G, C['lgreen']),
+        ('A', '匿名内存 + pread（cd17b70 之前 ld-xv6 的实际做法）', R, C['lred']),
+        ('B', '假设：私有文件映射 + 改动前的内核缺页（从未提交）', P, C['lpur']),
+        ('C', '私有文件映射 + 读缺页走页缓存（cd17b70 起的 xv6；Linux）', G, C['lgreen']),
     ]
     lw, gap, x0, y0 = 586, 18, 30, 140
     steps = {
@@ -84,8 +84,8 @@ def main():
             ('', '一次把 %d 页全读进来，用不到的代码页也读' % npg, False),
         ],
         'B': [
-            ('1', 'mmap(0, 0x%x, R|X, MAP_PRIVATE, fd, 0)        // LOAD #1' % (ncode * 0x1000), True),
-            ('', 'mmap(base+0x%x, 0x%x, RW, MAP_PRIVATE|MAP_FIXED, fd, 0x%x)' % (v2 & ~0xfff, ndata * 0x1000, o2 & ~0xfff), True),
+            ('1', 'mmap(0, 0x%x, R|X, MAP_PRIVATE, fd, 0)   // 预留整个镜像 = 代码段' % span, True),
+            ('', 'mmap(base+0x%x, 0x%x, RW, MAP_PRIVATE|MAP_FIXED, fd, 0x%x) // 数据段' % (v2 & ~0xfff, ndata * 0x1000, o2 & ~0xfff), True),
             ('', '→ VMA：vm_file = libc.so，vm_pgoff = 页号（知道来源）', False),
             ('2', '进程第一次碰某页 → 缺页 handle_mm_fault', True),
             ('', '→ 私有分支：kalloc → file_fill_page(memset 0 + read_at)', False),
@@ -95,12 +95,12 @@ def main():
             ('', '但每个进程仍各拷一份 → 还是不共享', False),
         ],
         'C': [
-            ('1', '同 B：两次 mmap(MAP_PRIVATE, fd)，VMA 记着文件和页号', True),
+            ('1', '与 B 相同的两次 mmap（即现在 user/ldso.c 的 load_libc）', True),
             ('2', '读缺页（取指令、读 .rodata）', True),
             ('', '→ 查页缓存（inode, 页号）：有就直接映射，没有才读一次', False),
             ('', '→ PTE 设成只读，mapcount++，不拷贝', False),
-            ('3', '写缺页（relocate 写 .got.plt）', True),
-            ('', '→ 写时复制：kalloc + 拷贝这一页，PTE 改成可写私有页', False),
+            ('3', '写数据页（先清 .bss 尾，再 relocate 写 .got）', True),
+            ('', '→ 页还不在：kalloc + file_fill_page，直接成私有页（已映射缓存页则 cow_break 复制）', False),
             ('', '→ 只有被写的 %d 页变成私有副本' % ndata, False),
             ('', '代码页全系统一份；内存紧时没写过的页可直接丢掉，', False),
             ('', '下次缺页再从文件读（匿名页只能换出到 swap）', False),
@@ -147,7 +147,8 @@ def main():
             for i in range(ncode):
                 s.rect(px + i * cw, py + 28, cw - 2, ch, fill=C['lblue'], stroke=B, rx=2)
             for j in range(ndata):
-                s.rect(px + (ncode + j) * cw, py + 28, cw - 2, ch, fill=C['lorange'], stroke=O, rx=2)
+                s.rect(px + (ncode + j) * cw, py + 28, cw - 2, ch, fill='#ffffff', stroke=O, rx=2, dash=True)
+                s.text(px + (ncode + j) * cw + cw / 2 - 1, py + 45, '无', size=10, anchor='middle', fill=O)
             s.text(px - 8, py + 46, '一份', size=11.5, anchor='end', weight='bold', fill=G)
             path(s, f'M{cx},{by + 40} V{py - 2}', T, sw=1.8)
             s.text(cx + 8, by + 64, '拷贝 ①：全系统只这一次', size=10.5, fill=T, weight='bold')
@@ -163,11 +164,12 @@ def main():
             path(s, f'M{sx + 2},{py + 28 + ch} C{sx - 40},{py + 140} {sx - 40},{yb - 20} {sx + 4},{yb - 2}', B, sw=1.1, dash=True)
             s.text(sx + ncode * cw / 2, ya - 14, 'PTE 只读，指向页缓存里同一物理页（虚线框 = 没有自己的页）', size=10.5, anchor='middle', fill=B)
             dxp = sx + ncode * cw + cw / 2 - 1
-            path(s, f'M{dxp},{py + 28 + ch} V{ya - 2}', R, sw=1.6)
             ex = x + lw - 16
-            path(s, f'M{dxp + cw / 2},{py + 28 + ch / 2} H{ex} V{yb + 13} H{dxp + cw / 2 + 2}', R, sw=1.4)
-            s.text(ex - 8, ya + 50, '写 GOT 时各自', size=10.5, fill=R, anchor='end')
-            s.text(ex - 8, ya + 64, '写时复制 ②③', size=10.5, fill=R, weight='bold', anchor='end')
+            path(s, f'M{x + lw - 40},{by + 20} H{ex} V{ya + 13} H{dxp + cw / 2 + 2}', R, sw=1.4)
+            path(s, f'M{ex},{ya + 13} V{yb + 13} H{dxp + cw / 2 + 2}', R, sw=1.4)
+            s.text(ex - 8, ya + 50, '清 .bss 尾：写缺页，页不在', size=10.5, fill=R, anchor='end')
+            s.text(ex - 8, ya + 64, 'kalloc + 从块缓存读 ②③', size=10.5, fill=R, weight='bold', anchor='end')
+            s.text(ex - 8, ya + 78, '数据页不进页缓存', size=10.5, fill=R, anchor='end')
         else:
             for lab, yp in (('进程 A', ya), ('进程 B', yb)):
                 strip(s, sx, yp, ncode, ndata, cw, ch, C['lblue'], C['lorange'], label=lab)
@@ -204,15 +206,15 @@ def main():
     # comparison table
     ty = ly + 34
     rows = [
-        ('', 'A 匿名内存 + pread（原 ld-xv6）', 'B 私有文件映射（xv6 改动前）', 'C 私有文件映射（Linux；xv6 现在）'),
+        ('', 'A 匿名内存 + pread（原 ld-xv6）', 'B 假设：文件映射 + 旧缺页', 'C 文件映射 + 页缓存（xv6 现在；Linux）'),
         ('VMA 记录', 'vm_file = 0，只知道「一段要清零的内存」', 'vm_file = libc.so，vm_pgoff = 页号', '同 B'),
         ('页的初始内容', '全 0；内容由 ld-xv6 用 pread 写进去', '文件对应页（内核缺页时读）', '文件对应页（页缓存里那一页）'),
-        ('谁拷贝、何时拷', '用户态发起，mmap 后一次全拷', '内核缺页时，用到哪页拷哪页', '读：不拷；写：那一页写时复制'),
+        ('谁拷贝、何时拷', '用户态发起，mmap 后一次全拷', '内核缺页时，用到哪页拷哪页', '代码页读：不拷；数据页写缺页：kalloc + 读入'),
         ('每个进程拷几页', f'{npg}（含先清零 {npg} 页）', f'≤ {npg}（碰过的页）', f'{ndata}（只有被写的数据页）'),
         ('两个进程能否共用代码页', '不能：内核不知道两块匿名页内容相同', '不能：私有分支不查页缓存', '能：同一 (inode, 页号) 一份物理页'),
         ('内存紧张时', '只能换出到 swap（xv6 没有 swap）', '同 A', '没写过的页可直接丢，下次缺页再读文件（Linux）'),
         ('写入会不会回到文件', '不会', '不会（MAP_PRIVATE）', '不会（写的是副本）'),
-        ('用户态要做的事', 'mmap + pread + 自己算段的位置', '每个 LOAD 一次 mmap；.bss 另补匿名页', '同 B'),
+        ('用户态要做的事', 'mmap + pread + 自己算段的位置', '预留镜像 + MAP_FIXED 数据段；清 .bss 尾', '同 B'),
     ]
     cws = [200, 520, 520, 560]
     rh = 26

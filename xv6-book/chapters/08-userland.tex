@@ -712,15 +712,15 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
 
 \paragraph{匿名内存与私有文件映射.} 两种方式装进来的 libc，进程看到的内容完全相同，写入也都不会回到文件。区别在于内核是否知道这一页「来自 \file{libc.so} 的第 N 页」，见图~\ref{fig:anon-vs-filemap}：
 \begin{itemize}
-  \item \textbf{A 栏，匿名内存 + \code{pread}}：VMA 的 \code{vm\_file = 0}。ld-xv6 一次把 11 页全部读进来，每页先在缺页时清零一次，再被 \code{pread} 覆盖。
-  \item \textbf{B 栏，改动前的私有文件映射}：VMA 记着文件和页号，缺页时才用 \code{file\_fill\_page} 读入，但每次都 \code{kalloc} 一页新的。所以 A、B 两栏的每个进程都各拷一份。
-  \item \textbf{C 栏，现在的 xv6，也是 Linux 的做法}：读缺页查页缓存，PTE 直接指向缓存页（只读，加 \code{PTE\_COW}）；写缺页时才复制。两个进程合起来，从 22 页降到 $10 + 2\times1 = 12$ 页。
+  \item \textbf{A 栏，匿名内存 + \code{pread}（cd17b70 之前的实际代码）}：VMA 的 \code{vm\_file = 0}。ld-xv6 一次把 11 页全部读进来，每页先在缺页时清零一次，再被 \code{pread} 覆盖。
+  \item \textbf{B 栏，假设的中间状态（从未提交）}：ld-xv6 已改用文件映射，但内核还是改动前的缺页处理。VMA 记着文件和页号，缺页时才用 \code{file\_fill\_page} 读入，但每次都 \code{kalloc} 一页新的。所以 A、B 两栏的每个进程都各拷一份。cd17b70 同时改了用户态和内核，历史上是从 A 直接到 C。
+  \item \textbf{C 栏，现在的 xv6，也是 Linux 的做法}：读缺页查页缓存，PTE 直接指向缓存页（只读，加 \code{PTE\_COW}），已映射缓存页的页被写时才复制。libc 的数据页由 ld-xv6 清 .bss 尾部时第一次碰到，是写缺页且页还不在，所以直接 \code{kalloc} 后从块缓存读入，成为私有页，不进页缓存。两个进程合起来，从 22 页降到 $10 + 2\times1 = 12$ 页。
 \end{itemize}
 
 \begin{figure}[p]
   \centering
   \includegraphics[width=\linewidth]{figure/anon-vs-filemap.pdf}
-  \caption{同样把 libc 装进进程：匿名内存 + \code{pread}、改动前的私有文件映射、读缺页走页缓存的私有文件映射}
+  \caption{同样把 libc 装进进程：匿名内存 + \code{pread}（原做法）、私有文件映射 + 旧缺页（假设）、读缺页走页缓存的私有文件映射（现在）}
   \label{fig:anon-vs-filemap}
 \end{figure}
 
