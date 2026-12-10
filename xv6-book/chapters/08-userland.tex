@@ -800,6 +800,22 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
 \end{itemize}
 测试程序 \file{user/pcachetest.c} 覆盖：先 \code{write()} 后读、映射看到后来的 \code{write()}、共享映射里的写入立即被 \code{read()} 读到、私有映射在写之前跟随文件、截断后再扩大读到零、删除后重建同名文件不读到旧页。
 
+\paragraph{exec 也走页缓存.} 图~\ref{fig:exec-ls-load} 画的是以前的做法：\code{uvmalloc} 分配清零页，\code{loadseg} 把文件内容拷进去，每个进程都有自己的一份程序和 ld-xv6 代码。现在 \code{loadimage} 逐页判断（图~\ref{fig:exec-pcache}）：
+\begin{itemize}
+  \item 只属于一个 \code{PT\_LOAD}、没有别的段碰到、\code{(vaddr - off)} 页对齐、页内没有 \code{.bss} 的页，用 \code{pcache\_exec\_page} 取页缓存里对应的文件页，以只读加 \code{PTE\_COW} 映射（Linux \code{elf\_map} 也这样映射：页内段外的字节就是文件里相邻的字节）；
+  \item 其余的页（段的边缘页、\code{.bss}、空隙）照旧 \code{kalloc} 清零再由 \code{loadseg} 拷入；FAT32 等没有稳定 inode 号的文件全部拷贝。
+\end{itemize}
+ld.so 重定位或程序写 \code{.data} 时，\code{cow\_break} 复制出私有页；缓存持有自己的引用，所以一定复制。镜像区的页现在可能是缓存页，\code{uvmunmap}、\code{growproc} 缩小堆和 \code{uvmcopy} 因此改用 \code{put\_user\_page} / \code{get\_user\_page} 维护映射计数。\file{/proc/meminfo} 的 \code{PcacheExecMap} 记录 exec 映射了多少缓存页。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figure/exec-pcache.pdf}
+  \caption{exec 走页缓存：两个 \code{cat} 进程共用程序和 ld-xv6 的代码页，含 \code{.bss} 的页和写过的页是私有的}
+  \label{fig:exec-pcache}
+\end{figure}
+
+一个教训：\code{exec} 跑在一页（4~KB）的内核栈上，下面还有整条文件系统读路径。把 16 项程序头表放在 \code{loadimage} 的栈上，栈帧就从 \code{0xb0} 涨到 \code{0x430}，QEMU 里登录后的第一条命令就 \code{panic}；现在这张表用 \code{kmalloc} 分配。
+
 \paragraph{xv6 的 mmap 全貌.} 图~\ref{fig:xv6-mmap} 把 \code{mmap} 拆成两半。
 
 \begin{itemize}

@@ -653,6 +653,8 @@ proc_memread(int iomem, uint64 off, void *dst, int n)
     p = putnum(p, limit, pcache_stat.read_fills);
     p = putstr(p, limit, " pages\nPcacheReclaim:  ");
     p = putnum(p, limit, pcache_stat.reclaimed);
+    p = putstr(p, limit, " pages\nPcacheExecMap:  ");
+    p = putnum(p, limit, pcache_stat.exec_mapped);
     p = putstr(p, limit, " pages\nMemorySource:   ");
     p = putstr(p, limit, memblock_source);
     p = putstr(p, limit, "\nSee /proc/iomem for the physical layout, /proc/buddyinfo and /proc/slabinfo for the allocators.\n");

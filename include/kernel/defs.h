@@ -265,7 +265,7 @@ extern struct cow_stat cow_stat;
 // private file faults that mapped a cached page instead of copying it,
 // read() pages served from the cache / filled into it, idle pages reclaimed.
 struct pcache_stat { uint64 pages, filled, private_mapped,
-                     read_hits, read_fills, reclaimed; };
+                     read_hits, read_fills, reclaimed, exec_mapped; };
 extern struct pcache_stat pcache_stat;
 struct file;
 struct inode;
@@ -275,6 +275,7 @@ void            pcache_write_refresh(struct file*, uint64, int, int, uint64);
 void            pcache_truncate(struct inode*, uint64);
 void            pcache_purge_dev(uint);
 int             pcache_reclaim(int);
+char*           pcache_exec_page(struct inode*, uint64);
 void            buddy_selftest(void);
 void            page_alloc_init(void);
 

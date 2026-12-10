@@ -1135,7 +1135,7 @@ growproc(int n, uint64 *oldbrk)
       // VMALLE1IS reaches every PE in the inner-shareable domain.
       flush_tlb();
       for(int i = 0; i < count; i++)
-        put_page(virt_to_page(P2V(pa[i])));   // may be COW-shared
+        put_user_page(virt_to_page(P2V(pa[i])));   // COW-shared or cached
     }
     vm->brk = vm->sz = new;
   } else {

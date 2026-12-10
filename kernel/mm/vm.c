@@ -630,7 +630,7 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
     // drop this address space's reference; the last one frees the page.
     if(do_free && (*pte & PTE_SHARED) == 0){
       uint64 pa = PTE2PA(*pte);
-      put_page(virt_to_page(P2V(pa)));
+      put_user_page(virt_to_page(P2V(pa)));   // may be an exec cache page
     }
     *pte = 0;
   }
@@ -819,7 +819,7 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
       flags |= PTE_RO | PTE_COW;
     if(mappages(new, i, PGSIZE, pa, flags) != 0)
       goto err;
-    get_page(virt_to_page(P2V(pa)));
+    get_user_page(virt_to_page(P2V(pa)));   // may be an exec cache page
     cow_stat.shared++;
     if(MMUTRACE_PAGES()){
       myproc()->mmu_pages++;

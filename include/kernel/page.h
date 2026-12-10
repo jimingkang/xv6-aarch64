@@ -109,6 +109,7 @@ void         drain_all_pages(void);            // per-CPU lists -> buddy
 void         get_page(struct page *pg);
 void         put_page(struct page *pg);         // frees an order-0 page at 0
 void         put_user_page(struct page *pg);    // put_page + page-cache map count (mmap.c)
+void         get_user_page(struct page *pg);    // get_page + page-cache map count (mmap.c)
 int          page_count(struct page *pg);
 
 // Fill buf with a /proc/buddyinfo style line; returns bytes written.

@@ -184,7 +184,7 @@ put_user_page(struct page *pg)
 }
 
 // One more private PTE maps pg (fork).
-static void
+void
 get_user_page(struct page *pg)
 {
   get_page(pg);
@@ -597,6 +597,65 @@ pcache_get_pinned(struct file *f, uint64 key, uint64 index)
   get_page(virt_to_page(mem));
   release(&pcache.lock);
   pcache_stat.read_fills++;
+  return mem;
+}
+
+// exec: the cached page index of the executable ip, which the caller has
+// locked (ilock), taken by one more private PTE: a page reference and a
+// mapping, as a private file fault that maps the cache page.  exec maps it
+// read-only + PTE_COW, so a store copies it (cow_break) and the cache page
+// is never modified.  Returns the page's kernel address, or 0 when ip's
+// filesystem has no stable key (pathbased: the caller copies as before),
+// the page lies beyond EOF, or memory is short.
+char *
+pcache_exec_page(struct inode *ip, uint64 index)
+{
+  struct pcache_page *p, *np;
+  uint64 off = index * PGSIZE, key;
+  int persist;
+  uint n;
+  char *mem;
+
+  key = file_key(ip, &persist);
+  if(!pcache_ready || !persist || off >= ip->size)
+    return 0;
+  acquire(&pcache.lock);
+  if((p = pcache_lookup(key, index)) != 0){
+    get_page(virt_to_page(P2V(p->pa)));
+    p->mapcount++;
+    release(&pcache.lock);
+    pcache_stat.exec_mapped++;
+    return P2V(p->pa);
+  }
+  release(&pcache.lock);
+
+  if((mem = kalloc()) == 0)
+    return 0;
+  if((np = kmem_cache_alloc(&pcache.page_cache)) == 0){
+    kfree(mem);
+    return 0;
+  }
+  memset(mem, 0, PGSIZE);
+  n = ip->size - off < PGSIZE ? ip->size - off : PGSIZE;
+  if(file_inode_read_locked(ip, 0, (uint64)mem, off, n) != (int)n){
+    kfree(mem);
+    kmem_cache_free(&pcache.page_cache, np);
+    return 0;
+  }
+  acquire(&pcache.lock);
+  if((p = pcache_lookup(key, index)) != 0){
+    get_page(virt_to_page(P2V(p->pa)));
+    p->mapcount++;
+    release(&pcache.lock);
+    kfree(mem);
+    kmem_cache_free(&pcache.page_cache, np);
+    pcache_stat.exec_mapped++;
+    return P2V(p->pa);
+  }
+  pcache_insert_locked(np, key, index, mem, 1, 1);
+  get_page(virt_to_page(mem));
+  release(&pcache.lock);
+  pcache_stat.exec_mapped++;
   return mem;
 }
 

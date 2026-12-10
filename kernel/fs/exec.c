@@ -6,6 +6,8 @@
 #include <kernel/proc.h>
 #include <kernel/defs.h>
 #include <kernel/mm.h>
+#include <kernel/page.h>
+#include <kernel/slab.h>
 #include <kernel/elf.h>
 #include <kernel/stat.h>
 #include <kernel/fcntl.h>
@@ -134,6 +136,57 @@ readinterp(struct execsrc *src, struct elfhdr *elf, char *path, uint size)
   return found ? 0 : -1;
 }
 
+#define MAXLOADS 16
+
+// The file page that backs image page va, as a private file mapping of
+// the PT_LOAD would map it (Linux elf_map): va lies in exactly one segment,
+// no other segment touches the page, the segment's file offset is
+// page-congruent with its address, and the page holds no BSS (bytes that
+// must read as zero).  The page's bytes outside the segment are then just
+// neighbouring file bytes, as on Linux.  Other pages are copied as before.
+static int
+image_file_page(struct proghdr *ld, int n, uint64 base, uint64 va, uint64 *index)
+{
+  int hit = -1;
+
+  for(int i = 0; i < n; i++){
+    uint64 s = base + ld[i].vaddr, e = s + ld[i].memsz;
+    if(e <= va || s >= va + PGSIZE)
+      continue;                      // does not touch this page
+    if(hit >= 0)
+      return 0;                      // two segments share the page
+    hit = i;
+  }
+  if(hit < 0)
+    return 0;
+  uint64 s = base + ld[hit].vaddr;
+  uint64 fend = s + ld[hit].filesz, mend = s + ld[hit].memsz;
+  uint64 hi = va + PGSIZE < mend ? va + PGSIZE : mend;
+  if(((ld[hit].vaddr - ld[hit].off) & (PGSIZE - 1)) != 0 || hi > fend)
+    return 0;
+  *index = (va >= s ? ld[hit].off + (va - s) : ld[hit].off - (s - va)) / PGSIZE;
+  return 1;
+}
+
+static int __loadimage(pagetable_t, uint64 *, struct execsrc *, struct elfhdr *,
+                       uint64, struct elf_image *, struct proghdr *);
+
+// The PT_LOAD table lives in kmalloc() memory: exec runs on a one-page
+// kernel stack and the filesystem read path below it needs the room.
+static int
+loadimage(pagetable_t pagetable, uint64 *psz, struct execsrc *src,
+          struct elfhdr *elf, uint64 base, struct elf_image *img)
+{
+  struct proghdr *ld = kmalloc(MAXLOADS * sizeof(struct proghdr));
+  int r;
+
+  if(ld == 0)
+    return -1;
+  r = __loadimage(pagetable, psz, src, elf, base, img, ld);
+  kfree(ld);
+  return r;
+}
+
 static int
 imagecontains(struct elf_image *img, uint64 addr, uint64 len)
 {
@@ -141,12 +194,13 @@ imagecontains(struct elf_image *img, uint64 addr, uint64 len)
 }
 
 static int
-loadimage(pagetable_t pagetable, uint64 *psz, struct execsrc *src,
-          struct elfhdr *elf, uint64 base, struct elf_image *img)
+__loadimage(pagetable_t pagetable, uint64 *psz, struct execsrc *src,
+            struct elfhdr *elf, uint64 base, struct elf_image *img,
+            struct proghdr *ld)
 {
   struct proghdr ph;
-  uint64 maxend = 0, minstart = ~0ULL, end, newsz;
-  int loads = 0;
+  uint64 maxend = 0, minstart = ~0ULL, end, va, index;
+  int loads = 0, cached = 0;
 
   if(elf->phentsize != sizeof(ph) || elf->phnum == 0 ||
      elf->phoff + (uint64)elf->phnum * sizeof(ph) < elf->phoff)
@@ -164,7 +218,9 @@ loadimage(pagetable_t pagetable, uint64 *psz, struct execsrc *src,
       return -1;
     if(ph.type != ELF_PROG_LOAD)
       continue;
-    loads++;
+    if(loads == MAXLOADS)
+      return -1;
+    ld[loads++] = ph;
     if(ph.vaddr < minstart)
       minstart = ph.vaddr;
     if(ph.memsz < ph.filesz || ph.vaddr + ph.memsz < ph.vaddr ||
@@ -183,17 +239,45 @@ loadimage(pagetable_t pagetable, uint64 *psz, struct execsrc *src,
   if(base + minstart < PGROUNDUP(*psz))
     return -1;
   end = base + maxend;
-  if(MMUTRACE(2))
-    printf("exec:   image at base %s: %d PT_LOAD, uvmalloc VA %s-%s (%d pages, zero-filled)\n",
-           mmu_hx(base), loads, mmu_hx(PGROUNDUP(*psz)), mmu_hx(PGROUNDUP(end) - 1),
-           (int)((PGROUNDUP(end) - PGROUNDUP(*psz)) / PGSIZE));
-  if((newsz = uvmalloc(pagetable, *psz, end)) == 0)
-    return -1;
-  *psz = newsz;
+  // Map every image page.  A page the file supplies whole maps the shared
+  // page-cache page read-only + COW (Linux maps PT_LOAD as private file
+  // mappings): all processes running this program or ld-xv6 share one copy
+  // of its text and clean data, and a store (ld.so relocating .data/GOT)
+  // gets a private copy from cow_break.  Edge pages and BSS get a zeroed
+  // private page, filled below.  *psz first covers the whole range so that
+  // exec's error path (uvmfree) releases whatever was mapped.
+  va = PGROUNDUP(*psz);
+  *psz = PGROUNDUP(end);
   img->end = end;
+  for(; va < end; va += PGSIZE){
+    char *mem = 0;
+    uint64 flags = PTE_NORMAL | PTE_U;
+    if(image_file_page(ld, loads, base, va, &index) &&
+       (mem = pcache_exec_page(src->ip, index)) != 0){
+      flags |= PTE_RO | PTE_COW;
+      if(mappages(pagetable, va, PGSIZE, V2P(mem), flags) != 0){
+        put_user_page(virt_to_page(mem));
+        return -1;
+      }
+      cached++;
+      continue;
+    }
+    if((mem = kalloc()) == 0)
+      return -1;
+    memset(mem, 0, PGSIZE);
+    if(mappages(pagetable, va, PGSIZE, V2P(mem), flags) != 0){
+      kfree(mem);
+      return -1;
+    }
+  }
+  if(MMUTRACE(2))
+    printf("exec:   image at base %s: %d PT_LOAD, VA %s-%s: %d page-cache pages (RO+COW), %d private\n",
+           mmu_hx(base), loads, mmu_hx(PGROUNDUP(base + minstart)), mmu_hx(*psz - 1), cached,
+           (int)((*psz - PGROUNDUP(base + minstart)) / PGSIZE) - cached);
 
-  // uvmalloc supplied zero-filled BSS.  Copy each file-backed prefix at its
-  // exact virtual address; loadseg handles a non-page-aligned first byte.
+  // Copy each file-backed prefix into the private pages at its exact
+  // virtual address; loadseg skips page-cache pages and handles a
+  // non-page-aligned first byte.
   for(uint i = 0; i < elf->phnum; i++){
     uint64 off = elf->phoff + (uint64)i * sizeof(ph);
     if(srcread(src, (uint64)&ph, off, sizeof(ph)) != sizeof(ph))
@@ -485,12 +569,15 @@ loadseg(pagetable_t pagetable, uint64 va, struct execsrc *src,
   for(i = 0; i < sz; i += n){
     pageva = PGROUNDDOWN(va + i);
     pageoff = va + i - pageva;
-    kva = uva2ka(pagetable, pageva);
-    if(kva == 0)
-      panic("loadseg: address should exist");
     n = PGSIZE - pageoff;
     if(n > sz - i)
       n = sz - i;
+    pte_t *pte = walk(pagetable, pageva, 0);
+    if(pte && (*pte & PTE_COW))
+      continue;                 // a page-cache page: already the file's bytes
+    kva = uva2ka(pagetable, pageva);
+    if(kva == 0)
+      panic("loadseg: address should exist");
     if(offset + i > 0xffffffffULL || n > 0xffffffffULL ||
        srcread(src, kva + pageoff, offset+i, n) != n)
       return -1;

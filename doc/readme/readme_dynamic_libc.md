@@ -435,7 +435,7 @@ ldso_start(argc, argv)                         ← 普通 C 函数，栈帧 0x53
 0x3ff0000000 └──────────────────────────┘  MMAP_TOP
 ```
 
-exec 装入的页（主程序、ld-xv6.so、栈）用户可读、可写、可执行（`uvmalloc` 的属性是 `PTE_NORMAL|PTE_U`）。libc 所在的 VMA 带 `VM_EXEC`，缺页时 PTE 不带 `PTE_UXN`，也是 RWX。brk 堆按需缺页，页带 `PTE_UXN`，不可执行。
+exec 装入的页（主程序、ld-xv6.so、栈）用户可读、可写、可执行（属性是 `PTE_NORMAL|PTE_U`）。第 25 节以后，由文件整页提供的页先以只读加 `PTE_COW` 映射页缓存的页，第一次写时由 `cow_break` 复制成私有页，复制出来的页仍是 RWX。libc 所在的 VMA 带 `VM_EXEC`，缺页时 PTE 不带 `PTE_UXN`，也是 RWX。brk 堆按需缺页，页带 `PTE_UXN`，不可执行。
 
 ### 11.5 和第一步、和 wip 分支的对比
 
@@ -693,7 +693,7 @@ asm volatile("dsb ish; isb");
 
 （`python3 tools/anon_vs_filemap_svg.py` 生成，页数读自 `user/libc.so`。）
 
-三栏讲的都是 ld-xv6 怎么把 **libc.so** 装进进程（ld-xv6 自己和主程序由内核 `exec` 拷贝装入，不在图里）：
+三栏讲的都是 ld-xv6 怎么把 **libc.so** 装进进程（ld-xv6 自己和主程序由内核 `exec` 装入，不在图里；第 25 节起 `exec` 也把它们的文件页映射成页缓存的页）：
 
 - **A 栏**：cd17b70 之前真正运行的代码。
 - **B 栏**：一个从未提交过的假设——ld-xv6 已改用文件映射，但内核的私有文件缺页还是旧的「每次 `kalloc` 再拷」。
@@ -887,7 +887,7 @@ FAT32、procfs、netfs 这类按路径命名的文件系统没有稳定的 inode
 - 文件数据在块缓存里仍会多存一份：Linux 的块缓存只管元数据，数据直接读进页缓存的页；
 - `write()` 是写穿的，没有延迟写回；
 - 没有预读；
-- exec 装主程序和 ld-xv6 仍然用拷贝，不走页缓存。
+- exec 装主程序和 ld-xv6 仍然用拷贝，不走页缓存（第 25 节已改）。
 
 测试：`user/pcachetest.c`（输出 `pcachetest: OK`）覆盖：
 - 先 `write()` 后读，第二次读命中缓存；
@@ -897,3 +897,32 @@ FAT32、procfs、netfs 这类按路径命名的文件系统没有稳定的 inode
 - 截断后再扩大，扩出来的部分读到零；
 - 删除后重建同名文件，不会读到旧页；
 - `O_TRUNC` 之后的短写。
+
+## 25. 实现：exec 把主程序和 ld-xv6 映射成页缓存的页
+
+![exec 走页缓存](images/exec-pcache.svg)
+
+以前 `exec` 对每个 `PT_LOAD` 先 `uvmalloc` 分配清零页，再用 `loadseg` 把文件内容拷进去。每个进程都有自己的一份程序代码和 ld-xv6 代码。现在 `loadimage` 逐页决定：
+
+| 页的情况 | 做法 |
+|---|---|
+| 只属于一个 `PT_LOAD`、没有别的段碰到这一页、`(vaddr - off)` 页对齐、页内没有 `.bss` | `pcache_exec_page(ip, 文件页号)` 取页缓存的页，以 `PTE_NORMAL\|PTE_U\|PTE_RO\|PTE_COW` 映射 |
+| 段的边缘页（和 `.bss` 或另一个段共用一页）、`.bss`、段之间的空隙 | 和以前一样：`kalloc` 清零，`loadseg` 拷入文件部分 |
+| 文件在 FAT32、procfs、netfs 上（没有稳定的 inode 号） | 全部按旧办法拷贝 |
+
+条件和 Linux `elf_map` 一样：页里段外的字节就是文件里相邻的字节（比如代码页尾部是 `.data` 的文件内容），只读，不影响程序。
+
+和页缓存的配合：
+- `pcache_exec_page` 在 exec 持有的 `ilock` 下查找或填页，给页加一个页引用和一个映射计数，和私有文件映射的读缺页一样。
+- 第一次写（ld.so 自身重定位、程序写 `.data`）触发 `cow_break`：缓存持有自己的引用，`page_count` 至少是 2，所以一定复制，缓存页不被改。
+- 镜像区（`0..sz`）的页现在可能是页缓存的页，所以 `uvmunmap`（exit、exec 换镜像）、`growproc` 缩小堆改用 `put_user_page`，`uvmcopy`（fork）改用 `get_user_page`，映射计数始终正确。
+- `/proc/meminfo` 新增 `PcacheExecMap`：exec 映射的缓存页数。
+
+一个坑：`exec` 跑在一页（4 KB）的内核栈上，下面还有整条文件系统读路径。最初把 `PT_LOAD` 表（16 × 56 字节）放在 `loadimage` 的栈上，栈帧从 0xb0 涨到 0x430，加上 `exec` 自己的 0x360，在 QEMU 里登录后第一条命令就 `panic: kerneltrap`（在 `el1sync` 保存寄存器时出错）。现在这张表用 `kmalloc` 分配。
+
+效果和局限：
+- 程序代码不到一页时（比如 `cat` 只有 0x4e8 字节），代码页也能共享：页内段外的字节是文件里随后的 `.data`。
+- 数据段所在页如果含 `.bss`，仍然拷贝。
+- 正在运行的程序文件被 `write()` 改写时，运行中的进程会看到新代码（以前是拷贝，看不到）。Linux 用 `ETXTBSY` 拒绝写正在执行的文件，xv6 还没有这个保护；更新程序应写新文件再 `rename`。
+
+测试（QEMU raspi3b）：`pcachetest`、`mmaptest`、`cowtest`、`forktest`、`clonetest` 通过；`usertests` 的失败项和第 24 节相同，没有新增，没有丢页和 panic。开机登录后 `PcacheExecMap` 为 46 页，跑完 usertests 为 67 页，期间回收了 42 个空闲缓存页（`PcacheReclaim`）。
