@@ -754,7 +754,21 @@ asm volatile("dsb ish; isb");
 - **relocate 写 `.got.plt`（0x3feffffa08 等）**：写到只读 + `PTE_COW` 的页上，触发 `cow_break`，复制出这一页的私有副本，再对缓存页调用 `put_user_page`。
 - **ls 执行 `printf`（libc 代码页）**：取指缺页命中页缓存，和 sh、cat 等进程共用同一个物理页。
 
-### 21.4 测试（QEMU raspi3b）
+### 21.4 页缓存共享的过程
+
+![页缓存共享的过程](images/pcache-share.svg)
+
+（`python3 tools/pcache_share_svg.py` 生成。）
+
+上图跟着 libc 的两页走了 8 步：代码页 P4（`printf` 所在的文件第 4 页）和数据页（文件第 9 页，映射在 `base + 0xa000`）。
+
+- **代码页 P4：**
+  - 第一个用到它的进程读缺页，不命中，从块缓存读进页缓存；
+  - 之后的进程（以及 fork 出的子进程）只让 PTE 指向它，`mapcount` 和 `page_count` 各加 1，不拷贝；
+  - 每个进程退出时两项计数各减 1，最后一个映射消失时这一页离开页缓存。
+- **数据页：** ld-xv6 先写它（清 `.bss` 尾部），写缺页直接走私有分支，`kalloc` 之后 `file_fill_page`，不进页缓存，每个进程一份。fork 之后按普通的写时复制处理。
+
+### 21.5 测试（QEMU raspi3b）
 
 - 登录后连续运行 `cat /proc/meminfo`、`ls`、`echo`，以及管道 `ls /bin | wc`：
   - `PageCache` 稳定在 6 页，即 libc 实际被用到的代码页；

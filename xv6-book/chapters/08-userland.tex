@@ -776,6 +776,19 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
   \item \code{PcachePrivMap}：累计私有映射直接使用缓存页的缺页次数。
 \end{itemize}
 
+\paragraph{共享的过程.} 图~\ref{fig:pcache-share} 跟着 libc 的代码页 P4（\code{printf} 所在的文件第 4 页）和数据页走了 8 步：mmap、写缺页、读缺页不命中、读缺页命中、fork、写时复制、退出、最后一个映射消失。
+\begin{itemize}
+  \item 代码页：只有第一次读缺页时从块缓存拷贝；之后每个映射只是让 \code{mapcount} 和 \code{page\_count} 各加 1。
+  \item 数据页：ld-xv6 先写它，写缺页直接走私有分支，不进页缓存，每个进程一份。
+\end{itemize}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth]{figure/pcache-share.pdf}
+  \caption{页缓存共享的过程：libc 代码页 P4 被三个进程共用，数据页各自私有，右栏是每步之后的计数}
+  \label{fig:pcache-share}
+\end{figure}
+
 \paragraph{一次 \code{printf} 绑定经过页缓存的路径.}
 \begin{itemize}
   \item ld-xv6 读 libc 的 \code{.dynsym}/\code{.dynstr}：读缺页命中缓存，不拷贝。

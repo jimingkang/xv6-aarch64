@@ -1,0 +1,357 @@
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1860" height="1638" viewBox="0 0 1860 1638" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1860" height="1638" fill="#fafbfc"/><text x="930.0" y="34.0" font-size="21" fill="#222" text-anchor="middle" font-weight="bold">页缓存共享的过程：libc 第 4 页（printf）怎样被三个进程共用，数据页怎样各自私有</text>
+<text x="930.0" y="58.0" font-size="12.5" fill="#666" text-anchor="middle" font-weight="normal">P4 = libc.so 文件第 4 页（.text，printf @ 0x4e8c）；D* = 文件第 9 页映射到 base+0xa000 的数据页（.dynamic .got .got.plt .data .bss）。右栏是每一步之后 P4 的计数。</text>
+<text x="40.0" y="94.0" font-size="13" fill="#666" text-anchor="start" font-weight="bold">步骤与内核动作</text>
+<text x="650.0" y="94.0" font-size="13" fill="#666" text-anchor="start" font-weight="bold">进程的 PTE → 物理页</text>
+<text x="1460.0" y="94.0" font-size="13" fill="#666" text-anchor="start" font-weight="bold">P4 的计数（之后）</text>
+<rect x="30.0" y="104.0" width="1800.0" height="158.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<circle cx="52" cy="126" r="13" fill="#1f5fae"/>
+<text x="52.0" y="131.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<text x="74.0" y="131.0" font-size="13.5" fill="#222" text-anchor="start" font-weight="bold">mmap：ld-xv6 在进程 A（sh）里映射 libc.so</text>
+<text x="74.0" y="156.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap(0, 0xb000, R|X, MAP_PRIVATE, fd, 0)</text>
+<text x="74.0" y="178.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap(base+0xa000, 0x1000, R|W, MAP_PRIVATE|MAP_FIXED, fd, 0x9000)</text>
+<text x="74.0" y="200.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">只建两个 VMA：vm_file = libc.so，vm_pgoff = 0 / 9</text>
+<text x="74.0" y="222.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">一个物理页都不分配，PTE 全空</text>
+<rect x="660.0" y="118.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="668.0" y="134.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 A（sh）</text>
+<rect x="668.0" y="141.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="720.0" y="155.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 空</text>
+<rect x="780.0" y="141.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="832.0" y="155.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 空</text>
+<rect x="1450.0" y="112.0" width="372.0" height="142.0" rx="5" fill="#f7f9fb" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="1464.0" y="136.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mapcount(P4)</text>
+<text x="1610.0" y="136.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">—</text>
+<text x="1640.0" y="136.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">映射 P4 的 PTE 数</text>
+<text x="1464.0" y="161.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">page_count(P4)</text>
+<text x="1610.0" y="161.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">—</text>
+<text x="1640.0" y="161.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">1（缓存）+ 私有 PTE 数</text>
+<text x="1464.0" y="186.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PageCache</text>
+<text x="1610.0" y="186.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="1640.0" y="186.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">/proc/meminfo，页</text>
+<text x="1464.0" y="211.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcacheFilled</text>
+<text x="1610.0" y="211.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="1640.0" y="211.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计读入缓存</text>
+<text x="1464.0" y="236.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcachePrivMap</text>
+<text x="1610.0" y="236.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="1640.0" y="236.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计命中/建立私有映射</text>
+<rect x="30.0" y="272.0" width="1800.0" height="158.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<circle cx="52" cy="294" r="13" fill="#1f5fae"/>
+<text x="52.0" y="299.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<text x="74.0" y="299.0" font-size="13.5" fill="#222" text-anchor="start" font-weight="bold">A 先写数据页（清 .bss 尾部）→ 写缺页，页不在</text>
+<text x="74.0" y="324.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">__handle_mm_fault：write = 1，私有分支</text>
+<text x="74.0" y="346.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kalloc → file_fill_page：块缓存 → 新页（拷贝）</text>
+<text x="74.0" y="368.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PTE 可写；这一页从一开始就是 A 私有的，</text>
+<text x="74.0" y="390.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">不进页缓存（之后 relocate 直接写 .got.plt）</text>
+<rect x="920.0" y="372.0" width="160.0" height="44.0" rx="5" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="2.6"/>
+<text x="930.0" y="390.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">DA  A 的数据页</text>
+<text x="930.0" y="408.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">私有页（kalloc）</text>
+<rect x="660.0" y="286.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="668.0" y="302.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 A（sh）</text>
+<rect x="668.0" y="309.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="720.0" y="323.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 空</text>
+<rect x="780.0" y="309.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="832.0" y="323.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RW</text>
+<path d="M832,329 C832,352 1015.0,348 1015.0,370" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1450.0" y="280.0" width="372.0" height="142.0" rx="5" fill="#f7f9fb" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="1464.0" y="304.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mapcount(P4)</text>
+<text x="1610.0" y="304.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">—</text>
+<text x="1640.0" y="304.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">映射 P4 的 PTE 数</text>
+<text x="1464.0" y="329.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">page_count(P4)</text>
+<text x="1610.0" y="329.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">—</text>
+<text x="1640.0" y="329.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">1（缓存）+ 私有 PTE 数</text>
+<text x="1464.0" y="354.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PageCache</text>
+<text x="1610.0" y="354.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="1640.0" y="354.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">/proc/meminfo，页</text>
+<text x="1464.0" y="379.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcacheFilled</text>
+<text x="1610.0" y="379.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="1640.0" y="379.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计读入缓存</text>
+<text x="1464.0" y="404.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcachePrivMap</text>
+<text x="1610.0" y="404.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="1640.0" y="404.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计命中/建立私有映射</text>
+<rect x="30.0" y="440.0" width="1800.0" height="158.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<circle cx="52" cy="462" r="13" fill="#1f5fae"/>
+<text x="52.0" y="467.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<text x="74.0" y="467.0" font-size="13.5" fill="#222" text-anchor="start" font-weight="bold">A 第一次执行 printf → 取指缺页，页缓存不命中</text>
+<text x="74.0" y="492.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">私有文件映射 + 读：shared_page_get(libc, 4)</text>
+<text x="74.0" y="514.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">不命中：kalloc → file_fill_page → 插入哈希</text>
+<text x="74.0" y="536.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PG_pcache；page-&gt;freelist → pcache_page；get_page</text>
+<text x="74.0" y="558.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PTE 只读（VMA 不可写，无需 PTE_COW）；sync_icache_page</text>
+<rect x="660.0" y="540.0" width="230.0" height="44.0" rx="5" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="2.6"/>
+<text x="670.0" y="558.0" font-size="11.8" fill="#2e7d32" text-anchor="start" font-weight="bold">P4  libc 第 4 页</text>
+<text x="670.0" y="576.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">页缓存页 PG_pcache</text>
+<rect x="920.0" y="540.0" width="160.0" height="44.0" rx="5" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="930.0" y="558.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">DA  A 的数据页</text>
+<text x="930.0" y="576.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">私有页（kalloc）</text>
+<rect x="660.0" y="454.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="668.0" y="470.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 A（sh）</text>
+<rect x="668.0" y="477.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="720.0" y="491.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 RO</text>
+<path d="M720,497 C720,520 732.0,516 732.0,538" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="780.0" y="477.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="832.0" y="491.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RW</text>
+<path d="M832,497 C832,520 1015.0,516 1015.0,538" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1450.0" y="448.0" width="372.0" height="142.0" rx="5" fill="#f7f9fb" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="1464.0" y="472.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mapcount(P4)</text>
+<text x="1610.0" y="472.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="472.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">映射 P4 的 PTE 数</text>
+<text x="1464.0" y="497.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">page_count(P4)</text>
+<text x="1610.0" y="497.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">2</text>
+<text x="1640.0" y="497.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">1（缓存）+ 私有 PTE 数</text>
+<text x="1464.0" y="522.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PageCache</text>
+<text x="1610.0" y="522.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="522.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">/proc/meminfo，页</text>
+<text x="1464.0" y="547.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcacheFilled</text>
+<text x="1610.0" y="547.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="547.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计读入缓存</text>
+<text x="1464.0" y="572.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcachePrivMap</text>
+<text x="1610.0" y="572.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="572.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计命中/建立私有映射</text>
+<rect x="30.0" y="608.0" width="1800.0" height="158.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<circle cx="52" cy="630" r="13" fill="#1f5fae"/>
+<text x="52.0" y="635.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<text x="74.0" y="635.0" font-size="13.5" fill="#222" text-anchor="start" font-weight="bold">进程 B（ls）执行 printf → 页缓存命中，不拷贝</text>
+<text x="74.0" y="660.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">B 的 ld-xv6 同样 mmap + 写数据页（得到私有 DB）</text>
+<text x="74.0" y="682.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">取指缺页：shared_page_get 命中 → mapcount++</text>
+<text x="74.0" y="704.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">get_page → page_count++</text>
+<text x="74.0" y="726.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">B 的 PTE 指向同一物理页：两进程共用一份代码</text>
+<rect x="660.0" y="708.0" width="230.0" height="44.0" rx="5" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="2.6"/>
+<text x="670.0" y="726.0" font-size="11.8" fill="#2e7d32" text-anchor="start" font-weight="bold">P4  libc 第 4 页</text>
+<text x="670.0" y="744.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">页缓存页 PG_pcache</text>
+<rect x="920.0" y="708.0" width="160.0" height="44.0" rx="5" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="930.0" y="726.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">DA  A 的数据页</text>
+<text x="930.0" y="744.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">私有页（kalloc）</text>
+<rect x="1095.0" y="708.0" width="160.0" height="44.0" rx="5" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="1105.0" y="726.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">DB  B 的数据页</text>
+<text x="1105.0" y="744.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">私有页（kalloc）</text>
+<rect x="660.0" y="622.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="668.0" y="638.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 A（sh）</text>
+<rect x="668.0" y="645.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="720.0" y="659.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 RO</text>
+<path d="M720,665 C720,688 732.0,684 732.0,706" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="780.0" y="645.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="832.0" y="659.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RW</text>
+<path d="M832,665 C832,688 1015.0,684 1015.0,706" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="920.0" y="622.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="928.0" y="638.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 B（ls）</text>
+<rect x="928.0" y="645.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="980.0" y="659.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 RO</text>
+<path d="M980,665 C980,688 762.0,684 762.0,706" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="1040.0" y="645.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1092.0" y="659.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RW</text>
+<path d="M1092,665 C1092,688 1190.0,684 1190.0,706" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1450.0" y="616.0" width="372.0" height="142.0" rx="5" fill="#f7f9fb" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="1464.0" y="640.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mapcount(P4)</text>
+<text x="1610.0" y="640.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">2</text>
+<text x="1640.0" y="640.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">映射 P4 的 PTE 数</text>
+<text x="1464.0" y="665.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">page_count(P4)</text>
+<text x="1610.0" y="665.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">3</text>
+<text x="1640.0" y="665.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">1（缓存）+ 私有 PTE 数</text>
+<text x="1464.0" y="690.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PageCache</text>
+<text x="1610.0" y="690.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="690.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">/proc/meminfo，页</text>
+<text x="1464.0" y="715.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcacheFilled</text>
+<text x="1610.0" y="715.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="715.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计读入缓存</text>
+<text x="1464.0" y="740.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcachePrivMap</text>
+<text x="1610.0" y="740.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">2</text>
+<text x="1640.0" y="740.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计命中/建立私有映射</text>
+<rect x="30.0" y="776.0" width="1800.0" height="158.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<circle cx="52" cy="798" r="13" fill="#1f5fae"/>
+<text x="52.0" y="803.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<text x="74.0" y="803.0" font-size="13.5" fill="#222" text-anchor="start" font-weight="bold">B fork 出 C → dup_mmap 复制 PTE</text>
+<text x="74.0" y="828.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">代码页 P4：get_user_page → page_count++，mapcount++</text>
+<text x="74.0" y="850.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">数据页 DB：get_page，B、C 的 PTE 都改成 RO + PTE_COW</text>
+<text x="74.0" y="872.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">（普通的 fork 写时复制，cow_stat.shared++）</text>
+<text x="74.0" y="894.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">还是一份代码页、一份 B 的数据页</text>
+<rect x="660.0" y="876.0" width="230.0" height="44.0" rx="5" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.3"/>
+<text x="670.0" y="894.0" font-size="11.8" fill="#2e7d32" text-anchor="start" font-weight="bold">P4  libc 第 4 页</text>
+<text x="670.0" y="912.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">页缓存页 PG_pcache</text>
+<rect x="920.0" y="876.0" width="160.0" height="44.0" rx="5" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="930.0" y="894.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">DA  A 的数据页</text>
+<text x="930.0" y="912.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">私有页（kalloc）</text>
+<rect x="1095.0" y="876.0" width="160.0" height="44.0" rx="5" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="2.6"/>
+<text x="1105.0" y="894.0" font-size="11.8" fill="#b07d00" text-anchor="start" font-weight="bold">DB  DB（B、C 共用）</text>
+<text x="1105.0" y="912.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">私有页，B、C RO+COW 共用</text>
+<rect x="660.0" y="790.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="668.0" y="806.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 A（sh）</text>
+<rect x="668.0" y="813.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="720.0" y="827.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 RO</text>
+<path d="M720,833 C720,856 732.0,852 732.0,874" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="780.0" y="813.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="832.0" y="827.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RW</text>
+<path d="M832,833 C832,856 1015.0,852 1015.0,874" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="920.0" y="790.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="928.0" y="806.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 B（ls）</text>
+<rect x="928.0" y="813.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="980.0" y="827.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 RO</text>
+<path d="M980,833 C980,856 762.0,852 762.0,874" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="1040.0" y="813.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1092.0" y="827.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RO+COW</text>
+<path d="M1092,833 C1092,856 1190.0,852 1190.0,874" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1180.0" y="790.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1188.0" y="806.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 C（B 的子进程）</text>
+<rect x="1188.0" y="813.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1240.0" y="827.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 RO</text>
+<path d="M1240,833 C1240,856 792.0,852 792.0,874" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="1300.0" y="813.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1352.0" y="827.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RO+COW</text>
+<path d="M1352,833 C1352,856 1220.0,852 1220.0,874" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1450.0" y="784.0" width="372.0" height="142.0" rx="5" fill="#f7f9fb" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="1464.0" y="808.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mapcount(P4)</text>
+<text x="1610.0" y="808.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">3</text>
+<text x="1640.0" y="808.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">映射 P4 的 PTE 数</text>
+<text x="1464.0" y="833.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">page_count(P4)</text>
+<text x="1610.0" y="833.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">4</text>
+<text x="1640.0" y="833.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">1（缓存）+ 私有 PTE 数</text>
+<text x="1464.0" y="858.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PageCache</text>
+<text x="1610.0" y="858.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="858.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">/proc/meminfo，页</text>
+<text x="1464.0" y="883.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcacheFilled</text>
+<text x="1610.0" y="883.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="883.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计读入缓存</text>
+<text x="1464.0" y="908.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcachePrivMap</text>
+<text x="1610.0" y="908.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">2</text>
+<text x="1640.0" y="908.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计命中/建立私有映射</text>
+<rect x="30.0" y="944.0" width="1800.0" height="158.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<circle cx="52" cy="966" r="13" fill="#1f5fae"/>
+<text x="52.0" y="971.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<text x="74.0" y="971.0" font-size="13.5" fill="#222" text-anchor="start" font-weight="bold">C 写自己的 .data → cow_break 复制数据页</text>
+<text x="74.0" y="996.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">DB 的 page_count = 2 &gt; 1：kalloc + memmove → DC</text>
+<text x="74.0" y="1018.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">C 的 PTE 改指 DC、可写；put_user_page(DB)</text>
+<text x="74.0" y="1040.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">DB 不是缓存页：只 put_page（B 独占，下次写原地复用）</text>
+<text x="74.0" y="1062.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">代码页 P4 不受影响</text>
+<rect x="660.0" y="1044.0" width="230.0" height="44.0" rx="5" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.3"/>
+<text x="670.0" y="1062.0" font-size="11.8" fill="#2e7d32" text-anchor="start" font-weight="bold">P4  libc 第 4 页</text>
+<text x="670.0" y="1080.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">页缓存页 PG_pcache</text>
+<rect x="920.0" y="1044.0" width="160.0" height="44.0" rx="5" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="930.0" y="1062.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">DA  A 的数据页</text>
+<text x="930.0" y="1080.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">私有页（kalloc）</text>
+<rect x="1095.0" y="1044.0" width="160.0" height="44.0" rx="5" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="1105.0" y="1062.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">DB  B 的数据页</text>
+<text x="1105.0" y="1080.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">私有页（kalloc）</text>
+<rect x="1270.0" y="1044.0" width="160.0" height="44.0" rx="5" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="2.6"/>
+<text x="1280.0" y="1062.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">DC  C 的数据页</text>
+<text x="1280.0" y="1080.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">私有页（kalloc）</text>
+<rect x="660.0" y="958.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="668.0" y="974.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 A（sh）</text>
+<rect x="668.0" y="981.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="720.0" y="995.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 RO</text>
+<path d="M720,1001 C720,1024 732.0,1020 732.0,1042" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="780.0" y="981.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="832.0" y="995.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RW</text>
+<path d="M832,1001 C832,1024 1015.0,1020 1015.0,1042" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="920.0" y="958.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="928.0" y="974.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 B（ls）</text>
+<rect x="928.0" y="981.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="980.0" y="995.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 RO</text>
+<path d="M980,1001 C980,1024 762.0,1020 762.0,1042" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="1040.0" y="981.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1092.0" y="995.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RO+COW</text>
+<path d="M1092,1001 C1092,1024 1190.0,1020 1190.0,1042" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1180.0" y="958.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1188.0" y="974.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 C（B 的子进程）</text>
+<rect x="1188.0" y="981.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1240.0" y="995.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 RO</text>
+<path d="M1240,1001 C1240,1024 792.0,1020 792.0,1042" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="1300.0" y="981.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1352.0" y="995.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RW</text>
+<path d="M1352,1001 C1352,1024 1365.0,1020 1365.0,1042" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1450.0" y="952.0" width="372.0" height="142.0" rx="5" fill="#f7f9fb" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="1464.0" y="976.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mapcount(P4)</text>
+<text x="1610.0" y="976.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">3</text>
+<text x="1640.0" y="976.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">映射 P4 的 PTE 数</text>
+<text x="1464.0" y="1001.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">page_count(P4)</text>
+<text x="1610.0" y="1001.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">4</text>
+<text x="1640.0" y="1001.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">1（缓存）+ 私有 PTE 数</text>
+<text x="1464.0" y="1026.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PageCache</text>
+<text x="1610.0" y="1026.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="1026.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">/proc/meminfo，页</text>
+<text x="1464.0" y="1051.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcacheFilled</text>
+<text x="1610.0" y="1051.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="1051.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计读入缓存</text>
+<text x="1464.0" y="1076.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcachePrivMap</text>
+<text x="1610.0" y="1076.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">2</text>
+<text x="1640.0" y="1076.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计命中/建立私有映射</text>
+<rect x="30.0" y="1112.0" width="1800.0" height="158.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<circle cx="52" cy="1134" r="13" fill="#1f5fae"/>
+<text x="52.0" y="1139.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<text x="74.0" y="1139.0" font-size="13.5" fill="#222" text-anchor="start" font-weight="bold">A 退出 → zap_range 拆掉 A 的 PTE</text>
+<text x="74.0" y="1164.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">P4：put_user_page → put_page（page_count−1）</text>
+<text x="74.0" y="1186.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">      再 pcache_put（mapcount−1），还有人映射，留着</text>
+<text x="74.0" y="1208.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">DA：put_user_page → put_page → 归零释放</text>
+<text x="74.0" y="1230.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">页缓存里仍是这一页，B、C 继续用</text>
+<rect x="660.0" y="1212.0" width="230.0" height="44.0" rx="5" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="2.6"/>
+<text x="670.0" y="1230.0" font-size="11.8" fill="#2e7d32" text-anchor="start" font-weight="bold">P4  libc 第 4 页</text>
+<text x="670.0" y="1248.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">页缓存页 PG_pcache</text>
+<rect x="1095.0" y="1212.0" width="160.0" height="44.0" rx="5" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="1105.0" y="1230.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">DB  B 的数据页</text>
+<text x="1105.0" y="1248.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">私有页（kalloc）</text>
+<rect x="1270.0" y="1212.0" width="160.0" height="44.0" rx="5" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.3"/>
+<text x="1280.0" y="1230.0" font-size="11.8" fill="#c25a00" text-anchor="start" font-weight="bold">DC  C 的数据页</text>
+<text x="1280.0" y="1248.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">私有页（kalloc）</text>
+<rect x="920.0" y="1126.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="928.0" y="1142.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 B（ls）</text>
+<rect x="928.0" y="1149.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="980.0" y="1163.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 RO</text>
+<path d="M980,1169 C980,1192 762.0,1188 762.0,1210" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="1040.0" y="1149.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1092.0" y="1163.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RO+COW</text>
+<path d="M1092,1169 C1092,1192 1190.0,1188 1190.0,1210" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1180.0" y="1126.0" width="230.0" height="50.0" rx="5" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1188.0" y="1142.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 C（B 的子进程）</text>
+<rect x="1188.0" y="1149.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1240.0" y="1163.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p4 RO</text>
+<path d="M1240,1169 C1240,1192 792.0,1188 792.0,1210" fill="none" stroke="#2e7d32" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<rect x="1300.0" y="1149.0" width="104.0" height="20.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
+<text x="1352.0" y="1163.0" font-size="10.5" fill="#222" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">p9 RW</text>
+<path d="M1352,1169 C1352,1192 1365.0,1188 1365.0,1210" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1450.0" y="1120.0" width="372.0" height="142.0" rx="5" fill="#f7f9fb" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="1464.0" y="1144.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mapcount(P4)</text>
+<text x="1610.0" y="1144.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">2</text>
+<text x="1640.0" y="1144.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">映射 P4 的 PTE 数</text>
+<text x="1464.0" y="1169.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">page_count(P4)</text>
+<text x="1610.0" y="1169.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">3</text>
+<text x="1640.0" y="1169.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">1（缓存）+ 私有 PTE 数</text>
+<text x="1464.0" y="1194.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PageCache</text>
+<text x="1610.0" y="1194.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="1194.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">/proc/meminfo，页</text>
+<text x="1464.0" y="1219.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcacheFilled</text>
+<text x="1610.0" y="1219.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="1219.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计读入缓存</text>
+<text x="1464.0" y="1244.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcachePrivMap</text>
+<text x="1610.0" y="1244.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">2</text>
+<text x="1640.0" y="1244.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计命中/建立私有映射</text>
+<rect x="30.0" y="1280.0" width="1800.0" height="158.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
+<circle cx="52" cy="1302" r="13" fill="#1f5fae"/>
+<text x="52.0" y="1307.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<text x="74.0" y="1307.0" font-size="13.5" fill="#222" text-anchor="start" font-weight="bold">B、C 也退出 → 最后一个映射消失，页离开页缓存</text>
+<text x="74.0" y="1332.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">最后一次 pcache_put：mapcount = 0 → 从哈希摘下</text>
+<text x="74.0" y="1354.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">pcache_free：清 PG_pcache、freelist；kfree</text>
+<text x="74.0" y="1376.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">此时 page_count = 1（只剩缓存自己那一份），kfree 合法</text>
+<text x="74.0" y="1398.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">下一个进程再用 printf，会重新 file_fill_page（PcacheFilled+1）</text>
+<text x="660.0" y="1340.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">（没有进程映射 libc 的这两页）</text>
+<rect x="1450.0" y="1288.0" width="372.0" height="142.0" rx="5" fill="#f7f9fb" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="1464.0" y="1312.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mapcount(P4)</text>
+<text x="1610.0" y="1312.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="1640.0" y="1312.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">映射 P4 的 PTE 数</text>
+<text x="1464.0" y="1337.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">page_count(P4)</text>
+<text x="1610.0" y="1337.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="1640.0" y="1337.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">1（缓存）+ 私有 PTE 数</text>
+<text x="1464.0" y="1362.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PageCache</text>
+<text x="1610.0" y="1362.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0</text>
+<text x="1640.0" y="1362.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">/proc/meminfo，页</text>
+<text x="1464.0" y="1387.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcacheFilled</text>
+<text x="1610.0" y="1387.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">1</text>
+<text x="1640.0" y="1387.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计读入缓存</text>
+<text x="1464.0" y="1412.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PcachePrivMap</text>
+<text x="1610.0" y="1412.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">2</text>
+<text x="1640.0" y="1412.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">累计命中/建立私有映射</text>
+<rect x="30.0" y="1454.0" width="1800.0" height="150.0" rx="7" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
+<text x="46.0" y="1480.0" font-size="14" fill="#5a4100" text-anchor="start" font-weight="bold">要点</text>
+<text x="46.0" y="1506.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 只读的代码页：第一个用到它的进程把它读进页缓存，之后的进程缺页时只是让 PTE 指向它，mapcount / page_count 各加 1，不拷贝。</text>
+<text x="46.0" y="1526.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 私有 PTE 多持一个页引用，所以 page_count ≥ 2：若某进程对一个「先读后写」的私有文件页（RO + PTE_COW 的缓存页）写入，cow_break 看到</text>
+<text x="46.0" y="1546.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">  page_count &gt; 1 一定复制，然后 put_user_page 同时减 page_count 和 mapcount——缓存页本身永远不会被私有写入改动。</text>
+<text x="46.0" y="1566.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 数据页若先被写（本图第 2 步），缺页直接走私有分支 kalloc + file_fill_page，根本不进页缓存；libc 的数据页每个进程一份，这是必须的。</text>
+<text x="46.0" y="1586.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 页缓存的页只活到最后一个映射消失（第 8 步）；xv6 不像 Linux 那样把干净页留在内存里，下次需要时再从块缓存读一次。</text>
+<text x="30.0" y="1626.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：kernel/mm/mmap.c __handle_mm_fault / shared_page_get / put_user_page / get_user_page / pcache_put / pcache_free / dup_mmap / zap_range；kernel/mm/vm.c cow_break；user/ldso.c load_libc。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="846" height="382" patternTransform="rotate(-30)"><text x="55" y="191" font-family="Helvetica, Arial, sans-serif" font-size="55" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="478" y="349" font-family="Helvetica, Arial, sans-serif" font-size="55" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1860" height="1638" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>
