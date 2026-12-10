@@ -30,6 +30,12 @@ def box(s, x, y, w, h, title, lines, col, fill, tsize=14):
         s.text(x + 14, y + 46 + i * 19, t, size=11.6, mono=t[:1].isascii() and not t.startswith('('), fill='#333')
 
 
+def pill(s, cx, y, t, col, fill='#fff7d6'):
+    w = sum(7.2 if ord(ch) < 128 else 12 for ch in t) + 14
+    s.rect(cx - w / 2, y, w, 17, fill=fill, stroke=col, rx=8, sw=1.3)
+    s.text(cx, y + 12.5, t, size=10.8, anchor='middle', weight='bold', fill=col)
+
+
 def cells(s, x, y, n, cw, ch, fill, stroke, labels=None, dash=False):
     for i in range(n):
         s.rect(x + i * cw, y, cw - 3, ch, fill=fill, stroke=stroke, rx=2, dash=dash)
@@ -40,7 +46,7 @@ def cells(s, x, y, n, cw, ch, fill, stroke, labels=None, dash=False):
 def main():
     s = Svg(W)
     s.text(W / 2, 34, '页缓存 pcache 与块缓存 bcache：两层缓存，各管一件事', size=21, anchor='middle', weight='bold')
-    s.text(W / 2, 58, '左：/lib/libc.so 的一页怎样从磁盘到达进程（③ mmap 缺页，⑤⑥⑦ read/write）；右：两者逐项对比（xv6-aarch64，rpi3-lock）',
+    s.text(W / 2, 58, '左：/lib/libc.so 的一页从磁盘到进程（③ mmap 缺页，⑤⑥⑦ read/write）；黄色标签跟踪 libc 第 1 页：v1 原内容，v2 = ⑥ 写后，v1\' = B 的私有副本；右：逐项对比',
            size=12.5, anchor='middle', fill=GR)
 
     # ---------------- left: layers ----------------
@@ -74,6 +80,13 @@ def main():
     s.text(L + 24, cy + 222, 'mapcount = 0 后仍留着（空闲、干净）；内存不够时 pcache_reclaim 回收', size=11.2, fill='#333')
     s.text(L + 24, cy + 241, 'mmap 和 read()/write() 共用：write() 写穿到文件系统后刷新缓存页', size=11.2, fill=R, weight='bold')
 
+    # version tags for libc page 1 (see the timeline at the bottom)
+    pill(s, L + 24 + 3 * 74 + 35.5, cy + 74, 'v1 → v2', GOLD)
+    s.rect(L + 24 + 3 * 74, cy + 40, 71, 40, fill='none', stroke=GOLD, rx=2, sw=2)
+    pill(s, L + 222, py + 6, '看到 v1 → v2', GOLD)
+    pill(s, L + 310 + 222, py + 6, "写过后 v1'", O, C['lorange'])
+    pill(s, L + 620 + 238, py + 6, 'buf=快照', P, C['lpur'])
+
     # private copy box (B's GOT)
     s.rect(L + 620, cy + 40, 280, 120, fill=C['lorange'], stroke=O, rx=7, sw=1.4)
     s.text(L + 634, cy + 63, '私有页（kalloc）', size=13.5, weight='bold', fill=O)
@@ -99,6 +112,10 @@ def main():
     s.rect(L, dy, LW, 58, fill=C['lgray'], stroke=GR, rx=8, sw=1.4)
     s.text(L + 14, dy + 24, '磁盘：SD 卡 mmcblk0p3（ext2）', size=14, weight='bold')
     s.text(L + 14, dy + 45, '/lib/libc.so 186440 字节 = 46 个 4 KB 块；块号由 inode 的块映射给出', size=11.6, fill='#333')
+    pill(s, L + 760, dy + 20, '第 1 页：v1 → v2（⑥ 写穿）', GOLD)
+    pill(s, L + 850, cy + 50, "v1'", O, '#ffffff')
+    s.rect(L + 24 + 4 * 84, by + 82, 81, 40, fill='none', stroke=GOLD, rx=2, sw=2)
+    pill(s, L + 24 + 4 * 84 + 40.5, by + 114, 'v1 → v2', GOLD)
 
     # arrows
     path(s, f'M{L + 120},{dy - 2} V{by + 202}', GR)
@@ -111,7 +128,7 @@ def main():
     # pcache -> processes A and B (PTE, no copy)
     ax = L + 24 + 2 * 74 + 35
     bx = L + 24 + 3 * 74 + 35
-    path(s, f'M{ax},{cy + 40} V{py + 130}', G, sw=2, dash=True)
+    path(s, f'M{bx - 16},{cy + 40} C{bx - 16},{cy - 10} {ax},{cy - 40} {ax},{py + 130}', G, sw=2, dash=True)
     path(s, f'M{bx},{cy + 40} C{bx},{py + 175} {L + 450},{py + 175} {L + 450},{py + 130}', G, sw=2, dash=True)
     s.text(ax - 10, cy - 22, '③ 读缺页：PTE 直接', size=11.4, fill=G, weight='bold', anchor='end')
     s.text(ax - 10, cy - 6, '指向缓存页（不拷贝）', size=11.4, fill=G, weight='bold', anchor='end')
