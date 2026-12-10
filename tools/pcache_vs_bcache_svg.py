@@ -297,7 +297,48 @@ def main():
         for j, l in enumerate(ls):
             s.text(x + 10, y1 + 62 + 48 + j * 21, l, size=11.3, fill='#222')
 
-    h = y1 + ph2 + 40
+    # ---------------- bottom 3: B's private page vs C's buf ----------------
+    y2 = y1 + ph2 + 16
+    crow = [
+        ('典型数据', '程序镜像：共享库 / 可执行文件的 .data、GOT', '用户态数据：配置、文本、日志、管道 / socket 里的数据'),
+        ('接口的承诺', 'mmap(MAP_PRIVATE)：这段地址就是文件内容，写的只属于你', 'read(fd, buf, n)：把这 n 个字节放进你给的内存'),
+        ('谁触发复制', '硬件：写只读 PTE → 权限缺页 → cow_break', '程序：显式调用 read()，内核 either_copyout'),
+        ('什么时候复制', '第一次写这一页时；只读就永远不复制（零拷贝）', '每次调用都立刻复制，只读也要复制'),
+        ('复制多少', '整整一页 4 KB，只复制被写的页', '恰好 n 字节，文件任意偏移'),
+        ('复制到哪', 'kalloc 新页，装进同一个虚拟地址（程序察觉不到）', '程序事先准备的 buf：堆、栈、任意地址'),
+        ('复制前', '这个地址就是缓存页本身，所有进程共用一个物理页', 'buf 与文件无关'),
+        ('文件之后被 ⑥ 改', '写过的页：不变（快照）；没写过的页：跟着变', '不变（快照），要再 read() 一次'),
+        ('内存归谁', '文件 VMA 里的匿名页，munmap / 退出时 kfree', 'malloc 或栈管理，与文件无关'),
+        ('换成另一种会怎样', '改用 read()：每个进程各拷一份，失去「全系统一份」', '改用 COW：buf 不一定页对齐、n 不一定整页；且共享的缓存页会被 ⑦ 改掉，不再是快照'),
+    ]
+    rh2 = 26
+    c0, c1 = 150, (PW - 32 - 150) / 2
+    ph3 = 62 + rh2 * (len(crow) + 1) + 42
+    s.rect(30, y2, PW, ph3, fill='#ffffff', stroke=B, rx=8, sw=1.6)
+    s.text(46, y2 + 28, 'B 的私有页 vs C 的 buf：都是从缓存页复制出来的一份，但用法完全不同', size=15, weight='bold', fill=B)
+    s.text(46, y2 + 50, '一个是 COW 按需复制（程序镜像），一个是 read() 立刻复制（用户态数据）', size=11.8, fill=GR)
+    ty2 = y2 + 62
+    hdr = [('', c0, '#f3f3f3', '#333'), ('B 的私有页（④ cow_break）', c1, C['lorange'], O),
+           ('C 的 buf（⑤ read()）', c1, C['lpur'], P)]
+    x = 46
+    for t, w, f, col in hdr:
+        s.rect(x, ty2, w, rh2, fill=f, stroke='#ddd', rx=0, sw=1)
+        s.text(x + 10, ty2 + 18, t, size=12.5, weight='bold', fill=col)
+        x += w
+    for r, (k, vb, vc) in enumerate(crow):
+        yy = ty2 + rh2 * (r + 1)
+        s.rect(46, yy, c0, rh2, fill='#fafafa', stroke='#ddd', rx=0, sw=1)
+        s.text(56, yy + 18, k, size=11.8, weight='bold', fill='#333')
+        for j, v in enumerate((vb, vc)):
+            x = 46 + c0 + j * c1
+            s.rect(x, yy, c1, rh2, fill='#fff9f3' if j == 0 else '#fbf7ff', stroke='#ddd', rx=0, sw=1)
+            s.text(x + 10, yy + 18, v, size=11.6, fill='#222')
+    ly2 = ty2 + rh2 * (len(crow) + 1) + 24
+    s.text(46, ly2, '选择：多进程共享、大部分只读、按需访问 → mmap（MAP_PRIVATE，少量写靠 COW）；'
+                    '小文件、顺序扫描、要快照、读完就转换、管道 / socket → read()；修改要写回或要别的进程看到 → MAP_SHARED 或 write()。',
+           size=11.8, fill='#333')
+
+    h = y2 + ph3 + 40
     s.text(30, h - 14, '源码：kernel/fs/bio.c bread/brelse；kernel/mm/mmap.c shared_page_get / file_fill_page / put_user_page / '
                        'pcache_read / pcache_write_refresh / pcache_reclaim；kernel/fs/file.c file_write_at；'
                        'kernel/mm/vm.c cow_break；include/kernel/param.h NBUF。', size=10.5, fill=GR)

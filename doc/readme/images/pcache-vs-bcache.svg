@@ -1,4 +1,4 @@
-<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1820" height="1512" viewBox="0 0 1820 1512" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1820" height="1512" fill="#fafbfc"/><text x="910.0" y="34.0" font-size="21" fill="#222" text-anchor="middle" font-weight="bold">页缓存 pcache 与块缓存 bcache：两层缓存，各管一件事</text>
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1820" height="1918" viewBox="0 0 1820 1918" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1820" height="1918" fill="#fafbfc"/><text x="910.0" y="34.0" font-size="21" fill="#222" text-anchor="middle" font-weight="bold">页缓存 pcache 与块缓存 bcache：两层缓存，各管一件事</text>
 <text x="910.0" y="58.0" font-size="12.5" fill="#666" text-anchor="middle" font-weight="normal">左：/lib/libc.so 的一页怎样从磁盘到达进程（③ mmap 缺页，⑤⑥⑦ read/write）；右：两者逐项对比（xv6-aarch64，rpi3-lock）</text>
 <rect x="30.0" y="86.0" width="280.0" height="128.0" rx="7" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
 <text x="44.0" y="109.0" font-size="14" fill="#1f5fae" text-anchor="start" font-weight="bold">进程 A：/bin/ls</text>
@@ -313,6 +313,76 @@
 <text x="1448.0" y="1379.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  → 一半旧代码一半新代码，易崩溃</text>
 <text x="1448.0" y="1400.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">正确做法：写新文件再 rename：</text>
 <text x="1448.0" y="1421.0" font-size="11.3" fill="#222" text-anchor="start" font-weight="normal">  新 inode = 新 key，旧进程不受影响</text>
-<text x="30.0" y="1498.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：kernel/fs/bio.c bread/brelse；kernel/mm/mmap.c shared_page_get / file_fill_page / put_user_page / pcache_read / pcache_write_refresh / pcache_reclaim；kernel/fs/file.c file_write_at；kernel/mm/vm.c cow_break；include/kernel/param.h NBUF。</text>
-<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="781" height="353" patternTransform="rotate(-30)"><text x="50" y="176" font-family="Helvetica, Arial, sans-serif" font-size="50" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="441" y="323" font-family="Helvetica, Arial, sans-serif" font-size="50" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1820" height="1512" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+<rect x="30.0" y="1488.0" width="1760.0" height="390.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="46.0" y="1516.0" font-size="15" fill="#1f5fae" text-anchor="start" font-weight="bold">B 的私有页 vs C 的 buf：都是从缓存页复制出来的一份，但用法完全不同</text>
+<text x="46.0" y="1538.0" font-size="11.8" fill="#666" text-anchor="start" font-weight="normal">一个是 COW 按需复制（程序镜像），一个是 read() 立刻复制（用户态数据）</text>
+<rect x="46.0" y="1550.0" width="150.0" height="26.0" rx="0" fill="#f3f3f3" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="56.0" y="1568.0" font-size="12.5" fill="#333" text-anchor="start" font-weight="bold"></text>
+<rect x="196.0" y="1550.0" width="789.0" height="26.0" rx="0" fill="#ffe6d2" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="206.0" y="1568.0" font-size="12.5" fill="#c25a00" text-anchor="start" font-weight="bold">B 的私有页（④ cow_break）</text>
+<rect x="985.0" y="1550.0" width="789.0" height="26.0" rx="0" fill="#efe3fb" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="995.0" y="1568.0" font-size="12.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">C 的 buf（⑤ read()）</text>
+<rect x="46.0" y="1576.0" width="150.0" height="26.0" rx="0" fill="#fafafa" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="56.0" y="1594.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="bold">典型数据</text>
+<rect x="196.0" y="1576.0" width="789.0" height="26.0" rx="0" fill="#fff9f3" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="206.0" y="1594.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">程序镜像：共享库 / 可执行文件的 .data、GOT</text>
+<rect x="985.0" y="1576.0" width="789.0" height="26.0" rx="0" fill="#fbf7ff" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="995.0" y="1594.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">用户态数据：配置、文本、日志、管道 / socket 里的数据</text>
+<rect x="46.0" y="1602.0" width="150.0" height="26.0" rx="0" fill="#fafafa" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="56.0" y="1620.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="bold">接口的承诺</text>
+<rect x="196.0" y="1602.0" width="789.0" height="26.0" rx="0" fill="#fff9f3" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="206.0" y="1620.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">mmap(MAP_PRIVATE)：这段地址就是文件内容，写的只属于你</text>
+<rect x="985.0" y="1602.0" width="789.0" height="26.0" rx="0" fill="#fbf7ff" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="995.0" y="1620.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">read(fd, buf, n)：把这 n 个字节放进你给的内存</text>
+<rect x="46.0" y="1628.0" width="150.0" height="26.0" rx="0" fill="#fafafa" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="56.0" y="1646.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="bold">谁触发复制</text>
+<rect x="196.0" y="1628.0" width="789.0" height="26.0" rx="0" fill="#fff9f3" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="206.0" y="1646.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">硬件：写只读 PTE → 权限缺页 → cow_break</text>
+<rect x="985.0" y="1628.0" width="789.0" height="26.0" rx="0" fill="#fbf7ff" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="995.0" y="1646.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">程序：显式调用 read()，内核 either_copyout</text>
+<rect x="46.0" y="1654.0" width="150.0" height="26.0" rx="0" fill="#fafafa" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="56.0" y="1672.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="bold">什么时候复制</text>
+<rect x="196.0" y="1654.0" width="789.0" height="26.0" rx="0" fill="#fff9f3" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="206.0" y="1672.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">第一次写这一页时；只读就永远不复制（零拷贝）</text>
+<rect x="985.0" y="1654.0" width="789.0" height="26.0" rx="0" fill="#fbf7ff" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="995.0" y="1672.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">每次调用都立刻复制，只读也要复制</text>
+<rect x="46.0" y="1680.0" width="150.0" height="26.0" rx="0" fill="#fafafa" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="56.0" y="1698.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="bold">复制多少</text>
+<rect x="196.0" y="1680.0" width="789.0" height="26.0" rx="0" fill="#fff9f3" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="206.0" y="1698.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">整整一页 4 KB，只复制被写的页</text>
+<rect x="985.0" y="1680.0" width="789.0" height="26.0" rx="0" fill="#fbf7ff" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="995.0" y="1698.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">恰好 n 字节，文件任意偏移</text>
+<rect x="46.0" y="1706.0" width="150.0" height="26.0" rx="0" fill="#fafafa" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="56.0" y="1724.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="bold">复制到哪</text>
+<rect x="196.0" y="1706.0" width="789.0" height="26.0" rx="0" fill="#fff9f3" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="206.0" y="1724.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">kalloc 新页，装进同一个虚拟地址（程序察觉不到）</text>
+<rect x="985.0" y="1706.0" width="789.0" height="26.0" rx="0" fill="#fbf7ff" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="995.0" y="1724.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">程序事先准备的 buf：堆、栈、任意地址</text>
+<rect x="46.0" y="1732.0" width="150.0" height="26.0" rx="0" fill="#fafafa" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="56.0" y="1750.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="bold">复制前</text>
+<rect x="196.0" y="1732.0" width="789.0" height="26.0" rx="0" fill="#fff9f3" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="206.0" y="1750.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">这个地址就是缓存页本身，所有进程共用一个物理页</text>
+<rect x="985.0" y="1732.0" width="789.0" height="26.0" rx="0" fill="#fbf7ff" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="995.0" y="1750.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">buf 与文件无关</text>
+<rect x="46.0" y="1758.0" width="150.0" height="26.0" rx="0" fill="#fafafa" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="56.0" y="1776.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="bold">文件之后被 ⑥ 改</text>
+<rect x="196.0" y="1758.0" width="789.0" height="26.0" rx="0" fill="#fff9f3" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="206.0" y="1776.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">写过的页：不变（快照）；没写过的页：跟着变</text>
+<rect x="985.0" y="1758.0" width="789.0" height="26.0" rx="0" fill="#fbf7ff" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="995.0" y="1776.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">不变（快照），要再 read() 一次</text>
+<rect x="46.0" y="1784.0" width="150.0" height="26.0" rx="0" fill="#fafafa" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="56.0" y="1802.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="bold">内存归谁</text>
+<rect x="196.0" y="1784.0" width="789.0" height="26.0" rx="0" fill="#fff9f3" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="206.0" y="1802.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">文件 VMA 里的匿名页，munmap / 退出时 kfree</text>
+<rect x="985.0" y="1784.0" width="789.0" height="26.0" rx="0" fill="#fbf7ff" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="995.0" y="1802.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">malloc 或栈管理，与文件无关</text>
+<rect x="46.0" y="1810.0" width="150.0" height="26.0" rx="0" fill="#fafafa" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="56.0" y="1828.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="bold">换成另一种会怎样</text>
+<rect x="196.0" y="1810.0" width="789.0" height="26.0" rx="0" fill="#fff9f3" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="206.0" y="1828.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">改用 read()：每个进程各拷一份，失去「全系统一份」</text>
+<rect x="985.0" y="1810.0" width="789.0" height="26.0" rx="0" fill="#fbf7ff" fill-opacity="1" stroke="#ddd" stroke-width="1"/>
+<text x="995.0" y="1828.0" font-size="11.6" fill="#222" text-anchor="start" font-weight="normal">改用 COW：buf 不一定页对齐、n 不一定整页；且共享的缓存页会被 ⑦ 改掉，不再是快照</text>
+<text x="46.0" y="1860.0" font-size="11.8" fill="#333" text-anchor="start" font-weight="normal">选择：多进程共享、大部分只读、按需访问 → mmap（MAP_PRIVATE，少量写靠 COW）；小文件、顺序扫描、要快照、读完就转换、管道 / socket → read()；修改要写回或要别的进程看到 → MAP_SHARED 或 write()。</text>
+<text x="30.0" y="1904.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：kernel/fs/bio.c bread/brelse；kernel/mm/mmap.c shared_page_get / file_fill_page / put_user_page / pcache_read / pcache_write_refresh / pcache_reclaim；kernel/fs/file.c file_write_at；kernel/mm/vm.c cow_break；include/kernel/param.h NBUF。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="940" height="425" patternTransform="rotate(-30)"><text x="61" y="212" font-family="Helvetica, Arial, sans-serif" font-size="61" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="531" y="388" font-family="Helvetica, Arial, sans-serif" font-size="61" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1820" height="1918" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>
