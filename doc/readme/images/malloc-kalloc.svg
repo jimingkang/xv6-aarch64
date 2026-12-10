@@ -1,0 +1,122 @@
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1640" height="940" viewBox="0 0 1640 940" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1640" height="940" fill="#fafbfc"/><text x="820.0" y="34.0" font-size="21" fill="#222" text-anchor="middle" font-weight="bold">从用户 malloc 到内核 kalloc：内存是怎么一层层来的</text>
+<text x="820.0" y="58.0" font-size="12.5" fill="#666" text-anchor="middle" font-weight="normal">调用 malloc 时内核只预订虚拟地址；第一次访问某页时，缺页处理才用 kalloc 拿一个物理页（xv6-aarch64，rpi3-lock）</text>
+<rect x="20.0" y="76.0" width="1200.0" height="252.0" rx="10" fill="#f4f8fe" fill-opacity="1" stroke="#c9d7ea" stroke-width="1"/>
+<text x="34.0" y="96.0" font-size="12.5" fill="#1f5fae" text-anchor="start" font-weight="bold">用户态 EL0：libc.so 里的 malloc（user/umalloc.c）</text>
+<rect x="420.0" y="106.0" width="400.0" height="84.0" rx="7" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="432.0" y="128.0" font-size="15" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">malloc(n)</text>
+<text x="432.0" y="150.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">① 先查空闲链表（free 回来的块都在这里）</text>
+<text x="432.0" y="169.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">② 没有合适的块：n 小 → morecore；n 大 → mmap_alloc</text>
+<rect x="30.0" y="222.0" width="220.0" height="96.0" rx="7" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="42.0" y="244.0" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold">命中：直接返回</text>
+<text x="42.0" y="266.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">从空闲块切一块</text>
+<text x="42.0" y="285.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">不进内核</text>
+<text x="42.0" y="304.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">不分配新的物理页</text>
+<rect x="280.0" y="222.0" width="330.0" height="96.0" rx="7" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="292.0" y="244.0" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">morecore → sbrk(bytes)</text>
+<text x="292.0" y="266.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">n &lt; mmap_threshold（128 KiB 起）</text>
+<text x="292.0" y="285.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">一次至少扩 4096 个 Header（64 KiB）</text>
+<text x="292.0" y="304.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">新块挂进空闲链表，再从中切</text>
+<rect x="640.0" y="222.0" width="340.0" height="96.0" rx="7" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.6"/>
+<text x="652.0" y="244.0" font-size="13.5" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">mmap_alloc → mmap(...)</text>
+<text x="652.0" y="266.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mmap(0, len, PROT_READ|PROT_WRITE,</text>
+<text x="652.0" y="285.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">     MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)</text>
+<text x="652.0" y="304.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">free 时 munmap，整块立刻归还</text>
+<path d="M440,190 C440,206 140.0,202 140.0,222" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#ar)"/>
+<path d="M445.0,190 V222" fill="none" stroke="#1f5fae" stroke-width="1.6" marker-end="url(#ar)"/>
+<path d="M800,190 C800,206 810.0,202 810.0,222" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
+<text x="154.0" y="210.0" font-size="11" fill="#2e7d32" text-anchor="start" font-weight="normal">链表有块</text>
+<text x="453.0" y="218.0" font-size="11" fill="#1f5fae" text-anchor="start" font-weight="normal">小请求</text>
+<text x="818.0" y="218.0" font-size="11" fill="#c25a00" text-anchor="start" font-weight="normal">大请求（≥ 阈值）</text>
+<line x1="20" y1="344" x2="1220" y2="344" stroke="#999" stroke-width="1.2" stroke-dasharray="8 5"/>
+<text x="1214.0" y="338.0" font-size="11" fill="#666" text-anchor="end" font-weight="normal">用户态 EL0 ↑   svc 系统调用   内核 EL1 ↓</text>
+<rect x="20.0" y="356.0" width="1200.0" height="166.0" rx="10" fill="#fffaf0" fill-opacity="1" stroke="#ecdcb5" stroke-width="1"/>
+<text x="34.0" y="376.0" font-size="12.5" fill="#b07d00" text-anchor="start" font-weight="bold">① 调用时：只预订虚拟地址，不分配物理页、不建 PTE</text>
+<rect x="280.0" y="384.0" width="330.0" height="124.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="292.0" y="406.0" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">sys_sbrk → growproc</text>
+<text x="292.0" y="428.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kernel/core/proc.c</text>
+<text x="292.0" y="447.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm-&gt;brk += n</text>
+<text x="292.0" y="466.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">只记下合法区间 start_brk..brk</text>
+<text x="292.0" y="485.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">返回旧 brk 给 malloc</text>
+<rect x="640.0" y="384.0" width="340.0" height="124.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1.6"/>
+<text x="652.0" y="406.0" font-size="13.5" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">do_mmap</text>
+<text x="652.0" y="428.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kernel/mm/mmap.c</text>
+<text x="652.0" y="447.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">找一段空闲虚拟地址</text>
+<text x="652.0" y="466.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kmem_cache_alloc(&amp;vma_cache) → VMA</text>
+<text x="652.0" y="485.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vma_link 挂到进程，返回地址</text>
+<rect x="1010.0" y="384.0" width="200.0" height="124.0" rx="7" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.6"/>
+<text x="1022.0" y="406.0" font-size="13" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">slab（kmalloc 这层）</text>
+<text x="1022.0" y="428.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kernel/mm/slab.c</text>
+<text x="1022.0" y="447.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">只给 VMA 结构体用</text>
+<text x="1022.0" y="466.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">每个 slab 是一页，</text>
+<text x="1022.0" y="485.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">也是从 kalloc 拿的</text>
+<path d="M445.0,318 V384" fill="none" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
+<path d="M810.0,318 V384" fill="none" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
+<path d="M980,466 H1010" fill="none" stroke="#7b3fb3" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="20.0" y="534.0" width="1200.0" height="202.0" rx="10" fill="#fff6f6" fill-opacity="1" stroke="#efcaca" stroke-width="1"/>
+<text x="34.0" y="554.0" font-size="12.5" fill="#c62828" text-anchor="start" font-weight="bold">② 第一次读/写某一页：缺页</text>
+<text x="34.0" y="576.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">CPU 访问没有 PTE 的地址 → 数据中止 → trap.c usertrap → handle_user_mm_fault → __handle_mm_fault 按地址分发</text>
+<rect x="280.0" y="600.0" width="330.0" height="124.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
+<text x="292.0" y="622.0" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">__handle_brk_fault</text>
+<text x="292.0" y="644.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">va 在 start_brk..brk 内？否则 SIGSEGV</text>
+<text x="292.0" y="663.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mem = kalloc()</text>
+<text x="292.0" y="682.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">memset(mem, 0, PGSIZE)</text>
+<text x="292.0" y="701.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PTE：用户读写、不可执行</text>
+<rect x="640.0" y="600.0" width="340.0" height="124.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1.6"/>
+<text x="652.0" y="622.0" font-size="13.5" fill="#c25a00" text-anchor="start" font-weight="bold">私有匿名 VMA 分支</text>
+<text x="652.0" y="644.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">va 在某个 VMA 内？否则 SIGSEGV</text>
+<text x="652.0" y="663.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">mem = kalloc()</text>
+<text x="652.0" y="682.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">memset(mem, 0, PGSIZE)</text>
+<text x="652.0" y="701.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PTE 按 VMA 权限（mmap.c:838）</text>
+<path d="M445.0,508 V600" fill="none" stroke="#1f5fae" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<path d="M810.0,508 V600" fill="none" stroke="#c25a00" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<text x="453.0" y="534.0" font-size="11" fill="#1f5fae" text-anchor="start" font-weight="normal">首次访问（每页一次）</text>
+<text x="818.0" y="534.0" font-size="11" fill="#c25a00" text-anchor="start" font-weight="normal">首次访问；MAP_POPULATE 会提前做</text>
+<text x="1014.0" y="630.0" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold">只有被访问到的页</text>
+<text x="1014.0" y="650.0" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold">才占物理内存：</text>
+<text x="1014.0" y="672.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">1 MB 只用了 3 页，</text>
+<text x="1014.0" y="692.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">就只占 3 页</text>
+<rect x="280.0" y="770.0" width="930.0" height="124.0" rx="7" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1.6"/>
+<text x="292.0" y="792.0" font-size="15" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">kalloc() → __alloc_pages(0)          kernel/mm/kalloc.c</text>
+<text x="292.0" y="814.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">rmqueue_pcplist：本 CPU 的空闲页列表，空了从伙伴系统批量补</text>
+<text x="292.0" y="833.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">伙伴系统 zone：按 2^order 个连续页管理全部物理内存</text>
+<text x="292.0" y="852.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">不够 → drain 各 CPU 列表 → pcache_reclaim 回收空闲缓存页再试 → 仍不够返回 0（VM_FAULT_OOM）</text>
+<text x="292.0" y="871.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">返回 P2V(pa)：内核线性映射里的地址；填 PTE 时用 V2P 换回物理地址</text>
+<path d="M445.0,724 V770" fill="none" stroke="#00796b" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M810.0,724 V770" fill="none" stroke="#00796b" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M1180,508 V770" fill="none" stroke="#7b3fb3" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+<text x="1174.0" y="760.0" font-size="11" fill="#7b3fb3" text-anchor="end" font-weight="normal">slab 用完时要新页</text>
+<text x="30.0" y="800.0" font-size="12.5" fill="#00796b" text-anchor="start" font-weight="bold">物理页</text>
+<text x="30.0" y="820.0" font-size="12.5" fill="#00796b" text-anchor="start" font-weight="bold">都从这里来</text>
+<rect x="1240.0" y="76.0" width="380.0" height="818.0" rx="10" fill="#fffdf3" fill-opacity="1" stroke="#b07d00" stroke-width="1.5"/>
+<text x="1256.0" y="104.0" font-size="16" fill="#b07d00" text-anchor="start" font-weight="bold">三个名字，三层东西</text>
+<rect x="1254.0" y="132.0" width="352.0" height="134.0" rx="6" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.3"/>
+<text x="1266.0" y="154.0" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">malloc</text>
+<text x="1266.0" y="176.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">用户态 libc 函数（user/umalloc.c）</text>
+<text x="1266.0" y="196.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">管的是进程自己的虚拟地址：</text>
+<text x="1266.0" y="216.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">在堆里切块、维护空闲链表</text>
+<text x="1266.0" y="236.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">不够了才找内核：sbrk 或 mmap</text>
+<text x="1266.0" y="256.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">返回用户虚拟地址</text>
+<rect x="1254.0" y="282.0" width="352.0" height="154.0" rx="6" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.3"/>
+<text x="1266.0" y="304.0" font-size="13.5" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">kmalloc / kmem_cache_alloc</text>
+<text x="1266.0" y="326.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">内核对象分配器（slab）</text>
+<text x="1266.0" y="346.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">给内核自己的小结构体：</text>
+<text x="1266.0" y="366.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">VMA、pcache_page、shm_object…</text>
+<text x="1266.0" y="386.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">kmalloc 32 B–2 KB，更大直接要页</text>
+<text x="1266.0" y="406.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">用户 malloc 不会直接用到它，</text>
+<text x="1266.0" y="426.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">只在 mmap 路径为 VMA 用一次</text>
+<rect x="1254.0" y="452.0" width="352.0" height="114.0" rx="6" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.3"/>
+<text x="1266.0" y="474.0" font-size="13.5" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">kalloc / __alloc_pages</text>
+<text x="1266.0" y="496.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">内核页分配器（伙伴系统）</text>
+<text x="1266.0" y="516.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">一次一个 4 KB 物理页</text>
+<text x="1266.0" y="536.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">用户页、页缓存页、slab 的页、</text>
+<text x="1266.0" y="556.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal">页表页，全都从这里来</text>
+<text x="1256.0" y="592.0" font-size="13" fill="#b07d00" text-anchor="start" font-weight="bold">前面说的「第一、二步」</text>
+<text x="1256.0" y="616.0" font-size="11.5" fill="#3b2d00" text-anchor="start" font-weight="normal">指的是用户态的 malloc：</text>
+<text x="1256.0" y="636.0" font-size="11.5" fill="#3b2d00" text-anchor="start" font-weight="normal">① 查空闲链表；② 不够就 sbrk/mmap。</text>
+<text x="1256.0" y="656.0" font-size="11.5" fill="#3b2d00" text-anchor="start" font-weight="normal">它既不是 kmalloc 也不是 kalloc，</text>
+<text x="1256.0" y="676.0" font-size="11.5" fill="#3b2d00" text-anchor="start" font-weight="normal">只是 libc 里的函数名。</text>
+<text x="1256.0" y="696.0" font-size="11.5" fill="#3b2d00" text-anchor="start" font-weight="normal">内核这边的「调用时 / 首次访问时」</text>
+<text x="1256.0" y="716.0" font-size="11.5" fill="#3b2d00" text-anchor="start" font-weight="normal">是左图的 ① ② 两个横带。</text>
+<text x="30.0" y="924.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：user/umalloc.c malloc/morecore/mmap_alloc；kernel/core/proc.c growproc；kernel/mm/mmap.c do_mmap / __handle_mm_fault / __handle_brk_fault；kernel/mm/slab.c；kernel/mm/kalloc.c kalloc / __alloc_pages。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="486" height="219" patternTransform="rotate(-30)"><text x="31" y="110" font-family="Helvetica, Arial, sans-serif" font-size="31" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="274" y="201" font-family="Helvetica, Arial, sans-serif" font-size="31" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1640" height="940" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+</svg>
