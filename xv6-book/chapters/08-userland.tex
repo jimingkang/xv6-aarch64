@@ -724,7 +724,7 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
   \label{fig:anon-vs-filemap}
 \end{figure}
 
-\paragraph{页缓存和块缓存.} 内核里有两层文件内容的缓存，见图~\ref{fig:pcache-vs-bcache}。
+\paragraph{页缓存和块缓存.} 内核里有两层文件内容的缓存。图~\ref{fig:pcache-vs-bcache} 画的是 603ee74 之前：页缓存只给 mmap，\code{read()}/\code{write()} 只走块缓存，被映射的页和文件因此会不一致；下文「read/write 走页缓存」是改之后。
 
 \begin{itemize}
   \item \textbf{块缓存 bcache}（\file{bio.c}）：
@@ -746,7 +746,7 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
 \begin{figure}[p]
   \centering
   \includegraphics[width=\linewidth]{figure/pcache-vs-bcache.pdf}
-  \caption{页缓存与块缓存：\file{/lib/libc.so} 的一页怎样从磁盘到达进程，以及两者逐项对比}
+  \caption{603ee74 之前的页缓存与块缓存：\file{/lib/libc.so} 的一页怎样从磁盘到达进程，\code{read()}/\code{write()} 只走块缓存，以及两者逐项对比}
   \label{fig:pcache-vs-bcache}
 \end{figure}
 

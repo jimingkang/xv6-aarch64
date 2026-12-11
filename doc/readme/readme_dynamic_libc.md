@@ -713,7 +713,7 @@ A、B 两种做法都要把 libc 的镜像从块缓存拷一份到每个进程�
 
 ![页缓存与块缓存](images/pcache-vs-bcache.svg)
 
-（`python3 tools/pcache_vs_bcache_svg.py` 生成。）
+（`python3 tools/pcache_vs_bcache_svg.py` 生成。图里画的是 603ee74 之前：`read()`/`write()` 只走块缓存，页缓存只给 mmap；改之后的样子见第 24 节的 pcache-rw-603ee74.svg。）
 
 两者都是内核里的「文件内容在内存里的副本」，但层次、单位和用途都不同：
 
