@@ -100,9 +100,9 @@
 <text x="430.5" y="698.5" font-size="10.8" fill="#b07d00" text-anchor="middle" font-weight="bold">v1 → v2</text>
 <path d="M150,800 V774" fill="none" stroke="#666" stroke-width="1.6" marker-end="url(#ar)"/>
 <text x="156.0" y="792.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">① bread：不命中才读盘（DMA/PIO）</text>
-<path d="M430,654 V538 H470 V534" fill="none" stroke="#00796b" stroke-width="2" marker-end="url(#ar)"/>
-<text x="420.0" y="550.0" font-size="11.4" fill="#00796b" text-anchor="end" font-weight="bold">② 只在 mmap 缺页时填页：read_at 读块缓存</text>
-<text x="420.0" y="565.0" font-size="11.4" fill="#00796b" text-anchor="end" font-weight="bold">libc b1 → libc 1（拷贝）</text>
+<path d="M418,654 V534" fill="none" stroke="#00796b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="408.0" y="550.0" font-size="11.4" fill="#00796b" text-anchor="end" font-weight="bold">② 只在 mmap 缺页时填页：read_at 读块缓存</text>
+<text x="408.0" y="565.0" font-size="11.4" fill="#00796b" text-anchor="end" font-weight="bold">libc b1 → libc 1（拷贝）</text>
 <path d="M443,322 C443,272 237,242 237,216" fill="none" stroke="#2e7d32" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#ar)"/>
 <path d="M459,322 C459,261 480,261 480,216" fill="none" stroke="#2e7d32" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#ar)"/>
 <text x="227.0" y="260.0" font-size="11.4" fill="#2e7d32" text-anchor="end" font-weight="bold">③ 读缺页：PTE 直接</text>
@@ -112,7 +112,7 @@
 <path d="M575,216 C590,266 810,286 810,320" fill="none" stroke="#c25a00" stroke-width="1.8" marker-end="url(#ar)"/>
 <text x="802.0" y="252.0" font-size="11.4" fill="#c25a00" text-anchor="end" font-weight="bold">④ B 写 GOT：cow_break 先复制缓存页，</text>
 <text x="802.0" y="267.0" font-size="11" fill="#c25a00" text-anchor="end" font-weight="normal">B 的写入落到私有页（PTE 改指它）</text>
-<path d="M457,654 V528 H635 V454 H938 V236 H910 V216" fill="none" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
+<path d="M455,654 V528 H635 V454 H938 V236 H910 V216" fill="none" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
 <text x="648.0" y="472.0" font-size="11.4" fill="#7b3fb3" text-anchor="start" font-weight="bold">⑤ fread → read_at → bread → 拷到 buf</text>
 <text x="648.0" y="488.0" font-size="11" fill="#7b3fb3" text-anchor="start" font-weight="normal">   直接从块缓存读，不看页缓存</text>
 <path d="M930,186 H948 V602 H932" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#ar)"/>

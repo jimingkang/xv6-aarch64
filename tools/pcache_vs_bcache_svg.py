@@ -134,9 +134,9 @@ def main():
     # bcache -> pcache via file_fill_page
     # libc b1 (block cache) -> libc 1 (page cache): the miss path of ③ and ⑤
     fx = L + 24 + 4 * 84 + 40
-    path(s, f'M{fx},{by + 82} V{by - 34} H{L + 440} V{cy + 252}', T, sw=2)
-    s.text(fx - 10, by - 22, '② 只在 mmap 缺页时填页：read_at 读块缓存', size=11.4, fill=T, weight='bold', anchor='end')
-    s.text(fx - 10, by - 7, 'libc b1 → libc 1（拷贝）', size=11.4, fill=T, weight='bold', anchor='end')
+    path(s, f'M{fx - 12},{by + 82} V{cy + 252}', T, sw=2)
+    s.text(fx - 22, by - 22, '② 只在 mmap 缺页时填页：read_at 读块缓存', size=11.4, fill=T, weight='bold', anchor='end')
+    s.text(fx - 22, by - 7, 'libc b1 → libc 1（拷贝）', size=11.4, fill=T, weight='bold', anchor='end')
     # pcache -> processes A and B (PTE, no copy)
     ax = L + 24 + 2 * 74 + 35
     bx = L + 24 + 5 * 74 + 35
@@ -156,7 +156,7 @@ def main():
     rx = L + 24 + 4 * 84 + 40
     # runs under the private-page box and up its right side, label on the line
     b1r = L + 24 + 4 * 84 + 81
-    path(s, f'M{b1r - 14},{by + 82} V{by - 44} H{L + 605} V{cy + 172} H{L + 908} V{py + 150} H{L + 880} V{py + 130}', P, sw=2)
+    path(s, f'M{b1r - 16},{by + 82} V{by - 44} H{L + 605} V{cy + 172} H{L + 908} V{py + 150} H{L + 880} V{py + 130}', P, sw=2)
     s.text(L + 618, cy + 190, '⑤ fread → read_at → bread → 拷到 buf', size=11.4, fill=P, weight='bold')
     s.text(L + 618, cy + 206, '   直接从块缓存读，不看页缓存', size=11, fill=P)
     # write(): write through to the buffer cache, then refresh cached pages
