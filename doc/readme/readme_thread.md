@@ -118,6 +118,18 @@ isb
 
 图下方对比了 glibc 的做法：栈用 mmap 分配并带保护页，有 TLS，join 用 `CLONE_CHILD_CLEARTID` 加 futex。
 
+**动画：`videos/thread-create.mp4`**（约 4 分钟，视频不入库，用 `tools/manim/render_thread.sh h` 生成，脚本是 `tools/manim/thread_create_anim.py`）。它逐步演示两份现场怎么切换：
+
+| | 第一次运行 | 以后每次运行 |
+|---|---|---|
+| `context`（struct proc 里，14 个寄存器） | `allocproc` 伪造：`x30 = forkret`，`sp = trapframe` | 上次 `swtch` 存下的 |
+| `swtch` 的 `ret` 去哪 | `forkret` | `sched()` 里 `swtch` 的下一条 |
+| 怎么走到 `trapret` | `forkret` → `usertrapret`，把 `sp` 拨回 trapframe | `sched` → `yield` → `userirq` 逐层返回 |
+| `trapframe`（内核栈顶，34 个寄存器） | `do_clone` 复制创建者的，再改 `elr`、`x0`、`x30`、`sp` | 上次 `usavereg` 存下的 |
+| `eret` 去哪 | `thread_boot` | 用户态被打断的那一条 |
+
+`context` 决定在内核里从哪里继续，`trapframe` 决定在用户态从哪里继续。
+
 ![线程刚创建完的内存快照](images/thread-create.svg)
 
 （`python3 tools/thread_create_svg.py` 生成。数据来自 `make MMU_TRACE=2` 内核：`do_clone` 创建线程时调用 `mmu_trace_thread`，在 `make_runnable` 之前打印。）
