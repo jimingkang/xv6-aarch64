@@ -5,10 +5,14 @@
 
 Data: MMU_TRACE=2 kernel (kernel/core/proc.c mmu_trace_thread, printed by
 do_clone before make_runnable), QEMU raspi3b, `threadtest` as pid 17 creating
-tid 18 and tid 19.  Top: the three tasks' struct proc, kernel stack,
-trapframe and context.  Bottom: the one shared address space page by page:
-threadtest, ld-xv6.so, the main stack, the heap holding both thread stacks,
-and libc.so's two VMAs, each page marked page-cache or private.
+tid 18 and tid 19.
+
+Top: one column per task: struct proc and context, a table of each object's
+virtual and physical address, and the kernel stack page with its trapframe.
+Bottom: virtual addresses and physical pages drawn apart: the shared user
+address space (TTBR0) page by page on the left, the physical pages behind it
+(plus the tasks' kernel stacks and slab pages) sorted by address on the
+right, and one line per translation.
 """
 import os, sys
 
@@ -20,115 +24,167 @@ OUT = os.path.join(ROOT, 'doc/readme/images')
 W = 2100
 B, O, R, G, GR, P, T, GOLD = C['blue'], C['orange'], C['red'], C['green'], C['gray'], C['purple'], C['teal'], C['gold']
 
-LIBC = 0x3fefff5000
 TASKS = [
     dict(key='m', title='pid 17 · 主线程（创建者）', col=B, fill=C['lblue'],
-         proc='0xffffff80080357d0', ids='pid=17  tgid=17  is_thread=0  RUNNING',
-         kstack='0xffffffbffffe0000（槽 15）', kpa='0x262000', tf='0xffffffbffffe0ef0',
-         ctx=['正在 CPU 上跑 sys_clone：', 'context 是它上次 swtch 时存的，', '此刻用不到'],
+         ids='pid=17  tgid=17  is_thread=0  RUNNING',
+         ctx=['正在 CPU 上跑 sys_clone：context 是它', '上次 swtch 时存的，此刻用不到'],
+         addr=[('struct proc', '0xffffff80080357d0', '0x080357d0'),
+               ('内核栈（槽 15）', '0xffffffbffffe0000', '0x262000'),
+               ('trapframe', '0xffffffbffffe0ef0', '0x262ef0'),
+               ('用户 sp', '0x8970', '0x27f970'),
+               ('用户 elr', '0x3fefff9908', '0x3ba908'),
+               ('vmspace（共用）', '0xffffff8008016960', '0x08016960'),
+               ('页表根 TTBR0（共用）', '—', '0x266000')],
          regs=[('elr', '0x3fefff9908', 'libc __syscall+0x20：svc 的下一条'),
-               ('sp', '0x8970', '主栈（exec 时的 4 页栈）'),
+               ('sp', '0x8970', '主栈'),
                ('x7', 'SYS_clone', 'x0 = thread_boot  x1 = start  x2 = 栈顶'),
-               ('x0', '18 / 19', 'sys_clone 返回时写入：新线程的 tid')]),
+               ('x0', '18 / 19', 'sys_clone 返回时写入：新线程的 tid')],
+         kpa='0x262000'),
     dict(key='a', title='tid 18 · 线程 a（worker）', col=G, fill=C['lgreen'],
-         proc='0xffffff8008035960', ids='pid=18  tgid=17  is_thread=1  RUNNABLE',
-         kstack='0xffffffbffffde000（槽 16）', kpa='0x25a000', tf='0xffffffbffffdeef0',
-         ctx=['sp  = 0xffffffbffffdeef0  ← 与 trapframe 同址', 'x30 = 0xffffff8000082be4  forkret',
-              'x18–x29 = 0（allocproc 清零）'],
-         regs=[('elr', '0x3fefffa898', 'libc thread_boot（libc 第 5 页）'),
+         ids='pid=18  tgid=17  is_thread=1  RUNNABLE',
+         ctx=['sp = 0xffffffbffffdeef0（= trapframe）', 'x30 = forkret 0xffffff8000082be4'],
+         addr=[('struct proc', '0xffffff8008035960', '0x08035960'),
+               ('内核栈（槽 16）', '0xffffffbffffde000', '0x25a000'),
+               ('trapframe', '0xffffffbffffdeef0', '0x25aef0'),
+               ('用户 sp（栈顶）', '0x28ff0', '0x25fff0'),
+               ('用户 elr', '0x3fefffa898', '0x3bb898'),
+               ('x0 = start', '0x24fa0', '0x260fa0'),
+               ('页表根 TTBR0（共用）', '—', '0x266000')],
+         regs=[('elr', '0x3fefffa898', 'libc thread_boot'),
                ('sp', '0x28ff0', '线程 a 的栈顶（堆里）'),
                ('x0', '0x24fa0', 'start = {worker, &loops}'),
-               ('x30', '0', '没有返回地址：thread_boot 以 texit 结束')]),
+               ('x30', '0', '没有返回地址：thread_boot 以 texit 结束')],
+         kpa='0x25a000'),
     dict(key='b', title='tid 19 · 线程 b（worker）', col=T, fill=C['lteal'],
-         proc='0xffffff8008035af0', ids='pid=19  tgid=17  is_thread=1  RUNNABLE',
-         kstack='0xffffffbffffdc000（槽 17）', kpa='0x270000', tf='0xffffffbffffdcef0',
-         ctx=['sp  = 0xffffffbffffdcef0  ← 与 trapframe 同址', 'x30 = 0xffffff8000082be4  forkret',
-              'x18–x29 = 0（allocproc 清零）'],
+         ids='pid=19  tgid=17  is_thread=1  RUNNABLE',
+         ctx=['sp = 0xffffffbffffdcef0（= trapframe）', 'x30 = forkret 0xffffff8000082be4'],
+         addr=[('struct proc', '0xffffff8008035af0', '0x08035af0'),
+               ('内核栈（槽 17）', '0xffffffbffffdc000', '0x270000'),
+               ('trapframe', '0xffffffbffffdcef0', '0x270ef0'),
+               ('用户 sp（栈顶）', '0x24fb0', '0x260fb0'),
+               ('用户 elr', '0x3fefffa898', '0x3bb898'),
+               ('x0 = start', '0x20f60', '0x24ef60'),
+               ('页表根 TTBR0（共用）', '—', '0x266000')],
          regs=[('elr', '0x3fefffa898', '同一个 thread_boot'),
                ('sp', '0x24fb0', '线程 b 的栈顶（堆里）'),
                ('x0', '0x20f60', 'b 自己的 start 记录'),
-               ('x30', '0', 'spsr = 0x20000000（EL0t，C 位）')]),
+               ('x30', '0', 'spsr = 0x20000000（EL0t）')],
+         kpa='0x270000'),
 ]
 
-# Address space rows: (va, label, pa, kind, note, height, markers)
-# kind: cache | priv | guard | none | gap
-ROWS = [
-    ('0x0000', 'threadtest .text（文件第 0 页）', '0x267000', 'cache',
-     'main 0x5d0、worker 0x6e0；整页映射页缓存，RO + COW', 40, []),
-    ('0x1000', 'threadtest .data/.bss', '0x27a000', 'priv',
-     '页里有 .bss → exec 时 kalloc；counter_lock 0x1a00、counter 0x1a04', 40, []),
-    ('0x2000', 'ld-xv6.so .text（文件第 0 页）', '0x3ae000', 'cache', 'ldso_start 0x2784：exec 的入口', 40, []),
-    ('0x3000', 'ld-xv6.so .data（文件第 0 页）', '0x3ae000', 'cache',
-     '和上一行是同一个物理页：ld-xv6 从不写它', 40, []),
-    ('0x4000', '保护页（PTE_U 已清）', '0x27b000', 'guard', '主栈溢出到这里就缺页', 36, []),
-    ('0x5000', '主栈 4 页 0x5000–0x8fff', '0x27c000–0x27f000', 'priv', '', 56, [('m', 'sp 0x8970')]),
-    ('0x9000', '堆第 1 页（start_brk）', '0x252000', 'priv', 'malloc 的第一个块', 40, []),
-    ('0xa000', '堆 0xa000–0x1ffff：22 页，还没碰过', '—', 'none',
-     'morecore 一次把 brk 推到 0x29000，页懒分配', 34, []),
-    ('0x20000', '堆：线程 b 栈底所在页', '0x24e000', 'priv',
-     'b 的 start 记录 0x20f60；b 的栈从 0x20fa0 起', 40, [('b', 'x0 0x20f60')]),
-    ('0x21000', '0x21000–0x23fff：3 页没碰过', '—', 'none', '线程栈也是懒分配，用到才缺页', 30, []),
-    ('0x24000', '堆：b 栈顶页 / a 栈底页', '0x260000', 'priv',
-     'b 栈顶 0x24fb0；a 的 start 0x24fa0（a 已 free，b 的栈复用了它）；a 的栈从 0x24fe0 起', 46,
-     [('b', 'sp 0x24fb0'), ('a', 'x0 0x24fa0')]),
-    ('0x25000', '0x25000–0x27fff：3 页没碰过', '—', 'none', '', 30, []),
-    ('0x28000', '堆：线程 a 栈顶页（brk = 0x29000）', '0x25f000', 'priv',
-     'do_clone 的 fault_in_user_range 先把这页填上', 40, [('a', 'sp 0x28ff0')]),
-    ('…', '0x29000 – 0x3fefff4fff：没有映射', '', 'gap', '', 30, []),
-    ('0x3fefff5000', 'libc 代码第 0 页（ELF 头、.dynsym）', '0x803d000', 'cache', 'VMA r-xp，vm_pgoff 0，ino 89', 36, []),
-    ('0x3fefff6000', 'libc 代码第 1 页', '0x3b7000', 'cache', '', 30, []),
-    ('0x3fefff7000', 'libc 代码第 2 页', '0x3b6000', 'cache', '', 30, []),
-    ('0x3fefff8000', 'libc 代码第 3 页', '0x3b9000', 'cache', '', 30, []),
-    ('0x3fefff9000', 'libc 代码第 4 页', '0x3ba000', 'cache', '__syscall 0x3fefff98e8', 34, [('m', 'elr 0x3fefff9908')]),
-    ('0x3fefffa000', 'libc 代码第 5 页', '0x3bb000', 'cache', 'thread_boot 0x3fefffa898', 34,
-     [('a', 'elr'), ('b', 'elr')]),
-    ('0x3fefffb000', 'libc 代码第 6–9 页：没碰过', '—', 'none', '用到时读缺页映射页缓存', 30, []),
-    ('0x3feffff000', 'libc 数据页（文件第 9 页）', '0x265000', 'priv',
-     'VMA rw-p，vm_pgoff 9：.got .data .bss；先进页缓存再复制（c8dd720）', 44, []),
+# Virtual side: (key, va, label, kind, height, markers); key links to PA rows.
+VROWS = [
+    ('tt0', '0x0000', 'threadtest .text', 'cache', 36, []),
+    ('tt1', '0x1000', 'threadtest .data/.bss（counter）', 'priv', 36, []),
+    ('ld', '0x2000', 'ld-xv6.so .text', 'cache', 36, []),
+    ('ld', '0x3000', 'ld-xv6.so .data', 'cache', 36, []),
+    ('grd', '0x4000', '保护页（PTE_U 已清）', 'guard', 34, []),
+    ('stk', '0x5000', '主栈 4 页（到 0x8fff）', 'priv', 48, [('m', 'sp')]),
+    ('h9', '0x9000', '堆第 1 页', 'priv', 36, []),
+    (None, '0xa000', '堆 0xa000–0x1ffff：没碰过', 'none', 30, []),
+    ('h20', '0x20000', '堆：b 的 start、b 栈底', 'priv', 36, [('b', 'x0')]),
+    (None, '0x21000', '0x21000–0x23fff：没碰过', 'none', 28, []),
+    ('h24', '0x24000', '堆：b 栈顶、a 栈底', 'priv', 40, [('b', 'sp'), ('a', 'x0')]),
+    (None, '0x25000', '0x25000–0x27fff：没碰过', 'none', 28, []),
+    ('h28', '0x28000', '堆：a 栈顶（brk 0x29000）', 'priv', 36, [('a', 'sp')]),
+    (None, '…', '0x29000 – 0x3fefff4fff：没有映射', 'gap', 28, []),
+    ('lc0', '0x3fefff5000', 'libc 代码第 0 页', 'cache', 32, []),
+    ('lc1', '0x3fefff6000', 'libc 代码第 1 页', 'cache', 30, []),
+    ('lc2', '0x3fefff7000', 'libc 代码第 2 页', 'cache', 30, []),
+    ('lc3', '0x3fefff8000', 'libc 代码第 3 页', 'cache', 30, []),
+    ('lc4', '0x3fefff9000', 'libc 代码第 4 页（__syscall）', 'cache', 34, [('m', 'elr')]),
+    ('lc5', '0x3fefffa000', 'libc 代码第 5 页（thread_boot）', 'cache', 34, [('a', 'elr'), ('b', 'elr')]),
+    (None, '0x3fefffb000', 'libc 代码第 6–9 页：没碰过', 'none', 30, []),
+    ('ld9', '0x3feffff000', 'libc 数据页（文件第 9 页）', 'priv', 36, []),
 ]
 
+# Physical side, sorted by address: (key, pa, label, kind)
+PROWS = [
+    ('h20', '0x24e000', '堆页（VA 0x20000）', 'priv'),
+    ('h9', '0x252000', '堆页（VA 0x9000）', 'priv'),
+    ('ka', '0x25a000', 'tid 18 的内核栈（VA 0xffffffbffffde000）', 'ka'),
+    ('h28', '0x25f000', '堆页（VA 0x28000）：a 的栈顶', 'priv'),
+    ('h24', '0x260000', '堆页（VA 0x24000）：b 栈顶 + a 栈底', 'priv'),
+    ('km', '0x262000', 'pid 17 的内核栈（VA 0xffffffbffffe0000）', 'km'),
+    ('ld9', '0x265000', 'libc 数据页的私有副本', 'priv'),
+    ('root', '0x266000', 'TTBR0 根页表（L1），三个任务共用', 'kern'),
+    ('tt0', '0x267000', 'threadtest 文件第 0 页（页缓存）', 'cache'),
+    ('kb', '0x270000', 'tid 19 的内核栈（VA 0xffffffbffffdc000）', 'kb'),
+    ('tt1', '0x27a000', 'threadtest 含 .bss 的页（exec 时 kalloc）', 'priv'),
+    ('grd', '0x27b000', '保护页的物理页（EL0 不可访问）', 'guard'),
+    ('stk', '0x27c000–0x27f000', '主栈 4 页', 'priv'),
+    ('ld', '0x3ae000', 'ld-xv6.so 文件第 0 页（页缓存，映射两次）', 'cache'),
+    ('lc2', '0x3b6000', 'libc 文件第 2 页（页缓存）', 'cache'),
+    ('lc1', '0x3b7000', 'libc 文件第 1 页（页缓存）', 'cache'),
+    ('lc3', '0x3b9000', 'libc 文件第 3 页（页缓存）', 'cache'),
+    ('lc4', '0x3ba000', 'libc 文件第 4 页（页缓存）', 'cache'),
+    ('lc5', '0x3bb000', 'libc 文件第 5 页（页缓存）', 'cache'),
+    ('vm', '0x8016000', 'slab 页：vmspace 在 +0x960', 'kern'),
+    ('procs', '0x8035000', 'slab 页：三个 struct proc（+0x7d0 / +0x960 / +0xaf0）', 'kern'),
+    ('lc0', '0x803d000', 'libc 文件第 0 页（页缓存）', 'cache'),
+]
 
-def path(s, d, col, sw=1.5, dash=False):
-    da = ' stroke-dasharray="6 4"' if dash else ''
-    s.o(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{sw}"{da} marker-end="url(#ar)"/>')
+TCOL = {'m': B, 'a': G, 'b': T}
+TNAME = {'m': '主线程', 'a': 'tid 18', 'b': 'tid 19'}
+
+
+def style(kind):
+    return {'cache': (C['lgreen'], G, False), 'priv': (C['lorange'], O, False),
+            'guard': (C['lgray'], GR, True), 'none': ('#ffffff', '#aab', True),
+            'gap': ('#f4f4f4', '#ccc', True), 'kern': (C['lpur'], P, False),
+            'km': (C['lblue'], B, False), 'ka': (C['lgreen'], G, False), 'kb': (C['lteal'], T, False)}[kind]
 
 
 def task_column(s, t, x, y, w):
     col, fill = t['col'], t['fill']
-    s.rect(x, y, w, 650, fill='#fcfcfd', stroke='#d5d9de', rx=10)
+    s.rect(x, y, w, 770, fill='#fcfcfd', stroke='#d5d9de', rx=10)
     s.text(x + w / 2, y + 30, t['title'], size=19, anchor='middle', weight='bold', fill=col)
-    # struct proc
-    py = y + 52
-    s.rect(x + 12, py, w - 24, 250, fill=fill, stroke=col, rx=6, sw=1.4)
-    s.text(x + 26, py + 26, 'struct proc', size=16, weight='bold', fill=col)
-    s.text(x + w - 26, py + 26, t['proc'], size=12, anchor='end', mono=True, fill=col)
-    lines = [t['ids'], f"kstack    = {t['kstack']}", f"kstack_pa = {t['kpa']}", f"trapframe = {t['tf']}",
-             'vm        = 0xffffff8008016960（三者同一个）', 'context（嵌在 proc 内）：']
-    for i, l in enumerate(lines):
-        s.text(x + 28, py + 54 + i * 22, l, size=12.2, mono=True, fill='#333')
-    s.rect(x + 40, py + 180, w - 80, 62, fill='#ffffff', stroke=O, rx=5, sw=1.4)
+    # struct proc + context
+    py = y + 50
+    s.rect(x + 12, py, w - 24, 104, fill=fill, stroke=col, rx=6, sw=1.4)
+    s.text(x + 26, py + 24, 'struct proc', size=15, weight='bold', fill=col)
+    s.text(x + 26, py + 46, t['ids'], size=12, mono=True, fill='#333')
+    s.text(x + 26, py + 68, 'context：', size=12, fill='#333')
     for i, l in enumerate(t['ctx']):
-        s.text(x + 52, py + 200 + i * 18, l, size=11.4, mono=l[:1].isascii(), fill='#333')
+        s.text(x + 96, py + 68 + i * 19, l, size=11.6, mono=l[:1].isascii(), fill='#333')
+    # address table: virtual | physical
+    ty = py + 118
+    s.rect(x + 12, ty, w - 24, 236, fill='#ffffff', stroke=col, rx=6, sw=1.4)
+    c0, c1, c2 = x + 24, x + 190, x + 420
+    s.text(c0, ty + 22, '对象', size=12.5, weight='bold', fill=GR)
+    s.text(c1, ty + 22, '虚拟地址', size=12.5, weight='bold', fill=P)
+    s.text(c2, ty + 22, '物理地址', size=12.5, weight='bold', fill=O)
+    s.line(x + 20, ty + 30, x + w - 20, ty + 30, col='#ddd', sw=1, arrow=False)
+    for i, (name, va, pa) in enumerate(t['addr']):
+        yy = ty + 52 + i * 26
+        s.text(c0, yy, name, size=12, fill='#333')
+        s.text(c1, yy, va, size=12.2, mono=True, fill=P)
+        s.text(c2, yy, pa, size=12.2, mono=True, fill=O, weight='bold')
     # kernel stack page with the trapframe at its top
-    ky = py + 268
-    s.rect(x + 12, ky, w - 24, 320, fill=C['lorange'], stroke=O, rx=6, sw=1.4)
+    ky = ty + 250
+    s.rect(x + 12, ky, w - 24, 340, fill=C['lorange'], stroke=O, rx=6, sw=1.4)
     s.text(x + 26, ky + 24, f"内核栈（1 页，pa {t['kpa']}）", size=15, weight='bold', fill=O)
     s.text(x + w - 26, ky + 24, 'top = kstack + 0x1000', size=11.5, anchor='end', mono=True, fill=O)
     s.rect(x + 26, ky + 38, w - 52, 166, fill='#ffffff', stroke=O, rx=5, sw=1.4)
-    s.text(x + 38, ky + 58, 'trapframe（272 B）= top − 0x110', size=13, weight='bold', fill=O)
+    s.text(x + 38, ky + 58, 'trapframe（272 B）= top − 0x110：寄存器里存的都是虚拟地址', size=12.5, weight='bold', fill=O)
     for i, (r, v, note) in enumerate(t['regs']):
         yy = ky + 84 + i * 28
         s.text(x + 40, yy, f'{r:<4}= {v}', size=12.4, mono=True, fill=col, weight='bold')
         s.text(x + 230, yy, note, size=11.4, fill='#333')
     s.text(x + 40, ky + 196, '其余 x 寄存器：创建者 svc 时的值（整份复制）' if t['key'] != 'm'
            else '这份 trapframe 是 svc 进内核时保存的', size=11, fill=GR)
-    s.rect(x + 26, ky + 216, w - 52, 92, fill='none', stroke=O, rx=5, sw=1, dash=True)
+    s.rect(x + 26, ky + 216, w - 52, 110, fill='none', stroke=O, rx=5, sw=1, dash=True)
     if t['key'] == 'm':
         msg = ['下面是 sys_clone → do_clone 的调用帧', '（allocproc、fault_in_user_range …）', '↓ 栈向低地址长']
     else:
         msg = ['空：调度后 swtch 把 sp 设为 trapframe', 'forkret → usertrapret 从这里往下压栈，', 'eret 到 elr = thread_boot']
     for i, m in enumerate(msg):
-        s.text(x + w / 2, ky + 244 + i * 22, m, size=11.8, anchor='middle', fill=O)
+        s.text(x + w / 2, ky + 248 + i * 24, m, size=11.8, anchor='middle', fill=O)
+
+
+def pill(s, x, y, k, m):
+    s.rect(x, y - 10, 92, 20, fill='#ffffff', stroke=TCOL[k], rx=10, sw=1.5)
+    s.text(x + 46, y + 4, f'{TNAME[k]} {m}', size=10.8, anchor='middle', fill=TCOL[k], weight='bold')
 
 
 def main():
@@ -136,73 +192,94 @@ def main():
     s.text(W / 2, 38, '线程刚创建完：threadtest（pid 17）clone 出 tid 18、19，三个 struct proc 共用一个地址空间', size=26,
            anchor='middle', weight='bold')
     s.text(W / 2, 70, '数据来自 MMU_TRACE=2 内核的 mmu_trace_thread（do_clone 里、make_runnable 之前打印），QEMU raspi3b。'
-                      'ld-xv6.so 由 exec 映射在 0x2000，libc.so 由 ld-xv6 mmap 在 0x3fefff5000。', size=14,
-           anchor='middle', fill=GR)
+                      '紫色 = 虚拟地址，橙色 = 物理地址；内核对象 PA = VA − KERNBASE（0xffffff8000000000，直接映射），'
+                      '内核栈和用户页要查页表。', size=14, anchor='middle', fill=GR)
 
     cw = (W - 60 - 2 * 20) / 3
     for i, t in enumerate(TASKS):
         task_column(s, t, 30 + i * (cw + 20), 92, cw)
 
-    # ------------------------------------------------------------ address space
-    ay = 92 + 650 + 30
-    total = sum(r[5] for r in ROWS)
-    s.rect(30, ay, W - 60, total + 200, fill='#fcfcfd', stroke='#d5d9de', rx=10)
-    s.text(50, ay + 32, '共用的用户地址空间（TTBR0 根 pa 0x266000；vmspace 0xffffff8008016960，refcount = users = 3）',
-           size=18, weight='bold', fill=P)
-    s.text(50, ay + 58, '一行一页（没碰过的连续页合成一行）。绿 = 页缓存里的页（全系统共用，只读）；橙 = 这个进程私有的页；'
-                        '虚线 = 有 VMA 或在 brk 内、但还没有物理页。右边的标签是三个 trapframe 里 sp / elr / x0 指到的地方。',
-           size=12.5, fill=GR)
-    XVA, XB, BW, XPA, XN = 50, 200, 380, 600, 790
-    s.text(XVA, ay + 88, 'VA', size=12.5, weight='bold', fill=GR)
-    s.text(XB, ay + 88, '内容', size=12.5, weight='bold', fill=GR)
-    s.text(XPA, ay + 88, '物理页', size=12.5, weight='bold', fill=GR)
-    s.text(XN, ay + 88, '说明', size=12.5, weight='bold', fill=GR)
-    XM = 1640
-    s.text(XM, ay + 88, '谁指到这里', size=12.5, weight='bold', fill=GR)
-    tcol = {t['key']: t['col'] for t in TASKS}
-    tname = {'m': '主线程', 'a': 'tid 18', 'b': 'tid 19'}
-    y = ay + 100
-    rowy = {}
-    for va, lab, pa, kind, note, h, marks in ROWS:
-        fill, stroke, dash = {'cache': (C['lgreen'], G, False), 'priv': (C['lorange'], O, False),
-                              'guard': (C['lgray'], GR, True), 'none': ('#ffffff', '#aab', True),
-                              'gap': ('#f4f4f4', '#ccc', True)}[kind]
-        s.rect(XB, y + 2, BW, h - 4, fill=fill, stroke=stroke, rx=3, sw=1.2, dash=dash)
-        s.text(XVA, y + h / 2 + 5, va, size=12, mono=True, fill='#333')
-        s.text(XB + 10, y + h / 2 + 5, lab, size=12.2, fill=stroke if kind in ('cache', 'priv') else '#555',
+    # ---------------------------------------------- virtual | physical
+    ay = 92 + 770 + 30
+    vtotal = sum(r[4] for r in VROWS)
+    PH = 34
+    ptotal = PH * len(PROWS)
+    body = max(vtotal, ptotal)
+    s.rect(30, ay, W - 60, body + 230, fill='#fcfcfd', stroke='#d5d9de', rx=10)
+    s.text(50, ay + 32, '虚拟地址和物理页分开画：左边是三个线程共用的用户虚拟地址空间（TTBR0），右边是它背后的物理页（按地址排序）',
+           size=18, weight='bold', fill='#333')
+    s.text(50, ay + 58, '每条连线是一条 PTE。绿 = 页缓存里的页（全系统共用）；橙 = 私有页；虚线 = 在 VMA 或 brk 里但还没有物理页。'
+                        '右边还列出了三个内核栈和 slab 页：它们不在 TTBR0 里，用户态看不到。', size=12.5, fill=GR)
+    VX, VB, VW = 50, 190, 470          # VA text, VA block x, width
+    PX, PB, PW = 1330, 1490, 560       # PA text, PA block x, width
+    top = ay + 100
+    s.text(VX, top - 10, '虚拟地址（VA）', size=14, weight='bold', fill=P)
+    s.text(PX, top - 10, '物理地址（PA）', size=14, weight='bold', fill=O)
+
+    vpos = {}
+    y = top
+    for key, va, lab, kind, h, marks in VROWS:
+        fill, stroke, dash = style(kind)
+        s.rect(VB, y + 2, VW, h - 4, fill=fill, stroke=stroke, rx=3, sw=1.2, dash=dash)
+        s.text(VX, y + h / 2 + 5, va, size=12, mono=True, fill=P)
+        s.text(VB + 10, y + h / 2 + 5, lab, size=12, fill=stroke if kind in ('cache', 'priv') else '#666',
                weight='bold' if kind in ('cache', 'priv') else 'normal')
-        s.text(XPA, y + h / 2 + 5, pa, size=12, mono=True, fill=G if kind == 'cache' else ('#333' if pa != '—' else GR))
-        s.text(XN, y + h / 2 + 5, note, size=11.6, fill='#444')
         for j, (k, m) in enumerate(marks):
-            mx = XM + j * 170
-            s.rect(mx, y + h / 2 - 11, 160, 22, fill='#ffffff', stroke=tcol[k], rx=11, sw=1.5)
-            s.text(mx + 80, y + h / 2 + 5, f'{tname[k]} {m}', size=11.4, anchor='middle', fill=tcol[k],
-                   weight='bold', mono=False)
-        rowy[va] = (y, h)
+            pill(s, VB + VW - 100 - j * 98, y + h / 2, k, m)
+        if key:
+            vpos.setdefault(key, []).append(y + h / 2)
         y += h
+    vbot = y
 
-    # brackets: the two thread stacks span heap rows
-    def bracket(va0, va1, x, col, text, f0=0.5, f1=0.5):
-        y0 = rowy[va0][0] + rowy[va0][1] * f0
-        y1 = rowy[va1][0] + rowy[va1][1] * f1
+    ppos = {}
+    y = top
+    for key, pa, lab, kind in PROWS:
+        fill, stroke, dash = style(kind)
+        s.rect(PB, y + 2, PW, PH - 4, fill=fill, stroke=stroke, rx=3, sw=1.2, dash=dash)
+        s.text(PX, y + PH / 2 + 5, pa, size=12, mono=True, fill=O, weight='bold')
+        s.text(PB + 10, y + PH / 2 + 5, lab, size=12, fill=stroke, weight='bold' if kind != 'kern' else 'normal')
+        ppos[key] = y + PH / 2
+        y += PH
+
+    # PTE lines
+    for key, ys in vpos.items():
+        if key not in ppos:
+            continue
+        kind = next(r[3] for r in VROWS if r[0] == key)
+        col = G if kind == 'cache' else (GR if kind == 'guard' else O)
+        for vy in ys:
+            py = ppos[key]
+            x1, x2 = VB + VW, PX - 12
+            s.o(f'<path d="M{x1},{vy} C{x1 + 260},{vy} {x2 - 260},{py} {x2},{py}" fill="none" stroke="{col}" '
+                f'stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>')
+
+    # thread-stack brackets on the VA side (left of the VA text column)
+    def vrow(va):
+        y = top
+        for r in VROWS:
+            if r[1] == va:
+                return y, r[4]
+            y += r[4]
+    def bracket_r(va0, va1, x, col, text, f0, f1):
+        y0 = vrow(va0)[0] + vrow(va0)[1] * f0
+        y1 = vrow(va1)[0] + vrow(va1)[1] * f1
         s.o(f'<path d="M{x - 10},{y0} H{x} V{y1} H{x - 10}" fill="none" stroke="{col}" stroke-width="2.2"/>')
-        s.text(x + 8, (y0 + y1) / 2 - 4, text[0], size=12, fill=col, weight='bold')
-        s.text(x + 8, (y0 + y1) / 2 + 13, text[1], size=11, fill=col)
-    bracket('0x20000', '0x24000', 1370, T, ('线程 b 的栈', '0x20fa0–0x24fb0'), 0.75, 0.35)
-    bracket('0x24000', '0x28000', 1490, G, ('线程 a 的栈', '0x24fe0–0x28ff0'), 0.8, 0.6)
-    # bracket for the libc code VMA
-    bracket('0x3fefff5000', '0x3fefffb000', 1370, G, ('libc 代码 VMA', '10 页，碰过的 6 页'), 0.1, 0.9)
+        s.text(x + 8, (y0 + y1) / 2 - 2, text[0], size=11.5, fill=col, weight='bold')
+        s.text(x + 8, (y0 + y1) / 2 + 14, text[1], size=10.5, fill=col, mono=True)
+    bracket_r('0x20000', '0x24000', VB + VW + 16, T, ('b 的栈', '0x20fa0–0x24fb0'), 0.75, 0.3)
+    bracket_r('0x24000', '0x28000', VB + VW + 16, G, ('a 的栈', '0x24fe0–0x28ff0'), 0.75, 0.6)
 
-    ny = y + 28
+    ny = top + body + 24
     notes = [
-        '• 三个线程只有三份内核侧的东西（struct proc、内核栈、trapframe、context）；用户态的每一页都只有一份，所以 a、b 都能直接读写主线程 .bss 里的 counter。',
-        '• 页缓存页（绿）不只是这个进程在用：threadtest、ld-xv6.so、libc 代码页是 exec / mmap 时从页缓存映射来的，sh、ls 等其他动态程序映射的是同样的物理页。',
-        '• 两个线程栈都在堆里，挨着放，中间没有保护页：b 的栈顶 0x24fb0 再往上就是 a 的栈底 0x24fe0。a 已经 free 了自己的 start 记录，所以 b 的栈块盖住了 0x24fa0。',
+        '• 三个线程的内核侧各有一份（struct proc、内核栈页、trapframe），物理页各不相同；用户侧只有一份页表，同一个 VA 在三个线程里翻译成同一个 PA。',
+        '• 同一个 thread_boot（VA 0x3fefffa898）在 a、b 里都翻译成 PA 0x3bb898：页缓存里的 libc 第 5 页，sh、ls 等别的进程映射的也是它。',
+        '• 线程栈的 VA 连续，PA 不连续：b 的栈 VA 0x20fa0–0x24fb0 跨 5 页，只有碰过的两页有物理页（0x24e000、0x260000），中间 3 页还是空的。',
+        '• 0x24000 这一页同时装着 b 的栈顶和 a 的栈底，两个栈之间没有保护页。ld-xv6.so 的两个 VA 页指向同一个物理页 0x3ae000。',
     ]
     for i, n in enumerate(notes):
-        s.text(50, ny + i * 22, n, size=12.6, fill='#333')
+        s.text(50, ny + i * 24, n, size=12.8, fill='#333')
 
-    h = ay + total + 200 + 40
+    h = ay + body + 230 + 40
     s.text(30, h - 14, '源码：kernel/core/proc.c do_clone / threadclone / mmu_trace_thread；kernel/core/sysproc.c sys_clone；'
                        'user/thread.c thread_create / thread_boot；user/ldso.c load_libc；user/threadtest.c。',
            size=11, fill=GR)
