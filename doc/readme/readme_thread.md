@@ -105,6 +105,19 @@ isb
 
 ## 生命周期
 
+![用户态线程的创建、运行和回收](images/thread-create.svg)
+
+（`python3 tools/thread_create_svg.py` 生成。）
+
+上图按时间顺序画了 `thread_create` 的全过程：
+
+- **栈**：从 malloc 堆里分配 16 KB。这个大小低于 malloc 的 mmap 阈值，所以来自 `sbrk`，不经过 `mmap`。
+- **进内核**：`SYS_clone` 调 `do_clone`，先用 `fault_in_user_range` 把栈顶页填上，然后 `allocproc`，再换成共享的 `vmspace`。
+- **起点**：把 trapframe 的 `elr`、`x0`、`sp` 改成 `thread_boot`、`start`、栈顶。
+- **退出和回收**：新线程 `texit` 时 `wakeup(p->vm)`，睡在 `tjoin` 里的创建者醒来，`freeproc` 回收 proc 槽，再 `free` 掉线程栈。
+
+图下方对比了 glibc 的做法：栈用 mmap 分配并带保护页，有 TLS，join 用 `CLONE_CHILD_CLEARTID` 加 futex。
+
 - `fork()` 仍复制完整地址空间，子进程获得新 TGID 和新 `vmspace`。
 - `exec()` 只允许在线程组仅剩调用者时执行，防止其他线程继续运行已经替换的页表。
 - 普通线程退出成为 zombie，由 `tjoin()` 回收；其 fork 出的子进程会重新交给 `init`。
