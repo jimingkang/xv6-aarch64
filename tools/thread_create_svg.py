@@ -52,7 +52,7 @@ TASKS = [
                ('页表根 TTBR0（共用）', '—', '0x266000')],
          regs=[('elr', '0x3fefffa898', 'libc thread_boot'),
                ('sp', '0x28ff0', '线程 a 的栈顶（堆里）'),
-               ('x0', '0x24fa0', 'start = {worker, &loops}'),
+               ('x0', '0x24fa0', 'start = {worker, &loops}（用完即 free）'),
                ('x30', '0', '没有返回地址：thread_boot 以 texit 结束')],
          kpa='0x25a000'),
     dict(key='b', title='tid 19 · 线程 b（worker）', col=T, fill=C['lteal'],
@@ -213,7 +213,7 @@ def main():
     rows = {k: VROWS + KROWS[k] for k in 'ab'}
     vtotal = sum(r[4] for r in rows['a'])
     body = max(vtotal, PH * len(PROWS))
-    s.rect(30, ay, W - 60, body + 270, fill='#fcfcfd', stroke='#d5d9de', rx=10)
+    s.rect(30, ay, W - 60, body + 290, fill='#fcfcfd', stroke='#d5d9de', rx=10)
     s.text(50, ay + 32, '两个线程的虚拟地址分列左右，物理地址在中间：左边 tid 18（线程 a），右边 tid 19（线程 b）',
            size=18, weight='bold', fill='#333')
     s.text(50, ay + 58, '每条连线是一次地址翻译。绿 = 页缓存里的页（全系统共用）；橙 = 私有页；虚线框 = 在 VMA 或 brk 里但还没有物理页。'
@@ -286,11 +286,12 @@ def main():
         '• 最下面两行是内核地址（TTBR1）。内核映射也是共用的，这里每列只列该线程自己的 struct proc 和内核栈：内核栈是不同的物理页，两个 struct proc 在同一个 slab 页里，偏移不同。',
         '• 线程栈的 VA 连续，PA 不连续：每个栈跨 5 页，只有碰过的首尾两页有物理页，中间 3 页还是空的。',
         '• 0x24000 这一页同时装着 b 的栈顶和 a 的栈底，两个栈之间没有保护页。ld-xv6.so 的两个 VA 页指向同一个物理页 0x3ae000。',
+        '• a 的 x0 和 b 的 sp 不是同一时刻的值：a 的 start（0x24fa0–0x24faf）在 a 跑起来后就被 thread_boot free 了，随后 malloc 的 b 栈把这 16 字节用作栈顶（sp = 0x24fb0）。',
     ]
     for i, n in enumerate(notes):
         s.text(50, ny + i * 24, n, size=12.8, fill='#333')
 
-    h = ay + body + 270 + 40
+    h = ay + body + 290 + 40
     s.text(30, h - 14, '源码：kernel/core/proc.c do_clone / threadclone / mmu_trace_thread；kernel/core/sysproc.c sys_clone；'
                        'user/thread.c thread_create / thread_boot；user/ldso.c load_libc；user/threadtest.c。',
            size=11, fill=GR)
