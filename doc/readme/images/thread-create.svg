@@ -1,4 +1,4 @@
-<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="2100" height="1910" viewBox="0 0 2100 1910" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="2100" height="1910" fill="#fafbfc"/><text x="1050.0" y="38.0" font-size="26" fill="#222" text-anchor="middle" font-weight="bold">线程刚创建完：threadtest（pid 17）clone 出 tid 18、19，三个 struct proc 共用一个地址空间</text>
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="2100" height="2018" viewBox="0 0 2100 2018" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="2100" height="2018" fill="#fafbfc"/><text x="1050.0" y="38.0" font-size="26" fill="#222" text-anchor="middle" font-weight="bold">线程刚创建完：threadtest（pid 17）clone 出 tid 18、19，三个 struct proc 共用一个地址空间</text>
 <text x="1050.0" y="70.0" font-size="14" fill="#666" text-anchor="middle" font-weight="normal">数据来自 MMU_TRACE=2 内核的 mmu_trace_thread（do_clone 里、make_runnable 之前打印），QEMU raspi3b。紫色 = 虚拟地址，橙色 = 物理地址；内核对象 PA = VA − KERNBASE（0xffffff8000000000，直接映射），内核栈和用户页要查页表。</text>
 <rect x="30.0" y="92.0" width="666.7" height="770.0" rx="10" fill="#fcfcfd" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
 <text x="363.3" y="122.0" font-size="19" fill="#1f5fae" text-anchor="middle" font-weight="bold">pid 17 · 主线程（创建者）</text>
@@ -156,186 +156,285 @@
 <text x="1736.7" y="758.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">空：调度后 swtch 把 sp 设为 trapframe</text>
 <text x="1736.7" y="782.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">forkret → usertrapret 从这里往下压栈，</text>
 <text x="1736.7" y="806.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">eret 到 elr = thread_boot</text>
-<rect x="30.0" y="892.0" width="2040.0" height="978.0" rx="10" fill="#fcfcfd" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
-<text x="50.0" y="924.0" font-size="18" fill="#333" text-anchor="start" font-weight="bold">虚拟地址和物理页分开画：左边是三个线程共用的用户虚拟地址空间（TTBR0），右边是它背后的物理页（按地址排序）</text>
-<text x="50.0" y="950.0" font-size="12.5" fill="#666" text-anchor="start" font-weight="normal">每条连线是一条 PTE。绿 = 页缓存里的页（全系统共用）；橙 = 私有页；虚线 = 在 VMA 或 brk 里但还没有物理页。右边还列出了三个内核栈和 slab 页：它们不在 TTBR0 里，用户态看不到。</text>
-<text x="50.0" y="982.0" font-size="14" fill="#7b3fb3" text-anchor="start" font-weight="bold">虚拟地址（VA）</text>
-<text x="1330.0" y="982.0" font-size="14" fill="#c25a00" text-anchor="start" font-weight="bold">物理地址（PA）</text>
-<rect x="190.0" y="994.0" width="470.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="50.0" y="1015.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x0000</text>
-<text x="200.0" y="1015.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">threadtest .text</text>
-<rect x="190.0" y="1030.0" width="470.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="50.0" y="1051.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1000</text>
-<text x="200.0" y="1051.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">threadtest .data/.bss（counter）</text>
-<rect x="190.0" y="1066.0" width="470.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="50.0" y="1087.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x2000</text>
-<text x="200.0" y="1087.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">ld-xv6.so .text</text>
-<rect x="190.0" y="1102.0" width="470.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="50.0" y="1123.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3000</text>
-<text x="200.0" y="1123.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">ld-xv6.so .data</text>
-<rect x="190.0" y="1138.0" width="470.0" height="30.0" rx="3" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.2" stroke-dasharray="5 3"/>
-<text x="50.0" y="1158.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x4000</text>
-<text x="200.0" y="1158.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">保护页（PTE_U 已清）</text>
-<rect x="190.0" y="1172.0" width="470.0" height="44.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="50.0" y="1199.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x5000</text>
-<text x="200.0" y="1199.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">主栈 4 页（到 0x8fff）</text>
-<rect x="560.0" y="1184.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
-<text x="606.0" y="1198.0" font-size="10.8" fill="#1f5fae" text-anchor="middle" font-weight="bold">主线程 sp</text>
-<rect x="190.0" y="1220.0" width="470.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="50.0" y="1241.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x9000</text>
-<text x="200.0" y="1241.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆第 1 页</text>
-<rect x="190.0" y="1256.0" width="470.0" height="26.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
-<text x="50.0" y="1274.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa000</text>
-<text x="200.0" y="1274.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">堆 0xa000–0x1ffff：没碰过</text>
-<rect x="190.0" y="1286.0" width="470.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="50.0" y="1307.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x20000</text>
-<text x="200.0" y="1307.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆：b 的 start、b 栈底</text>
-<rect x="560.0" y="1292.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
-<text x="606.0" y="1306.0" font-size="10.8" fill="#00796b" text-anchor="middle" font-weight="bold">tid 19 x0</text>
-<rect x="190.0" y="1322.0" width="470.0" height="24.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
-<text x="50.0" y="1339.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x21000</text>
-<text x="200.0" y="1339.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">0x21000–0x23fff：没碰过</text>
-<rect x="190.0" y="1350.0" width="470.0" height="36.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="50.0" y="1373.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x24000</text>
-<text x="200.0" y="1373.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆：b 栈顶、a 栈底</text>
-<rect x="560.0" y="1358.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
-<text x="606.0" y="1372.0" font-size="10.8" fill="#00796b" text-anchor="middle" font-weight="bold">tid 19 sp</text>
-<rect x="462.0" y="1358.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="508.0" y="1372.0" font-size="10.8" fill="#2e7d32" text-anchor="middle" font-weight="bold">tid 18 x0</text>
-<rect x="190.0" y="1390.0" width="470.0" height="24.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
-<text x="50.0" y="1407.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x25000</text>
-<text x="200.0" y="1407.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">0x25000–0x27fff：没碰过</text>
-<rect x="190.0" y="1418.0" width="470.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="50.0" y="1439.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x28000</text>
-<text x="200.0" y="1439.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆：a 栈顶（brk 0x29000）</text>
-<rect x="560.0" y="1424.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="606.0" y="1438.0" font-size="10.8" fill="#2e7d32" text-anchor="middle" font-weight="bold">tid 18 sp</text>
-<rect x="190.0" y="1454.0" width="470.0" height="24.0" rx="3" fill="#f4f4f4" fill-opacity="1" stroke="#ccc" stroke-width="1.2" stroke-dasharray="5 3"/>
-<text x="50.0" y="1471.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…</text>
-<text x="200.0" y="1471.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">0x29000 – 0x3fefff4fff：没有映射</text>
-<rect x="190.0" y="1482.0" width="470.0" height="28.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="50.0" y="1501.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff5000</text>
-<text x="200.0" y="1501.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 0 页</text>
-<rect x="190.0" y="1514.0" width="470.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="50.0" y="1532.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff6000</text>
-<text x="200.0" y="1532.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 1 页</text>
-<rect x="190.0" y="1544.0" width="470.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="50.0" y="1562.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff7000</text>
-<text x="200.0" y="1562.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 2 页</text>
-<rect x="190.0" y="1574.0" width="470.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="50.0" y="1592.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff8000</text>
-<text x="200.0" y="1592.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 3 页</text>
-<rect x="190.0" y="1604.0" width="470.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="50.0" y="1624.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff9000</text>
-<text x="200.0" y="1624.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 4 页（__syscall）</text>
-<rect x="560.0" y="1609.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
-<text x="606.0" y="1623.0" font-size="10.8" fill="#1f5fae" text-anchor="middle" font-weight="bold">主线程 elr</text>
-<rect x="190.0" y="1638.0" width="470.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="50.0" y="1658.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefffa000</text>
-<text x="200.0" y="1658.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 5 页（thread_boot）</text>
-<rect x="560.0" y="1643.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="606.0" y="1657.0" font-size="10.8" fill="#2e7d32" text-anchor="middle" font-weight="bold">tid 18 elr</text>
-<rect x="462.0" y="1643.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
-<text x="508.0" y="1657.0" font-size="10.8" fill="#00796b" text-anchor="middle" font-weight="bold">tid 19 elr</text>
-<rect x="190.0" y="1672.0" width="470.0" height="26.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
-<text x="50.0" y="1690.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefffb000</text>
-<text x="200.0" y="1690.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">libc 代码第 6–9 页：没碰过</text>
-<rect x="190.0" y="1702.0" width="470.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="50.0" y="1723.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3feffff000</text>
-<text x="200.0" y="1723.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">libc 数据页（文件第 9 页）</text>
-<rect x="1490.0" y="994.0" width="560.0" height="30.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="1330.0" y="1014.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x24e000</text>
-<text x="1500.0" y="1014.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆页（VA 0x20000）</text>
-<rect x="1490.0" y="1028.0" width="560.0" height="30.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="1330.0" y="1048.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x252000</text>
-<text x="1500.0" y="1048.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆页（VA 0x9000）</text>
-<rect x="1490.0" y="1062.0" width="560.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="1330.0" y="1082.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x25a000</text>
-<text x="1500.0" y="1082.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">tid 18 的内核栈（VA 0xffffffbffffde000）</text>
-<rect x="1490.0" y="1096.0" width="560.0" height="30.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="1330.0" y="1116.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x25f000</text>
-<text x="1500.0" y="1116.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆页（VA 0x28000）：a 的栈顶</text>
-<rect x="1490.0" y="1130.0" width="560.0" height="30.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="1330.0" y="1150.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x260000</text>
-<text x="1500.0" y="1150.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆页（VA 0x24000）：b 栈顶 + a 栈底</text>
-<rect x="1490.0" y="1164.0" width="560.0" height="30.0" rx="3" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.2"/>
-<text x="1330.0" y="1184.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x262000</text>
-<text x="1500.0" y="1184.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">pid 17 的内核栈（VA 0xffffffbffffe0000）</text>
-<rect x="1490.0" y="1198.0" width="560.0" height="30.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="1330.0" y="1218.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x265000</text>
-<text x="1500.0" y="1218.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">libc 数据页的私有副本</text>
-<rect x="1490.0" y="1232.0" width="560.0" height="30.0" rx="3" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.2"/>
-<text x="1330.0" y="1252.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x266000</text>
-<text x="1500.0" y="1252.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal">TTBR0 根页表（L1），三个任务共用</text>
-<rect x="1490.0" y="1266.0" width="560.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="1330.0" y="1286.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x267000</text>
-<text x="1500.0" y="1286.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">threadtest 文件第 0 页（页缓存）</text>
-<rect x="1490.0" y="1300.0" width="560.0" height="30.0" rx="3" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1.2"/>
-<text x="1330.0" y="1320.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x270000</text>
-<text x="1500.0" y="1320.0" font-size="12" fill="#00796b" text-anchor="start" font-weight="bold">tid 19 的内核栈（VA 0xffffffbffffdc000）</text>
-<rect x="1490.0" y="1334.0" width="560.0" height="30.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="1330.0" y="1354.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x27a000</text>
-<text x="1500.0" y="1354.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">threadtest 含 .bss 的页（exec 时 kalloc）</text>
-<rect x="1490.0" y="1368.0" width="560.0" height="30.0" rx="3" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.2" stroke-dasharray="5 3"/>
-<text x="1330.0" y="1388.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x27b000</text>
-<text x="1500.0" y="1388.0" font-size="12" fill="#666" text-anchor="start" font-weight="bold">保护页的物理页（EL0 不可访问）</text>
-<rect x="1490.0" y="1402.0" width="560.0" height="30.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="1330.0" y="1422.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x27c000–0x27f000</text>
-<text x="1500.0" y="1422.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">主栈 4 页</text>
-<rect x="1490.0" y="1436.0" width="560.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="1330.0" y="1456.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3ae000</text>
-<text x="1500.0" y="1456.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">ld-xv6.so 文件第 0 页（页缓存，映射两次）</text>
-<rect x="1490.0" y="1470.0" width="560.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="1330.0" y="1490.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3b6000</text>
-<text x="1500.0" y="1490.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 2 页（页缓存）</text>
-<rect x="1490.0" y="1504.0" width="560.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="1330.0" y="1524.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3b7000</text>
-<text x="1500.0" y="1524.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 1 页（页缓存）</text>
-<rect x="1490.0" y="1538.0" width="560.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="1330.0" y="1558.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3b9000</text>
-<text x="1500.0" y="1558.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 3 页（页缓存）</text>
-<rect x="1490.0" y="1572.0" width="560.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="1330.0" y="1592.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3ba000</text>
-<text x="1500.0" y="1592.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 4 页（页缓存）</text>
-<rect x="1490.0" y="1606.0" width="560.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="1330.0" y="1626.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3bb000</text>
-<text x="1500.0" y="1626.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 5 页（页缓存）</text>
-<rect x="1490.0" y="1640.0" width="560.0" height="30.0" rx="3" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.2"/>
-<text x="1330.0" y="1660.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x8016000</text>
-<text x="1500.0" y="1660.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal">slab 页：vmspace 在 +0x960</text>
-<rect x="1490.0" y="1674.0" width="560.0" height="30.0" rx="3" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.2"/>
-<text x="1330.0" y="1694.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x8035000</text>
-<text x="1500.0" y="1694.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal">slab 页：三个 struct proc（+0x7d0 / +0x960 / +0xaf0）</text>
-<rect x="1490.0" y="1708.0" width="560.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="1330.0" y="1728.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x803d000</text>
-<text x="1500.0" y="1728.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 0 页（页缓存）</text>
-<path d="M660,1010.0 C920,1010.0 1058,1281.0 1318,1281.0" fill="none" stroke="#2e7d32" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1046.0 C920,1046.0 1058,1349.0 1318,1349.0" fill="none" stroke="#c25a00" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1082.0 C920,1082.0 1058,1451.0 1318,1451.0" fill="none" stroke="#2e7d32" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1118.0 C920,1118.0 1058,1451.0 1318,1451.0" fill="none" stroke="#2e7d32" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1153.0 C920,1153.0 1058,1383.0 1318,1383.0" fill="none" stroke="#666" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1194.0 C920,1194.0 1058,1417.0 1318,1417.0" fill="none" stroke="#c25a00" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1236.0 C920,1236.0 1058,1043.0 1318,1043.0" fill="none" stroke="#c25a00" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1302.0 C920,1302.0 1058,1009.0 1318,1009.0" fill="none" stroke="#c25a00" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1368.0 C920,1368.0 1058,1145.0 1318,1145.0" fill="none" stroke="#c25a00" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1434.0 C920,1434.0 1058,1111.0 1318,1111.0" fill="none" stroke="#c25a00" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1496.0 C920,1496.0 1058,1723.0 1318,1723.0" fill="none" stroke="#2e7d32" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1527.0 C920,1527.0 1058,1519.0 1318,1519.0" fill="none" stroke="#2e7d32" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1557.0 C920,1557.0 1058,1485.0 1318,1485.0" fill="none" stroke="#2e7d32" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1587.0 C920,1587.0 1058,1553.0 1318,1553.0" fill="none" stroke="#2e7d32" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1619.0 C920,1619.0 1058,1587.0 1318,1587.0" fill="none" stroke="#2e7d32" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1653.0 C920,1653.0 1058,1621.0 1318,1621.0" fill="none" stroke="#2e7d32" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M660,1718.0 C920,1718.0 1058,1213.0 1318,1213.0" fill="none" stroke="#c25a00" stroke-width="1.4" stroke-opacity="0.75" marker-end="url(#ar)"/>
-<path d="M666,1311.0 H676 V1360.0 H666" fill="none" stroke="#00796b" stroke-width="2.2"/>
-<text x="684.0" y="1333.5" font-size="11.5" fill="#00796b" text-anchor="start" font-weight="bold">b 的栈</text>
-<text x="684.0" y="1349.5" font-size="10.5" fill="#00796b" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x20fa0–0x24fb0</text>
-<path d="M666,1378.0 H676 V1437.6 H666" fill="none" stroke="#2e7d32" stroke-width="2.2"/>
-<text x="684.0" y="1405.8" font-size="11.5" fill="#2e7d32" text-anchor="start" font-weight="bold">a 的栈</text>
-<text x="684.0" y="1421.8" font-size="10.5" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x24fe0–0x28ff0</text>
-<text x="50.0" y="1764.0" font-size="12.8" fill="#333" text-anchor="start" font-weight="normal">• 三个线程的内核侧各有一份（struct proc、内核栈页、trapframe），物理页各不相同；用户侧只有一份页表，同一个 VA 在三个线程里翻译成同一个 PA。</text>
-<text x="50.0" y="1788.0" font-size="12.8" fill="#333" text-anchor="start" font-weight="normal">• 同一个 thread_boot（VA 0x3fefffa898）在 a、b 里都翻译成 PA 0x3bb898：页缓存里的 libc 第 5 页，sh、ls 等别的进程映射的也是它。</text>
-<text x="50.0" y="1812.0" font-size="12.8" fill="#333" text-anchor="start" font-weight="normal">• 线程栈的 VA 连续，PA 不连续：b 的栈 VA 0x20fa0–0x24fb0 跨 5 页，只有碰过的两页有物理页（0x24e000、0x260000），中间 3 页还是空的。</text>
-<text x="50.0" y="1836.0" font-size="12.8" fill="#333" text-anchor="start" font-weight="normal">• 0x24000 这一页同时装着 b 的栈顶和 a 的栈底，两个栈之间没有保护页。ld-xv6.so 的两个 VA 页指向同一个物理页 0x3ae000。</text>
-<text x="30.0" y="1896.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">源码：kernel/core/proc.c do_clone / threadclone / mmu_trace_thread；kernel/core/sysproc.c sys_clone；user/thread.c thread_create / thread_boot；user/ldso.c load_libc；user/threadtest.c。</text>
-<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="987" height="446" patternTransform="rotate(-30)"><text x="64" y="223" font-family="Helvetica, Arial, sans-serif" font-size="64" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="557" y="407" font-family="Helvetica, Arial, sans-serif" font-size="64" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="2100" height="1910" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+<rect x="30.0" y="892.0" width="2040.0" height="1086.0" rx="10" fill="#fcfcfd" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="50.0" y="924.0" font-size="18" fill="#333" text-anchor="start" font-weight="bold">两个线程的虚拟地址分列左右，物理地址在中间：左边 tid 18（线程 a），右边 tid 19（线程 b）</text>
+<text x="50.0" y="950.0" font-size="12.5" fill="#666" text-anchor="start" font-weight="normal">每条连线是一次地址翻译。绿 = 页缓存里的页（全系统共用）；橙 = 私有页；虚线框 = 在 VMA 或 brk 里但还没有物理页。粗线 = 这个线程自己在用的页：绿色是 a 的，青色是 b 的。</text>
+<text x="415.0" y="1002.0" font-size="16" fill="#2e7d32" text-anchor="middle" font-weight="bold">tid 18 · 线程 a 的虚拟地址</text>
+<text x="1050.0" y="1002.0" font-size="16" fill="#c25a00" text-anchor="middle" font-weight="bold">物理地址（按地址排序）</text>
+<text x="1685.0" y="1002.0" font-size="16" fill="#00796b" text-anchor="middle" font-weight="bold">tid 19 · 线程 b 的虚拟地址</text>
+<rect x="810.0" y="1030.0" width="480.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="822.0" y="1051.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x24e000</text>
+<text x="960.0" y="1051.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆页（VA 0x20000）</text>
+<rect x="810.0" y="1066.0" width="480.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="822.0" y="1087.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x252000</text>
+<text x="960.0" y="1087.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆页（VA 0x9000）</text>
+<rect x="810.0" y="1102.0" width="480.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="822.0" y="1123.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x25a000</text>
+<text x="960.0" y="1123.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">tid 18 的内核栈（VA 0xffffffbffffde000）</text>
+<rect x="810.0" y="1138.0" width="480.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="822.0" y="1159.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x25f000</text>
+<text x="960.0" y="1159.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆页（VA 0x28000）：a 的栈顶</text>
+<rect x="810.0" y="1174.0" width="480.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="822.0" y="1195.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x260000</text>
+<text x="960.0" y="1195.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆页（VA 0x24000）：b 栈顶 + a 栈底</text>
+<rect x="810.0" y="1210.0" width="480.0" height="32.0" rx="3" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.2"/>
+<text x="822.0" y="1231.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x262000</text>
+<text x="960.0" y="1231.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">pid 17 的内核栈（VA 0xffffffbffffe0000）</text>
+<rect x="810.0" y="1246.0" width="480.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="822.0" y="1267.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x265000</text>
+<text x="960.0" y="1267.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">libc 数据页的私有副本</text>
+<rect x="810.0" y="1282.0" width="480.0" height="32.0" rx="3" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.2"/>
+<text x="822.0" y="1303.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x266000</text>
+<text x="960.0" y="1303.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal">TTBR0 根页表（L1），三个任务共用</text>
+<rect x="810.0" y="1318.0" width="480.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="822.0" y="1339.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x267000</text>
+<text x="960.0" y="1339.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">threadtest 文件第 0 页（页缓存）</text>
+<rect x="810.0" y="1354.0" width="480.0" height="32.0" rx="3" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1.2"/>
+<text x="822.0" y="1375.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x270000</text>
+<text x="960.0" y="1375.0" font-size="12" fill="#00796b" text-anchor="start" font-weight="bold">tid 19 的内核栈（VA 0xffffffbffffdc000）</text>
+<rect x="810.0" y="1390.0" width="480.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="822.0" y="1411.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x27a000</text>
+<text x="960.0" y="1411.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">threadtest 含 .bss 的页（exec 时 kalloc）</text>
+<rect x="810.0" y="1426.0" width="480.0" height="32.0" rx="3" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="822.0" y="1447.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x27b000</text>
+<text x="960.0" y="1447.0" font-size="12" fill="#666" text-anchor="start" font-weight="bold">保护页的物理页（EL0 不可访问）</text>
+<rect x="810.0" y="1462.0" width="480.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="822.0" y="1483.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x27c000–0x27f000</text>
+<text x="960.0" y="1483.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">主栈 4 页</text>
+<rect x="810.0" y="1498.0" width="480.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="822.0" y="1519.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3ae000</text>
+<text x="960.0" y="1519.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">ld-xv6.so 第 0 页（页缓存，映射两次）</text>
+<rect x="810.0" y="1534.0" width="480.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="822.0" y="1555.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3b6000</text>
+<text x="960.0" y="1555.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 2 页（页缓存）</text>
+<rect x="810.0" y="1570.0" width="480.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="822.0" y="1591.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3b7000</text>
+<text x="960.0" y="1591.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 1 页（页缓存）</text>
+<rect x="810.0" y="1606.0" width="480.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="822.0" y="1627.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3b9000</text>
+<text x="960.0" y="1627.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 3 页（页缓存）</text>
+<rect x="810.0" y="1642.0" width="480.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="822.0" y="1663.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3ba000</text>
+<text x="960.0" y="1663.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 4 页（页缓存）</text>
+<rect x="810.0" y="1678.0" width="480.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="822.0" y="1699.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3bb000</text>
+<text x="960.0" y="1699.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 5 页（页缓存）</text>
+<rect x="810.0" y="1714.0" width="480.0" height="32.0" rx="3" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.2"/>
+<text x="822.0" y="1735.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x8016000</text>
+<text x="960.0" y="1735.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal">slab 页：vmspace 在 +0x960</text>
+<rect x="810.0" y="1750.0" width="480.0" height="32.0" rx="3" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.2"/>
+<text x="822.0" y="1771.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x8035000</text>
+<text x="960.0" y="1771.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal">三个 struct proc（+0x7d0/+0x960/+0xaf0）</text>
+<rect x="810.0" y="1786.0" width="480.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="822.0" y="1807.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x803d000</text>
+<text x="960.0" y="1807.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 文件第 0 页（页缓存）</text>
+<rect x="240.0" y="1018.0" width="350.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="230.0" y="1039.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x0000</text>
+<text x="250.0" y="1039.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">threadtest .text</text>
+<rect x="240.0" y="1054.0" width="350.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="230.0" y="1075.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1000</text>
+<text x="250.0" y="1075.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">threadtest .data/.bss（counter）</text>
+<rect x="240.0" y="1090.0" width="350.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="230.0" y="1111.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x2000</text>
+<text x="250.0" y="1111.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">ld-xv6.so .text</text>
+<rect x="240.0" y="1126.0" width="350.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="230.0" y="1147.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3000</text>
+<text x="250.0" y="1147.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">ld-xv6.so .data</text>
+<rect x="240.0" y="1162.0" width="350.0" height="30.0" rx="3" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="230.0" y="1182.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x4000</text>
+<text x="250.0" y="1182.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">保护页（PTE_U 已清）</text>
+<rect x="240.0" y="1196.0" width="350.0" height="44.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="230.0" y="1223.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x5000</text>
+<text x="250.0" y="1223.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">主栈 4 页（到 0x8fff）</text>
+<rect x="240.0" y="1244.0" width="350.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="230.0" y="1265.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x9000</text>
+<text x="250.0" y="1265.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆第 1 页</text>
+<rect x="240.0" y="1280.0" width="350.0" height="26.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="230.0" y="1298.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa000</text>
+<text x="250.0" y="1298.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">堆 0xa000–0x1ffff：没碰过</text>
+<rect x="240.0" y="1310.0" width="350.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="230.0" y="1331.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x20000</text>
+<text x="250.0" y="1331.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆：b 的 start、b 栈底</text>
+<rect x="240.0" y="1346.0" width="350.0" height="24.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="230.0" y="1363.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x21000</text>
+<text x="250.0" y="1363.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">0x21000–0x23fff：没碰过</text>
+<rect x="240.0" y="1374.0" width="350.0" height="36.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="230.0" y="1397.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x24000</text>
+<text x="250.0" y="1397.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆：b 栈顶、a 栈底</text>
+<rect x="492.0" y="1382.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="538.0" y="1396.0" font-size="10.8" fill="#2e7d32" text-anchor="middle" font-weight="bold">tid 18 x0</text>
+<rect x="240.0" y="1414.0" width="350.0" height="24.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="230.0" y="1431.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x25000</text>
+<text x="250.0" y="1431.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">0x25000–0x27fff：没碰过</text>
+<rect x="240.0" y="1442.0" width="350.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="230.0" y="1463.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x28000</text>
+<text x="250.0" y="1463.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆：a 栈顶（brk 0x29000）</text>
+<rect x="492.0" y="1448.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="538.0" y="1462.0" font-size="10.8" fill="#2e7d32" text-anchor="middle" font-weight="bold">tid 18 sp</text>
+<rect x="240.0" y="1478.0" width="350.0" height="24.0" rx="3" fill="#f4f4f4" fill-opacity="1" stroke="#ccc" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="230.0" y="1495.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…</text>
+<text x="250.0" y="1495.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">0x29000 – 0x3fefff4fff：没有映射</text>
+<rect x="240.0" y="1506.0" width="350.0" height="28.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="230.0" y="1525.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff5000</text>
+<text x="250.0" y="1525.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 0 页</text>
+<rect x="240.0" y="1538.0" width="350.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="230.0" y="1556.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff6000</text>
+<text x="250.0" y="1556.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 1 页</text>
+<rect x="240.0" y="1568.0" width="350.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="230.0" y="1586.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff7000</text>
+<text x="250.0" y="1586.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 2 页</text>
+<rect x="240.0" y="1598.0" width="350.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="230.0" y="1616.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff8000</text>
+<text x="250.0" y="1616.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 3 页</text>
+<rect x="240.0" y="1628.0" width="350.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="230.0" y="1648.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff9000</text>
+<text x="250.0" y="1648.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 4 页（__syscall）</text>
+<rect x="240.0" y="1662.0" width="350.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="230.0" y="1682.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefffa000</text>
+<text x="250.0" y="1682.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 5 页（thread_boot）</text>
+<rect x="492.0" y="1667.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="538.0" y="1681.0" font-size="10.8" fill="#2e7d32" text-anchor="middle" font-weight="bold">tid 18 elr</text>
+<rect x="240.0" y="1696.0" width="350.0" height="26.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="230.0" y="1714.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefffb000</text>
+<text x="250.0" y="1714.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">libc 代码第 6–9 页：没碰过</text>
+<rect x="240.0" y="1726.0" width="350.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="230.0" y="1747.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3feffff000</text>
+<text x="250.0" y="1747.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">libc 数据页（文件第 9 页）</text>
+<rect x="240.0" y="1762.0" width="350.0" height="32.0" rx="3" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.2"/>
+<text x="230.0" y="1783.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x…8035960</text>
+<text x="250.0" y="1783.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold">struct proc  0xffffff8008035960</text>
+<rect x="240.0" y="1798.0" width="350.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="230.0" y="1819.0" font-size="12" fill="#7b3fb3" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x…fffde000</text>
+<text x="250.0" y="1819.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">内核栈  0xffffffbffffde000</text>
+<path d="M590,1034.0 C700,1034.0 696,1334.0 806,1334.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1070.0 C700,1070.0 696,1406.0 806,1406.0" fill="none" stroke="#c25a00" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1106.0 C700,1106.0 696,1514.0 806,1514.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1142.0 C700,1142.0 696,1514.0 806,1514.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1177.0 C700,1177.0 696,1442.0 806,1442.0" fill="none" stroke="#666" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1218.0 C700,1218.0 696,1478.0 806,1478.0" fill="none" stroke="#c25a00" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1260.0 C700,1260.0 696,1082.0 806,1082.0" fill="none" stroke="#c25a00" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1326.0 C700,1326.0 696,1046.0 806,1046.0" fill="none" stroke="#c25a00" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1520.0 C700,1520.0 696,1802.0 806,1802.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1551.0 C700,1551.0 696,1586.0 806,1586.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1581.0 C700,1581.0 696,1550.0 806,1550.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1611.0 C700,1611.0 696,1622.0 806,1622.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1643.0 C700,1643.0 696,1658.0 806,1658.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1742.0 C700,1742.0 696,1262.0 806,1262.0" fill="none" stroke="#c25a00" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M590,1392.0 C700,1392.0 696,1190.0 806,1190.0" fill="none" stroke="#2e7d32" stroke-width="2.8" stroke-opacity="0.95" marker-end="url(#ar)"/>
+<path d="M590,1458.0 C700,1458.0 696,1154.0 806,1154.0" fill="none" stroke="#2e7d32" stroke-width="2.8" stroke-opacity="0.95" marker-end="url(#ar)"/>
+<path d="M590,1677.0 C700,1677.0 696,1694.0 806,1694.0" fill="none" stroke="#2e7d32" stroke-width="2.8" stroke-opacity="0.95" marker-end="url(#ar)"/>
+<path d="M590,1778.0 C700,1778.0 696,1766.0 806,1766.0" fill="none" stroke="#2e7d32" stroke-width="2.8" stroke-opacity="0.95" marker-end="url(#ar)"/>
+<path d="M590,1814.0 C700,1814.0 696,1118.0 806,1118.0" fill="none" stroke="#2e7d32" stroke-width="2.8" stroke-opacity="0.95" marker-end="url(#ar)"/>
+<path d="M140,1402.0 H130 V1461.6 H140" fill="none" stroke="#2e7d32" stroke-width="2.4"/>
+<text x="122.0" y="1417.8" font-size="12.5" fill="#2e7d32" text-anchor="end" font-weight="bold">a 的栈</text>
+<text x="122.0" y="1435.8" font-size="11" fill="#2e7d32" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x24fe0</text>
+<text x="122.0" y="1450.8" font-size="11" fill="#2e7d32" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">–0x28ff0</text>
+<rect x="1510.0" y="1018.0" width="350.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="1870.0" y="1039.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x0000</text>
+<text x="1520.0" y="1039.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">threadtest .text</text>
+<rect x="1510.0" y="1054.0" width="350.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="1870.0" y="1075.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1000</text>
+<text x="1520.0" y="1075.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">threadtest .data/.bss（counter）</text>
+<rect x="1510.0" y="1090.0" width="350.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="1870.0" y="1111.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x2000</text>
+<text x="1520.0" y="1111.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">ld-xv6.so .text</text>
+<rect x="1510.0" y="1126.0" width="350.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="1870.0" y="1147.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3000</text>
+<text x="1520.0" y="1147.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">ld-xv6.so .data</text>
+<rect x="1510.0" y="1162.0" width="350.0" height="30.0" rx="3" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="1870.0" y="1182.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x4000</text>
+<text x="1520.0" y="1182.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">保护页（PTE_U 已清）</text>
+<rect x="1510.0" y="1196.0" width="350.0" height="44.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="1870.0" y="1223.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x5000</text>
+<text x="1520.0" y="1223.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">主栈 4 页（到 0x8fff）</text>
+<rect x="1510.0" y="1244.0" width="350.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="1870.0" y="1265.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x9000</text>
+<text x="1520.0" y="1265.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆第 1 页</text>
+<rect x="1510.0" y="1280.0" width="350.0" height="26.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="1870.0" y="1298.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa000</text>
+<text x="1520.0" y="1298.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">堆 0xa000–0x1ffff：没碰过</text>
+<rect x="1510.0" y="1310.0" width="350.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="1870.0" y="1331.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x20000</text>
+<text x="1520.0" y="1331.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆：b 的 start、b 栈底</text>
+<rect x="1762.0" y="1316.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
+<text x="1808.0" y="1330.0" font-size="10.8" fill="#00796b" text-anchor="middle" font-weight="bold">tid 19 x0</text>
+<rect x="1510.0" y="1346.0" width="350.0" height="24.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="1870.0" y="1363.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x21000</text>
+<text x="1520.0" y="1363.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">0x21000–0x23fff：没碰过</text>
+<rect x="1510.0" y="1374.0" width="350.0" height="36.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="1870.0" y="1397.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x24000</text>
+<text x="1520.0" y="1397.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆：b 栈顶、a 栈底</text>
+<rect x="1762.0" y="1382.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
+<text x="1808.0" y="1396.0" font-size="10.8" fill="#00796b" text-anchor="middle" font-weight="bold">tid 19 sp</text>
+<rect x="1510.0" y="1414.0" width="350.0" height="24.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="1870.0" y="1431.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x25000</text>
+<text x="1520.0" y="1431.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">0x25000–0x27fff：没碰过</text>
+<rect x="1510.0" y="1442.0" width="350.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="1870.0" y="1463.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x28000</text>
+<text x="1520.0" y="1463.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">堆：a 栈顶（brk 0x29000）</text>
+<rect x="1510.0" y="1478.0" width="350.0" height="24.0" rx="3" fill="#f4f4f4" fill-opacity="1" stroke="#ccc" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="1870.0" y="1495.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…</text>
+<text x="1520.0" y="1495.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">0x29000 – 0x3fefff4fff：没有映射</text>
+<rect x="1510.0" y="1506.0" width="350.0" height="28.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="1870.0" y="1525.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff5000</text>
+<text x="1520.0" y="1525.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 0 页</text>
+<rect x="1510.0" y="1538.0" width="350.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="1870.0" y="1556.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff6000</text>
+<text x="1520.0" y="1556.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 1 页</text>
+<rect x="1510.0" y="1568.0" width="350.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="1870.0" y="1586.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff7000</text>
+<text x="1520.0" y="1586.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 2 页</text>
+<rect x="1510.0" y="1598.0" width="350.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="1870.0" y="1616.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff8000</text>
+<text x="1520.0" y="1616.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 3 页</text>
+<rect x="1510.0" y="1628.0" width="350.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="1870.0" y="1648.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff9000</text>
+<text x="1520.0" y="1648.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 4 页（__syscall）</text>
+<rect x="1510.0" y="1662.0" width="350.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="1870.0" y="1682.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefffa000</text>
+<text x="1520.0" y="1682.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 5 页（thread_boot）</text>
+<rect x="1762.0" y="1667.0" width="92.0" height="20.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
+<text x="1808.0" y="1681.0" font-size="10.8" fill="#00796b" text-anchor="middle" font-weight="bold">tid 19 elr</text>
+<rect x="1510.0" y="1696.0" width="350.0" height="26.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="1870.0" y="1714.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefffb000</text>
+<text x="1520.0" y="1714.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal">libc 代码第 6–9 页：没碰过</text>
+<rect x="1510.0" y="1726.0" width="350.0" height="32.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="1870.0" y="1747.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3feffff000</text>
+<text x="1520.0" y="1747.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">libc 数据页（文件第 9 页）</text>
+<rect x="1510.0" y="1762.0" width="350.0" height="32.0" rx="3" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.2"/>
+<text x="1870.0" y="1783.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x…8035af0</text>
+<text x="1520.0" y="1783.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="bold">struct proc  0xffffff8008035af0</text>
+<rect x="1510.0" y="1798.0" width="350.0" height="32.0" rx="3" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1.2"/>
+<text x="1870.0" y="1819.0" font-size="12" fill="#7b3fb3" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x…fffdc000</text>
+<text x="1520.0" y="1819.0" font-size="12" fill="#00796b" text-anchor="start" font-weight="bold">内核栈  0xffffffbffffdc000</text>
+<path d="M1510,1034.0 C1400,1034.0 1404,1334.0 1294,1334.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1070.0 C1400,1070.0 1404,1406.0 1294,1406.0" fill="none" stroke="#c25a00" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1106.0 C1400,1106.0 1404,1514.0 1294,1514.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1142.0 C1400,1142.0 1404,1514.0 1294,1514.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1177.0 C1400,1177.0 1404,1442.0 1294,1442.0" fill="none" stroke="#666" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1218.0 C1400,1218.0 1404,1478.0 1294,1478.0" fill="none" stroke="#c25a00" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1260.0 C1400,1260.0 1404,1082.0 1294,1082.0" fill="none" stroke="#c25a00" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1458.0 C1400,1458.0 1404,1154.0 1294,1154.0" fill="none" stroke="#c25a00" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1520.0 C1400,1520.0 1404,1802.0 1294,1802.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1551.0 C1400,1551.0 1404,1586.0 1294,1586.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1581.0 C1400,1581.0 1404,1550.0 1294,1550.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1611.0 C1400,1611.0 1404,1622.0 1294,1622.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1643.0 C1400,1643.0 1404,1658.0 1294,1658.0" fill="none" stroke="#2e7d32" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1742.0 C1400,1742.0 1404,1262.0 1294,1262.0" fill="none" stroke="#c25a00" stroke-width="1.2" stroke-opacity="0.55" marker-end="url(#ar)"/>
+<path d="M1510,1326.0 C1400,1326.0 1404,1046.0 1294,1046.0" fill="none" stroke="#00796b" stroke-width="2.8" stroke-opacity="0.95" marker-end="url(#ar)"/>
+<path d="M1510,1392.0 C1400,1392.0 1404,1190.0 1294,1190.0" fill="none" stroke="#00796b" stroke-width="2.8" stroke-opacity="0.95" marker-end="url(#ar)"/>
+<path d="M1510,1677.0 C1400,1677.0 1404,1694.0 1294,1694.0" fill="none" stroke="#00796b" stroke-width="2.8" stroke-opacity="0.95" marker-end="url(#ar)"/>
+<path d="M1510,1778.0 C1400,1778.0 1404,1766.0 1294,1766.0" fill="none" stroke="#00796b" stroke-width="2.8" stroke-opacity="0.95" marker-end="url(#ar)"/>
+<path d="M1510,1814.0 C1400,1814.0 1404,1370.0 1294,1370.0" fill="none" stroke="#00796b" stroke-width="2.8" stroke-opacity="0.95" marker-end="url(#ar)"/>
+<path d="M1960,1335.0 H1970 V1384.0 H1960" fill="none" stroke="#00796b" stroke-width="2.4"/>
+<text x="1978.0" y="1345.5" font-size="12.5" fill="#00796b" text-anchor="start" font-weight="bold">b 的栈</text>
+<text x="1978.0" y="1363.5" font-size="11" fill="#00796b" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x20fa0</text>
+<text x="1978.0" y="1378.5" font-size="11" fill="#00796b" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">–0x24fb0</text>
+<text x="50.0" y="1856.0" font-size="12.8" fill="#333" text-anchor="start" font-weight="normal">• 左右两列的用户部分（0x0 – 0x3feffff000）完全一样：两个线程用同一张页表（TTBR0 = 0x266000），同一个 VA 翻译成同一个 PA。主线程 pid 17 也用这张表。</text>
+<text x="50.0" y="1880.0" font-size="12.8" fill="#333" text-anchor="start" font-weight="normal">• 不同的是各自用哪一段：a 的 sp 在 0x28000 页（PA 0x25f000），b 的 sp 在 0x24000 页（PA 0x260000）；elr 相同，都落在 libc 第 5 页（PA 0x3bb000）。</text>
+<text x="50.0" y="1904.0" font-size="12.8" fill="#333" text-anchor="start" font-weight="normal">• 最下面两行是内核地址（TTBR1）。内核映射也是共用的，这里每列只列该线程自己的 struct proc 和内核栈：内核栈是不同的物理页，两个 struct proc 在同一个 slab 页里，偏移不同。</text>
+<text x="50.0" y="1928.0" font-size="12.8" fill="#333" text-anchor="start" font-weight="normal">• 线程栈的 VA 连续，PA 不连续：每个栈跨 5 页，只有碰过的首尾两页有物理页，中间 3 页还是空的。</text>
+<text x="50.0" y="1952.0" font-size="12.8" fill="#333" text-anchor="start" font-weight="normal">• 0x24000 这一页同时装着 b 的栈顶和 a 的栈底，两个栈之间没有保护页。ld-xv6.so 的两个 VA 页指向同一个物理页 0x3ae000。</text>
+<text x="30.0" y="2004.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">源码：kernel/core/proc.c do_clone / threadclone / mmu_trace_thread；kernel/core/sysproc.c sys_clone；user/thread.c thread_create / thread_boot；user/ldso.c load_libc；user/threadtest.c。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="1043" height="471" patternTransform="rotate(-30)"><text x="67" y="235" font-family="Helvetica, Arial, sans-serif" font-size="67" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="589" y="431" font-family="Helvetica, Arial, sans-serif" font-size="67" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="2100" height="2018" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>
