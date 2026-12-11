@@ -147,7 +147,7 @@
 <circle cx="1260" cy="280" r="8" fill="none" stroke="#2e7d32"/>
 <text x="1260.0" y="284.0" font-size="10.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">3</text>
 <text x="1276.0" y="284.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">写数据页（先清 .bss 尾，再 relocate 写 .got）</text>
-<text x="1276.0" y="305.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 页还不在：kalloc + file_fill_page，直接成私有页（已映射缓存页则 cow_break 复制）</text>
+<text x="1276.0" y="305.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 页还不在：先读进页缓存再复制（do_cow_fault）；已映射缓存页则 cow_break 复制</text>
 <text x="1276.0" y="326.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">→ 只有被写的 1 页变成私有副本</text>
 <text x="1276.0" y="347.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">代码页全系统一份；内存紧时没写过的页可直接丢掉，</text>
 <text x="1276.0" y="368.0" font-size="11.8" fill="#444" text-anchor="start" font-weight="normal">下次缺页再从文件读（匿名页只能换出到 swap）</text>
@@ -230,8 +230,8 @@
 <path d="M1784,504 H1808 V727 H1767.0" fill="none" stroke="#c62828" stroke-width="1.4" marker-end="url(#ar)"/>
 <path d="M1808,727 V827 H1767.0" fill="none" stroke="#c62828" stroke-width="1.4" marker-end="url(#ar)"/>
 <text x="1800.0" y="764.0" font-size="10.5" fill="#c62828" text-anchor="end" font-weight="normal">清 .bss 尾：写缺页，页不在</text>
-<text x="1800.0" y="778.0" font-size="10.5" fill="#c62828" text-anchor="end" font-weight="bold">kalloc + 从块缓存读 ②③</text>
-<text x="1800.0" y="792.0" font-size="10.5" fill="#c62828" text-anchor="end" font-weight="normal">数据页不进页缓存</text>
+<text x="1800.0" y="778.0" font-size="10.5" fill="#c62828" text-anchor="end" font-weight="bold">文件页进页缓存 ②③，再复制</text>
+<text x="1800.0" y="792.0" font-size="10.5" fill="#c62828" text-anchor="end" font-weight="normal">私有副本每进程一份</text>
 <rect x="1258.0" y="876.0" width="546.0" height="30.0" rx="5" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1"/>
 <text x="1531.0" y="896.0" font-size="12.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">2 个进程：10 + 2 × 1 = 12 页；N 个：10 + N × 1</text>
 <rect x="30.0" y="946.0" width="14.0" height="14.0" rx="2" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1"/>
@@ -271,7 +271,7 @@
 <rect x="750.0" y="1058.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="760.0" y="1076.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">内核缺页时，用到哪页拷哪页</text>
 <rect x="1270.0" y="1058.0" width="560.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="1280.0" y="1076.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">代码页读：不拷；数据页写缺页：kalloc + 读入</text>
+<text x="1280.0" y="1076.0" font-size="11.8" fill="#222" text-anchor="start" font-weight="normal">代码页读：不拷；数据页写缺页：从缓存页复制</text>
 <rect x="30.0" y="1084.0" width="200.0" height="26.0" rx="0" fill="#f3f5f7" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <text x="40.0" y="1102.0" font-size="12" fill="#222" text-anchor="start" font-weight="bold">每个进程拷几页</text>
 <rect x="230.0" y="1084.0" width="520.0" height="26.0" rx="0" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>

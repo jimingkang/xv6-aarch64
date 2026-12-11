@@ -714,7 +714,7 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
 \begin{itemize}
   \item \textbf{A 栏，匿名内存 + \code{pread}（cd17b70 之前的实际代码）}：VMA 的 \code{vm\_file = 0}。ld-xv6 一次把 11 页全部读进来，每页先在缺页时清零一次，再被 \code{pread} 覆盖。
   \item \textbf{B 栏，假设的中间状态（从未提交）}：ld-xv6 已改用文件映射，但内核还是改动前的缺页处理。VMA 记着文件和页号，缺页时才用 \code{file\_fill\_page} 读入，但每次都 \code{kalloc} 一页新的。所以 A、B 两栏的每个进程都各拷一份。cd17b70 同时改了用户态和内核，历史上是从 A 直接到 C。
-  \item \textbf{C 栏，现在的 xv6，也是 Linux 的做法}：读缺页查页缓存，PTE 直接指向缓存页（只读，加 \code{PTE\_COW}），已映射缓存页的页被写时才复制。libc 的数据页由 ld-xv6 清 .bss 尾部时第一次碰到，是写缺页且页还不在，所以直接 \code{kalloc} 后从块缓存读入，成为私有页，不进页缓存。两个进程合起来，从 22 页降到 $10 + 2\times1 = 12$ 页。
+  \item \textbf{C 栏，现在的 xv6，也是 Linux 的做法}：读缺页查页缓存，PTE 直接指向缓存页（只读，加 \code{PTE\_COW}），已映射缓存页的页被写时才复制。libc 的数据页由 ld-xv6 清 .bss 尾部时第一次碰到，是写缺页且页还不在：内核先把文件页读进页缓存，再复制出私有页（Linux \code{do\_cow\_fault}）。两个进程合起来，从 22 页降到 $10 + 2\times1 = 12$ 页。
 \end{itemize}
 
 \begin{figure}[p]
@@ -775,11 +775,12 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
   \item \code{PcacheFilled}：累计从文件读入缓存的页数；
   \item \code{PcachePrivMap}：累计私有映射直接使用缓存页的缺页次数。
 \end{itemize}
+后来又加了 \code{PcachePrivCopy}：私有映射里页还不在就被写、于是从缓存页复制的缺页次数。
 
 \paragraph{共享的过程.} 图~\ref{fig:pcache-share} 跟着 libc 的代码页 P4（\code{printf} 所在的文件第 4 页）和数据页走了 8 步：mmap、写缺页、读缺页不命中、读缺页命中、fork、写时复制、退出、最后一个映射消失。
 \begin{itemize}
   \item 代码页：只有第一次读缺页时从块缓存拷贝；之后每个映射只是让 \code{mapcount} 和 \code{page\_count} 各加 1。
-  \item 数据页：ld-xv6 先写它，写缺页直接走私有分支，不进页缓存，每个进程一份。
+  \item 数据页：ld-xv6 先写它。图中第 2 步是 cd17b70 时的做法：写缺页直接走私有分支，文件页不进页缓存。现在先把文件页读进页缓存再复制。两种做法私有页都是每个进程一份。
 \end{itemize}
 
 \begin{figure}[p]
@@ -825,11 +826,11 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
       \item \code{do\_mmap} 定地址（\code{get\_unmapped\_area} 从 \code{MMAP\_TOP} 往下找，\code{MAP\_FIXED} 则先 \code{\_\_do\_munmap}），然后分配并填好一个 \code{vm\_area\_struct}，其中 \code{vm\_file = filedup(f)}，最后 \code{vma\_link} 把它按地址插入链表；
       \item 页表和页缓存都不动，所以 mmap 一个 1\,GB 文件，内存不涨。
     \end{itemize}
-  \item \textbf{例子：ld-xv6 按段映射 libc}：先用 \code{MAP\_PRIVATE} 把整个镜像映射成 R|X（这一步就是代码段的映射），再用 \code{MAP\_FIXED} 把数据页覆盖映射成可写（\code{vm\_pgoff} 为 9）；清零 .bss 尾部的那次写缺页让数据页成为私有页，而代码页由读缺页映射页缓存里的页，全系统只有一份；
+  \item \textbf{例子：ld-xv6 按段映射 libc}：先用 \code{MAP\_PRIVATE} 把整个镜像映射成 R|X（这一步就是代码段的映射），再用 \code{MAP\_FIXED} 把数据页覆盖映射成可写（\code{vm\_pgoff} 为 9）；清零 .bss 尾部的那次写缺页先把文件页读进页缓存，再复制出私有页，而代码页由读缺页映射页缓存里的页，全系统只有一份；
   \item \textbf{第一次访问时缺页、分配}：经 \code{usertrap} $\to$ \code{handle\_user\_mm\_fault} $\to$ \code{\_\_handle\_mm\_fault}，先 \code{find\_vma}，再算出文件内页号，然后按 VMA 的类型分支：
     \begin{itemize}
       \item 共享文件映射：使用页缓存里的页；
-      \item 私有文件映射：读时共享页缓存的页，写时复制；
+      \item 私有文件映射：读时共享页缓存的页，写时复制；页还不在就先写时，也先读进页缓存再复制；
       \item 私有匿名映射：分配并清零的私有页；
       \item 共享匿名映射：清零的页放进页缓存，键是 \code{shm\_object}；
       \item 设备：PTE 在 mmap 时已装好，不会缺页。

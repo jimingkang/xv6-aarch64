@@ -100,7 +100,7 @@ def main():
             ('', '→ 查页缓存（inode, 页号）：有就直接映射，没有才读一次', False),
             ('', '→ PTE 设成只读，mapcount++，不拷贝', False),
             ('3', '写数据页（先清 .bss 尾，再 relocate 写 .got）', True),
-            ('', '→ 页还不在：kalloc + file_fill_page，直接成私有页（已映射缓存页则 cow_break 复制）', False),
+            ('', '→ 页还不在：先读进页缓存再复制（do_cow_fault）；已映射缓存页则 cow_break 复制', False),
             ('', '→ 只有被写的 %d 页变成私有副本' % ndata, False),
             ('', '代码页全系统一份；内存紧时没写过的页可直接丢掉，', False),
             ('', '下次缺页再从文件读（匿名页只能换出到 swap）', False),
@@ -168,8 +168,8 @@ def main():
             path(s, f'M{x + lw - 40},{by + 20} H{ex} V{ya + 13} H{dxp + cw / 2 + 2}', R, sw=1.4)
             path(s, f'M{ex},{ya + 13} V{yb + 13} H{dxp + cw / 2 + 2}', R, sw=1.4)
             s.text(ex - 8, ya + 50, '清 .bss 尾：写缺页，页不在', size=10.5, fill=R, anchor='end')
-            s.text(ex - 8, ya + 64, 'kalloc + 从块缓存读 ②③', size=10.5, fill=R, weight='bold', anchor='end')
-            s.text(ex - 8, ya + 78, '数据页不进页缓存', size=10.5, fill=R, anchor='end')
+            s.text(ex - 8, ya + 64, '文件页进页缓存 ②③，再复制', size=10.5, fill=R, weight='bold', anchor='end')
+            s.text(ex - 8, ya + 78, '私有副本每进程一份', size=10.5, fill=R, anchor='end')
         else:
             for lab, yp in (('进程 A', ya), ('进程 B', yb)):
                 strip(s, sx, yp, ncode, ndata, cw, ch, C['lblue'], C['lorange'], label=lab)
@@ -209,7 +209,7 @@ def main():
         ('', 'A 匿名内存 + pread（原 ld-xv6）', 'B 假设：文件映射 + 旧缺页', 'C 文件映射 + 页缓存（xv6 现在；Linux）'),
         ('VMA 记录', 'vm_file = 0，只知道「一段要清零的内存」', 'vm_file = libc.so，vm_pgoff = 页号', '同 B'),
         ('页的初始内容', '全 0；内容由 ld-xv6 用 pread 写进去', '文件对应页（内核缺页时读）', '文件对应页（页缓存里那一页）'),
-        ('谁拷贝、何时拷', '用户态发起，mmap 后一次全拷', '内核缺页时，用到哪页拷哪页', '代码页读：不拷；数据页写缺页：kalloc + 读入'),
+        ('谁拷贝、何时拷', '用户态发起，mmap 后一次全拷', '内核缺页时，用到哪页拷哪页', '代码页读：不拷；数据页写缺页：从缓存页复制'),
         ('每个进程拷几页', f'{npg}（含先清零 {npg} 页）', f'≤ {npg}（碰过的页）', f'{ndata}（只有被写的数据页）'),
         ('两个进程能否共用代码页', '不能：内核不知道两块匿名页内容相同', '不能：私有分支不查页缓存', '能：同一 (inode, 页号) 一份物理页'),
         ('内存紧张时', '只能换出到 swap（xv6 没有 swap）', '同 A', '没写过的页可直接丢，下次缺页再读文件（Linux）'),

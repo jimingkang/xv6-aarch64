@@ -263,8 +263,9 @@ struct cow_stat { uint64 shared, copied, reused; };
 extern struct cow_stat cow_stat;
 // Page cache (kernel/mm/mmap.c): pages now cached, pages ever read into it,
 // private file faults that mapped a cached page instead of copying it,
+// private file faults that stored first and copied a cached page,
 // read() pages served from the cache / filled into it, idle pages reclaimed.
-struct pcache_stat { uint64 pages, filled, private_mapped,
+struct pcache_stat { uint64 pages, filled, private_mapped, private_copied,
                      read_hits, read_fills, reclaimed, exec_mapped; };
 extern struct pcache_stat pcache_stat;
 struct file;

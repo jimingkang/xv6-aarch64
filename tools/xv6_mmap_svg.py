@@ -205,7 +205,7 @@ def main():
     s.text(CX + 14, CY + 108, '↑ libc.so 文件页 0–9（= 代码 VMA）：只有被读缺页碰过的才在；mc = mapcount = 指向它的 PTE 数', size=10.4, fill=G)
     s.text(CX + 12, CY + 130, 'sh 和 ls 两个进程的代码 PTE 都指向这同一批页（只读 + PTE_COW），所以 mapcount = 2', size=10.8, fill='#333',
            weight='bold')
-    s.text(CX + 12, CY + 150, '映射消失后作为干净的空闲页留着，内存不够时回收；数据页、私有匿名页不进这里', size=10.6, fill='#333')
+    s.text(CX + 12, CY + 150, '映射消失后作为干净的空闲页留着，内存不够时回收；数据页的私有副本、私有匿名页不进这里', size=10.6, fill='#333')
     s.text(CX + 12, CY + 170, 'read()/write() 也用这些页：read 从这里拷出，write 写穿后刷新', size=10.6, fill=GR)
     path(s, f'M{IX + 60},{IY + 66} V{CY - 2}', T, sw=1.3, dash=True)
     s.text(IX + 68, IY + 92, '不命中：file_fill_page', size=10.2, fill=T)
@@ -215,9 +215,9 @@ def main():
     QX, QW = 1040, 200
     s.rect(QX, 660, QW, 74, fill=C['lorange'], stroke=O, rx=6, sw=1.4)
     s.text(QX + 10, 680, 'libc 数据页（sh 私有）', size=11.6, weight='bold', fill=O)
-    s.text(QX + 10, 698, 'kalloc + file_fill_page', size=10.2, mono=True)
-    s.text(QX + 10, 714, '清 .bss 尾时写缺页、页不在', size=10, fill='#333')
-    s.text(QX + 10, 728, '→ 直接私有，不进 pcache', size=10, fill='#333')
+    s.text(QX + 10, 698, 'shared_page_get + 复制', size=10.2, mono=True)
+    s.text(QX + 10, 714, '清 .bss 尾时写缺页、页不在：', size=10, fill='#333')
+    s.text(QX + 10, 728, '文件页进 pcache，私有页是副本', size=10, fill='#333')
     s.rect(QX, 748, QW, 62, fill=C['lorange'], stroke=O, rx=6, sw=1.4)
     s.text(QX + 10, 768, '匿名页（sh 私有）', size=11.6, weight='bold', fill=O)
     s.text(QX + 10, 786, 'kalloc + memset 0', size=10.2, mono=True)
@@ -242,8 +242,8 @@ def main():
                              '代码段 va == off，这一步', '已经就是代码段的映射'], G, C['lgreen']),
         ('2  数据段覆盖最后一页', ['mmap(base+0xa000, 0x1000, R|W,', '    MAP_PRIVATE|MAP_FIXED, fd, 0x9000)',
                                   '→ __do_munmap 切掉末页', '→ 新 rw-p VMA，vm_pgoff 9', '（va−off 须是页的整数倍）'], G, C['lgreen']),
-        ('3  清 .bss 尾部', ['zero(base+0xab6c, 0x494)', '→ 写缺页，页还不在：', 'kalloc + file_fill_page',
-                            '成为 A 私有页，不进页缓存', '.bss 超出一页才再 mmap 匿名'], O, C['lorange']),
+        ('3  清 .bss 尾部', ['zero(base+0xab6c, 0x494)', '→ 写缺页，页还不在：', '文件页读进页缓存，',
+                            '再复制成 A 的私有页', '.bss 超出一页才再 mmap 匿名'], O, C['lorange']),
         ('4  close(fd)，重定位', ['VMA 仍持有 vm_file', '重定位写 .got → 改的是', '第 3 步的私有页',
                                  '代码页从未被写过', ''], P, C['lpur']),
         ('5  调用 printf：取指缺页', ['私有文件映射 · 读缺页', 'shared_page_get(libc, 4)', '→ 映射页缓存里那一页',
@@ -288,7 +288,7 @@ def main():
          ['shared_page_get + get_page', 'PTE 只读（VMA 可写则加 PTE_COW）', '和别的进程共用缓存页', '例：libc 代码页',
           '']),
         ('文件 · MAP_PRIVATE · 写（页不在）', O, C['lorange'],
-         ['kalloc + file_fill_page', '直接成为私有页，PTE 可写', '不进页缓存', '例：ld-xv6 清 .bss → libc 数据页',
+         ['shared_page_get：文件页进 pcache', 'kalloc + 复制成私有页，PTE 可写', '（Linux do_cow_fault）', '例：ld-xv6 清 .bss → libc 数据页',
           '已在的 COW 页：cow_break 复制']),
         ('匿名 · MAP_PRIVATE', O, C['lorange'],
          ['kalloc + memset 0', '私有页，PTE 按 VMA 权限', '（Linux 读时先映射共用零页）', '例：malloc 大块、本图匿名 VMA',

@@ -12,7 +12,10 @@
 //
 // Page ownership:
 //   private anonymous, or a private file     one PTE owns a kalloc() page
-//   page that has been written               (shared copy-on-write by fork)
+//   page that has been written               (shared copy-on-write by fork);
+//                                            a store that faults a file page
+//                                            in reads it into the page cache
+//                                            and copies it (do_cow_fault)
 //   private file page, not yet written       the page-cache page itself,
 //                                            mapped read-only + PTE_COW; the
 //                                            PTE holds a page reference and a
@@ -277,6 +280,16 @@ file_key(struct inode *ip, int *persist)
   if(persist)
     *persist = keep;
   return keep ? ((uint64)ip->dev << 32) | ip->inum : (uint64)ip;
+}
+
+// Whether f's file pages stay cached when idle (inode-numbered filesystem).
+static int
+file_persists(struct inode *ip)
+{
+  int persist;
+
+  file_key(ip, &persist);
+  return persist;
 }
 
 static uint64
@@ -893,6 +906,27 @@ __handle_mm_fault(struct vmspace *vm, uint64 va, int flags)
       return r;
     get_page(virt_to_page(P2V(pa)));
     cached = 1;
+  } else if(vma->vm_file && file_persists(vma->vm_file->ip)){
+    // Private file page, first touched by a store: bring the file page into
+    // the page cache, then give this PTE a private copy of it (Linux
+    // do_cow_fault).  The file page stays cached for later readers and
+    // read-faulting mappings.  The inode read lock keeps a write() from
+    // refreshing the cached page while it is copied.
+    struct inode *ip = vma->vm_file->ip;
+    uint64 cpa;
+    char *mem = kalloc();
+    if(mem == 0)
+      return VM_FAULT_OOM;
+    if((r = shared_page_get(vma, index, &cpa)) != VM_FAULT_OK){
+      kfree(mem);
+      return r;
+    }
+    ireadlock(ip);
+    memmove(mem, P2V(cpa), PGSIZE);
+    ireadunlock(ip);
+    pcache_put(vma_key(vma), index, 0);
+    pcache_stat.private_copied++;
+    pa = V2P(mem);
   } else {
     char *mem = kalloc();
     if(mem == 0)

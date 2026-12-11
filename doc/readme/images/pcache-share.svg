@@ -36,7 +36,7 @@
 <rect x="30.0" y="272.0" width="1800.0" height="158.0" rx="7" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
 <circle cx="52" cy="294" r="13" fill="#1f5fae"/>
 <text x="52.0" y="299.0" font-size="13" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
-<text x="74.0" y="299.0" font-size="13.5" fill="#222" text-anchor="start" font-weight="bold">A 先写数据页（清 .bss 尾部）→ 写缺页，页不在</text>
+<text x="74.0" y="299.0" font-size="13.5" fill="#222" text-anchor="start" font-weight="bold">A 先写数据页（清 .bss 尾部）→ 写缺页，页不在（cd17b70 时）</text>
 <text x="74.0" y="324.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">__handle_mm_fault：write = 1，私有分支</text>
 <text x="74.0" y="346.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kalloc → file_fill_page：块缓存 → 新页（拷贝）</text>
 <text x="74.0" y="368.0" font-size="11.5" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">PTE 可写；这一页从一开始就是 A 私有的，</text>
@@ -350,7 +350,7 @@
 <text x="46.0" y="1506.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 只读的代码页：第一个用到它的进程把它读进页缓存，之后的进程缺页时只是让 PTE 指向它，mapcount / page_count 各加 1，不拷贝。</text>
 <text x="46.0" y="1526.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 私有 PTE 多持一个页引用，所以 page_count ≥ 2：若某进程对一个「先读后写」的私有文件页（RO + PTE_COW 的缓存页）写入，cow_break 看到</text>
 <text x="46.0" y="1546.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">  page_count &gt; 1 一定复制，然后 put_user_page 同时减 page_count 和 mapcount——缓存页本身永远不会被私有写入改动。</text>
-<text x="46.0" y="1566.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 数据页若先被写（本图第 2 步），缺页直接走私有分支 kalloc + file_fill_page，根本不进页缓存；libc 的数据页每个进程一份，这是必须的。</text>
+<text x="46.0" y="1566.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 第 2 步是 cd17b70 时的行为。现在按 Linux do_cow_fault：写缺页先把文件第 9 页读进页缓存，再复制出私有页（PcacheFilled、PcachePrivCopy 各 +1）；私有页仍每个进程一份。</text>
 <text x="46.0" y="1586.0" font-size="11.8" fill="#3b2d00" text-anchor="start" font-weight="normal">• 第 8 步是 cd17b70 时的行为；现在 ext2/xv6fs 文件的页在最后一个映射消失后作为干净的空闲页留在缓存里，内存不够时才由 pcache_reclaim 回收。</text>
 <text x="30.0" y="1626.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：kernel/mm/mmap.c __handle_mm_fault / shared_page_get / put_user_page / get_user_page / pcache_put / pcache_free / dup_mmap / zap_range；kernel/mm/vm.c cow_break；user/ldso.c load_libc。</text>
 <g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="846" height="382" patternTransform="rotate(-30)"><text x="55" y="191" font-family="Helvetica, Arial, sans-serif" font-size="55" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="478" y="349" font-family="Helvetica, Arial, sans-serif" font-size="55" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1860" height="1638" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->

@@ -110,6 +110,19 @@ main(int argc, char *argv[])
   // see the old file's cached pages.
   check(unlink(F) == 0, "unlink");
   fd = make_file(5);
+  // A store that faults in a page nothing has read yet: the kernel reads it
+  // into the page cache and copies it (Linux do_cow_fault).  The copy holds
+  // the file's bytes, and neither the store nor a later write() crosses over.
+  pm = mmap(0, PG, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 2 * PG);
+  check(pm != (char *)-1, "mmap private (store first)");
+  pm[0] = '#';
+  check(pm[0] == '#' && pm[1] == pat(2 * PG + 1, 5) && pm[PG - 1] == pat(3 * PG - 1, 5),
+        "store-first private copy");
+  check(pwrite(fd, "W", 1, 2 * PG + 1) == 1 && pm[1] == pat(2 * PG + 1, 5),
+        "store-first copy ignores write()");
+  c = pat(2 * PG + 1, 5);
+  check(pwrite(fd, &c, 1, 2 * PG + 1) == 1, "restore byte");
+  munmap(pm, PG);
   check(fd >= 0 && file_matches(fd, 5, NPG * PG), "recreated file content");
   close(fd);
 

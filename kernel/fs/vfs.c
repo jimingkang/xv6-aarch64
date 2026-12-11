@@ -647,6 +647,8 @@ proc_memread(int iomem, uint64 off, void *dst, int n)
     p = putnum(p, limit, pcache_stat.filled);
     p = putstr(p, limit, " pages\nPcachePrivMap:  ");
     p = putnum(p, limit, pcache_stat.private_mapped);
+    p = putstr(p, limit, " faults\nPcachePrivCopy: ");
+    p = putnum(p, limit, pcache_stat.private_copied);
     p = putstr(p, limit, " faults\nPcacheReadHit:  ");
     p = putnum(p, limit, pcache_stat.read_hits);
     p = putstr(p, limit, " pages\nPcacheReadFill: ");

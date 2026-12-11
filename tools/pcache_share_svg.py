@@ -27,7 +27,7 @@ STEPS = [
                 '只建两个 VMA：vm_file = libc.so，vm_pgoff = 0 / 9',
                 '一个物理页都不分配，PTE 全空'],
          procs={'A': (None, None)}, pages=[], cnt=(None, None, 0, 0, 0), hl=set()),
-    dict(t='A 先写数据页（清 .bss 尾部）→ 写缺页，页不在',
+    dict(t='A 先写数据页（清 .bss 尾部）→ 写缺页，页不在（cd17b70 时）',
          lines=['__handle_mm_fault：write = 1，私有分支',
                 'kalloc → file_fill_page：块缓存 → 新页（拷贝）',
                 'PTE 可写；这一页从一开始就是 A 私有的，',
@@ -173,7 +173,7 @@ def main():
         '• 只读的代码页：第一个用到它的进程把它读进页缓存，之后的进程缺页时只是让 PTE 指向它，mapcount / page_count 各加 1，不拷贝。',
         '• 私有 PTE 多持一个页引用，所以 page_count ≥ 2：若某进程对一个「先读后写」的私有文件页（RO + PTE_COW 的缓存页）写入，cow_break 看到',
         '  page_count > 1 一定复制，然后 put_user_page 同时减 page_count 和 mapcount——缓存页本身永远不会被私有写入改动。',
-        '• 数据页若先被写（本图第 2 步），缺页直接走私有分支 kalloc + file_fill_page，根本不进页缓存；libc 的数据页每个进程一份，这是必须的。',
+        '• 第 2 步是 cd17b70 时的行为。现在按 Linux do_cow_fault：写缺页先把文件第 9 页读进页缓存，再复制出私有页（PcacheFilled、PcachePrivCopy 各 +1）；私有页仍每个进程一份。',
         '• 第 8 步是 cd17b70 时的行为；现在 ext2/xv6fs 文件的页在最后一个映射消失后作为干净的空闲页留在缓存里，内存不够时才由 pcache_reclaim 回收。',
     ]
     for i, t in enumerate(notes):
