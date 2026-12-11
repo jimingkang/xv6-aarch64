@@ -370,7 +370,7 @@ $ nm user/ld-xv6.so
 
 1. **`readinterp()`**：遍历程序头找 `PT_INTERP`。读出路径，必须以 NUL 结尾、不超过 128 字节，并且只能有一个。**ET_DYN 程序没有 PT_INTERP 时直接拒绝**，报 `exec: dynamic /bin/x has no valid PT_INTERP`。
 2. **`loadimage(main, base 0)`**：把主程序的 PT_LOAD 装到 VA 0，得到私有副本。
-3. **`loadimage(interp, interpbase = PGROUNDUP(sz))`**：把 `ld-xv6.so` 装在主程序之后，同样是私有副本，由内核分配页并 `loadseg` 读入。新加的检查 `base + minstart >= PGROUNDUP(*psz)` 防止两个镜像重叠。
+3. **`loadimage(interp, interpbase = PGROUNDUP(sz))`**：把 `ld-xv6.so` 装在主程序之后，同样是私有副本，由内核分配页并 `loadseg` 读入（390cecc 起整页来自文件的页改为映射页缓存的页，见第 25 节）。新加的检查 `base + minstart >= PGROUNDUP(*psz)` 防止两个镜像重叠。
 4. **入口**：`initial_entry = interpbase + e_entry`（即 `ldso_start`），并打印 `exec: /bin/sh -> interpreter /lib/ld-xv6.so`。
 5. **建立初始栈**：参数字符串之后，压入一张连续的表，**布局与 Linux 相同（只是 argc 不在栈上）**：
 
@@ -630,6 +630,8 @@ asm volatile("dsb ish; isb");
 
 图由 `tools/exec_load_svg.py` 生成，版式参考 rpi3 的 exec-ls 页表图。左边是 `/bin/ls`、`/lib/ld-xv6.so` 和 argv，右边是 exec 栈上的临时变量、新页表和用户页（页内按比例画）。每条线上写的是执行这一步的函数，线下写的是它做了什么。物理地址取自 MMU_TRACE=3 实测（pid 19）。
 
+> 这张图和下面的步骤是 390cecc 之前的做法：全部页都先清零再拷贝。现在只有段的边缘页、`.bss` 和空隙这样装入，整页来自文件的页直接映射页缓存的页（只读 + `PTE_COW`），见第 25 节。
+
 ![exec 加载 /bin/ls 的过程](images/exec-ls-load.svg)
 
 - **1–3 读文件头：** `srcopen` 打开文件；`srcread` 把 64 字节 ELF 头读进栈上的 `struct elfhdr` 并检查；`readinterp` 遍历程序头找到 `PT_INTERP`，直接从文件 0x158 读出 `"/lib/ld-xv6.so"`。
@@ -715,7 +717,7 @@ A、B 两种做法都要把 libc 的镜像从块缓存拷一份到每个进程�
 
 （`python3 tools/pcache_vs_bcache_svg.py` 生成。图里画的是 603ee74 之前：`read()`/`write()` 只走块缓存，页缓存只给 mmap；改之后的样子见第 24 节的 pcache-rw-603ee74.svg。）
 
-两者都是内核里的「文件内容在内存里的副本」，但层次、单位和用途都不同：
+两者都是内核里的「文件内容在内存里的副本」，但层次、单位和用途都不同。下表是现在（603ee74 之后）的情况，和图里改之前不同的是页缓存的索引、容量和使用者：
 
 | | 块缓存 bcache（`kernel/fs/bio.c`） | 页缓存 pcache（`kernel/mm/mmap.c`） |
 |---|---|---|

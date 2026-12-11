@@ -641,7 +641,7 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
   \label{fig:ls-elf-segments}
 \end{figure}
 
-\paragraph{\code{exec} 怎样装入两个 LOAD.} 图~\ref{fig:exec-ls-load} 的左边是文件，右边是 exec 的临时变量、新页表和用户页（页内按比例画）。每条线\emph{上}写着执行这一步的函数，线\emph{下}写着它做了什么。\code{loadimage} 和 \code{loadseg} 分工如下：
+\paragraph{\code{exec} 怎样装入两个 LOAD.} 本段和图~\ref{fig:exec-ls-load} 描述的是 390cecc 之前全部拷贝的做法，现在的做法见下文「exec 也走页缓存」。图~\ref{fig:exec-ls-load} 的左边是文件，右边是 exec 的临时变量、新页表和用户页（页内按比例画）。每条线\emph{上}写着执行这一步的函数，线\emph{下}写着它做了什么。\code{loadimage} 和 \code{loadseg} 分工如下：
 \begin{itemize}
   \item \code{loadimage} 先扫一遍程序头，只算出范围 \code{[0, maxend = 0x1ac8)}，不碰内存；
   \item 然后一次 \code{uvmalloc} 分配 2 页并清零，两个段之间的空隙和 \code{.bss} 因此都已经是零；

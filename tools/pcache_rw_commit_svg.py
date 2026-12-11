@@ -187,7 +187,7 @@ def main():
     section('603ee74 解决的三个问题', G, [
         '✗ write() 后映射看不到  →  ✓ 写穿后刷新缓存页',
         '✗ key 是 inode 指针，页随映射消失  →  ✓ (dev,inum) + persist',
-        '✗ cow_break 可能原地改缓存页  →  ✓ 缓存持有引用，必复制'])
+        '✗ read() 每次都走 64 个 buf 的块缓存  →  ✓ 命中页缓存直接拷'])
 
     # ---------------- read path: before vs after 603ee74 ----------------
     by0 = dy + 52 + 20

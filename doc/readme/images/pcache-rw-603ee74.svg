@@ -154,7 +154,7 @@
 <text x="1094.0" y="536.0" font-size="14.5" fill="#2e7d32" text-anchor="start" font-weight="bold">603ee74 解决的三个问题</text>
 <text x="1094.0" y="560.0" font-size="11.6" fill="#333" text-anchor="start" font-weight="normal">✗ write() 后映射看不到  →  ✓ 写穿后刷新缓存页</text>
 <text x="1094.0" y="580.0" font-size="11.6" fill="#333" text-anchor="start" font-weight="normal">✗ key 是 inode 指针，页随映射消失  →  ✓ (dev,inum) + persist</text>
-<text x="1094.0" y="600.0" font-size="11.6" fill="#333" text-anchor="start" font-weight="normal">✗ cow_break 可能原地改缓存页  →  ✓ 缓存持有引用，必复制</text>
+<text x="1094.0" y="600.0" font-size="11.6" fill="#333" text-anchor="start" font-weight="normal">✗ read() 每次都走 64 个 buf 的块缓存  →  ✓ 命中页缓存直接拷</text>
 <rect x="30.0" y="830.0" width="1660.0" height="246.0" rx="10" fill="#ffffff" fill-opacity="1" stroke="#999" stroke-width="1.4"/>
 <text x="46.0" y="858.0" font-size="15" fill="#222" text-anchor="start" font-weight="bold">read(fd, buf, n) 的路径：603ee74 之前 vs 之后（读 /lib/libc.so 偏移 0x1000，4 KB）</text>
 <text x="46.0" y="910.0" font-size="13.5" fill="#c62828" text-anchor="start" font-weight="bold">改之前</text>

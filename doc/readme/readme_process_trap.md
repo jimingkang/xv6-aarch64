@@ -245,7 +245,7 @@ usertrapret(tf);
 
 1. 检查 vmspace 的 refcount == 1（多线程时拒绝），置 execing。
 2. namei、ilock，读 ELF 头，校验魔数。
-3. `uvmcreate()` 建一张**新**页表；对每个 PT_LOAD 段 uvmalloc，再 loadseg。
+3. `uvmcreate()` 建一张**新**页表；对每个 PT_LOAD 段 uvmalloc，再 loadseg（390cecc 起：整页来自文件的页改为映射页缓存的页，只读 + `PTE_COW`，见 readme_dynamic_libc.md 第 25 节）。
 4. 建用户栈：
 
 ```
