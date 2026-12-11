@@ -528,25 +528,25 @@ def page_tables(path):
 
     # --- process TTBR0 -----------------------------------------------------
     y = 640
-    s.text(40, y, "④ exec /bin/ls（pid 19）建的 TTBR0：3 个表页 + 9 个用户页（MMU_TRACE=3 实测）", size=15, weight="600")
+    s.text(40, y, "④ exec /bin/ls（pid 18）建的 TTBR0：3 个表页 + 6 个私有页 + 3 个页缓存映射（MMU_TRACE=3 实测）", size=15, weight="600")
     py = y + 20
-    tbl(40, py + 20, 230, "L1 根 kalloc 0x3B60A000", ["[0] = 0x3B621003 → L2", "其余 511 项无效"], "user")
-    tbl(330, py + 20, 230, "L2 kalloc 0x3B621000", ["[0] = 0x3B624003 → L3", "（VA 0–0x1FFFFF）"], "user")
+    tbl(40, py + 20, 230, "L1 根 kalloc 0x25F000", ["[0] = 0x26D003 → L2", "其余 511 项无效"], "user")
+    tbl(330, py + 20, 230, "L2 kalloc 0x26D000", ["[0] = 0x26A003 → L3", "（VA 0–0x1FFFFF）"], "user")
     s.line(270, py + 49, 328, py + 49, col="#d35400", marker="arO")
-    l3 = ["[0] 0x3B62274B → pa 0x3B622000  ls .text",
-          "[1] 0x3B62374B → pa 0x3B623000  ls .data/.bss",
-          "[2] 0x3CA74B   → pa 0x3CA000    ld.so .text",
-          "[3] 0x3B63774B → pa 0x3B637000  ld.so .data",
-          "[4] 0x3B63870B → 保护页（PTE_U=0）",
-          "[5..8] → 0x3B639000–0x3B63C000  用户栈",
+    l3 = ["[0] 0x2000000002707CB → 0x270000 ls 页缓存 RO+COW",
+          "[1] 0x27974B → 0x279000 ls .data/.bss（私有）",
+          "[2] 0x2000000003A57CB → 0x3A5000 ld.so 页缓存",
+          "[3] 同 [2]：ld.so .data 也在文件页 0",
+          "[4] 0x27A70B → 保护页（PTE_U=0）",
+          "[5..8] → 0x27B000–0x27E000  用户栈",
           ]
-    tbl(620, py, 420, "L3 kalloc 0x3B624000", l3, "user")
+    tbl(620, py, 420, "L3 kalloc 0x26A000", l3, "user")
     s.line(560, py + 49, 618, py + 40, col="#d35400", marker="arO")
     s.text(1080, py + 16, "顺序（exec.c）：", size=12.5, weight="600")
     steps = ["uvmcreate() → 空 L1 根",
-             "loadimage(): uvmalloc() 逐页 kalloc+清零，",
-             "  第一次 mappages() 时 walk() 建 L2、L3",
-             "  loadseg(): uva2ka() 找页，readi 按页拷文件",
+             "loadimage(): 逐页 image_file_page()：整页来自",
+             "  文件 → pcache_exec_page，RO+COW；否则 kalloc 清零",
+             "  第一次 mappages() 时 walk() 建 L2、L3；loadseg 拷私有页",
              "PT_INTERP → 在 PGROUNDUP(sz) 再装 ld.so",
              "uvmalloc 5 页，uvmclear 第一页成保护页",
              "copyout argv/auxv，elr = ld.so 入口",
@@ -554,17 +554,17 @@ def page_tables(path):
              "  写 TTBR0 + tlbi，再 uvmfree(旧表)"]
     for i, t in enumerate(steps):
         s.text(1080, py + 36 + i * 17, t, size=12)
-    s.text(40, py + 140, "fork（sh pid 16 → pid 19）：allocproc 建内核栈（映射进 TTBR1 的 KSTACK）和空 L1 根，uvmcopy 逐页：", size=12.5)
+    s.text(40, py + 140, "fork（sh pid 16 → pid 18）：allocproc 建内核栈（映射进 TTBR1 的 KSTACK）和空 L1 根，uvmcopy 逐页：", size=12.5)
     s.text(40, py + 158, "子表 walk() 建 L2/L3，PTE 指向父进程同一物理页，get_page() 使 refcount=2，父子 PTE 都改成 RO + PTE_COW；保护页无 PTE_U 原样共享。",
            size=12.5)
-    s.text(40, py + 176, "随后 exec 丢弃这张 COW 表（uvmfree），只 put_page 不复制 —— 所以 fork+exec 只为子进程真正分配 3+9 页。", size=12.5)
+    s.text(40, py + 176, "随后 exec 丢弃这张 COW 表（uvmfree），只 put_user_page 不复制 —— fork+exec 只为子进程分配 3 个表页 + 6 个私有页，代码页来自页缓存。", size=12.5)
 
     # --- descriptor format --------------------------------------------------
     y = 880
-    s.text(40, y, "⑤ 描述符格式（以用户页 0x3B62274B 为例）", size=15, weight="600")
+    s.text(40, y, "⑤ 描述符格式（以私有用户页 0x27974B 为例）", size=15, weight="600")
     bits = [("63..58", "软件", "hole", 90), ("57", "COW", "kstack", 50), ("56", "SPECIAL", "hole", 66),
             ("55", "SHARED", "hole", 62), ("54", "UXN", "mmio", 50), ("53", "PXN", "mmio", 50),
-            ("47..12", "输出地址 PA[47:12]\n= 0x3B622", "buddy", 200), ("11", "nG", "hole", 40),
+            ("47..12", "输出地址 PA[47:12]\n= 0x279", "buddy", 200), ("11", "nG", "hole", 40),
             ("10", "AF=1", "code", 50), ("9..8", "SH=11\nInner", "code", 60), ("7..6", "AP=01\nEL0 RW", "user", 70),
             ("5", "NS", "hole", 40), ("4..2", "AttrIndx\n=2 WB", "memmap", 80), ("1..0", "11\n页/表", "kpt", 60)]
     x = 40
@@ -585,7 +585,7 @@ def page_tables(path):
         s.text(40, y + 100 + i * 20, t, size=12.5)
     s.text(40, y + 220, "⑥ 一次地址翻译：CPU 取 TTBRn → L1[VA[38:30]] → L2[VA[29:21]]（块则结束）→ L3[VA[20:12]] → PA = 描述符[47:12] | VA[11:0]。"
            "TLB 未命中时硬件按 TCR 的 IRGN/ORGN 用可缓存访问遍历这些表。", size=12.5)
-    s.text(40, y + 240, "    例：exec 返回 EL0 后先执行 ld.so 的入口 VA 0x2784：L1[0] → L2[0] → L3[2] = 0x3CA74B → PA 0x3CA784。", size=12.5)
+    s.text(40, y + 240, "    例：exec 返回 EL0 后先执行 ld.so 的入口 VA 0x2784：L1[0] → L2[0] → L3[2] = 0x2000000003A57CB（页缓存页，RO+COW）→ PA 0x3A5784。", size=12.5)
 
     # --- comparison with tiny210 -------------------------------------------
     y = 1160
@@ -634,13 +634,14 @@ def page_tables(path):
 
 
 # ---------------------------------------------------------------------------
-# 3. exec-ls.svg: how exec("/bin/ls") (pid 19) builds its TTBR0 table page by
-#    page; every address is from the MMU_TRACE=3 log.
+# 3. exec-ls.svg: how exec("/bin/ls") (pid 18, the second ls after login)
+#    builds its TTBR0 table page by page since 390cecc; every address is from
+#    the MMU_TRACE=3 log.
 
 def exec_flow(path):
     W, H = 1790, 900
     s = Svg(W, H)
-    s.text(W / 2, 36, "exec(\"/bin/ls\") 如何把 ELF 读进来并填进进程自己的 TTBR0 页表（pid 19，MMU_TRACE=3 实测地址）",
+    s.text(W / 2, 36, "exec(\"/bin/ls\") 如何把 ELF 映射进进程自己的 TTBR0 页表（pid 18，MMU_TRACE=3 实测地址）",
            size=20, anchor="middle", weight="600")
     s.text(W / 2, 60, "kernel/fs/exec.c + kernel/mm/vm.c；左边是步骤，右边是结果，圆圈数字 = 哪一步建的", size=13, anchor="middle", fill="#555")
 
@@ -649,27 +650,26 @@ def exec_flow(path):
         s.text(x, y + 4.5, str(n), size=12, anchor="middle", weight="700", fill="#fff")
 
     steps = [
-        ("exec() → srcopen() / 读 ELF 头", ["namei(\"/bin/ls\") + ilock（inode 34，10304 字节）",
+        ("exec() → srcopen() / 读 ELF 头", ["namei(\"/bin/ls\") + ilock（inode 34，10344 字节）",
           "检查 magic、64 位、EM_AARCH64；ET_DYN（PIE），5 个程序头", "readinterp() → PT_INTERP = /lib/ld-xv6.so"]),
-        ("uvmcreate()：新的空 L1 根", ["kalloc() 一页清零 → L1 0x3B60A000（512 项全无效）",
+        ("uvmcreate()：新的空 L1 根", ["kalloc() 一页清零 → L1 0x25F000（512 项全无效）",
           "旧表（fork 来的 COW 表）仍在 TTBR0：失败可整张丢弃"]),
-        ("loadimage(base 0) → uvmalloc(0, 0x1AC8)", ["每页：kalloc() + memset 0 → mappages(PTE_NORMAL|PTE_U)",
-          "walk(alloc=1)：L1[0] 空 → kalloc L2 0x3B621000，写 0x3B621003",
-          "              L2[0] 空 → kalloc L3 0x3B624000，写 0x3B624003",
-          "*pte = PA | perm | AF | V：L3[0] = 0x3B62274B，L3[1] = 0x3B62374B"]),
-        ("loadseg()：把文件内容拷进这些页", ["uva2ka(新表, va)：walk(alloc=0) 取 PA，再 P2V 成内核地址",
-          "经 TTBR1 线性映射 readi（新表此时还没装进 TTBR0）",
-          "off 0 → VA 0 共 2297 B；off 0x900 → VA 0x1900 共 424 B",
-          "memsz > filesz 的 .bss 早已被 uvmalloc 清零"]),
-        ("PT_INTERP：再装 ld-xv6.so", ["loadimage(base = PGROUNDUP(sz) = 0x2000)，同样 uvmalloc + loadseg",
-          "L3[2] → 0x3CA000（.text 3266 B），L3[3] → 0x3B637000（.data 224 B）",
+        ("loadimage(base 0)：逐页映射 VA 0–0x1FFF", ["VA 0：只属于 LOAD #1、无 .bss → pcache_exec_page(ip, 0)，RO+COW",
+          "walk(alloc=1)：L1[0] 空 → kalloc L2 0x26D000；L2[0] 空 → kalloc L3 0x26A000",
+          "L3[0] = 0x2000000002707CB（页缓存页 0x270000，上一个 ls 已读入）",
+          "VA 0x1000：含 .bss → kalloc 清零，L3[1] = 0x27974B"]),
+        ("loadseg()：只拷私有页", ["跳过 PTE_COW 的 VA 0；uva2ka(新表, 0x1900) 取 PA 0x279900",
+          "经 TTBR1 线性映射 readi：off 0x900 → VA 0x1900 共 424 B",
+          "memsz > filesz 的 .bss（0x20 B）已是零"]),
+        ("PT_INTERP：再装 ld-xv6.so", ["loadimage(base = PGROUNDUP(sz) = 0x2000)：两页都整页来自文件页 0",
+          "L3[2] = L3[3] → 0x3A5000（同一个页缓存页，所有动态程序共用）",
           "入口 = 0x2000 + 0x784 = 0x2784"]),
-        ("栈：uvmalloc 5 页 + uvmclear + copyout", ["VA 0x4000–0x8FFF → L3[4..8]",
-          "uvmclear(0x4000)：PTE_U 清零，0x…74B → 0x…70B 成保护页",
-          "copyout argv 字符串、argv[]、envp、auxv → sp = 0x8F50"]),
-        ("提交 + switchuvm()", ["vm->pagetable = 新表；sz = brk = 0x9000；elr = 0x2784，sp = 0x8F50",
+        ("栈：uvmalloc 5 页 + uvmclear + copyout", ["VA 0x4000–0x8FFF → L3[4..8]（kalloc 0x27A000–0x27E000）",
+          "uvmclear(0x4000)：PTE_U 清零，0x27A74B → 0x27A70B 成保护页",
+          "copyout argv 字符串、argv[]、envp、auxv → sp = 0x8F60"]),
+        ("提交 + switchuvm()", ["vm->pagetable = 新表；sz = brk = 0x9000；elr = 0x2784，sp = 0x8F60",
           "uvmsync_icache()：数据写进来的页要执行，先清 D-cache / 作废 I-cache",
-          "w_ttbr0_el1(0x3B60A000) + flush_tlb()；uvmfree(旧表) 只 put_page"]),
+          "w_ttbr0_el1(0x25F000) + flush_tlb()；uvmfree(旧表) 只 put_user_page"]),
     ]
     y = 90
     sy = {}
@@ -688,39 +688,39 @@ def exec_flow(path):
     # ---- right side: TTBR0, L1, L2, L3, pages
     s.box(720, 96, 250, 52, "kstack")
     s.text(730, 116, "TTBR0_EL1", size=13, weight="600", mono=True)
-    s.text(730, 136, "旧 COW 表 → 0x3B60A000", size=12)
+    s.text(730, 136, "旧 COW 表 0x3B6000 → 0x25F000", size=12)
     badge(958, 96, 7, "#c0582b")
     s.box(720, 190, 180, 70, "kpt")
-    s.text(730, 210, "L1 0x3B60A000", size=12.5, weight="600", mono=True)
-    s.text(730, 230, "[0] = 0x3B621003", size=11.5, mono=True)
+    s.text(730, 210, "L1 0x25F000", size=12.5, weight="600", mono=True)
+    s.text(730, 230, "[0] = 0x26D003", size=11.5, mono=True)
     s.text(730, 248, "[1..511] 无效", size=11, fill="#666")
     badge(890, 190, 2, "#c86400")
     s.box(720, 300, 180, 70, "kpt")
-    s.text(730, 320, "L2 0x3B621000", size=12.5, weight="600", mono=True)
-    s.text(730, 340, "[0] = 0x3B624003", size=11.5, mono=True)
+    s.text(730, 320, "L2 0x26D000", size=12.5, weight="600", mono=True)
+    s.text(730, 340, "[0] = 0x26A003", size=11.5, mono=True)
     s.text(730, 358, "[1..511] 无效", size=11, fill="#666")
     badge(890, 300, 3, "#c86400")
     s.line(845, 148, 845, 188, col="#c0582b", marker="arO", width=1.6)
     s.line(810, 260, 810, 298, col="#c86400", marker="arO", width=1.6)
     # L3
     rows = [
-        ("[0]", "0x3B62274B", "0x3B622000", "ls .text（文件 off 0，2297 B）", "user", 3, 4),
-        ("[1]", "0x3B62374B", "0x3B623000", "ls .data @+0x900（424 B）+ .bss", "user", 3, 4),
-        ("[2]", "0x003CA74B", "0x003CA000", "ld.so .text（3266 B）", "ld", 5, None),
-        ("[3]", "0x3B63774B", "0x3B637000", "ld.so .data @+0xCC8（224 B）", "ld", 5, None),
-        ("[4]", "0x3B63870B", "0x3B638000", "保护页（无 PTE_U）", "guard", 6, None),
-        ("[5]", "0x3B63974B", "0x3B639000", "栈", "stack", 6, None),
-        ("[6]", "0x3B63A74B", "0x3B63A000", "栈", "stack", 6, None),
-        ("[7]", "0x3B63B74B", "0x3B63B000", "栈", "stack", 6, None),
-        ("[8]", "0x3B63C74B", "0x3B63C000", "栈顶：argv/envp/auxv，sp=0x8F50", "stack", 6, None),
+        ("[0]", "2…02707CB", "0x270000", "页缓存：ls 文件页 0，RO+COW", "user", 3, None),
+        ("[1]", "0x0027974B", "0x279000", "私有：ls .data @+0x900（424 B）+ .bss", "user", 3, 4),
+        ("[2]", "2…03A57CB", "0x3A5000", "页缓存：ld-xv6 文件页 0（代码）", "ld", 5, None),
+        ("[3]", "2…03A57CB", "0x3A5000", "同一物理页（ld.so .data @+0xD88）", "ld", 5, None),
+        ("[4]", "0x0027A70B", "0x27A000", "保护页（无 PTE_U）", "guard", 6, None),
+        ("[5]", "0x0027B74B", "0x27B000", "栈", "stack", 6, None),
+        ("[6]", "0x0027C74B", "0x27C000", "栈", "stack", 6, None),
+        ("[7]", "0x0027D74B", "0x27D000", "栈", "stack", 6, None),
+        ("[8]", "0x0027E74B", "0x27E000", "栈顶：argv/envp/auxv，sp=0x8F60", "stack", 6, None),
     ]
     L3X, L3Y, RH = 960, 170, 34
-    s.text(L3X, L3Y - 10, "L3 0x3B624000（第 k 项 ↔ VA k×0x1000）", size=12.5, weight="600", fill="#c86400")
+    s.text(L3X, L3Y - 10, "L3 0x26A000（第 k 项 ↔ VA k×0x1000）", size=12.5, weight="600", fill="#c86400")
     s.box(L3X - 4, L3Y - 2, 214, RH * len(rows) + 4, "kpt")
     badge(L3X + 206, L3Y - 2, 3, "#c86400")
     s.path(f"M 900 335 C 930 335, 930 {L3Y + 17}, {L3X - 6} {L3Y + 17}", col="#c86400", marker="arO", width=1.6)
     PGX = 1260
-    s.text(PGX, L3Y - 10, "物理页（kalloc，伙伴系统）", size=12.5, weight="600", fill="#1e8449")
+    s.text(PGX, L3Y - 10, "物理页（页缓存的页 / kalloc 的私有页）", size=12.5, weight="600", fill="#1e8449")
     for k, (idx, pte, pa, what, kind, st, st2) in enumerate(rows):
         y0 = L3Y + k * RH
         s.text(L3X + 4, y0 + 21, f"{idx} {pte}", size=11.5, mono=True)
@@ -731,15 +731,15 @@ def exec_flow(path):
         badge(PGX - 14, y0 + RH / 2, st, "#1e8449")
     # files, under the page column; copies curve up the right-hand side
     FY = L3Y + RH * len(rows) + 50
-    s.text(PGX, FY - 12, "文件（ext2 根文件系统，经 readi 读）", size=12.5, weight="600")
+    s.text(PGX, FY - 12, "文件（ext2 根文件系统；页缓存页由文件页填入）", size=12.5, weight="600")
     def fbox(y, name, segs, kind):
         s.box(PGX, y, 420, 92, "hole")
         s.text(PGX + 10, y + 18, name, size=12.5, weight="600", mono=True)
         for i, t in enumerate(segs):
             s.box(PGX + 10, y + 28 + i * 30, 400, 24, kind)
             s.text(PGX + 18, y + 45 + i * 30, t, size=11, mono=True)
-    fbox(FY, "/bin/ls（inode 34，10304 B）", ["off 0x000  LOAD R-X filesz 0x8F9", "off 0x900  LOAD RW- filesz 0x1A8 memsz 0x1C8"], "user")
-    fbox(FY + 104, "/lib/ld-xv6.so", ["off 0x000  LOAD R-X filesz 0xCC2", "off 0xCC8  LOAD RW- filesz 0xE0"], "ld")
+    fbox(FY, "/bin/ls（inode 34，10344 B）", ["off 0x000  LOAD R-X filesz 0x8F9", "off 0x900  LOAD RW- filesz 0x1A8 memsz 0x1C8"], "user")
+    fbox(FY + 104, "/lib/ld-xv6.so", ["off 0x000  LOAD R-X filesz 0xD86", "off 0xD88  LOAD RW- filesz 0xE0"], "ld")
     def cp(y0, k, col, bend):
         y1 = L3Y + k * RH + RH / 2
         x0 = PGX + 410
@@ -749,16 +749,16 @@ def exec_flow(path):
     cp(FY + 70, 1, "#d35400", 55)
     cp(FY + 144, 2, "#b9770e", 100)
     cp(FY + 174, 3, "#b9770e", 85)
-    s.text(PGX, FY + 222, "虚线 = 第 4、5 步 loadseg 的 readi：uva2ka(新表) → PA → P2V，", size=11.5, fill="#d35400")
-    s.text(PGX, FY + 238, "经内核 TTBR1 线性映射写入物理页", size=11.5, fill="#d35400")
+    s.text(PGX, FY + 222, "虚线 = 物理页的内容来自哪里：[0][2][3] 是页缓存里的文件页，", size=11.5, fill="#d35400")
+    s.text(PGX, FY + 238, "[1] 由第 4 步 loadseg 经 TTBR1 线性映射写入", size=11.5, fill="#d35400")
 
     ny = y + 20
     s.text(30, ny, "要点", size=14, weight="600")
     for i, t in enumerate([
-        "• exec 不按需分页：镜像的每一页在 exec 时就 kalloc + 清零 + 映射 + 读入；只有 brk 堆和 mmap 是缺页才分配。",
-        "• 中间层表只在第一次需要时建：L2、L3 各一张就覆盖了 VA 0–2 MiB，所以 9 个用户页只用 3 个表页。",
+        "• exec 不按需分页，但不再全部拷贝：整页来自文件的页直接映射页缓存（RO+COW，写时才复制），只有含 .bss 的页、栈是 kalloc 的私有页。",
+        "• 中间层表只在第一次需要时建：L2、L3 各一张就覆盖了 VA 0–2 MiB，9 个用户 PTE 只用 3 个表页；[2][3] 指向同一物理页。",
         "• 新表全程由内核通过 TTBR1 的线性映射填写，直到 switchuvm() 才第一次被 TTBR0 使用。",
-        "• uvmalloc 不看段的 R/W/X：所有页都是 0x…74B（EL0 RW、无 UXN/PXN）—— 代码可写、数据可执行。",
+        "• 仍不看段的 R/W/X：私有页是 0x…74B（EL0 RW、无 UXN/PXN）；页缓存页是 RO+COW（0x…7CB），写时 cow_break 复制成 RWX 私有页。",
     ]):
         s.text(30, ny + 24 + i * 20, t, size=12.5)
     s.save(path)

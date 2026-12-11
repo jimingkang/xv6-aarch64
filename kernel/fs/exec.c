@@ -260,6 +260,13 @@ __loadimage(pagetable_t pagetable, uint64 *psz, struct execsrc *src,
         return -1;
       }
       cached++;
+      if(MMUTRACE_PAGES()){
+        pte_t *pte = walk(pagetable, va, 0);
+        char ab[80];
+        printf("mmu:   page: page cache pa %s (file page %d) -> VA %s (L3[%d] = %s %s RO+COW)\n",
+               mmu_hx(V2P(mem)), (int)index, mmu_hx(va), (int)PX(3, va), mmu_hx(*pte),
+               mmu_attr_str(*pte, ab, sizeof(ab)));
+      }
       continue;
     }
     if((mem = kalloc()) == 0)
@@ -268,6 +275,13 @@ __loadimage(pagetable_t pagetable, uint64 *psz, struct execsrc *src,
     if(mappages(pagetable, va, PGSIZE, V2P(mem), flags) != 0){
       kfree(mem);
       return -1;
+    }
+    if(MMUTRACE_PAGES()){
+      pte_t *pte = walk(pagetable, va, 0);
+      char ab[80];
+      myproc()->mmu_pages++;
+      printf("mmu:   page: kalloc pa %s -> VA %s (L3[%d] = %s %s, private: edge page / BSS)\n",
+             mmu_hx(V2P(mem)), mmu_hx(va), (int)PX(3, va), mmu_hx(*pte), mmu_attr_str(*pte, ab, sizeof(ab)));
     }
   }
   if(MMUTRACE(2))

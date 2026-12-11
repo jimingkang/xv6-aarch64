@@ -69,7 +69,7 @@ def main():
         '   = "/lib/ld-xv6.so"',
         (3, 'uvmcreate 新页表'),
         (4, 'loadimage(ls, base 0)'),
-        '   uvmalloc 清零 + loadseg 拷文件内容',
+        '   整页映射页缓存，含 .bss 的页才拷贝',
         (5, 'loadimage(ld.so, base 0x2000)'),
         (6, '保护页 + 4 页栈；压 argv/envp/auxv'),
         (7, 'exit_mmap 卸掉旧 libc，换页表'),

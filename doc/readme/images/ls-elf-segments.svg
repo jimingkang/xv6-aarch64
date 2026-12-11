@@ -185,17 +185,17 @@
 <text x="50.0" y="534.0" font-size="10.5" fill="#b07d00" text-anchor="end" font-weight="bold">RW</text>
 <path d="M64,566 h-8 V642 h8" fill="none" stroke="#bbb" stroke-width="2"/>
 <text x="50.0" y="608.0" font-size="10.5" fill="#666" text-anchor="end" font-weight="normal">不装入</text>
-<text x="800.0" y="90.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">exec 之后的内存（loadimage：uvmalloc 清零 + loadseg 拷贝）</text>
+<text x="800.0" y="90.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">exec 之后的内存（第 1 页映射页缓存，第 2 页清零 + loadseg 拷贝）</text>
 <text x="862.0" y="117.0" font-size="10.5" fill="#222" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x0000</text>
 <rect x="870.0" y="104.0" width="330.0" height="58.0" rx="0" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1.2"/>
-<text x="880.0" y="120.0" font-size="11" fill="#222" text-anchor="start" font-weight="bold">文件 0x000–0x8f9 原样拷入</text>
+<text x="880.0" y="120.0" font-size="11" fill="#222" text-anchor="start" font-weight="bold">页缓存里 ls 的文件页 0（不拷贝）</text>
 <text x="880.0" y="137.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">头 · .interp … .plt · .text · .rodata</text>
 <text x="862.0" y="175.0" font-size="10.5" fill="#222" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x08f9</text>
-<rect x="870.0" y="162.0" width="330.0" height="22.0" rx="0" fill="#fff" fill-opacity="1" stroke="#bbb" stroke-width="1.2"/>
-<text x="880.0" y="178.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">页内剩余：零</text>
+<rect x="870.0" y="162.0" width="330.0" height="22.0" rx="0" fill="#eeeeee" fill-opacity="1" stroke="#bbb" stroke-width="1.2"/>
+<text x="880.0" y="178.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">页内剩余：文件里随后的字节（只读，不用）</text>
 <text x="862.0" y="197.0" font-size="10.5" fill="#222" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1000</text>
 <rect x="870.0" y="184.0" width="330.0" height="26.0" rx="0" fill="#fff" fill-opacity="1" stroke="#bbb" stroke-width="1.2"/>
-<text x="880.0" y="200.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">零（uvmalloc 清零，无文件内容）</text>
+<text x="880.0" y="200.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">零（kalloc 清零，无文件内容）</text>
 <text x="862.0" y="223.0" font-size="10.5" fill="#222" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1900</text>
 <rect x="870.0" y="210.0" width="330.0" height="50.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.2"/>
 <text x="880.0" y="226.0" font-size="11" fill="#222" text-anchor="start" font-weight="bold">文件 0x900–0xaa8 拷入</text>
@@ -208,10 +208,10 @@
 <rect x="870.0" y="300.0" width="330.0" height="24.0" rx="0" fill="#fff" fill-opacity="1" stroke="#bbb" stroke-width="1.2"/>
 <text x="880.0" y="316.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">页内剩余：零；0x2000 起是 ld-xv6.so</text>
 <text x="1212.0" y="120.0" font-size="11" fill="#00796b" text-anchor="start" font-weight="normal">第 1 页：R E 段</text>
-<text x="1212.0" y="138.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">（exec 实际按 RWX 映射）</text>
+<text x="1212.0" y="138.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">（只读 + PTE_COW，所有 ls 共用）</text>
 <text x="1212.0" y="190.0" font-size="11" fill="#b07d00" text-anchor="start" font-weight="normal">第 2 页：RW 段</text>
 <text x="1212.0" y="208.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vaddr − off = 0x1000</text>
-<text x="1212.0" y="224.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">代码和数据不共页</text>
+<text x="1212.0" y="224.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">含 .bss → 私有页（RWX）</text>
 <text x="800.0" y="350.0" font-size="14" fill="#111" text-anchor="start" font-weight="bold">.plt：PLT0 + 13 个桩（每个 adrp / ldr / add / br）</text>
 <rect x="800.0" y="362.0" width="680.0" height="22.0" rx="0" fill="#fff" fill-opacity="1" stroke="#c62828" stroke-width="1" stroke-dasharray="5 3"/>
 <text x="808.0" y="377.0" font-size="11" fill="#c62828" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x4b8  PLT0</text>

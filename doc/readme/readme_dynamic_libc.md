@@ -628,18 +628,18 @@ asm volatile("dsb ish; isb");
 
 ## 17. 图解：exec 怎样把两个 PT_LOAD 读进进程的页
 
-图由 `tools/exec_load_svg.py` 生成，版式参考 rpi3 的 exec-ls 页表图。左边是 `/bin/ls`、`/lib/ld-xv6.so` 和 argv，右边是 exec 栈上的临时变量、新页表和用户页（页内按比例画）。每条线上写的是执行这一步的函数，线下写的是它做了什么。物理地址取自 MMU_TRACE=3 实测（pid 19）。
+图由 `tools/exec_load_svg.py` 生成，版式参考 rpi3 的 exec-ls 页表图。左边是 `/bin/ls`、`/lib/ld-xv6.so` 和 argv，右边是 exec 栈上的临时变量、新页表和用户页（页内按比例画，虚线框是页缓存的页）。每条线上写的是执行这一步的函数，线下写的是它做了什么。物理地址取自 MMU_TRACE=3 实测（pid 18）。
 
-> 这张图和下面的步骤是 390cecc 之前的做法：全部页都先清零再拷贝。现在只有段的边缘页、`.bss` 和空隙这样装入，整页来自文件的页直接映射页缓存的页（只读 + `PTE_COW`），见第 25 节。
+> 390cecc 起整页来自文件的页直接映射页缓存的页（只读 + `PTE_COW`），见第 25 节；图和下面的步骤已按新做法重画，物理地址取自 pid 18（登录后第二次运行 `ls`）。以前所有页都先 `uvmalloc` 清零，再 `loadseg` 拷贝。
 
 ![exec 加载 /bin/ls 的过程](images/exec-ls-load.svg)
 
 - **1–3 读文件头：** `srcopen` 打开文件；`srcread` 把 64 字节 ELF 头读进栈上的 `struct elfhdr` 并检查；`readinterp` 遍历程序头找到 `PT_INTERP`，直接从文件 0x158 读出 `"/lib/ld-xv6.so"`。
 - **4 新页表：** `uvmcreate` 分配一页清零的 L1。此时 TTBR0 还是旧页表，失败可以整张丢掉。
-- **5–6 第一遍和分配：** `loadimage` 第一遍只读程序头，跳过 PHDR、INTERP、DYNAMIC，从两个 LOAD 算出 `maxend = 0x1ac8`。接着 `uvmalloc(0, 0x1ac8)` 一次分配 2 页并清零，同时用 `walk` 建出 L2、L3。所以两段之间的空隙和 `.bss` 不用特意处理。
-- **7–8 第二遍拷贝：** 每个 LOAD 调一次 `loadseg`：`uva2ka(新表, va)` 找到物理页的内核地址，再用 `srcread` 拷 `filesz` 字节。LOAD #1 写满第 0 页的前 0x8f9 字节；LOAD #2 从第 1 页页内 0x900 开始写 0x1a8 字节，后面 0x20 字节的 `.bss` 不读。
-- **9 解释器：** 对 ld-xv6.so 以 `base = 0x2000` 重复第 5–8 步。
-- **10–12 栈和提交：** `uvmalloc(0x4000, 0x9000)` 分配保护页和栈，`uvmclear` 去掉保护页的 `PTE_U`。`copyout` 把字符串、argv、envp 和 auxv 写到栈顶。最后设置 `elr = 0x2784`、`sp = 0x8f50`，`switchuvm` 把新 L1 装进 TTBR0，旧页表交给 `uvmfree`。
+- **5–6 第一遍和逐页映射：** `loadimage` 第一遍只读程序头，跳过 PHDR、INTERP、DYNAMIC，把两个 LOAD 记进 kmalloc 的 `ld[]`，算出 `maxend = 0x1ac8`。然后逐页 `image_file_page`：第 0 页只属于 LOAD #1、页内没有 `.bss`，`pcache_exec_page(ip, 0)` 取 ls 的文件页 0（上一个 `ls` 已读入，PA 0x270000），以只读 + `PTE_COW` 映射；第 1 页含 `.bss`，kalloc 一页清零（0x279000）。第一次 `mappages` 时 `walk` 建出 L2、L3。
+- **7–8 拷贝私有页：** 第 0 页不拷贝，页内 0x8f9 之后是文件里随后的字节。`loadseg` 跳过 `PTE_COW` 的页，只把 LOAD #2 的 0x1a8 字节写到第 1 页页内 0x900 处，后面 0x20 字节的 `.bss` 已是零。
+- **9 解释器：** 对 ld-xv6.so 以 `base = 0x2000` 重复第 5–8 步。它没有 `.bss`，代码段和数据段都整页来自文件页 0，VA 0x2000 和 0x3000 映射同一个页缓存页 0x3A5000，所有动态程序共用。
+- **10–12 栈和提交：** `uvmalloc(0x4000, 0x9000)` 分配保护页和栈，`uvmclear` 去掉保护页的 `PTE_U`。`copyout` 把字符串、argv、envp 和 auxv 写到栈顶。最后设置 `elr = 0x2784`、`sp = 0x8f60`，`switchuvm` 把新 L1 装进 TTBR0，旧页表交给 `uvmfree`。
 
 ## 18. 图解：两个 LOAD 里的内容，以及 ld-xv6 怎样填 printf 的 GOT 槽
 
@@ -916,7 +916,7 @@ FAT32、procfs、netfs 这类按路径命名的文件系统没有稳定的 inode
 
 和页缓存的配合：
 - `pcache_exec_page` 在 exec 持有的 `ilock` 下查找或填页，给页加一个页引用和一个映射计数，和私有文件映射的读缺页一样。
-- 第一次写（ld.so 自身重定位、程序写 `.data`）触发 `cow_break`：缓存持有自己的引用，`page_count` 至少是 2，所以一定复制，缓存页不被改。
+- 第一次写这样的页（例如程序写一个不含 `.bss` 的 `.data` 页）触发 `cow_break`：缓存持有自己的引用，`page_count` 至少是 2，所以一定复制，缓存页不被改。ld-xv6 没有重定位项，实测从不写它的数据页，所以它的代码页和数据页（同一个文件页 0）一直被所有动态程序共用。
 - 镜像区（`0..sz`）的页现在可能是页缓存的页，所以 `uvmunmap`（exit、exec 换镜像）、`growproc` 缩小堆改用 `put_user_page`，`uvmcopy`（fork）改用 `get_user_page`，映射计数始终正确。
 - `/proc/meminfo` 新增 `PcacheExecMap`：exec 映射的缓存页数。
 

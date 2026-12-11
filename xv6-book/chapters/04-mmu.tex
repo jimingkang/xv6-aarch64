@@ -1336,25 +1336,29 @@ mmu: linear map of RAM: 1921 x 4 KiB + 475 x 2 MiB (DirectMap4k 7684 KiB, Direct
 
 \subsection{\code{exec("/bin/ls")} 一页一页地装载}
 
-\ref{sec:uvm} 节讲了 \code{exec()} 之后的布局，这里跟着 \code{MMU\_TRACE=3} 看它是怎么一页页建出来的（pid 19，shell fork 出的子进程）。所谓“主程序镜像”就是 \file{/bin/ls} 这个 ELF 文件——准确说是它的两个 \code{PT\_LOAD} 段；\file{/bin/ls} 是 \code{ET\_DYN}（PIE），所以 exec 还要装第二个镜像，即 \code{PT\_INTERP} 指定的 \file{/lib/ld-xv6.so}；libc.so 则由 ld.so 回到用户态后自己 \code{mmap}，不经过 exec。
+\ref{sec:uvm} 节讲了 \code{exec()} 之后的布局，这里跟着 \code{MMU\_TRACE=3} 看它是怎么一页页建出来的（pid 18，登录后第二次运行 \code{ls}，shell fork 出的子进程）。390cecc 起整页来自文件的页映射页缓存（图~\ref{fig:exec-pcache}），本节的日志、图~\ref{fig:rpi3-exec-ls} 和图~\ref{fig:rpi3-mmu-page-tables} 的第④块都是这之后的实测；内存布局图里的用户页地址仍取自之前 pid 19 的那次运行。所谓“主程序镜像”就是 \file{/bin/ls} 这个 ELF 文件——准确说是它的两个 \code{PT\_LOAD} 段；\file{/bin/ls} 是 \code{ET\_DYN}（PIE），所以 exec 还要装第二个镜像，即 \code{PT\_INTERP} 指定的 \file{/lib/ld-xv6.so}；libc.so 则由 ld.so 回到用户态后自己 \code{mmap}，不经过 exec。
 
 \begin{txtcode}
-exec: /bin/ls pid 19: inode 34, 10304 bytes, ET_DYN ELF, entry 5a8, 5 program headers
-mmu:   L1 root: kalloc pa 3b60a000 (user TTBR0 table, 512 x 8-byte entries, empty)
-exec:   image at base 0: 2 PT_LOAD, uvmalloc VA 0-1fff (2 pages, zero-filled)
-mmu:   L2 table: kalloc pa 3b621000 -> user L1[0] = 3b621003 (VA 0-3fffffff)
-mmu:   L3 table: kalloc pa 3b624000 -> user L2[0] = 3b624003 (VA 0-1fffff)
-mmu:   page: kalloc pa 3b622000 -> VA 0 (L3[0] = 3b62274b Normal-WB RW EL0+EL1 ISH)
-mmu:   page: kalloc pa 3b623000 -> VA 1000 (L3[1] = 3b62374b Normal-WB RW EL0+EL1 ISH)
+exec: /bin/ls pid 18: inode 34, 10344 bytes, ET_DYN ELF, entry 5a8, 5 program headers
+mmu:   L1 root: kalloc pa 25f000 (user TTBR0 table, 512 x 8-byte entries, empty)
+mmu:   L2 table: kalloc pa 26d000 -> user L1[0] = 26d003 (VA 0-3fffffff)
+mmu:   L3 table: kalloc pa 26a000 -> user L2[0] = 26a003 (VA 0-1fffff)
+mmu:   page: page cache pa 270000 (file page 0) -> VA 0 (L3[0] = 2000000002707cb … RO+COW)
+mmu:   page: kalloc pa 279000 -> VA 1000 (L3[1] = 27974b, private: edge page / BSS)
+exec:   image at base 0: 2 PT_LOAD, VA 0-1fff: 1 page-cache pages (RO+COW), 1 private
 exec:   LOAD VA 0 memsz 8f9 filesz 8f9 file off 0 flags R-X (mapped RWX: no per-segment permissions)
-exec:   read file off 0 -> VA 0 (pa 3b622000) 2297 bytes
 exec:   LOAD VA 1900 memsz 1c8 filesz 1a8 file off 900 flags RW- (mapped RWX: no per-segment permissions)
-exec:   read file off 900 -> VA 1900 (pa 3b623900) 424 bytes
-exec:   image at base 2000: 2 PT_LOAD, uvmalloc VA 2000-3fff (2 pages, zero-filled)
-   ...  (ld.so: L3[2] -> 3ca000, L3[3] -> 3b637000)
+exec:   read file off 900 -> VA 1900 (pa 279900) 424 bytes
+mmu:   page: page cache pa 3a5000 (file page 0) -> VA 2000 (L3[2] = 2000000003a57cb … RO+COW)
+mmu:   page: page cache pa 3a5000 (file page 0) -> VA 3000 (L3[3] = 2000000003a57cb … RO+COW)
+exec:   image at base 2000: 2 PT_LOAD, VA 2000-3fff: 2 page-cache pages (RO+COW), 0 private
+exec:   LOAD VA 2000 memsz d86 filesz d86 file off 0 flags R-X (mapped RWX: no per-segment permissions)
+exec:   LOAD VA 3d88 memsz e0 filesz e0 file off d88 flags RW- (mapped RWX: no per-segment permissions)
+exec: /bin/ls -> interpreter /lib/ld-xv6.so
+mmu:   page: kalloc pa 27a000 -> VA 4000 ... 27e000 -> VA 8000   （保护页 + 4 页栈）
 exec:   stack: guard page VA 4000 (PTE_U cleared), stack VA 5000-8fff
-exec:   argv: 2 strings + argv[]/envp/auxv 18 words copied to VA 8f50-8fff
-exec: /bin/ls pid 19: sz 9000 sp 8f50 entry 2784, 3 table pages + 9 user pages, TTBR0 = root 3b60a000
+exec:   argv: 1 strings + argv[]/envp/auxv 17 words copied to VA 8f60-8fff
+exec: /bin/ls pid 18: sz 9000 sp 8f60 entry 2784, 3 table pages + 6 user pages, TTBR0 = root 25f000, old image freed
 \end{txtcode}
 
 图~\ref{fig:rpi3-exec-ls} 把这段日志画成七步：
@@ -1362,21 +1366,21 @@ exec: /bin/ls pid 19: sz 9000 sp 8f50 entry 2784, 3 table pages + 9 user pages, 
 \begin{enumerate}
   \item \code{srcopen()}：\code{namei} $+$ \code{ilock}，检查 ELF 头（\code{EM\_AARCH64}、\code{ET\_DYN}），\code{readinterp()} 找到 \file{/lib/ld-xv6.so}。
   \item \code{uvmcreate()}：\code{kalloc()} 一页清零作新 L1。旧页表（fork 留下的 COW 表）此时仍在 TTBR0，任何一步失败都能整张丢弃。
-  \item \code{loadimage()} $\to$ \code{uvmalloc()}：每页 \code{kalloc()} $+$ 清零 $\to$ \code{mappages(PTE\_NORMAL|PTE\_U)} $\to$ \code{walk(alloc=1)}。第一页时 L1[0]、L2[0] 都无效，\code{walk()} 依次 \code{kalloc} 出 L2 和 L3 并写入表描述符（\code{PA | PTE\_TABLE | PTE\_VALID}，即 \code{0x\ldots003}）；以后的页只写 L3 项（\code{PA | perm | AF | V}，即 \code{0x\ldots74B}）。
-  \item \code{loadseg()}：\code{uva2ka()} 用 \code{walk(alloc=0)} 查\emph{新}表得到 PA，\code{P2V} 后经内核 TTBR1 的线性映射 \code{readi}——新表此时还没装进 TTBR0。\code{memsz > filesz} 的 \code{.bss} 已被 \code{uvmalloc} 清零。
-  \item 在 \code{PGROUNDUP(sz) = 0x2000} 处用同一个 \code{loadimage()} 装 ld.so，入口 $= \code{0x2000} + \code{0x784} = \code{0x2784}$。
-  \item 再 \code{uvmalloc} 5 页，\code{uvmclear()} 把最低一页的 PTE\_U 清掉（\code{0x\ldots74B} $\to$ \code{0x\ldots70B}）成保护页；\code{copyout} argv、envp 和 auxv，\code{sp = 0x8F50}。
-  \item 提交：\code{vm->pagetable} 指向新表，\code{elr = 0x2784}；\code{uvmsync\_icache()}；\code{switchuvm()} 写 \reg{TTBR0\_EL1} $=$ \code{0x3B60A000} 并 \code{flush\_tlb()}；\code{uvmfree(旧表)} 对 COW 共享页只 \code{put\_page()}。
+  \item \code{loadimage()}：逐页 \code{image\_file\_page()}。VA 0 只属于 LOAD~\#1、页内没有 \code{.bss}，\code{pcache\_exec\_page()} 取 ls 的文件页 0（已在页缓存，0x270000），以 \code{PTE\_RO|PTE\_COW} 映射（\code{0x\ldots7CB}）；VA 0x1000 含 \code{.bss}，\code{kalloc()} $+$ 清零 $\to$ \code{mappages(PTE\_NORMAL|PTE\_U)}（\code{0x\ldots74B}）。第一页时 L1[0]、L2[0] 都无效，\code{walk()} 依次 \code{kalloc} 出 L2 和 L3 并写入表描述符（\code{0x\ldots003}）。
+  \item \code{loadseg()}：只往私有页拷，跳过 \code{PTE\_COW} 的页。\code{uva2ka()} 用 \code{walk(alloc=0)} 查\emph{新}表得到 PA 0x279900，\code{P2V} 后经内核 TTBR1 的线性映射 \code{readi} 424 字节——新表此时还没装进 TTBR0。
+  \item 在 \code{PGROUNDUP(sz) = 0x2000} 处用同一个 \code{loadimage()} 装 ld.so：代码段和数据段都整页来自文件页 0，L3[2]、L3[3] 指向同一个页缓存页 0x3A5000。入口 $= \code{0x2000} + \code{0x784} = \code{0x2784}$。
+  \item 再 \code{uvmalloc} 5 页，\code{uvmclear()} 把最低一页的 PTE\_U 清掉（\code{0x\ldots74B} $\to$ \code{0x\ldots70B}）成保护页；\code{copyout} argv、envp 和 auxv，\code{sp = 0x8F60}。
+  \item 提交：\code{vm->pagetable} 指向新表，\code{elr = 0x2784}；\code{uvmsync\_icache()}；\code{switchuvm()} 写 \reg{TTBR0\_EL1} $=$ \code{0x25F000} 并 \code{flush\_tlb()}；\code{uvmfree(旧表)} 对 COW 共享页只 \code{put\_user\_page()}。
 \end{enumerate}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{rpi3-exec-ls.pdf}
-  \caption{\code{exec("/bin/ls")}（pid 19）的七步与最终 TTBR0 页表：3 个表页 $+$ 9 个用户页}
+  \caption{\code{exec("/bin/ls")}（pid 18）的七步与最终 TTBR0 页表：3 个表页 $+$ 6 个私有页，代码页来自页缓存}
   \label{fig:rpi3-exec-ls}
 \end{figure}
 
-结果是 3 个表页加 9 个用户页。两点值得注意：exec 不按需分页，镜像的每一页在 exec 时就分配并读入，所以程序大小的实际上限是空闲内存（QEMU 上约 0.9\,GiB），而不是 64\,GiB 的虚拟窗口；文件偏移是 32 位 \code{uint}，段内容最多 4\,GiB。fork 则相反，\code{uvmcopy()} 一页也不复制（\ref{sec:cow-fork} 节），日志里是 10 行 \code{cow:}，父子 PTE 都改成 \code{RO + PTE\_COW}，保护页因为没有 PTE\_U 原样共享。
+结果是 3 个表页加 6 个私有页，9 个用户 PTE 里有 3 个指向页缓存（其中两个是同一页）。两点值得注意：exec 不按需分页，镜像的每一页在 exec 时就映射好（页缓存页不命中时当场从文件读入），所以程序大小的实际上限是空闲内存（QEMU 上约 0.9\,GiB），而不是 64\,GiB 的虚拟窗口；文件偏移是 32 位 \code{uint}，段内容最多 4\,GiB。fork 则相反，\code{uvmcopy()} 一页也不复制（\ref{sec:cow-fork} 节），日志里是 10 行 \code{cow:}，父子 PTE 都改成 \code{RO + PTE\_COW}，保护页因为没有 PTE\_U 原样共享。
 
 \subsection{与 tiny210（ARMv7）的对比}
 

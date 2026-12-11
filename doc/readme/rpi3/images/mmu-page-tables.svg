@@ -92,39 +92,39 @@
 <line x1="600" y1="498" x2="678" y2="512" stroke="#888" stroke-width="1" marker-end="url(#ar)"/>
 <line x1="600" y1="530" x2="678" y2="540" stroke="#888" stroke-width="1" marker-end="url(#ar)"/>
 <line x1="600" y1="592" x2="678" y2="588" stroke="#888" stroke-width="1" marker-end="url(#ar)"/>
-<text x="40" y="640" font-size="15" text-anchor="start" font-weight="600" fill="#222">④ exec /bin/ls（pid 19）建的 TTBR0：3 个表页 + 9 个用户页（MMU_TRACE=3 实测）</text>
+<text x="40" y="640" font-size="15" text-anchor="start" font-weight="600" fill="#222">④ exec /bin/ls（pid 18）建的 TTBR0：3 个表页 + 6 个私有页 + 3 个页缓存映射（MMU_TRACE=3 实测）</text>
 <rect x="40" y="680" width="230" height="54" rx="3" fill="#fde9cf" stroke="#d35400" stroke-width="1.2"/>
-<text x="48" y="695" font-size="12" text-anchor="start" font-weight="600" fill="#222">L1 根 kalloc 0x3B60A000</text>
-<text x="48" y="713" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[0] = 0x3B621003 → L2</text>
+<text x="48" y="695" font-size="12" text-anchor="start" font-weight="600" fill="#222">L1 根 kalloc 0x25F000</text>
+<text x="48" y="713" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[0] = 0x26D003 → L2</text>
 <text x="48" y="729" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">其余 511 项无效</text>
 <rect x="330" y="680" width="230" height="54" rx="3" fill="#fde9cf" stroke="#d35400" stroke-width="1.2"/>
-<text x="338" y="695" font-size="12" text-anchor="start" font-weight="600" fill="#222">L2 kalloc 0x3B621000</text>
-<text x="338" y="713" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[0] = 0x3B624003 → L3</text>
+<text x="338" y="695" font-size="12" text-anchor="start" font-weight="600" fill="#222">L2 kalloc 0x26D000</text>
+<text x="338" y="713" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[0] = 0x26A003 → L3</text>
 <text x="338" y="729" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">（VA 0–0x1FFFFF）</text>
 <line x1="270" y1="709" x2="328" y2="709" stroke="#d35400" stroke-width="1.3" marker-end="url(#arO)"/>
 <rect x="620" y="660" width="420" height="118" rx="3" fill="#fde9cf" stroke="#d35400" stroke-width="1.2"/>
-<text x="628" y="675" font-size="12" text-anchor="start" font-weight="600" fill="#222">L3 kalloc 0x3B624000</text>
-<text x="628" y="693" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[0] 0x3B62274B → pa 0x3B622000  ls .text</text>
-<text x="628" y="709" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[1] 0x3B62374B → pa 0x3B623000  ls .data/.bss</text>
-<text x="628" y="725" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[2] 0x3CA74B   → pa 0x3CA000    ld.so .text</text>
-<text x="628" y="741" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[3] 0x3B63774B → pa 0x3B637000  ld.so .data</text>
-<text x="628" y="757" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[4] 0x3B63870B → 保护页（PTE_U=0）</text>
-<text x="628" y="773" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[5..8] → 0x3B639000–0x3B63C000  用户栈</text>
+<text x="628" y="675" font-size="12" text-anchor="start" font-weight="600" fill="#222">L3 kalloc 0x26A000</text>
+<text x="628" y="693" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[0] 0x2000000002707CB → 0x270000 ls 页缓存 RO+COW</text>
+<text x="628" y="709" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[1] 0x27974B → 0x279000 ls .data/.bss（私有）</text>
+<text x="628" y="725" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[2] 0x2000000003A57CB → 0x3A5000 ld.so 页缓存</text>
+<text x="628" y="741" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[3] 同 [2]：ld.so .data 也在文件页 0</text>
+<text x="628" y="757" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[4] 0x27A70B → 保护页（PTE_U=0）</text>
+<text x="628" y="773" font-size="11" text-anchor="start" font-weight="normal" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">[5..8] → 0x27B000–0x27E000  用户栈</text>
 <line x1="560" y1="709" x2="618" y2="700" stroke="#d35400" stroke-width="1.3" marker-end="url(#arO)"/>
 <text x="1080" y="676" font-size="12.5" text-anchor="start" font-weight="600" fill="#222">顺序（exec.c）：</text>
 <text x="1080" y="696" font-size="12" text-anchor="start" font-weight="normal" fill="#222">uvmcreate() → 空 L1 根</text>
-<text x="1080" y="713" font-size="12" text-anchor="start" font-weight="normal" fill="#222">loadimage(): uvmalloc() 逐页 kalloc+清零，</text>
-<text x="1080" y="730" font-size="12" text-anchor="start" font-weight="normal" fill="#222">  第一次 mappages() 时 walk() 建 L2、L3</text>
-<text x="1080" y="747" font-size="12" text-anchor="start" font-weight="normal" fill="#222">  loadseg(): uva2ka() 找页，readi 按页拷文件</text>
+<text x="1080" y="713" font-size="12" text-anchor="start" font-weight="normal" fill="#222">loadimage(): 逐页 image_file_page()：整页来自</text>
+<text x="1080" y="730" font-size="12" text-anchor="start" font-weight="normal" fill="#222">  文件 → pcache_exec_page，RO+COW；否则 kalloc 清零</text>
+<text x="1080" y="747" font-size="12" text-anchor="start" font-weight="normal" fill="#222">  第一次 mappages() 时 walk() 建 L2、L3；loadseg 拷私有页</text>
 <text x="1080" y="764" font-size="12" text-anchor="start" font-weight="normal" fill="#222">PT_INTERP → 在 PGROUNDUP(sz) 再装 ld.so</text>
 <text x="1080" y="781" font-size="12" text-anchor="start" font-weight="normal" fill="#222">uvmalloc 5 页，uvmclear 第一页成保护页</text>
 <text x="1080" y="798" font-size="12" text-anchor="start" font-weight="normal" fill="#222">copyout argv/auxv，elr = ld.so 入口</text>
 <text x="1080" y="815" font-size="12" text-anchor="start" font-weight="normal" fill="#222">提交：vm-&gt;pagetable = 新表，switchuvm()</text>
 <text x="1080" y="832" font-size="12" text-anchor="start" font-weight="normal" fill="#222">  写 TTBR0 + tlbi，再 uvmfree(旧表)</text>
-<text x="40" y="800" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">fork（sh pid 16 → pid 19）：allocproc 建内核栈（映射进 TTBR1 的 KSTACK）和空 L1 根，uvmcopy 逐页：</text>
+<text x="40" y="800" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">fork（sh pid 16 → pid 18）：allocproc 建内核栈（映射进 TTBR1 的 KSTACK）和空 L1 根，uvmcopy 逐页：</text>
 <text x="40" y="818" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">子表 walk() 建 L2/L3，PTE 指向父进程同一物理页，get_page() 使 refcount=2，父子 PTE 都改成 RO + PTE_COW；保护页无 PTE_U 原样共享。</text>
-<text x="40" y="836" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">随后 exec 丢弃这张 COW 表（uvmfree），只 put_page 不复制 —— 所以 fork+exec 只为子进程真正分配 3+9 页。</text>
-<text x="40" y="880" font-size="15" text-anchor="start" font-weight="600" fill="#222">⑤ 描述符格式（以用户页 0x3B62274B 为例）</text>
+<text x="40" y="836" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">随后 exec 丢弃这张 COW 表（uvmfree），只 put_user_page 不复制 —— fork+exec 只为子进程分配 3 个表页 + 6 个私有页，代码页来自页缓存。</text>
+<text x="40" y="880" font-size="15" text-anchor="start" font-weight="600" fill="#222">⑤ 描述符格式（以私有用户页 0x27974B 为例）</text>
 <rect x="40" y="894" width="90" height="58" rx="3" fill="#f6f6f6" stroke="#b0b0b0" stroke-width="1.2"/>
 <text x="85.0" y="910" font-size="11.5" text-anchor="middle" font-weight="600" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">63..58</text>
 <text x="85.0" y="926" font-size="11" text-anchor="middle" font-weight="normal" fill="#222">软件</text>
@@ -146,7 +146,7 @@
 <rect x="408" y="894" width="200" height="58" rx="3" fill="#d9f2df" stroke="#1e8449" stroke-width="1.2"/>
 <text x="508.0" y="910" font-size="11.5" text-anchor="middle" font-weight="600" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">47..12</text>
 <text x="508.0" y="926" font-size="11" text-anchor="middle" font-weight="normal" fill="#222">输出地址 PA[47:12]</text>
-<text x="508.0" y="939" font-size="11" text-anchor="middle" font-weight="normal" fill="#222">= 0x3B622</text>
+<text x="508.0" y="939" font-size="11" text-anchor="middle" font-weight="normal" fill="#222">= 0x279</text>
 <rect x="608" y="894" width="40" height="58" rx="3" fill="#f6f6f6" stroke="#b0b0b0" stroke-width="1.2"/>
 <text x="628.0" y="910" font-size="11.5" text-anchor="middle" font-weight="600" fill="#222" font-family="Menlo,'SF Mono',Consolas,monospace">11</text>
 <text x="628.0" y="926" font-size="11" text-anchor="middle" font-weight="normal" fill="#222">nG</text>
@@ -178,7 +178,7 @@
 <text x="40" y="1040" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">内核数据都设 UXN|PXN（XN）；.text 只读不设 XN；模块区既可写又可执行。用户页两个 XN 都没设：EL0 和 EL1 都能执行用户页。</text>
 <text x="40" y="1060" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">bit55-57 是 ARMv8 留给软件的位：PTE_SHARED（共享 libc 文本）、PTE_SPECIAL（VM_PFNMAP 设备页）、PTE_COW（写时复制）。</text>
 <text x="40" y="1100" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">⑥ 一次地址翻译：CPU 取 TTBRn → L1[VA[38:30]] → L2[VA[29:21]]（块则结束）→ L3[VA[20:12]] → PA = 描述符[47:12] | VA[11:0]。TLB 未命中时硬件按 TCR 的 IRGN/ORGN 用可缓存访问遍历这些表。</text>
-<text x="40" y="1120" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">    例：exec 返回 EL0 后先执行 ld.so 的入口 VA 0x2784：L1[0] → L2[0] → L3[2] = 0x3CA74B → PA 0x3CA784。</text>
+<text x="40" y="1120" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">    例：exec 返回 EL0 后先执行 ld.so 的入口 VA 0x2784：L1[0] → L2[0] → L3[2] = 0x2000000003A57CB（页缓存页，RO+COW）→ PA 0x3A5784。</text>
 <text x="40" y="1160" font-size="15" text-anchor="start" font-weight="600" fill="#222">⑦ 与 tiny210（ARMv7）对比：内核根表放在哪、映射几套、进程表里有什么</text>
 <line x1="820" y1="1180" x2="820" y2="1580" stroke="#bbb" stroke-dasharray="4,4"/>
 <text x="40" y="1194" font-size="13.5" text-anchor="start" font-weight="600" fill="#1f5fae">tiny210：短描述符，只用 TTBR0（TTBCR=0），VA = PA</text>
@@ -231,5 +231,4 @@
 <text x="850" y="1476" font-size="12" text-anchor="start" font-weight="normal" fill="#222">• 三级：L1（1 GiB）→ L2（2 MiB，可作块）→ L3（4 KiB 页），每级正好一页。</text>
 <text x="850" y="1496" font-size="12" text-anchor="start" font-weight="normal" fill="#222">• fork：uvmcopy() 只共享 + 标 COW，写时 cow_break() 才复制。</text>
 <text x="850" y="1516" font-size="12" text-anchor="start" font-weight="normal" fill="#222">• 根表数只受内存限制；进程内核栈映射在 TTBR1 的 KSTACK 区。</text>
-<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="806" height="364" patternTransform="rotate(-30)"><text x="52" y="182" font-family="Helvetica, Arial, sans-serif" font-size="52" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="455" y="333" font-family="Helvetica, Arial, sans-serif" font-size="52" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1640" height="1560" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

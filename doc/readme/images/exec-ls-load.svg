@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="902" viewBox="0 0 1640 902" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1640" height="902" fill="#fafbfc"/><text x="820.0" y="34.0" font-size="20" fill="#111" text-anchor="middle" font-weight="bold">exec("/bin/ls")：两个 PT_LOAD 怎样被读进来、放进进程的页里</text>
-<text x="820.0" y="56.0" font-size="12" fill="#666" text-anchor="middle" font-weight="normal">kernel/fs/exec.c + kernel/mm/vm.c · 箭头上写的是做这一步的函数和它做了什么 · 左边是文件，右边是内核临时变量、新页表和用户页（物理地址取自 MMU_TRACE=3 实测，pid 19）</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="902" viewBox="0 0 1640 902" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1640" height="902" fill="#fafbfc"/><text x="820.0" y="34.0" font-size="20" fill="#111" text-anchor="middle" font-weight="bold">exec("/bin/ls")：整页来自文件的页映射页缓存，其余的页清零再拷贝</text>
+<text x="820.0" y="56.0" font-size="12" fill="#666" text-anchor="middle" font-weight="normal">kernel/fs/exec.c + kernel/mm/vm.c · 箭头上写的是做这一步的函数和它做了什么 · 左边是文件，右边是内核临时变量、新页表和用户页（物理地址取自 MMU_TRACE=3 实测，pid 18）</text>
 <rect x="80.0" y="74.0" width="330.0" height="46.0" rx="8" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.6"/>
 <text x="92.0" y="94.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">exec("/bin/ls", argv)</text>
 <text x="92.0" y="111.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">子进程在 fork 之后调用；旧地址空间还在</text>
@@ -70,67 +70,72 @@
 <text x="200.0" y="588.0" font-size="9.5" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">e_entry 0x784 = ldso_start</text>
 <rect x="80.0" y="600.0" width="330.0" height="40.0" rx="0" fill="#d7f2ee" fill-opacity="1" stroke="#bbb" stroke-width="1"/>
 <text x="88.0" y="618.0" font-size="11" fill="#222" text-anchor="start" font-weight="bold">LOAD R E</text>
-<text x="200.0" y="618.0" font-size="9.5" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x0   → va 0x0     fsz 0xcc2</text>
+<text x="200.0" y="618.0" font-size="9.5" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x0   → va 0x0     fsz 0xd86</text>
 <rect x="80.0" y="640.0" width="330.0" height="40.0" rx="0" fill="#fff4c7" fill-opacity="1" stroke="#bbb" stroke-width="1"/>
 <text x="88.0" y="658.0" font-size="11" fill="#222" text-anchor="start" font-weight="bold">LOAD RW</text>
-<text x="200.0" y="658.0" font-size="9.5" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xcc8 → va 0x1cc8  fsz 0xe0</text>
+<text x="200.0" y="658.0" font-size="9.5" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xd88 → va 0x1d88  fsz 0xe0</text>
 <rect x="80.0" y="710.0" width="330.0" height="40.0" rx="6" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1"/>
 <text x="90.0" y="728.0" font-size="11" fill="#333" text-anchor="start" font-weight="normal">argv = { "ls", 0 }（内核已拷进来的参数）</text>
 <text x="90.0" y="743.0" font-size="10" fill="#666" text-anchor="start" font-weight="normal">exec 自己的数据，不来自文件</text>
 <rect x="1040.0" y="74.0" width="330.0" height="46.0" rx="6" fill="#fdebd0" fill-opacity="1" stroke="#c25a00" stroke-width="1.5"/>
 <text x="1050.0" y="93.0" font-size="12" fill="#c25a00" text-anchor="start" font-weight="bold">新页表（TTBR0 根，暂不生效）</text>
-<text x="1050.0" y="111.0" font-size="9.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">L1 0x3B60A000 → L2 0x3B621000 → L3 0x3B624000</text>
+<text x="1050.0" y="111.0" font-size="9.8" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">L1 0x25F000 → L2 0x26D000 → L3 0x26A000</text>
 <rect x="1040.0" y="150.0" width="330.0" height="112.0" rx="6" fill="#fff" fill-opacity="1" stroke="#888" stroke-width="1.2"/>
 <text x="1050.0" y="168.0" font-size="12" fill="#333" text-anchor="start" font-weight="bold">exec() 栈上的临时变量</text>
 <text x="1052.0" y="192.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">struct elfhdr elf</text>
 <text x="1180.0" y="192.0" font-size="9.8" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">phoff 0x40 · entry 0x5a8 · ET_DYN</text>
-<text x="1052.0" y="218.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">loadimage 第一遍</text>
-<text x="1180.0" y="218.0" font-size="9.8" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">minstart 0 · maxend 0x1ac8</text>
+<text x="1052.0" y="218.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">ld[]（kmalloc）</text>
+<text x="1180.0" y="218.0" font-size="9.8" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">2 个 LOAD · maxend 0x1ac8</text>
 <text x="1052.0" y="244.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">char interp[128]</text>
 <text x="1180.0" y="244.0" font-size="9.8" fill="#444" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">"/lib/ld-xv6.so"</text>
-<text x="1040.0" y="286.0" font-size="12" fill="#333" text-anchor="start" font-weight="bold">进程的用户页：VA → PA（页内按比例）</text>
+<text x="1040.0" y="286.0" font-size="12" fill="#333" text-anchor="start" font-weight="bold">进程的用户页：VA → PA（页内按比例；虚线框 = 页缓存的页）</text>
 <text x="1042.0" y="312.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x0000</text>
-<text x="1042.0" y="351.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3B622000</text>
-<rect x="1136.0" y="300.0" width="234.0" height="54.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1.1"/>
+<text x="1042.0" y="351.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x270000</text>
+<rect x="1136.0" y="300.0" width="234.0" height="54.0" rx="2" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.8" stroke-dasharray="5 3"/>
 <rect x="1136.0" y="301.0" width="131.2" height="52.0" rx="0" fill="#00796b" fill-opacity="0.35" stroke="#00796b" stroke-width="1"/>
 <text x="1140.0" y="315.0" font-size="9.5" fill="#222" text-anchor="start" font-weight="bold">ls LOAD #1</text>
-<text x="1366.0" y="349.0" font-size="9.5" fill="#444" text-anchor="end" font-weight="normal">R E 段 + 零</text>
+<rect x="1267.2" y="301.0" width="102.8" height="52.0" rx="0" fill="#666" fill-opacity="0.35" stroke="#666" stroke-width="1"/>
+<text x="1366.0" y="349.0" font-size="9.5" fill="#444" text-anchor="end" font-weight="normal">ls 文件页 0 · RO+COW</text>
 <text x="1042.0" y="372.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x1000</text>
-<text x="1042.0" y="411.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3B623000</text>
+<text x="1042.0" y="411.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x279000</text>
 <rect x="1136.0" y="360.0" width="234.0" height="54.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1.1"/>
 <rect x="1267.6" y="361.0" width="24.2" height="52.0" rx="0" fill="#b07d00" fill-opacity="0.35" stroke="#b07d00" stroke-width="1"/>
 <text x="1271.6" y="375.0" font-size="9.5" fill="#222" text-anchor="start" font-weight="bold">#2</text>
 <rect x="1291.8" y="361.0" width="1.8" height="52.0" rx="0" fill="#c62828" fill-opacity="0.35" stroke="#c62828" stroke-width="1"/>
-<text x="1366.0" y="409.0" font-size="9.5" fill="#444" text-anchor="end" font-weight="normal">零 + RW + .bss</text>
+<text x="1366.0" y="409.0" font-size="9.5" fill="#444" text-anchor="end" font-weight="normal">私有：零 + RW + .bss</text>
 <text x="1042.0" y="432.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x2000</text>
-<text x="1042.0" y="461.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x003CA000</text>
-<rect x="1136.0" y="420.0" width="234.0" height="44.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1.1"/>
-<rect x="1136.0" y="421.0" width="186.6" height="42.0" rx="0" fill="#00796b" fill-opacity="0.35" stroke="#00796b" stroke-width="1"/>
+<text x="1042.0" y="461.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3A5000</text>
+<rect x="1136.0" y="420.0" width="234.0" height="44.0" rx="2" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.8" stroke-dasharray="5 3"/>
+<rect x="1136.0" y="421.0" width="197.8" height="42.0" rx="0" fill="#00796b" fill-opacity="0.35" stroke="#00796b" stroke-width="1"/>
 <text x="1140.0" y="435.0" font-size="9.5" fill="#222" text-anchor="start" font-weight="bold">ld.so R E</text>
+<rect x="1333.8" y="421.0" width="36.2" height="42.0" rx="0" fill="#666" fill-opacity="0.35" stroke="#666" stroke-width="1"/>
 <text x="1042.0" y="482.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x3000</text>
-<text x="1042.0" y="511.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3B637000</text>
-<rect x="1136.0" y="470.0" width="234.0" height="44.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1.1"/>
-<rect x="1322.9" y="471.0" width="12.8" height="42.0" rx="0" fill="#b07d00" fill-opacity="0.35" stroke="#b07d00" stroke-width="1"/>
+<text x="1042.0" y="511.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3A5000</text>
+<rect x="1136.0" y="470.0" width="234.0" height="44.0" rx="2" fill="#fff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.8" stroke-dasharray="5 3"/>
+<rect x="1136.0" y="471.0" width="197.9" height="42.0" rx="0" fill="#666" fill-opacity="0.35" stroke="#666" stroke-width="1"/>
+<text x="1140.0" y="485.0" font-size="9.5" fill="#222" text-anchor="start" font-weight="bold">同一物理页</text>
+<rect x="1333.9" y="471.0" width="12.8" height="42.0" rx="0" fill="#b07d00" fill-opacity="0.35" stroke="#b07d00" stroke-width="1"/>
+<rect x="1346.7" y="471.0" width="23.3" height="42.0" rx="0" fill="#666" fill-opacity="0.35" stroke="#666" stroke-width="1"/>
 <text x="1366.0" y="509.0" font-size="9.5" fill="#444" text-anchor="end" font-weight="normal">ld.so RW</text>
 <text x="1042.0" y="532.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x4000</text>
-<text x="1042.0" y="547.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3B638000</text>
+<text x="1042.0" y="547.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x27A000</text>
 <rect x="1136.0" y="520.0" width="234.0" height="30.0" rx="2" fill="#eceff1" fill-opacity="1" stroke="#999" stroke-width="1.1"/>
 <text x="1366.0" y="545.0" font-size="9.5" fill="#444" text-anchor="end" font-weight="normal">保护页（无 PTE_U）</text>
 <text x="1042.0" y="568.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x5000–7fff</text>
-<text x="1042.0" y="587.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…639–63B000</text>
+<text x="1042.0" y="587.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…27B–27D000</text>
 <rect x="1136.0" y="556.0" width="234.0" height="34.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1.1"/>
 <text x="1366.0" y="585.0" font-size="9.5" fill="#444" text-anchor="end" font-weight="normal">栈 3 页</text>
 <text x="1042.0" y="608.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">0x8000</text>
-<text x="1042.0" y="637.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3B63C000</text>
+<text x="1042.0" y="637.0" font-size="9" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x27E000</text>
 <rect x="1136.0" y="596.0" width="234.0" height="44.0" rx="2" fill="#fff" fill-opacity="1" stroke="#999" stroke-width="1.1"/>
-<rect x="1359.9" y="597.0" width="10.1" height="42.0" rx="0" fill="#c62828" fill-opacity="0.35" stroke="#c62828" stroke-width="1"/>
+<rect x="1360.9" y="597.0" width="9.1" height="42.0" rx="0" fill="#c62828" fill-opacity="0.35" stroke="#c62828" stroke-width="1"/>
 <text x="1366.0" y="635.0" font-size="9.5" fill="#444" text-anchor="end" font-weight="normal">栈顶 argv/auxv</text>
 <text x="1136.0" y="297.0" font-size="8.5" fill="#666" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+0x0</text>
 <text x="1267.6" y="297.0" font-size="8.5" fill="#666" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+0x900</text>
 <text x="1370.0" y="297.0" font-size="8.5" fill="#666" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">+0x1000</text>
 <rect x="1040.0" y="660.0" width="330.0" height="50.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
 <text x="1050.0" y="679.0" font-size="12" fill="#1f5fae" text-anchor="start" font-weight="bold">trapframe / TTBR0_EL1</text>
-<text x="1050.0" y="699.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">elr 0x2784 · sp 0x8F50 · TTBR0 ← L1</text>
+<text x="1050.0" y="699.0" font-size="10.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">elr 0x2784 · sp 0x8F60 · TTBR0 ← L1</text>
 <line x1="140.0" y1="120.0" x2="140.0" y2="158.0" stroke="#1f5fae" stroke-width="1.8" marker-end="url(#ar)"/>
 <circle cx="156" cy="136" r="10" fill="#1f5fae"/>
 <text x="156.0" y="140.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
@@ -146,38 +151,41 @@
 <text x="510.0" y="226.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
 <text x="526.0" y="217.0" font-size="11.5" fill="#00796b" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">loadimage(base 0) 第一遍</text>
 <text x="526.0" y="237.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">srcread(phoff + i×56) 逐个读 5 个程序头</text>
-<text x="526.0" y="251.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">只算 LOAD：maxend = 0x1ac8；PHDR/INTERP/DYNAMIC continue</text>
+<text x="526.0" y="251.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">LOAD 记进 kmalloc 的 ld[]，maxend = 0x1ac8；其余 continue</text>
 <path d="M426,343.0 C466,343.0 456,290 496,290 H880 C940,290 980,240.0 1038,240.0" fill="none" stroke="#7b3fb3" stroke-width="2" marker-end="url(#ar)"/>
 <circle cx="510" cy="290" r="10" fill="#7b3fb3"/>
 <text x="510.0" y="294.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
 <text x="526.0" y="285.0" font-size="11.5" fill="#7b3fb3" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">readinterp()</text>
 <text x="526.0" y="305.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">找到 PT_INTERP → srcread(interp, 0x158, 0xf)</text>
-<path d="M426,403.0 C466,403.0 456,344 496,344 H880 C940,344 1076,327.0 1134,327.0" fill="none" stroke="#00796b" stroke-width="2.6" marker-end="url(#ar)"/>
-<circle cx="510" cy="344" r="10" fill="#00796b"/>
+<path d="M426,403.0 C466,403.0 456,344 496,344 H880 C940,344 1076,327.0 1134,327.0" fill="none" stroke="#2e7d32" stroke-width="2.6" marker-end="url(#ar)"/>
+<circle cx="510" cy="344" r="10" fill="#2e7d32"/>
 <text x="510.0" y="348.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
-<text x="526.0" y="339.0" font-size="11.5" fill="#00796b" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">loadseg(va 0x0, off 0x0, 0x8f9)</text>
-<text x="526.0" y="359.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">uva2ka(新表, 0x0) 得物理页内核地址 → srcread 拷 2297 B</text>
+<text x="526.0" y="339.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">pcache_exec_page(ip, 0)</text>
+<text x="526.0" y="359.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">整页只属于 LOAD #1、无 .bss → 映射 ls 文件页 0</text>
+<text x="526.0" y="373.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">已在缓存（上一个 ls 读过）：不读盘、不拷贝</text>
 <path d="M426,462.0 C466,462.0 456,400 496,400 H880 C940,400 1207.625,387.0 1265.625,387.0" fill="none" stroke="#b07d00" stroke-width="2.6" marker-end="url(#ar)"/>
 <circle cx="510" cy="400" r="10" fill="#b07d00"/>
 <text x="510.0" y="404.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
 <text x="526.0" y="395.0" font-size="11.5" fill="#b07d00" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">loadseg(va 0x1900, off 0x900, 0x1a8)</text>
-<text x="526.0" y="415.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">从页内 0x900 起写 424 B；memsz − filesz = 0x20 不读（.bss）</text>
-<path d="M412,620.0 C452,620.0 456,462 496,462 H880 C940,462 1076,442.0 1134,442.0" fill="none" stroke="#00796b" stroke-width="2" marker-end="url(#ar)"/>
-<circle cx="510" cy="462" r="10" fill="#00796b"/>
+<text x="526.0" y="415.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">第 1 页含 .bss → 私有页；从页内 0x900 起写 424 B</text>
+<text x="526.0" y="429.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">（loadseg 跳过 PTE_COW 的第 0 页）</text>
+<path d="M412,620.0 C452,620.0 456,462 496,462 H880 C940,462 1076,442.0 1134,442.0" fill="none" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<circle cx="510" cy="462" r="10" fill="#2e7d32"/>
 <text x="510.0" y="466.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
-<text x="526.0" y="457.0" font-size="11.5" fill="#00796b" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">srcopen(interp) + loadimage(base 0x2000)</text>
-<text x="526.0" y="477.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">同样两遍：uvmalloc(0x1ac8 → 0x3da8)</text>
-<text x="526.0" y="491.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">loadseg(0x2000, off 0x0, 0xcc2)</text>
-<path d="M412,660.0 C452,660.0 456,530 496,530 H880 C940,530 1262.92578125,492.0 1320.92578125,492.0" fill="none" stroke="#b07d00" stroke-width="2" marker-end="url(#ar)"/>
-<circle cx="510" cy="530" r="10" fill="#b07d00"/>
+<text x="526.0" y="457.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">srcopen(interp) + loadimage(base 0x2000)</text>
+<text x="526.0" y="477.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">VA 0x2000：代码页 → ld-xv6 文件页 0</text>
+<text x="526.0" y="491.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">没有 .bss，两页都整页来自文件</text>
+<path d="M412,660.0 C452,660.0 456,530 496,530 H880 C940,530 1273.89453125,492.0 1331.89453125,492.0" fill="none" stroke="#2e7d32" stroke-width="2" marker-end="url(#ar)"/>
+<circle cx="510" cy="530" r="10" fill="#2e7d32"/>
 <text x="510.0" y="534.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
-<text x="526.0" y="525.0" font-size="11.5" fill="#b07d00" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">loadseg(0x3cc8, off 0xcc8, 0xe0)</text>
-<text x="526.0" y="545.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">ld.so 的 .dynamic / .got</text>
+<text x="526.0" y="525.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">VA 0x3000 → 也是文件页 0</text>
+<text x="526.0" y="545.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">off 0xd88 − (0x3d88 − 0x3000) = 0：同一物理页</text>
+<text x="526.0" y="559.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">写它时 cow_break 复制；ld-xv6 实测没写过</text>
 <path d="M412,730.0 C452,730.0 456,598 496,598 H880 C940,598 1299.9453125,618.0 1357.9453125,618.0" fill="none" stroke="#c62828" stroke-width="2" marker-end="url(#ar)"/>
 <circle cx="510" cy="598" r="10" fill="#c62828"/>
 <text x="510.0" y="602.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
 <text x="526.0" y="593.0" font-size="11.5" fill="#c62828" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">copyout(新表, sp, …)</text>
-<text x="526.0" y="613.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">"ls\0"、argv[]、envp NULL、auxv 依次压栈</text>
+<text x="526.0" y="613.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">"ls\0"、argv[]、envp NULL、auxv 依次压栈 → sp 0x8f60</text>
 <text x="526.0" y="627.0" font-size="10.3" fill="#333" text-anchor="start" font-weight="normal">AT_PHDR 0x40 · AT_BASE 0x2000 · AT_ENTRY 0x5a8</text>
 <path d="M1390,88 C1378,88 1400,97.0 1372,97.0" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
 <circle cx="1400" cy="88" r="10" fill="#c25a00"/>
@@ -189,17 +197,17 @@
 <path d="M1390,326 C1378,326 1400,387.0 1372,387.0" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
 <circle cx="1400" cy="326" r="10" fill="#c25a00"/>
 <text x="1400.0" y="330.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
-<text x="1415.0" y="330.0" font-size="11.5" fill="#c25a00" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">uvmalloc(新表, 0, 0x1ac8)</text>
-<text x="1415.0" y="345.0" font-size="10.5" fill="#333" font-weight="normal" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">2 页：kalloc + 清零</text>
-<text x="1415.0" y="360.0" font-size="10.5" fill="#333" font-weight="normal" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">+ mappages；walk 建 L2/L3</text>
-<text x="1415.0" y="375.0" font-size="10.5" fill="#333" font-weight="normal" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">空隙和 .bss 已是零</text>
+<text x="1415.0" y="330.0" font-size="11.5" fill="#c25a00" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">逐页 image_file_page()</text>
+<text x="1415.0" y="345.0" font-size="10.5" fill="#333" font-weight="normal" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">第 0 页 → 页缓存，RO+COW</text>
+<text x="1415.0" y="360.0" font-size="10.5" fill="#333" font-weight="normal" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">第 1 页 → kalloc 清零</text>
+<text x="1415.0" y="375.0" font-size="10.5" fill="#333" font-weight="normal" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">mappages；walk 建 L2/L3</text>
 <path d="M1390,541 C1378,541 1400,535.0 1372,535.0" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M1390,541 C1378,541 1400,573.0 1372,573.0" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M1390,541 C1378,541 1400,618.0 1372,618.0" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
 <circle cx="1400" cy="541" r="10" fill="#c25a00"/>
 <text x="1400.0" y="545.0" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
 <text x="1415.0" y="545.0" font-size="11.5" fill="#c25a00" font-weight="bold" text-anchor="start" font-family="Menlo,'SF Mono',Consolas,monospace" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">uvmalloc(0x4000, 0x9000)</text>
-<text x="1415.0" y="560.0" font-size="10.5" fill="#333" font-weight="normal" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1 保护页 + 4 页栈</text>
+<text x="1415.0" y="560.0" font-size="10.5" fill="#333" font-weight="normal" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">1 保护页 + 4 页栈（私有）</text>
 <text x="1415.0" y="575.0" font-size="10.5" fill="#333" font-weight="normal" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">uvmclear(0x4000)：清 PTE_U</text>
 <path d="M1390,670 C1378,670 1400,685.0 1372,685.0" fill="none" stroke="#c25a00" stroke-width="1.6" marker-end="url(#ar)"/>
 <circle cx="1400" cy="670" r="10" fill="#c25a00"/>
@@ -210,9 +218,9 @@
 <text x="1415.0" y="719.0" font-size="10.5" fill="#333" font-weight="normal" text-anchor="start" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">TTBR0 ← 新 L1；uvmfree(旧)</text>
 <rect x="20.0" y="776.0" width="1600.0" height="112.0" rx="8" fill="#fff" fill-opacity="1" stroke="#bbb" stroke-width="1"/>
 <text x="36.0" y="798.0" font-size="13.5" fill="#111" text-anchor="start" font-weight="bold">要点</text>
-<text x="36.0" y="820.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">· 程序头 5 项，exec 只按 2 个 LOAD 搬字节：第 5 步对 PHDR / INTERP / DYNAMIC 直接 continue，它们指向的字节在第 7、8 步里随 LOAD 一起进来；INTERP 已在第 3 步从文件读过。</text>
-<text x="36.0" y="837.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">· loadimage 分两遍：先只读程序头算出 [0, maxend)，一次 uvmalloc 分配并清零整个范围（第 6 步）；再逐个 LOAD loadseg 拷 filesz 字节（第 7、8 步）。所以空隙和 .bss 不用特意处理。</text>
-<text x="36.0" y="854.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">· loadseg 写的是新页表的物理页：uva2ka(新表, va) 找到 PA，经内核的线性映射写入；新表此时还没装进 TTBR0，直到第 12 步 switchuvm()。</text>
-<text x="36.0" y="871.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">· uvmalloc 不看段的 R/W/X，四页都是 EL0 可读写可执行；Linux 会对每个 LOAD 单独 mmap 并按 flags 设权限。</text>
+<text x="36.0" y="820.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">· 一页只属于一个 LOAD、(vaddr − off) 页对齐、页内没有 .bss，就映射页缓存里的文件页（只读 + PTE_COW，同 Linux elf_map）；页内段外的字节就是文件里相邻的字节（灰色）。</text>
+<text x="36.0" y="837.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">· 其余的页（这里只有含 .bss 的第 1 页）kalloc 清零后由 loadseg 拷入，loadseg 跳过 PTE_COW 的页。镜像 4 页里 3 页是页缓存的页，0x2000 和 0x3000 是同一个物理页 0x3A5000。</text>
+<text x="36.0" y="854.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">· 第二次 exec ls 时第 0 页已在缓存：pid 17 和 pid 18 的 VA 0 都是 0x270000；所有跑 ls 的进程共用它，ld-xv6 的那一页则被所有动态程序共用。</text>
+<text x="36.0" y="871.0" font-size="11.2" fill="#222" text-anchor="start" font-weight="normal">· 写这些页（重定位、写 .data）触发 cow_break，复制出私有页；缓存持有自己的引用，缓存页永远不被改。390cecc 之前所有页都是 uvmalloc 清零 + loadseg 拷贝。</text>
 <g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="466" height="210" patternTransform="rotate(-30)"><text x="30" y="105" font-family="Helvetica, Arial, sans-serif" font-size="30" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="263" y="192" font-family="Helvetica, Arial, sans-serif" font-size="30" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1640" height="902" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

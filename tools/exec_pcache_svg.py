@@ -66,8 +66,8 @@ def main():
         (0xd88, 0xe68, '数据', GOLD, C['lyel']),
         (0xe68, 0x1000, '其余', GR, '#f4f4f4')],
         ['代码段（VA 0x2000）和数据段（VA 0x3000）都来自这一页',
-         '数据页 ld.so 一写就 COW 复制走，只剩代码页共享',
-         '最后 mapcount 2（A、B 的代码页）'])
+         '实测 ld-xv6 不写数据页：两页一直共享这一页',
+         'A、B 各 2 个 PTE → mapcount 4'])
     s.text(MX + 20, c2 + 200, '缓存持有自己的引用：被映射时 page_count ≥ 2，', size=11.3, fill='#333')
     s.text(MX + 20, c2 + 218, 'cow_break 一定复制，缓存页永远不被写', size=11.3, fill='#333')
     s.text(MX + 20, c2 + 240, '进程退出后 persist 页留在缓存，下次 exec 直接命中', size=11.3, fill='#333')
@@ -91,7 +91,7 @@ def main():
             if kind == 'cache':
                 f, c, l2 = '#ffffff', G, 'PTE → 缓存页，只读 + PTE_COW'
             elif kind == 'cow':
-                f, c, l2 = C['lyel'], GOLD, 'exec 时 → 缓存页；ld.so 一写就 cow_break'
+                f, c, l2 = '#ffffff', G, '同一缓存页；写了才 cow_break（实测没写）'
             elif kind == 'guard':
                 f, c, l2 = '#eeeeee', GR, 'kalloc 清零，uvmclear 去掉 PTE_U'
             else:
@@ -99,7 +99,7 @@ def main():
             if va == '0x1000':
                 l2 = '含 .bss：kalloc 清零 + loadseg 拷 0x170 字节'
             s.rect(x + 12, y, w - 24, RH - 12, fill=f, stroke=c, rx=5, sw=1.4,
-                   dash=(kind == 'cache'))
+                   dash=(kind in ('cache', 'cow')))
             s.text(x + 22, y + 21, va, size=11.5, mono=True, fill='#333', weight='bold')
             s.text(x + 22 + (110 if len(va) < 8 else 120), y + 21, lab, size=12, weight='bold', fill=c)
             s.text(x + 22, y + 44, l2, size=11, fill='#333')
@@ -107,10 +107,10 @@ def main():
                 ty = cy + 60 + (12 if va == '0x3000' else 0) + (-12 if va == '0x2000' else 0)
                 if side == 'L':
                     path(s, f'M{x + w - 12},{y + 33} C{x + w + 50},{y + 33} {MX - 40},{ty} {MX + 18},{ty}',
-                         G if kind == 'cache' else GOLD, sw=1.8, dash=True)
+                         G, sw=1.8, dash=True)
                 else:
                     path(s, f'M{x + 12},{y + 33} C{x - 50},{y + 33} {MX + MW + 40},{ty} {MX + MW - 18},{ty}',
-                         G if kind == 'cache' else GOLD, sw=1.8, dash=True)
+                         G, sw=1.8, dash=True)
         s.text(x + 14, 90 + 560 - 14, 'libc.so 由 ld-xv6 mmap（第 21 节），不在这里', size=10.8, fill=GR)
 
     proc(30, 400, '进程 A：cat', 'L')
@@ -156,7 +156,7 @@ def main():
         s.text(x + 8, ty + 54, t, size=12, weight='bold', fill='#333')
         x += w
     data = [('改之前', ['拷贝（私有）', '拷贝（私有）', '拷贝（私有）', '拷贝（私有）', '4 页']),
-            ('改之后', ['共享缓存页', '拷贝（含 .bss）', '共享缓存页', 'COW 复制（ld.so 写）', '2 页，代码页全系统一份'])]
+            ('改之后', ['共享缓存页', '拷贝（含 .bss）', '共享缓存页', '共享缓存页（同一页）', '1 页，其余全系统一份'])]
     for r, (k, vals) in enumerate(data):
         yy = ty + 78 + r * 26
         s.text(54, yy, k, size=12, weight='bold', fill=R if r == 0 else G)

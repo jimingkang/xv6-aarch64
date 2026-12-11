@@ -173,58 +173,63 @@ mmu: fork: sh pid 16 -> pid 19: kstack VA ffffffbffffe0000 pa 3b653000, child ro
    `cow_break()`：最后一个持有者直接复用，否则 kalloc 新页拷贝（`/proc/meminfo` 的
    `CowShared/CowCopied/CowReused`）。
 
-### exec("/bin/ls")（pid 19）
+### exec("/bin/ls")（pid 18）
+
+390cecc 起 exec 把整页来自文件的页映射成页缓存的页（只读 + `PTE_COW`）。下面是登录后第二次运行 `ls`（pid 18）的实测；第一次的 pid 17 也映射了同一个 ls 页缓存页 0x270000。上面 fork 一节和本文第 1–3 节的地址仍是 390cecc 之前 pid 19 那次运行的快照。
 
 ![exec 装载 /bin/ls 的 7 步与最终 TTBR0 页表](images/exec-ls.svg)
 
 分步动画：`videos/exec-ls.mp4`（约 40 秒，`tools/manim/rpi3_exec_anim.py`）。
 
 ```
-exec: /bin/ls pid 19: inode 34, 10304 bytes, ET_DYN ELF, entry 5a8, 5 program headers
-mmu:   L1 root: kalloc pa 3b60a000
-exec:   image at base 0: 2 PT_LOAD, uvmalloc VA 0-1fff (2 pages, zero-filled)
-mmu:   L2 table: kalloc pa 3b621000 -> user L1[0] = 3b621003 (VA 0-3fffffff)
-mmu:   L3 table: kalloc pa 3b624000 -> user L2[0] = 3b624003 (VA 0-1fffff)
-mmu:   page: kalloc pa 3b622000 -> VA 0 (L3[0] = 3b62274b Normal-WB RW EL0+EL1 ISH)
-mmu:   page: kalloc pa 3b623000 -> VA 1000 (L3[1] = 3b62374b Normal-WB RW EL0+EL1 ISH)
+exec: /bin/ls pid 18: inode 34, 10344 bytes, ET_DYN ELF, entry 5a8, 5 program headers
+mmu:   L1 root: kalloc pa 25f000 (user TTBR0 table, 512 x 8-byte entries, empty)
+mmu:   L2 table: kalloc pa 26d000 -> user L1[0] = 26d003 (VA 0-3fffffff)
+mmu:   L3 table: kalloc pa 26a000 -> user L2[0] = 26a003 (VA 0-1fffff)
+mmu:   page: page cache pa 270000 (file page 0) -> VA 0 (L3[0] = 2000000002707cb … RO+COW)
+mmu:   page: kalloc pa 279000 -> VA 1000 (L3[1] = 27974b, private: edge page / BSS)
+exec:   image at base 0: 2 PT_LOAD, VA 0-1fff: 1 page-cache pages (RO+COW), 1 private
 exec:   LOAD VA 0 memsz 8f9 filesz 8f9 file off 0 flags R-X (mapped RWX: no per-segment permissions)
-exec:   read file off 0 -> VA 0 (pa 3b622000) 2297 bytes
 exec:   LOAD VA 1900 memsz 1c8 filesz 1a8 file off 900 flags RW- (mapped RWX: no per-segment permissions)
-exec:   read file off 900 -> VA 1900 (pa 3b623900) 424 bytes
-exec:   image at base 2000: 2 PT_LOAD, uvmalloc VA 2000-3fff (2 pages, zero-filled)
-mmu:   page: kalloc pa 3ca000 -> VA 2000 ...      （ld.so .text）
-mmu:   page: kalloc pa 3b637000 -> VA 3000 ...    （ld.so .data）
+exec:   read file off 900 -> VA 1900 (pa 279900) 424 bytes
+mmu:   page: page cache pa 3a5000 (file page 0) -> VA 2000 (L3[2] = 2000000003a57cb … RO+COW)
+mmu:   page: page cache pa 3a5000 (file page 0) -> VA 3000 (L3[3] = 2000000003a57cb … RO+COW)
+exec:   image at base 2000: 2 PT_LOAD, VA 2000-3fff: 2 page-cache pages (RO+COW), 0 private
+exec:   LOAD VA 2000 memsz d86 filesz d86 file off 0 flags R-X (mapped RWX: no per-segment permissions)
+exec:   LOAD VA 3d88 memsz e0 filesz e0 file off d88 flags RW- (mapped RWX: no per-segment permissions)
 exec: /bin/ls -> interpreter /lib/ld-xv6.so
-mmu:   page: kalloc pa 3b638000 -> VA 4000 ... 3b63c000 -> VA 8000   （保护页 + 4 页栈）
+mmu:   page: kalloc pa 27a000 -> VA 4000 ... 27e000 -> VA 8000   （保护页 + 4 页栈）
 exec:   stack: guard page VA 4000 (PTE_U cleared), stack VA 5000-8fff
-exec:   argv: 2 strings + argv[]/envp/auxv 18 words copied to VA 8f50-8fff
-exec: /bin/ls pid 19: sz 9000 sp 8f50 entry 2784, 3 table pages + 9 user pages, TTBR0 = root 3b60a000, old image freed
+exec:   argv: 1 strings + argv[]/envp/auxv 17 words copied to VA 8f60-8fff
+exec: /bin/ls pid 18: sz 9000 sp 8f60 entry 2784, 3 table pages + 6 user pages, TTBR0 = root 25f000, old image freed
 ```
 
 步骤（`kernel/fs/exec.c`）：
 
 1. `srcopen()`：`namei` + `ilock`，读 ELF 头；ET_DYN 时 `readinterp()` 找 PT_INTERP。
 2. `uvmcreate()`：新 L1 根（此时旧表还在用，失败可以整个回滚）。
-3. `loadimage(base=0)`：先扫一遍程序头求 `[minstart, maxend)`，一次 `uvmalloc()` 把整段逐页
-   kalloc + 清零 + `mappages(PTE_NORMAL|PTE_U)`；第一次 `mappages` 时 `walk()` 建出 L2、L3。
-   然后 `loadseg()` 用 `uva2ka()` 查到每页的内核地址，按页 `readi` 拷文件内容；`memsz > filesz`
-   的部分（`.bss`）已经是 0。
-4. 解释器：在 `PGROUNDUP(sz)` 处用同样的 `loadimage()` 装 ld-xv6.so；入口 = ld.so 基址 + e_entry。
+3. `loadimage(base=0)`：先扫一遍程序头，把 PT_LOAD 记进 kmalloc 的 `ld[]`，求 `[minstart, maxend)`；
+   然后逐页 `image_file_page()`：页只属于一个 LOAD、`(vaddr − off)` 页对齐、页内没有 `.bss`，就
+   `pcache_exec_page()` 取页缓存里的文件页，以 `PTE_RO|PTE_COW` 映射（VA 0 → 0x270000）；否则
+   kalloc + 清零 + `mappages(PTE_NORMAL|PTE_U)`（VA 0x1000 含 `.bss`）。第一次 `mappages` 时 `walk()`
+   建出 L2、L3。最后 `loadseg()` 只往私有页里拷文件内容，跳过 PTE_COW 的页。
+4. 解释器：在 `PGROUNDUP(sz)` 处用同样的 `loadimage()` 装 ld-xv6.so；它的代码段和数据段都整页来自
+   文件页 0，所以 VA 0x2000 和 0x3000 指向同一个页缓存页 0x3A5000。入口 = ld.so 基址 + e_entry。
 5. 栈：`uvmalloc` 再 5 页，`uvmclear()` 让最低一页失去 PTE_U 成保护页；`copyout` argv 字符串和
-   argv[]/envp/auxv（AT_PHDR、AT_PHENT、AT_PHNUM、AT_PAGESZ、AT_BASE、AT_ENTRY）。
+   argv[]/envp/auxv（sp = 0x8F60）（AT_PHDR、AT_PHENT、AT_PHNUM、AT_PAGESZ、AT_BASE、AT_ENTRY）。
 6. 提交：`exit_mmap(旧 vm)`，`vm->pagetable = 新表`，`sz/brk` 更新；`elr = ld.so 入口`、`sp`；
    `uvmsync_icache()`；`switchuvm()` 写 TTBR0 + `tlbi`；最后 `uvmfree(旧表)` —— 对 fork 留下的
-   COW 页只是 `put_page()`，refcount 回到 1，父进程之后写它时走 `cow_break()` 的“最后持有者复用”。
+   COW 页只是 `put_user_page()`，refcount 回到 1，父进程之后写它时走 `cow_break()` 的“最后持有者复用”。
 7. 回到 EL0 后先执行 ld.so，它在用户态 mmap libc.so 并做重定位（日志 `ld.so: relocated libc.so in user space`）。
 
-一次 fork+exec 小程序的总开销：至多 1 个内核栈页 + 3 个表页（fork，随后被 exec 释放）+ 3 个表页 + 9 个用户页（exec）。
+一次 fork+exec 小程序的总开销：至多 1 个内核栈页 + 3 个表页（fork，随后被 exec 释放）+ 3 个表页 + 6 个私有页（exec：ls 的 .data/.bss 页 + 保护页 + 4 页栈）。程序和 ld.so 的代码页来自页缓存，不另外分配。
 
 ### 一次地址翻译
 
-ld.so 入口 VA 0x2784：TTBR0 = 0x3B60A000 → L1[0] = 0x3B621003（表）→ L2[0] = 0x3B624003（表）
-→ L3[2] = 0x3CA74B（页）→ PA = 0x3CA000 | 0x784 = 0x3CA784。
+ld.so 入口 VA 0x2784（pid 18）：TTBR0 = 0x25F000 → L1[0] = 0x26D003（表）→ L2[0] = 0x26A003（表）
+→ L3[2] = 0x2000000003A57CB（页缓存页，RO+COW）→ PA = 0x3A5000 | 0x784 = 0x3A5784。
 
-描述符 0x…74B 拆开：bit[1:0]=11 页；AttrIndx=2（MAIR 0xFF，Normal 写回）；AP[2:1]=01（EL0/EL1 都可读写）；
+页缓存页的描述符 0x…7CB 比私有页多了 AP[2]=1（只读）和 bit57 = PTE_COW。私有页描述符 0x…74B 拆开：bit[1:0]=11 页；AttrIndx=2（MAIR 0xFF，Normal 写回）；AP[2:1]=01（EL0/EL1 都可读写）；
 SH=11（Inner Shareable）；AF=1；UXN=PXN=0。
 
 ## 5. 与 tiny210（ARMv7）的对比

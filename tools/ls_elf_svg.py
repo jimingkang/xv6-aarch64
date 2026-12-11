@@ -239,12 +239,12 @@ def main():
 
     # ------------------------------------------------ right: memory + PLT
     RX = 800
-    s.text(RX, 90, 'exec 之后的内存（loadimage：uvmalloc 清零 + loadseg 拷贝）', size=14, weight='bold', fill='#111')
+    s.text(RX, 90, 'exec 之后的内存（第 1 页映射页缓存，第 2 页清零 + loadseg 拷贝）', size=14, weight='bold', fill='#111')
     my = 104
     mem = [
-        ('0x0000', '文件 0x000–0x8f9 原样拷入', '头 · .interp … .plt · .text · .rodata', C['lteal'], C['teal'], 58),
-        ('0x08f9', '页内剩余：零', '', '#fff', '#bbb', 22),
-        ('0x1000', '零（uvmalloc 清零，无文件内容）', '', '#fff', '#bbb', 26),
+        ('0x0000', '页缓存里 ls 的文件页 0（不拷贝）', '头 · .interp … .plt · .text · .rodata', C['lteal'], C['teal'], 58),
+        ('0x08f9', '页内剩余：文件里随后的字节（只读，不用）', '', '#eeeeee', '#bbb', 22),
+        ('0x1000', '零（kalloc 清零，无文件内容）', '', '#fff', '#bbb', 26),
         ('0x1900', '文件 0x900–0xaa8 拷入', '.dynamic · .got · .got.plt（ld.so 改写）', C['lyel'], GOLD, 50),
         ('0x1aa8', '.bss 0x20：零', 'static char buf[31]', C['lyel'], GOLD, 40),
         ('0x1ac8', '页内剩余：零；0x2000 起是 ld-xv6.so', '', '#fff', '#bbb', 24),
@@ -257,10 +257,10 @@ def main():
             s.text(RX + 80, my + 33, t2, size=10.5, fill=GR)
         my += h
     s.text(RX + 412, 120, '第 1 页：R E 段', size=11, fill=C['teal'])
-    s.text(RX + 412, 138, '（exec 实际按 RWX 映射）', size=10.5, fill=GR)
+    s.text(RX + 412, 138, '（只读 + PTE_COW，所有 ls 共用）', size=10.5, fill=GR)
     s.text(RX + 412, 190, '第 2 页：RW 段', size=11, fill=GOLD)
     s.text(RX + 412, 208, 'vaddr − off = 0x1000', size=10.5, mono=True, fill=GR)
-    s.text(RX + 412, 224, '代码和数据不共页', size=10.5, fill=GR)
+    s.text(RX + 412, 224, '含 .bss → 私有页（RWX）', size=10.5, fill=GR)
 
     py = my + 26
     s.text(RX, py, f'.plt：PLT0 + {len(plt)} 个桩（每个 adrp / ldr / add / br）', size=14, weight='bold', fill='#111')

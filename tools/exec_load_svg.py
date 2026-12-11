@@ -7,7 +7,9 @@ temporaries / page table / user pages (right).
 
 Layout follows the rpi3 exec-ls figure (steps -> page table -> physical
 pages).  File offsets and sizes are those of the current user/_ls and
-user/ld-xv6.so; physical addresses are the MMU_TRACE=3 run of pid 19.
+user/ld-xv6.so; physical addresses are the MMU_TRACE=3 run of pid 18 (the
+second ls after login, so ls's file page 0 was already in the page cache).
+Since 390cecc whole file pages map the page cache (RO + PTE_COW).
 """
 import os, sys
 
@@ -50,10 +52,10 @@ def label(s, lx, ly, n, lines, col):
 
 def main():
     s = Svg(W)
-    s.text(W / 2, 34, 'exec("/bin/ls")：两个 PT_LOAD 怎样被读进来、放进进程的页里', size=20, weight='bold', fill='#111',
+    s.text(W / 2, 34, 'exec("/bin/ls")：整页来自文件的页映射页缓存，其余的页清零再拷贝', size=20, weight='bold', fill='#111',
            anchor='middle')
     s.text(W / 2, 56, 'kernel/fs/exec.c + kernel/mm/vm.c · 箭头上写的是做这一步的函数和它做了什么 · 左边是文件，右边是内核临时变量、'
-           '新页表和用户页（物理地址取自 MMU_TRACE=3 实测，pid 19）', size=12, fill=GR, anchor='middle')
+           '新页表和用户页（物理地址取自 MMU_TRACE=3 实测，pid 18）', size=12, fill=GR, anchor='middle')
 
     # ------------------------------------------------------------------ left: exec + files
     FX, FW = 80, 330
@@ -117,8 +119,8 @@ def main():
     s.rect(FX, ly, FW, 22, fill='#333', stroke='#333', rx=4)
     s.text(FX + 10, ly + 15, '/lib/ld-xv6.so（ELF 解释器）', size=12, weight='bold', fill='#fff')
     lrows = [('lehdr', 'ELF 头 + 程序头', 'e_entry 0x784 = ldso_start', 30, '#f2f2f2'),
-             ('ltext', 'LOAD R E', '0x0   → va 0x0     fsz 0xcc2', 40, C['lteal']),
-             ('ldata', 'LOAD RW', '0xcc8 → va 0x1cc8  fsz 0xe0', 40, C['lyel'])]
+             ('ltext', 'LOAD R E', '0x0   → va 0x0     fsz 0xd86', 40, C['lteal']),
+             ('ldata', 'LOAD RW', '0xd88 → va 0x1d88  fsz 0xe0', 40, C['lyel'])]
     y = ly + 22
     for key, name, sub, h, fill in lrows:
         s.rect(FX, y, FW, h, fill=fill, stroke='#bbb', rx=0)
@@ -139,13 +141,13 @@ def main():
     # page table
     s.rect(RX, 74, RW, 46, fill='#fdebd0', stroke=O, sw=1.5, rx=6)
     s.text(RX + 10, 93, '新页表（TTBR0 根，暂不生效）', size=12, weight='bold', fill=O)
-    s.text(RX + 10, 111, 'L1 0x3B60A000 → L2 0x3B621000 → L3 0x3B624000', size=9.8, mono=True)
+    s.text(RX + 10, 111, 'L1 0x25F000 → L2 0x26D000 → L3 0x26A000', size=9.8, mono=True)
     pos['pt'] = (74, 120)
     # kernel temporaries
     s.rect(RX, 150, RW, 112, fill='#fff', stroke='#888', sw=1.2, rx=6)
     s.text(RX + 10, 168, 'exec() 栈上的临时变量', size=12, weight='bold', fill='#333')
     temps = [('t_elf', 'struct elfhdr elf', 'phoff 0x40 · entry 0x5a8 · ET_DYN'),
-             ('t_max', 'loadimage 第一遍', 'minstart 0 · maxend 0x1ac8'),
+             ('t_max', 'ld[]（kmalloc）', '2 个 LOAD · maxend 0x1ac8'),
              ('t_int', 'char interp[128]', '"/lib/ld-xv6.so"')]
     for j, (k, a_, b_) in enumerate(temps):
         yy = 192 + j * 26
@@ -154,23 +156,25 @@ def main():
         pos[k] = (yy - 4, yy - 4)
 
     # user pages
-    s.text(RX, 286, '进程的用户页：VA → PA（页内按比例）', size=12, weight='bold', fill='#333')
+    s.text(RX, 286, '进程的用户页：VA → PA（页内按比例；虚线框 = 页缓存的页）', size=12, weight='bold', fill='#333')
     PX0 = RX + 96
     PW = RW - 96
     pages = [
-        ('p0', '0x0000', '0x3B622000', [(0, 0x8f9, T, 'ls LOAD #1')], 'R E 段 + 零', 60),
-        ('p1', '0x1000', '0x3B623000', [(0x900, 0xaa8, GOLD, '#2'), (0xaa8, 0xac8, R, '')], '零 + RW + .bss', 60),
-        ('p2', '0x2000', '0x003CA000', [(0, 0xcc2, T, 'ld.so R E')], '', 50),
-        ('p3', '0x3000', '0x3B637000', [(0xcc8, 0xda8, GOLD, '')], 'ld.so RW', 50),
-        ('p4', '0x4000', '0x3B638000', [], '保护页（无 PTE_U）', 36),
-        ('p5', '0x5000–7fff', '…639–63B000', [], '栈 3 页', 40),
-        ('p8', '0x8000', '0x3B63C000', [(0xf50, 0x1000, R, '')], '栈顶 argv/auxv', 50),
+        ('p0', '0x0000', '0x270000', [(0, 0x8f9, T, 'ls LOAD #1'), (0x8f9, 0x1000, GR, '')], 'ls 文件页 0 · RO+COW', 60),
+        ('p1', '0x1000', '0x279000', [(0x900, 0xaa8, GOLD, '#2'), (0xaa8, 0xac8, R, '')], '私有：零 + RW + .bss', 60),
+        ('p2', '0x2000', '0x3A5000', [(0, 0xd86, T, 'ld.so R E'), (0xd86, 0x1000, GR, '')], '', 50),
+        ('p3', '0x3000', '0x3A5000', [(0, 0xd88, GR, '同一物理页'), (0xd88, 0xe68, GOLD, ''), (0xe68, 0x1000, GR, '')], 'ld.so RW', 50),
+        ('p4', '0x4000', '0x27A000', [], '保护页（无 PTE_U）', 36),
+        ('p5', '0x5000–7fff', '…27B–27D000', [], '栈 3 页', 40),
+        ('p8', '0x8000', '0x27E000', [(0xf60, 0x1000, R, '')], '栈顶 argv/auxv', 50),
     ]
     y = 300
     for key, va, pa, fills, cap, h in pages:
         s.text(RX + 2, y + 12, va, size=10.5, mono=True, weight='bold')
         s.text(RX + 2, y + h - 9, pa, size=9, mono=True, fill=G)
-        s.rect(PX0, y, PW, h - 6, fill=C['lgray'] if key == 'p4' else '#fff', stroke='#999', sw=1.1, rx=2)
+        cache = key in ('p0', 'p2', 'p3')
+        s.rect(PX0, y, PW, h - 6, fill=C['lgray'] if key == 'p4' else '#fff', stroke=G if cache else '#999',
+               sw=1.8 if cache else 1.1, rx=2, dash=cache)
         for a_, b_, col, t in fills:
             x0 = PX0 + PW * a_ / 0x1000
             x1 = PX0 + PW * b_ / 0x1000
@@ -186,7 +190,7 @@ def main():
     pbot = y
     s.rect(RX, pbot + 14, RW, 50, fill=C['lblue'], stroke=B, sw=1.4, rx=6)
     s.text(RX + 10, pbot + 33, 'trapframe / TTBR0_EL1', size=12, weight='bold', fill=B)
-    s.text(RX + 10, pbot + 53, 'elr 0x2784 · sp 0x8F50 · TTBR0 ← L1', size=10.5, mono=True)
+    s.text(RX + 10, pbot + 53, 'elr 0x2784 · sp 0x8F60 · TTBR0 ← L1', size=10.5, mono=True)
     pos['regs'] = (pbot + 14, pbot + 64)
 
     # ------------------------------------------------------------------ steps that read the file: left -> right
@@ -208,21 +212,21 @@ def main():
     step(mid('ehdr'), 176, RX, mid('t_elf'), B, '2', 'srcread(&elf, off 0, 64)',
          ['查 magic · ELF64 · 小端 · AArch64 · ET_DYN'])
     step(mid('ph3'), 222, RX, mid('t_max'), T, '5', 'loadimage(base 0) 第一遍',
-         ['srcread(phoff + i×56) 逐个读 5 个程序头', '只算 LOAD：maxend = 0x1ac8；PHDR/INTERP/DYNAMIC continue'])
+         ['srcread(phoff + i×56) 逐个读 5 个程序头', 'LOAD 记进 kmalloc 的 ld[]，maxend = 0x1ac8；其余 continue'])
     step(mid('interp'), 290, RX, mid('t_int'), P, '3', 'readinterp()',
          ['找到 PT_INTERP → srcread(interp, 0x158, 0xf)'])
-    step(mid('text'), 344, PX0, mid('p0'), T, '7', 'loadseg(va 0x0, off 0x0, 0x8f9)',
-         ['uva2ka(新表, 0x0) 得物理页内核地址 → srcread 拷 2297 B'], sw=2.6)
+    step(mid('text'), 344, PX0, mid('p0'), G, '7', 'pcache_exec_page(ip, 0)',
+         ['整页只属于 LOAD #1、无 .bss → 映射 ls 文件页 0', '已在缓存（上一个 ls 读过）：不读盘、不拷贝'], sw=2.6)
     x9 = PX0 + PW * 0x900 / 0x1000
     step(mid('data'), 400, x9, mid('p1'), GOLD, '8', 'loadseg(va 0x1900, off 0x900, 0x1a8)',
-         ['从页内 0x900 起写 424 B；memsz − filesz = 0x20 不读（.bss）'], sw=2.6)
-    step(mid('ltext'), 462, PX0, mid('p2'), T, '9', 'srcopen(interp) + loadimage(base 0x2000)',
-         ['同样两遍：uvmalloc(0x1ac8 → 0x3da8)', 'loadseg(0x2000, off 0x0, 0xcc2)'], x_src=FX + FW + 2)
-    x3 = PX0 + PW * 0xcc8 / 0x1000
-    step(mid('ldata'), 530, x3, mid('p3'), GOLD, '9', 'loadseg(0x3cc8, off 0xcc8, 0xe0)',
-         ['ld.so 的 .dynamic / .got'], x_src=FX + FW + 2)
+         ['第 1 页含 .bss → 私有页；从页内 0x900 起写 424 B', '（loadseg 跳过 PTE_COW 的第 0 页）'], sw=2.6)
+    step(mid('ltext'), 462, PX0, mid('p2'), G, '9', 'srcopen(interp) + loadimage(base 0x2000)',
+         ['VA 0x2000：代码页 → ld-xv6 文件页 0', '没有 .bss，两页都整页来自文件'], x_src=FX + FW + 2)
+    x3 = PX0 + PW * 0xd88 / 0x1000
+    step(mid('ldata'), 530, x3, mid('p3'), G, '9', 'VA 0x3000 → 也是文件页 0',
+         ['off 0xd88 − (0x3d88 − 0x3000) = 0：同一物理页', '写它时 cow_break 复制；ld-xv6 实测没写过'], x_src=FX + FW + 2)
     step(mid('argv'), 598, PX0 + PW * 0xf50 / 0x1000, mid('p8'), R, '11', 'copyout(新表, sp, …)',
-         ['"ls\\0"、argv[]、envp NULL、auxv 依次压栈', 'AT_PHDR 0x40 · AT_BASE 0x2000 · AT_ENTRY 0x5a8'], x_src=FX + FW + 2)
+         ['"ls\\0"、argv[]、envp NULL、auxv 依次压栈 → sp 0x8f60', 'AT_PHDR 0x40 · AT_BASE 0x2000 · AT_ENTRY 0x5a8'], x_src=FX + FW + 2)
 
     # ------------------------------------------------------------------ kernel-internal steps: labelled on the right
     def kstep(keys, n, lines, ly):
@@ -232,8 +236,8 @@ def main():
                 f'stroke="{O}" stroke-width="1.6" marker-end="url(#ar)"/>')
         label(s, LANE + 14, ly, n, lines, O)
     kstep(['pt'], '4', ['uvmcreate()', 'kalloc 一页清零 = 新 L1', '旧页表仍是 TTBR0'], 92)
-    kstep(['p0', 'p1'], '6', ['uvmalloc(新表, 0, 0x1ac8)', '2 页：kalloc + 清零', '+ mappages；walk 建 L2/L3', '空隙和 .bss 已是零'], 330)
-    kstep(['p4', 'p5', 'p8'], '10', ['uvmalloc(0x4000, 0x9000)', '1 保护页 + 4 页栈', 'uvmclear(0x4000)：清 PTE_U'], 545)
+    kstep(['p0', 'p1'], '6', ['逐页 image_file_page()', '第 0 页 → 页缓存，RO+COW', '第 1 页 → kalloc 清零', 'mappages；walk 建 L2/L3'], 330)
+    kstep(['p4', 'p5', 'p8'], '10', ['uvmalloc(0x4000, 0x9000)', '1 保护页 + 4 页栈（私有）', 'uvmclear(0x4000)：清 PTE_U'], 545)
     kstep(['regs'], '12', ['elr = 0x2000 + 0x784', 'exit_mmap；换 vm->pagetable', 'uvmsync_icache；switchuvm()',
                            'TTBR0 ← 新 L1；uvmfree(旧)'], pos['regs'][0] + 14)
 
@@ -242,10 +246,10 @@ def main():
     s.rect(20, y, W - 40, 112, fill='#fff', stroke='#bbb', rx=8)
     s.text(36, y + 22, '要点', size=13.5, weight='bold', fill='#111')
     notes = [
-        '程序头 5 项，exec 只按 2 个 LOAD 搬字节：第 5 步对 PHDR / INTERP / DYNAMIC 直接 continue，它们指向的字节在第 7、8 步里随 LOAD 一起进来；INTERP 已在第 3 步从文件读过。',
-        'loadimage 分两遍：先只读程序头算出 [0, maxend)，一次 uvmalloc 分配并清零整个范围（第 6 步）；再逐个 LOAD loadseg 拷 filesz 字节（第 7、8 步）。所以空隙和 .bss 不用特意处理。',
-        'loadseg 写的是新页表的物理页：uva2ka(新表, va) 找到 PA，经内核的线性映射写入；新表此时还没装进 TTBR0，直到第 12 步 switchuvm()。',
-        'uvmalloc 不看段的 R/W/X，四页都是 EL0 可读写可执行；Linux 会对每个 LOAD 单独 mmap 并按 flags 设权限。',
+        '一页只属于一个 LOAD、(vaddr − off) 页对齐、页内没有 .bss，就映射页缓存里的文件页（只读 + PTE_COW，同 Linux elf_map）；页内段外的字节就是文件里相邻的字节（灰色）。',
+        '其余的页（这里只有含 .bss 的第 1 页）kalloc 清零后由 loadseg 拷入，loadseg 跳过 PTE_COW 的页。镜像 4 页里 3 页是页缓存的页，0x2000 和 0x3000 是同一个物理页 0x3A5000。',
+        '第二次 exec ls 时第 0 页已在缓存：pid 17 和 pid 18 的 VA 0 都是 0x270000；所有跑 ls 的进程共用它，ld-xv6 的那一页则被所有动态程序共用。',
+        '写这些页（重定位、写 .data）触发 cow_break，复制出私有页；缓存持有自己的引用，缓存页永远不被改。390cecc 之前所有页都是 uvmalloc 清零 + loadseg 拷贝。',
     ]
     for i, t in enumerate(notes):
         s.text(36, y + 44 + i * 17, '· ' + t, size=11.2)

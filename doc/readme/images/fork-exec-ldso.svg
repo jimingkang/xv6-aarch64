@@ -44,7 +44,7 @@
 <circle cx="410" cy="200" r="8" fill="#00796b"/>
 <text x="410.0" y="204.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
 <text x="424.0" y="204.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">loadimage(ls, base 0)</text>
-<text x="424.0" y="223.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">   uvmalloc 清零 + loadseg 拷文件内容</text>
+<text x="424.0" y="223.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">   整页映射页缓存，含 .bss 的页才拷贝</text>
 <circle cx="410" cy="238" r="8" fill="#00796b"/>
 <text x="410.0" y="242.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
 <text x="424.0" y="242.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">loadimage(ld.so, base 0x2000)</text>

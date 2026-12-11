@@ -601,7 +601,7 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
 \subsection{图解：\file{/bin/ls} 从 \code{exec} 到 \code{printf} 的绑定（当前代码）}
 \label{sec:ls-figs}
 
-本小节的七张图都针对当前构建的 \file{/bin/ls}，由 \file{tools/} 下的脚本直接读 \file{user/\_ls}、\file{user/ld-xv6.so}、\file{user/libc.so} 生成（\code{struct} 解码，加上 \code{aarch64-elf-readelf}、\code{objdump}），重新构建后再跑一次脚本，图就会跟着更新。libc 的基址 \code{0x3fefff5000} 是 ld-xv6 的 \code{mmap} 返回值（\code{MMAP\_TOP - 0xb000}）；物理地址取自 \code{MMU\_TRACE=3} 的一次实测（pid 19）。
+本小节的七张图都针对当前构建的 \file{/bin/ls}，由 \file{tools/} 下的脚本直接读 \file{user/\_ls}、\file{user/ld-xv6.so}、\file{user/libc.so} 生成（\code{struct} 解码，加上 \code{aarch64-elf-readelf}、\code{objdump}），重新构建后再跑一次脚本，图就会跟着更新。libc 的基址 \code{0x3fefff5000} 是 ld-xv6 的 \code{mmap} 返回值（\code{MMAP\_TOP - 0xb000}）；物理地址取自 \code{MMU\_TRACE=3} 的一次实测（exec 那张图是 390cecc 之后的 pid 18，其余是之前的 pid 19）。
 
 \paragraph{总览.} 图~\ref{fig:ls-fork-exec} 把一次 \code{fork} + \code{exec("/bin/ls")} 分成四个阶段：
 \begin{enumerate}
@@ -641,13 +641,13 @@ sp -> argv[0..argc-1], NULL        <- x1；x0 = argc
   \label{fig:ls-elf-segments}
 \end{figure}
 
-\paragraph{\code{exec} 怎样装入两个 LOAD.} 本段和图~\ref{fig:exec-ls-load} 描述的是 390cecc 之前全部拷贝的做法，现在的做法见下文「exec 也走页缓存」。图~\ref{fig:exec-ls-load} 的左边是文件，右边是 exec 的临时变量、新页表和用户页（页内按比例画）。每条线\emph{上}写着执行这一步的函数，线\emph{下}写着它做了什么。\code{loadimage} 和 \code{loadseg} 分工如下：
+\paragraph{\code{exec} 怎样装入两个 LOAD.} 图~\ref{fig:exec-ls-load} 的左边是文件，右边是 exec 的临时变量、新页表和用户页（页内按比例画，虚线框是页缓存的页）。每条线\emph{上}写着执行这一步的函数，线\emph{下}写着它做了什么。物理地址取自 pid 18，登录后第二次运行 \code{ls}。\code{loadimage} 和 \code{loadseg} 分工如下：
 \begin{itemize}
-  \item \code{loadimage} 先扫一遍程序头，只算出范围 \code{[0, maxend = 0x1ac8)}，不碰内存；
-  \item 然后一次 \code{uvmalloc} 分配 2 页并清零，两个段之间的空隙和 \code{.bss} 因此都已经是零；
-  \item 再扫一遍，对每个 LOAD 调一次 \code{loadseg(va, off, filesz)}。
+  \item \code{loadimage} 先扫一遍程序头，把 LOAD 记进 \code{kmalloc} 的 \code{ld[]}，算出范围 \code{[0, maxend = 0x1ac8)}；
+  \item 然后逐页判断：第 0 页只属于 LOAD~\#1、页内没有 \code{.bss}，\code{pcache\_exec\_page} 取 ls 的文件页 0（已在缓存），以只读 $+$ \code{PTE\_COW} 映射；第 1 页含 \code{.bss}，\code{kalloc} 一页清零；
+  \item 再扫一遍，对每个 LOAD 调一次 \code{loadseg(va, off, filesz)}，它跳过 \code{PTE\_COW} 的页。
 \end{itemize}
-\code{loadseg} 只负责拷字节：\code{uva2ka(新页表, va)} 取得物理页的内核地址，再用 \code{srcread} 从文件读入。新页表直到最后 \code{switchuvm()} 才装进 \reg{TTBR0\_EL1}。LOAD~\#1 写入第 0 页开头的 \code{0x8f9} 字节；LOAD~\#2 从第 1 页页内 \code{0x900} 处开始写 \code{0x1a8} 字节。
+\code{loadseg} 只往私有页拷字节：\code{uva2ka(新页表, va)} 取得物理页的内核地址，再用 \code{srcread} 从文件读入。新页表直到最后 \code{switchuvm()} 才装进 \reg{TTBR0\_EL1}。LOAD~\#2 从第 1 页页内 \code{0x900} 处开始写 \code{0x1a8} 字节；第 0 页不拷贝，页内 \code{0x8f9} 之后是文件里随后的字节。ld-xv6 没有 \code{.bss}，两页都映射它的文件页 0，是同一个物理页。
 
 \begin{figure}[htbp]
   \centering
@@ -805,7 +805,7 @@ libc 的 \code{printf} 先把可变参数打包成 \code{va\_list}，再直接 \
   \item 只属于一个 \code{PT\_LOAD}、没有别的段碰到、\code{(vaddr - off)} 页对齐、页内没有 \code{.bss} 的页，用 \code{pcache\_exec\_page} 取页缓存里对应的文件页，以只读加 \code{PTE\_COW} 映射（Linux \code{elf\_map} 也这样映射：页内段外的字节就是文件里相邻的字节）；
   \item 其余的页（段的边缘页、\code{.bss}、空隙）照旧 \code{kalloc} 清零再由 \code{loadseg} 拷入；FAT32 等没有稳定 inode 号的文件全部拷贝。
 \end{itemize}
-ld.so 重定位或程序写 \code{.data} 时，\code{cow\_break} 复制出私有页；缓存持有自己的引用，所以一定复制。镜像区的页现在可能是缓存页，\code{uvmunmap}、\code{growproc} 缩小堆和 \code{uvmcopy} 因此改用 \code{put\_user\_page} / \code{get\_user\_page} 维护映射计数。\file{/proc/meminfo} 的 \code{PcacheExecMap} 记录 exec 映射了多少缓存页。
+程序写这样的页时，\code{cow\_break} 复制出私有页；缓存持有自己的引用，所以一定复制。ld-xv6 没有重定位项，实测从不写它的数据页，它的两页（同一个文件页 0）一直被所有动态程序共用。镜像区的页现在可能是缓存页，\code{uvmunmap}、\code{growproc} 缩小堆和 \code{uvmcopy} 因此改用 \code{put\_user\_page} / \code{get\_user\_page} 维护映射计数。\file{/proc/meminfo} 的 \code{PcacheExecMap} 记录 exec 映射了多少缓存页。
 
 \begin{figure}[htbp]
   \centering
