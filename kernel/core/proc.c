@@ -1152,6 +1152,57 @@ growproc(int n, uint64 *oldbrk)
                          CLONE_SIGHAND | CLONE_VFORK | CLONE_THREAD | \
                          CLONE_PARENT_SETTID | CLONE_CHILD_SETTID)
 
+#if MMU_TRACE
+// MMU_TRACE=2: snapshot of a new thread (CLONE_VM) before it first runs: its
+// proc, kernel stack, trapframe and context, the shared vmspace, and every
+// mapped user page of the shared address space (page-cache or private).
+static void
+mmu_trace_thread(struct proc *p, struct proc *np)
+{
+  struct vmspace *vm = np->vm;
+  struct trapframe *tf = np->trapframe;
+
+  printf("mmu: thread: %s pid %d -> tid %d tgid %d: proc %s, kstack VA %s pa %s, trapframe %s, "
+         "context.sp %s x30 %s\n", p->name, p->pid, np->pid, p->tgid, mmu_hx((uint64)np),
+         mmu_hx(np->kstack), mmu_hx(np->kstack_pa), mmu_hx((uint64)np->trapframe),
+         mmu_hx(np->context.sp), mmu_hx(np->context.x30));
+  printf("mmu: thread:   creator: proc %s, kstack VA %s pa %s, trapframe %s: elr %s sp %s\n",
+         mmu_hx((uint64)p), mmu_hx(p->kstack), mmu_hx(p->kstack_pa), mmu_hx((uint64)p->trapframe),
+         mmu_hx(p->trapframe->elr), mmu_hx(p->trapframe->sp));
+  printf("mmu: thread:   new trapframe: elr %s sp %s x0 %s x30 %s spsr %s\n", mmu_hx(tf->elr),
+         mmu_hx(tf->sp), mmu_hx(tf->x0), mmu_hx(tf->x30), mmu_hx(tf->spsr));
+  printf("mmu: thread:   vmspace %s refcount %d users %d, root pa %s, sz %s start_brk %s brk %s\n",
+         mmu_hx((uint64)vm), vm->refcount, vm->users, mmu_hx(V2P(vm->pagetable)), mmu_hx(vm->sz),
+         mmu_hx(vm->start_brk), mmu_hx(vm->brk));
+  for(uint64 va = 0; va < PGROUNDUP(vm->brk); va += PGSIZE){
+    pte_t *pte = walk(vm->pagetable, va, 0);
+    if(pte == 0 || (*pte & PTE_V) == 0)
+      continue;
+    uint64 pa = PTE2PA(*pte);
+    printf("mmu: thread:   page VA %s -> pa %s %s%s\n", mmu_hx(va), mmu_hx(pa),
+           (*pte & PTE_U) ? "" : "guard ",
+           (virt_to_page(P2V(pa))->flags & PG_pcache) ? "page cache" : "private");
+  }
+  for(struct vm_area_struct *v = vm->mmap; v; v = v->vm_next){
+    char perm[5] = {
+      (v->vm_flags & VM_READ) ? 'r' : '-', (v->vm_flags & VM_WRITE) ? 'w' : '-',
+      (v->vm_flags & VM_EXEC) ? 'x' : '-', (v->vm_flags & VM_SHARED) ? 's' : 'p', 0 };
+    printf("mmu: thread:   vma %s-%s %s pgoff %d %s%d\n", mmu_hx(v->vm_start), mmu_hx(v->vm_end),
+           perm, (int)v->vm_pgoff, v->vm_file ? "ino " : "anon ",
+           v->vm_file ? (int)v->vm_file->ip->inum : 0);
+    for(uint64 va = v->vm_start; va < v->vm_end; va += PGSIZE){
+      pte_t *pte = walk(vm->pagetable, va, 0);
+      if(pte == 0 || (*pte & PTE_V) == 0)
+        continue;
+      uint64 pa = PTE2PA(*pte);
+      printf("mmu: thread:     page VA %s -> pa %s %s%s\n", mmu_hx(va), mmu_hx(pa),
+             (virt_to_page(P2V(pa))->flags & PG_pcache) ? "page cache" : "private",
+             (*pte & PTE_COW) ? " COW" : "");
+    }
+  }
+}
+#endif
+
 // Common implementation of fork, the thread library's clone and the Linux
 // style clone, after Linux copy_process().  Every child gets its own proc
 // slot, kernel stack, context and trapframe; flags select which of the
@@ -1304,6 +1355,10 @@ do_clone(uint64 flags, uint64 stack, uint64 ptid, uint64 ctid,
   }
   if(stack != 0)
     np->trapframe->sp = stack;
+#if MMU_TRACE
+  if(MMUTRACE(2) && (flags & CLONE_VM))
+    mmu_trace_thread(p, np);
+#endif
 
   // allocproc's empty tables are released without sleeping.
   files_put(np->files);

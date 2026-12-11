@@ -1,185 +1,250 @@
-<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="1800" height="1900" viewBox="0 0 1800 1900" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="1800" height="1900" fill="#fafbfc"/><text x="900.0" y="36.0" font-size="22" fill="#222" text-anchor="middle" font-weight="bold">用户态线程的创建、运行和回收：thread_create → SYS_clone → do_clone</text>
-<text x="900.0" y="62.0" font-size="13" fill="#666" text-anchor="middle" font-weight="normal">pthread_create（user/posix.c）走的是同一条路。fork、vfork 和线程都汇到 do_clone，区别只在 flags；三者都不调用 mmap。</text>
-<rect x="20.0" y="90.0" width="580.0" height="1092.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.2" stroke-dasharray="5 3"/>
-<text x="310.0" y="114.0" font-size="15" fill="#1f5fae" text-anchor="middle" font-weight="bold">创建者线程（用户态）</text>
-<rect x="610.0" y="90.0" width="580.0" height="1092.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.2" stroke-dasharray="5 3"/>
-<text x="900.0" y="114.0" font-size="15" fill="#7b3fb3" text-anchor="middle" font-weight="bold">内核（kernel/core/proc.c）</text>
-<rect x="1200.0" y="90.0" width="580.0" height="1092.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2" stroke-dasharray="5 3"/>
-<text x="1490.0" y="114.0" font-size="15" fill="#2e7d32" text-anchor="middle" font-weight="bold">新线程（用户态）</text>
-<rect x="30.0" y="130.0" width="560.0" height="80.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
-<circle cx="50" cy="150" r="12" fill="#1f5fae"/>
-<text x="50.0" y="155.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
-<text x="70.0" y="155.0" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">分配线程栈</text>
-<text x="70.0" y="175.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">thread-&gt;stack = malloc(THREAD_STACK_SIZE + 16)</text>
-<text x="70.0" y="190.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">16 KB &lt; malloc 的 mmap 阈值 128 KB → 从 sbrk 堆里切</text>
-<text x="70.0" y="205.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">堆页懒分配：此刻可能还没有物理页</text>
-<rect x="30.0" y="226.0" width="560.0" height="80.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
-<circle cx="50" cy="246" r="12" fill="#1f5fae"/>
-<text x="50.0" y="251.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
-<text x="70.0" y="251.0" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">启动记录 + 栈顶对齐</text>
-<text x="70.0" y="271.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">start = malloc(sizeof {fn, arg})</text>
-<text x="70.0" y="286.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">top = (stack + 16 KB + 16) &amp; ~15</text>
-<text x="70.0" y="301.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">AArch64 要求 sp 16 字节对齐</text>
-<rect x="30.0" y="322.0" width="560.0" height="80.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
-<circle cx="50" cy="342" r="12" fill="#1f5fae"/>
-<text x="50.0" y="347.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
-<text x="70.0" y="347.0" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">thread_clone(thread_boot, start, top)</text>
-<text x="70.0" y="367.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">svc #0：x7 = SYS_clone</text>
-<text x="70.0" y="382.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x0 = entry  x1 = arg  x2 = 栈顶</text>
-<text x="70.0" y="397.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">（不是 Linux 的 clone 参数顺序）</text>
-<rect x="620.0" y="418.0" width="560.0" height="80.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
-<circle cx="640" cy="438" r="12" fill="#7b3fb3"/>
-<text x="640.0" y="443.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
-<text x="660.0" y="443.0" font-size="13.5" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">sys_clone → threadclone → do_clone</text>
-<text x="660.0" y="463.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">flags = CLONE_VM | CLONE_FS | CLONE_FILES |</text>
-<text x="660.0" y="478.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">        CLONE_SIGHAND | CLONE_THREAD</text>
-<text x="660.0" y="493.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">fault_in_user_range(top − 1)：先把栈顶页缺页填上</text>
-<rect x="620.0" y="514.0" width="560.0" height="80.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
-<circle cx="640" cy="534" r="12" fill="#7b3fb3"/>
-<text x="640.0" y="539.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
-<text x="660.0" y="539.0" font-size="13.5" fill="#7b3fb3" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">allocproc()</text>
-<text x="660.0" y="559.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">新 proc 槽、pid（= tid）、4 KB 内核栈、trapframe</text>
-<text x="660.0" y="574.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">还有一个空的 vmspace（下一步换掉）</text>
-<text x="660.0" y="589.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">返回时持有 np-&gt;lock</text>
-<rect x="620.0" y="610.0" width="560.0" height="80.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
-<circle cx="640" cy="630" r="12" fill="#7b3fb3"/>
-<text x="640.0" y="635.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
-<text x="660.0" y="635.0" font-size="13.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">共享地址空间（CLONE_VM）</text>
-<text x="660.0" y="655.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">walkaddr(entry)、walkaddr(top − 1) 必须已映射</text>
-<text x="660.0" y="670.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm-&gt;refcount++、vm-&gt;users++</text>
-<text x="660.0" y="685.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vmspace_put(np-&gt;vm)；np-&gt;vm = 创建者的 vm</text>
-<rect x="620.0" y="706.0" width="560.0" height="80.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
-<circle cx="640" cy="726" r="12" fill="#7b3fb3"/>
-<text x="640.0" y="731.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
-<text x="660.0" y="731.0" font-size="13.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">设置新线程的用户态寄存器</text>
-<text x="660.0" y="751.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">*np-&gt;trapframe = *p-&gt;trapframe（先整份复制）</text>
-<text x="660.0" y="766.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">elr = thread_boot  x0 = start  x30 = 0  sp = top</text>
-<text x="660.0" y="781.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">files / fs 只加引用（CLONE_FILES / CLONE_FS）</text>
-<rect x="620.0" y="802.0" width="560.0" height="80.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
-<circle cx="640" cy="822" r="12" fill="#7b3fb3"/>
-<text x="640.0" y="827.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
-<text x="660.0" y="827.0" font-size="13.5" fill="#7b3fb3" text-anchor="start" font-weight="bold">加入线程组，变成可运行</text>
-<text x="660.0" y="847.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">is_thread = 1；tgid = 创建者的 tgid</text>
-<text x="660.0" y="862.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">parent = 创建者；make_runnable(np)</text>
-<text x="660.0" y="877.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">返回 tid：创建者的 x0</text>
-<rect x="30.0" y="898.0" width="560.0" height="80.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
-<circle cx="50" cy="918" r="12" fill="#1f5fae"/>
-<text x="50.0" y="923.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
-<text x="70.0" y="923.0" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">thread_join(&amp;t) → tjoin(tid)</text>
-<text x="70.0" y="943.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">threadjoin：扫同 tgid 的线程</text>
-<text x="70.0" y="958.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">还不是 ZOMBIE → sleep(p-&gt;vm, &amp;wait_lock)</text>
-<text x="70.0" y="973.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">（创建者在 9 之前可以做别的事）</text>
-<rect x="1210.0" y="898.0" width="560.0" height="80.0" rx="6" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
-<circle cx="1230" cy="918" r="12" fill="#2e7d32"/>
-<text x="1230.0" y="923.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
-<text x="1250.0" y="923.0" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold">第一次被调度 → eret 到 EL0</text>
-<text x="1250.0" y="943.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">pc = thread_boot，sp = top，x0 = start</text>
-<text x="1250.0" y="958.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">thread_boot 拷出 {fn, arg}，free(start)</text>
-<text x="1250.0" y="973.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">调用 fn(arg)：和创建者跑在同一页表上</text>
-<rect x="1210.0" y="994.0" width="560.0" height="80.0" rx="6" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
-<circle cx="1230" cy="1014" r="12" fill="#2e7d32"/>
-<text x="1230.0" y="1019.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
-<text x="1250.0" y="1019.0" font-size="13.5" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">texit(0) → exit → threadexit</text>
-<text x="1250.0" y="1039.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vmspace_leave；files_put；fs_put</text>
-<text x="1250.0" y="1054.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">reparent 自己 fork 的子进程</text>
-<text x="1250.0" y="1069.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">wakeup(p-&gt;vm)；state = ZOMBIE；sched()</text>
-<rect x="30.0" y="1090.0" width="560.0" height="80.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
-<circle cx="50" cy="1110" r="12" fill="#1f5fae"/>
-<text x="50.0" y="1115.0" font-size="12.5" fill="#fff" text-anchor="middle" font-weight="bold">12</text>
-<text x="70.0" y="1115.0" font-size="13.5" fill="#1f5fae" text-anchor="start" font-weight="bold">醒来，回收</text>
-<text x="70.0" y="1135.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">threadjoin 找到 ZOMBIE：拷出 xstate，freeproc(t)</text>
-<text x="70.0" y="1150.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">thread_join：free(thread-&gt;stack)</text>
-<text x="70.0" y="1165.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">内核栈、trapframe、proc 槽都已还回</text>
-<path d="M310.0,210 V224" fill="none" stroke="#1f5fae" stroke-width="1.5" marker-end="url(#ar)"/>
-<path d="M310.0,306 V320" fill="none" stroke="#1f5fae" stroke-width="1.5" marker-end="url(#ar)"/>
-<path d="M900.0,498 V512" fill="none" stroke="#7b3fb3" stroke-width="1.5" marker-end="url(#ar)"/>
-<path d="M900.0,594 V608" fill="none" stroke="#7b3fb3" stroke-width="1.5" marker-end="url(#ar)"/>
-<path d="M900.0,690 V704" fill="none" stroke="#7b3fb3" stroke-width="1.5" marker-end="url(#ar)"/>
-<path d="M900.0,786 V800" fill="none" stroke="#7b3fb3" stroke-width="1.5" marker-end="url(#ar)"/>
-<path d="M1490.0,978 V992" fill="none" stroke="#2e7d32" stroke-width="1.5" marker-end="url(#ar)"/>
-<path d="M590,362.0 H615 V458.0 H618" fill="none" stroke="#c62828" stroke-width="1.8" marker-end="url(#ar)"/>
-<text x="622.0" y="396.0" font-size="11.5" fill="#c62828" text-anchor="start" font-weight="bold">svc：进内核</text>
-<path d="M620,842.0 H620 V938.0 H592" fill="none" stroke="#1f5fae" stroke-width="1.6" marker-end="url(#ar)"/>
-<text x="626.0" y="930.0" font-size="11.5" fill="#1f5fae" text-anchor="start" font-weight="bold">eret：返回 tid</text>
-<path d="M1180,842.0 H1490.0 V896" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#ar)"/>
-<text x="1498.0" y="834.0" font-size="11.5" fill="#2e7d32" text-anchor="start" font-weight="bold">调度器选中 np</text>
-<path d="M310.0,978 V1088" fill="none" stroke="#1f5fae" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#ar)"/>
-<text x="318.0" y="1008.0" font-size="11" fill="#1f5fae" text-anchor="start" font-weight="normal">睡在 p-&gt;vm 上</text>
-<path d="M1210,1034.0 H1180 V1130.0 H592.0" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#ar)"/>
-<text x="1174.0" y="1100.0" font-size="11.5" fill="#2e7d32" text-anchor="end" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">wakeup(p-&gt;vm)</text>
-<rect x="30.0" y="1216.0" width="1740.0" height="330.0" rx="8" fill="#ffffff" fill-opacity="1" stroke="#c8ccd0" stroke-width="1"/>
-<text x="46.0" y="1244.0" font-size="15" fill="#1f5fae" text-anchor="start" font-weight="bold">创建完成后（第 8 步之后）：两个 proc，一个地址空间</text>
-<rect x="60.0" y="1272.0" width="360.0" height="104.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
-<text x="72.0" y="1294.0" font-size="13" fill="#1f5fae" text-anchor="start" font-weight="bold">创建者 proc（pid 5，tgid 5）</text>
-<text x="72.0" y="1316.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">自己的：内核栈、trapframe、上下文、pid</text>
-<text x="72.0" y="1335.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">trapframe：pc = thread_create 之后，sp = 主栈</text>
-<text x="72.0" y="1354.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">共用：vm、files、fs（各自只是引用）</text>
-<path d="M420,1324 H486" fill="none" stroke="#1f5fae" stroke-width="1.6" marker-end="url(#ar)"/>
-<rect x="60.0" y="1396.0" width="360.0" height="104.0" rx="6" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
-<text x="72.0" y="1418.0" font-size="13" fill="#2e7d32" text-anchor="start" font-weight="bold">新线程 proc（pid 6，tgid 5）</text>
-<text x="72.0" y="1440.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">自己的：内核栈、trapframe、上下文、pid</text>
-<text x="72.0" y="1459.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">trapframe：pc = thread_boot，sp = top</text>
-<text x="72.0" y="1478.0" font-size="11.2" fill="#333" text-anchor="start" font-weight="normal">共用：vm、files、fs（各自只是引用）</text>
-<path d="M420,1448 H486" fill="none" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#ar)"/>
-<rect x="490.0" y="1316.0" width="250.0" height="120.0" rx="6" fill="#efe3fb" fill-opacity="1" stroke="#7b3fb3" stroke-width="1.4"/>
-<text x="502.0" y="1340.0" font-size="13" fill="#7b3fb3" text-anchor="start" font-weight="bold">struct vmspace（一份）</text>
-<text x="502.0" y="1362.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">refcount = 2，users = 2</text>
-<text x="502.0" y="1382.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">pagetable：同一棵页表</text>
-<text x="502.0" y="1402.0" font-size="11.5" fill="#222" text-anchor="start" font-weight="normal">VMA 链表、brk 也是同一份</text>
-<text x="502.0" y="1422.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">一个线程 mmap，另一个立刻看得到</text>
-<path d="M740,1376 H796" fill="none" stroke="#7b3fb3" stroke-width="1.6" marker-end="url(#ar)"/>
-<rect x="800.0" y="1278.0" width="110.0" height="54.0" rx="3" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.2"/>
-<text x="855.0" y="1310.0" font-size="11.5" fill="#666" text-anchor="middle" font-weight="bold">程序 .text/.data</text>
-<rect x="910.0" y="1278.0" width="420.0" height="54.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
-<text x="1120.0" y="1310.0" font-size="11.5" fill="#c25a00" text-anchor="middle" font-weight="bold">堆（sbrk）</text>
-<rect x="1330.0" y="1278.0" width="60.0" height="54.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#666" stroke-width="1.2"/>
-<text x="1360.0" y="1310.0" font-size="11.5" fill="#666" text-anchor="middle" font-weight="bold">……</text>
-<rect x="1390.0" y="1278.0" width="140.0" height="54.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
-<text x="1460.0" y="1310.0" font-size="11.5" fill="#2e7d32" text-anchor="middle" font-weight="bold">mmap 区：libc</text>
-<rect x="1530.0" y="1278.0" width="60.0" height="54.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#666" stroke-width="1.2"/>
-<text x="1560.0" y="1310.0" font-size="11.5" fill="#666" text-anchor="middle" font-weight="bold">……</text>
-<rect x="1590.0" y="1278.0" width="120.0" height="54.0" rx="3" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.2"/>
-<text x="1650.0" y="1310.0" font-size="11.5" fill="#1f5fae" text-anchor="middle" font-weight="bold">主栈</text>
-<text x="800.0" y="1270.0" font-size="11.5" fill="#666" text-anchor="start" font-weight="normal">用户地址空间（低 → 高）</text>
-<path d="M920,1332 L920,1376" fill="none" stroke="#c25a00" stroke-width="1.1" stroke-dasharray="6 4" marker-end="url(#ar)"/>
-<path d="M1320,1332 L1320,1376" fill="none" stroke="#c25a00" stroke-width="1.1" stroke-dasharray="6 4" marker-end="url(#ar)"/>
-<rect x="910.0" y="1378.0" width="70.0" height="50.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#666" stroke-width="1.4"/>
-<text x="945.0" y="1408.0" font-size="11.2" fill="#666" text-anchor="middle" font-weight="bold">别的 malloc</text>
-<rect x="980.0" y="1378.0" width="90.0" height="50.0" rx="3" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1.4"/>
-<text x="1025.0" y="1408.0" font-size="11.2" fill="#b07d00" text-anchor="middle" font-weight="bold">start {fn, arg}</text>
-<rect x="1070.0" y="1378.0" width="250.0" height="50.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
-<text x="1195.0" y="1408.0" font-size="11.2" fill="#2e7d32" text-anchor="middle" font-weight="bold">线程栈 16 KB（malloc）</text>
-<line x1="1320.0" y1="1468.0" x2="1320.0" y2="1432.0" stroke="#2e7d32" stroke-width="1.6" marker-end="url(#ar)"/>
-<text x="1320.0" y="1484.0" font-size="11.2" fill="#2e7d32" text-anchor="middle" font-weight="bold">sp = top（向下长）</text>
-<text x="1075.0" y="1450.0" font-size="11" fill="#c62828" text-anchor="start" font-weight="normal">↑ 栈底：没有保护页，溢出会写坏左边的堆块</text>
-<text x="1350.0" y="1400.0" font-size="11" fill="#b07d00" text-anchor="start" font-weight="normal">start 由新线程 free（第 10 步）</text>
-<text x="1350.0" y="1418.0" font-size="11" fill="#2e7d32" text-anchor="start" font-weight="normal">线程栈由 thread_join free（第 12 步）</text>
-<rect x="30.0" y="1566.0" width="1740.0" height="300.0" rx="8" fill="#fff4c7" fill-opacity="1" stroke="#b07d00" stroke-width="1"/>
-<text x="46.0" y="1594.0" font-size="15" fill="#5a4100" text-anchor="start" font-weight="bold">和 Linux（glibc pthread_create + clone3）的区别</text>
-<text x="46.0" y="1622.0" font-size="12.5" fill="#5a4100" text-anchor="start" font-weight="bold"></text>
-<text x="266.0" y="1622.0" font-size="12.5" fill="#5a4100" text-anchor="start" font-weight="bold">xv6</text>
-<text x="956.0" y="1622.0" font-size="12.5" fill="#5a4100" text-anchor="start" font-weight="bold">Linux / glibc</text>
-<text x="46.0" y="1648.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="bold">线程栈</text>
-<text x="266.0" y="1648.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">malloc 16 KB，来自 sbrk 堆</text>
-<text x="956.0" y="1648.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">mmap 匿名映射，默认 8 MB（RLIMIT_STACK）；用过的栈缓存起来复用</text>
-<text x="46.0" y="1678.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="bold">保护页</text>
-<text x="266.0" y="1678.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">没有</text>
-<text x="956.0" y="1678.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">栈底一页 mprotect(PROT_NONE)，溢出立刻 SIGSEGV</text>
-<text x="46.0" y="1708.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="bold">TLS / 线程指针</text>
-<text x="266.0" y="1708.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">不支持，tls 参数被忽略</text>
-<text x="956.0" y="1708.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">栈区顶部放 TCB + TLS，CLONE_SETTLS 设 tpidr_el0</text>
-<text x="46.0" y="1738.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="bold">创建的系统调用</text>
-<text x="266.0" y="1738.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">SYS_clone(entry, arg, top)：内核直接跳到 entry</text>
-<text x="956.0" y="1738.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">clone3：子线程从系统调用返回 0，由 glibc 的汇编跳到 start_routine</text>
-<text x="46.0" y="1768.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="bold">join</text>
-<text x="266.0" y="1768.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">tjoin 系统调用：内核扫 ZOMBIE，sleep(p-&gt;vm)</text>
-<text x="956.0" y="1768.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">CLONE_CHILD_CLEARTID：线程退出时内核把 tid 清 0 并 futex_wake</text>
-<text x="46.0" y="1798.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="bold"></text>
-<text x="266.0" y="1798.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal"></text>
-<text x="956.0" y="1798.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">pthread_join 在这个 tid 字上 futex_wait；不需要专门的 join 系统调用</text>
-<text x="46.0" y="1828.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="bold">线程退出后</text>
-<text x="266.0" y="1828.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">joiner 调 freeproc 回收 proc 槽</text>
-<text x="956.0" y="1828.0" font-size="11.6" fill="#3b2d00" text-anchor="start" font-weight="normal">内核自己回收 task；栈的内存由 glibc 回收</text>
-<text x="30.0" y="1888.0" font-size="10.5" fill="#666" text-anchor="start" font-weight="normal">源码：user/thread.c thread_create / thread_join；user/posix.c pthread_create；user/libc_syscall.c thread_clone；kernel/core/sysproc.c sys_clone / sys_texit / sys_tjoin；kernel/core/proc.c threadclone / do_clone / threadexit / threadjoin。</text>
-<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="930" height="420" patternTransform="rotate(-30)"><text x="60" y="210" font-family="Helvetica, Arial, sans-serif" font-size="60" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="525" y="384" font-family="Helvetica, Arial, sans-serif" font-size="60" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="1800" height="1900" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" width="2100" height="1822" viewBox="0 0 2100 1822" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs><rect width="2100" height="1822" fill="#fafbfc"/><text x="1050.0" y="38.0" font-size="26" fill="#222" text-anchor="middle" font-weight="bold">线程刚创建完：threadtest（pid 17）clone 出 tid 18、19，三个 struct proc 共用一个地址空间</text>
+<text x="1050.0" y="70.0" font-size="14" fill="#666" text-anchor="middle" font-weight="normal">数据来自 MMU_TRACE=2 内核的 mmu_trace_thread（do_clone 里、make_runnable 之前打印），QEMU raspi3b。ld-xv6.so 由 exec 映射在 0x2000，libc.so 由 ld-xv6 mmap 在 0x3fefff5000。</text>
+<rect x="30.0" y="92.0" width="666.7" height="650.0" rx="10" fill="#fcfcfd" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="363.3" y="122.0" font-size="19" fill="#1f5fae" text-anchor="middle" font-weight="bold">pid 17 · 主线程（创建者）</text>
+<rect x="42.0" y="144.0" width="642.7" height="250.0" rx="6" fill="#dbe9fb" fill-opacity="1" stroke="#1f5fae" stroke-width="1.4"/>
+<text x="56.0" y="170.0" font-size="16" fill="#1f5fae" text-anchor="start" font-weight="bold">struct proc</text>
+<text x="670.7" y="170.0" font-size="12" fill="#1f5fae" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xffffff80080357d0</text>
+<text x="58.0" y="198.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">pid=17  tgid=17  is_thread=0  RUNNING</text>
+<text x="58.0" y="220.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kstack    = 0xffffffbffffe0000（槽 15）</text>
+<text x="58.0" y="242.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kstack_pa = 0x262000</text>
+<text x="58.0" y="264.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">trapframe = 0xffffffbffffe0ef0</text>
+<text x="58.0" y="286.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm        = 0xffffff8008016960（三者同一个）</text>
+<text x="58.0" y="308.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">context（嵌在 proc 内）：</text>
+<rect x="70.0" y="324.0" width="586.7" height="62.0" rx="5" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="82.0" y="344.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">正在 CPU 上跑 sys_clone：</text>
+<text x="82.0" y="362.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">context 是它上次 swtch 时存的，</text>
+<text x="82.0" y="380.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">此刻用不到</text>
+<rect x="42.0" y="412.0" width="642.7" height="320.0" rx="6" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="56.0" y="436.0" font-size="15" fill="#c25a00" text-anchor="start" font-weight="bold">内核栈（1 页，pa 0x262000）</text>
+<text x="670.7" y="436.0" font-size="11.5" fill="#c25a00" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">top = kstack + 0x1000</text>
+<rect x="56.0" y="450.0" width="614.7" height="166.0" rx="5" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="68.0" y="470.0" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">trapframe（272 B）= top − 0x110</text>
+<text x="70.0" y="496.0" font-size="12.4" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">elr = 0x3fefff9908</text>
+<text x="260.0" y="496.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">libc __syscall+0x20：svc 的下一条</text>
+<text x="70.0" y="524.0" font-size="12.4" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">sp  = 0x8970</text>
+<text x="260.0" y="524.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">主栈（exec 时的 4 页栈）</text>
+<text x="70.0" y="552.0" font-size="12.4" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">x7  = SYS_clone</text>
+<text x="260.0" y="552.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">x0 = thread_boot  x1 = start  x2 = 栈顶</text>
+<text x="70.0" y="580.0" font-size="12.4" fill="#1f5fae" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">x0  = 18 / 19</text>
+<text x="260.0" y="580.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">sys_clone 返回时写入：新线程的 tid</text>
+<text x="70.0" y="608.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">这份 trapframe 是 svc 进内核时保存的</text>
+<rect x="56.0" y="628.0" width="614.7" height="92.0" rx="5" fill="none" fill-opacity="1" stroke="#c25a00" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="363.3" y="656.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">下面是 sys_clone → do_clone 的调用帧</text>
+<text x="363.3" y="678.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">（allocproc、fault_in_user_range …）</text>
+<text x="363.3" y="700.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">↓ 栈向低地址长</text>
+<rect x="716.7" y="92.0" width="666.7" height="650.0" rx="10" fill="#fcfcfd" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="1050.0" y="122.0" font-size="19" fill="#2e7d32" text-anchor="middle" font-weight="bold">tid 18 · 线程 a（worker）</text>
+<rect x="728.7" y="144.0" width="642.7" height="250.0" rx="6" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="742.7" y="170.0" font-size="16" fill="#2e7d32" text-anchor="start" font-weight="bold">struct proc</text>
+<text x="1357.3" y="170.0" font-size="12" fill="#2e7d32" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xffffff8008035960</text>
+<text x="744.7" y="198.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">pid=18  tgid=17  is_thread=1  RUNNABLE</text>
+<text x="744.7" y="220.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kstack    = 0xffffffbffffde000（槽 16）</text>
+<text x="744.7" y="242.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kstack_pa = 0x25a000</text>
+<text x="744.7" y="264.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">trapframe = 0xffffffbffffdeef0</text>
+<text x="744.7" y="286.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm        = 0xffffff8008016960（三者同一个）</text>
+<text x="744.7" y="308.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">context（嵌在 proc 内）：</text>
+<rect x="756.7" y="324.0" width="586.7" height="62.0" rx="5" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="768.7" y="344.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sp  = 0xffffffbffffdeef0  ← 与 trapframe 同址</text>
+<text x="768.7" y="362.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x30 = 0xffffff8000082be4  forkret</text>
+<text x="768.7" y="380.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x18–x29 = 0（allocproc 清零）</text>
+<rect x="728.7" y="412.0" width="642.7" height="320.0" rx="6" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="742.7" y="436.0" font-size="15" fill="#c25a00" text-anchor="start" font-weight="bold">内核栈（1 页，pa 0x25a000）</text>
+<text x="1357.3" y="436.0" font-size="11.5" fill="#c25a00" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">top = kstack + 0x1000</text>
+<rect x="742.7" y="450.0" width="614.7" height="166.0" rx="5" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="754.7" y="470.0" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">trapframe（272 B）= top − 0x110</text>
+<text x="756.7" y="496.0" font-size="12.4" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">elr = 0x3fefffa898</text>
+<text x="946.7" y="496.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">libc thread_boot（libc 第 5 页）</text>
+<text x="756.7" y="524.0" font-size="12.4" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">sp  = 0x28ff0</text>
+<text x="946.7" y="524.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">线程 a 的栈顶（堆里）</text>
+<text x="756.7" y="552.0" font-size="12.4" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">x0  = 0x24fa0</text>
+<text x="946.7" y="552.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">start = {worker, &amp;loops}</text>
+<text x="756.7" y="580.0" font-size="12.4" fill="#2e7d32" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">x30 = 0</text>
+<text x="946.7" y="580.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">没有返回地址：thread_boot 以 texit 结束</text>
+<text x="756.7" y="608.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">其余 x 寄存器：创建者 svc 时的值（整份复制）</text>
+<rect x="742.7" y="628.0" width="614.7" height="92.0" rx="5" fill="none" fill-opacity="1" stroke="#c25a00" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="1050.0" y="656.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">空：调度后 swtch 把 sp 设为 trapframe</text>
+<text x="1050.0" y="678.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">forkret → usertrapret 从这里往下压栈，</text>
+<text x="1050.0" y="700.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">eret 到 elr = thread_boot</text>
+<rect x="1403.3" y="92.0" width="666.7" height="650.0" rx="10" fill="#fcfcfd" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="1736.7" y="122.0" font-size="19" fill="#00796b" text-anchor="middle" font-weight="bold">tid 19 · 线程 b（worker）</text>
+<rect x="1415.3" y="144.0" width="642.7" height="250.0" rx="6" fill="#d7f2ee" fill-opacity="1" stroke="#00796b" stroke-width="1.4"/>
+<text x="1429.3" y="170.0" font-size="16" fill="#00796b" text-anchor="start" font-weight="bold">struct proc</text>
+<text x="2044.0" y="170.0" font-size="12" fill="#00796b" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xffffff8008035af0</text>
+<text x="1431.3" y="198.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">pid=19  tgid=17  is_thread=1  RUNNABLE</text>
+<text x="1431.3" y="220.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kstack    = 0xffffffbffffdc000（槽 17）</text>
+<text x="1431.3" y="242.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">kstack_pa = 0x270000</text>
+<text x="1431.3" y="264.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">trapframe = 0xffffffbffffdcef0</text>
+<text x="1431.3" y="286.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">vm        = 0xffffff8008016960（三者同一个）</text>
+<text x="1431.3" y="308.0" font-size="12.2" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">context（嵌在 proc 内）：</text>
+<rect x="1443.3" y="324.0" width="586.7" height="62.0" rx="5" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="1455.3" y="344.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">sp  = 0xffffffbffffdcef0  ← 与 trapframe 同址</text>
+<text x="1455.3" y="362.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x30 = 0xffffff8000082be4  forkret</text>
+<text x="1455.3" y="380.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">x18–x29 = 0（allocproc 清零）</text>
+<rect x="1415.3" y="412.0" width="642.7" height="320.0" rx="6" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="1429.3" y="436.0" font-size="15" fill="#c25a00" text-anchor="start" font-weight="bold">内核栈（1 页，pa 0x270000）</text>
+<text x="2044.0" y="436.0" font-size="11.5" fill="#c25a00" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">top = kstack + 0x1000</text>
+<rect x="1429.3" y="450.0" width="614.7" height="166.0" rx="5" fill="#ffffff" fill-opacity="1" stroke="#c25a00" stroke-width="1.4"/>
+<text x="1441.3" y="470.0" font-size="13" fill="#c25a00" text-anchor="start" font-weight="bold">trapframe（272 B）= top − 0x110</text>
+<text x="1443.3" y="496.0" font-size="12.4" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">elr = 0x3fefffa898</text>
+<text x="1633.3" y="496.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">同一个 thread_boot</text>
+<text x="1443.3" y="524.0" font-size="12.4" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">sp  = 0x24fb0</text>
+<text x="1633.3" y="524.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">线程 b 的栈顶（堆里）</text>
+<text x="1443.3" y="552.0" font-size="12.4" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">x0  = 0x20f60</text>
+<text x="1633.3" y="552.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">b 自己的 start 记录</text>
+<text x="1443.3" y="580.0" font-size="12.4" fill="#00796b" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace">x30 = 0</text>
+<text x="1633.3" y="580.0" font-size="11.4" fill="#333" text-anchor="start" font-weight="normal">spsr = 0x20000000（EL0t，C 位）</text>
+<text x="1443.3" y="608.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">其余 x 寄存器：创建者 svc 时的值（整份复制）</text>
+<rect x="1429.3" y="628.0" width="614.7" height="92.0" rx="5" fill="none" fill-opacity="1" stroke="#c25a00" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="1736.7" y="656.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">空：调度后 swtch 把 sp 设为 trapframe</text>
+<text x="1736.7" y="678.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">forkret → usertrapret 从这里往下压栈，</text>
+<text x="1736.7" y="700.0" font-size="11.8" fill="#c25a00" text-anchor="middle" font-weight="normal">eret 到 elr = thread_boot</text>
+<rect x="30.0" y="772.0" width="2040.0" height="1010.0" rx="10" fill="#fcfcfd" fill-opacity="1" stroke="#d5d9de" stroke-width="1"/>
+<text x="50.0" y="804.0" font-size="18" fill="#7b3fb3" text-anchor="start" font-weight="bold">共用的用户地址空间（TTBR0 根 pa 0x266000；vmspace 0xffffff8008016960，refcount = users = 3）</text>
+<text x="50.0" y="830.0" font-size="12.5" fill="#666" text-anchor="start" font-weight="normal">一行一页（没碰过的连续页合成一行）。绿 = 页缓存里的页（全系统共用，只读）；橙 = 这个进程私有的页；虚线 = 有 VMA 或在 brk 内、但还没有物理页。右边的标签是三个 trapframe 里 sp / elr / x0 指到的地方。</text>
+<text x="50.0" y="860.0" font-size="12.5" fill="#666" text-anchor="start" font-weight="bold">VA</text>
+<text x="200.0" y="860.0" font-size="12.5" fill="#666" text-anchor="start" font-weight="bold">内容</text>
+<text x="600.0" y="860.0" font-size="12.5" fill="#666" text-anchor="start" font-weight="bold">物理页</text>
+<text x="790.0" y="860.0" font-size="12.5" fill="#666" text-anchor="start" font-weight="bold">说明</text>
+<text x="1640.0" y="860.0" font-size="12.5" fill="#666" text-anchor="start" font-weight="bold">谁指到这里</text>
+<rect x="200.0" y="874.0" width="380.0" height="36.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="50.0" y="897.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x0000</text>
+<text x="210.0" y="897.0" font-size="12.2" fill="#2e7d32" text-anchor="start" font-weight="bold">threadtest .text（文件第 0 页）</text>
+<text x="600.0" y="897.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x267000</text>
+<text x="790.0" y="897.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">main 0x5d0、worker 0x6e0；整页映射页缓存，RO + COW</text>
+<rect x="200.0" y="914.0" width="380.0" height="36.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="50.0" y="937.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x1000</text>
+<text x="210.0" y="937.0" font-size="12.2" fill="#c25a00" text-anchor="start" font-weight="bold">threadtest .data/.bss</text>
+<text x="600.0" y="937.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x27a000</text>
+<text x="790.0" y="937.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">页里有 .bss → exec 时 kalloc；counter_lock 0x1a00、counter 0x1a04</text>
+<rect x="200.0" y="954.0" width="380.0" height="36.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="50.0" y="977.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x2000</text>
+<text x="210.0" y="977.0" font-size="12.2" fill="#2e7d32" text-anchor="start" font-weight="bold">ld-xv6.so .text（文件第 0 页）</text>
+<text x="600.0" y="977.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3ae000</text>
+<text x="790.0" y="977.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">ldso_start 0x2784：exec 的入口</text>
+<rect x="200.0" y="994.0" width="380.0" height="36.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="50.0" y="1017.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3000</text>
+<text x="210.0" y="1017.0" font-size="12.2" fill="#2e7d32" text-anchor="start" font-weight="bold">ld-xv6.so .data（文件第 0 页）</text>
+<text x="600.0" y="1017.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3ae000</text>
+<text x="790.0" y="1017.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">和上一行是同一个物理页：ld-xv6 从不写它</text>
+<rect x="200.0" y="1034.0" width="380.0" height="32.0" rx="3" fill="#eceff1" fill-opacity="1" stroke="#666" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="50.0" y="1055.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x4000</text>
+<text x="210.0" y="1055.0" font-size="12.2" fill="#555" text-anchor="start" font-weight="normal">保护页（PTE_U 已清）</text>
+<text x="600.0" y="1055.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x27b000</text>
+<text x="790.0" y="1055.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">主栈溢出到这里就缺页</text>
+<rect x="200.0" y="1070.0" width="380.0" height="52.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="50.0" y="1101.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x5000</text>
+<text x="210.0" y="1101.0" font-size="12.2" fill="#c25a00" text-anchor="start" font-weight="bold">主栈 4 页 0x5000–0x8fff</text>
+<text x="600.0" y="1101.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x27c000–0x27f000</text>
+<text x="790.0" y="1101.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal"></text>
+<rect x="1640.0" y="1085.0" width="160.0" height="22.0" rx="11" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="1720.0" y="1101.0" font-size="11.4" fill="#1f5fae" text-anchor="middle" font-weight="bold">主线程 sp 0x8970</text>
+<rect x="200.0" y="1126.0" width="380.0" height="36.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="50.0" y="1149.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x9000</text>
+<text x="210.0" y="1149.0" font-size="12.2" fill="#c25a00" text-anchor="start" font-weight="bold">堆第 1 页（start_brk）</text>
+<text x="600.0" y="1149.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x252000</text>
+<text x="790.0" y="1149.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">malloc 的第一个块</text>
+<rect x="200.0" y="1166.0" width="380.0" height="30.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="50.0" y="1186.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0xa000</text>
+<text x="210.0" y="1186.0" font-size="12.2" fill="#555" text-anchor="start" font-weight="normal">堆 0xa000–0x1ffff：22 页，还没碰过</text>
+<text x="600.0" y="1186.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">—</text>
+<text x="790.0" y="1186.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">morecore 一次把 brk 推到 0x29000，页懒分配</text>
+<rect x="200.0" y="1200.0" width="380.0" height="36.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="50.0" y="1223.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x20000</text>
+<text x="210.0" y="1223.0" font-size="12.2" fill="#c25a00" text-anchor="start" font-weight="bold">堆：线程 b 栈底所在页</text>
+<text x="600.0" y="1223.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x24e000</text>
+<text x="790.0" y="1223.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">b 的 start 记录 0x20f60；b 的栈从 0x20fa0 起</text>
+<rect x="1640.0" y="1207.0" width="160.0" height="22.0" rx="11" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
+<text x="1720.0" y="1223.0" font-size="11.4" fill="#00796b" text-anchor="middle" font-weight="bold">tid 19 x0 0x20f60</text>
+<rect x="200.0" y="1240.0" width="380.0" height="26.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="50.0" y="1258.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x21000</text>
+<text x="210.0" y="1258.0" font-size="12.2" fill="#555" text-anchor="start" font-weight="normal">0x21000–0x23fff：3 页没碰过</text>
+<text x="600.0" y="1258.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">—</text>
+<text x="790.0" y="1258.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">线程栈也是懒分配，用到才缺页</text>
+<rect x="200.0" y="1270.0" width="380.0" height="42.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="50.0" y="1296.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x24000</text>
+<text x="210.0" y="1296.0" font-size="12.2" fill="#c25a00" text-anchor="start" font-weight="bold">堆：b 栈顶页 / a 栈底页</text>
+<text x="600.0" y="1296.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x260000</text>
+<text x="790.0" y="1296.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">b 栈顶 0x24fb0；a 的 start 0x24fa0（a 已 free，b 的栈复用了它）；a 的栈从 0x24fe0 起</text>
+<rect x="1640.0" y="1280.0" width="160.0" height="22.0" rx="11" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
+<text x="1720.0" y="1296.0" font-size="11.4" fill="#00796b" text-anchor="middle" font-weight="bold">tid 19 sp 0x24fb0</text>
+<rect x="1810.0" y="1280.0" width="160.0" height="22.0" rx="11" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1890.0" y="1296.0" font-size="11.4" fill="#2e7d32" text-anchor="middle" font-weight="bold">tid 18 x0 0x24fa0</text>
+<rect x="200.0" y="1316.0" width="380.0" height="26.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="50.0" y="1334.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x25000</text>
+<text x="210.0" y="1334.0" font-size="12.2" fill="#555" text-anchor="start" font-weight="normal">0x25000–0x27fff：3 页没碰过</text>
+<text x="600.0" y="1334.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">—</text>
+<text x="790.0" y="1334.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal"></text>
+<rect x="200.0" y="1346.0" width="380.0" height="36.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="50.0" y="1369.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x28000</text>
+<text x="210.0" y="1369.0" font-size="12.2" fill="#c25a00" text-anchor="start" font-weight="bold">堆：线程 a 栈顶页（brk = 0x29000）</text>
+<text x="600.0" y="1369.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x25f000</text>
+<text x="790.0" y="1369.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">do_clone 的 fault_in_user_range 先把这页填上</text>
+<rect x="1640.0" y="1353.0" width="160.0" height="22.0" rx="11" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1720.0" y="1369.0" font-size="11.4" fill="#2e7d32" text-anchor="middle" font-weight="bold">tid 18 sp 0x28ff0</text>
+<rect x="200.0" y="1386.0" width="380.0" height="26.0" rx="3" fill="#f4f4f4" fill-opacity="1" stroke="#ccc" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="50.0" y="1404.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">…</text>
+<text x="210.0" y="1404.0" font-size="12.2" fill="#555" text-anchor="start" font-weight="normal">0x29000 – 0x3fefff4fff：没有映射</text>
+<text x="600.0" y="1404.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace"></text>
+<text x="790.0" y="1404.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal"></text>
+<rect x="200.0" y="1416.0" width="380.0" height="32.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="50.0" y="1437.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff5000</text>
+<text x="210.0" y="1437.0" font-size="12.2" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 0 页（ELF 头、.dynsym）</text>
+<text x="600.0" y="1437.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x803d000</text>
+<text x="790.0" y="1437.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">VMA r-xp，vm_pgoff 0，ino 89</text>
+<rect x="200.0" y="1452.0" width="380.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="50.0" y="1470.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff6000</text>
+<text x="210.0" y="1470.0" font-size="12.2" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 1 页</text>
+<text x="600.0" y="1470.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3b7000</text>
+<text x="790.0" y="1470.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal"></text>
+<rect x="200.0" y="1482.0" width="380.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="50.0" y="1500.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff7000</text>
+<text x="210.0" y="1500.0" font-size="12.2" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 2 页</text>
+<text x="600.0" y="1500.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3b6000</text>
+<text x="790.0" y="1500.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal"></text>
+<rect x="200.0" y="1512.0" width="380.0" height="26.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="50.0" y="1530.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff8000</text>
+<text x="210.0" y="1530.0" font-size="12.2" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 3 页</text>
+<text x="600.0" y="1530.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3b9000</text>
+<text x="790.0" y="1530.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal"></text>
+<rect x="200.0" y="1542.0" width="380.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="50.0" y="1562.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefff9000</text>
+<text x="210.0" y="1562.0" font-size="12.2" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 4 页</text>
+<text x="600.0" y="1562.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3ba000</text>
+<text x="790.0" y="1562.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">__syscall 0x3fefff98e8</text>
+<rect x="1640.0" y="1546.0" width="160.0" height="22.0" rx="11" fill="#ffffff" fill-opacity="1" stroke="#1f5fae" stroke-width="1.5"/>
+<text x="1720.0" y="1562.0" font-size="11.4" fill="#1f5fae" text-anchor="middle" font-weight="bold">主线程 elr 0x3fefff9908</text>
+<rect x="200.0" y="1576.0" width="380.0" height="30.0" rx="3" fill="#dff3df" fill-opacity="1" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="50.0" y="1596.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefffa000</text>
+<text x="210.0" y="1596.0" font-size="12.2" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码第 5 页</text>
+<text x="600.0" y="1596.0" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3bb000</text>
+<text x="790.0" y="1596.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">thread_boot 0x3fefffa898</text>
+<rect x="1640.0" y="1580.0" width="160.0" height="22.0" rx="11" fill="#ffffff" fill-opacity="1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1720.0" y="1596.0" font-size="11.4" fill="#2e7d32" text-anchor="middle" font-weight="bold">tid 18 elr</text>
+<rect x="1810.0" y="1580.0" width="160.0" height="22.0" rx="11" fill="#ffffff" fill-opacity="1" stroke="#00796b" stroke-width="1.5"/>
+<text x="1890.0" y="1596.0" font-size="11.4" fill="#00796b" text-anchor="middle" font-weight="bold">tid 19 elr</text>
+<rect x="200.0" y="1610.0" width="380.0" height="26.0" rx="3" fill="#ffffff" fill-opacity="1" stroke="#aab" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="50.0" y="1628.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3fefffb000</text>
+<text x="210.0" y="1628.0" font-size="12.2" fill="#555" text-anchor="start" font-weight="normal">libc 代码第 6–9 页：没碰过</text>
+<text x="600.0" y="1628.0" font-size="12" fill="#666" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">—</text>
+<text x="790.0" y="1628.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">用到时读缺页映射页缓存</text>
+<rect x="200.0" y="1640.0" width="380.0" height="40.0" rx="3" fill="#ffe6d2" fill-opacity="1" stroke="#c25a00" stroke-width="1.2"/>
+<text x="50.0" y="1665.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x3feffff000</text>
+<text x="210.0" y="1665.0" font-size="12.2" fill="#c25a00" text-anchor="start" font-weight="bold">libc 数据页（文件第 9 页）</text>
+<text x="600.0" y="1665.0" font-size="12" fill="#333" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace">0x265000</text>
+<text x="790.0" y="1665.0" font-size="11.6" fill="#444" text-anchor="start" font-weight="normal">VMA rw-p，vm_pgoff 9：.got .data .bss；先进页缓存再复制（c8dd720）</text>
+<path d="M1360,1228.0 H1370 V1284.1 H1360" fill="none" stroke="#00796b" stroke-width="2.2"/>
+<text x="1378.0" y="1252.0" font-size="12" fill="#00796b" text-anchor="start" font-weight="bold">线程 b 的栈</text>
+<text x="1378.0" y="1269.0" font-size="11" fill="#00796b" text-anchor="start" font-weight="normal">0x20fa0–0x24fb0</text>
+<path d="M1480,1304.8 H1490 V1368.0 H1480" fill="none" stroke="#2e7d32" stroke-width="2.2"/>
+<text x="1498.0" y="1332.4" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">线程 a 的栈</text>
+<text x="1498.0" y="1349.4" font-size="11" fill="#2e7d32" text-anchor="start" font-weight="normal">0x24fe0–0x28ff0</text>
+<path d="M1360,1417.6 H1370 V1635.0 H1360" fill="none" stroke="#2e7d32" stroke-width="2.2"/>
+<text x="1378.0" y="1522.3" font-size="12" fill="#2e7d32" text-anchor="start" font-weight="bold">libc 代码 VMA</text>
+<text x="1378.0" y="1539.3" font-size="11" fill="#2e7d32" text-anchor="start" font-weight="normal">10 页，碰过的 6 页</text>
+<text x="50.0" y="1710.0" font-size="12.6" fill="#333" text-anchor="start" font-weight="normal">• 三个线程只有三份内核侧的东西（struct proc、内核栈、trapframe、context）；用户态的每一页都只有一份，所以 a、b 都能直接读写主线程 .bss 里的 counter。</text>
+<text x="50.0" y="1732.0" font-size="12.6" fill="#333" text-anchor="start" font-weight="normal">• 页缓存页（绿）不只是这个进程在用：threadtest、ld-xv6.so、libc 代码页是 exec / mmap 时从页缓存映射来的，sh、ls 等其他动态程序映射的是同样的物理页。</text>
+<text x="50.0" y="1754.0" font-size="12.6" fill="#333" text-anchor="start" font-weight="normal">• 两个线程栈都在堆里，挨着放，中间没有保护页：b 的栈顶 0x24fb0 再往上就是 a 的栈底 0x24fe0。a 已经 free 了自己的 start 记录，所以 b 的栈块盖住了 0x24fa0。</text>
+<text x="30.0" y="1808.0" font-size="11" fill="#666" text-anchor="start" font-weight="normal">源码：kernel/core/proc.c do_clone / threadclone / mmu_trace_thread；kernel/core/sysproc.c sys_clone；user/thread.c thread_create / thread_boot；user/ldso.c load_libc；user/threadtest.c。</text>
+<g id="kj-watermark" pointer-events="none" aria-hidden="true"><defs><pattern id="kj-watermark-p" patternUnits="userSpaceOnUse" width="941" height="425" patternTransform="rotate(-30)"><text x="61" y="213" font-family="Helvetica, Arial, sans-serif" font-size="61" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text><text x="531" y="389" font-family="Helvetica, Arial, sans-serif" font-size="61" font-weight="bold" fill="#000000" fill-opacity="0.06">kangj3289</text></pattern></defs><rect x="0" y="0" width="2100" height="1822" fill="url(#kj-watermark-p)"/></g><!--/kj-watermark-->
 </svg>

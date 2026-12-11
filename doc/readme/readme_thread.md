@@ -105,9 +105,9 @@ isb
 
 ## 生命周期
 
-![用户态线程的创建、运行和回收](images/thread-create.svg)
+![用户态线程的创建、运行和回收](images/thread-create-flow.svg)
 
-（`python3 tools/thread_create_svg.py` 生成。）
+（`python3 tools/thread_flow_svg.py` 生成。）
 
 上图按时间顺序画了 `thread_create` 的全过程：
 
@@ -117,6 +117,22 @@ isb
 - **退出和回收**：新线程 `texit` 时 `wakeup(p->vm)`，睡在 `tjoin` 里的创建者醒来，`freeproc` 回收 proc 槽，再 `free` 掉线程栈。
 
 图下方对比了 glibc 的做法：栈用 mmap 分配并带保护页，有 TLS，join 用 `CLONE_CHILD_CLEARTID` 加 futex。
+
+![线程刚创建完的内存快照](images/thread-create.svg)
+
+（`python3 tools/thread_create_svg.py` 生成。数据来自 `make MMU_TRACE=2` 内核：`do_clone` 创建线程时调用 `mmu_trace_thread`，在 `make_runnable` 之前打印。）
+
+这张是实测快照：threadtest（pid 17）刚 clone 出 tid 18、19。
+
+**上半部分：三个任务各自的内核侧对象。**
+- 每个任务有自己的 struct proc、内核栈（槽 15/16/17）和 trapframe。
+- 两个新线程的 trapframe：`elr` 都是 libc 的 `thread_boot`（`0x3fefffa898`），`sp` 分别是各自的栈顶 `0x28ff0`、`0x24fb0`。
+- 两个新线程的 context：`sp` 指向 trapframe，`x30` 是 `forkret`。
+
+**下半部分：三者共用的地址空间，逐页列出。**
+- **页缓存的页（只读共用）**：threadtest 的代码页、ld-xv6.so 的两页（同一个物理页 `0x3ae000`）、libc 已经用到的 6 个代码页。
+- **私有页**：threadtest 含 .bss 的页、主栈、堆里碰过的页，还有 libc 的数据页。libc 数据页是“先进页缓存再复制”得到的。
+- **线程栈**：两个线程栈挨着放在堆里，中间没有保护页。堆里没碰过的页没有物理页。
 
 - `fork()` 仍复制完整地址空间，子进程获得新 TGID 和新 `vmspace`。
 - `exec()` 只允许在线程组仅剩调用者时执行，防止其他线程继续运行已经替换的页表。

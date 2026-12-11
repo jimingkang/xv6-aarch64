@@ -1052,4 +1052,4 @@ MMU 拼出物理地址的同时检查权限：
 | 身份 | tgid = 20（`getpid`） | pid / tid（`gettid`） |
 | 文件 | 打开的文件对象 | 描述符表（`filedup` 复制引用） |
 
-注意：线程栈只是堆里的一块普通内存，下方没有保护页，溢出时会悄悄覆盖相邻的堆数据。如果想用实测值替换图中的示意部分，可以在 `threadclone()` 末尾加一次 `procvmtrace(np, "thread-create")`。
+注意：线程栈只是堆里的一块普通内存，下方没有保护页，溢出时会悄悄覆盖相邻的堆数据。上面描述的是 libc 还在程序镜像里时的旧布局。现在的实测快照见 `readme_thread.md` 的 `images/thread-create.svg`：`make MMU_TRACE=2` 的内核在 `do_clone` 里用 `mmu_trace_thread` 打印新线程的 proc、内核栈、trapframe，以及共用地址空间的每一页。
