@@ -118,7 +118,22 @@ isb
 
 图下方对比了 glibc 的做法：栈用 mmap 分配并带保护页，有 TLS，join 用 `CLONE_CHILD_CLEARTID` 加 futex。
 
-**动画：`videos/thread-create.mp4`**（约 4 分钟，视频不入库，用 `tools/manim/render_thread.sh h` 生成，脚本是 `tools/manim/thread_create_anim.py`）。它逐步演示两份现场怎么切换：
+**动画：`videos/thread-create.mp4`**（视频不入库，用 `tools/manim/render_thread.sh h` 生成，脚本是 `tools/manim/thread_create_anim.py`）。
+
+画法沿用 7.3 节的调度时序图（`svg/fig-ao-sched-log8-stack-ctx.svg`）：上半部分是 CPU 0、CPU 1 两条泳道，色条表示正在运行的任务，`[n]` 标事件，● 首次换入、○ 再次换入、z 睡眠、↻ 被抢占；下半部分是 CPU 0、主线程、b、a、CPU 1 五栏，放寄存器、`c->context`、各线程的 context 和 trapframe，随播放头一起变化。事件顺序：
+
+1. `[1]` 主线程 `svc`，`usavereg` 存下自己的 trapframe。
+2. `[2]` `do_clone` 给 a 伪造 context 和 trapframe，`make_runnable`。
+3. `[3]` 主线程 `eret` 返回，拿到 tid 18。
+4. `[4]` CPU 1 首次换入 a：`swtch` → `forkret` → `usertrapret` → `eret` 到 `thread_boot`。
+5. `[5]` 主线程同样创建 b。
+6. `[6]` 主线程在 `tjoin` 里睡眠，它的 context 第一次被真正写入。
+7. `[7]` CPU 0 首次换入 b。
+8. `[8]` a 被时钟中断抢占，trapframe 和 context 都换成真实值。
+9. `[9]` CPU 1 再次换入 a，`ret` 回到 `sched()`，逐层返回后 `eret` 到被打断处。
+
+哪个 CPU 跑哪个线程是示意，实测时由调度器决定。
+
 
 | | 第一次运行 | 以后每次运行 |
 |---|---|---|
