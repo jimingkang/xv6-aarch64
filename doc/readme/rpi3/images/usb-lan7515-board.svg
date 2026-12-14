@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="14">
+<defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>
+</defs>
+<rect width="1400" height="900" fill="#fafbfc"/>
+<text x="700" y="40" font-size="22" font-weight="bold" fill="#111" text-anchor="middle">树莓派 3B+ 板级 USB 连线：DWC2 → LAN7515（Hub + 千兆以太网）</text>
+<text x="700" y="66" font-size="14" fill="#666" text-anchor="middle">SoC 只引出一对 USB 差分线，4 个 USB-A 口和网口全部挂在 LAN7515 下面，共享 480 Mbps</text>
+
+<!-- ===== SoC ===== -->
+<rect x="40" y="100" width="330" height="420" rx="10" fill="#eaf1fb" stroke="#2f6fd0" stroke-width="2"/>
+<text x="205" y="128" font-size="18" font-weight="bold" fill="#2f6fd0" text-anchor="middle">BCM2837B0（SoC）</text>
+<rect x="60" y="150" width="290" height="120" rx="8" fill="#fff" stroke="#2f6fd0"/>
+<text x="205" y="178" font-size="16" font-weight="bold" fill="#111" text-anchor="middle">DWC2 HS OTG 核</text>
+<text x="205" y="204" fill="#333" text-anchor="middle">GUSBCFG.FORCEHOST（永远当主机）</text>
+<text x="205" y="226" fill="#333" text-anchor="middle">8 个主机通道 HCCHAR/HCTSIZ/HCDMA</text>
+<text x="205" y="248" fill="#333" text-anchor="middle">根端口 HPRT0 · AHB DMA 读写内存</text>
+<line x1="205" y1="270" x2="205" y2="310" stroke="#2f6fd0" stroke-width="2" marker-end="url(#ar)"/>
+<text x="215" y="295" font-size="13" fill="#2f6fd0">片内 UTMI</text>
+<rect x="60" y="312" width="290" height="70" rx="8" fill="#fff" stroke="#2f6fd0"/>
+<text x="205" y="341" font-size="16" font-weight="bold" fill="#111" text-anchor="middle">内置 USB2 PHY</text>
+<text x="205" y="364" fill="#333" text-anchor="middle">引出 USB_DP / USB_DM</text>
+<rect x="60" y="420" width="290" height="70" rx="8" fill="#fff" stroke="#2f6fd0"/>
+<text x="205" y="449" font-size="16" font-weight="bold" fill="#111" text-anchor="middle">GPIO / GPU 固件</text>
+<text x="205" y="472" fill="#333" text-anchor="middle">控制 LAN7515 复位 · 下发 MAC 地址</text>
+
+<!-- upstream differential pair -->
+<line x1="350" y1="340" x2="612" y2="340" stroke="#2f6fd0" stroke-width="2.5"/>
+<line x1="350" y1="354" x2="612" y2="354" stroke="#2f6fd0" stroke-width="2.5"/>
+<text x="465" y="300" font-size="14" font-weight="bold" fill="#2f6fd0" text-anchor="middle">一对差分线 D+ / D−</text>
+<text x="482" y="320" font-size="13" fill="#333" text-anchor="middle">90 Ω · 等长 · 少过孔 · 480 Mbps</text>
+<text x="465" y="380" font-size="13" fill="#333" text-anchor="middle">板内短线：无 ESD、无 VBUS</text>
+<text x="465" y="398" font-size="13" fill="#333" text-anchor="middle">（上游 VBUS 检测直接拉高）</text>
+
+<!-- reset -->
+<line x1="350" y1="455" x2="598" y2="455" stroke="#555" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ar)"/>
+<text x="465" y="446" font-size="13" fill="#555" text-anchor="middle">RESET_N</text>
+
+<!-- ===== LAN7515 ===== -->
+<rect x="600" y="100" width="380" height="530" rx="10" fill="#eef8f1" stroke="#2e9d5b" stroke-width="2"/>
+<text x="790" y="128" font-size="18" font-weight="bold" fill="#2e9d5b" text-anchor="middle">LAN7515（一颗芯片）</text>
+<rect x="612" y="310" width="128" height="76" rx="8" fill="#fff" stroke="#2e9d5b"/>
+<text x="676" y="337" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">上游端口</text>
+<text x="676" y="358" font-size="13" fill="#333" text-anchor="middle">USBDP/USBDM</text>
+<text x="676" y="376" font-size="13" fill="#333" text-anchor="middle">高速 480M</text>
+<line x1="740" y1="348" x2="758" y2="348" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="760" y="150" width="195" height="330" rx="8" fill="#fff" stroke="#2e9d5b"/>
+<text x="857" y="180" font-size="16" font-weight="bold" fill="#111" text-anchor="middle">内部 USB2 Hub</text>
+<text x="857" y="204" font-size="13" fill="#333" text-anchor="middle">（两级 Hub 拓扑）</text>
+<text x="857" y="236" font-size="13" fill="#333" text-anchor="middle">每端口 TT：</text>
+<text x="857" y="256" font-size="13" fill="#333" text-anchor="middle">高速 ↔ 全速/低速</text>
+<text x="857" y="276" font-size="13" fill="#333" text-anchor="middle">（SSPLIT / CSPLIT）</text>
+<text x="857" y="316" font-size="13" fill="#333" text-anchor="middle">Hub 中断端点</text>
+<text x="857" y="336" font-size="13" fill="#333" text-anchor="middle">上报端口状态变化</text>
+<text x="857" y="376" font-size="13" fill="#333" text-anchor="middle">PORT_POWER → PRTPWR</text>
+<text x="857" y="396" font-size="13" fill="#333" text-anchor="middle">OCS_N → 过流状态位</text>
+<text x="857" y="436" font-size="13" fill="#2e9d5b" text-anchor="middle">内部端口 ↓ 网卡</text>
+<text x="857" y="456" font-size="13" fill="#2e9d5b" text-anchor="middle">外部端口 → ×4</text>
+<line x1="800" y1="480" x2="720" y2="508" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="615" y="510" width="160" height="80" rx="8" fill="#fff" stroke="#2e9d5b"/>
+<text x="695" y="536" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">以太网 MAC</text>
+<text x="695" y="557" font-size="13" fill="#333" text-anchor="middle">一个 USB 设备</text>
+<text x="695" y="576" font-size="13" fill="#333" text-anchor="middle">0424:7800 · bulk 端点</text>
+<line x1="775" y1="550" x2="808" y2="550" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="810" y="510" width="145" height="80" rx="8" fill="#fff" stroke="#2e9d5b"/>
+<text x="882" y="540" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">千兆 PHY</text>
+<text x="882" y="562" font-size="13" fill="#333" text-anchor="middle">实际 ≈300 Mbps</text>
+<text x="882" y="580" font-size="13" fill="#333" text-anchor="middle">（受上游 USB2 限制）</text>
+
+<!-- clock / power -->
+<rect x="615" y="690" width="160" height="56" rx="8" fill="#fff" stroke="#888"/>
+<text x="695" y="715" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">25 MHz 晶振</text>
+<text x="695" y="735" font-size="13" fill="#333" text-anchor="middle">USB + 以太网 PLL</text>
+<line x1="695" y1="690" x2="695" y2="632" stroke="#888" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="800" y="690" width="170" height="56" rx="8" fill="#fff" stroke="#888"/>
+<text x="885" y="715" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">3.3 V 供电</text>
+<text x="885" y="735" font-size="13" fill="#333" text-anchor="middle">片内 LDO→1.2V · 去耦电容</text>
+<line x1="885" y1="690" x2="885" y2="632" stroke="#888" stroke-width="2" marker-end="url(#ar)"/>
+
+<!-- ===== downstream USB-A ===== -->
+<g stroke="#d07a1c" stroke-width="2">
+  <line x1="955" y1="190" x2="1060" y2="190"/><line x1="955" y1="200" x2="1060" y2="200"/>
+  <line x1="955" y1="245" x2="1060" y2="245"/><line x1="955" y1="255" x2="1060" y2="255"/>
+  <line x1="955" y1="300" x2="1060" y2="300"/><line x1="955" y1="310" x2="1060" y2="310"/>
+  <line x1="955" y1="355" x2="1060" y2="355"/><line x1="955" y1="365" x2="1060" y2="365"/>
+  <line x1="1140" y1="190" x2="1210" y2="190"/><line x1="1140" y1="200" x2="1210" y2="200"/>
+  <line x1="1140" y1="245" x2="1210" y2="245"/><line x1="1140" y1="255" x2="1210" y2="255"/>
+  <line x1="1140" y1="300" x2="1210" y2="300"/><line x1="1140" y1="310" x2="1210" y2="310"/>
+  <line x1="1140" y1="355" x2="1210" y2="355"/><line x1="1140" y1="365" x2="1210" y2="365"/>
+</g>
+<text x="990" y="150" font-size="13" fill="#d07a1c">下游 DP/DM ×4</text>
+<text x="990" y="166" font-size="13" fill="#d07a1c">各 90 Ω 差分</text>
+<rect x="1060" y="170" width="80" height="215" rx="8" fill="#fff6ec" stroke="#d07a1c"/>
+<text x="1100" y="270" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">ESD</text>
+<text x="1100" y="292" font-size="13" fill="#333" text-anchor="middle">二极管阵列</text>
+<g font-size="15" font-weight="bold" fill="#111" text-anchor="middle">
+  <rect x="1210" y="175" width="150" height="40" rx="6" fill="#fff6ec" stroke="#d07a1c"/><text x="1285" y="201">USB-A 口 1</text>
+  <rect x="1210" y="230" width="150" height="40" rx="6" fill="#fff6ec" stroke="#d07a1c"/><text x="1285" y="256">USB-A 口 2</text>
+  <rect x="1210" y="285" width="150" height="40" rx="6" fill="#fff6ec" stroke="#d07a1c"/><text x="1285" y="311">USB-A 口 3</text>
+  <rect x="1210" y="340" width="150" height="40" rx="6" fill="#fff6ec" stroke="#d07a1c"/><text x="1285" y="366">USB-A 口 4</text>
+</g>
+
+<!-- power switch -->
+<rect x="1180" y="420" width="180" height="76" rx="8" fill="#fff" stroke="#c0392b"/>
+<text x="1270" y="448" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">限流电源开关</text>
+<text x="1270" y="470" font-size="13" fill="#333" text-anchor="middle">5 V → 各口 VBUS</text>
+<text x="1270" y="488" font-size="13" fill="#333" text-anchor="middle">（端口可能共用一组）</text>
+<line x1="1330" y1="420" x2="1330" y2="383" stroke="#c0392b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1338" y="408" font-size="13" fill="#c0392b">VBUS</text>
+<line x1="980" y1="440" x2="1178" y2="440" stroke="#c0392b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1080" y="432" font-size="13" fill="#c0392b" text-anchor="middle">PRTPWR（开电）</text>
+<line x1="1180" y1="478" x2="982" y2="478" stroke="#c0392b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ar)"/>
+<text x="1080" y="498" font-size="13" fill="#c0392b" text-anchor="middle">OCS_N（过流）</text>
+
+<!-- ethernet path -->
+<g stroke="#8e44ad" stroke-width="1.6">
+  <line x1="955" y1="538" x2="1040" y2="538"/><line x1="955" y1="545" x2="1040" y2="545"/>
+  <line x1="955" y1="555" x2="1040" y2="555"/><line x1="955" y1="562" x2="1040" y2="562"/>
+  <line x1="1150" y1="538" x2="1210" y2="538"/><line x1="1150" y1="545" x2="1210" y2="545"/>
+  <line x1="1150" y1="555" x2="1210" y2="555"/><line x1="1150" y1="562" x2="1210" y2="562"/>
+</g>
+<text x="988" y="600" font-size="13" fill="#8e44ad">MDI ×4 对</text>
+<text x="988" y="617" font-size="13" fill="#8e44ad">100 Ω</text>
+<rect x="1040" y="520" width="110" height="64" rx="8" fill="#f6eefa" stroke="#8e44ad"/>
+<text x="1095" y="547" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">网络变压器</text>
+<text x="1095" y="567" font-size="13" fill="#333" text-anchor="middle">隔离 · 共模抑制</text>
+<rect x="1210" y="520" width="150" height="64" rx="8" fill="#f6eefa" stroke="#8e44ad"/>
+<text x="1285" y="550" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">RJ45</text>
+<text x="1285" y="570" font-size="13" fill="#333" text-anchor="middle">LED 由 LAN7515 驱动</text>
+<line x1="1095" y1="584" x2="1095" y2="660" stroke="#8e44ad" stroke-width="2" stroke-dasharray="6 5"/>
+<line x1="1095" y1="660" x2="1208" y2="660" stroke="#8e44ad" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar)"/>
+<text x="1150" y="652" font-size="13" fill="#8e44ad" text-anchor="middle">中心抽头</text>
+<rect x="1210" y="635" width="150" height="50" rx="8" fill="#f6eefa" stroke="#8e44ad"/>
+<text x="1285" y="665" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">PoE 4 针排针</text>
+
+<!-- legend / notes -->
+<line x1="40" y1="785" x2="1360" y2="785" stroke="#ddd"/>
+<line x1="50" y1="812" x2="100" y2="812" stroke="#333" stroke-width="2"/><line x1="50" y1="820" x2="100" y2="820" stroke="#333" stroke-width="2"/>
+<text x="110" y="821" font-size="13" fill="#333">双线 = 差分对</text>
+<line x1="230" y1="816" x2="280" y2="816" stroke="#333" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="290" y="821" font-size="13" fill="#333">虚线 = 控制 / 状态信号</text>
+<text x="470" y="821" font-size="13" fill="#333">软件对应：HPRT0 上电复位后先见到这颗 Hub；SET_FEATURE(PORT_POWER) 翻 PRTPWR；端口过流位来自 OCS_N。</text>
+<text x="50" y="852" font-size="13" fill="#666">引脚名按 Microchip 手册习惯书写，具体网络名以官方简化原理图为准；3B 的 LAN9514（USB 百兆网卡 + Hub）连接方式相同。</text>
+</svg>
