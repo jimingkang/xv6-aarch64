@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="980" viewBox="0 0 1400 980" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="14">
+<defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>
+</defs>
+<rect width="1400" height="980" fill="#fafbfc"/>
+<text x="700" y="40" font-size="22" font-weight="bold" fill="#111" text-anchor="middle">寄存器如何控制 DWC2 硬件（rpi3 主机模式）</text>
+<text x="700" y="66" font-size="14" fill="#666" text-anchor="middle">配置寄存器描述“做什么”，触发位说“开始”，协议引擎 + DMA 在硬件里完成线上收发，状态寄存器把结果交回软件</text>
+
+<!-- ===== left: CPU / GIC / DRAM ===== -->
+<rect x="40" y="100" width="250" height="150" rx="10" fill="#eaf1fb" stroke="#2f6fd0" stroke-width="2"/>
+<text x="165" y="130" font-size="17" font-weight="bold" fill="#2f6fd0" text-anchor="middle">CPU（Cortex-A53）</text>
+<text x="165" y="160" fill="#333" text-anchor="middle">rd() / wr() =</text>
+<text x="165" y="182" fill="#333" text-anchor="middle">volatile 32 位 ldr / str</text>
+<text x="165" y="212" font-size="13" fill="#555" text-anchor="middle">DWC2_BASE =</text>
+<text x="165" y="232" font-size="13" fill="#555" text-anchor="middle">PERIPHERAL_BASE + 0x980000</text>
+<line x1="290" y1="155" x2="378" y2="155" stroke="#2f6fd0" stroke-width="2.5" marker-end="url(#ar)"/>
+<text x="334" y="146" font-size="13" fill="#2f6fd0" text-anchor="middle">MMIO</text>
+
+<rect x="40" y="335" width="250" height="110" rx="10" fill="#eaf1fb" stroke="#2f6fd0" stroke-width="2"/>
+<text x="165" y="365" font-size="17" font-weight="bold" fill="#2f6fd0" text-anchor="middle">GIC 中断控制器</text>
+<text x="165" y="393" fill="#333" text-anchor="middle">→ dwc2_irq()</text>
+<text x="165" y="417" font-size="13" fill="#555" text-anchor="middle">逐级查 GINTSTS→HAINT→HCINT</text>
+
+<rect x="40" y="600" width="250" height="190" rx="10" fill="#eaf1fb" stroke="#2f6fd0" stroke-width="2"/>
+<text x="165" y="630" font-size="17" font-weight="bold" fill="#2f6fd0" text-anchor="middle">DRAM</text>
+<text x="165" y="658" fill="#333" text-anchor="middle">setup_buf / rx_buf / tx_buf</text>
+<text x="165" y="682" fill="#333" text-anchor="middle">64 字节对齐</text>
+<text x="165" y="712" font-size="13" fill="#c0392b" text-anchor="middle">DMA 绕过 CPU cache：</text>
+<text x="165" y="732" font-size="13" fill="#c0392b" text-anchor="middle">OUT 前 clean · IN 前后 invalidate</text>
+<text x="165" y="760" font-size="13" fill="#555" text-anchor="middle">HCDMA 填总线地址，非虚拟地址</text>
+
+<!-- ===== DWC2 core ===== -->
+<rect x="360" y="90" width="640" height="730" rx="12" fill="#eef8f1" stroke="#2e9d5b" stroke-width="2"/>
+<text x="980" y="121" font-size="14" font-weight="bold" fill="#2e9d5b" text-anchor="end">DWC2 HS OTG 核</text>
+<rect x="380" y="130" width="600" height="50" rx="8" fill="#fff" stroke="#2e9d5b"/>
+<text x="680" y="161" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">AHB slave 地址译码 → 寄存器文件（触发器 / 状态线，不是内存）</text>
+<line x1="525" y1="180" x2="525" y2="206" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="835" y1="180" x2="835" y2="206" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)"/>
+
+<!-- core reset / mode -->
+<rect x="380" y="210" width="290" height="110" rx="8" fill="#fff" stroke="#2e9d5b"/>
+<text x="525" y="236" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">核心复位 / 模式选择</text>
+<text x="395" y="262" font-size="13" fill="#333"><tspan fill="#d07a1c" font-weight="bold">GRSTCTL.CSFTRST</tspan> 写 1 复位，硬件自清 0</text>
+<text x="395" y="284" font-size="13" fill="#333"><tspan fill="#2f6fd0" font-weight="bold">GUSBCFG.FORCEHOST</tspan> 选主机侧逻辑</text>
+<text x="395" y="306" font-size="13" fill="#333"><tspan fill="#2e9d5b" font-weight="bold">GINTSTS.CURMODE</tspan> 读回确认</text>
+
+<!-- frame timer -->
+<rect x="690" y="210" width="290" height="110" rx="8" fill="#fff" stroke="#2e9d5b"/>
+<text x="835" y="236" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">帧计时器</text>
+<text x="705" y="262" font-size="13" fill="#333"><tspan fill="#2f6fd0" font-weight="bold">HCFG / HFIR</tspan> 时钟与帧间隔</text>
+<text x="705" y="284" font-size="13" fill="#333"><tspan fill="#8e44ad" font-weight="bold">HFNUM</tspan> 当前（微）帧号，硬件递增</text>
+<text x="705" y="306" font-size="13" fill="#333">1 ms 帧 / 125 µs 微帧，自动发 SOF</text>
+
+<!-- interrupt aggregation -->
+<rect x="380" y="340" width="290" height="120" rx="8" fill="#fff" stroke="#2e9d5b"/>
+<text x="525" y="366" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">中断汇聚（三级“或”）</text>
+<text x="395" y="392" font-size="13" fill="#333"><tspan fill="#c0392b" font-weight="bold">HCINT[n]</tspan> &amp; HCINTMSK → HAINT 第 n 位</text>
+<text x="395" y="414" font-size="13" fill="#333">HAINT → <tspan fill="#c0392b" font-weight="bold">GINTSTS.HCHINT</tspan> &amp; GINTMSK</text>
+<text x="395" y="436" font-size="13" fill="#333">&amp; <tspan fill="#2f6fd0" font-weight="bold">GAHBCFG.GLBL_INTR_EN</tspan> → IRQ</text>
+<line x1="380" y1="400" x2="292" y2="400" stroke="#c0392b" stroke-width="2.5" marker-end="url(#ar)"/>
+<text x="334" y="391" font-size="13" fill="#c0392b" text-anchor="middle">IRQ</text>
+
+<!-- root port -->
+<rect x="690" y="340" width="290" height="120" rx="8" fill="#fff" stroke="#2e9d5b"/>
+<text x="835" y="366" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">根端口状态机 HPRT0</text>
+<text x="705" y="390" font-size="13" fill="#333"><tspan fill="#2f6fd0" font-weight="bold">PWR</tspan> 上电 · <tspan fill="#8e44ad" font-weight="bold">CONNSTS</tspan> 有设备上拉</text>
+<text x="705" y="411" font-size="13" fill="#333"><tspan fill="#d07a1c" font-weight="bold">RST</tspan> 线上驱动 SE0 ~50 ms，chirp 协商</text>
+<text x="705" y="432" font-size="13" fill="#333"><tspan fill="#8e44ad" font-weight="bold">ENA</tspan> 已使能 · bit18:17 速度</text>
+<text x="705" y="452" font-size="13" fill="#333"><tspan fill="#c0392b" font-weight="bold">bit1/3/5 W1C</tspan>：读改写前先屏蔽</text>
+<line x1="980" y1="395" x2="1058" y2="395" stroke="#2e9d5b" stroke-width="2.5" marker-end="url(#ar)"/>
+
+<!-- host channels -->
+<rect x="380" y="480" width="600" height="320" rx="8" fill="#fff" stroke="#2e9d5b" stroke-width="1.5"/>
+<text x="680" y="506" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">主机通道 ×8（每组 0x20 字节：0x500 + 0x20·n）— 真正发包的地方</text>
+<g font-size="13">
+  <rect x="400" y="522" width="270" height="30" rx="5" fill="#eaf1fb" stroke="#2f6fd0"/>
+  <text x="410" y="542" fill="#111"><tspan font-weight="bold">① HCSPLT</tspan>  split · Hub 地址/端口</text>
+  <rect x="400" y="558" width="270" height="30" rx="5" fill="#eaf1fb" stroke="#2f6fd0"/>
+  <text x="410" y="578" fill="#111"><tspan font-weight="bold">② HCDMA</tspan>  缓冲区总线地址</text>
+  <rect x="400" y="594" width="270" height="30" rx="5" fill="#eaf1fb" stroke="#2f6fd0"/>
+  <text x="410" y="614" fill="#111"><tspan font-weight="bold">③ HCTSIZ</tspan>  字节数 | 包数 | 起始 PID</text>
+  <rect x="400" y="630" width="270" height="44" rx="5" fill="#fdecea" stroke="#c0392b" stroke-width="2"/>
+  <text x="410" y="648" fill="#111"><tspan font-weight="bold">④ HCCHAR</tspan>  地址|EP|方向|类型|MPS</text>
+  <text x="410" y="667" fill="#c0392b" font-weight="bold">  | CHENA=1 ← 最后写，写下即开跑</text>
+  <rect x="400" y="680" width="270" height="30" rx="5" fill="#f6eefa" stroke="#8e44ad"/>
+  <text x="410" y="700" fill="#111"><tspan font-weight="bold">⑤ HCINT</tspan>  ACK/NAK/STALL/NYET/完成</text>
+</g>
+<rect x="400" y="722" width="270" height="62" rx="6" fill="#fff" stroke="#2e9d5b"/>
+<text x="535" y="746" font-size="14" font-weight="bold" fill="#111" text-anchor="middle">AHB master DMA 引擎</text>
+<text x="535" y="768" font-size="13" fill="#333" text-anchor="middle">GAHBCFG.DMA_EN · 按 HCDMA 搬数据</text>
+<line x1="400" y1="753" x2="292" y2="720" stroke="#2f6fd0" stroke-width="2.5" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="330" y="790" font-size="13" fill="#2f6fd0" text-anchor="middle">DMA</text>
+
+<rect x="700" y="522" width="260" height="188" rx="8" fill="#eef8f1" stroke="#2e9d5b" stroke-width="2"/>
+<text x="830" y="548" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">协议引擎（硬件）</text>
+<text x="715" y="575" font-size="13" fill="#333">· 等帧空闲，发 SETUP/IN/OUT</text>
+<text x="715" y="599" font-size="13" fill="#333">· 按 MPS 切包，DATA0/1 自动翻转</text>
+<text x="715" y="623" font-size="13" fill="#333">· 生成 / 校验 CRC</text>
+<text x="715" y="647" font-size="13" fill="#333">· 收握手包 → 置 HCINT 各位</text>
+<text x="715" y="671" font-size="13" fill="#333">· 更新 HCTSIZ 剩余数、HCDMA 地址</text>
+<text x="715" y="695" font-size="13" fill="#333">· 结束：CHENA 自清 0，置 CHHLTD</text>
+<line x1="670" y1="652" x2="698" y2="652" stroke="#c0392b" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="698" y1="695" x2="672" y2="695" stroke="#8e44ad" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="830" y1="710" x2="830" y2="753" stroke="#2e9d5b" stroke-width="2"/>
+<line x1="830" y1="753" x2="672" y2="753" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)" marker-start="url(#ar)"/>
+<text x="750" y="745" font-size="12" fill="#2e9d5b" text-anchor="middle">数据</text>
+<line x1="960" y1="600" x2="1030" y2="600" stroke="#2e9d5b" stroke-width="2.5"/>
+<line x1="1030" y1="600" x2="1030" y2="425" stroke="#2e9d5b" stroke-width="2.5"/>
+<line x1="1030" y1="425" x2="1058" y2="425" stroke="#2e9d5b" stroke-width="2.5" marker-end="url(#ar)"/>
+
+<!-- ===== right: PHY + wire ===== -->
+<rect x="1060" y="370" width="140" height="80" rx="8" fill="#fff6ec" stroke="#d07a1c" stroke-width="2"/>
+<text x="1130" y="402" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">UTMI PHY</text>
+<text x="1130" y="426" font-size="13" fill="#333" text-anchor="middle">片内 · 串行化</text>
+<line x1="1200" y1="403" x2="1260" y2="403" stroke="#d07a1c" stroke-width="2.5"/>
+<line x1="1200" y1="417" x2="1260" y2="417" stroke="#d07a1c" stroke-width="2.5"/>
+<text x="1230" y="393" font-size="13" fill="#d07a1c" text-anchor="middle">D+/D−</text>
+<rect x="1260" y="370" width="110" height="80" rx="8" fill="#fff6ec" stroke="#d07a1c" stroke-width="2"/>
+<text x="1315" y="402" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">LAN7515</text>
+<text x="1315" y="426" font-size="13" fill="#333" text-anchor="middle">Hub → 设备</text>
+
+<!-- ===== right: transaction sequence ===== -->
+<rect x="1050" y="480" width="320" height="340" rx="10" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1210" y="508" font-size="15" font-weight="bold" fill="#111" text-anchor="middle">一次事务：channel_xfer()</text>
+<g font-size="13" fill="#333">
+  <text x="1066" y="536"><tspan font-weight="bold">0</tspan> halt_channel：写 CHDIS，等 CHENA=0</text>
+  <text x="1066" y="560"><tspan font-weight="bold">1</tspan> HCINT 写 1 清除旧事件</text>
+  <text x="1066" y="584"><tspan font-weight="bold">2</tspan> cache clean / invalidate 缓冲区</text>
+  <text x="1066" y="608"><tspan font-weight="bold">3</tspan> 写 ① HCSPLT ② HCDMA ③ HCTSIZ</text>
+  <text x="1066" y="632" fill="#c0392b"><tspan font-weight="bold">4</tspan> 写 ④ HCCHAR | CHENA → 开跑</text>
+  <text x="1066" y="656"><tspan font-weight="bold">5</tspan> 硬件：token → data → handshake</text>
+  <text x="1066" y="680"><tspan font-weight="bold">6</tspan> 轮询 / 中断读 ⑤ HCINT：</text>
+  <text x="1086" y="706">XFERCOMPL → 字节 = len − 剩余</text>
+  <text x="1086" y="730">NAK → 停通道，下帧重新提交</text>
+  <text x="1086" y="754">NYET → 只重发 complete-split</text>
+  <text x="1086" y="778">ACK(SSPLIT) → 转 CSPLIT</text>
+  <text x="1086" y="802">STALL / XACTERR / DTERR → 出错</text>
+</g>
+
+<!-- ===== legend: bit types ===== -->
+<line x1="40" y1="850" x2="1360" y2="850" stroke="#ddd"/>
+<text x="40" y="880" font-size="15" font-weight="bold" fill="#111">寄存器位的五种硬件语义：</text>
+<g font-size="13">
+  <rect x="40" y="898" width="14" height="14" fill="#2f6fd0"/><text x="62" y="910" fill="#333">配置位：写啥保持啥（FORCEHOST、地址/EP/MPS）</text>
+  <rect x="440" y="898" width="14" height="14" fill="#d07a1c"/><text x="462" y="910" fill="#333">触发位：写 1 启动，完成后硬件自清（CSFTRST、CHENA）</text>
+  <rect x="880" y="898" width="14" height="14" fill="#8e44ad"/><text x="902" y="910" fill="#333">只读状态 / 硬件计数（CONNSTS、HFNUM）</text>
+  <rect x="40" y="928" width="14" height="14" fill="#c0392b"/><text x="62" y="940" fill="#333">W1C 事件位：硬件置 1，软件写 1 清除（HCINT、HPRT0 bit1/3/5）</text>
+  <text x="560" y="940" fill="#666">源码：kernel/drivers/usb/host/dwc2.c — channel_xfer() / halt_channel() / dwc2_init() / dwc2_irq()</text>
+</g>
+</svg>
