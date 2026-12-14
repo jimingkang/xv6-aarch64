@@ -9,6 +9,7 @@
 | [images/dwc2-register-control.svg](images/dwc2-register-control.svg) | 寄存器如何控制 DWC2：寄存器文件、复位/模式、帧计时器、中断汇聚、根端口、8 个主机通道、协议引擎、DMA |
 | [images/usbkbd-register-timeline.svg](images/usbkbd-register-timeline.svg) | 泳道时序：从上电、核初始化、枚举、probe 到一次 SSPLIT/CSPLIT 轮询收包，每一步写了哪些寄存器 |
 | [images/usbkbd-log-analysis.svg](images/usbkbd-log-analysis.svg) | 真机 + QEMU 日志逐段解码：SETUP 字节 → 线上包 → 主机寄存器值 → Hub/键盘内部变化 |
+| [images/usb-chirp-timing.svg](images/usb-chirp-timing.svg) | 连接与复位期间的 D+/D− 波形：高速 Chirp 握手、全速、低速三种情况，对照日志里的 Hub 口状态值 |
 
 ## 1. 板级：DWC2 为什么只能当主机
 
@@ -98,7 +99,19 @@ split 的中间状态（SSPLIT ACK、窗口内的 NYET）在 `dwc2_irq` 的快�
 
 QEMU 不模拟 TT 的 ACK 和 NYET，所以 QEMU 日志里 `HCINT6` 直接是 3。完整的 split 握手只能在真机上看到。
 
-## 5. USB 总线方式小结
+## 5. 速度识别与高速 Chirp 握手
+
+![Chirp 时序](images/usb-chirp-timing.png)
+
+* 设备用上拉电阻声明速度：接在 D+ 上是全速，接在 D− 上是低速。高速设备也先挂 D+ 上拉，装成全速设备连接。
+* 主机复位时把总线拉成 SE0，至少 10 ms（DWC2 根端口用 50 ms）。高速设备在复位期间往 D− 注入 17.78 mA，发 1–7 ms 的 Chirp K。
+  这时只有对端接着 45 Ω，所以幅度约 800 mV。
+* 高速主机回应 K-J-K-J… 交替序列。设备认出 3 对 KJ 后，500 µs 内断开 1.5 kΩ 上拉、接上自己的 45 Ω 端接。
+  两端各一个 45 Ω 并联，幅度降到约 400 mV，也就是高速信号的正常摆幅。
+* 软件看不到 Chirp 本身，只能看到前后两个状态值：Hub1 口1（内置 Hub2，高速）从 `status=101` 变成 `status=503`，多出 bit10 HIGH_SPEED。
+  键盘所在的口 3 从 `301` 变成 `303`，bit9 LOW_SPEED 一开始就置位，低速设备不做 Chirp。
+
+## 6. USB 总线方式小结
 
 * **分层星形，点对点链路**：每根线缆都是一对 D+/D−，靠 Hub 层层转发组成逻辑总线。地址 7 位，最多 127 个设备，Hub 最多 5 层。
 * **主机轮询、半双工**：只有主机发起事务，设备只应答发给自己地址的 token。键盘的“中断”其实是主机每 bInterval 问一次，没数据就回 NAK。
@@ -113,7 +126,8 @@ QEMU 不模拟 TT 的 ACK 和 NYET，所以 QEMU 日志里 `HCINT6` 直接是 3�
 ```bash
 python3 tools/rpi3_usbkbd_regtimeline_svg.py      # usbkbd-register-timeline.svg
 python3 tools/rpi3_usbkbd_loganalysis_svg.py      # usbkbd-log-analysis.svg
-for f in usb-lan7515-board dwc2-register-control usbkbd-register-timeline usbkbd-log-analysis; do
+python3 tools/rpi3_usb_chirp_svg.py                # usb-chirp-timing.svg
+for f in usb-lan7515-board dwc2-register-control usbkbd-register-timeline usbkbd-log-analysis usb-chirp-timing; do
   rsvg-convert doc/readme/rpi3/images/$f.svg -o doc/readme/rpi3/images/$f.png; done
 ```
 
