@@ -3,6 +3,7 @@
 本文按步骤 0–9 走一遍 rpi3-lock 分支上 USB 键盘从“驱动加载”到“一个字符进入 shell”的全过程，
 所有寄存器值和报文都取自 QEMU raspi3b 的实际日志（`make USBKBD_TRACE=2`）。
 更早的排查记录、真机日志和设计演变见 [../readme_usb_keyboard.md](../readme_usb_keyboard.md)。
+从板级连线、DWC2 寄存器和键盘内部状态的角度重看同一过程，见 [usb-hw-registers.md](usb-hw-registers.md)。
 
 | 材料 | 内容 |
 | --- | --- |
