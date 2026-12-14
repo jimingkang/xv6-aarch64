@@ -121,6 +121,101 @@ QEMU 不模拟 TT 的 ACK 和 NYET，所以 QEMU 日志里 `HCINT6` 直接是 3�
   速度由设备端上拉电阻声明（D− 为低速，D+ 为全速；高速通过 chirp 升级），复位就是持续 SE0。
 * **三层协议**：包（由 DWC2 协议引擎处理）→ 事务（写一次 `CHENA`，结果在 `HCINT`）→ 传输（`control()` 或反复提交的中断 URB）。
 
+## 7. 协议分层总结（按 usbzh “USB2.0 令牌、事务及传输抓包分析”的顺序）
+
+[usbzh.com 的这个专栏](https://www.usbzh.com/article/forum-44.html)共 57 篇，用总线分析仪的抓包从下往上讲：
+包 → 包字段 → 三类包 → 事务 → 数据翻转与 PID 序列 → 传输实例。下面按它的顺序归纳，
+原文个别数字按 USB 2.0 规范做了修正，每层末尾注明它在本项目 DWC2 上的对应。
+
+### 7.1 三层结构与帧
+
+* 包是最小单位；事务 = 令牌包 + 可选数据包 + 握手包；传输由若干事务组成，完成一个请求。传输类型有控制、中断、批量、同步四种。
+* 每个包的外框是 SYNC + 内容 + EOP。低速和全速的 SYNC 是 8 位，高速是 32 位。
+* 全速每 1 ms 一帧（以 SOF 开头），高速再分为 8 个 125 µs 的微帧。
+* DWC2：`HFNUM` 是帧号和微帧号；写一次 `CHENA` 就是发起一个事务。
+
+### 7.2 包字段
+
+| 字段 | 宽度 | 要点 |
+| --- | --- | --- |
+| PID | 8 位 | 低 4 位是类型，高 4 位是它的按位取反，用于自检 |
+| ADDR | 7 位 | 0 是枚举前的默认地址，1–127 由 SET_ADDRESS 分配；令牌包是广播的，设备按地址过滤 |
+| ENDP | 4 位 | 最多 16 个端点号，方向由 PID 决定，EP0 必须有 |
+| 帧号 | 11 位 | 0–2047 循环 |
+| CRC5 / CRC16 | 5 / 16 位 | 令牌包用 CRC5，数据包用 CRC16 |
+
+PID 低 4 位：令牌 OUT 0001、IN 1001、SOF 0101、SETUP 1101；握手 ACK 0010、NAK 1010、STALL 1110、NYET 0110；
+数据 DATA0 0011、DATA1 1011、DATA2 0111、MDATA 1111；特殊 PRE/ERR 1100（按场景区分）、SPLIT 1000、PING 0100。
+
+### 7.3 令牌包
+
+* IN、OUT、SETUP、PING：PID(8) + ADDR(7) + ENDP(4) + CRC5(5)，共 24 位，只有 PID 不同。
+* SOF：PID + 11 位帧号 + CRC5，共 24 位。
+* SPLIT：PID + Hub 地址(7) + SC(1) + 端口号(7) + S(1) + E/U(1) + ET(2) + CRC5，共 32 位。SC=0 是 SSPLIT，SC=1 是 CSPLIT；ET 为 00 控制、01 同步、10 批量、11 中断。
+* PRE：只在全速总线上提示 Hub“下一个包发往低速设备”。高速 Hub 用 SPLIT 代替它。
+* DWC2：`HCCHAR` 的 DEVADDR/EPNUM 就是 ADDR/ENDP；`HCSPLT` 的 HUBADDR/PRTADDR/COMPSPLT 就是 SPLIT 令牌的 Hub 地址、端口号和 SC（日志里的 `hcsplt=8000c083`）。
+
+### 7.4 握手包
+
+| 握手 | 含义 | DWC2 `HCINT` |
+| --- | --- | --- |
+| ACK | 正确收到 | bit5 |
+| NAK | 暂时不能收或发（IN 没数据，OUT 没空间） | bit4 |
+| STALL | 端点 HALT，或不支持这个请求 | bit3 |
+| NYET | 高速 OUT：这次收下了，下次可能没空间；分割事务：TT 还没完成 | bit6 |
+| ERR | Hub 报告它下面的低速或全速设备出错，只出现在分割事务里 | 归入 XACTERR 一类错误位 |
+
+STALL 分两种。协议 STALL 只针对控制端点上这一次不支持的请求，下一个 SETUP 到来时自动清除。
+功能 STALL 是端点被置为 HALT，要用 `CLEAR_FEATURE(ENDPOINT_HALT)` 才能解除。
+
+### 7.5 数据包
+
+* 结构是 PID + 数据 + CRC16，不带地址，必须紧跟在一个令牌包后面。DATA0/DATA1 交替使用；DATA2 和 MDATA 只用于高速同步传输和分割事务。
+* 单包最大载荷取决于传输类型（原文写的“低速 8、全速 1023、高速 1024”过于笼统）：
+
+| 传输类型 | 低速 | 全速 | 高速 |
+| --- | --- | --- | --- |
+| 控制 | 8 | 8/16/32/64 | 64 |
+| 中断 | 8 | 64 | 1024 |
+| 批量 | 不支持 | 64 | 512 |
+| 同步 | 不支持 | 1023 | 1024 |
+
+* 一个包比 MPS 短就表示传输结束。数据正好是 MPS 的整数倍时，要再补一个长度为 0 的包（ZLP）。DWC2 上表现为 `HCTSIZ` 的剩余字节数不为 0。
+
+### 7.6 事务
+
+| 事务 | 包序列 | 要点 |
+| --- | --- | --- |
+| SETUP | SETUP → DATA0(8) → ACK | 设备必须 ACK，不能回 NAK |
+| OUT | OUT → DATAx → ACK/NAK/STALL/NYET（仅高速） | |
+| IN | IN → DATAx/NAK/STALL → ACK（主机回） | |
+| PING | PING → ACK/NAK | 高速批量和控制 OUT 专用：先问有没有空间，避免白发一大包数据 |
+| SPLIT | SSPLIT … CSPLIT | 高速主机经 Hub 的 TT 访问低速和全速设备 |
+| 同步 | 令牌 + 数据 | 没有握手，也不重发 |
+
+* 批量和控制的分割事务：SSPLIT 被 TT 收下后回 ACK，再用 CSPLIT 取结果（NYET 表示还没完成，否则是数据或 ACK/NAK/STALL）。
+* 中断和同步的分割事务：SSPLIT 要在特定微帧发出，CSPLIT 要在随后的微帧窗口内去取；跨多个微帧的数据用 MDATA 标记“后面还有”。
+* DWC2：键盘日志里的 `hcint=22`（ACK|CHHLTD）就是 TT 收下了 SSPLIT；`irq_fast` 等 2 个微帧再发 CSPLIT，就是在对准这个窗口。高速 PING 对应 `HCTSIZ` 的 DoPing 位（bit31），本驱动没有用到。
+
+### 7.7 数据翻转与 PID 序列
+
+* 收到 ACK，双方都翻转。收到 NAK 或 ACK 丢失，发送方原样重发；接收方看到 PID 没变，就丢掉这个重复包但仍回 ACK。
+* 控制传输：SETUP 固定 DATA0；数据阶段从 DATA1 开始逐包交替；状态阶段固定是零长度的 DATA1，方向与数据阶段相反（没有数据阶段时是 IN）。
+* 中断和批量：DATA0/DATA1 一直交替。SET_CONFIGURATION、SET_INTERFACE、CLEAR_FEATURE(HALT) 把翻转位复位成 DATA0。
+* 同步：全速只用 DATA0；高速每个微帧发多个包时用 DATA2/DATA1/MDATA 的组合表示序号。
+* DWC2：`HCTSIZ.PID` 0/2 就是 DATA0/DATA1；`interrupt_in_toggle` 是设备翻转位在主机这边的镜像，两边不一致时报 DTERR。
+
+### 7.8 传输实例：枚举与标准请求
+
+* GET_DESCRIPTOR 是控制读：SETUP → 一个或多个 IN → 零长度 OUT（状态阶段）。
+* SET_ADDRESS 是无数据控制：SETUP → 零长度 IN。设备在状态阶段完成之后才切换到新地址。
+* SET_CONFIGURATION、SET_FEATURE、CLEAR_FEATURE 也是无数据控制；GET_STATUS 是控制读，返回 2 字节；厂商请求分有数据和无数据两种，结构相同。
+* 补充专题：事务不能跨越 SOF（帧尾剩余时间不够就不发）；设备端怎样响应 IN 和 OUT 令牌（SIE 自动回 NAK）；远程唤醒。
+* 第 4 节的 xv6 日志就是这一层的实例。
+
+这套文章是“先拆包、再组事务、最后看传输”，和本文从 DWC2 寄存器往上推的顺序正好相反：
+包这一层由协议引擎自动处理，事务对应一次 `CHENA` 加上 `HCINT` 里的结果，传输对应软件里的 `control()` 和 URB。
+
 ## 重新生成
 
 ```bash
