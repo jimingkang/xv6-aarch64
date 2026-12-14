@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1640" viewBox="0 0 1800 1640" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13">
+<defs>
+<marker id="e2f6fd0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6fd0"/></marker>
+<marker id="s2f6fd0" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#2f6fd0"/></marker>
+<marker id="e2e9d5b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2e9d5b"/></marker>
+<marker id="s2e9d5b" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#2e9d5b"/></marker>
+<marker id="ec0392b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+<marker id="sc0392b" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#c0392b"/></marker>
+<marker id="e666666" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#666666"/></marker>
+<marker id="s666666" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#666666"/></marker>
+<marker id="ed07a1c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d07a1c"/></marker>
+<marker id="sd07a1c" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#d07a1c"/></marker>
+<marker id="e8e44ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker>
+<marker id="s8e44ad" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#8e44ad"/></marker>
+<marker id="e8a6d1f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a6d1f"/></marker>
+<marker id="s8a6d1f" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#8a6d1f"/></marker>
+</defs>
+<rect width="1800" height="1640" fill="#fafbfc"/>
+<text x="900.0" y="40" font-size="23" fill="#111" text-anchor="middle" font-weight="bold">usbkbd 一次轮询走过的总线和连线：以 DWC2 的 AHB 从口 / 主口为骨架（Pi 3B+ 真机）</text>
+<text x="900.0" y="66" font-size="14" fill="#666" text-anchor="middle">寄存器和 DDR 在同一张 ARM 物理地址表里，但分别走 ① 从口 和 ② 主口；USB 包只在 DWC2 内部、UTMI+、PHY 和 D+/D− 上流动，不经过任何 AHB 口</text>
+<rect x="90" y="100" width="360" height="84" rx="8" fill="#fff" stroke="#2f6fd0" stroke-width="1.6"/>
+<text x="270.0" y="126" font-size="16" fill="#2f6fd0" text-anchor="middle" font-weight="bold">A53 ×4（xv6）</text>
+<text x="270.0" y="150" font-size="13" fill="#333" text-anchor="middle">ldr/str 虚拟地址 0xFFFFFF80_3F98_05C0</text>
+<text x="270.0" y="169" font-size="13" fill="#333" text-anchor="middle">= 线性映射 PA + KERNBASE</text>
+<rect x="90" y="214" width="360" height="76" rx="8" fill="#fff" stroke="#2f6fd0" stroke-width="1.6"/>
+<text x="270.0" y="240" font-size="16" fill="#2f6fd0" text-anchor="middle" font-weight="bold">ARM→VC 地址桥</text>
+<text x="270.0" y="264" font-size="13" fill="#333" text-anchor="middle">PA 0x3F98_05C0 → 总线 0x7E98_05C0</text>
+<rect x="640" y="214" width="230" height="76" rx="8" fill="#fff" stroke="#c0392b" stroke-width="1.6"/>
+<text x="755.0" y="240" font-size="16" fill="#c0392b" text-anchor="middle" font-weight="bold">中断控制器</text>
+<text x="755.0" y="264" font-size="13" fill="#333" text-anchor="middle">GPU IRQ 9 → A53</text>
+<rect x="900" y="100" width="170" height="84" rx="8" fill="#fff" stroke="#5b4fc4" stroke-width="1.6"/>
+<text x="985.0" y="126" font-size="16" fill="#5b4fc4" text-anchor="middle" font-weight="bold">VideoCore</text>
+<text x="985.0" y="150" font-size="13" fill="#333" text-anchor="middle">另一个总线主设备</text>
+<rect x="1110" y="92" width="650" height="206" rx="8" fill="#fff" stroke="#2e9d5b" stroke-width="1.6"/>
+<text x="1124" y="118" font-size="16" fill="#2e9d5b" text-anchor="start" font-weight="bold">DDR（内存控制器后面）· Normal 写回缓存</text>
+<text x="1124" y="142.0" font-size="13.5" fill="#333" text-anchor="start">PA 0x003D_E080  report[8]：② DMA 写入；CPU 读之前先 dc ivac</text>
+<text x="1124" y="161.5" font-size="13.5" fill="#333" text-anchor="start">SETUP / OUT 缓冲：CPU 写完先 dc cvac，② DMA 再读走</text>
+<text x="1124" y="181.0" font-size="13.5" fill="#333" text-anchor="start">interrupt_rx[4]、urb、usb_route[]：只有 CPU 访问</text>
+<text x="1124" y="200.5" font-size="13.5" fill="#333" text-anchor="start">CPU 看到 VA 0xFFFFFF80_003D_E080</text>
+<text x="1124" y="220.0" font-size="13.5" fill="#333" text-anchor="start">DWC2 看到总线地址 0xC03D_E080（DWC2_DMA_BUS）</text>
+<text x="1124" y="239.5" font-size="13.5" fill="#333" text-anchor="start">寄存器窗口 0x3F00_0000–0x3FFF_FFFF 不在这里</text>
+<rect x="90" y="330" width="1670" height="66" rx="10" fill="#fbf0de" stroke="#9a6a1b" stroke-width="1.6"/>
+<text x="1255" y="358" font-size="17" fill="#7a4d0b" text-anchor="middle" font-weight="bold">片内互连（“VC 总线”）：按地址译码转发 + 多主仲裁</text>
+<text x="1255" y="382" font-size="13" fill="#8a5a14" text-anchor="middle">AXI 主干；0x7E98_xxxx 转给 DWC2 从口，0xC000_0000 起的别名转给内存控制器</text>
+<rect x="110" y="432" width="410" height="56" rx="8" fill="#fff" stroke="#2f6fd0" stroke-width="1.6"/>
+<text x="315.0" y="458" font-size="15" fill="#2f6fd0" text-anchor="middle" font-weight="bold">AXI → AHB 桥</text>
+<rect x="1340" y="432" width="400" height="56" rx="8" fill="#fff" stroke="#2e9d5b" stroke-width="1.6"/>
+<text x="1540.0" y="458" font-size="15" fill="#2e9d5b" text-anchor="middle" font-weight="bold">AHB → AXI 桥</text>
+<rect x="90" y="520" width="1670" height="290" rx="12" fill="#eef7f2" stroke="#1f7a55" stroke-width="2"/>
+<text x="925" y="546" font-size="17" fill="#1f6b4b" text-anchor="middle" font-weight="bold">DWC2 USB 主机控制器（Synopsys HS OTG 2.80a，强制主机模式）</text>
+<rect x="110" y="560" width="410" height="236" rx="8" fill="#fff" stroke="#2f6fd0" stroke-width="1.6"/>
+<text x="124" y="586" font-size="16" fill="#2f6fd0" text-anchor="start" font-weight="bold">AHB 从口 · 寄存器文件</text>
+<text x="124" y="610" font-size="13" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">GINTSTS     0x3F98_0014</text>
+<text x="124" y="629" font-size="13" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HFNUM       0x3F98_0408</text>
+<text x="124" y="648" font-size="13" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HAINT/MSK   0x3F98_0414/0418</text>
+<text x="124" y="667" font-size="13" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HCCHAR6     0x3F98_05C0</text>
+<text x="124" y="686" font-size="13" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HCSPLT6     0x3F98_05C4</text>
+<text x="124" y="705" font-size="13" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HCINT6      0x3F98_05C8</text>
+<text x="124" y="724" font-size="13" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HCINTMSK6   0x3F98_05CC</text>
+<text x="124" y="743" font-size="13" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HCTSIZ6     0x3F98_05D0</text>
+<text x="124" y="762" font-size="13" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HCDMA6      0x3F98_05D4</text>
+<rect x="560" y="560" width="380" height="92" rx="8" fill="#fff" stroke="#666666" stroke-width="1.6"/>
+<text x="750.0" y="586" font-size="16" fill="#666666" text-anchor="middle" font-weight="bold">帧计时器</text>
+<text x="750.0" y="610" font-size="13" fill="#333" text-anchor="middle">每 125 µs 一个 SOF，微帧 Y0..Y7</text>
+<text x="750.0" y="629" font-size="13" fill="#333" text-anchor="middle">CPU 只能经 ① 读 HFNUM 看到它</text>
+<rect x="560" y="672" width="380" height="124" rx="8" fill="#fff" stroke="#666666" stroke-width="1.6"/>
+<text x="750.0" y="698" font-size="16" fill="#666666" text-anchor="middle" font-weight="bold">协议引擎（链路层）</text>
+<text x="750.0" y="722" font-size="13" fill="#333" text-anchor="middle">按通道 6 寄存器组包：PID、ADDR/ENDP、</text>
+<text x="750.0" y="741" font-size="13" fill="#333" text-anchor="middle">SPLIT 字段、CRC5/CRC16、DATA0/1</text>
+<text x="750.0" y="760" font-size="13" fill="#333" text-anchor="middle">判断握手 → 改写 HCINT6、拉中断</text>
+<rect x="980" y="560" width="320" height="236" rx="8" fill="#fff" stroke="#666666" stroke-width="1.6"/>
+<text x="1140.0" y="586" font-size="16" fill="#666666" text-anchor="middle" font-weight="bold">数据 FIFO（片上 SRAM）</text>
+<text x="1140.0" y="610" font-size="13" fill="#333" text-anchor="middle">主口和协议引擎之间的缓冲</text>
+<text x="1140.0" y="629" font-size="13" fill="#333" text-anchor="middle"></text>
+<text x="1140.0" y="648" font-size="13" fill="#333" text-anchor="middle">8 字节报告在这里中转</text>
+<text x="1140.0" y="667" font-size="13" fill="#333" text-anchor="middle">只有握手（NAK/NYET/ACK）</text>
+<text x="1140.0" y="686" font-size="13" fill="#333" text-anchor="middle">时这里没有数据</text>
+<rect x="1340" y="560" width="400" height="236" rx="8" fill="#fff" stroke="#2e9d5b" stroke-width="1.6"/>
+<text x="1540.0" y="586" font-size="16" fill="#2e9d5b" text-anchor="middle" font-weight="bold">AHB 主口（DMA）</text>
+<text x="1540.0" y="610" font-size="13" fill="#333" text-anchor="middle">按 HCDMA6 = 0xC03D_E080</text>
+<text x="1540.0" y="629" font-size="13" fill="#333" text-anchor="middle">= 0xC000_0000 | PA</text>
+<text x="1540.0" y="648" font-size="13" fill="#333" text-anchor="middle">主动读写 DDR 0x003D_E080</text>
+<text x="1540.0" y="667" font-size="13" fill="#333" text-anchor="middle"></text>
+<text x="1540.0" y="686" font-size="13" fill="#333" text-anchor="middle">GAHBCFG.DMA_EN 打开后才工作</text>
+<path d="M520,734 L560,734" fill="none" stroke="#666666" stroke-width="2.4" marker-end="url(#e666666)"/>
+<path d="M940,734 L980,734" fill="none" stroke="#666666" stroke-width="2.4" marker-start="url(#s666666)" marker-end="url(#e666666)"/>
+<path d="M1300,678 L1340,678" fill="none" stroke="#2e9d5b" stroke-width="2.4" marker-start="url(#s2e9d5b)" marker-end="url(#e2e9d5b)"/>
+<path d="M270,184 L270,214" fill="none" stroke="#2f6fd0" stroke-width="2.4" marker-end="url(#e2f6fd0)"/>
+<path d="M270,290 L270,330" fill="none" stroke="#2f6fd0" stroke-width="2.4" marker-end="url(#e2f6fd0)"/>
+<path d="M270,396 L270,432" fill="none" stroke="#2f6fd0" stroke-width="2.4" marker-end="url(#e2f6fd0)"/>
+<path d="M270,488 L270,560" fill="none" stroke="#2f6fd0" stroke-width="2.4" marker-end="url(#e2f6fd0)"/>
+<text x="290" y="418" font-size="13" fill="#2f6fd0" text-anchor="start" font-weight="bold" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">① CPU 读写寄存器：Device-nGnRnE，不进缓存、不重排</text>
+<path d="M1540,560 L1540,488" fill="none" stroke="#2e9d5b" stroke-width="2.4" marker-end="url(#e2e9d5b)"/>
+<path d="M1540,432 L1540,396" fill="none" stroke="#2e9d5b" stroke-width="2.4" marker-end="url(#e2e9d5b)"/>
+<path d="M1540,330 L1540,298" fill="none" stroke="#2e9d5b" stroke-width="2.4" marker-end="url(#e2e9d5b)"/>
+<text x="1520" y="418" font-size="13" fill="#2e9d5b" text-anchor="end" font-weight="bold" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">② DMA 访问 DDR：只在有数据时动</text>
+<path d="M985,184 L985,330" fill="none" stroke="#5b4fc4" stroke-width="2.4" marker-end="url(#e5b4fc4)"/>
+<rect x="745" y="326" width="20" height="74" fill="#fbf0de"/>
+<path d="M755,520 L755,290" fill="none" stroke="#c0392b" stroke-width="2.4" stroke-dasharray="7 4" marker-end="url(#ec0392b)"/>
+<path d="M640,252 L600,252 L600,160 L450,160" fill="none" stroke="#c0392b" stroke-width="2.4" stroke-dasharray="7 4" marker-end="url(#ec0392b)"/>
+<text x="770" y="470" font-size="13" fill="#c0392b" text-anchor="start" font-weight="bold" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">③ 中断线：一根电平信号，</text>
+<text x="770" y="490" font-size="13" fill="#c0392b" text-anchor="start" font-weight="bold" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">不经过互连，不带数据</text>
+<line x1="40" y1="830" x2="1760" y2="830" stroke="#999" stroke-width="1.5" stroke-dasharray="10 6"/>
+<text x="60" y="824" font-size="13.5" fill="#555" text-anchor="start" font-weight="bold">↑ CPU 地址空间能看到的：MMIO 寄存器 + DDR</text>
+<text x="60" y="850" font-size="13.5" fill="#555" text-anchor="start" font-weight="bold">↓ CPU 看不到：只能通过 DWC2 间接访问（USB 设备没有 CPU 地址）</text>
+<rect x="560" y="866" width="380" height="90" rx="8" fill="#fff" stroke="#666666" stroke-width="1.6"/>
+<text x="750.0" y="892" font-size="16" fill="#666666" text-anchor="middle" font-weight="bold">④ UTMI+（片内并行接口）</text>
+<text x="750.0" y="916" font-size="13" fill="#333" text-anchor="middle">8/16 位数据 + TxValid/RxValid/LineState</text>
+<text x="750.0" y="935" font-size="13" fill="#333" text-anchor="middle">一个时钟交一个字节，不是可寻址总线</text>
+<rect x="1000" y="866" width="420" height="90" rx="8" fill="#fff" stroke="#666666" stroke-width="1.6"/>
+<text x="1210.0" y="892" font-size="16" fill="#666666" text-anchor="middle" font-weight="bold">④ USB 2.0 PHY（片内）</text>
+<text x="1210.0" y="916" font-size="13" fill="#333" text-anchor="middle">并串转换 · SYNC/EOP · 位填充 · NRZI</text>
+<text x="1210.0" y="935" font-size="13" fill="#333" text-anchor="middle">高速 400 mV 差分 + 45 Ω 终端</text>
+<path d="M750,796 L750,866" fill="none" stroke="#666666" stroke-width="2.4" marker-start="url(#s666666)" marker-end="url(#e666666)"/>
+<path d="M940,911 L1000,911" fill="none" stroke="#666666" stroke-width="2.4" marker-start="url(#s666666)" marker-end="url(#e666666)"/>
+<rect x="600" y="994" width="410" height="100" rx="8" fill="#fff" stroke="#d07a1c" stroke-width="1.6"/>
+<text x="805.0" y="1020" font-size="16" fill="#d07a1c" text-anchor="middle" font-weight="bold">LAN7515：Hub 地址 1</text>
+<text x="805.0" y="1044" font-size="13" fill="#333" text-anchor="middle">中继 + TT：收下 SSPLIT，在口 3 重发低速事务</text>
+<text x="805.0" y="1063" font-size="13" fill="#333" text-anchor="middle">CSPLIT 时交回 NYET / NAK / DATA</text>
+<rect x="90" y="994" width="330" height="100" rx="8" fill="#fff" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="255.0" y="1020" font-size="16" fill="#8e44ad" text-anchor="middle" font-weight="bold">键盘 地址 4（2a7a:8a47）</text>
+<text x="255.0" y="1044" font-size="13" fill="#333" text-anchor="middle">EP0 控制 · EP1 0x81 中断 IN</text>
+<text x="255.0" y="1063" font-size="13" fill="#333" text-anchor="middle">D− 上 1.5 kΩ 上拉 = 低速</text>
+<path d="M1210,956 L1210,1044 L1010,1044" fill="none" stroke="#d07a1c" stroke-width="3" marker-start="url(#sd07a1c)" marker-end="url(#ed07a1c)"/>
+<text x="1225" y="1004" font-size="13" fill="#d07a1c" text-anchor="start" font-weight="bold">⑤ D+/D− PCB 差分对 90 Ω</text>
+<text x="1225" y="1024" font-size="13" fill="#d07a1c" text-anchor="start" font-weight="bold">高速 480 Mb/s</text>
+<path d="M600,1044 L420,1044" fill="none" stroke="#8e44ad" stroke-width="3" marker-start="url(#s8e44ad)" marker-end="url(#e8e44ad)"/>
+<text x="510" y="1030" font-size="13" fill="#8e44ad" text-anchor="middle" font-weight="bold" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">⑥ 口 3 线缆</text>
+<text x="510" y="1068" font-size="13" fill="#8e44ad" text-anchor="middle" font-weight="bold" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">低速 1.5 Mb/s</text>
+<rect x="1430" y="980" width="330" height="124" rx="8" fill="#fff" stroke="#ccc"/>
+<line x1="1444" y1="1002" x2="1466" y2="1002" stroke="#2f6fd0" stroke-width="3"/>
+<text x="1472" y="1006" font-size="12" fill="#2f6fd0" text-anchor="start" font-weight="bold">① 从口（寄存器）</text>
+<line x1="1609" y1="1002" x2="1631" y2="1002" stroke="#2e9d5b" stroke-width="3"/>
+<text x="1637" y="1006" font-size="12" fill="#2e9d5b" text-anchor="start" font-weight="bold">② 主口（DMA）</text>
+<line x1="1444" y1="1036" x2="1466" y2="1036" stroke="#c0392b" stroke-width="3"/>
+<text x="1472" y="1040" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">③ 中断线 IRQ 9</text>
+<line x1="1609" y1="1036" x2="1631" y2="1036" stroke="#666666" stroke-width="3"/>
+<text x="1637" y="1040" font-size="12" fill="#666666" text-anchor="start" font-weight="bold">④ UTMI+ / PHY</text>
+<line x1="1444" y1="1070" x2="1466" y2="1070" stroke="#d07a1c" stroke-width="3"/>
+<text x="1472" y="1074" font-size="12" fill="#d07a1c" text-anchor="start" font-weight="bold">⑤ 高速差分线</text>
+<line x1="1609" y1="1070" x2="1631" y2="1070" stroke="#8e44ad" stroke-width="3"/>
+<text x="1637" y="1074" font-size="12" fill="#8e44ad" text-anchor="start" font-weight="bold">⑥ 低速线缆</text>
+<text x="90" y="1140" font-size="17" fill="#111" text-anchor="start" font-weight="bold">一次按下 'l' 的轮询：每一步走哪条路（寄存器值取自真机日志，报告字节取自通道队列视频步骤 4）</text>
+<rect x="90" y="1150" width="1670" height="28" fill="#eef1f5"/>
+<text x="100" y="1170" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">#</text>
+<text x="140" y="1170" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">路径</text>
+<text x="330" y="1170" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">动作</text>
+<text x="1010" y="1170" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">寄存器 / 线上字节</text>
+<text x="104" y="1202" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">1</text>
+<rect x="140" y="1183" width="170" height="21" rx="10" fill="#2f6fd0" opacity="0.14" stroke="#2f6fd0"/>
+<text x="225.0" y="1199" font-size="12.5" fill="#2f6fd0" text-anchor="middle" font-weight="bold">① 从口</text>
+<text x="330" y="1202" font-size="13.5" fill="#222" text-anchor="start">arm 通道 6：CPU 写 8 次、读 2 次，最后置 CHENA</text>
+<text x="1010" y="1202" font-size="12.5" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HCSPLT6=8000c083 HCDMA6=c03de080 HCTSIZ6=00080008 HCCHAR6=810e8808</text>
+<rect x="90" y="1213" width="1670" height="31" fill="#f3f5f8"/>
+<text x="104" y="1233" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">2</text>
+<rect x="140" y="1214" width="170" height="21" rx="10" fill="#d07a1c" opacity="0.14" stroke="#d07a1c"/>
+<text x="225.0" y="1230" font-size="12.5" fill="#d07a1c" text-anchor="middle" font-weight="bold">④⑤ PHY/高速</text>
+<text x="330" y="1233" font-size="13.5" fill="#222" text-anchor="start">Y0：协议引擎组 SSPLIT + IN，经 UTMI+ 交给 PHY 串行发出</text>
+<text x="1010" y="1233" font-size="12.5" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">78 [Hub1 Port3 S=1 ET=11 · CRC5 11000]  69 [ADDR4 EP1 · 11001]，各约 0.15 µs</text>
+<text x="104" y="1264" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">3</text>
+<rect x="140" y="1245" width="170" height="21" rx="10" fill="#c0392b" opacity="0.14" stroke="#c0392b"/>
+<text x="225.0" y="1261" font-size="12.5" fill="#c0392b" text-anchor="middle" font-weight="bold">③ 中断线</text>
+<text x="330" y="1264" font-size="13.5" fill="#222" text-anchor="start">周期 SSPLIT 线上没有握手，DWC2 自己置 ACK 并拉 IRQ 9</text>
+<text x="1010" y="1264" font-size="12.5" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HCINT6=0x22（ACK | CHHLTD）</text>
+<rect x="90" y="1275" width="1670" height="31" fill="#f3f5f8"/>
+<text x="104" y="1295" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">4</text>
+<rect x="140" y="1276" width="170" height="21" rx="10" fill="#2f6fd0" opacity="0.14" stroke="#2f6fd0"/>
+<text x="225.0" y="1292" font-size="12.5" fill="#2f6fd0" text-anchor="middle" font-weight="bold">① 从口</text>
+<text x="330" y="1295" font-size="13.5" fill="#222" text-anchor="start">IRQ 快路径：读状态、清 HCINT6、忙等到 Y+2、改成 CSPLIT 再置 CHENA</text>
+<text x="1010" y="1295" font-size="12.5" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">rd GINTSTS / HAINT / HCINT6 / HFNUM；wr HCSPLT6=8001c083（bit16 COMPSPLT）</text>
+<text x="104" y="1326" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">5</text>
+<rect x="140" y="1307" width="170" height="21" rx="10" fill="#8e44ad" opacity="0.14" stroke="#8e44ad"/>
+<text x="225.0" y="1323" font-size="12.5" fill="#8e44ad" text-anchor="middle" font-weight="bold">⑥ 低速</text>
+<text x="330" y="1326" font-size="13.5" fill="#222" text-anchor="start">同时 TT 在口 3 上跑低速事务，约 110 µs</text>
+<text x="1010" y="1326" font-size="12.5" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">69 [4,1] → C3 00 00 0f 00 00 00 00 00 BF 0B → TT 回 D2</text>
+<rect x="90" y="1337" width="1670" height="31" fill="#f3f5f8"/>
+<text x="104" y="1357" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">6</text>
+<rect x="140" y="1338" width="170" height="21" rx="10" fill="#d07a1c" opacity="0.14" stroke="#d07a1c"/>
+<text x="225.0" y="1354" font-size="12.5" fill="#d07a1c" text-anchor="middle" font-weight="bold">⑤④ 高速/PHY</text>
+<text x="330" y="1357" font-size="13.5" fill="#222" text-anchor="start">Y2：CSPLIT + IN，TT 交回 DATA0，经 PHY、UTMI+ 进入 FIFO</text>
+<text x="1010" y="1357" font-size="12.5" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">78 [SC=1 · CRC5 00011] 69 → C3 + 8 字节 + CRC16</text>
+<text x="104" y="1388" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">7</text>
+<rect x="140" y="1369" width="170" height="21" rx="10" fill="#2e9d5b" opacity="0.14" stroke="#2e9d5b"/>
+<text x="225.0" y="1385" font-size="12.5" fill="#2e9d5b" text-anchor="middle" font-weight="bold">② 主口</text>
+<text x="330" y="1388" font-size="13.5" fill="#222" text-anchor="start">DMA：FIFO 里的 8 字节经 AHB→AXI 桥写进 DDR</text>
+<text x="1010" y="1388" font-size="12.5" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">总线地址 0xC03DE080 → PA 0x003DE080，8 字节</text>
+<rect x="90" y="1399" width="1670" height="31" fill="#f3f5f8"/>
+<text x="104" y="1419" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">8</text>
+<rect x="140" y="1400" width="170" height="21" rx="10" fill="#c0392b" opacity="0.14" stroke="#c0392b"/>
+<text x="225.0" y="1416" font-size="12.5" fill="#c0392b" text-anchor="middle" font-weight="bold">③ 中断线</text>
+<text x="330" y="1419" font-size="13.5" fill="#222" text-anchor="start">传输完成，再拉一次 IRQ 9</text>
+<text x="1010" y="1419" font-size="12.5" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HCINT6=0x23（XFERCOMPL | CHHLTD | ACK）</text>
+<text x="104" y="1450" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">9</text>
+<rect x="140" y="1431" width="170" height="21" rx="10" fill="#2f6fd0" opacity="0.14" stroke="#2f6fd0"/>
+<text x="225.0" y="1447" font-size="12.5" fill="#2f6fd0" text-anchor="middle" font-weight="bold">① 从口</text>
+<text x="330" y="1450" font-size="13.5" fill="#222" text-anchor="start">system_wq：读剩余长度和下一个 PID，释放通道 6</text>
+<text x="1010" y="1450" font-size="12.5" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HCTSIZ6 剩余 0、下一个 PID=DATA1；HAINTMSK 清 bit6</text>
+<rect x="90" y="1461" width="1670" height="31" fill="#f3f5f8"/>
+<text x="104" y="1481" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">10</text>
+<rect x="140" y="1462" width="170" height="21" rx="10" fill="#8a6d1f" opacity="0.14" stroke="#8a6d1f"/>
+<text x="225.0" y="1478" font-size="12.5" fill="#8a6d1f" text-anchor="middle" font-weight="bold">CPU 缓存</text>
+<text x="330" y="1481" font-size="13.5" fill="#222" text-anchor="start">dc ivac report[]，经缓存读 DDR → usbkbd_wq 解析出 'l'</text>
+<text x="1010" y="1481" font-size="12.5" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">00 00 0f 00 00 00 00 00 → usage 0x0f → consoleintr / evdev</text>
+<text x="104" y="1512" font-size="13.5" fill="#333" text-anchor="start" font-weight="bold">11</text>
+<rect x="140" y="1493" width="170" height="21" rx="10" fill="#2f6fd0" opacity="0.14" stroke="#2f6fd0"/>
+<text x="225.0" y="1509" font-size="12.5" fill="#2f6fd0" text-anchor="middle" font-weight="bold">① 从口</text>
+<text x="330" y="1512" font-size="13.5" fill="#222" text-anchor="start">过 bInterval（10 ms）重新提交，回到第 1 步</text>
+<text x="1010" y="1512" font-size="12.5" fill="#333" text-anchor="start" font-family="Menlo,Consolas,monospace">HCTSIZ6=40080008（DATA1）</text>
+<text x="90" y="1557" font-size="13.5" fill="#444" text-anchor="start">没有按键时：第 5 步键盘回 NAK 5A（约 40 µs），第 6 步 TT 交回 NAK，HCINT6=0x12（NAK | CHHLTD）；第 7 步主口传 0 字节，第 10 步不发生，10 ms 后再从第 1 步开始。</text>
+<text x="90" y="1581" font-size="13" fill="#777" text-anchor="start">每次轮询至少 2 次中断、约 20 次寄存器访问，主口只在有报告时搬 8 字节。CRC 按 USB 2.0 算法计算；UTMI+ 位宽未在实板上读 GHWCFG2 核实。</text>
+</svg>

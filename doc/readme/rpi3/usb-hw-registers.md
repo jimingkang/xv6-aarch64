@@ -10,6 +10,7 @@
 | [images/usbkbd-register-timeline.svg](images/usbkbd-register-timeline.svg) | 泳道时序：从上电、核初始化、枚举、probe 到一次 SSPLIT/CSPLIT 轮询收包，每一步写了哪些寄存器 |
 | [images/usbkbd-log-analysis.svg](images/usbkbd-log-analysis.svg) | 真机 + QEMU 日志逐段解码：SETUP 字节 → 线上包 → 主机寄存器值 → Hub/键盘内部变化 |
 | [images/usb-chirp-timing.svg](images/usb-chirp-timing.svg) | 连接与复位期间的 D+/D− 波形：高速 Chirp 握手、全速、低速三种情况，对照日志里的 Hub 口状态值 |
+| [images/usbkbd-ahb-path.svg](images/usbkbd-ahb-path.svg) | 以 DWC2 的 AHB 从口 / 主口为骨架：寄存器、DMA、中断线、UTMI+/PHY、D+/D−、TT 到键盘，一次按键的 11 步各走哪条路 |
 
 ## 1. 板级：DWC2 为什么只能当主机
 
@@ -415,13 +416,64 @@ SET_REPORT（`21 09 00 02 …`，带 1 字节数据），对应 1418 篇的“�
 | 事务 | SSPLIT 在 Y0，CSPLIT 在 Y2～Y4，不跨帧 |
 | 控制传输 | EP0 每包 8 字节；18 字节拆成 3 个 IN，59 字节拆成 8 个 IN，按短包或传满长度结束 |
 
+## 10. 以 AHB 从口 / 主口为骨架重看一次轮询
+
+![usbkbd 一次轮询走过的总线和连线](images/usbkbd-ahb-path.svg)
+
+DWC2 在 BCM2837 上有两个 AHB 口，另外还有一根中断线。CPU 和 DWC2 之间的所有交互都走这三条路：
+
+| 路径 | 谁发起 | 地址 | 走什么 |
+| --- | --- | --- | --- |
+| ① AHB 从口 | A53 的 `rd()`/`wr()` | VA `DWC2_BASE` → PA 0x3F98_0000 → VC 总线 0x7E98_0000 | 通道寄存器、`GINTSTS`、`HFNUM`… |
+| ② AHB 主口 | DWC2 自己（DMA） | `HCDMA = 0xC000_0000 \| PA`（`DWC2_DMA_BUS`） | SETUP 8 字节、各数据包、8 字节报告 |
+| ③ 中断线 | DWC2 | 不经过互连 | 只表示“有事了”，CPU 再经 ① 读状态 |
+
+### 10.1 寄存器和内存在同一张地址表里，但不是同一种内存
+
+DWC2 的寄存器和 DDR 在同一张 ARM 物理地址表里，也在内核的同一个线性映射里（`P2V` = 加 `KERNBASE`），
+CPU 用同样的 `ldr`/`str` 访问它们。区别在于：
+
+* **去向不同**：0x003D_E080（`report[8]`）由互连送到内存控制器；0x3F98_05C0（`HCCHAR6`）经地址桥和 AXI→AHB 桥送到 DWC2 从口。寄存器是 DWC2 里的触发器，不占 DDR。
+* **页表属性不同**：外设窗口是 Device-nGnRnE，不进缓存、不合并、不重排，所以循环读 `HCINT0` 能看到最新值，连续写 `HCSPLT6`/`HCDMA6`/`HCTSIZ6`/`HCCHAR6` 会按顺序到达（`HCCHAR.CHENA` 一置位就开始传输）。DDR 是 Normal 写回缓存。
+* **DMA 看到的是另一张表**：DWC2 用 VC 总线地址，所以 `HCDMA6` 写 0xC03D_E080，而不是 0x003D_E080 或内核虚拟地址。CPU 和 DWC2 共享的是带缓存的 Normal 内存，交接靠 `dc cvac`（DMA 读之前）和 `dc ivac`（DMA 写之后）。
+
+### 10.2 USB 包走哪里
+
+USB 包不经过任何 AHB 口，它们在一条点对点的串行链路上流动：
+
+1. **DWC2 内部**：协议引擎按通道寄存器组包（PID、地址、SPLIT 字段、CRC、DATA0/1），数据经片上 FIFO 和 ② 主口交换。只有握手（NAK/NYET/ACK）时 FIFO 和主口都不动，只改 `HCINT`。
+2. **UTMI+**：控制器和 PHY 之间的片内并行接口（数据字节 + `TxValid`/`RxValid`/`LineState`），一个时钟交一个字节，不可寻址。位宽 8 或 16 位未在实板上读 `GHWCFG2` 核实。
+3. **PHY**：并串转换、SYNC/EOP、位填充、NRZI、高速 400 mV 差分。
+4. **D+/D−**：PCB 差分对到 LAN7515（高速 480 Mb/s），TT 再在口 3 上以 1.5 Mb/s 和键盘通信。
+
+USB 逻辑上是一条共享、由主机集中调度的外部总线，物理上由点对点线段组成。它没有地址线，地址放在包里
+（令牌的 ADDR/ENDP、SPLIT 的 HubAddr/Port），下行包被转发后由各设备自己过滤。
+
+### 10.3 CPU 只看得到主机控制器
+
+虚线以上是 CPU 地址空间能看到的：DWC2 寄存器和 DDR；虚线以下的 UTMI+、PHY、Hub 和键盘都没有 CPU 地址。
+这和 PCIe 不同：PCIe 设备的 BAR 映射进 CPU 地址空间，桥是透明的；USB 主机控制器是不透明的桥，
+CPU 只能把请求写成寄存器值和 DDR 缓冲区，由控制器去跑事务，设备也只能靠枚举发现。
+
+软件分层上：`usbkbd.c` 只看到 URB 和 EP1，不知道 Hub 和 DWC2；USB 核心和 `dwc2.c` 必须知道拓扑，
+因为 `HCSPLT=8000c083` 里的 Hub 地址 1、端口 3 要由软件告诉控制器。
+
+### 10.4 一次按键的 11 步
+
+图下方的表把一次按下 'l' 的轮询拆成 11 步，每步标出走的是 ①～⑥ 哪条路。要点：
+
+* 每次轮询至少 2 次中断（SSPLIT 后、CSPLIT 后），约 20 次 ① 从口访问。
+* ② 主口只在键盘有报告时搬 8 字节；没按键时 TT 交回 NAK（`HCINT6=0x12`），主口一个字节都不传。
+* 报告 `00 00 0f 00 00 00 00 00` 的 CRC16 是 `BF 0B`；中断 SSPLIT 的 CRC5 是 `11000`，CSPLIT 是 `00011`（S=1 低速，ET=11 中断）。
+
 ## 重新生成
 
 ```bash
 python3 tools/rpi3_usbkbd_regtimeline_svg.py      # usbkbd-register-timeline.svg
 python3 tools/rpi3_usbkbd_loganalysis_svg.py      # usbkbd-log-analysis.svg
 python3 tools/rpi3_usb_chirp_svg.py                # usb-chirp-timing.svg
-for f in usb-lan7515-board dwc2-register-control usbkbd-register-timeline usbkbd-log-analysis usb-chirp-timing; do
+python3 tools/rpi3_usbkbd_ahb_path_svg.py          # usbkbd-ahb-path.svg
+for f in usb-lan7515-board dwc2-register-control usbkbd-register-timeline usbkbd-log-analysis usb-chirp-timing usbkbd-ahb-path; do
   rsvg-convert doc/readme/rpi3/images/$f.svg -o doc/readme/rpi3/images/$f.png; done
 ```
 
