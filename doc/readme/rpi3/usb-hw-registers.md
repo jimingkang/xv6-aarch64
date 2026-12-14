@@ -216,6 +216,111 @@ STALL 分两种。协议 STALL 只针对控制端点上这一次不支持的请�
 这套文章是“先拆包、再组事务、最后看传输”，和本文从 DWC2 寄存器往上推的顺序正好相反：
 包这一层由协议引擎自动处理，事务对应一次 `CHENA` 加上 `HCINT` 里的结果，传输对应软件里的 `control()` 和 URB。
 
+## 8. 用 usbzh 的包、帧、传输类型文章分析键盘通信
+
+本节结合 usbzh 的
+[459 包的组成](https://www.usbzh.com/article/detail-459.html)、
+[685 包/事务/传输](https://www.usbzh.com/article/detail-685.html)、
+[129 帧与微帧](https://www.usbzh.com/article/detail-129.html)、
+[644 高速微帧](https://www.usbzh.com/article/detail-644.html)、
+[109 中断传输](https://www.usbzh.com/article/detail-109.html)、
+[118 同步传输](https://www.usbzh.com/article/detail-118.html)、
+[40 批量传输](https://www.usbzh.com/article/detail-40.html)，
+把键盘的通信逐层算一遍。
+
+* 时长是按包长算出的理论值，忽略位填充（最坏会多出约 1/6）。
+* 原文有几处错误，这里按 USB 2.0 规范修正：
+  * 644 篇的微帧分项相加，列出的数字实际只有约 28 µs，不是原文写的 124.2 µs。
+  * 129 篇有一处说 IN 没有数据时回 ACK，实际应回 NAK。
+  * 118 篇说只有高速能做同步传输，实际全速也可以。
+
+### 8.1 包的长度（459、685 篇）
+
+键盘是低速设备（1.5 Mbps，每位约 667 ns），挂在高速 Hub 下，通信分在两段链路上：
+低速段是 Hub 口 3 到键盘，高速段是 DWC2 到 Hub。
+
+**低速段**：SYNC 8 位；EOP 是 2 位 SE0 加 1 位 J。
+
+| 包 | 组成 | 位数 | 时长 |
+| --- | --- | --- | --- |
+| IN 令牌（地址 4，EP1） | SYNC 8 + PID `0x69` 8 + ADDR 7 + ENDP 4 + CRC5 5 + EOP 3 | 35 | ≈23 µs |
+| DATA0 报告 `00 00 08 00 00 00 00 00`（按下 e） | SYNC 8 + PID `0xC3` 8 + 数据 64 + CRC16 16 + EOP 3 | 99 | ≈66 µs |
+| ACK（TT 替主机回） | SYNC 8 + PID `0xD2` 8 + EOP 3 | 19 | ≈13 µs |
+| NAK（没按键时键盘回） | PID `0x5A`，其余同 ACK | 19 | ≈13 µs |
+
+加上每次换向约 2～7.5 位的间隙：有按键的一次轮询在低速线上约占 105～115 µs，没按键的一次（IN 加 NAK）约 40 µs。
+
+**高速段**：每位约 2.08 ns，SYNC 32 位，EOP 8 位。
+
+| 包 | 位数 | 时长 |
+| --- | --- | --- |
+| SPLIT 令牌（Hub 1，端口 3，ET=11 中断，SC=0/1） | 72 | ≈0.15 µs |
+| 紧跟的 IN 令牌 | 72 | ≈0.15 µs |
+| CSPLIT 带回的 8 字节 DATA | 128 | ≈0.27 µs |
+
+每次 SSPLIT 或 CSPLIT 在高速总线上不到 1 µs。慢的低速传输由 TT 在自己的口上完成，不占高速总线，这就是 split 的意义。
+
+### 8.2 事务的三个阶段（685、644 篇）
+
+| 阶段 | 低速段（TT ↔ 键盘） | 高速段（DWC2 ↔ TT） | DWC2 寄存器 |
+| --- | --- | --- | --- |
+| 令牌 | TT 发 IN | SSPLIT + IN | 写 `HCSPLT=8000c083`、`HCCHAR=810e8808` |
+| 数据 | 键盘回 DATA0/1 或 NAK | CSPLIT + IN，TT 交回数据、NAK 或 NYET | `HCTSIZ` 剩余数；`HCDMA` 写进 `kbd->report` |
+| 握手 | TT 替主机回 ACK | CSPLIT 这一侧没有主机握手 | `HCINT`：XFERCOMPL、NAK 或 NYET |
+
+规范规定，周期传输（中断、同步）的 SSPLIT 在线上没有握手包，只有控制和批量传输的 SSPLIT 会收到 ACK。
+DWC2 仍在 `HCINT` 里置 ACK，表示 SSPLIT 已经发完。所以 ch0 日志里的 `hcint=22` 对应线上真实的 ACK，
+而 ch6 的 ACK 只是控制器内部的完成标志。
+
+### 8.3 帧和微帧（129、644 篇）
+
+129 篇的规则：每 1 ms 一帧，高速再分 8 个 125 µs 的微帧；一个事务不能跨帧，一次传输可以跨帧。
+
+```
+高速总线 (每格一个 125 µs 微帧, Y0..Y7 = 1 ms)
+ Y0: SOF(0.2µs) + SSPLIT·IN(~0.3µs)           ← dwc2_interrupt_rx_start 写 CHENA，记下 HFNUM
+ Y1: SOF                                       (TT 在低速口上执行 IN：40~115 µs)
+ Y2: SOF + CSPLIT·IN → NYET / NAK / DATA      ← irq_fast 等 HFNUM 前进 2 个微帧
+ Y3: SOF + CSPLIT（若 Y2 得到 NYET）
+ Y4: SOF + CSPLIT（第 3 次，最后机会）          ← csplit_retries < 3
+ Y5..Y7: 空闲
+低速口 (Hub 口3)：每 1 ms 一个 keep-alive EOP，其中一帧里有一次 ~40/110 µs 的 IN 事务
+```
+
+* 规范要求中断 IN 的 CSPLIT 发在 Y+2 到 Y+4。代码的做法与之对应：`dwc2_wait_frame_delta(last_issue_frame, 2)` 等 2 个微帧，收到 NYET 就在下一个微帧重试，最多 3 次。
+* 129 篇描述的调度模型——每个微帧中断 CPU、由驱动给通道配置下一个传输——正是 DWC2 这种没有硬件调度器的控制器的做法。EHCI 和 xHCI 会自己遍历调度表。
+* 键盘每 10 ms 被轮询一次。摊到每毫秒，高速总线只用不到 0.2 µs，低速口约 4～11 µs。
+
+### 8.4 中断传输（109 篇）
+
+| 109 篇的规则 | 在键盘上的体现 |
+| --- | --- |
+| 中断传输是主机定时轮询，不是设备主动发起 | ch6 每个 bInterval 提交一次 SSPLIT；没按键时回 NAK（`kbd6: ch6 NAK (no key change)`） |
+| 端点描述符的三个关键参数：类型、最大包长、轮询间隔 | `07 05 81 03 08 00 0a`：EP1 IN、中断、MPS 8、bInterval 10 |
+| 低速中断传输每包最多 8 字节 | boot 报告正好 8 字节，一个事务传完 |
+| 包比 MPS 短表示传输结束 | 报告等于 MPS，也等于请求长度 8，靠“长度传满”结束，不需要零长度包 |
+| 低速和全速的 bInterval 以 ms 为单位；Windows 取整为 ≤32 的 2 的幂 | 10 ms 在 Windows 上实际按 8 ms 轮询；xv6 的 `dwc2_interrupt_interval_jiffies` 按 jiffy 向上取整，空闲时每 10 ms 一轮 |
+| 中断传输没有 PING 和 NYET | 指的是设备的应答。日志里的 NYET 来自 Hub 的 TT（分割事务还没完成），不是键盘发的 |
+
+109 篇没讲高速端点：高速的 bInterval 是指数，单位是微帧。Hub 状态端点的 `interval=12` 是 2^(12−1) = 2048 个微帧，即 256 ms，对应 ch7 的轮询。
+
+### 8.5 键盘为什么不用同步传输（118 篇）和批量传输（40 篇）
+
+* 低速设备只能用控制传输和中断传输，不支持批量和同步。所以键盘只有 EP0 控制加 EP1 中断。
+* 批量传输只用剩余带宽，高速时 MPS 固定 512，有 NYET 和 PING。本项目里用到它的是 MT7601 和 LAN78xx 网卡（`dwc2_usb_bulk`、`EPTYPE_BULK`），U 盘也是两个 512 字节的批量端点。
+* 同步传输预留带宽，没有握手、不重传，全速每包最多 1023 字节、高速 1024 字节，用于摄像头和音频。本项目的 DWC2 驱动没有实现它。
+* 键盘需要的是：周期有保证（按帧预留带宽）、数据可靠（ACK 加 DATA0/1 去重）、包很小（8 字节）。这正是中断传输的特点。
+
+### 8.6 一次按键在各层的样子
+
+| 层 | 内容 |
+| --- | --- |
+| 电气（459 篇） | 低速差分，NRZI 加位填充；包以 SYNC `00000001` 开头，以 SE0 SE0 J 结尾 |
+| 包（459、685 篇） | IN 令牌 35 位 → DATA0 99 位 → ACK 19 位，约 110 µs，只在低速口上 |
+| 分割事务（644、129 篇） | 高速 SSPLIT 在 Y0，CSPLIT 在 Y2～Y4，每次不到 1 µs；TT 在中间替主机跑低速事务 |
+| 传输（109 篇） | 中断 IN，MPS 8，每 10 ms 轮询一次；没按键回 NAK，有按键回 8 字节报告，DATA0/1 交替 |
+| 软件与寄存器 | `HCSPLT`/`HCCHAR`/`HCTSIZ` 布置 → `HCINT` → `irq_fast` 按 `HFNUM` 对准窗口 → `rx_complete` → `rx_work` |
+
 ## 重新生成
 
 ```bash
