@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1139" viewBox="0 0 1600 1139" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect width="1600" height="1139" fill="#fafbfc"/>
+<text x="800.0" y="38" font-size="22" fill="#111" text-anchor="middle" font-weight="bold">USB 键盘日志逐段分析：命令 → 线上数据包 → 主机寄存器 → 设备内部（Pi 3B+ 实板 + QEMU）</text>
+<text x="800.0" y="64" font-size="14" fill="#666" text-anchor="middle">日志：doc/readme/rpi3/logs/pi3bplus-usbkbd-bytes-trace2.log（①–⑨）、qemu-usbkbd-trace2.log（⑩⑪）</text>
+<rect x="40" y="110" width="260" height="56" rx="8" fill="#fff" stroke="#2f6fd0" stroke-width="2"/>
+<text x="170.0" y="134" font-size="15" fill="#2f6fd0" text-anchor="middle" font-weight="bold">DWC2 根端口</text>
+<text x="170.0" y="154" font-size="12" fill="#555" text-anchor="middle">HPRT0 · 高速</text>
+<rect x="330" y="110" width="260" height="56" rx="8" fill="#fff" stroke="#2e9d5b" stroke-width="2"/>
+<text x="460.0" y="134" font-size="15" fill="#2e9d5b" text-anchor="middle" font-weight="bold">Hub addr 1</text>
+<text x="460.0" y="154" font-size="12" fill="#555" text-anchor="middle">0424:2514 · 4 口</text>
+<rect x="640" y="110" width="260" height="56" rx="8" fill="#fff" stroke="#2e9d5b" stroke-width="2"/>
+<text x="770.0" y="134" font-size="15" fill="#2e9d5b" text-anchor="middle" font-weight="bold">Hub addr 2</text>
+<text x="770.0" y="154" font-size="12" fill="#555" text-anchor="middle">0424:2514 · 3 口（内置）</text>
+<rect x="950" y="110" width="260" height="56" rx="8" fill="#fff" stroke="#2e9d5b" stroke-width="2"/>
+<text x="1080.0" y="134" font-size="15" fill="#2e9d5b" text-anchor="middle" font-weight="bold">网卡 addr 8</text>
+<text x="1080.0" y="154" font-size="12" fill="#555" text-anchor="middle">0424:7800（Hub2 口1）</text>
+<rect x="1290" y="110" width="280" height="56" rx="8" fill="#fff" stroke="#c0392b" stroke-width="2"/>
+<text x="1430.0" y="134" font-size="15" fill="#c0392b" text-anchor="middle" font-weight="bold">键盘 addr 4</text>
+<text x="1430.0" y="154" font-size="12" fill="#555" text-anchor="middle">2a7a:8a47 · 低速（Hub1 口3）</text>
+<line x1="300" y1="138" x2="328" y2="138" stroke="#555" stroke-width="2" marker-end="url(#ar)"/>
+<line x1="590" y1="138" x2="638" y2="138" stroke="#555" stroke-width="2" marker-end="url(#ar)"/>
+<text x="614.0" y="130" font-size="12" fill="#555" text-anchor="middle">口1</text>
+<line x1="900" y1="138" x2="948" y2="138" stroke="#555" stroke-width="2" marker-end="url(#ar)"/>
+<text x="924.0" y="130" font-size="12" fill="#555" text-anchor="middle">口1</text>
+<path d="M460,166 L460,194 L1430,194 L1430,168" fill="none" stroke="#c0392b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ar)"/>
+<text x="945" y="214" font-size="12" fill="#c0392b" text-anchor="middle">Hub1 口3 → TT 转低速（split 事务：HCSPLT hub=1 port=3）</text>
+<rect x="20" y="225" width="130" height="32" fill="#555" opacity="0.15"/>
+<text x="30" y="246" font-size="15" fill="#555" text-anchor="start" font-weight="bold">阶段</text>
+<rect x="150" y="225" width="380" height="32" fill="#2f6fd0" opacity="0.15"/>
+<text x="160" y="246" font-size="15" fill="#2f6fd0" text-anchor="start" font-weight="bold">日志 / SETUP 字节</text>
+<rect x="530" y="225" width="330" height="32" fill="#d07a1c" opacity="0.15"/>
+<text x="540" y="246" font-size="15" fill="#d07a1c" text-anchor="start" font-weight="bold">线上数据包</text>
+<rect x="860" y="225" width="360" height="32" fill="#2e9d5b" opacity="0.15"/>
+<text x="870" y="246" font-size="15" fill="#2e9d5b" text-anchor="start" font-weight="bold">主机 DWC2 寄存器变化</text>
+<rect x="1220" y="225" width="360" height="32" fill="#8e44ad" opacity="0.15"/>
+<text x="1230" y="246" font-size="15" fill="#8e44ad" text-anchor="start" font-weight="bold">Hub / 键盘内部变化</text>
+<rect x="20" y="261" width="1560" height="70" fill="#f0f2f5"/>
+<line x1="20" y1="331" x2="1580" y2="331" stroke="#ddd"/>
+<text x="30" y="285" font-size="15" fill="#2f6fd0" text-anchor="start" font-weight="bold">① 根端口</text>
+<text x="160" y="283" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">GSNPSID=4f54280a  (OTG 2.80a)</text>
+<text x="160" y="301" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">hprt=100f hfnum=174009c</text>
+<text x="160" y="319" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">HPRT0: PWR→CONNSTS→RST 50ms→ENA</text>
+<text x="540" y="283" font-size="13" fill="#222" text-anchor="start">SE0 ≥50 ms = 复位</text>
+<text x="540" y="301" font-size="13" fill="#222" text-anchor="start">chirp K ↔ KJKJ → 协商 480M</text>
+<text x="540" y="319" font-size="13" fill="#222" text-anchor="start">之后每 125 µs 一个 SOF</text>
+<text x="870" y="283" font-size="13" fill="#222" text-anchor="start">HPRT0=0x100f：PWR(12) CONNSTS(0)</text>
+<text x="870" y="301" font-size="13" fill="#222" text-anchor="start">CONNDET(1) ENA(2) ENACHNG(3)</text>
+<text x="870" y="319" font-size="13" fill="#222" text-anchor="start">bit18:17=0 高速；HFNUM 递增</text>
+<text x="1230" y="283" font-size="13" fill="#222" text-anchor="start">LAN7515 上游口复位</text>
+<text x="1230" y="301" font-size="13" fill="#222" text-anchor="start">切到 45 Ω 高速端接，地址=0</text>
+<line x1="20" y1="401" x2="1580" y2="401" stroke="#ddd"/>
+<text x="30" y="355" font-size="15" fill="#2f6fd0" text-anchor="start" font-weight="bold">② Hub 枚举</text>
+<text x="160" y="353" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">80 06 00 01 00 00 08 00</text>
+<text x="160" y="371" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">→ 12 01 00 02 09 00 02 40</text>
+<text x="160" y="389" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">00 05 01 00 00 00 00 00  SET_ADDRESS(1)</text>
+<text x="540" y="353" font-size="13" fill="#222" text-anchor="start">SETUP+DATA0[8] → ACK</text>
+<text x="540" y="371" font-size="13" fill="#222" text-anchor="start">IN → DATA1[8] → ACK</text>
+<text x="540" y="389" font-size="13" fill="#222" text-anchor="start">OUT 零长 DATA1（状态阶段）</text>
+<text x="870" y="353" font-size="13" fill="#222" text-anchor="start">HCCHAR: addr0 EP0 CTRL，MPS 8→64</text>
+<text x="870" y="371" font-size="13" fill="#222" text-anchor="start">HCTSIZ.PID: SETUP(3) → DATA1(2)</text>
+<text x="870" y="389" font-size="13" fill="#222" text-anchor="start">之后 DEVADDR=1</text>
+<text x="1230" y="353" font-size="13" fill="#222" text-anchor="start">0424:2514，USB2.0，class 9</text>
+<text x="1230" y="371" font-size="13" fill="#222" text-anchor="start">protocol 2 = multi-TT（每口一个 TT）</text>
+<text x="1230" y="389" font-size="13" fill="#222" text-anchor="start">状态阶段后 地址寄存器 ← 1</text>
+<rect x="20" y="401" width="1560" height="70" fill="#f0f2f5"/>
+<line x1="20" y1="471" x2="1580" y2="471" stroke="#ddd"/>
+<text x="30" y="425" font-size="15" fill="#2f6fd0" text-anchor="start" font-weight="bold">③ 端口上电</text>
+<text x="160" y="423" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">a0 06 00 29 .. →</text>
+<text x="160" y="441" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">  09 29 04 0d 00 32 01 02 ff</text>
+<text x="160" y="459" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">23 03 08 00 0n 00 00 00  ×4 口</text>
+<text x="540" y="423" font-size="13" fill="#222" text-anchor="start">HUB_GET_DESCRIPTOR</text>
+<text x="540" y="441" font-size="13" fill="#222" text-anchor="start">SET_FEATURE(PORT_POWER=8)</text>
+<text x="870" y="423" font-size="13" fill="#222" text-anchor="start">4 口；0x000d=单口供电/复合/单口过流</text>
+<text x="870" y="441" font-size="13" fill="#222" text-anchor="start">0x32 → 上电稳定 100 ms</text>
+<text x="870" y="459" font-size="13" fill="#222" text-anchor="start">DeviceRemovable=02：口1 不可拔</text>
+<text x="1230" y="423" font-size="13" fill="#222" text-anchor="start">Hub 端口电源寄存器置位</text>
+<text x="1230" y="441" font-size="13" fill="#222" text-anchor="start">PRTPWR 引脚 ↑ → 限流开关导通</text>
+<text x="1230" y="459" font-size="13" fill="#222" text-anchor="start">USB-A 口 VBUS = 5 V</text>
+<line x1="20" y1="559" x2="1580" y2="559" stroke="#ddd"/>
+<text x="30" y="495" font-size="15" fill="#d07a1c" text-anchor="start" font-weight="bold">④ 口3 连接</text>
+<text x="160" y="493" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">a3 00 00 00 03 00 04 00 → 01 03 01 00</text>
+<text x="160" y="511" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">23 03 04 00 03 .. PORT_RESET</text>
+<text x="160" y="529" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">→ 03 03 11 00  status=303 low</text>
+<text x="160" y="547" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">23 01 10/14 .. 清 C_CONN/C_RESET</text>
+<text x="540" y="493" font-size="13" fill="#222" text-anchor="start">D− 被键盘 1.5 kΩ 拉高 = 低速</text>
+<text x="540" y="511" font-size="13" fill="#222" text-anchor="start">Hub 在口3 驱动 SE0 ~10 ms</text>
+<text x="870" y="493" font-size="13" fill="#222" text-anchor="start">usb_route[4]: hub=1 port=3</text>
+<text x="870" y="511" font-size="13" fill="#222" text-anchor="start">low_speed=1 → 之后全部走 split</text>
+<text x="1230" y="493" font-size="13" fill="#222" text-anchor="start">键盘 MCU 上电，D− 接上拉</text>
+<text x="1230" y="511" font-size="13" fill="#222" text-anchor="start">SIE 见复位：地址←0，配置←0</text>
+<text x="1230" y="529" font-size="13" fill="#222" text-anchor="start">EP1 关闭，toggle 复位</text>
+<text x="1230" y="547" font-size="13" fill="#222" text-anchor="start">Hub 口状态 0x0301 → 0x0303</text>
+<rect x="20" y="559" width="1560" height="88" fill="#f0f2f5"/>
+<line x1="20" y1="647" x2="1580" y2="647" stroke="#ddd"/>
+<text x="30" y="583" font-size="15" fill="#d07a1c" text-anchor="start" font-weight="bold">⑤ 键盘描述符</text>
+<text x="160" y="581" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">SSPLIT ACK addr=0 hcint=22</text>
+<text x="160" y="599" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">hcsplt=8000c083 hcchar=20040/28040</text>
+<text x="160" y="617" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">CSPLIT complete 8/8 hcint=21 hctsiz=0</text>
+<text x="160" y="635" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">→ 12 01 10 01 00 00 00 08</text>
+<text x="540" y="581" font-size="13" fill="#222" text-anchor="start">高速: SSPLIT+SETUP+DATA0 → TT ACK</text>
+<text x="540" y="599" font-size="13" fill="#222" text-anchor="start">低速口: TT 发 SETUP / IN 给键盘</text>
+<text x="540" y="617" font-size="13" fill="#222" text-anchor="start">高速: CSPLIT IN → TT 交回数据</text>
+<text x="870" y="581" font-size="13" fill="#222" text-anchor="start">HCSPLT=8000c083：hub 1 / port 3</text>
+<text x="870" y="599" font-size="13" fill="#222" text-anchor="start">HCCHAR bit17 LSPDDEV，bit15 IN</text>
+<text x="870" y="617" font-size="13" fill="#222" text-anchor="start">HCINT 22=ACK|CHHLTD → 发 CSPLIT</text>
+<text x="870" y="635" font-size="13" fill="#222" text-anchor="start">HCINT 21=ACK|XFERCOMPL；MPS→8</text>
+<text x="1230" y="581" font-size="13" fill="#222" text-anchor="start">SIE：SETUP 入 EP0 缓冲，必须 ACK</text>
+<text x="1230" y="599" font-size="13" fill="#222" text-anchor="start">固件从 ROM 拷 8 字节进 EP0 IN</text>
+<text x="1230" y="617" font-size="13" fill="#222" text-anchor="start">bMaxPacketSize0=8，USB 1.1</text>
+<text x="1230" y="635" font-size="13" fill="#222" text-anchor="start">VID:PID = 2a7a:8a47</text>
+<line x1="20" y1="699" x2="1580" y2="699" stroke="#ddd"/>
+<text x="30" y="671" font-size="15" fill="#d07a1c" text-anchor="start" font-weight="bold">⑥ 设地址</text>
+<text x="160" y="669" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">00 05 04 00 00 00 00 00</text>
+<text x="160" y="687" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">之后 hcchar=1020008</text>
+<text x="540" y="669" font-size="13" fill="#222" text-anchor="start">SETUP → 状态 IN 零长包 → ACK</text>
+<text x="870" y="669" font-size="13" fill="#222" text-anchor="start">DEVADDR=4 → 0x1000000</text>
+<text x="870" y="687" font-size="13" fill="#222" text-anchor="start">0x1020008 = 地址4 | LSPDDEV | MPS 8</text>
+<text x="1230" y="669" font-size="13" fill="#222" text-anchor="start">状态阶段被 ACK 之后</text>
+<text x="1230" y="687" font-size="13" fill="#222" text-anchor="start">地址寄存器 ← 4</text>
+<rect x="20" y="699" width="1560" height="70" fill="#f0f2f5"/>
+<line x1="20" y1="769" x2="1580" y2="769" stroke="#ddd"/>
+<text x="30" y="723" font-size="15" fill="#2e9d5b" text-anchor="start" font-weight="bold">⑦ 配置描述符</text>
+<text x="160" y="721" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">80 06 00 02 00 00 3b 00  (59 字节)</text>
+<text x="160" y="739" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">bytes=8/8 ×7 + 3/3</text>
+<text x="160" y="757" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">hctsiz 0 / 40000000 交替</text>
+<text x="540" y="721" font-size="13" fill="#222" text-anchor="start">8 对 SSPLIT / CSPLIT IN</text>
+<text x="540" y="739" font-size="13" fill="#222" text-anchor="start">DATA1, DATA0, DATA1 … 交替</text>
+<text x="870" y="721" font-size="13" fill="#222" text-anchor="start">HCTSIZ.PID 0↔2 = DATA0/DATA1</text>
+<text x="870" y="739" font-size="13" fill="#222" text-anchor="start">接口0 03/01/01 = boot 键盘</text>
+<text x="870" y="757" font-size="13" fill="#222" text-anchor="start">EP 0x81 中断 MPS 8 间隔 10 ms</text>
+<text x="1230" y="721" font-size="13" fill="#222" text-anchor="start">ROM 描述符表按 8 字节分片</text>
+<text x="1230" y="739" font-size="13" fill="#222" text-anchor="start">EP0 toggle 位逐包翻转</text>
+<text x="1230" y="757" font-size="13" fill="#222" text-anchor="start">a0=总线供电+远程唤醒，100 mA</text>
+<line x1="20" y1="857" x2="1580" y2="857" stroke="#ddd"/>
+<text x="30" y="793" font-size="15" fill="#2e9d5b" text-anchor="start" font-weight="bold">⑧ 配置 + 类请求</text>
+<text x="160" y="791" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">00 09 01 00 00 00 00 00  SET_CONFIG</text>
+<text x="160" y="809" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">21 0b 00 00 00 00 00 00  SET_PROTOCOL</text>
+<text x="160" y="827" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">21 0a 00 00 00 00 00 00  SET_IDLE</text>
+<text x="540" y="791" font-size="13" fill="#222" text-anchor="start">3 次控制传输，都无 DATA 阶段</text>
+<text x="540" y="809" font-size="13" fill="#222" text-anchor="start">SETUP → 状态 IN</text>
+<text x="870" y="791" font-size="13" fill="#222" text-anchor="start">usb_match c3s1p1 → usbkbd_probe</text>
+<text x="870" y="809" font-size="13" fill="#222" text-anchor="start">input: event0 注册</text>
+<text x="1230" y="791" font-size="13" fill="#222" text-anchor="start">配置变量←1，EP1/EP2 使能</text>
+<text x="1230" y="809" font-size="13" fill="#222" text-anchor="start">EP1 toggle←DATA0，状态=NAK</text>
+<text x="1230" y="827" font-size="13" fill="#222" text-anchor="start">protocol←boot，idle←0</text>
+<text x="1230" y="845" font-size="13" fill="#222" text-anchor="start">（只在按键变化时装填 EP1）</text>
+<rect x="20" y="857" width="1560" height="70" fill="#f0f2f5"/>
+<line x1="20" y1="927" x2="1580" y2="927" stroke="#ddd"/>
+<text x="30" y="881" font-size="15" fill="#c0392b" text-anchor="start" font-weight="bold">⑨ ch6 布置</text>
+<text x="160" y="879" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">ch6 arm SSPLIT addr=4 ep1 IN DATA0</text>
+<text x="160" y="897" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">HCTSIZ=80008 HCCHAR=810e8808</text>
+<text x="160" y="915" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">HCDMA=c03de080</text>
+<text x="540" y="879" font-size="13" fill="#222" text-anchor="start">每 10 ms：SSPLIT IN → CSPLIT IN</text>
+<text x="540" y="897" font-size="13" fill="#222" text-anchor="start">无按键：键盘回 NAK</text>
+<text x="870" y="879" font-size="13" fill="#222" text-anchor="start">HCCHAR: CHENA|addr4|INTR|LS|IN|EP1|8</text>
+<text x="870" y="897" font-size="13" fill="#222" text-anchor="start">HCTSIZ: 1 包 8 字节 DATA0</text>
+<text x="870" y="915" font-size="13" fill="#222" text-anchor="start">HCDMA = kbd-&gt;report 总线地址</text>
+<text x="1230" y="879" font-size="13" fill="#222" text-anchor="start">EP1=NAK → SIE 自动回 NAK</text>
+<text x="1230" y="897" font-size="13" fill="#222" text-anchor="start">固件约每 1 ms 扫描键盘矩阵</text>
+<line x1="20" y1="997" x2="1580" y2="997" stroke="#ddd"/>
+<text x="30" y="951" font-size="15" fill="#c0392b" text-anchor="start" font-weight="bold">⑩ 按下 e</text>
+<text x="160" y="949" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">HAINT=40 HCINT6=3</text>
+<text x="160" y="967" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">HCTSIZ left=0 → 8 bytes, next DATA1</text>
+<text x="160" y="985" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">report [0 0 8 0 0 0 0 0] → 'e'</text>
+<text x="540" y="949" font-size="13" fill="#222" text-anchor="start">IN → DATA0[00 00 08 00 00 00 00 00]</text>
+<text x="540" y="967" font-size="13" fill="#222" text-anchor="start">→ ACK</text>
+<text x="870" y="949" font-size="13" fill="#222" text-anchor="start">HAINT bit6；HCINT=XFERCOMPL|CHHLTD</text>
+<text x="870" y="967" font-size="13" fill="#222" text-anchor="start">cache invalidate，toggle → DATA1</text>
+<text x="870" y="985" font-size="13" fill="#222" text-anchor="start">下次 HCTSIZ=40080008</text>
+<text x="1230" y="949" font-size="13" fill="#222" text-anchor="start">矩阵行列导通 → usage 0x08</text>
+<text x="1230" y="967" font-size="13" fill="#222" text-anchor="start">写 EP1 缓冲，状态=ACK 就绪</text>
+<text x="1230" y="985" font-size="13" fill="#222" text-anchor="start">发出后 toggle→DATA1，回到 NAK</text>
+<rect x="20" y="997" width="1560" height="52" fill="#f0f2f5"/>
+<line x1="20" y1="1049" x2="1580" y2="1049" stroke="#ddd"/>
+<text x="30" y="1021" font-size="15" fill="#c0392b" text-anchor="start" font-weight="bold">⑪ 松开</text>
+<text x="160" y="1019" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">report [0 0 0 0 0 0 0 0] prev 8 → up</text>
+<text x="160" y="1037" font-size="12.5" fill="#1d3d7a" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">next PID DATA0, HCTSIZ=80008</text>
+<text x="540" y="1019" font-size="13" fill="#222" text-anchor="start">IN → DATA1[00 ×8] → ACK</text>
+<text x="870" y="1019" font-size="13" fill="#222" text-anchor="start">toggle → DATA0</text>
+<text x="870" y="1037" font-size="13" fill="#222" text-anchor="start">input_report_key(KEY_E, 0)</text>
+<text x="1230" y="1019" font-size="13" fill="#222" text-anchor="start">装填全 0 报告，以 DATA1 发出</text>
+<text x="1230" y="1037" font-size="13" fill="#222" text-anchor="start">toggle → DATA0</text>
+<line x1="150" y1="225" x2="150" y2="1049" stroke="#ddd"/>
+<line x1="530" y1="225" x2="530" y2="1049" stroke="#ddd"/>
+<line x1="860" y1="225" x2="860" y2="1049" stroke="#ddd"/>
+<line x1="1220" y1="225" x2="1220" y2="1049" stroke="#ddd"/>
+<text x="20" y="1079" font-size="12.5" fill="#444" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">寄存器位：HCCHAR  CHENA[31] DEVADDR[28:22] EPTYPE[19:18] LSPDDEV[17] IN[15] EPNUM[14:11] MPS[10:0]  ·  HCTSIZ  PID[30:29](0=DATA0 2=DATA1 3=SETUP) PKTCNT[28:19] XFERSIZE[18:0]</text>
+<text x="108" y="1103" font-size="12.5" fill="#444" text-anchor="start" font-family="Menlo,'PingFang SC','Hiragino Sans GB',monospace">HCSPLT  SPLTENA[31] XACTPOS[15:14] HUBADDR[13:7] PRTADDR[6:0]  ·  HCINT  XFERCOMPL[0] CHHLTD[1] NAK[4] ACK[5] NYET[6]</text>
+</svg>
