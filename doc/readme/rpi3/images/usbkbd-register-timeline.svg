@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1580" viewBox="0 0 1400 1580" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect width="1400" height="1580" fill="#fafbfc"/>
+<text x="700.0" y="38" font-size="22" fill="#111" text-anchor="middle" font-weight="bold">USB 键盘：从初始化到收到一次按键 —— 寄存器时序（rpi3 / DWC2）</text>
+<text x="700.0" y="64" font-size="14" fill="#666" text-anchor="middle">ch0 = 控制传输（枚举、类请求） · ch6 = 键盘中断 IN 端点 · 键盘挂在 LAN7515 Hub 下，所以全程走 split 事务</text>
+<line x1="140" y1="130" x2="140" y2="1500" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="3 5" opacity="0.6"/>
+<rect x="35" y="84" width="210" height="48" rx="8" fill="#fff" stroke="#8e44ad" stroke-width="2"/>
+<text x="140" y="104" font-size="15" fill="#8e44ad" text-anchor="middle" font-weight="bold">usbkbd 驱动</text>
+<text x="140" y="123" font-size="12" fill="#666" text-anchor="middle">usbkbd.c</text>
+<line x1="420" y1="130" x2="420" y2="1500" stroke="#2f6fd0" stroke-width="1.5" stroke-dasharray="3 5" opacity="0.6"/>
+<rect x="315" y="84" width="210" height="48" rx="8" fill="#fff" stroke="#2f6fd0" stroke-width="2"/>
+<text x="420" y="104" font-size="15" fill="#2f6fd0" text-anchor="middle" font-weight="bold">dwc2 驱动（CPU）</text>
+<text x="420" y="123" font-size="12" fill="#666" text-anchor="middle">dwc2.c</text>
+<line x1="770" y1="130" x2="770" y2="1500" stroke="#2e9d5b" stroke-width="1.5" stroke-dasharray="3 5" opacity="0.6"/>
+<rect x="665" y="84" width="210" height="48" rx="8" fill="#fff" stroke="#2e9d5b" stroke-width="2"/>
+<text x="770" y="104" font-size="15" fill="#2e9d5b" text-anchor="middle" font-weight="bold">DWC2 寄存器 / 硬件</text>
+<text x="770" y="123" font-size="12" fill="#666" text-anchor="middle">通道 + 协议引擎 + DMA</text>
+<line x1="1050" y1="130" x2="1050" y2="1500" stroke="#d07a1c" stroke-width="1.5" stroke-dasharray="3 5" opacity="0.6"/>
+<rect x="945" y="84" width="210" height="48" rx="8" fill="#fff" stroke="#d07a1c" stroke-width="2"/>
+<text x="1050" y="104" font-size="15" fill="#d07a1c" text-anchor="middle" font-weight="bold">LAN7515 Hub · TT</text>
+<text x="1050" y="123" font-size="12" fill="#666" text-anchor="middle">高速 ↔ 低速</text>
+<line x1="1285" y1="130" x2="1285" y2="1500" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="3 5" opacity="0.6"/>
+<rect x="1180" y="84" width="210" height="48" rx="8" fill="#fff" stroke="#c0392b" stroke-width="2"/>
+<text x="1285" y="104" font-size="15" fill="#c0392b" text-anchor="middle" font-weight="bold">USB 键盘</text>
+<text x="1285" y="123" font-size="12" fill="#666" text-anchor="middle">EP0 + EP1 IN</text>
+<rect x="20" y="150" width="1360" height="26" rx="4" fill="#2f6fd0" opacity="0.13"/>
+<text x="32" y="168" font-size="15" fill="#2f6fd0" text-anchor="start" font-weight="bold">阶段 0  给 USB 上电（GPU 管电源域）</text>
+<rect x="200.0" y="186" width="440" height="52" rx="6" fill="#fff" stroke="#2f6fd0" stroke-width="1.5"/>
+<text x="420" y="208" font-size="13" fill="#222" text-anchor="middle">VC 邮箱：MBOX_WRITE ← 消息地址|通道 8</text>
+<text x="420" y="228" font-size="13" fill="#222" text-anchor="middle">SET_POWER_STATE(USB_HCD, on|wait)，轮询 MBOX_READ</text>
+<rect x="20" y="250" width="1360" height="26" rx="4" fill="#2f6fd0" opacity="0.13"/>
+<text x="32" y="268" font-size="15" fill="#2f6fd0" text-anchor="start" font-weight="bold">阶段 1  核初始化 dwc2_init()</text>
+<line x1="424" y1="300" x2="764" y2="300" stroke="#2f6fd0" stroke-width="2" marker-end="url(#ar)"/>
+<text x="595.0" y="293" font-size="13" fill="#2f6fd0" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">GAHBCFG=0 · 等 AHBIDLE · GRSTCTL.CSFTRST=1，等硬件自清 0</text>
+<line x1="424" y1="335" x2="764" y2="335" stroke="#2f6fd0" stroke-width="2" marker-end="url(#ar)"/>
+<text x="595.0" y="328" font-size="13" fill="#2f6fd0" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">GUSBCFG |= FORCEHOST → 读 GINTSTS.CURMODE 确认主机</text>
+<line x1="424" y1="370" x2="764" y2="370" stroke="#2f6fd0" stroke-width="2" marker-end="url(#ar)"/>
+<text x="595.0" y="363" font-size="13" fill="#2f6fd0" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">GINTMSK = HCHINT · GAHBCFG = DMA_EN | GLBL_INTR_EN</text>
+<rect x="20" y="395" width="1360" height="26" rx="4" fill="#2e9d5b" opacity="0.13"/>
+<text x="32" y="413" font-size="15" fill="#2e9d5b" text-anchor="start" font-weight="bold">阶段 2  根端口 + 枚举（全部在 ch0 上）</text>
+<line x1="424" y1="445" x2="764" y2="445" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="595.0" y="438" font-size="13" fill="#2e9d5b" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">HPRT0：PWR → 等 CONNSTS → RST 50 ms → 等 ENA（high speed）</text>
+<line x1="774" y1="475" x2="1044" y2="475" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="910.0" y="468" font-size="13" fill="#2e9d5b" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">线上 SE0 复位 + chirp</text>
+<rect x="915.0" y="488" width="270" height="52" rx="6" fill="#fff" stroke="#d07a1c" stroke-width="1.5"/>
+<text x="1050" y="510" font-size="13" fill="#222" text-anchor="middle">Hub 先被枚举，再给键盘端口</text>
+<text x="1050" y="530" font-size="13" fill="#222" text-anchor="middle">PORT_POWER / PORT_RESET（也走 ch0）</text>
+<line x1="424" y1="580" x2="764" y2="580" stroke="#222" stroke-width="2" marker-end="url(#ar)"/>
+<text x="595.0" y="556" font-size="13" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">ch0: HCSPLT(Hub,端口) · HCDMA=setup_buf · HCTSIZ(8,1包,SETUP)</text>
+<text x="595.0" y="573" font-size="13" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">HCCHAR = addr 0 | EP0 | CONTROL | MPS 8 | LSPDDEV | CHENA</text>
+<line x1="774" y1="610" x2="1044" y2="610" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="910.0" y="603" font-size="13" fill="#2e9d5b" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">SSPLIT + SETUP: 80 06 00 01 00 00 08 00</text>
+<line x1="1054" y1="635" x2="1279" y2="635" stroke="#d07a1c" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1167.5" y="628" font-size="13" fill="#d07a1c" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">低速 SETUP → ACK</text>
+<line x1="1046" y1="660" x2="776" y2="660" stroke="#d07a1c" stroke-width="2" marker-end="url(#ar)"/>
+<text x="910.0" y="653" font-size="13" fill="#d07a1c" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">CSPLIT → ACK（未完成则 NYET 再取）</text>
+<rect x="230.0" y="675" width="380" height="72" rx="6" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="420" y="697" font-size="13" fill="#222" text-anchor="middle">DATA 阶段（DATA1 IN）、STATUS 阶段（长度 0）同理</text>
+<text x="420" y="717" font-size="13" fill="#222" text-anchor="middle">GET_DESCRIPTOR → SET_ADDRESS(n) → 读配置</text>
+<text x="420" y="737" font-size="13" fill="#222" text-anchor="middle">→ SET_CONFIGURATION，之后 DEVADDR 填 n</text>
+<rect x="20" y="760" width="1360" height="26" rx="4" fill="#8e44ad" opacity="0.13"/>
+<text x="32" y="778" font-size="15" fill="#8e44ad" text-anchor="start" font-weight="bold">阶段 3  usbkbd_probe()：切 boot 协议，挂上中断 URB</text>
+<line x1="144" y1="805" x2="414" y2="805" stroke="#8e44ad" stroke-width="2" marker-end="url(#ar)"/>
+<text x="280.0" y="798" font-size="13" fill="#8e44ad" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">control(0x21, SET_PROTOCOL, boot)</text>
+<line x1="424" y1="830" x2="764" y2="830" stroke="#222" stroke-width="2" marker-end="url(#ar)"/>
+<text x="595.0" y="823" font-size="13" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">ch0 SETUP: 21 0B 00 00 intf 00 00 00（无 DATA 阶段）</text>
+<line x1="144" y1="860" x2="414" y2="860" stroke="#8e44ad" stroke-width="2" marker-end="url(#ar)"/>
+<text x="280.0" y="853" font-size="13" fill="#8e44ad" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">control(0x21, SET_IDLE, 0)</text>
+<line x1="424" y1="885" x2="764" y2="885" stroke="#222" stroke-width="2" marker-end="url(#ar)"/>
+<text x="595.0" y="878" font-size="13" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">ch0 SETUP: 21 0A 00 00 intf 00 00 00 → 只在变化时回数据</text>
+<line x1="144" y1="915" x2="414" y2="915" stroke="#8e44ad" stroke-width="2" marker-end="url(#ar)"/>
+<text x="280.0" y="908" font-size="13" fill="#8e44ad" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">usb_fill_int_urb(report[8]) + usb_submit_urb</text>
+<line x1="424" y1="975" x2="764" y2="975" stroke="#222" stroke-width="2" marker-end="url(#ar)"/>
+<text x="595.0" y="951" font-size="13" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">ch6: halt · HCINT=0x3fff · HCINTMSK · HCSPLT(SSPLIT) · HCDMA=report</text>
+<text x="595.0" y="968" font-size="13" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">HCTSIZ(8,1包,DATA0/1) · HAINTMSK|=bit6 · HCCHAR=INTR|IN|EP1|CHENA</text>
+<rect x="20" y="1000" width="1360" height="26" rx="4" fill="#c0392b" opacity="0.13"/>
+<text x="32" y="1018" font-size="15" fill="#c0392b" text-anchor="start" font-weight="bold">阶段 4  一次轮询（循环）：SSPLIT → CSPLIT → 结果</text>
+<line x1="774" y1="1045" x2="1044" y2="1045" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="910.0" y="1038" font-size="13" fill="#2e9d5b" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">① SSPLIT + IN</text>
+<line x1="1046" y1="1070" x2="776" y2="1070" stroke="#d07a1c" stroke-width="2" marker-end="url(#ar)"/>
+<text x="910.0" y="1063" font-size="13" fill="#d07a1c" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">ACK（TT 收下了）</text>
+<line x1="766" y1="1100" x2="426" y2="1100" stroke="#c0392b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ar)"/>
+<text x="595.0" y="1093" font-size="13" fill="#c0392b" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">HCINT6.ACK → HAINT bit6 → HCHINT → GIC IRQ</text>
+<rect x="230.0" y="1112" width="380" height="52" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="420" y="1134" font-size="13" fill="#222" text-anchor="middle">dwc2_irq → irq_fast（中断里直接做，不能 printf）</text>
+<text x="420" y="1154" font-size="13" fill="#222" text-anchor="middle">忙等 HFNUM 前进 2 个微帧 → HCSPLT |= COMPSPLT</text>
+<line x1="424" y1="1185" x2="764" y2="1185" stroke="#c0392b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="595.0" y="1178" font-size="13" fill="#c0392b" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">重写 HCCHAR | CHENA</text>
+<line x1="1054" y1="1150" x2="1279" y2="1150" stroke="#d07a1c" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1167.5" y="1143" font-size="13" fill="#d07a1c" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">② 低速 IN</text>
+<line x1="1281" y1="1180" x2="1056" y2="1180" stroke="#c0392b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1167.5" y="1173" font-size="13" fill="#c0392b" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">DATA 8 字节 / NAK</text>
+<line x1="774" y1="1215" x2="1044" y2="1215" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="910.0" y="1208" font-size="13" fill="#2e9d5b" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">③ CSPLIT + IN</text>
+<line x1="1046" y1="1245" x2="776" y2="1245" stroke="#d07a1c" stroke-width="2" marker-end="url(#ar)"/>
+<text x="910.0" y="1238" font-size="13" fill="#d07a1c" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">NYET → 下一微帧再 CSPLIT（≤3 次）</text>
+<line x1="1046" y1="1272" x2="776" y2="1272" stroke="#d07a1c" stroke-width="2" marker-end="url(#ar)"/>
+<text x="910.0" y="1265" font-size="13" fill="#d07a1c" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">NAK → 释放 ch6，bInterval 后回 ①</text>
+<line x1="1046" y1="1300" x2="776" y2="1300" stroke="#2e9d5b" stroke-width="2" marker-end="url(#ar)"/>
+<text x="910.0" y="1293" font-size="13" fill="#2e9d5b" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">DATA 8 字节 → DMA 写 report → XFERCOMPL</text>
+<line x1="766" y1="1330" x2="426" y2="1330" stroke="#c0392b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ar)"/>
+<text x="595.0" y="1323" font-size="13" fill="#c0392b" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">④ IRQ：HAINTMSK &amp;= ~bit6，schedule_work</text>
+<rect x="255.0" y="1342" width="330" height="72" rx="6" fill="#fff" stroke="#2f6fd0" stroke-width="1.5"/>
+<text x="420" y="1364" font-size="13" fill="#222" text-anchor="middle">⑤ rx_complete：读 / 写 1 清 HCINT6</text>
+<text x="420" y="1384" font-size="13" fill="#222" text-anchor="middle">实收 = 8 − HCTSIZ 剩余 · cache invalidate</text>
+<text x="420" y="1404" font-size="13" fill="#222" text-anchor="middle">包数为奇 → toggle ^= 1 · 释放 ch6</text>
+<line x1="416" y1="1440" x2="146" y2="1440" stroke="#8e44ad" stroke-width="2" marker-end="url(#ar)"/>
+<text x="280.0" y="1433" font-size="13" fill="#8e44ad" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">giveback → usbkbd_irq_complete</text>
+<rect x="15.0" y="1452" width="250" height="72" rx="6" fill="#fff" stroke="#8e44ad" stroke-width="1.5"/>
+<text x="140" y="1474" font-size="13" fill="#222" text-anchor="middle">⑥ rx_work：02 00 04 00 … = Shift+A</text>
+<text x="140" y="1494" font-size="13" fill="#222" text-anchor="middle">input_report_key / input_sync</text>
+<text x="140" y="1514" font-size="13" fill="#222" text-anchor="middle">usb_submit_urb → 回到 ①</text>
+<line x1="40" y1="1530" x2="1360" y2="1530" stroke="#ddd"/>
+<line x1="50" y1="1556" x2="100" y2="1556" stroke="#333" stroke-width="2" marker-end="url(#ar)"/>
+<text x="110" y="1560" font-size="13" fill="#333" text-anchor="start">实线：寄存器写 / 线上发包</text>
+<line x1="330" y1="1556" x2="380" y2="1556" stroke="#c0392b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#ar)"/>
+<text x="390" y="1560" font-size="13" fill="#333" text-anchor="start">红虚线：中断</text>
+<text x="540" y="1560" font-size="13" fill="#666" text-anchor="start">源码：dwc2.c dwc2_init / control / dwc2_interrupt_rx_start / dwc2_irq / dwc2_interrupt_rx_complete；usbkbd.c probe / rx_work</text>
+</svg>
