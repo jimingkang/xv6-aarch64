@@ -27,3 +27,9 @@ kernel/buildinfo.c
 # rendered videos (manim output copied for reading)
 /doc/readme/videos/
 *.mp4
+# HyperFrames 生成的内容（tools/hyperframes/render.sh）
+/tools/hyperframes/*/node_modules/
+/tools/hyperframes/*/assets/
+/tools/hyperframes/*/renders/
+/tools/hyperframes/*/.hyperframes/
+/tools/hyperframes/*/package-lock.json

@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <!-- doc/readme/readme_thread.md 做成的视频；render.sh 先把文档里的图拷到 assets/ -->
+    <script src="node_modules/gsap/dist/gsap.min.js"></script>
+    <style>
+      /* render.sh 从 /System/Library/Fonts 拷到 assets/，不入库 */
+      @font-face { font-family: "XCJK"; src: url("assets/hiragino-gb.ttc"); }
+      @font-face { font-family: "XMono"; src: url("assets/menlo.ttc"); }
+      :root {
+        --ground: #f5f2ea;
+        --panel: #ffffff;
+        --ink: #1d2433;
+        --mute: #6b7280;
+        --line: #d6d0c2;
+        --hot: #c0392b;
+        --blue: #3b6fd6;
+        --green: #2e9d5b;
+        --violet: #8e44ad;
+        --orange: #d35400;
+        --cjk: "XCJK", sans-serif;
+        --mono: "XMono", "XCJK", monospace;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1920px; height: 1080px; overflow: hidden;
+        background: var(--ground); color: var(--ink); font-family: var(--cjk);
+      }
+      #root { position: relative; width: 100%; height: 100%; }
+      .clip { position: absolute; inset: 0; }
+      code, .mono { font-family: var(--mono); }
+
+      /* 每一节共用的标题栏和页脚 */
+      .head { position: absolute; left: 110px; top: 70px; display: flex; align-items: baseline; gap: 28px; }
+      .head .no { font: 600 30px var(--mono); color: var(--hot); }
+      .head h2 { font-size: 58px; font-weight: 700; letter-spacing: 0.02em; }
+      .foot { position: absolute; left: 110px; right: 110px; bottom: 46px; display: flex; justify-content: space-between;
+              font: 26px var(--mono); color: var(--mute); border-top: 2px solid var(--line); padding-top: 16px; }
+      .bul { list-style: none; }
+      .bul li { font-size: 32px; line-height: 1.55; margin-bottom: 18px; padding-left: 34px; position: relative; }
+      .bul li::before { content: ""; position: absolute; left: 0; top: 19px; width: 14px; height: 14px; background: var(--hot); }
+      .bul code { font-size: 28px; background: #ebe6d9; padding: 1px 8px; border-radius: 4px; }
+
+      /* 1 片头 */
+      #s1 .kicker { position: absolute; left: 160px; top: 300px; font: 600 30px var(--mono); color: var(--hot); letter-spacing: 0.12em; }
+      #s1 h1 { position: absolute; left: 160px; top: 360px; font-size: 120px; font-weight: 800; letter-spacing: 0.02em; }
+      #s1 .sub { position: absolute; left: 164px; top: 540px; font-size: 40px; color: var(--mute); }
+      #s1 .bar { position: absolute; left: 160px; top: 640px; height: 10px; width: 900px; background: var(--hot); transform-origin: left; }
+      #s1 .src { position: absolute; left: 164px; top: 690px; font: 26px var(--mono); color: var(--mute); }
+
+      /* 2 对象关系 */
+      .box { position: absolute; background: var(--panel); border: 3px solid var(--ink); border-radius: 14px; padding: 18px 24px; }
+      .box b { display: block; font-size: 34px; }
+      .box span { display: block; font-size: 28px; color: var(--mute); margin-top: 6px; font-family: var(--mono); }
+      #s2 svg, #s8 svg { position: absolute; inset: 0; }
+      #s2 .note { position: absolute; left: 110px; right: 110px; top: 900px; font-size: 32px; }
+
+      /* 3 动态进程表 */
+      #old { position: absolute; left: 110px; top: 220px; width: 560px; }
+      #old h3, #new h3 { font-size: 32px; line-height: 1.4; margin-bottom: 24px; }
+      #old h3 { width: 640px; font-size: 30px; }
+      #grid { display: grid; grid-template-columns: repeat(8, 56px); gap: 8px; }
+      #grid i { width: 56px; height: 30px; background: #cfc8b8; border-radius: 4px; display: block; }
+      #oldx { position: absolute; left: 0; top: 110px; width: 504px; height: 296px; }
+      #new { position: absolute; left: 780px; top: 220px; width: 1030px; }
+      .chain { display: flex; align-items: center; gap: 0; height: 120px; }
+      .node { width: 150px; height: 84px; border: 3px solid var(--blue); background: #e8eefb; border-radius: 10px;
+              font: 26px var(--mono); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+      .node.unused { border-style: dashed; background: #fff; color: var(--mute); }
+      .arr { width: 46px; height: 3px; background: var(--blue); position: relative; }
+      .arr::after { content: ""; position: absolute; right: -2px; top: -7px; border: 8px solid transparent; border-left: 12px solid var(--blue); }
+      .stacks { display: flex; gap: 46px; margin-top: 10px; padding-left: 0; }
+      .stk { width: 150px; }
+      .pg { height: 52px; border-radius: 6px; font: 20px var(--mono); display: flex; align-items: center; justify-content: center; margin-bottom: 6px; }
+      .pg.k { background: var(--orange); color: #fff; }
+      .pg.g { border: 2px dashed var(--mute); color: var(--mute); background: repeating-linear-gradient(45deg, #fff 0 8px, #eee 8px 16px); }
+      #s3 .bul { position: absolute; left: 110px; top: 730px; width: 1700px; }
+      #s3 .bul li { font-size: 30px; margin-bottom: 10px; }
+
+      /* 4 系统调用 */
+      #tbl { position: absolute; left: 110px; top: 200px; width: 1700px; border-collapse: collapse; }
+      #tbl td { padding: 15px 24px; font-size: 29px; border-bottom: 2px solid var(--line); vertical-align: top; }
+      #tbl td:first-child { font: 600 28px var(--mono); color: var(--blue); width: 640px; white-space: nowrap; }
+      #tbl tr.hd td { font-weight: 700; color: var(--mute); font-family: var(--cjk); font-size: 28px; }
+      #s4 .tip { position: absolute; left: 110px; top: 905px; font-size: 30px; }
+
+      /* 5 TLB */
+      #asm { position: absolute; left: 110px; top: 230px; width: 620px; background: #1d2433; color: #e8e3d6;
+             border-radius: 14px; padding: 34px 40px; font: 40px/1.75 var(--mono); }
+      #asm .hl { color: #ffb4a8; }
+      .core { position: absolute; width: 230px; height: 150px; border: 3px solid var(--ink); border-radius: 14px; background: var(--panel);
+              display: flex; flex-direction: column; align-items: center; justify-content: center; }
+      .core b { font-size: 30px; }
+      .core .tlb { margin-top: 10px; font: 28px var(--mono); padding: 4px 14px; border-radius: 6px; background: #fbe3d6; color: var(--orange); }
+      .core .tlb.ok { background: #dff3e6; color: var(--green); }
+      #ripple { position: absolute; left: 1300px; top: 540px; width: 40px; height: 40px; margin: -20px; border-radius: 50%; border: 6px solid var(--hot); }
+      #order { position: absolute; left: 110px; top: 830px; display: flex; gap: 22px; align-items: center; font-size: 32px; }
+      #order .st { background: var(--panel); border: 3px solid var(--ink); border-radius: 10px; padding: 12px 24px; }
+      #order .ar { color: var(--hot); font-size: 40px; }
+
+      /* 6、7 文档里的图 */
+      .fig { position: absolute; right: 110px; top: 160px; width: 980px; height: 800px; overflow: hidden; background: #fff;
+             border: 3px solid var(--ink); border-radius: 14px; }
+      .fig img { position: absolute; left: 0; top: 0; width: 980px; transform-origin: 0 0; }
+      .side { position: absolute; left: 110px; top: 210px; width: 660px; }
+      .side .bul li { font-size: 30px; }
+
+      /* 8 fd */
+      #fdt { position: absolute; left: 1100px; top: 300px; width: 600px; background: var(--panel); border: 3px solid var(--ink);
+             border-radius: 14px; padding: 22px 30px; }
+      #fdt h4 { font-size: 30px; margin-bottom: 14px; }
+      .fd { font: 28px var(--mono); padding: 10px 14px; border-bottom: 2px solid var(--line); display: flex; justify-content: space-between; }
+      #fd3 { background: #fff3c4; }
+      #fd3x { position: absolute; left: 30px; right: 30px; height: 5px; background: var(--hot); transform-origin: left; }
+      #s8 .note { position: absolute; left: 110px; top: 830px; width: 1700px; font-size: 31px; line-height: 1.6; }
+
+      /* 9 验证 */
+      #term { position: absolute; left: 110px; top: 200px; width: 1700px; height: 620px; background: #14181f; border-radius: 16px;
+              padding: 40px 48px; font: 36px/1.7 var(--mono); color: #d8dee9; }
+      #term .p { color: #8fbf7f; }
+      #term .ok { color: #9be39b; font-weight: 700; }
+      #term .dim { color: #7a8494; }
+      #s9 .note { position: absolute; left: 110px; top: 860px; width: 1700px; font-size: 30px; color: var(--mute); }
+      #end { position: absolute; inset: 0; background: var(--ink); color: var(--ground); display: flex; flex-direction: column;
+             align-items: center; justify-content: center; gap: 26px; }
+      #end b { font-size: 70px; }
+      #end span { font: 28px var(--mono); color: #b8b2a4; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="111" data-width="1920" data-height="1080">
+
+      <!-- 1 片头 0–6 -->
+      <section id="s1" class="clip" data-start="0" data-duration="6" data-track-index="0">
+        <div class="kicker">XV6-AARCH64 · README</div>
+        <h1>用户线程实现</h1>
+        <div class="sub">一个线程一个 struct proc，同组共享地址空间、fd 表和 cwd</div>
+        <div class="bar"></div>
+        <div class="src">doc/readme/readme_thread.md</div>
+      </section>
+
+      <!-- 2 对象关系 6–17 -->
+      <section id="s2" class="clip" data-start="6" data-duration="16" data-track-index="0">
+        <div class="head"><span class="no">01</span><h2>对象关系</h2></div>
+        <div class="box" id="b-p" style="left:150px;top:230px;width:520px"><b>进程 leader</b><span>TID = TGID</span></div>
+        <div class="box" id="b-t1" style="left:150px;top:440px;width:520px"><b>线程 1</b><span>独立 proc / trapframe / kstack</span></div>
+        <div class="box" id="b-t2" style="left:150px;top:650px;width:520px"><b>线程 2</b><span>独立 proc / trapframe / kstack</span></div>
+        <div class="box" id="b-vm" style="left:1180px;top:210px;width:600px;border-color:var(--blue)"><b>vmspace</b><span>TTBR0 页表 + sz + VMA · refcount</span></div>
+        <div class="box" id="b-fs" style="left:1180px;top:440px;width:600px;border-color:var(--green)"><b>files_struct</b><span>共享 fd 表 + count</span></div>
+        <div class="box" id="b-cwd" style="left:1180px;top:670px;width:600px;border-color:var(--violet)"><b>fs_struct</b><span>共享 cwd + users</span></div>
+        <svg width="1920" height="1080" viewBox="0 0 1920 1080">
+          <g fill="none" stroke-width="4">
+            <path class="ln ln-vm" stroke="#3b6fd6" d="M676 280 C 930 280, 930 262, 1176 262" />
+            <path class="ln ln-vm" stroke="#3b6fd6" d="M676 490 C 930 490, 930 270, 1176 270" />
+            <path class="ln ln-vm" stroke="#3b6fd6" d="M676 700 C 930 700, 930 278, 1176 278" />
+            <path class="ln ln-fs" stroke="#2e9d5b" d="M676 290 C 930 290, 930 485, 1176 485" />
+            <path class="ln ln-fs" stroke="#2e9d5b" d="M676 500 C 930 500, 930 492, 1176 492" />
+            <path class="ln ln-fs" stroke="#2e9d5b" d="M676 710 C 930 710, 930 499, 1176 499" />
+            <path class="ln ln-cwd" stroke="#8e44ad" d="M676 300 C 930 300, 930 715, 1176 715" />
+            <path class="ln ln-cwd" stroke="#8e44ad" d="M676 510 C 930 510, 930 722, 1176 722" />
+            <path class="ln ln-cwd" stroke="#8e44ad" d="M676 720 C 930 720, 930 729, 1176 729" />
+          </g>
+        </svg>
+        <div class="note" data-hold>
+          <code>switchuvm()</code> 把 <code>p-&gt;vm-&gt;pagetable</code> 写进 <code>TTBR0_EL1</code>：同组线程看到同一份代码、全局变量、堆和各线程栈；
+          内核栈和 trapframe 各自一份，所以能在多个 Cortex-A53 核上并行。
+        </div>
+        <div class="foot" data-layout-ignore><span>readme_thread.md § 对象关系</span><span>01 / 07</span></div>
+      </section>
+
+      <!-- 3 动态进程表 17–31 -->
+      <section id="s3" class="clip" data-start="22" data-duration="16" data-track-index="0">
+        <div class="head"><span class="no">02</span><h2>动态进程表与内核栈</h2></div>
+        <div id="old">
+          <h3>旧：<code>proc[64]</code> 静态数组<br/>启动时一次分配 64 个内核栈</h3>
+          <div id="grid"></div>
+          <svg id="oldx" viewBox="0 0 504 296"><path d="M10 10 L 494 286 M 494 10 L 10 286" stroke="#c0392b" stroke-width="10" fill="none" stroke-linecap="round"/></svg>
+        </div>
+        <div id="new">
+          <h3>新：<code>proc_head</code> 只增长的链表，栈按需 kalloc</h3>
+          <div class="chain">
+            <div class="node n">proc<br/>slot 0</div><div class="arr n"></div>
+            <div class="node n">proc<br/>slot 1</div><div class="arr n"></div>
+            <div class="node n unused" id="unused">UNUSED<br/>slot 2</div><div class="arr n"></div>
+            <div class="node n">proc<br/>slot 3</div>
+          </div>
+          <div class="stacks" data-layout-ignore>
+            <div class="stk n2"><div class="pg g">guard</div><div class="pg k">KSTACK(0)</div></div>
+            <div class="stk n2"><div class="pg g">guard</div><div class="pg k">KSTACK(1)</div></div>
+            <div class="stk n2"><div class="pg g">guard</div><div class="pg k" id="k2">KSTACK(2)</div></div>
+            <div class="stk n2"><div class="pg g">guard</div><div class="pg k">KSTACK(3)</div></div>
+          </div>
+        </div>
+        <ul class="bul">
+          <li>没有 <code>NPROC</code> 编译期上限，节点按并发高水位创建，<code>kstack_slot</code> 永不变化，成为 UNUSED 后复用</li>
+          <li>内核栈映射在共享的 TTBR1 页表，<code>PTE_XN</code>；相邻栈之间留一页未映射 guard page 抓越界</li>
+          <li>回收顺序：清栈 PTE → 跨核 TLB 广播失效 → <code>kfree</code> 物理页</li>
+        </ul>
+        <div class="foot" data-layout-ignore><span>readme_thread.md § 动态进程表与内核栈</span><span>02 / 07</span></div>
+      </section>
+
+      <!-- 4 系统调用 31–43 -->
+      <section id="s4" class="clip" data-start="38" data-duration="14" data-track-index="0">
+        <div class="head"><span class="no">03</span><h2>系统调用</h2></div>
+        <table id="tbl">
+          <tr class="hd r"><td>调用</td><td>作用</td></tr>
+          <tr class="r"><td>clone(entry, arg, stack_top)</td><td>新建同组调度实体；<code>x0=arg</code>，<code>SP=stack_top</code>，<code>ELR=entry</code></td></tr>
+          <tr class="r"><td>clone(fn, stack, flags, arg…)</td><td>glibc 形式，走 <code>SYS_clone_flags</code>，标志取 Linux 的值</td></tr>
+          <tr class="r"><td>vfork()</td><td>父进程睡到子进程 exec 或退出</td></tr>
+          <tr class="r"><td>texit(status)</td><td>只退出调用线程；leader 调用则整个进程退出</td></tr>
+          <tr class="r"><td>tjoin(tid, &amp;status)</td><td>等待并回收同组指定线程，<code>tid=0</code> 表示任意</td></tr>
+          <tr class="r"><td>gettid() / getpid()</td><td>调度实体的 TID / 线程组 ID（TGID）</td></tr>
+        </table>
+        <div class="tip" data-hold><code>thread_create()</code> 分配 16 KiB、16 字节对齐的用户栈，函数返回后自动 <code>texit(0)</code>；<code>thread_join()</code> 回收后才释放栈。</div>
+        <div class="foot" data-layout-ignore><span>readme_thread.md § 系统调用</span><span>03 / 07</span></div>
+      </section>
+
+      <!-- 5 TLB 43–54 -->
+      <section id="s5" class="clip" data-start="52" data-duration="11" data-track-index="0">
+        <div class="head"><span class="no">04</span><h2>内存与多核一致性</h2></div>
+        <div id="asm">
+          <div class="a">dsb  ishst</div>
+          <div class="a hl">tlbi vmalle1is</div>
+          <div class="a">dsb  ish</div>
+          <div class="a">isb</div>
+        </div>
+        <div id="ripple"></div>
+        <div class="core" style="left:900px;top:240px"><b>CPU 0</b><div class="tlb">TLB 陈旧</div></div>
+        <div class="core" style="left:1480px;top:240px"><b>CPU 1</b><div class="tlb">TLB 陈旧</div></div>
+        <div class="core" style="left:900px;top:560px"><b>CPU 2</b><div class="tlb">TLB 陈旧</div></div>
+        <div class="core" style="left:1480px;top:560px"><b>CPU 3</b><div class="tlb">TLB 陈旧</div></div>
+        <div id="order">
+          <span>sbrk 收缩：</span>
+          <span class="st o">清 PTE</span><span class="ar o">→</span>
+          <span class="st o">广播 TLB 失效</span><span class="ar o">→</span>
+          <span class="st o">kfree 物理页</span>
+        </div>
+        <div class="foot" data-layout-ignore><span>readme_thread.md § 内存与多核一致性 · inner-shareable 广播，不需要软件 IPI</span><span>04 / 07</span></div>
+      </section>
+
+      <!-- 6 生命周期流程图 54–66 -->
+      <section id="s6" class="clip" data-start="63" data-duration="12" data-track-index="0">
+        <div class="head"><span class="no">05</span><h2>生命周期</h2></div>
+        <div class="side">
+          <ul class="bul">
+            <li><code>thread_create</code> 分配栈，<code>clone</code> 进内核</li>
+            <li><code>do_clone</code> 复制 trapframe，改 <code>elr / x0 / sp</code></li>
+            <li>首次被调度：<code>forkret</code> → <code>eret</code> 到 <code>thread_boot</code></li>
+            <li>用户函数返回 → <code>texit(0)</code> → ZOMBIE</li>
+            <li><code>tjoin</code> 回收 proc 和内核栈，<code>thread_join</code> 再释放用户栈</li>
+          </ul>
+        </div>
+        <div class="fig"><img id="img-flow" src="assets/thread-create-flow.svg" alt="" /></div>
+        <div class="foot" data-layout-ignore><span>doc/readme/images/thread-create-flow.svg</span><span>05 / 07</span></div>
+      </section>
+
+      <!-- 7 内存快照 66–78 -->
+      <section id="s7" class="clip" data-start="75" data-duration="12" data-track-index="0">
+        <div class="head"><span class="no">05</span><h2>刚创建完的内存快照</h2></div>
+        <div class="side">
+          <ul class="bul">
+            <li>两个线程的 VA 在左右两侧，物理页在中间</li>
+            <li>同一个 TTBR0：代码、全局、堆、两条用户栈都共享</li>
+            <li>各自的 struct proc 和内核栈走 TTBR1</li>
+            <li>a 的 start 记录先被 free，b 的栈顶才复用了那几个字节</li>
+          </ul>
+        </div>
+        <div class="fig"><img id="img-snap" src="assets/thread-create.svg" alt="" /></div>
+        <div class="foot" data-layout-ignore><span>doc/readme/images/thread-create.svg</span><span>06 / 07</span></div>
+      </section>
+
+      <!-- 8 fd 78–86 -->
+      <section id="s8" class="clip" data-start="87" data-duration="13" data-track-index="0">
+        <div class="head"><span class="no">06</span><h2>文件描述符语义</h2></div>
+        <div class="box" id="f-t1" style="left:150px;top:260px;width:480px"><b>线程 1</b><span>open() → fd 3</span></div>
+        <div class="box" id="f-t2" style="left:150px;top:450px;width:480px"><b>线程 2</b><span>read(3) · close(3)</span></div>
+        <div class="box" id="f-t3" style="left:150px;top:640px;width:480px"><b>线程 3</b><span>read(3) → EBADF</span></div>
+        <svg width="1920" height="1080" viewBox="0 0 1920 1080">
+          <g fill="none" stroke="#2e9d5b" stroke-width="4">
+            <path class="fl" d="M636 310 C 860 310, 860 420, 1096 420" />
+            <path class="fl" d="M636 500 C 860 500, 860 430, 1096 430" />
+            <path class="fl" d="M636 690 C 860 690, 860 440, 1096 440" />
+          </g>
+        </svg>
+        <div id="fdt">
+          <h4>files_struct（同组共用一张）</h4>
+          <div class="fd"><span>0 1 2</span><span>console</span></div>
+          <div class="fd" id="fd3" style="position:relative"><span>3</span><span>/data.txt</span><div id="fd3x"></div></div>
+        </div>
+        <div class="note" data-hold>等价于 Linux 的 <code>CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD</code>。
+          系统调用正在用的 <code>struct file</code> 由 <code>fdget()</code> 额外钉一个引用，返回时 <code>fdput_all()</code> 释放。</div>
+        <div class="foot" data-layout-ignore><span>readme_thread.md § 文件描述符语义</span><span>07 / 07</span></div>
+      </section>
+
+      <!-- 9 验证 86–92 -->
+      <section id="s9" class="clip" data-start="100" data-duration="8" data-track-index="0">
+        <div class="head"><span class="no">07</span><h2>验证</h2></div>
+        <div id="term">
+          <div class="t"><span class="p">$</span> /bin/forktest</div>
+          <div class="t dim">同时建立并回收 128 个子进程，越过旧的 64 槽位</div>
+          <div class="t ok">dynamic fork test OK</div>
+          <div class="t"><span class="p">$</span> /bin/threadtest</div>
+          <div class="t ok">threadtest: PASS counter=2000 tgid=…</div>
+        </div>
+        <div class="note" data-hold>两个线程同时 printf 时字符可能交错：这是 console 输出粒度，不是共享内存或调度错误。</div>
+      </section>
+
+      <!-- 片尾 108–111 -->
+      <section id="s10" class="clip" data-start="108" data-duration="3" data-track-index="0">
+        <div id="end"><b>xv6-aarch64 用户线程</b><span>doc/readme/readme_thread.md</span></div>
+      </section>
+    </div>
+
+    <script>
+      // 旧 proc[64] 的格子
+      const grid = document.getElementById("grid");
+      for (let i = 0; i < 64; i++) grid.appendChild(document.createElement("i"));
+
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      const up = { opacity: 0, y: 30 };
+      const on = { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" };
+
+      // 1 片头
+      tl.from("#s1 .kicker", { opacity: 0, x: -40, duration: 0.6 }, 0.3)
+                .from("#s1 .sub", { opacity: 0, duration: 0.8 }, 1.3)
+        .from("#s1 .bar", { scaleX: 0, duration: 1.0, ease: "power2.inOut" }, 1.6)
+        .from("#s1 .src", { opacity: 0, duration: 0.6 }, 2.3)
+        .to("#s1", { opacity: 0, duration: 0.5 }, 5.5);
+
+      // 2 对象关系：盒子先出，再一组一组画线
+      const T2 = 6;
+      document.querySelectorAll("#s2 .ln").forEach((p) => {
+        const L = p.getTotalLength(); p.style.strokeDasharray = L; p.style.strokeDashoffset = L;
+      });
+      tl.from("#s2 .head", up, T2 + 0.1)
+        .fromTo(["#b-p", "#b-t1", "#b-t2"], up, { ...on, stagger: 0.25 }, T2 + 0.5)
+        .fromTo(["#b-vm", "#b-fs", "#b-cwd"], up, { ...on, stagger: 0.25 }, T2 + 1.4)
+        .to("#s2 .ln-vm", { strokeDashoffset: 0, duration: 1.0, stagger: 0.15 }, T2 + 2.5)
+        .to("#s2 .ln-fs", { strokeDashoffset: 0, duration: 1.0, stagger: 0.15 }, T2 + 3.4)
+        .to("#s2 .ln-cwd", { strokeDashoffset: 0, duration: 1.0, stagger: 0.15 }, T2 + 4.3)
+        .fromTo("#s2 .note", up, on, T2 + 5.4)
+        .from("#s2 .foot", { opacity: 0, duration: 0.5 }, T2 + 0.3)
+        .to("#s2", { opacity: 0, duration: 0.5 }, T2 + 15.5);
+
+      // 3 动态进程表
+      const T3 = 22;
+      tl.from("#s3 .head", up, T3 + 0.1)
+        .from("#s3 .foot", { opacity: 0, duration: 0.5 }, T3 + 0.3)
+        .from("#old h3", up, T3 + 0.5)
+        .from("#grid i", { opacity: 0, scale: 0.4, duration: 0.25, stagger: 0.02 }, T3 + 0.8)
+        .from("#oldx path", { opacity: 0, duration: 0.4 }, T3 + 2.6)
+        .to("#old", { opacity: 0.35, duration: 0.5 }, T3 + 4.2)
+        .from("#new h3", up, T3 + 4.4)
+        .from("#s3 .n", { opacity: 0, x: -30, duration: 0.4, stagger: 0.18 }, T3 + 4.9)
+        .from("#s3 .n2", { opacity: 0, y: -20, duration: 0.4, stagger: 0.18 }, T3 + 6.2)
+        .fromTo("#s3 .bul li", up, { ...on, stagger: 1.6 }, T3 + 7.4)
+        // slot 2 回收后复用：栈页先消失，再变回 proc
+        .to("#k2", { opacity: 0.15, duration: 0.4 }, T3 + 12.4)
+        .to("#unused", { borderStyle: "solid", backgroundColor: "#e8eefb", color: "#1d2433", duration: 0.3 }, T3 + 13.4)
+        .to("#k2", { opacity: 1, duration: 0.4 }, T3 + 13.4)
+        .to("#s3", { opacity: 0, duration: 0.5 }, T3 + 15.5);
+
+      // 4 系统调用
+      const T4 = 38;
+      tl.from("#s4 .head", up, T4 + 0.1)
+        .from("#s4 .foot", { opacity: 0, duration: 0.5 }, T4 + 0.3)
+        .fromTo("#tbl .r", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.5, stagger: 0.9 }, T4 + 0.6)
+        .fromTo("#s4 .tip", up, on, T4 + 6.6)
+        .to("#s4", { opacity: 0, duration: 0.5 }, T4 + 13.5);
+
+      // 5 TLB 广播
+      const T5 = 52;
+      tl.from("#s5 .head", up, T5 + 0.1)
+        .from("#s5 .foot", { opacity: 0, duration: 0.5 }, T5 + 0.3)
+        .from("#asm .a", { opacity: 0, x: -20, duration: 0.35, stagger: 0.4 }, T5 + 0.6)
+        .from("#s5 .core", { opacity: 0, scale: 0.8, duration: 0.4, stagger: 0.15 }, T5 + 1.2)
+        .to("#asm .hl", { backgroundColor: "rgba(255,120,100,0.25)", duration: 0.3 }, T5 + 3.0)
+        .fromTo("#ripple", { scale: 0, opacity: 1 }, { scale: 22, opacity: 0, duration: 1.4, ease: "power1.out" }, T5 + 3.3)
+        .to("#s5 .tlb", { backgroundColor: "#dff3e6", color: "#2e9d5b", duration: 0.25, stagger: 0.12 }, T5 + 3.7);
+      document.querySelectorAll("#s5 .tlb").forEach((el, i) => {
+        tl.set(el, { textContent: "TLB 陈旧" }, T5 + 3.6).set(el, { textContent: "已失效" }, T5 + 3.75 + i * 0.12);
+      });
+      tl.from("#order .o", { opacity: 0, x: -20, duration: 0.4, stagger: 0.45 }, T5 + 5.6)
+        .to("#s5", { opacity: 0, duration: 0.5 }, T5 + 10.5);
+
+      // 6 流程图：左侧要点逐条出，右侧图从上往下慢慢平移
+      const T6 = 63;
+      tl.from("#s6 .head", up, T6 + 0.1)
+        .from("#s6 .foot", { opacity: 0, duration: 0.5 }, T6 + 0.3)
+        .from("#s6 .fig", { opacity: 0, x: 60, duration: 0.7 }, T6 + 0.4)
+        .fromTo("#s6 .bul li", up, { ...on, stagger: 1.7 }, T6 + 1.0)
+        // 1800×1900 缩到宽 980 → 高约 1034，框高 840
+        .fromTo("#img-flow", { y: 0 }, { y: -200, duration: 9, ease: "sine.inOut" }, T6 + 1.5)
+        .to("#s6", { opacity: 0, duration: 0.5 }, T6 + 11.5);
+
+      // 7 内存快照：先看全图，再推近
+      const T7 = 75;
+      tl.from("#s7 .head", up, T7 + 0.1)
+        .from("#s7 .foot", { opacity: 0, duration: 0.5 }, T7 + 0.3)
+        .from("#s7 .fig", { opacity: 0, x: 60, duration: 0.7 }, T7 + 0.4)
+        .fromTo("#img-snap", { scale: 0.86, x: 69, y: 0 }, { scale: 0.86, x: 69, y: 0, duration: 0.01 }, T7 + 0.4)
+        .fromTo("#s7 .bul li", up, { ...on, stagger: 2.0 }, T7 + 1.0)
+        .to("#img-snap", { scale: 1.6, x: -260, y: -430, duration: 4, ease: "power2.inOut" }, T7 + 5.0)
+        .to("#s7", { opacity: 0, duration: 0.5 }, T7 + 11.5);
+
+      // 8 fd 共享
+      const T8 = 87;
+      document.querySelectorAll("#s8 .fl").forEach((p) => {
+        const L = p.getTotalLength(); p.style.strokeDasharray = L; p.style.strokeDashoffset = L;
+      });
+      tl.from("#s8 .head", up, T8 + 0.1)
+        .from("#s8 .foot", { opacity: 0, duration: 0.5 }, T8 + 0.3)
+        .fromTo(["#f-t1", "#f-t2", "#f-t3"], up, { ...on, stagger: 0.2 }, T8 + 0.4)
+        .fromTo("#fdt", up, on, T8 + 0.9)
+        .to("#s8 .fl", { strokeDashoffset: 0, duration: 0.8, stagger: 0.2 }, T8 + 1.4)
+        .from("#fd3", { opacity: 0, duration: 0.4 }, T8 + 2.4)
+        .from("#fd3x", { scaleX: 0, duration: 0.5 }, T8 + 4.0)
+        .to("#fd3", { opacity: 0.45, duration: 0.4 }, T8 + 4.5)
+        .fromTo("#s8 .note", up, on, T8 + 4.2)
+        .to("#s8", { opacity: 0, duration: 0.5 }, T8 + 12.5);
+
+      // 9 验证 + 片尾
+      const T9 = 100;
+      tl.from("#s9 .head", up, T9 + 0.1)
+        .from("#term", { opacity: 0, duration: 0.4 }, T9 + 0.2)
+        .from("#term .t", { opacity: 0, duration: 0.2, stagger: 0.55 }, T9 + 0.5)
+        .from("#s9 .note", { opacity: 0, duration: 0.5 }, T9 + 2.2)
+        .to("#s9", { opacity: 0, duration: 0.4 }, T9 + 7.6)
+        .from("#end", { opacity: 0, duration: 0.6 }, 108);
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

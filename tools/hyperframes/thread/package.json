@@ -1,0 +1,14 @@
+{
+  "name": "xv6-thread-readme",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx --yes hyperframes@0.10.42 preview",
+    "check": "npx --yes hyperframes@0.10.42 check",
+    "render": "npx --yes hyperframes@0.10.42 render"
+  },
+  "description": "readme_thread.md 的 HyperFrames 视频",
+  "dependencies": {
+    "gsap": "3.15.0"
+  }
+}
