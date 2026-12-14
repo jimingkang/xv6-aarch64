@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <!-- doc/readme/readme_raw_xv6_partition.md 做成的视频；字体由 render.sh 拷到 assets/ -->
+    <script src="node_modules/gsap/dist/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "XCJK"; src: url("assets/hiragino-gb.ttc"); }
+      @font-face { font-family: "XMono"; src: url("assets/menlo.ttc"); }
+      :root {
+        --ground: #f3f1ea;
+        --panel: #ffffff;
+        --ink: #1b2230;
+        --mute: #687082;
+        --line: #d5cfc0;
+        --hot: #c0392b;
+        --boot: #2f6fd0;
+        --xv6: #2e9d5b;
+        --ext2: #d07a1c;
+        --spfs: #8e44ad;
+        --cjk: "XCJK", sans-serif;
+        --mono: "XMono", "XCJK", monospace;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); color: var(--ink); font-family: var(--cjk); }
+      #root { position: relative; width: 100%; height: 100%; }
+      .clip { position: absolute; inset: 0; }
+      code, .mono { font-family: var(--mono); }
+
+      .head { position: absolute; left: 110px; top: 66px; display: flex; align-items: baseline; gap: 28px; }
+      .head .no { font: 600 30px var(--mono); color: var(--hot); }
+      .head h2 { font-size: 56px; font-weight: 700; letter-spacing: 0.02em; }
+      .foot { position: absolute; left: 110px; right: 110px; bottom: 44px; display: flex; justify-content: space-between;
+              font: 26px var(--mono); color: var(--mute); border-top: 2px solid var(--line); padding-top: 14px; }
+      .bul { list-style: none; }
+      .bul li { font-size: 31px; line-height: 1.5; margin-bottom: 14px; padding-left: 34px; position: relative; }
+      .bul li::before { content: ""; position: absolute; left: 0; top: 18px; width: 14px; height: 14px; background: var(--hot); }
+      .bul code, .note code { font-size: 28px; background: #e8e3d5; padding: 1px 8px; border-radius: 4px; }
+      .term { position: absolute; background: #151a22; color: #d8dee9; border-radius: 14px; padding: 30px 40px; font: 29px/1.6 var(--mono); }
+      .term .p { color: #8fbf7f; }
+      .term .err { color: #ff8f80; }
+      .term .ok { color: #9be39b; }
+      .term .dim { color: #8a93a3; font-family: var(--cjk); }
+      .note { position: absolute; font-size: 31px; line-height: 1.55; }
+
+      /* 分区条 */
+      .disk { position: absolute; display: flex; height: 130px; border: 3px solid var(--ink); border-radius: 12px; overflow: hidden; background: #fff; }
+      .seg { height: 100%; display: flex; flex-direction: column; justify-content: center; padding-left: 20px; color: #fff;
+             border-right: 3px solid var(--ink); transform-origin: left; overflow: hidden; white-space: nowrap; }
+      .seg:last-child { border-right: none; }
+      .seg b { font-size: 34px; }
+      .seg span { font: 28px var(--mono); opacity: 0.92; }
+      .boot { background: var(--boot); } .xv6 { background: var(--xv6); } .ext2 { background: var(--ext2); } .spfs { background: var(--spfs); }
+      .free { background: repeating-linear-gradient(45deg, #fff 0 10px, #eee 10px 20px); color: var(--mute); }
+      .tags { position: absolute; display: flex; }
+      .tag { font-size: 29px; line-height: 1.45; padding-left: 6px; }
+      .tag em { font-style: normal; color: var(--mute); font-size: 28px; display: block; }
+
+      /* 1 片头 */
+      #s1 .kicker { position: absolute; left: 160px; top: 290px; font: 600 30px var(--mono); color: var(--hot); letter-spacing: 0.12em; }
+      #s1 h1 { position: absolute; left: 160px; top: 350px; font-size: 104px; font-weight: 800; }
+      #s1 .sub { position: absolute; left: 164px; top: 520px; font-size: 40px; color: var(--mute); }
+      #s1 .bar { position: absolute; left: 160px; top: 620px; display: flex; gap: 0; height: 26px; width: 1000px; }
+      #s1 .bar i { display: block; height: 100%; transform-origin: left; }
+      #s1 .src { position: absolute; left: 164px; top: 680px; font: 28px var(--mono); color: var(--mute); }
+
+      /* 4 LBA 表 + MBR 槽位 */
+      table.lba { position: absolute; left: 110px; top: 190px; border-collapse: collapse; }
+      table.lba td { padding: 13px 22px; font: 29px var(--mono); border-bottom: 2px solid var(--line); text-align: right; }
+      table.lba td:first-child, table.lba td:nth-child(2) { text-align: left; font-family: var(--cjk); }
+      table.lba td:nth-child(2) { font-family: var(--mono); color: var(--boot); }
+      table.lba tr.hd td { color: var(--mute); font-family: var(--cjk); font-size: 28px; }
+      .mbr { position: absolute; left: 110px; top: 560px; display: flex; gap: 22px; }
+      .slot { width: 300px; height: 190px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; padding: 16px 20px; position: relative; }
+      .slot b { font: 600 30px var(--mono); display: block; }
+      .slot span { font-size: 28px; color: var(--mute); }
+      .slot.ext { border-style: dashed; width: 520px; }
+      .slot .log { position: absolute; left: 180px; top: 26px; width: 310px; height: 136px; border: 3px solid var(--spfs); border-radius: 10px;
+                   background: #f3e9f8; padding: 12px 18px; }
+      .slot .log b { color: var(--spfs); }
+
+      /* 5 烧录 */
+      #p2box { position: absolute; left: 110px; top: 200px; width: 220px; height: 540px; border: 3px solid var(--ink); border-radius: 12px;
+               background: repeating-linear-gradient(45deg, #fff 0 10px, #eee 10px 20px); overflow: hidden; }
+      #p2fill { position: absolute; left: 0; right: 0; top: 0; height: 48px; background: var(--xv6); color: #fff; font: 28px var(--mono);
+                display: flex; align-items: center; justify-content: center; transform-origin: top; }
+      #p2cap { position: absolute; left: 110px; top: 760px; width: 300px; font-size: 28px; line-height: 1.4; }
+      .tgt { position: absolute; left: 430px; font: 31px var(--mono); padding: 12px 22px; border-radius: 10px; border: 3px solid; }
+      .tgt.good { border-color: var(--xv6); background: #e3f4e9; }
+      .tgt.bad { border-color: var(--hot); background: #fbe5e2; }
+      .tgt small { font-family: var(--cjk); font-size: 28px; color: var(--mute); margin-left: 16px; }
+      .chk { position: absolute; left: 1180px; width: 640px; font: 30px var(--mono); padding: 10px 0; border-bottom: 2px solid var(--line); display: flex; justify-content: space-between; }
+      .chk .y { color: var(--xv6); font-family: var(--cjk); } .chk .n { color: var(--hot); font-family: var(--cjk); }
+
+      /* 6 内核识别 */
+      .step { position: absolute; left: 110px; width: 760px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; padding: 14px 24px; font-size: 30px; }
+      .step code { font-size: 28px; }
+      .down { position: absolute; left: 470px; width: 3px; height: 24px; background: var(--ink); }
+      .pick { position: absolute; left: 960px; width: 850px; border-left: 8px solid var(--line); padding: 10px 24px; font-size: 30px; line-height: 1.45; background: #fff; }
+      .pick.on { border-left-color: var(--xv6); }
+
+      /* 9 排错 */
+      .ann { position: absolute; font-size: 30px; line-height: 1.45; padding: 12px 20px; border-radius: 10px; background: #fff; border: 3px solid var(--hot); }
+      #end { position: absolute; inset: 0; background: var(--ink); color: var(--ground); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; }
+      #end b { font-size: 66px; }
+      #end span { font: 30px var(--mono); color: #b8b2a4; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="134" data-width="1920" data-height="1080">
+
+      <!-- 1 片头 0–6 -->
+      <section id="s1" class="clip" data-start="0" data-duration="6" data-track-index="0">
+        <div class="kicker">XV6-AARCH64 · RASPBERRY PI 3</div>
+        <h1>独立 xv6 原始分区</h1>
+        <div class="sub">格式化、四分区、烧录根文件系统，以及内核怎么找到它</div>
+        <div class="bar">
+          <i style="width:110px;background:var(--boot)"></i><i style="width:200px;background:var(--xv6)"></i>
+          <i style="width:520px;background:var(--ext2)"></i><i style="width:170px;background:var(--spfs)"></i>
+        </div>
+        <div class="src">doc/readme/readme_raw_xv6_partition.md</div>
+      </section>
+
+      <!-- 2 目标布局 6–21 -->
+      <section id="s2" class="clip" data-start="6" data-duration="15" data-track-index="0">
+        <div class="head"><span class="no">01</span><h2>目标布局：63.8 GB 的 /dev/disk4</h2></div>
+        <div class="disk" style="left:110px;top:240px;width:1700px">
+          <div class="seg boot" style="width:200px"><b>BOOTFS</b><span>100 MiB</span></div>
+          <div class="seg xv6" style="width:300px"><b>XV6FS</b><span>400 MiB</span></div>
+          <div class="seg ext2" style="width:880px"><b>EXT2</b><span>剩余全部 ≈ 58.5 GiB</span></div>
+          <div class="seg spfs" style="width:314px"><b>SPFS</b><span>500 MiB</span></div>
+        </div>
+        <div class="tags" style="left:110px;top:400px;width:1700px">
+          <div class="tag t" style="width:200px">FAT32<em>firmware<br/>内核<br/>Wi-Fi fw</em></div>
+          <div class="tag t" style="width:300px">raw<em>xv6 原生<br/>文件系统镜像</em></div>
+          <div class="tag t" style="width:880px">ext2<em>Linux / ext2 文件系统实验</em></div>
+          <div class="tag t" style="width:314px">raw<em>预留给 spfs</em></div>
+        </div>
+        <ul class="bul" data-hold style="position:absolute;left:110px;top:640px;width:1700px">
+          <li>四个文件系统各占独立分区，互不嵌套：xv6 根不再是 FAT32 里的 <code>FS.IMG</code></li>
+          <li>SPFS 块大小 2048 字节、只有 760 块；500 MiB 远超所需，是给以后移植留的</li>
+          <li>设备名和容量只适用于当时那张卡，换卡必须重新确认，不能照抄写盘命令</li>
+        </ul>
+        <div class="foot" data-layout-ignore><span>§1 目标布局 · §2 格式化前确认磁盘</span><span>01 / 08</span></div>
+      </section>
+
+      <!-- 3 分区 21–37 -->
+      <section id="s3" class="clip" data-start="21" data-duration="16" data-track-index="0">
+        <div class="head"><span class="no">02</span><h2>卸载整卡，建立四分区 MBR</h2></div>
+        <div class="term" style="left:110px;top:190px;width:1700px;height:640px">
+          <div class="l"><span class="p">$</span> diskutil partitionDisk /dev/disk4 4 MBR …</div>
+          <div class="l err">couldn't be unmounted because it is in use by process mds</div>
+          <div class="l dim"># mds 是 Spotlight：先强制卸载整张卡，不是只卸一个分区</div>
+          <div class="l"><span class="p">$</span> diskutil unmountDisk force /dev/disk4</div>
+          <div class="l"><span class="p">$</span> diskutil partitionDisk /dev/disk4 4 MBR \</div>
+          <div class="l">&nbsp;&nbsp;&nbsp;&nbsp;FAT32 BOOTFS 100MiB&nbsp;&nbsp;UFSD_EXTFS XV6FS 400MiB \</div>
+          <div class="l">&nbsp;&nbsp;&nbsp;&nbsp;UFSD_EXTFS EXT2 <span class="ok">R</span>&nbsp;&nbsp;UFSD_EXTFS SPFS 500MiB</div>
+          <div class="l dim"># R：扣掉固定分区和对齐后的剩余容量全给 EXT2</div>
+          <div class="l dim"># diskutil 建不了 type 0x7f 的空分区，先用 ext 类型占位，之后被 fs.img 覆盖</div>
+        </div>
+        <div class="note" data-hold style="left:110px;top:860px;width:1700px">SPFS 预留区随后 <code>diskutil zeroDisk short /dev/disk4s5</code>：清掉文件系统签名，保留分区本身。</div>
+        <div class="foot" data-layout-ignore><span>§3 第一次卸载失败 · §4 建立四分区 MBR · §6 清除 SPFS 预留区</span><span>02 / 08</span></div>
+      </section>
+
+      <!-- 4 实际结果 37–52 -->
+      <section id="s4" class="clip" data-start="37" data-duration="15" data-track-index="0">
+        <div class="head"><span class="no">03</span><h2>实际分区：第四个为什么是 s5</h2></div>
+        <table class="lba" id="lba4">
+          <tr class="hd r"><td>用途</td><td>节点</td><td>start LBA</td><td>sectors</td><td>容量</td></tr>
+          <tr class="r"><td>BOOTFS</td><td>/dev/disk4s1</td><td>2048</td><td>204800</td><td>100 MiB</td></tr>
+          <tr class="r"><td>XV6FS</td><td>/dev/disk4s2</td><td>208896</td><td>819200</td><td>400 MiB</td></tr>
+          <tr class="r"><td>EXT2</td><td>/dev/disk4s3</td><td>1030144</td><td>122621952</td><td>≈ 58.47 GiB</td></tr>
+          <tr class="r"><td>SPFS reserve</td><td>/dev/disk4s5</td><td>123654144</td><td>1015808</td><td>496 MiB</td></tr>
+        </table>
+        <div class="mbr">
+          <div class="slot sl"><b>s1</b><span>primary<br/>FAT32</span></div>
+          <div class="slot sl"><b>s2</b><span>primary<br/>XV6FS</span></div>
+          <div class="slot sl"><b>s3</b><span>primary<br/>EXT2</span></div>
+          <div class="slot ext sl"><b>s4</b><span>extended<br/>容器</span>
+            <div class="log" id="logical"><b>s5</b><span>logical<br/>SPFS</span></div>
+          </div>
+        </div>
+        <div class="note" data-hold style="left:110px;top:800px;width:1700px">diskutil 用 MBR extended partition 装第四个数据卷：<code>s4</code> 是容器，里面第一个 logical 分区编号为 <code>s5</code>。
+          以后格式化 SPFS 用 <code>/dev/rdisk4s5</code>。</div>
+        <div class="foot" data-layout-ignore><span>§5 实际分区结果</span><span>03 / 08</span></div>
+      </section>
+
+      <!-- 5 烧录 52–68 -->
+      <section id="s5" class="clip" data-start="52" data-duration="16" data-track-index="0">
+        <div class="head"><span class="no">04</span><h2>烧录 p2，明确建立 ext2</h2></div>
+        <div id="p2box"><div id="p2fill">fs.img</div></div>
+        <div id="p2cap">p2 400 MiB<br/>fs.img 32 MiB<br/><span style="color:var(--mute)">32768 块 × 1 KiB</span></div>
+        <div class="term" style="left:430px;top:200px;width:700px">
+          <div><span class="p">$</span> make fs.img</div>
+          <div><span class="p">$</span> sudo dd if=fs.img \</div>
+          <div>&nbsp;&nbsp;of=<span class="ok">/dev/rdisk4s2</span> \</div>
+          <div>&nbsp;&nbsp;bs=1048576 conv=sync</div>
+        </div>
+        <div class="tgt good" style="top:470px">/dev/rdisk4s2<small>分区 2</small></div>
+        <div class="tgt bad" style="top:560px">/dev/disk4<small>整张卡</small></div>
+        <div class="tgt bad" style="top:650px">/dev/rdisk4<small>整张卡</small></div>
+        <div class="note" id="whole" style="left:430px;top:750px;width:700px;color:var(--hot)">写整卡会覆盖 MBR 和全部四个分区</div>
+        <div class="term" style="left:1180px;top:200px;width:640px;font-size:28px">
+          <div><span class="p">$</span> sudo …/mke2fs -F -t ext2 \</div>
+          <div>&nbsp;&nbsp;-L EXT2 /dev/rdisk4s3</div>
+          <div><span class="p">$</span> sudo …/dumpe2fs -h \</div>
+          <div>&nbsp;&nbsp;/dev/rdisk4s3</div>
+        </div>
+        <div class="chk c" style="top:490px"><span>magic 0xEF53</span><span class="y">必须是</span></div>
+        <div class="chk c" style="top:556px"><span>extents</span><span class="n">不能有</span></div>
+        <div class="chk c" style="top:622px"><span>64bit</span><span class="n">不能有</span></div>
+        <div class="chk c" style="top:688px"><span>metadata_csum</span><span class="n">不能有</span></div>
+        <div class="note" data-hold style="left:1180px;top:770px;width:640px">raw 设备是 <code>root operator</code>，<code>dd</code>、<code>mke2fs</code> 要在你自己的 Terminal 里 sudo；密码不要发到聊天里。</div>
+        <div class="foot" data-layout-ignore><span>§7 烧录 xv6 根文件系统 · §8 明确建立 ext2 · §9 权限</span><span>04 / 08</span></div>
+      </section>
+
+      <!-- 6 内核识别 68–85 -->
+      <section id="s6" class="clip" data-start="68" data-duration="17" data-track-index="0">
+        <div class="head"><span class="no">05</span><h2>内核怎么找到根文件系统</h2></div>
+        <div class="step k" style="top:190px">SD 驱动 <code>add_disk(mmcblk0)</code></div>
+        <div class="down k" style="top:258px"></div>
+        <div class="step k" style="top:282px">块层读 MBR，跳过 extended partition</div>
+        <div class="down k" style="top:350px"></div>
+        <div class="step k" style="top:374px">登记 <code>mmcblk0p1..p4</code> = 块设备 3..6</div>
+        <div class="down k" style="top:442px"></div>
+        <div class="step k" style="top:466px;border-color:var(--xv6)"><code>rootdev_init()</code></div>
+        <div class="pick q" style="top:190px">第一个 FAT32 分区 → 挂成 bootfs</div>
+        <div class="pick q" style="top:290px">有 <code>root=</code> 按名字找；否则先找 type <code>0x7f</code>，再试其他非 FAT 分区</div>
+        <div class="pick q" style="top:430px">读分区内 block 1，验证 <code>FSMAGIC</code> 和 <code>FSSIZE</code></div>
+        <div class="pick q on" style="top:528px"><code>ROOT_DEV = 4</code>（p2）；块号经 <code>part_rw()</code> 加上分区起点</div>
+        <div class="term" style="left:110px;top:640px;width:1700px;font-size:28px">
+          <div class="g">rootdev: bootfs mmcblk0p1 lba=2048 mounted as FAT32</div>
+          <div class="g">rootdev: xv6 filesystem on mmcblk0p2 start=208896 sectors=819200 size=400 MiB</div>
+          <div class="g ok">rootdev: ROOT_DEV = 4 (mmcblk0p2)</div>
+        </div>
+        <div class="note" data-hold style="left:110px;top:870px;width:1700px">macOS 给 XV6FS 的 MBR type 是 Linux <code>0x83</code>，但不会和 ext2 混淆：只有 xv6 superblock magic 对上的分区才当根。</div>
+        <div class="foot" data-layout-ignore><span>§10 内核识别逻辑</span><span>05 / 08</span></div>
+      </section>
+
+      <!-- 7 QEMU 85–96 -->
+      <section id="s7" class="clip" data-start="85" data-duration="11" data-track-index="0">
+        <div class="head"><span class="no">06</span><h2>QEMU：三分区测试镜像</h2></div>
+        <div class="disk" style="left:110px;top:220px;width:1700px">
+          <div class="seg boot" style="width:420px"><b>p1 FAT32</b><span>lba 2048</span></div>
+          <div class="seg xv6" style="width:420px"><b>p2 raw xv6</b><span>lba 133120</span></div>
+          <div class="seg ext2" style="width:854px"><b>p3 ext2 根</b><span>lba 264192</span></div>
+        </div>
+        <div class="note" style="left:110px;top:375px;width:1700px"><code>make qemu-sd-image</code> → <code>build/qemu-rpi3-sd.img</code>，512 MiB（QEMU 要 2 的幂），没有 SPFS；<code>make qemu</code> 默认用它。</div>
+        <div class="term" style="left:110px;top:470px;width:1700px;font-size:28px">
+          <div class="g">rootdev: MBR partition table</div>
+          <div class="g">rootdev: bootfs p1 lba=2048 mounted as FAT32</div>
+          <div class="g">Kernel command line: root=/dev/mmcblk0p3 rootfstype=ext2</div>
+          <div class="g">rootdev: raw xv6 root p2 lba=133120 ...</div>
+          <div class="g">ext2: p3 ready rw start=264192 ...</div>
+          <div class="g ok">VFS: Mounted root (ext2 filesystem) on device 5 (/dev/root = mmcblk0p3).</div>
+        </div>
+        <div class="foot" data-layout-ignore><span>§5 QEMU 的三分区测试镜像</span><span>06 / 08</span></div>
+      </section>
+
+      <!-- 8 128 GB 卡 96–115 -->
+      <section id="s8" class="clip" data-start="96" data-duration="19" data-track-index="0">
+        <div class="head"><span class="no">07</span><h2>128 GB 卡：fdisk 切出 p3</h2></div>
+        <div class="note" id="lbl-before" style="left:110px;top:180px;color:var(--mute)">改动前：p2 一直占到卡尾，xv6 只用开头 65536 + 1034 扇区</div>
+        <div class="disk" id="card" style="left:110px;top:240px;width:1700px">
+          <div class="seg boot" style="width:200px"><b>p1</b><span>0x0C</span></div>
+          <div class="seg xv6" id="p2" style="width:1494px"><b>p2 xv6 根</b><span id="p2t">0x83 · 249282560 扇区</span></div>
+          <div class="seg ext2" id="p3" style="width:0px;padding-left:0"><b>p3 ext2</b><span>0x83 · 248463360 扇区</span></div>
+        </div>
+        <table class="lba" style="top:420px">
+          <tr class="hd r8"><td>分区</td><td>type</td><td>start LBA</td><td>sectors</td><td>容量</td></tr>
+          <tr class="r8"><td>p1 BOOTFS</td><td>0x0C</td><td>16384</td><td>1048576</td><td>512 MiB</td></tr>
+          <tr class="r8"><td>p2 xv6 根</td><td>0x7F</td><td>1064960</td><td>819200</td><td>400 MiB</td></tr>
+          <tr class="r8"><td>p3 ext2</td><td>0x83</td><td>1884160</td><td>248463360</td><td>≈ 118.5 GiB</td></tr>
+        </table>
+        <ul class="bul" style="position:absolute;left:1180px;top:420px;width:640px">
+          <li class="b8"><code>diskutil addPartition</code> 只支持 GPT，树莓派 3 要 MBR</li>
+          <li class="b8"><code>fdisk -e</code> 的 <code>edit</code>/<code>write</code> 只改表项，不动数据；不要 <code>reinit</code>/<code>update</code></li>
+          <li class="b8">先确认 p2 的 superblock 是 <code>0x10203040</code> 再备份</li>
+        </ul>
+        <div class="note" data-hold id="sum" style="left:110px;top:780px;width:1000px;font-family:var(--mono)">1884160 + 248463360 = 250347520 = 整卡扇区数</div>
+        <div class="note" data-hold id="mk" style="left:110px;top:850px;width:1700px">p3 用整分区 <code>mke2fs -t ext2 -b 4096 … /dev/rdisk4s3</code>，而不是写 32 MiB 的 <code>fs_ext2.img</code>。</div>
+        <div class="foot" data-layout-ignore><span>§13.1–13.5 在 128 GB 卡上用 fdisk 增加 ext2 分区</span><span>07 / 08</span></div>
+      </section>
+
+      <!-- 9 第一次启动 115–130 -->
+      <section id="s9" class="clip" data-start="115" data-duration="15" data-track-index="0">
+        <div class="head"><span class="no">08</span><h2>第一次启动：日志说明了什么</h2></div>
+        <div class="term" id="t9a" style="left:110px;top:190px;width:1700px">
+          <div><span class="err">ext2: mounted p3 read-only</span> start=1884160 sectors=248463360 block=4096 <span class="err">groups=1</span></div>
+          <div><span class="p">$</span> cd /mnt</div>
+          <div class="err">exec cd failed</div>
+        </div>
+        <div class="ann a9" style="left:110px;top:420px;width:820px">“mounted p%d read-only” 只在 986aba1 及以前的只读驱动里有 → BOOTFS 里还是<b>旧内核</b></div>
+        <div class="ann a9" style="left:990px;top:420px;width:820px">4 KiB 块只有 1 组 → p3 上只是 32 MiB 镜像；整分区应有 <b>948 组</b></div>
+        <div class="term" id="t9b" style="left:110px;top:600px;width:1700px;font-size:28px">
+          <div class="dim n9"># 新内核应打印</div>
+          <div class="ok n9">ext2: p3 ready rw start=1884160 sectors=248463360 block=4096 groups=948</div>
+          <div class="ok n9">vfs: mounted ext2 at /mnt/ext2 read-write</div>
+        </div>
+        <div class="note" data-hold style="left:110px;top:820px;width:1700px">解决：<code>make install-rpi3 RPI3_XV6_DEV=/dev/rdisk4s2</code> 重装内核和 p2 后，<code>cd /mnt</code>、<code>ls /mnt/ext2</code> 恢复正常。</div>
+        <div class="foot" data-layout-ignore><span>§13.6 第一次启动：日志、问题与分析</span><span>08 / 08</span></div>
+      </section>
+
+      <!-- 片尾 130–134 -->
+      <section id="s10" class="clip" data-start="130" data-duration="4" data-track-index="0">
+        <div id="end"><b>写盘前，重新确认设备名</b><span>doc/readme/readme_raw_xv6_partition.md</span></div>
+      </section>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      const up = { opacity: 0, y: 30 };
+      const on = { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" };
+      const intro = (id, t) => tl.from(id + " .head", up, t + 0.1).from(id + " .foot", { opacity: 0, duration: 0.5 }, t + 0.3);
+      const out = (id, t) => tl.to(id, { opacity: 0, duration: 0.5 }, t);
+
+      // 1 片头：标题第 0 帧就在
+      tl.from("#s1 .kicker", { opacity: 0, x: -40, duration: 0.6 }, 0.2)
+        .from("#s1 .sub", { opacity: 0, duration: 0.8 }, 0.8)
+        .from("#s1 .bar i", { scaleX: 0, duration: 0.5, stagger: 0.25, ease: "power2.out" }, 1.2)
+        .from("#s1 .src", { opacity: 0, duration: 0.6 }, 2.4);
+      out("#s1", 5.5);
+
+      // 2 目标布局
+      intro("#s2", 6);
+      tl.from("#s2 .seg", { scaleX: 0, duration: 0.6, stagger: 0.5, ease: "power2.out" }, 6.6)
+        .fromTo("#s2 .t", up, { ...on, stagger: 0.5 }, 7.2)
+        .fromTo("#s2 .bul li", up, { ...on, stagger: 2.0 }, 9.6);
+      out("#s2", 20.5);
+
+      // 3 分区命令
+      intro("#s3", 21);
+      tl.from("#s3 .l", { opacity: 0, x: -16, duration: 0.3, stagger: 1.1 }, 21.6)
+        .from("#s3 .note", up, 31.6);
+      out("#s3", 36.5);
+
+      // 4 LBA 表 + extended
+      intro("#s4", 37);
+      tl.fromTo("#s4 .r", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, stagger: 0.6 }, 37.6)
+        .from("#s4 .sl", { opacity: 0, y: 30, duration: 0.5, stagger: 0.5 }, 40.8)
+        .from("#logical", { opacity: 0, scale: 0.6, duration: 0.5 }, 43.2)
+        .to("#lba4 tr:last-child td", { color: "#8e44ad", duration: 0.4 }, 43.4)
+        .from("#s4 .note", up, 44.2);
+      out("#s4", 51.5);
+
+      // 5 烧录
+      intro("#s5", 52);
+      tl.from("#p2box", { opacity: 0, duration: 0.4 }, 52.5)
+        .from("#p2fill", { scaleY: 0, duration: 0.8 }, 53.0)
+        .from("#p2cap", { opacity: 0, duration: 0.5 }, 53.4)
+        .from("#s5 .term", { opacity: 0, duration: 0.5, stagger: 3.6 }, 53.8)
+        .from("#s5 .tgt", { opacity: 0, x: -30, duration: 0.4, stagger: 0.6 }, 55.0)
+        .from("#whole", { opacity: 0, duration: 0.4 }, 56.8)
+        .from("#s5 .c", { opacity: 0, x: 20, duration: 0.35, stagger: 0.45 }, 58.0)
+        .from("#s5 .note[data-hold]", up, 60.0);
+      out("#s5", 67.5);
+
+      // 6 内核识别
+      intro("#s6", 68);
+      tl.from("#s6 .k", { opacity: 0, y: -14, duration: 0.35, stagger: 0.45 }, 68.6)
+        .from("#s6 .q", { opacity: 0, x: 30, duration: 0.45, stagger: 1.1 }, 71.6)
+        .from("#s6 .term", { opacity: 0, duration: 0.4 }, 76.0)
+        .from("#s6 .g", { opacity: 0, duration: 0.3, stagger: 0.6 }, 76.2)
+        .from("#s6 .note", up, 78.0);
+      out("#s6", 84.5);
+
+      // 7 QEMU
+      intro("#s7", 85);
+      tl.from("#s7 .seg", { scaleX: 0, duration: 0.5, stagger: 0.4 }, 85.5)
+        .from("#s7 .note", up, 86.9)
+        .from("#s7 .term", { opacity: 0, duration: 0.4 }, 88.0)
+        .from("#s7 .g", { opacity: 0, duration: 0.3, stagger: 0.55 }, 88.2);
+      out("#s7", 95.5);
+
+      // 8 128 GB 卡：p2 缩表项，p3 接上
+      intro("#s8", 96);
+      tl.from("#lbl-before", { opacity: 0, duration: 0.5 }, 96.4)
+        .from("#card", { opacity: 0, duration: 0.5 }, 96.6)
+        .to("#lbl-before", { opacity: 0, duration: 0.3 }, 100.2)
+        .to("#p2", { width: 300, duration: 1.4, ease: "power2.inOut" }, 100.4)
+        .set("#p2t", { textContent: "0x7F · 400 MiB" }, 101.0)
+        .to("#p3", { width: 1194, paddingLeft: 20, duration: 1.4, ease: "power2.inOut" }, 100.4)
+        .fromTo("#s8 .r8", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, stagger: 0.5 }, 102.2)
+        .set("#s8 .b8", { opacity: 0, y: 30 }, 96)
+        .set("#s8 table.lba", { opacity: 0 }, 96)
+        .to("#s8 table.lba", { opacity: 1, duration: 0.2 }, 102.0)
+        .to("#s8 .b8", { ...on, stagger: 1.6 }, 104.2)
+        .from("#sum", up, 108.8)
+        .from("#mk", up, 109.6);
+      out("#s8", 114.5);
+
+      // 9 排错
+      intro("#s9", 115);
+      tl.from("#t9a", { opacity: 0, duration: 0.4 }, 115.4)
+        .from("#s9 .a9", { opacity: 0, y: 20, duration: 0.5, stagger: 2.2 }, 116.8)
+        .from("#t9b", { opacity: 0, duration: 0.4 }, 121.0)
+        .from("#s9 .n9", { opacity: 0, duration: 0.3, stagger: 0.5 }, 121.2)
+        .from("#s9 .note", up, 123.0);
+      out("#s9", 129.5);
+
+      // 片尾
+      tl.from("#end", { opacity: 0, duration: 0.6 }, 130);
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
