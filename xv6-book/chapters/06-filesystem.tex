@@ -13,6 +13,11 @@
   \item 烧录 SD 卡
 \end{introduction}
 
+\section{本章情景入口：init 挂根与 \code{ls}}
+\label{sec:fs-scenario}
+
+先跟踪第一个进程在 \code{forkret()} 中执行 \code{prepare\_namespace()}：块层登记分区，VFS 读取 superblock，\code{/dev/root} 被解析为覆盖点，ext2 根 inode 通过 \code{follow\_mount()} 成为新的 \code{/}。随后用 \code{ls /bin} 验证另一条链：\code{sys\_open} $\rightarrow$ 路径查找 $\rightarrow$ dentry/inode $\rightarrow$ \code{file\_read} $\rightarrow$ \code{bread} $\rightarrow$ SD 扇区。这样，磁盘布局、缓存、日志和 VFS 都有一个共同的可观察入口。
+
 \section{分层结构}
 
 xv6 的文件系统是一叠职责单一的层（图~\ref{fig:fslayers}）。本项目保留了日志、块缓存这些中间层，在 inode 层之上加了一层 Linux 式的 VFS（每个文件系统一张 \code{inode\_ops} 函数表），在下面把块设备从 VirtIO 磁盘换成了真正的 SD 卡。

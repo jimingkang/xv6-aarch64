@@ -54,6 +54,77 @@ DWC2 识别 148f:7601
 它不能按 CDC-ECM 网卡处理，因为 MT7601U 暴露的是厂商专用接口，不会直接提供
 标准 Ethernet USB class。
 
+## 2.1 通信过程总览：控制面、数据面和状态面
+
+MT7601U 的通信不是一条“收发函数”直线，而是三个并行面：
+
+```text
+控制面（配置/固件/MCU）
+EP0 control 读写寄存器
+        │
+        ├─ EP8 Bulk OUT: 固件、FUN_SET、CALIBRATE、RANDOM_WRITE
+        └─ EP5 Bulk IN : MCU 应答（序号/事件）
+
+数据面（802.11 帧）
+net_device.start_xmit()
+  -> mt7601u_net_xmit()
+  -> TXWI + 802.11 frame
+  -> EP8 Bulk OUT -> MT7601U MAC/BBP/RF -> 空口
+
+  空口 -> MT7601U RX aggregate
+       -> EP4 Bulk IN -> DWC2 DMA -> host-channel IRQ
+       -> mt7601u_rx_irq() -> NAPI -> mt7601u_rx_parse()
+       -> 管理帧/EAPOL/数据帧 -> SoftMAC 或 net_rx_dev()
+
+状态面（异步连接状态机）
+state_work: 扫描 -> 认证 -> 关联 -> WPA2 M1/M2/M3/M4
+           -> 安装 PTK/GTK -> register_netdev("wlan1")
+```
+
+三条面之间的关系是：控制面先让芯片 MCU 运行并完成校准，状态面再通过
+管理帧完成入网，数据面最后才承载普通 IP 包。EP4 的接收中断只负责调度 NAPI，
+不会在 IRQ 中执行扫描、WPA2 或完整帧解析；这些工作分别由 NAPI 和私有
+`state_work` 完成。
+
+| 面 | USB 通道 | 触发来源 | 主要函数 | 不能做的事 |
+|---|---|---|---|---|
+| 控制面 | EP0、EP8/EP5 | `probe()`、校准、换信道 | `mt7601u_mcu_command()` | 不能长时间持有 `usb_lock` 等待应答 |
+| 数据面 TX | EP8 OUT | 网络层发送 | `mt7601u_net_xmit()`、`mt7601u_send_llc()` | 不能绕过 TXWI、加密和队列状态 |
+| 数据面 RX | EP4 IN | DWC2 host-channel IRQ | `mt7601u_rx_irq()`、NAPI、`mt7601u_rx_parse()` | 不能在 IRQ 中睡眠或跑完整协议状态机 |
+| 状态面 | 复用 EP4/EP8/EP5 | delayed work 到期 | `mt7601u_state_worker()` | 不能假定某一帧一定在当前 work 中到达 |
+
+一次完整的“连接并收发数据”可以压缩成下面的调用链：
+
+```text
+dwc2_probe()
+  -> usb_device_register()
+  -> mt7601u_probe()
+     -> mt7601u_load_firmware()
+     -> mt7601u_read_eeprom()
+     -> mt7601u_basic_hw_init()
+     -> mt7601u_mcu_channel_init()
+     -> mt7601u_full_hw_init()
+     -> bulk_rx_arm(EP4) x 4
+     -> queue_delayed_work(state_work)
+
+wifi_connect()
+  -> state_work: scan/auth/assoc/WPA2
+  -> register_netdev("wlan1")
+
+IP/TCP send
+  -> net_device.start_xmit
+  -> mt7601u_net_xmit
+  -> EP8 OUT
+
+802.11 RX
+  -> EP4 DMA completion
+  -> dwc2 IRQ
+  -> mt7601u_rx_irq
+  -> napi_poll
+  -> mt7601u_rx_parse
+  -> net_rx_dev / rx_mgmt / rx_eapol
+```
+
 ## 3. DWC2 与外置 hub 枚举
 
 `dwc2_driver_init()` 注册 platform driver。probe 依次完成：

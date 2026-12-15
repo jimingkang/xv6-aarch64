@@ -1,13 +1,118 @@
-\chapter{项目组织}
+\chapter{架构与情景分析}
 \label{chap:organization}
 
 \begin{introduction}[本章内容]
+  \item 用“情景”而不是目录浏览内核
+  \item 从用户入口到硬件完成路径的统一分析模板
+  \item 用户态、系统调用、内核对象、驱动和硬件的分层
+  \item 五条贯穿全书的调用链
   \item 仓库目录结构
   \item 内核子系统与源文件
   \item 从源码到镜像的构建流程
   \item 安装、运行与调试目标
   \item 内核初始化顺序：全书的地图
 \end{introduction}
+
+本书采用\emph{情景分析}的方式阅读源码。所谓情景，不是一个抽象的“子系统”，而是一个可以在串口、shell 或调试器中观察到的事件：例如执行 \code{ls}、第一次触发缺页、插入 USB 键盘、摄像头完成一帧 DMA，或者系统刚刚从 SD 卡挂载根文件系统。每个情景都从一个入口开始，沿着真实的调用链向下走到硬件，再回到用户态；读者在同一条链上同时看到控制流、数据结构、地址空间、锁和错误恢复。
+
+\section{为什么采用情景分析}
+\label{sec:scenario-method}
+
+按目录逐个阅读 \file{kernel/} 很容易得到一组孤立的函数，却不知道它们在什么时候被调用、由谁持锁、返回值传给了谁。Linux 内核源码的经典分析方法恰好相反：先提出一个具体问题，再用一次真实执行把答案串起来。本项目也采用同一方法，但把 Linux 的宏观对象替换为当前 xv6-aarch64 中可以直接追踪的对象。
+
+\begin{enumerate}
+  \item \textbf{定义场景和可观察结果。} 先写出用户动作、硬件事件和期望日志，例如“执行 \code{ls} 后显示根目录项”或“访问尚未分配的堆页后重新执行用户指令”。
+  \item \textbf{确定入口。} 找到用户函数、系统调用、异常向量或中断寄存器中的第一个软件入口，而不是从某个熟悉的底层函数开始猜。
+  \item \textbf{沿调用链追踪。} 对每一层记录“输入、输出、锁、当前地址空间和可能睡眠点”；遇到异步操作时把上半部、中断、workqueue 和完成回调画在同一张图上。
+  \item \textbf{回到对象和不变量。} 调用链走通之后，再解释 \code{proc}、\code{vmspace}、\code{inode}、\code{file}、\code{device} 等对象如何保存状态，以及哪些状态必须在锁或屏障下改变。
+  \item \textbf{用日志和故障复现闭环。} 最后给出可编译的打印开关、QEMU/真机命令和一段预期日志，验证每个箭头确实发生过。
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[node distance=5mm and 8mm]
+    \node[hbox, text width=25mm] (event) {可观察场景\\\footnotesize \code{ls}、缺页、USB 插入、帧完成};
+    \node[box, right=of event, text width=25mm] (entry) {入口\\\footnotesize main / syscall / vector / IRQ};
+    \node[box, right=of entry, text width=27mm] (chain) {调用链\\\footnotesize 每层的参数、返回值、锁和睡眠};
+    \node[box, right=of chain, text width=27mm] (objects) {对象状态\\\footnotesize proc、vm、inode、file、device、buffer};
+    \node[hbox, right=of objects, text width=25mm] (hw) {硬件边界\\\footnotesize MMU、SD、USB、CSI、DMA};
+    \node[gbox, below=of chain, text width=44mm] (trace) {验证闭环\\\footnotesize trace 开关、寄存器快照、QEMU/真机日志};
+    \draw[arr] (event) -- (entry);
+    \draw[arr] (entry) -- (chain);
+    \draw[arr] (chain) -- (objects);
+    \draw[arr] (objects) -- (hw);
+    \draw[darr] (hw.south) |- (trace.east);
+    \draw[darr] (trace.west) -| (event.south);
+    \node[lab, above=1mm of chain] {控制流};
+    \node[lab, below=1mm of objects] {数据流与资源生命周期};
+  \end{tikzpicture}
+  \caption{情景分析的闭环：从事件入口沿调用链走到硬件，再用日志回证}
+  \label{fig:scenario-method}
+\end{figure}
+
+\section{全局分层：一条调用链上的五个边界}
+\label{sec:architecture-layers}
+
+不要把“用户态、内核态、驱动和硬件”理解成互不相干的模块。一次操作通常跨过五个边界，每个边界都有自己的对象和失败方式：
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[node distance=3mm]
+    \tikzset{arch/.style={draw=structurecolor!70!black, rounded corners=2pt, minimum width=125mm, minimum height=8mm, align=left, inner sep=3pt}}
+    \node[arch, fill=gray!12] (u) {\textbf{用户场景}\quad \code{ls}、\code{malloc}、\code{read}、\code{camview}};
+    \node[arch, fill=structurecolor!10, below=of u] (abi) {\textbf{ABI 边界}\quad libc $\rightarrow$ \code{\_\_syscall}/\code{svc}，或用户 \code{mmap}/\code{read} 参数};
+    \node[arch, fill=structurecolor!18, below=of abi] (core) {\textbf{内核核心}\quad \code{usertrap}、\code{syscall}、\code{proc}、\code{vmspace}、VFS、锁和 workqueue};
+    \node[arch, fill=structurecolor!26, below=of core] (driver) {\textbf{驱动/对象模型}\quad \code{inode/file}、\code{device/driver}、URB、I2C client、\code{net\_device}};
+    \node[arch, fill=orange!18, below=of driver] (hw) {\textbf{硬件边界}\quad TTBR/MMU、SD 控制器、USB HCI、BSC、Unicam、DMA};
+    \draw[arr] (u) -- (abi);
+    \draw[arr] (abi) -- (core);
+    \draw[arr] (core) -- (driver);
+    \draw[arr] (driver) -- (hw);
+    \draw[darr] (hw.east) to[out=0,in=0] node[right, text width=20mm, align=left, lab]{中断、完成、缺页、错误} (core.east);
+  \end{tikzpicture}
+  \caption{一次内核情景中需要同时观察的五个边界}
+  \label{fig:architecture-layers}
+\end{figure}
+
+后续章节不再重复解释这五层的含义，而是在每个情景中指出当前箭头跨过了哪一层。例如，\code{ls} 先跨过 ABI 进入 \code{sys\_open}，再经 VFS 的路径查找落到 ext2 的 \code{i\_op}；摄像头则从 \code{VIDIOC\_STREAMON} 进入设备文件的 \code{mmap}/\code{ioctl}，最后由 Unicam 中断和 DMA 完成回调把数据送回用户缓冲区。
+
+\section{五条贯穿全书的主线}
+\label{sec:scenario-map}
+
+表~\ref{tab:scenario-map} 是本书的阅读导航。每一行都是一条可以单独复现的情景；“第一入口”是读源码时应该放置第一个断点或打印的位置，“核心对象”说明这条链上最重要的状态承载者。
+
+\begin{table}[htbp]
+  \centering
+  \caption{按情景组织的源码阅读路线}
+  \label{tab:scenario-map}
+  \small
+  \begin{tabularx}{\linewidth}{@{}p{2.8cm}p{3.2cm}X p{3.1cm}@{}}
+    \toprule
+    情景 & 第一入口 & 主要调用链（从上到下） & 核心对象/验证 \\
+    \midrule
+    上电到 shell & \code{\_entry}、\code{main} & 固件 $\rightarrow$ EL1 $\rightarrow$ 启动页表 $\rightarrow$ 最终内核页表 $\rightarrow$ initcall $\rightarrow$ \code{userinit} $\rightarrow$ \code{forkret} & \code{TTBR0/1}、\code{proc}、串口启动日志 \\
+    \code{ls} / \code{exec} & \code{sys\_exec}、\code{sys\_open} & libc $\rightarrow$ \code{svc} $\rightarrow$ \code{usertrap} $\rightarrow$ VFS lookup $\rightarrow$ inode/file $\rightarrow$ ext2/bcache $\rightarrow$ \code{eret} & \code{path}、\code{inode}、\code{file}、\code{vfs-trace} \\
+    缺页与 \code{mmap} & \code{user\_page\_fault} & FAR/ESR $\rightarrow$ \code{handle\_user\_mm\_fault} $\rightarrow$ VMA/brk $\rightarrow$ \code{kalloc} $\rightarrow$ \code{walk} $\rightarrow$ PTE $\rightarrow$ TLB flush & \code{vmspace}、VMA、L1/L2/L3、页引用计数 \\
+    USB/Wi-Fi/键盘 & HCI IRQ、URB 完成 & 控制器 IRQ $\rightarrow$ 上半部 $\rightarrow$ workqueue $\rightarrow$ USB core $\rightarrow$ driver probe/rx $\rightarrow$ input/net & \code{device}、URB、work、event 队列；IRQ trace \\
+    摄像头帧 & \code{STREAMON}、CSI IRQ & 用户 ioctl/mmap $\rightarrow$ sensor I2C $\rightarrow$ Unicam $\rightarrow$ DMA 双缓冲 $\rightarrow$ JPEG/合成/网络发送 & V4L2-like file、DMA buffer、frame state、vblank \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{每条情景都要回答的六个问题}
+
+读到一个新功能时，可以用下面的固定问题检查是否真正理解了它：
+
+\begin{enumerate}
+  \item 谁发起操作，入口是用户函数、异常向量、设备枚举还是中断？
+  \item 当前 CPU 处于 EL0 还是 EL1，使用的是哪一个 \code{TTBR}、内核栈和 \code{trapframe}？
+  \item 哪个对象持有本次操作的状态，引用计数由谁增加和减少？
+  \item 哪些代码可以睡眠，哪些代码在 IRQ 或自旋锁中只能做短操作？
+  \item 数据经过哪一层缓存或队列，何时写回 SD、DMA 或显示控制器？
+  \item 失败时从哪一个日志、寄存器或 trace 开关可以证明它停在哪里？
+\end{enumerate}
+
+这六个问题把“看懂一段函数”提升为“看懂一个内核动作”。后面的章节标题仍然按内核依赖关系排列，但每个大节都会先给出一个场景框，再给出调用链和对象图，最后给出源码位置与验证方法。
 
 \section{目录结构}
 

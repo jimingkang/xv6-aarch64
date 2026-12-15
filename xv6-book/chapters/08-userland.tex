@@ -11,6 +11,11 @@
   \item 一个大型用户程序：\code{sshd}
 \end{introduction}
 
+\section{本章情景入口：shell 如何启动 \code{ls}}
+\label{sec:user-scenario}
+
+从终端输入一行 \code{ls} 开始：shell 通过 \code{fork()} 建立子进程，子进程调用 \code{exec()}，内核沿 VFS 找到 ELF 和解释器，建立用户页表与 VMA；动态链接器再通过 \code{mmap()} 映射 \code{libc.so}，第一次执行代码时由缺页路径补齐物理页。最后 \code{ls} 的 \code{open/read/write} 又回到文件系统情景。这个入口把 libc、系统调用、进程、MMU 和 VFS 串在一个用户可见的命令上。
+
 前面几章一直站在内核这边：第~\ref{chap:process} 章造出第一个进程，第~\ref{chap:fs} 章给它挂上根文件系统，第~\ref{chap:drivers} 章把终端、网络和摄像头做成了设备文件。本章换到用户态这一边来看：程序怎样进入内核、\code{init} 怎样把系统带到登录提示符、线程和 libc 怎样建立在 \code{clone} 和 \code{mmap} 之上，最后用 \code{sshd} 这个最大的用户程序把各层串起来。
 
 \section{用户程序的形态}

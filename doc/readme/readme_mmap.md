@@ -45,7 +45,7 @@
 
 ### 页的四种归属
 
-1. **私有页**（匿名 / MAP_PRIVATE 文件）：一个 PTE 独占一页 kalloc 内存，缺页时清零或用 `f_op->read_at` 读文件（整页超出 EOF → SIGBUS）。fork 复制（没有 COW）。
+1. **私有页**（匿名 / MAP_PRIVATE 文件）：缺页时清零或用 `f_op->read_at` 读文件（整页超出 EOF → SIGBUS）。fork 后已建立的私有页由父子 PTE 共同引用并标记 COW，第一次写入时复制。
 2. **共享文件页**：`pcache_page{key=inode*, index}`，`mapcount` = 映射它的 PTE 数。同一 inode 的所有映射（跨进程、跨 open）共用。最后一个 PTE 消失时释放。
 3. **共享匿名页**（`MAP_SHARED|MAP_ANONYMOUS`、`/dev/zero`）：同样在 pcache 里，key 是 `shm_object`。没有后备文件，所以页要活到最后一个 VMA 释放（否则“子进程先写的页”会在子进程退出时丢掉，测试里抓到过这个 bug）。
 4. **设备帧**（`VM_IO|VM_PFNMAP`）：驱动的 `f_op->mmap` 调 `remap_pfn_range()` 立即装好 PTE，并打上软件位 `PTE_SPECIAL`（bit 56）。munmap 只清 PTE，fork 照抄 PTE。
@@ -97,7 +97,8 @@ Cortex-A53 没有硬件脏位（DBM 是 ARMv8.1）。共享文件页第一次装
 
 ## 5. 已知限制
 
-- 没有 COW：fork 复制所有已触碰的私有页。
+- 私有低区域页和私有 mmap 页已有 COW；fork 复制页表描述和未触碰的描述，
+  物理页在第一次写入时按需复制。
 - pcache 只在页被映射期间存在，不是统一的 page cache：`write()` 不会更新已映射的共享页，mmap 里的修改要 `msync`/`munmap` 后 `read()` 才看得到。
 - 没有 `mprotect`、`mremap`、`madvise`；没有页回收。
 - `/dev/mem` 和 `/dev/fb0` 不支持 read/write，只支持 mmap。

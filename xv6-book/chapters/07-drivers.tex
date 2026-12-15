@@ -14,6 +14,11 @@
   \item CSI-2 摄像头 OV5647：D-PHY、CSI-2 包、Unicam FIFO、DMA 双缓冲与帧通知，HTTP MJPEG 推流及其流水线提速
 \end{introduction}
 
+\section{本章情景入口：一个设备事件的完整生命周期}
+\label{sec:driver-scenario}
+
+本章不从某个寄存器表开始，而从两个可复现事件开始：插入 USB 键盘，以及摄像头完成一帧。前者沿“控制器 IRQ $\rightarrow$ URB 完成 $\rightarrow$ USB core $\rightarrow$ HID/input 事件”；后者沿“用户 \code{STREAMON} $\rightarrow$ sensor I2C $\rightarrow$ Unicam/CAM IRQ $\rightarrow$ DMA buffer $\rightarrow$ 用户态 JPEG”。对每个事件都同时记录上半部、workqueue、设备对象、缓冲区所有权和拔出/超时路径，避免把一次异步传输误读成普通函数调用。
+
 第~\ref{chap:fs} 章的块设备只是众多设备中的一种。本章先搭两副“骨架”：设备模型回答设备、驱动和总线怎样互相找到，上下半部回答中断里来不及做的工作交给谁。然后按依赖关系依次看几类驱动：最早需要的串口控制台与 TTY；协议层次最多的 USB 键盘；只用来配置传感器的 I2C；网络协议栈和挂在它下面的两块无线网卡（一块走 SDIO，一块走 USB）；最后是把 I2C、DMA、中断和用户态图像处理串在一起的 CSI-2 摄像头。
 
 \section{设备模型}
@@ -2031,6 +2036,80 @@ MT7601U 是一块常见的 USB 无线网卡（VID \code{148f}，PID \code{7601}�
 \end{table}
 
 下面按一次真机启动的日志，把 MT7601U 从“被枚举”到“\code{wlan1} 注册”的过程对到 \file{dwc2.c}、\file{usb.c}、\file{mt7601u.c} 上，依次看 USB 拓扑、探测时序、主机与芯片之间的报文格式，以及 802.11 关联和 WPA2 握手。
+
+\subsection{通信过程总览：控制面、数据面和状态面}
+\label{sec:mt7601u-comm-overview}
+
+MT7601U 的通信不是一条“收发函数”直线，而是三个并行面。控制面负责让芯片 MCU 运行并完成校准；状态面负责扫描、认证、关联和 WPA2；数据面才承载普通 802.11/IP 帧。三者共享 USB 端点，但由不同的中断、NAPI 和 workqueue 驱动：
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[node distance=5mm and 8mm]
+    \tikzset{plane/.style={draw=structurecolor!70!black, rounded corners=2pt,
+      fill=structurecolor!8, align=left, text width=42mm, minimum height=18mm,
+      inner sep=3pt, font=\small}}
+    \node[plane, fill=orange!12] (ctl) {\textbf{控制面}\quad EP0 读写寄存器；EP8 OUT 发送固件/MCU 命令；EP5 IN 返回应答};
+    \node[plane, right=of ctl, fill=blue!10] (data) {\textbf{数据面}\quad TX: \code{start\_xmit} $\rightarrow$ EP8；RX: EP4 DMA $\rightarrow$ IRQ/NAPI $\rightarrow$ 网络栈};
+    \node[plane, below=of ctl, fill=green!10] (state) {\textbf{状态面}\quad \code{state\_work} 驱动扫描 $\rightarrow$ 认证 $\rightarrow$ 关联 $\rightarrow$ WPA2};
+    \node[plane, right=of state, fill=purple!8] (air) {\textbf{芯片/空口}\quad MAC、BBP、RF、MCU；管理帧、EAPOL 和数据帧};
+    \draw[arr] (ctl) -- node[lab, above]{初始化后开放} (data);
+    \draw[arr] (ctl) -- node[lab, left]{校准/换信道} (state);
+    \draw[arr] (state) -- node[lab, below]{建立链路} (air);
+    \draw[arr] (data) -- node[lab, right]{EP4/EP8} (air);
+    \draw[darr] (air) to[out=180,in=0] node[lab, right]{完成/超时/IRQ} (state.east);
+  \end{tikzpicture}
+  \caption{MT7601U 的三面通信模型：控制、状态与数据并行运行}
+  \label{fig:mt7601u-comm-overview}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{MT7601U 三条通信面的触发与边界}
+  \label{tab:mt7601u-comm-planes}
+  \small
+  \begin{tabularx}{\linewidth}{@{}l l X X@{}}
+    \toprule
+    平面 & USB 通道 & 触发与主要函数 & 处理边界 \\
+    \midrule
+    控制面 & EP0、EP8/EP5 & \code{probe()}、\code{mt7601u\_mcu\_command()}、校准和换信道 & 不能持有 \code{usb\_lock} 长时间等待应答 \\
+    TX 数据面 & EP8 OUT & \code{net\_device.start\_xmit} $\rightarrow$ \code{mt7601u\_net\_xmit} $\rightarrow$ TXWI + 802.11 帧 & 不能跳过 TXWI、加密状态和 USB 包对齐 \\
+    RX 数据面 & EP4 IN & DWC2 host-channel IRQ $\rightarrow$ \code{mt7601u\_rx\_irq} $\rightarrow$ NAPI $\rightarrow$ \code{mt7601u\_rx\_parse} & IRQ 只调度下半部，不睡眠、不执行完整 WPA2 状态机 \\
+    状态面 & 复用 EP4/EP8/EP5 & \code{mt7601u\_state\_worker} 驱动扫描、认证、关联和 WPA2 & 不能假定某一帧一定在当前 work 中到达 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+一次完整的“连接并收发数据”可以压缩成如下调用链：
+
+\begin{txtcode}
+dwc2_probe()
+  -> usb_device_register()
+  -> mt7601u_probe()
+     -> mt7601u_load_firmware()
+     -> mt7601u_read_eeprom()
+     -> mt7601u_basic_hw_init()
+     -> mt7601u_mcu_channel_init()
+     -> mt7601u_full_hw_init()
+     -> bulk_rx_arm(EP4) x 4
+     -> queue_delayed_work(state_work)
+
+wifi_connect()
+  -> state_work: scan/auth/assoc/WPA2
+  -> register_netdev("wlan1")
+
+IP/TCP send
+  -> net_device.start_xmit
+  -> mt7601u_net_xmit
+  -> EP8 OUT
+
+802.11 RX
+  -> EP4 DMA completion
+  -> dwc2 IRQ
+  -> mt7601u_rx_irq
+  -> napi_poll
+  -> mt7601u_rx_parse
+  -> net_rx_dev / rx_mgmt / rx_eapol
+\end{txtcode}
 
 \subsection{USB 拓扑与枚举}
 \label{sec:mt7601u-topo}

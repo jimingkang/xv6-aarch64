@@ -1,0 +1,75 @@
+% 显示输出的硬件拓扑（与书中图 fig:cam-hw 同一画法）。
+% 独立编译：cd doc/tikz && tectonic display-hw.tex
+% 放进书里时只需要 tikzpicture 环境（book 的 main.tex 已定义 box/hbox/gbox/lab）。
+\documentclass[tikz,border=2mm]{standalone}
+\usepackage[fontset=fandol]{ctex}
+\usepackage{newtxtext,newtxmath}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\definecolor{structurecolor}{RGB}{31,186,190}
+\newcommand{\code}[1]{\texttt{\hyphenchar\font=-1 #1}}
+\newcommand{\file}[1]{\texttt{\color{structurecolor!80!black}#1}}
+\tikzset{
+  box/.style={draw=structurecolor!70!black, rounded corners=2pt, fill=structurecolor!8,
+    align=center, minimum height=7mm, inner sep=3pt, font=\small},
+  hbox/.style={box, fill=structurecolor!22},
+  gbox/.style={box, draw=gray!70, fill=gray!8},
+  lab/.style={font=\footnotesize, text=gray!70!black},
+}
+\begin{document}
+  \begin{tikzpicture}[x=1mm,y=1mm, font=\footnotesize,
+      data/.style={-{Stealth[length=2.6mm]}, line width=1.8pt, draw=orange!85!black},
+      ctl/.style={-{Stealth[length=2mm]}, thick, draw=structurecolor!70!black},
+      evt/.style={-{Stealth[length=2mm]}, thick, dashed, draw=red!70!black},
+      blk/.style={box, font=\footnotesize, minimum height=9mm, text width=24mm}]
+    \draw[rounded corners=3pt, draw=gray!60, fill=gray!4] (-2,-4) rectangle (146,84);
+    \node[lab, anchor=north west] at (-1,83.5) {BCM2837 SoC};
+    \draw[rounded corners=3pt, draw=gray!60, fill=gray!4] (152,62) rectangle (186,84);
+    \node[lab, anchor=north west] at (153,83.5) {HDMI 显示器};
+
+    % column 1
+    \node[hbox, minimum width=26mm, minimum height=58mm, text width=25mm] (cpu) at (12,48)
+      {ARM\\Cortex-A53\\[2pt]xv6 内核\\[2pt]\file{win32k.c}\\\file{vc4\_native.c}\\\file{bcm2835-dma.c}\\\file{mbox.c}};
+    \node[gbox, minimum width=118mm, minimum height=10mm, text width=116mm] (ram) at (62,2)
+      {SDRAM（显存就是普通 DDR）\\scanout ×2 在 \code{0x06000000}（8\,MiB）\quad overlay 缓冲 ×3\quad 光标页\quad shadow\quad \code{store\_cb}};
+    % column 2
+    \node[blk] (mbox) at (44,74) {mailbox\\属性标签};
+    \node[blk] (ch5)  at (44,58) {DMA 通道 5\\写 \code{0x7E40xxxx}};
+    \node[blk] (ic)   at (44,42) {legacy 中断控制器\\GPU IRQ 42};
+    \node[blk] (ch4)  at (44,24) {DMA 通道 4\\2D 拷贝引擎};
+    % column 3
+    \node[blk, fill=gray!8, draw=gray!70] (vc) at (88,76) {VideoCore 固件\\（vpu-boot）};
+    \node[hbox, minimum width=36mm, minimum height=50mm] (hvs) at (88,43) {};
+    \node[font=\small\bfseries, anchor=north] at (88,67.5) {HVS};
+    \node[box, font=\scriptsize, text width=31mm, minimum height=8mm] (reg) at (88,57) {寄存器 \code{0x7E400000}\\\code{DISPECTRL} / \code{DISPLIST1}};
+    \node[box, font=\scriptsize, text width=31mm, minimum height=8mm] (dl)  at (88,44.5) {dlist SRAM \code{0x7E402000}\\list0 字 32 / list1 字 64};
+    \node[box, font=\scriptsize, text width=31mm, minimum height=8mm] (cmp) at (88,30) {逐行合成 3 个平面\\输出到 FIFO 1};
+    % column 4
+    \node[hbox, text width=24mm, minimum height=10mm] (pv) at (126,30) {PixelValve 2\\1280×720 时序};
+    \node[hbox, text width=24mm, minimum height=10mm] (hdmi) at (126,58) {HDMI 编码器\\+ PHY};
+    \node[gbox, text width=24mm, minimum height=12mm] (mon) at (169,71) {显示器\\1280×720@60};
+
+    % control plane
+    \draw[ctl] (cpu.east |- mbox) -- (mbox);
+    \draw[ctl] (mbox) -- (vc.west |- mbox);
+    \draw[ctl] (cpu.east |- ch5) -- node[lab, above, pos=0.45]{CB} (ch5);
+    \draw[ctl] (cpu.east |- ch4) -- (ch4);
+    \draw[ctl] (ch5.east) -- (64,58) |- (reg.west);
+    \draw[ctl] (64,58) |- (dl.west);
+    \draw[ctl] (vc.east) -| node[lab, above, pos=0.25]{开机设定时序 / HDMI} (hdmi.north);
+    \draw[ctl, draw=gray!70] (vc.south) -- node[lab, right, pos=0.4]{接管前：VPU 自己写 list} (hvs.north);
+    % data plane
+    \draw[data] (88,7.5) -- (cmp.south);
+    \node[lab, text=orange!50!black, anchor=west] at (89,21.5) {AXI 读 \code{0xC6000000}…};
+    \draw[data] (cmp.east) -- node[lab, above, text=orange!50!black]{像素} (pv.west);
+    \draw[data] (pv) -- (hdmi);
+    \draw[data] (hdmi.east) -- node[lab, above, text=orange!50!black, pos=0.6]{TMDS} (146,58) -| (mon.south);
+    \draw[data, {Stealth[length=2.6mm]}-{Stealth[length=2.6mm]}] (ch4.south) -- node[lab, right, text=orange!50!black, align=left]{shadow →\\scanout} (ch4.south |- 0,7);
+    \draw[data] (cpu.south) -- node[lab, left, text=orange!50!black, align=right]{写 shadow\\copyin overlay} (cpu.south |- 0,7);
+    % events
+    \draw[evt] (pv.south) -- (126,13) -- node[lab, above, pos=0.3]{vblank 中断} (62,13) |- ([yshift=-2mm]ic.east);
+    \draw[evt] (ic) -- node[lab, above]{翻页} (cpu.east |- ic);
+    % ARM must not store to the HVS
+    \node[lab, text=red!70!black, align=center] at (169,44) {ARM 不直接 store HVS\\（vpu-boot 下会卡死该核），\\HVS 的字一律经通道 5 写};
+    \node[lab, anchor=north west, align=left] at (-1,-6) {细实线 = 控制面（mailbox、DMA 启动、写 HVS 寄存器和 dlist）；粗线 = 数据面（DDR → HVS → PV2 → HDMI，以及 CPU / 通道 4 写显存）；虚线 = 事件（PV2 vblank → IRQ 42 → 翻页）};
+  \end{tikzpicture}
+\end{document}

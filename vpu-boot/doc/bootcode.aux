@@ -1,0 +1,192 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyperFirstAtBeginDocument{\AtBeginDocument}
+\HyperFirstAtBeginDocument{\ifx\hyper@anchor\@undefined
+\global\let\oldcontentsline\contentsline
+\gdef\contentsline#1#2#3#4{\oldcontentsline{#1}{#2}{#3}}
+\global\let\oldnewlabel\newlabel
+\gdef\newlabel#1#2{\newlabelxx{#1}#2}
+\gdef\newlabelxx#1#2#3#4#5#6{\oldnewlabel{#1}{{#2}{#3}}}
+\AtEndDocument{\ifx\hyper@anchor\@undefined
+\let\contentsline\oldcontentsline
+\let\newlabel\oldnewlabel
+\fi}
+\fi}
+\global\let\hyper@last\relax 
+\gdef\HyperFirstAtBeginDocument#1{#1}
+\providecommand*\HyPL@Entry[1]{}
+\HyPL@Entry{0<</S/D>>}
+\@writefile{toc}{\contentsline {section}{\numberline {1}怎样读这份反汇编}{5}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}硬件总览}{5}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}VPU 指令速成：看懂反汇编需要的最少知识}{5}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}寄存器与调用约定}{5}{subsection.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces BCM2837 中 bootcode 用到的部分。上排是三个“主动方”：VPU、两者之间的 ARM 控制块（mailbox）、ARM；下排是外设及其总线基址；最下面是板上芯片。\relax }}{6}{figure.caption.2}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:hw}{{1}{6}{BCM2837 中 bootcode 用到的部分。上排是三个“主动方”：VPU、两者之间的 ARM 控制块（mailbox）、ARM；下排是外设及其总线基址；最下面是板上芯片。\relax }{figure.caption.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}指令长度由第一个半字决定}{6}{subsection.3.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces 第一个半字的最高 4 位决定指令长度。\relax }}{6}{figure.caption.3}\protected@file@percent }
+\newlabel{fig:len}{{2}{6}{第一个半字的最高 4 位决定指令长度。\relax }{figure.caption.3}{}}
+\@writefile{toc}{\contentsline {paragraph}{手工解码两条。}{7}{section*.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}最容易踩的坑：ALU 指令不改标志位}{7}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}启动流程总览}{7}{section.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces 启动顺序。左侧标注的是每一步第一条指令在 L2 中的地址（\texttt  {bootcode.lst} 中可搜到）。\relax }}{8}{figure.caption.5}\protected@file@percent }
+\newlabel{fig:flow}{{3}{8}{启动顺序。左侧标注的是每一步第一条指令在 L2 中的地址（\texttt {bootcode.lst} 中可搜到）。\relax }{figure.caption.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}内存布局}{9}{section.5}\protected@file@percent }
+\newlabel{sec:mem}{{5}{9}{内存布局}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}同一块 SDRAM 的三种视角}{9}{subsection.5.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces 同一块 SDRAM 的总线别名（左），以及 ARM 物理地址经 ARM\_TRANSLATE 映射到总线（右）。\relax }}{9}{figure.caption.6}\protected@file@percent }
+\newlabel{fig:mmap}{{4}{9}{同一块 SDRAM 的总线别名（左），以及 ARM 物理地址经 ARM\_TRANSLATE 映射到总线（右）。\relax }{figure.caption.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}L2 里的 bootcode 与 ARM 低端内存}{9}{subsection.5.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces 左：L2 中 bootcode 的代码、缓冲区与变量。右：VPU 写给 ARM 的几处低端内存。\relax }}{10}{figure.caption.7}\protected@file@percent }
+\newlabel{fig:l2}{{5}{10}{左：L2 中 bootcode 的代码、缓冲区与变量。右：VPU 写给 ARM 的几处低端内存。\relax }{figure.caption.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}逐段读反汇编}{11}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}入口：只留核 0，记下 Boot ROM 的时钟}{11}{subsection.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}GPIO14/15 与 mini UART}{11}{subsection.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}子程序 \texttt  {puts} / \texttt  {puthex} 与调用约定}{11}{subsection.6.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4}SDHOST：发命令、读扇区}{12}{subsection.6.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.5}LPDDR2 SDRAM}{12}{subsection.6.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.6}PLLC → 250 MHz：给 VPU 换时钟}{13}{subsection.6.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.7}电源域：POWUP → POWOK → … → ISFUNC}{13}{subsection.6.7}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces 一个电源域的上电状态机（\texttt  {wait\_powok} + \texttt  {complete\_powerup}）。\relax }}{13}{figure.caption.8}\protected@file@percent }
+\newlabel{fig:pm}{{6}{13}{一个电源域的上电状态机（\texttt {wait\_powok} + \texttt {complete\_powerup}）。\relax }{figure.caption.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.8}WiFi 电源：FXL6408 的 I2C 波形表}{14}{subsection.6.8}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces 回放表开头几步对应的 I2C 波形（示意）：地址字节 \texttt  {0x86} 的前三位 1、0、0。\relax }}{14}{figure.caption.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.9}显示：PLLH 与超时等待}{15}{subsection.6.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.10}启动 ARM}{15}{subsection.6.10}\protected@file@percent }
+\newlabel{sec:armstart}{{6.10}{15}{启动 ARM}{subsection.6.10}{}}
+\@writefile{toc}{\contentsline {paragraph}{1. armstub。}{15}{section*.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{2. 地址映射。}{15}{section*.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{3. ARM 时钟 PLLB。}{16}{section*.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{4. 上电与放开。}{16}{section*.13}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}启动主线逐条精读}{16}{section.7}\protected@file@percent }
+\newlabel{sec:mainline}{{7}{16}{启动主线逐条精读}{section.7}{}}
+\@writefile{toc}{\contentsline {paragraph}{清单的缩写。}{16}{section*.14}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}总顺序：为什么先读 FAT，后开 SDRAM}{16}{subsection.7.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}SD 卡初始化（\texttt  {0x02ee}--\texttt  {0x0cce}）}{17}{subsection.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.2.1}第 1 步：清变量、配 GPIO48--53}{17}{subsubsection.7.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.2.2}第 2 步：复位 SDHOST，上电，400\nobreakspace  {}kHz}{17}{subsubsection.7.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.2.3}第 3 步：命令模板与 \texttt  {\small  SDCMD} 的编码}{18}{subsubsection.7.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.2.4}第 4 步：识别序列}{18}{subsubsection.7.2.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.2.5}第 5 步：切到数据阶段}{19}{subsubsection.7.2.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}读一个扇区：CMD17 与 PIO（以读引导扇区 \texttt  {0x0ed0} 为例）}{19}{subsection.7.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.4}MBR：找到第 1 个分区（\texttt  {0x0e94}--\texttt  {0x0ed0}）}{20}{subsection.7.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.5}FAT32 引导扇区：算出 FAT 和数据区的位置（\texttt  {0x1096}--\texttt  {0x1154}）}{20}{subsection.7.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.6}在根目录里找文件：\texttt  {fat\_find}（\texttt  {0x1534}--\texttt  {0x1cd0}）}{21}{subsection.7.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.6.1}目录项的格式}{21}{subsubsection.7.6.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces FAT32 的两种 32 字节目录项。长名项排在它所属的 8.3 项前面，倒序存放：序号 bit6 置位的那一项是名字的最后一段，最先出现。\relax }}{21}{figure.caption.15}\protected@file@percent }
+\newlabel{fig:dirent}{{8}{21}{FAT32 的两种 32 字节目录项。长名项排在它所属的 8.3 项前面，倒序存放：序号 bit6 置位的那一项是名字的最后一段，最先出现。\relax }{figure.caption.15}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.6.2}初始化与外层循环}{22}{subsubsection.7.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.6.3}逐项判断：\texttt  {ff\_ent}}{22}{subsubsection.7.6.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.6.4}没有长名时：拼出 \texttt  {base.ext}（\texttt  {ff\_base}/\texttt  {ff\_ext}）}{22}{subsubsection.7.6.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.6.5}收集长名：\texttt  {ff\_lfn}}{22}{subsubsection.7.6.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.6.6}比较、找到、继续：\texttt  {ff\_cmp}/\texttt  {ff\_found}/\texttt  {ff\_next}}{23}{subsubsection.7.6.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.7}FAT 链：取下一个簇（\texttt  {0x1a78}--\texttt  {0x1c96}）}{23}{subsection.7.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.8}解析 config.txt（\texttt  {0x1154}--\texttt  {0x14e0}）}{24}{subsection.7.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.8.1}先找 config.txt}{24}{subsubsection.7.8.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.8.2}把 config.txt 读进 CFGBUF}{24}{subsubsection.7.8.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.8.3}逐行找 \texttt  {kernel=}}{25}{subsubsection.7.8.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.9}找到内核，读第一个扇区，数簇（\texttt  {0x14e0}--\texttt  {0x2148}）}{25}{subsection.7.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.10}LPDDR2 SDRAM 初始化，逐步（\texttt  {0x2174}--\texttt  {0x31cc}）}{26}{subsection.7.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.10.1}寄存器写法}{26}{subsubsection.7.10.1}\protected@file@percent }
+\gdef \LT@i {\LT@entry 
+    {2}{25.07309pt}\LT@entry 
+    {2}{64.3087pt}\LT@entry 
+    {1}{222.55022pt}\LT@entry 
+    {1}{145.41832pt}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.10.2}第一轮：晶振低速}{27}{subsubsection.7.10.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.10.3}第二轮：400\nobreakspace  {}MHz 与正式时序}{28}{subsubsection.7.10.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {7.10.4}自检（\texttt  {0x2e20}--\texttt  {0x31cc}）}{28}{subsubsection.7.10.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.11}把内核读进内存：\texttt  {load\_kernel}（\texttt  {0x31cc}--\texttt  {0x36a0}）}{29}{subsection.7.11}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces 装载内核：沿簇链逐扇区读，顺序写进 SDRAM。\relax }}{29}{figure.caption.16}\protected@file@percent }
+\newlabel{fig:load}{{9}{29}{装载内核：沿簇链逐扇区读，顺序写进 SDRAM。\relax }{figure.caption.16}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.12}USB：\texttt  {power\_image\_usb} 逐条（\texttt  {0x3c96}--\texttt  {0x40c2}）}{30}{subsection.7.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}VideoCore 与 ARM 的通信}{31}{section.8}\protected@file@percent }
+\newlabel{sec:mbox}{{8}{31}{VideoCore 与 ARM 的通信}{section.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}mailbox 硬件}{31}{subsection.8.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {10}{\ignorespaces 两个邮箱与共享缓冲区。邮箱里只传一个字：缓冲区地址的高 28 位加 4 位通道号。\relax }}{31}{figure.caption.17}\protected@file@percent }
+\newlabel{fig:mbox}{{10}{31}{两个邮箱与共享缓冲区。邮箱里只传一个字：缓冲区地址的高 28 位加 4 位通道号。\relax }{figure.caption.17}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}一次调用的时序}{32}{subsection.8.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {11}{\ignorespaces property 调用的时序：VPU 把应答写回原缓冲区，再把同一个字放回 MAIL0。\relax }}{32}{figure.caption.18}\protected@file@percent }
+\newlabel{fig:seq}{{11}{32}{property 调用的时序：VPU 把应答写回原缓冲区，再把同一个字放回 MAIL0。\relax }{figure.caption.18}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}property 缓冲区的格式}{32}{subsection.8.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {12}{\ignorespaces property 缓冲区。VPU 用 \texttt  {r7} 指向当前 tag，$p_\text  {next}=(p+12+\text  {valsize}+3)\,\&\,\sim 3$。\relax }}{32}{figure.caption.19}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.4}VPU 侧的主循环，逐行}{32}{subsection.8.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.5}帧缓冲 tag：翻页与等 vsync}{34}{subsection.8.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.6}调试块：ARM 怎样知道 VPU 还活着}{34}{subsection.8.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}HDMI 显示通路的配置}{34}{section.9}\protected@file@percent }
+\newlabel{sec:hdmi}{{9}{34}{HDMI 显示通路的配置}{section.9}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.1}通路与时钟树}{35}{subsection.9.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {13}{\ignorespaces 显示通路（上）与它需要的时钟、电源（下），按 720p 默认模式标注。HVS 从内存读像素，PV2 加上行场时序，HDMI 核心编码成 TMDS、插入信息包，由 PHY 发出。\relax }}{35}{figure.caption.20}\protected@file@percent }
+\newlabel{fig:hdmi}{{13}{35}{显示通路（上）与它需要的时钟、电源（下），按 720p 默认模式标注。HVS 从内存读像素，PV2 加上行场时序，HDMI 核心编码成 TMDS、插入信息包，由 PHY 发出。\relax }{figure.caption.20}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.2}两种模式的时序}{35}{subsection.9.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.3}逐步配置}{35}{subsection.9.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{第 0 步：预填帧缓冲。}{36}{section*.21}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{第 1 步：HDMI 电源域与模拟部分}{36}{section*.22}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{第 2 步：HSM 时钟}{36}{section*.23}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{第 3 步：PLLH}{36}{section*.24}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{第 3.5 步：HD 复位}{36}{section*.25}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{检查点。}{37}{section*.26}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{第 4 步：HDMI 核心与 PHY}{37}{section*.27}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{第 5 步：PixelValve 2}{37}{section*.28}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{第 6 步：HVS}{37}{section*.29}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{第 7 步：使能}{37}{section*.30}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.4}交给内核：mailbox 帧缓冲 tag}{38}{subsection.9.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.5}与官方 start.elf 的寄存器对比}{38}{subsection.9.5}\protected@file@percent }
+\newlabel{sec:hdmi-cmp}{{9.5}{38}{与官方 start.elf 的寄存器对比}{subsection.9.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {10}调试过程中遇到的问题与解决}{39}{section.10}\protected@file@percent }
+\newlabel{sec:debug}{{10}{39}{调试过程中遇到的问题与解决}{section.10}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.1}puthex 无限输出 0}{39}{subsection.10.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.2}上电后看不到任何输出}{39}{subsection.10.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.3}一按键 VPU 就崩溃}{40}{subsection.10.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.4}dwc2 驱动同步外部中止}{40}{subsection.10.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.5}所有 mailbox 调用都超时}{40}{subsection.10.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.6}\texttt  {/init} 段错误}{40}{subsection.10.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.7}arasan：host reset failed}{40}{subsection.10.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.8}SDIO CMD5 超时（irq=0x18000）}{41}{subsection.10.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.9}WL\_ON 已拉高，CMD5 仍然超时}{41}{subsection.10.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.10}摄像头 IMX219 的 I2C NACK}{41}{subsection.10.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.11}新的 bootcode 串口毫无输出}{41}{subsection.10.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.12}PLLH 不锁定（display step=0x501）}{42}{subsection.10.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.13}打开显示后内核死机（停在 “in”）}{42}{subsection.10.13}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.14}HDMI 核心不应答（已解决）}{42}{subsection.10.14}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.15}HVS 通道寄存器读回 0，通道停在 INIT}{42}{subsection.10.15}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.16}display list 是上电垃圾（word0 = 0xDFF72FFE）}{42}{subsection.10.16}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.17}接管检查误判 DISPSTAT}{43}{subsection.10.17}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.18}内核接管 HVS 后整机死机（根因未明）}{43}{subsection.10.18}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces VC4NATIVE 开关二分结果（vpu-boot 启动）\relax }}{43}{table.caption.31}\protected@file@percent }
+\newlabel{tab:vc4bisect}{{2}{43}{VC4NATIVE 开关二分结果（vpu-boot 启动）\relax }{table.caption.31}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.19}日立电视无信号}{43}{subsection.10.19}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.20}官方固件下内核接管导致黑屏}{44}{subsection.10.20}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.21}“没画面”其实是电视的 HDMI 电源}{44}{subsection.10.21}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.22}HD\_VID\_CTL 的 bit19 对不上}{44}{subsection.10.22}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.23}大块 CMD53 数据 CRC 错误（未解决）}{44}{subsection.10.23}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.24}调试手段小结}{45}{subsection.10.24}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11}摄像头 IMX219：从上电到拍出一张照片}{45}{section.11}\protected@file@percent }
+\newlabel{sec:cam}{{11}{45}{摄像头 IMX219：从上电到拍出一张照片}{section.11}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.1}硬件连接}{45}{subsection.11.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.2}第 1 步：电源域与 CSI 时钟}{45}{subsection.11.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {14}{\ignorespaces 摄像头数据通路（上）与控制、时钟、电源（下）。\relax }}{46}{figure.caption.32}\protected@file@percent }
+\newlabel{fig:cam}{{14}{46}{摄像头数据通路（上）与控制、时钟、电源（下）。\relax }{figure.caption.32}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.3}第 2 步：给传感器上电，确认芯片}{46}{subsection.11.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{自写 bootcode 下的关键差别。}{46}{section*.33}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.4}第 3 步：配置 Unicam 接收器}{46}{subsection.11.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.5}第 4 步：配置传感器并开始输出}{47}{subsection.11.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.6}第 5 步：取帧}{47}{subsection.11.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.7}怎样启动摄像头}{48}{subsection.11.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12}USB 控制器（DWC2）的配置}{48}{section.12}\protected@file@percent }
+\newlabel{sec:usb}{{12}{48}{USB 控制器（DWC2）的配置}{section.12}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.1}bootcode 部分：IMAGE/USB 电源与 PHY 时钟}{48}{subsection.12.1}\protected@file@percent }
+\gdef \LT@ii {\LT@entry 
+    {2}{116.6174pt}\LT@entry 
+    {2}{161.50667pt}\LT@entry 
+    {2}{87.41103pt}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.2}xv6 部分：控制器初始化}{49}{subsection.12.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.3}bootcode 与 xv6 的分工}{49}{subsection.12.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A}寄存器地址速查}{49}{appendix.A}\protected@file@percent }
+\bibcite{herman}{1}
+\bibcite{rpiof}{2}
+\bibcite{linux}{3}
+\bibcite{bcm}{4}
+\bibcite{lk}{5}
+\@writefile{toc}{\contentsline {section}{\numberline {B}构建与生成本文}{50}{appendix.B}\protected@file@percent }
+\gdef \@abspage@last{50}

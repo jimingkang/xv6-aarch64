@@ -1,0 +1,121 @@
+\contentsline {section}{\numberline {1}怎样读这份反汇编}{5}{section.1}%
+\contentsline {section}{\numberline {2}硬件总览}{5}{section.2}%
+\contentsline {section}{\numberline {3}VPU 指令速成：看懂反汇编需要的最少知识}{5}{section.3}%
+\contentsline {subsection}{\numberline {3.1}寄存器与调用约定}{5}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}指令长度由第一个半字决定}{6}{subsection.3.2}%
+\contentsline {paragraph}{手工解码两条。}{7}{section*.4}%
+\contentsline {subsection}{\numberline {3.3}最容易踩的坑：ALU 指令不改标志位}{7}{subsection.3.3}%
+\contentsline {section}{\numberline {4}启动流程总览}{7}{section.4}%
+\contentsline {section}{\numberline {5}内存布局}{9}{section.5}%
+\contentsline {subsection}{\numberline {5.1}同一块 SDRAM 的三种视角}{9}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}L2 里的 bootcode 与 ARM 低端内存}{9}{subsection.5.2}%
+\contentsline {section}{\numberline {6}逐段读反汇编}{11}{section.6}%
+\contentsline {subsection}{\numberline {6.1}入口：只留核 0，记下 Boot ROM 的时钟}{11}{subsection.6.1}%
+\contentsline {subsection}{\numberline {6.2}GPIO14/15 与 mini UART}{11}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}子程序 \texttt {puts} / \texttt {puthex} 与调用约定}{11}{subsection.6.3}%
+\contentsline {subsection}{\numberline {6.4}SDHOST：发命令、读扇区}{12}{subsection.6.4}%
+\contentsline {subsection}{\numberline {6.5}LPDDR2 SDRAM}{12}{subsection.6.5}%
+\contentsline {subsection}{\numberline {6.6}PLLC → 250 MHz：给 VPU 换时钟}{13}{subsection.6.6}%
+\contentsline {subsection}{\numberline {6.7}电源域：POWUP → POWOK → … → ISFUNC}{13}{subsection.6.7}%
+\contentsline {subsection}{\numberline {6.8}WiFi 电源：FXL6408 的 I2C 波形表}{14}{subsection.6.8}%
+\contentsline {subsection}{\numberline {6.9}显示：PLLH 与超时等待}{15}{subsection.6.9}%
+\contentsline {subsection}{\numberline {6.10}启动 ARM}{15}{subsection.6.10}%
+\contentsline {paragraph}{1. armstub。}{15}{section*.10}%
+\contentsline {paragraph}{2. 地址映射。}{15}{section*.11}%
+\contentsline {paragraph}{3. ARM 时钟 PLLB。}{16}{section*.12}%
+\contentsline {paragraph}{4. 上电与放开。}{16}{section*.13}%
+\contentsline {section}{\numberline {7}启动主线逐条精读}{16}{section.7}%
+\contentsline {paragraph}{清单的缩写。}{16}{section*.14}%
+\contentsline {subsection}{\numberline {7.1}总顺序：为什么先读 FAT，后开 SDRAM}{16}{subsection.7.1}%
+\contentsline {subsection}{\numberline {7.2}SD 卡初始化（\texttt {0x02ee}--\texttt {0x0cce}）}{17}{subsection.7.2}%
+\contentsline {subsubsection}{\numberline {7.2.1}第 1 步：清变量、配 GPIO48--53}{17}{subsubsection.7.2.1}%
+\contentsline {subsubsection}{\numberline {7.2.2}第 2 步：复位 SDHOST，上电，400\nobreakspace {}kHz}{17}{subsubsection.7.2.2}%
+\contentsline {subsubsection}{\numberline {7.2.3}第 3 步：命令模板与 \texttt {\small SDCMD} 的编码}{18}{subsubsection.7.2.3}%
+\contentsline {subsubsection}{\numberline {7.2.4}第 4 步：识别序列}{18}{subsubsection.7.2.4}%
+\contentsline {subsubsection}{\numberline {7.2.5}第 5 步：切到数据阶段}{19}{subsubsection.7.2.5}%
+\contentsline {subsection}{\numberline {7.3}读一个扇区：CMD17 与 PIO（以读引导扇区 \texttt {0x0ed0} 为例）}{19}{subsection.7.3}%
+\contentsline {subsection}{\numberline {7.4}MBR：找到第 1 个分区（\texttt {0x0e94}--\texttt {0x0ed0}）}{20}{subsection.7.4}%
+\contentsline {subsection}{\numberline {7.5}FAT32 引导扇区：算出 FAT 和数据区的位置（\texttt {0x1096}--\texttt {0x1154}）}{20}{subsection.7.5}%
+\contentsline {subsection}{\numberline {7.6}在根目录里找文件：\texttt {fat\_find}（\texttt {0x1534}--\texttt {0x1cd0}）}{21}{subsection.7.6}%
+\contentsline {subsubsection}{\numberline {7.6.1}目录项的格式}{21}{subsubsection.7.6.1}%
+\contentsline {subsubsection}{\numberline {7.6.2}初始化与外层循环}{22}{subsubsection.7.6.2}%
+\contentsline {subsubsection}{\numberline {7.6.3}逐项判断：\texttt {ff\_ent}}{22}{subsubsection.7.6.3}%
+\contentsline {subsubsection}{\numberline {7.6.4}没有长名时：拼出 \texttt {base.ext}（\texttt {ff\_base}/\texttt {ff\_ext}）}{22}{subsubsection.7.6.4}%
+\contentsline {subsubsection}{\numberline {7.6.5}收集长名：\texttt {ff\_lfn}}{22}{subsubsection.7.6.5}%
+\contentsline {subsubsection}{\numberline {7.6.6}比较、找到、继续：\texttt {ff\_cmp}/\texttt {ff\_found}/\texttt {ff\_next}}{23}{subsubsection.7.6.6}%
+\contentsline {subsection}{\numberline {7.7}FAT 链：取下一个簇（\texttt {0x1a78}--\texttt {0x1c96}）}{23}{subsection.7.7}%
+\contentsline {subsection}{\numberline {7.8}解析 config.txt（\texttt {0x1154}--\texttt {0x14e0}）}{24}{subsection.7.8}%
+\contentsline {subsubsection}{\numberline {7.8.1}先找 config.txt}{24}{subsubsection.7.8.1}%
+\contentsline {subsubsection}{\numberline {7.8.2}把 config.txt 读进 CFGBUF}{24}{subsubsection.7.8.2}%
+\contentsline {subsubsection}{\numberline {7.8.3}逐行找 \texttt {kernel=}}{25}{subsubsection.7.8.3}%
+\contentsline {subsection}{\numberline {7.9}找到内核，读第一个扇区，数簇（\texttt {0x14e0}--\texttt {0x2148}）}{25}{subsection.7.9}%
+\contentsline {subsection}{\numberline {7.10}LPDDR2 SDRAM 初始化，逐步（\texttt {0x2174}--\texttt {0x31cc}）}{26}{subsection.7.10}%
+\contentsline {subsubsection}{\numberline {7.10.1}寄存器写法}{26}{subsubsection.7.10.1}%
+\contentsline {subsubsection}{\numberline {7.10.2}第一轮：晶振低速}{27}{subsubsection.7.10.2}%
+\contentsline {subsubsection}{\numberline {7.10.3}第二轮：400\nobreakspace {}MHz 与正式时序}{28}{subsubsection.7.10.3}%
+\contentsline {subsubsection}{\numberline {7.10.4}自检（\texttt {0x2e20}--\texttt {0x31cc}）}{28}{subsubsection.7.10.4}%
+\contentsline {subsection}{\numberline {7.11}把内核读进内存：\texttt {load\_kernel}（\texttt {0x31cc}--\texttt {0x36a0}）}{29}{subsection.7.11}%
+\contentsline {subsection}{\numberline {7.12}USB：\texttt {power\_image\_usb} 逐条（\texttt {0x3c96}--\texttt {0x40c2}）}{30}{subsection.7.12}%
+\contentsline {section}{\numberline {8}VideoCore 与 ARM 的通信}{31}{section.8}%
+\contentsline {subsection}{\numberline {8.1}mailbox 硬件}{31}{subsection.8.1}%
+\contentsline {subsection}{\numberline {8.2}一次调用的时序}{32}{subsection.8.2}%
+\contentsline {subsection}{\numberline {8.3}property 缓冲区的格式}{32}{subsection.8.3}%
+\contentsline {subsection}{\numberline {8.4}VPU 侧的主循环，逐行}{32}{subsection.8.4}%
+\contentsline {subsection}{\numberline {8.5}帧缓冲 tag：翻页与等 vsync}{34}{subsection.8.5}%
+\contentsline {subsection}{\numberline {8.6}调试块：ARM 怎样知道 VPU 还活着}{34}{subsection.8.6}%
+\contentsline {section}{\numberline {9}HDMI 显示通路的配置}{34}{section.9}%
+\contentsline {subsection}{\numberline {9.1}通路与时钟树}{35}{subsection.9.1}%
+\contentsline {subsection}{\numberline {9.2}两种模式的时序}{35}{subsection.9.2}%
+\contentsline {subsection}{\numberline {9.3}逐步配置}{35}{subsection.9.3}%
+\contentsline {paragraph}{第 0 步：预填帧缓冲。}{36}{section*.21}%
+\contentsline {paragraph}{第 1 步：HDMI 电源域与模拟部分}{36}{section*.22}%
+\contentsline {paragraph}{第 2 步：HSM 时钟}{36}{section*.23}%
+\contentsline {paragraph}{第 3 步：PLLH}{36}{section*.24}%
+\contentsline {paragraph}{第 3.5 步：HD 复位}{36}{section*.25}%
+\contentsline {paragraph}{检查点。}{37}{section*.26}%
+\contentsline {paragraph}{第 4 步：HDMI 核心与 PHY}{37}{section*.27}%
+\contentsline {paragraph}{第 5 步：PixelValve 2}{37}{section*.28}%
+\contentsline {paragraph}{第 6 步：HVS}{37}{section*.29}%
+\contentsline {paragraph}{第 7 步：使能}{37}{section*.30}%
+\contentsline {subsection}{\numberline {9.4}交给内核：mailbox 帧缓冲 tag}{38}{subsection.9.4}%
+\contentsline {subsection}{\numberline {9.5}与官方 start.elf 的寄存器对比}{38}{subsection.9.5}%
+\contentsline {section}{\numberline {10}调试过程中遇到的问题与解决}{39}{section.10}%
+\contentsline {subsection}{\numberline {10.1}puthex 无限输出 0}{39}{subsection.10.1}%
+\contentsline {subsection}{\numberline {10.2}上电后看不到任何输出}{39}{subsection.10.2}%
+\contentsline {subsection}{\numberline {10.3}一按键 VPU 就崩溃}{40}{subsection.10.3}%
+\contentsline {subsection}{\numberline {10.4}dwc2 驱动同步外部中止}{40}{subsection.10.4}%
+\contentsline {subsection}{\numberline {10.5}所有 mailbox 调用都超时}{40}{subsection.10.5}%
+\contentsline {subsection}{\numberline {10.6}\texttt {/init} 段错误}{40}{subsection.10.6}%
+\contentsline {subsection}{\numberline {10.7}arasan：host reset failed}{40}{subsection.10.7}%
+\contentsline {subsection}{\numberline {10.8}SDIO CMD5 超时（irq=0x18000）}{41}{subsection.10.8}%
+\contentsline {subsection}{\numberline {10.9}WL\_ON 已拉高，CMD5 仍然超时}{41}{subsection.10.9}%
+\contentsline {subsection}{\numberline {10.10}摄像头 IMX219 的 I2C NACK}{41}{subsection.10.10}%
+\contentsline {subsection}{\numberline {10.11}新的 bootcode 串口毫无输出}{41}{subsection.10.11}%
+\contentsline {subsection}{\numberline {10.12}PLLH 不锁定（display step=0x501）}{42}{subsection.10.12}%
+\contentsline {subsection}{\numberline {10.13}打开显示后内核死机（停在 “in”）}{42}{subsection.10.13}%
+\contentsline {subsection}{\numberline {10.14}HDMI 核心不应答（已解决）}{42}{subsection.10.14}%
+\contentsline {subsection}{\numberline {10.15}HVS 通道寄存器读回 0，通道停在 INIT}{42}{subsection.10.15}%
+\contentsline {subsection}{\numberline {10.16}display list 是上电垃圾（word0 = 0xDFF72FFE）}{42}{subsection.10.16}%
+\contentsline {subsection}{\numberline {10.17}接管检查误判 DISPSTAT}{43}{subsection.10.17}%
+\contentsline {subsection}{\numberline {10.18}内核接管 HVS 后整机死机（根因未明）}{43}{subsection.10.18}%
+\contentsline {subsection}{\numberline {10.19}日立电视无信号}{43}{subsection.10.19}%
+\contentsline {subsection}{\numberline {10.20}官方固件下内核接管导致黑屏}{44}{subsection.10.20}%
+\contentsline {subsection}{\numberline {10.21}“没画面”其实是电视的 HDMI 电源}{44}{subsection.10.21}%
+\contentsline {subsection}{\numberline {10.22}HD\_VID\_CTL 的 bit19 对不上}{44}{subsection.10.22}%
+\contentsline {subsection}{\numberline {10.23}大块 CMD53 数据 CRC 错误（未解决）}{44}{subsection.10.23}%
+\contentsline {subsection}{\numberline {10.24}调试手段小结}{45}{subsection.10.24}%
+\contentsline {section}{\numberline {11}摄像头 IMX219：从上电到拍出一张照片}{45}{section.11}%
+\contentsline {subsection}{\numberline {11.1}硬件连接}{45}{subsection.11.1}%
+\contentsline {subsection}{\numberline {11.2}第 1 步：电源域与 CSI 时钟}{45}{subsection.11.2}%
+\contentsline {subsection}{\numberline {11.3}第 2 步：给传感器上电，确认芯片}{46}{subsection.11.3}%
+\contentsline {paragraph}{自写 bootcode 下的关键差别。}{46}{section*.33}%
+\contentsline {subsection}{\numberline {11.4}第 3 步：配置 Unicam 接收器}{46}{subsection.11.4}%
+\contentsline {subsection}{\numberline {11.5}第 4 步：配置传感器并开始输出}{47}{subsection.11.5}%
+\contentsline {subsection}{\numberline {11.6}第 5 步：取帧}{47}{subsection.11.6}%
+\contentsline {subsection}{\numberline {11.7}怎样启动摄像头}{48}{subsection.11.7}%
+\contentsline {section}{\numberline {12}USB 控制器（DWC2）的配置}{48}{section.12}%
+\contentsline {subsection}{\numberline {12.1}bootcode 部分：IMAGE/USB 电源与 PHY 时钟}{48}{subsection.12.1}%
+\contentsline {subsection}{\numberline {12.2}xv6 部分：控制器初始化}{49}{subsection.12.2}%
+\contentsline {subsection}{\numberline {12.3}bootcode 与 xv6 的分工}{49}{subsection.12.3}%
+\contentsline {section}{\numberline {A}寄存器地址速查}{49}{appendix.A}%
+\contentsline {section}{\numberline {B}构建与生成本文}{50}{appendix.B}%

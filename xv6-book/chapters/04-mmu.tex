@@ -16,6 +16,11 @@
   \item 实验分支：引用计数与写时复制
 \end{introduction}
 
+\section{本章情景入口：一次缺页如何变成一条 PTE}
+\label{sec:mmu-scenario}
+
+从用户程序第一次访问尚未分配的堆地址开始读本章：CPU 用 \reg{TTBR0\_EL1} 遍历到无效 L3 表项，产生 Data Abort；\code{usertrap()} 读取 \reg{FAR\_EL1}/\reg{ESR\_EL1}，\code{handle\_user\_mm\_fault()} 判断它属于 \code{brk} 或某个 VMA，\code{kalloc()} 分配物理页，\code{walk()} 补齐中间页表，最后写入叶子 PTE 并刷新 TLB。这个场景把启动页表、最终内核页表、用户页表、VMA 和硬件 table walk 连接成一条可验证的链。
+
 第~\ref{chap:boot} 章结束时，CPU 已经处在 EL1，但 MMU 还关着。本章先讲 AArch64 怎样翻译地址，再沿着启动顺序看页表怎样一步步建起来：\file{entry.S} 的启动页表、副核唤醒、物理页分配器、\code{main()} 里的最终内核页表，然后是每个进程的用户页表和 \code{mmap()}。最后几节转向页表的另一面——它不只决定地址，还决定 CPU 怎样访问一块内存：设备寄存器、DMA 缓冲区，以及三个只在真机上出现的缓存与 TLB 故障。
 
 \section{AArch64 的地址翻译}

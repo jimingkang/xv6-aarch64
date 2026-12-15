@@ -13,6 +13,11 @@
   \item 多核软实时调度
 \end{introduction}
 
+\section{本章情景入口：fork 后谁先运行}
+\label{sec:process-scenario}
+
+以 shell 执行一次 \code{fork()} 为入口：用户态经 \code{svc} 进入 \code{sys\_fork}，\code{allocproc()} 建立新的 \code{proc}、内核栈、\code{context} 和 \code{trapframe}，父进程复制或共享 \code{vmspace/files/fs}，然后把子进程放入 \code{RUNNABLE}。之后父子进程都可能经过 \code{yield()}、\code{sleep()} 或定时器中断进入 \code{sched()}，由每 CPU 的 \code{scheduler()} 选择下一个 \code{context}。本章始终围绕“切换出去时保存什么、切换回来时从哪里继续”这两个问题展开。
+
 上一章结束时，内核已经有了页表和物理页分配器，但还只有 \code{main()} 这一条执行流。本章造出第一个进程，再沿着 \code{fork()}、\code{exec()}、\code{exit()}/\code{wait()} 看进程怎样繁衍和消亡；中间穿插调度器怎样在多个进程之间切换，最后是建立在调度器之上的睡眠、同步原语和软实时调度。
 
 \section{进程由什么组成}
