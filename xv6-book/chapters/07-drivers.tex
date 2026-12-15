@@ -1422,6 +1422,15 @@ NAK 时 URB 始终不归还类驱动，只有拿到完整报告才走
   \label{fig:usb-irq-seq}
 \end{figure}
 
+图~\ref{fig:usb-irq-seq} 是软件一侧谁调谁；同一过程落到总线和寄存器上，按微帧展开就是图~\ref{fig:usbkbd-data-transfer}。每次中断传输只有一个 IN 事务，但键盘是低速设备，这个事务在高速线上被拆成 SSPLIT（把 IN 交给 Hub 的 TT）和 CSPLIT（取结果）两步，中间由 TT 在低速线上真正去问键盘。CSPLIT 可能拿回 \code{NAK}（键盘没按键）、\code{NYET}（TT 还没拿到结果，同一帧内再来）或 DATA0/1（8 字节报告）；只有拿到报告时 DMA 才写内存、\code{XFERCOMPL} 才触发 IRQ\,9，PID 也只在这时翻转。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.9\textwidth,keepaspectratio]{usbkbd-data-transfer.pdf}
+  \caption{键盘的数据传输：ch6 上的中断 IN 按微帧展开。四条泳道从上到下是软件、DWC2 ch6 的寄存器动作、高速线（DWC2 与第一级 Hub）、低速线（Hub 的 TT 与键盘）；三次轮询分别是没按键（\code{NAK}）、按下 a（先 \code{NYET}，再拿到 DATA0 \code{00 00 04 00\ldots}）和松开（DATA1 全 0）。TT 在哪个微帧执行低速事务是示意}
+  \label{fig:usbkbd-data-transfer}
+\end{sidewaysfigure}
+
 \paragraph{NAK 的无忙等周期重试.} ch6 的最终 IRQ 仍通过
 \code{schedule\_work(\&interrupt\_rx.work)}立即进入公共
 \code{system\_wq}。\code{dwc2\_interrupt\_urb\_work()}调用

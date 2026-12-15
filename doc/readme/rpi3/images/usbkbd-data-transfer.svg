@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="718" viewBox="0 0 1900 718">
+<rect width="1900" height="718" fill="white"/>
+<text x="950.0" y="30.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="19" fill="#1a1a1a" font-weight="bold">键盘的数据传输：ch6 上的中断 IN，按微帧展开到包、寄存器和软件</text>
+<text x="950.0" y="54.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#595959">地址 4、EP1 IN、mps 8、bInterval 10 ms，经第一级 Hub（地址 1）口 3 的 TT；三次轮询：没按键、按下 a、松开</text>
+<rect x="20" y="70" width="10" height="16" rx="2" fill="#1F6F8B"/>
+<text x="36.0" y="83.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">主机发</text>
+<rect x="92" y="70" width="10" height="16" rx="2" fill="#6B4FA0"/>
+<text x="108.0" y="83.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">TT 发</text>
+<rect x="162.32" y="70" width="10" height="16" rx="2" fill="#B4561A"/>
+<text x="178.3" y="83.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">键盘发</text>
+<rect x="234.32" y="70" width="22" height="16" rx="3" fill="#E4F7F7" stroke="#168285"/>
+<text x="262.3" y="83.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">SPLIT</text>
+<rect x="319.52" y="70" width="22" height="16" rx="3" fill="#FFEDD6" stroke="#BF6000"/>
+<text x="347.5" y="83.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">令牌</text>
+<rect x="391.52" y="70" width="22" height="16" rx="3" fill="#E6E6FF" stroke="#00008C"/>
+<text x="419.5" y="83.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">数据</text>
+<rect x="463.52" y="70" width="22" height="16" rx="3" fill="#D6FFD6" stroke="#008000"/>
+<text x="491.5" y="83.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">握手</text>
+<text x="535.5" y="83.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#7a3d00">棕色字 = DWC2 寄存器动作</text>
+<rect x="12" y="160" width="1876" height="150" rx="4" fill="#FAFAFA" stroke="#E0E0E0"/>
+<text x="22.0" y="184.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14" fill="#1a1a1a" font-weight="bold">软件</text>
+<text x="22.0" y="202.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#666">usbkbd / HCD work</text>
+<rect x="12" y="316" width="1876" height="112" rx="4" fill="#FAFAFA" stroke="#E0E0E0"/>
+<text x="22.0" y="340.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14" fill="#1a1a1a" font-weight="bold">DWC2 ch6</text>
+<text x="22.0" y="358.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#666">寄存器与中断</text>
+<rect x="12" y="434" width="1876" height="100" rx="4" fill="#FAFAFA" stroke="#E0E0E0"/>
+<text x="22.0" y="458.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14" fill="#1a1a1a" font-weight="bold">高速线</text>
+<text x="22.0" y="476.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#666">DWC2 ↔ 第一级 Hub</text>
+<rect x="12" y="540" width="1876" height="100" rx="4" fill="#FAFAFA" stroke="#E0E0E0"/>
+<text x="22.0" y="564.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14" fill="#1a1a1a" font-weight="bold">低速线</text>
+<text x="22.0" y="582.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#666">Hub 的 TT ↔ 键盘</text>
+<rect x="150" y="104" width="498" height="28" rx="4" fill="#263238"/>
+<text x="160.0" y="123.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="white" font-weight="bold">轮询 1：没按键 → NAK</text>
+<text x="210.0" y="151.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#555">µf n</text>
+<line x1="150.0" y1="156" x2="150.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="336.0" y="151.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#555">µf n+1</text>
+<line x1="276.0" y1="156" x2="276.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="462.0" y="151.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#555">µf n+2</text>
+<line x1="402.0" y1="156" x2="402.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="588.0" y="151.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#555">之后</text>
+<line x1="528.0" y1="156" x2="528.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<line x1="654.0" y1="156" x2="654.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="156.0" y="178.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">URB 已提交，类驱动什么都不用做：寄存器配好就返回，不忙等 HCINT</text>
+<text x="534.0" y="178.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">10 ms 后</text>
+<text x="534.0" y="193.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">dwc2_periodic_wq</text>
+<text x="534.0" y="208.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">重新武装 ch6</text>
+<text x="156.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">武装 ch6：HCSPLT =</text>
+<text x="156.0" y="348.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">8000c083，HCTSIZ</text>
+<text x="156.0" y="362.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">= 8 B / 1 包 /</text>
+<text x="156.0" y="376.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">DATA0，HCDMA =</text>
+<text x="156.0" y="390.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">report，HCCHAR 置</text>
+<text x="156.0" y="404.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">CHENA</text>
+<text x="282.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">HCINT.ACK =</text>
+<text x="282.0" y="348.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">SSPLIT 已发完；快速</text>
+<text x="282.0" y="362.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">路径置 COMPSPLT，等</text>
+<text x="282.0" y="376.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">2 个微帧</text>
+<text x="408.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">HCINT.NAK：这次没有</text>
+<text x="408.0" y="348.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">报告</text>
+<text x="534.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">释放 ch6；</text>
+<text x="534.0" y="348.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">retry_work 延后</text>
+<text x="534.0" y="362.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">bInterval</text>
+<rect x="155.0" y="442.0" width="112.0" height="20" rx="3" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<rect x="155.0" y="442.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="164.0" y="456.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10" fill="#1a1a1a">SSPLIT  Hub1·口3</text>
+<rect x="155.0" y="465.0" width="112.0" height="20" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<rect x="155.0" y="465.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="164.0" y="479.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">IN  69 84 98</text>
+<text x="157.0" y="501.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#777">（周期型 SSPLIT 无握手）</text>
+<rect x="407.0" y="442.0" width="112.0" height="20" rx="3" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<rect x="407.0" y="442.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="416.0" y="456.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10" fill="#1a1a1a">CSPLIT  Hub1·口3</text>
+<rect x="407.0" y="465.0" width="112.0" height="20" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<rect x="407.0" y="465.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="416.0" y="479.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">IN  69 84 98</text>
+<rect x="407.0" y="488.0" width="112.0" height="20" rx="3" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<rect x="407.0" y="488.0" width="5" height="20" rx="1.5" fill="#6B4FA0"/>
+<text x="416.0" y="502.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">← NAK 5A</text>
+<rect x="281.0" y="548.0" width="112.0" height="20" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<rect x="281.0" y="548.0" width="5" height="20" rx="1.5" fill="#6B4FA0"/>
+<text x="290.0" y="562.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">IN 69 84 98</text>
+<rect x="281.0" y="571.0" width="112.0" height="20" rx="3" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<rect x="281.0" y="571.0" width="5" height="20" rx="1.5" fill="#B4561A"/>
+<text x="290.0" y="585.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">← NAK 5A</text>
+<text x="674.0" y="151.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#999">≈10 ms</text>
+<path d="M668.0,164 l12,-6" stroke="#BBB"/>
+<path d="M668.0,176 l12,-6" stroke="#BBB"/>
+<path d="M668.0,188 l12,-6" stroke="#BBB"/>
+<path d="M668.0,200 l12,-6" stroke="#BBB"/>
+<rect x="700" y="104" width="624" height="28" rx="4" fill="#263238"/>
+<text x="710.0" y="123.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="white" font-weight="bold">轮询 2：按下 a → NYET，再 CSPLIT 拿到 DATA0</text>
+<text x="760.0" y="151.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#555">µf m</text>
+<line x1="700.0" y1="156" x2="700.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="886.0" y="151.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#555">µf m+1</text>
+<line x1="826.0" y1="156" x2="826.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="1012.0" y="151.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#555">µf m+2</text>
+<line x1="952.0" y1="156" x2="952.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="1138.0" y="151.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#555">µf m+3</text>
+<line x1="1078.0" y1="156" x2="1078.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="1264.0" y="151.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#555">之后</text>
+<line x1="1204.0" y1="156" x2="1204.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<line x1="1330.0" y1="156" x2="1330.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="706.0" y="178.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">（等待中，CPU 不参与）</text>
+<text x="1084.0" y="178.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">HCD work：dc ivac、actual_length =</text>
+<text x="1084.0" y="193.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">8、PID 翻转为 DATA1、giveback →</text>
+<text x="1084.0" y="208.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">usbkbd_irq_complete() →</text>
+<text x="1084.0" y="223.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">queue_work(usbkbd_wq) →</text>
+<text x="1084.0" y="238.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">usbkbd_rx_work()：新键 0x04 →</text>
+<text x="1084.0" y="253.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">consoleintr(&#x27;a&#x27;)、</text>
+<text x="1084.0" y="268.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">input_report_key(KEY_A, 1)、</text>
+<text x="1084.0" y="283.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">input_sync → usb_submit_urb() 重新提</text>
+<text x="1084.0" y="298.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">交</text>
+<text x="706.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">同上武装，PID =</text>
+<text x="706.0" y="348.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">DATA0</text>
+<text x="832.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">HCINT.ACK → 改发</text>
+<text x="832.0" y="348.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">CSPLIT</text>
+<text x="958.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">HCINT.NYET：TT 还</text>
+<text x="958.0" y="348.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">没结果；同一帧内重试</text>
+<text x="958.0" y="362.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">（≤ 3 次），等 1 µf</text>
+<text x="1084.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">DMA 写 report[8]</text>
+<text x="1084.0" y="348.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">；HCINT.XFERCOMPL</text>
+<text x="1084.0" y="362.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">；HAINT bit 6 →</text>
+<text x="1084.0" y="376.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">GINTSTS.HCHINT →</text>
+<text x="1084.0" y="390.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">IRQ 9</text>
+<text x="1210.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">屏蔽 ch6，</text>
+<text x="1210.0" y="348.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">schedule_work</text>
+<rect x="705.0" y="442.0" width="112.0" height="20" rx="3" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<rect x="705.0" y="442.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="714.0" y="456.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10" fill="#1a1a1a">SSPLIT  Hub1·口3</text>
+<rect x="705.0" y="465.0" width="112.0" height="20" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<rect x="705.0" y="465.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="714.0" y="479.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">IN  69 84 98</text>
+<rect x="957.0" y="442.0" width="112.0" height="20" rx="3" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<rect x="957.0" y="442.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="966.0" y="456.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10" fill="#1a1a1a">CSPLIT  Hub1·口3</text>
+<rect x="957.0" y="465.0" width="112.0" height="20" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<rect x="957.0" y="465.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="966.0" y="479.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">IN  69 84 98</text>
+<rect x="957.0" y="488.0" width="112.0" height="20" rx="3" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<rect x="957.0" y="488.0" width="5" height="20" rx="1.5" fill="#6B4FA0"/>
+<text x="966.0" y="502.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">← NYET 96</text>
+<rect x="1083.0" y="442.0" width="112.0" height="20" rx="3" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<rect x="1083.0" y="442.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="1092.0" y="456.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10" fill="#1a1a1a">CSPLIT  Hub1·口3</text>
+<rect x="1083.0" y="465.0" width="112.0" height="20" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<rect x="1083.0" y="465.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="1092.0" y="479.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">IN  69 84 98</text>
+<rect x="1083.0" y="488.0" width="112.0" height="20" rx="3" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<rect x="1083.0" y="488.0" width="5" height="20" rx="1.5" fill="#6B4FA0"/>
+<text x="1092.0" y="502.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">← DATA0 00 00 04…</text>
+<rect x="831.0" y="548.0" width="112.0" height="20" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<rect x="831.0" y="548.0" width="5" height="20" rx="1.5" fill="#6B4FA0"/>
+<text x="840.0" y="562.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">IN 69 84 98</text>
+<rect x="831.0" y="571.0" width="112.0" height="20" rx="3" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<rect x="831.0" y="571.0" width="5" height="20" rx="1.5" fill="#B4561A"/>
+<text x="840.0" y="585.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">← DATA0 8 B</text>
+<rect x="831.0" y="594.0" width="112.0" height="20" rx="3" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<rect x="831.0" y="594.0" width="5" height="20" rx="1.5" fill="#6B4FA0"/>
+<text x="840.0" y="608.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">ACK D2 →</text>
+<text x="1350.0" y="151.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#999">…</text>
+<path d="M1344.0,164 l12,-6" stroke="#BBB"/>
+<path d="M1344.0,176 l12,-6" stroke="#BBB"/>
+<path d="M1344.0,188 l12,-6" stroke="#BBB"/>
+<path d="M1344.0,200 l12,-6" stroke="#BBB"/>
+<rect x="1376" y="104" width="498" height="28" rx="4" fill="#263238"/>
+<text x="1386.0" y="123.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="white" font-weight="bold">轮询 k：松开 → DATA1 全 0</text>
+<text x="1436.0" y="151.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#555">µf p</text>
+<line x1="1376.0" y1="156" x2="1376.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="1562.0" y="151.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#555">µf p+1</text>
+<line x1="1502.0" y1="156" x2="1502.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="1688.0" y="151.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#555">µf p+2</text>
+<line x1="1628.0" y1="156" x2="1628.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="1814.0" y="151.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#555">之后</text>
+<line x1="1754.0" y1="156" x2="1754.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<line x1="1880.0" y1="156" x2="1880.0" y2="640" stroke="#D0D0D0" stroke-dasharray="3 3"/>
+<text x="1382.0" y="178.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">中间若干次轮询都是 NAK，各隔 10 ms</text>
+<text x="1634.0" y="178.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">usbkbd_rx_work()：0x04 不见了 →</text>
+<text x="1634.0" y="193.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">input_report_key(KEY_A, 0)、</text>
+<text x="1634.0" y="208.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11" fill="#333">input_sync；重新提交</text>
+<text x="1382.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">武装，PID = DATA1</text>
+<text x="1508.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">HCINT.ACK →</text>
+<text x="1508.0" y="348.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">CSPLIT</text>
+<text x="1634.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">XFERCOMPL → IRQ 9</text>
+<text x="1760.0" y="334.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#7a3d00">PID 翻回 DATA0</text>
+<rect x="1381.0" y="442.0" width="112.0" height="20" rx="3" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<rect x="1381.0" y="442.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="1390.0" y="456.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10" fill="#1a1a1a">SSPLIT  Hub1·口3</text>
+<rect x="1381.0" y="465.0" width="112.0" height="20" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<rect x="1381.0" y="465.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="1390.0" y="479.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">IN  69 84 98</text>
+<rect x="1633.0" y="442.0" width="112.0" height="20" rx="3" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<rect x="1633.0" y="442.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="1642.0" y="456.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10" fill="#1a1a1a">CSPLIT  Hub1·口3</text>
+<rect x="1633.0" y="465.0" width="112.0" height="20" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<rect x="1633.0" y="465.0" width="5" height="20" rx="1.5" fill="#1F6F8B"/>
+<text x="1642.0" y="479.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">IN  69 84 98</text>
+<rect x="1633.0" y="488.0" width="112.0" height="20" rx="3" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<rect x="1633.0" y="488.0" width="5" height="20" rx="1.5" fill="#6B4FA0"/>
+<text x="1642.0" y="502.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">← DATA1 00 00 00…</text>
+<rect x="1507.0" y="548.0" width="112.0" height="20" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<rect x="1507.0" y="548.0" width="5" height="20" rx="1.5" fill="#6B4FA0"/>
+<text x="1516.0" y="562.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">IN 69 84 98</text>
+<rect x="1507.0" y="571.0" width="112.0" height="20" rx="3" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<rect x="1507.0" y="571.0" width="5" height="20" rx="1.5" fill="#B4561A"/>
+<text x="1516.0" y="585.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">← DATA1 8 B</text>
+<rect x="1507.0" y="594.0" width="112.0" height="20" rx="3" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<rect x="1507.0" y="594.0" width="5" height="20" rx="1.5" fill="#6B4FA0"/>
+<text x="1516.0" y="608.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#1a1a1a">ACK D2 →</text>
+<text x="20.0" y="666.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#595959">每次中断传输只有一个 IN 事务；键盘是低速设备，这个事务在高速线上拆成 SSPLIT（把 IN 交给 TT）和 CSPLIT（取结果），中间由 TT 在低速线上真正去问键盘。周期型 SSPLIT 在线上没有握手，DWC2 发完后在 HCINT 里置 ACK 位，xv6 据此转入 CSPLIT。</text>
+<text x="20.0" y="684.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#595959">CSPLIT 的回答：NAK = 键盘没按键（TT 原样转回），NYET = TT 还没拿到结果（同一帧内再来），DATA0/1 = 报告。拿到数据主机不回 ACK，TT 已在低速线上 ACK 过键盘。PID 只在拿到数据后翻转。NAK 后等 bInterval（10 ms）再问；拿到报告后类驱动马上重新提交 URB。</text>
+<text x="20.0" y="702.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#595959">微帧 125 µs；TT 在哪个微帧执行低速事务是示意。寄存器与函数名见 dwc2.c 的 dwc2_interrupt_rx_start / dwc2_interrupt_rx_irq_fast / dwc2_interrupt_rx_complete 和 usbkbd.c。</text>
+</svg>
