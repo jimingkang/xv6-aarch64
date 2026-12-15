@@ -51,8 +51,9 @@ class Panel:
     def __init__(self, pid, x0, y0, title, sub, pkt=False):
         self.id, self.x0, self.y0 = pid, x0, y0
         self.title, self.sub = title, sub
-        self.pkt = pkt
-        self.h = PANEL_H + (PKT_H if pkt else 0)
+        self.pkt = pkt                                  # False, True (PKT_H) or the strip height
+        self.pkh = (PKT_H if pkt is True else pkt) if pkt else 0
+        self.h = PANEL_H + self.pkh
         self.o, self.boxes, self.init = [], {}, {}
 
     def X(self, x):
@@ -174,7 +175,7 @@ class Panel:
             self.slot('c:' + k, hx + 414, yy + 17, '—', 11, 'end', GREEN_S)
         # packets on the wire
         if self.pkt:
-            self.r(8, 524, PANEL_W - 16, PKT_H + 2, '#fff', '#d0d7de', 1, 5, key='pkt')
+            self.r(8, 524, PANEL_W - 16, self.pkh + 2, '#fff', '#d0d7de', 1, 5, key='pkt')
             self.t(16, 540, '线上的包（从左到右按时间；字段宽度不按比例，括号里是位数）', 11, '#8c959f', True)
             self.o.append(f'<g id="{self.id}-pk"></g>')
         cy = self.h - PANEL_H
@@ -226,6 +227,13 @@ var PKC={tok:['#ddf4ff','#0969da'],spl:['#fbefff','#8250df'],dat:['#fff1e5','#bc
 function drawpk(g,p,pks){
   var x=p.pkx,y=p.pky,x1=p.pkx+p.pkw,rowh=56;
   pks.forEach(function(k,n){
+    if(k.sep!==undefined){
+      if(x>p.pkx){x=p.pkx;y+=rowh;}
+      var sw=tw(k.sep,10.5,false)+14, sg=mk('g',{},g);sg.style.opacity=0;
+      sg.animate([{opacity:0},{opacity:1}],{duration:350,delay:n*280,fill:'forwards'});
+      mk('rect',{x:x,y:y+13,width:sw,height:34,rx:4,fill:'#57606a'},sg);
+      var st=mk('text',{x:x+sw/2,y:y+34,'font-size':10.5,fill:'#fff','font-weight':'bold','text-anchor':'middle'},sg);st.textContent=k.sep;
+      x+=sw+10;return;}
     var col=PKC[k.c]||PKC.tok, ws=k.f.map(function(f){return Math.max(tw(f[0]+'('+f[1]+')',9.5,false),tw(String(f[2]),11,true))+10;});
     var tot=ws.reduce(function(a,b){return a+b;},0), lw=tw(k.t,10.5,false);
     if(x+Math.max(tot,lw)>x1&&x>p.pkx){x=p.pkx;y+=rowh;}
@@ -237,7 +245,7 @@ function drawpk(g,p,pks){
       var a=mk('text',{x:xx+ws[i]/2,y:y+25,'font-size':9.5,fill:'#57606a','text-anchor':'middle'},gg);a.textContent=f[0]+'('+f[1]+')';
       var v=mk('text',{x:xx+ws[i]/2,y:y+41,'font-size':11,fill:'#1f2328','font-weight':'bold','text-anchor':'middle','font-family':'Menlo, DejaVu Sans Mono, monospace'},gg);v.textContent=f[2];
       xx+=ws[i];});
-    x=xx+14;
+    x=Math.max(xx,x+lw)+14;
   });
 }
 function fit(n,w){n.removeAttribute('textLength');n.removeAttribute('lengthAdjust');

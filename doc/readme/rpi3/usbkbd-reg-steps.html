@@ -660,6 +660,13 @@ var PKC={tok:['#ddf4ff','#0969da'],spl:['#fbefff','#8250df'],dat:['#fff1e5','#bc
 function drawpk(g,p,pks){
   var x=p.pkx,y=p.pky,x1=p.pkx+p.pkw,rowh=56;
   pks.forEach(function(k,n){
+    if(k.sep!==undefined){
+      if(x>p.pkx){x=p.pkx;y+=rowh;}
+      var sw=tw(k.sep,10.5,false)+14, sg=mk('g',{},g);sg.style.opacity=0;
+      sg.animate([{opacity:0},{opacity:1}],{duration:350,delay:n*280,fill:'forwards'});
+      mk('rect',{x:x,y:y+13,width:sw,height:34,rx:4,fill:'#57606a'},sg);
+      var st=mk('text',{x:x+sw/2,y:y+34,'font-size':10.5,fill:'#fff','font-weight':'bold','text-anchor':'middle'},sg);st.textContent=k.sep;
+      x+=sw+10;return;}
     var col=PKC[k.c]||PKC.tok, ws=k.f.map(function(f){return Math.max(tw(f[0]+'('+f[1]+')',9.5,false),tw(String(f[2]),11,true))+10;});
     var tot=ws.reduce(function(a,b){return a+b;},0), lw=tw(k.t,10.5,false);
     if(x+Math.max(tot,lw)>x1&&x>p.pkx){x=p.pkx;y+=rowh;}
@@ -671,7 +678,7 @@ function drawpk(g,p,pks){
       var a=mk('text',{x:xx+ws[i]/2,y:y+25,'font-size':9.5,fill:'#57606a','text-anchor':'middle'},gg);a.textContent=f[0]+'('+f[1]+')';
       var v=mk('text',{x:xx+ws[i]/2,y:y+41,'font-size':11,fill:'#1f2328','font-weight':'bold','text-anchor':'middle','font-family':'Menlo, DejaVu Sans Mono, monospace'},gg);v.textContent=f[2];
       xx+=ws[i];});
-    x=xx+14;
+    x=Math.max(xx,x+lw)+14;
   });
 }
 function fit(n,w){n.removeAttribute('textLength');n.removeAttribute('lengthAdjust');
