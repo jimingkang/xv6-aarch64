@@ -19,7 +19,7 @@
       inner sep=1.5pt,align=left,font=\tiny,text=gray!70!black,anchor=west}]
   \node[ipart] at (0,0) {类驱动与键盘下半部\\ \code{usbkbd\_probe}／\code{usbkbd\_wq}};
   \node[ipart] at (46,0) {DWC2 ch6 与\\ \code{dwc2\_irq()} 快速路径};
-  \node[ipart] at (92,0) {LAN951x 的 TT\\与低速键盘};
+  \node[ipart] at (92,0) {LAN7515 Hub 1 的 TT\\与低速键盘};
   \node[ipart] at (138,0) {HCD 侧 work\\ \code{system\_wq}／\code{dwc2\_periodic\_wq}};
   \foreach \x in {0,46,92,138}
     \draw[iline] (\x,6) -- (\x,186);

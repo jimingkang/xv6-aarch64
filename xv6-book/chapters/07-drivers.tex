@@ -396,7 +396,7 @@ USB 驱动分三层：
 
 \begin{txtcode}
 USB 键盘（低速 1.5 Mb/s）
-  -> LAN951x 高速 Hub（TT 完成速率转换）
+  -> LAN7515 里的第一级高速 Hub（TT 完成速率转换）
   -> DWC2 主机控制器（ch6 interrupt-IN + DMA）
   -> USB bus：struct usb_device
   -> HID Boot Keyboard 类驱动（usbkbd.c）
@@ -523,7 +523,7 @@ USB 键盘（低速 1.5 Mb/s）
 
 \paragraph{host channel 与 DMA.} DWC2 有 8 个 host channel，每个 channel 是一组寄存器，描述“对哪个设备的哪个端点做一次什么传输”：\reg{HCCHAR}（设备地址、端点号、方向、传输类型、最大包长、是否低速）、\reg{HCSPLT}（split 事务参数）、\reg{HCTSIZ}（字节数、包数、DATA0/1）、\reg{HCDMA}（缓冲区的总线地址）、\reg{HCINT}（完成、ACK、NAK、NYET、错误等状态）。本项目固定分工：ch0 做枚举时的 control 传输，ch6 给键盘的 interrupt-IN，ch4 给 MT7601U 的 bulk-IN。和 Arasan 不同，DWC2 自己用 DMA 读写内存，所以缓冲区在提交前要 clean、完成后要 invalidate 缓存，地址也要换成 \code{0xC0000000|PA} 的总线地址。
 
-\paragraph{一切都在 Hub 后面.} 树莓派 3 的 SoC 只有一个 USB 口，直接接板载 LAN9514，它内部是一个高速 Hub 加一块 USB 以太网卡（在 3B+ 上还有第二层 Hub）。外面插的键盘一般是低速（1.5\,Mb/s）设备，而 DWC2 和 Hub 之间跑的是高速（480\,Mb/s）。两种速率之间靠 Hub 里的\emph{事务转换器}（TT）衔接，这就是后面 split transaction 的由来。
+\paragraph{一切都在 Hub 后面.} 树莓派 3B+ 的 SoC 只有一个 USB 口，直接接板载 LAN7515。它内部是两级高速 Hub（都是 \code{424:2514}，枚举后是地址 1 和地址 2）和一块 USB 以太网卡 LAN7800（\code{424:7800}，挂在第二级 Hub 的口 1，地址 8）；板上的 USB 插座接在第一级 Hub 的下游口上，键盘就插在口 3，地址 4。3B 上这颗芯片是 LAN9514，只有一级 Hub。外面插的键盘一般是低速（1.5\,Mb/s）设备，而 DWC2 和 Hub 之间跑的是高速（480\,Mb/s）。两种速率之间靠 Hub 里的\emph{事务转换器}（TT）衔接，这就是后面 split transaction 的由来。
 
 \subsection{内核软件框架：五层栈与三条抽象边界}
 
@@ -1018,8 +1018,8 @@ for(int off = 0; off + 9 <= total && ctrl_buf[off] >= 2; off += ctrl_buf[off]){
     \draw[call] (45,62) -- node[callmsg,above]{\code{usb\_firmware\_power\_on()}；core reset；host/DMA/IRQ enable} (45,62);
     \node[log] at (78,62) {dwc2: host-channel IRQ enabled};
     \draw[call] (45,70) -- node[callmsg,above]{root port power/reset；\code{get\_device\_descriptor(0)}} (45,70);
-    \node[log] at (76,70) {dwc2: host hprt=100f hcfg=0 hfnum=1b1b009d\\
-      dwc2: root device class=9 vid=424 pid=9514 mps=64};
+    \node[log] at (76,70) {dwc2: host hprt=100f hcfg=0 hfnum=174009c\\
+      dwc2: root device class=9 vid=424 pid=2514 mps=64};
     \node[state,anchor=west] at (55,75) {所有 EP0 请求最终进入：\\
       \code{control()} $\rightarrow$ \code{channel\_xfer(ch0)}\\
       setup $\rightarrow$ data $\rightarrow$ status 三阶段};
@@ -1096,7 +1096,7 @@ for(int off = 0; off + 9 <= total && ctrl_buf[off] >= 2; off += ctrl_buf[off]){
     \draw[gray!25] (148,4) -- (148,56);
     \node[lab, anchor=east] at (19,58.5) {微帧};
     \node[lab, anchor=west] at (20,63) {一个 1\,ms 帧 = 8 个 125\,$\mu$s 微帧（\code{HFNUM} 低 3 位）；SSPLIT 发在微帧 0};
-    \foreach \y/\l in {50/{DWC2 ch6}, 36/{LAN9514 TT}, 24/{低速键盘}, 10/{CPU}}{
+    \foreach \y/\l in {50/{DWC2 ch6}, 36/{Hub 1 的 TT}, 24/{低速键盘}, 10/{CPU}}{
       \node[lab, anchor=east] at (19,\y) {\l};
       \draw[gray!55] (20,\y) -- (148,\y);
     }
@@ -1511,7 +1511,7 @@ usbkbd: first HID report mod=0 keys=f,0,0,0,0,0
 \subsection{真机排错：从 STALL 到第一份报告}
 \label{sec:usb-debug}
 
-这个驱动在 QEMU 上很快就能工作，到了真机（低速无线键盘接收器 \code{2a7a:8a47} 插在 LAN9514 的 port 3）却经历了九个阶段才读到第一个按键。表~\ref{tab:usb-bugs} 按时间顺序列出每一步的现象、根因和修复；每一步只把串口日志实际证明的东西当作结论——ACK 不等于下游数据已经返回，“ready”也不等于收到了按键。
+这个驱动在 QEMU 上很快就能工作，到了真机（低速无线键盘接收器 \code{2a7a:8a47} 插在 3B+ 板载 LAN7515 第一级 Hub 的口 3，地址 4）却经历了九个阶段才读到第一个按键。表~\ref{tab:usb-bugs} 按时间顺序列出每一步的现象、根因和修复；每一步只把串口日志实际证明的东西当作结论——ACK 不等于下游数据已经返回，“ready”也不等于收到了按键。
 
 \begin{table}[htbp]
   \centering
@@ -1577,7 +1577,7 @@ usbkbd: first HID report mod=0 keys=f,0,0,0,0,0
 usbkbd_probe()
   -> 首次 arm 长期 interrupt-IN DMA 请求，随即返回，不等待传输
 DWC2 硬件按 bInterval 调度 IN 令牌
-  -> 低速键盘经 LAN951x 的 TT 执行 SSPLIT/CSPLIT
+  -> 低速键盘经 LAN7515 第一级 Hub 的 TT 执行 SSPLIT/CSPLIT
   -> 有报告时 DMA 写入缓冲：HCINT(6).XFERCOMPL -> HAINT -> IRQ 9
 dwc2_irq()                         硬中断 / HCD 快速路径
   -> SSPLIT ACK：就地记下 HFNUM，到 issue+2 微帧提交 CSPLIT
@@ -2029,7 +2029,7 @@ MT7601U 是一块常见的 USB 无线网卡（VID \code{148f}，PID \code{7601}�
     \toprule
     & BCM43430/43455 & MT7601U \\
     \midrule
-    总线 & SDIO（Arasan） & USB（DWC2 + LAN951x 集线器） \\
+    总线 & SDIO（Arasan） & USB（DWC2 + 板载集线器：3B+ 是 LAN7515，3B 是 LAN9514） \\
     类型 & FullMAC：固件完成扫描、关联 & SoftMAC：主机构造 802.11 帧 \\
     固件 & BIN + NVRAM + CLM，经背板写入 RAM & \code{MT7601U.BIN}，经 Bulk OUT 写入 MCU 的 ILM/DLM \\
     控制 & BCDC 命令 & MCU 命令（EP8 发、EP5 收）和寄存器读写 \\
@@ -2118,7 +2118,7 @@ IP/TCP send
 \subsection{USB 拓扑与枚举}
 \label{sec:mt7601u-topo}
 
-树莓派 3B 的 DWC2 只有一个根端口，板上固定接着 SMSC LAN9514 集线器，网卡插在集线器的外部端口上（图~\ref{fig:mt7601u-topo}）。\code{dwc2\_probe()} 调用 \code{dwc2\_init()}，先枚举集线器，再逐个端口上电（\code{SET\_PORT\_FEATURE(POWER)}）、读状态（\code{GET\_PORT\_STATUS}）、复位，给端口下的设备分配地址。新设备复位后地址为 0：主机先在地址 0 上读 8 字节设备描述符拿到 EP0 最大包长，再 \code{SET\_ADDRESS}，然后才读完整描述符。
+树莓派 3B 的 DWC2 只有一个根端口，板上固定接着 SMSC LAN9514 集线器，网卡插在集线器的外部端口上（图~\ref{fig:mt7601u-topo}）。这一节的日志和拓扑图是在 3B 上抓的；3B+ 上根端口接的是 LAN7515（第一级 Hub \code{424:2514}，见图~\ref{fig:usb-hw}），板载以太网换成第二级 Hub 后面的 LAN7800，网卡插在第一级 Hub 的某个下游口上，枚举和配置步骤完全相同。\code{dwc2\_probe()} 调用 \code{dwc2\_init()}，先枚举集线器，再逐个端口上电（\code{SET\_PORT\_FEATURE(POWER)}）、读状态（\code{GET\_PORT\_STATUS}）、复位，给端口下的设备分配地址。新设备复位后地址为 0：主机先在地址 0 上读 8 字节设备描述符拿到 EP0 最大包长，再 \code{SET\_ADDRESS}，然后才读完整描述符。
 
 \begin{txtcode}
 dwc2: firmware USB HCD power on                 经 VideoCore 邮箱给 USB 上电

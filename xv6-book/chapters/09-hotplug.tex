@@ -7,7 +7,7 @@
 \label{sec:usb-hotplug}
 
 键盘按键报告和 USB 拓扑变化是两种不同的事件。按键数据由键盘自己的
-interrupt-IN URB 接收；热插拔则由 LAN951x Hub 的 interrupt-IN endpoint
+interrupt-IN URB 接收；热插拔则由 LAN7515 第一级 Hub 的 interrupt-IN endpoint
 通知主机。当前 DWC2 为 Hub 的长期 URB 固定使用 channel 7，为唯一 HID
 数据 URB 使用 channel 6。Hub 空闲时会对 interrupt-IN 返回 NAK，HCD 按
 \code{bInterval} 重新调度请求；只有端口变化位图非零时才唤醒 Hub 事件
