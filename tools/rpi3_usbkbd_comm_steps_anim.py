@@ -930,6 +930,114 @@ def jk_timing(d, y):
     return ny
 
 
+PACE = [
+    ('端口 port', '物理', '插口 + D+/D− 导线 + VBUS\n焊在板子上，数量固定', 'Hub 上（下游口）；\nDWC2 的根口是 HPRT0', 'Hub 1 的口 3',
+     '硬件决定：插在哪个口\n就是哪个口', 'Hub 类请求 wIndex = 3；\nSPLIT 令牌 Port；HCSPLT.PRTADDR'),
+    ('地址 addr', '逻辑', '7 位编号 1–127\n复位后都是 0', '整个设备一个', '键盘 4 · Hub 1\n第二级 Hub 2 · 网卡 8',
+     '主机枚举时 SET_ADDRESS\n分配；拔插后重新分', '令牌 ADDR 字段；\nHCCHAR.DEVADDR'),
+    ('端点 EP', '逻辑', '设备内部的缓冲区 + 方向\nEP0 每个设备都有', '设备里，一个设备多个', '键盘 EP0、EP1 IN（0x81）\nHub EP0、EP1 IN',
+     '设备固件定好；主机读\n配置描述符才知道', '令牌 ENDP 字段；\nHCCHAR.EPNUM / EPDIR'),
+    ('通道 ch', '主机硬件', 'DWC2 里的收发引擎\n共 8 个，线上看不到', '主机控制器里', 'ch0 控制 · ch6 键盘\nch7 Hub 状态',
+     '驱动挑一个，每次用前\n写 HCCHAR 指向“地址+端点”', 'HCCHARn / HCSPLTn /\nHCTSIZn / HCINTn'),
+]
+
+
+def pace(d, y):
+    d.t(CX + 22, y + 20, '端口 · 地址 · 端点 · 通道：端口是物理的（插口和导线），地址和端点是逻辑的（编号），通道是主机里的硬件',
+        13.5, '#1f2328', bold=True)
+    y0 = y + 40
+    dash = lambda x, yy, w, h, col: d.o.append(
+        f'<rect x="{x}" y="{yy}" width="{w}" height="{h}" rx="5" fill="#fff" stroke="{col}" stroke-width="1.4" stroke-dasharray="5 3"/>')
+    cable = lambda x1, y1, x2, y2: d.o.append(
+        f'<path d="M{x1},{y1} H{(x1 + x2) / 2} V{y2} H{x2}" fill="none" stroke="#57606a" stroke-width="5" stroke-linejoin="round"/>')
+    port = lambda x, yy, lab: (d.r(x - 9, yy - 9, 18, 18, '#57606a', '#24292f', 1.2, 2),
+                               d.t(x, yy + 4, lab, 10, '#fff', 'middle', True))
+    C6, C7, C0 = R_, P_, O_
+    # DWC2
+    hx, hw, hh = CX + 22, 290, 236
+    d.r(hx, y0, hw, hh, '#f6f8fa', GREY_S, 1.4, 8)
+    d.t(hx + 14, y0 + 22, 'DWC2 主机控制器（SoC 里）', 13, '#1f2328', bold=True)
+    d.t(hx + 14, y0 + 40, '通道：主机侧的硬件，临时指向一个端点', 11, GREY_S)
+    for k, (ch, tgt, col) in enumerate((('ch0', '→ 当前请求的设备的 EP0', C0), ('ch6', '→ 地址 4 · EP1 IN（键盘）', C6),
+                                        ('ch7', '→ 地址 1 · EP1 IN（Hub 状态）', C7), ('ch1–5', '→ 网卡的批量端点', GREY_S))):
+        yy = y0 + 54 + k * 38
+        d.r(hx + 14, yy, hw - 50, 30, '#fff', col, 1.6, 6)
+        d.t(hx + 26, yy + 20, ch, 12.5, col, bold=True, mono=True)
+        d.t(hx + 76, yy + 20, tgt, 11.5, '#1f2328')
+    rpx, rpy = hx + hw, y0 + 120
+    port(rpx, rpy, 'R')
+    d.t(rpx + 14, rpy + 28, '根口 HPRT0', 10.5, GREY_S)
+    # Hub
+    bx, bw = CX + 420, 330
+    d.r(bx, y0, bw, hh, '#fbf8ff', P_, 1.6, 8)
+    d.t(bx + 22, y0 + 22, 'Hub 424:2514（LAN7515 里）', 13, P_, bold=True)
+    dash(bx + 22, y0 + 32, 150, 24, P_)
+    d.t(bx + 97, y0 + 49, '地址 1（逻辑）', 11.5, P_, 'middle', True)
+    for k, (ep, note, col) in enumerate((('EP0', '控制，双向', C0), ('EP1 IN 0x81', '中断，端口变化位图  ← ch7', C7))):
+        yy = y0 + 70 + k * 40
+        dash(bx + 22, yy, bw - 44, 30, col)
+        d.t(bx + 34, yy + 20, ep, 12, col, bold=True, mono=True)
+        d.t(bx + 124, yy + 20, note, 11, '#1f2328')
+    port(bx, rpy, '↑')
+    cable(rpx + 9, rpy, bx - 9, rpy)
+    d.t((rpx + bx) / 2, rpy - 12, '高速 480 Mb/s', 10.5, GREY_S, 'middle')
+    d.t(bx + 22, y0 + 172, '下游口（物理）：', 11.5, '#1f2328', bold=True)
+    pys = {}
+    for k in range(4):
+        px, py = bx + 150 + k * 44, y0 + 168
+        port(px, py, str(k + 1))
+        pys[k + 1] = (px, py)
+    d.t(bx + 22, y0 + 204, '口 1 → 第二级 Hub（地址 2）', 11, GREY_S)
+    d.t(bx + 22, y0 + 222, '口 2、4 空；口 3 → 键盘', 11, GREY_S)
+    # keyboard
+    kx, kw = CX + 900, CW - 900 - 22
+    d.r(kx, y0, kw, hh, '#fff8f8', R_, 1.6, 8)
+    d.t(kx + 22, y0 + 22, '键盘 2a7a:8a47（低速 1.5 Mb/s）', 13, R_, bold=True)
+    dash(kx + 22, y0 + 32, 250, 24, R_)
+    d.t(kx + 147, y0 + 49, '地址 4（逻辑，SET_ADDRESS 分的）', 11.5, R_, 'middle', True)
+    for k, (ep, note, col) in enumerate((('EP0', '控制，双向；枚举时用  ← ch0', C0),
+                                         ('EP1 IN 0x81', '中断，8 字节按键报告，10 ms  ← ch6', C6),
+                                         ('EP2 IN 0x82', '多媒体键（接口 1），xv6 不用', GREY_S))):
+        yy = y0 + 70 + k * 40
+        dash(kx + 22, yy, kw - 44, 30, col)
+        d.t(kx + 34, yy + 20, ep, 12, col, bold=True, mono=True)
+        d.t(kx + 130, yy + 20, note, 11, '#1f2328')
+    kpy = y0 + 210
+    port(kx, kpy, '↑')
+    p3x, p3y = pys[3]
+    d.o.append(f'<path d="M{p3x},{p3y + 9} V{kpy} H{kx - 9}" fill="none" stroke="#57606a" stroke-width="5" stroke-linejoin="round"/>')
+    gx = (bx + bw + kx) / 2
+    d.t(gx, kpy - 30, '物理：USB 线', 10.5, GREY_S, 'middle')
+    d.t(gx, kpy - 15, 'D+ / D− / VBUS / GND', 10.5, GREY_S, 'middle')
+    # legend
+    ly = y0 + hh + 22
+    d.o.append(f'<path d="M{CX + 40},{ly - 4} H{CX + 80}" stroke="#57606a" stroke-width="5"/>')
+    d.t(CX + 88, ly, '粗线和方块 = 物理（导线、插口）', 11.5, '#1f2328')
+    dash(CX + 330, ly - 14, 40, 16, GREY_S)
+    d.t(CX + 378, ly, '虚线框 = 逻辑编号（地址、端点）', 11.5, '#1f2328')
+    d.t(CX + 640, ly, '颜色 = 哪个通道指向这个端点', 11.5, '#1f2328')
+    # table
+    cols = [CX + 40, CX + 140, CX + 220, CX + 430, CX + 600, CX + 790, CX + 1010]
+    ty = ly + 30
+    for x, h in zip(cols, ['', '性质', '是什么', '在哪', '例子', '谁决定、何时', '出现在哪']):
+        d.t(x, ty, h, 12, GREY_S, bold=True)
+    for row in PACE:
+        cells = [c.split('\n') for c in row]
+        n = max(len(c) for c in cells)
+        for k, (x, c) in enumerate(zip(cols, cells)):
+            for j, line in enumerate(c):
+                col = {0: '#1f2328', 1: ('#24292f' if row[1] == '物理' else (B_ if row[1] == '逻辑' else G_))}.get(k, '#1f2328')
+                d.t(x, ty + 22 + j * 16, line, 12.3 if k < 2 else 11.8, col, bold=(k < 2))
+        ty += 8 + n * 16
+        d.o.append(f'<path d="M{CX + 36},{ty + 4} H{CX + CW - 30}" stroke="#eaeef2"/>')
+    ty += 26
+    for n in ['寻址一个端点 = 地址 + 端点号 + 方向（令牌里的 ADDR / ENDP，加上 IN 或 OUT）。口号不在普通令牌里，只在 Hub 类请求的 wIndex 和 SPLIT 令牌里出现（告诉 TT 转到哪个口）。',
+              '同一个口换插别的设备，会重新分地址；同一个设备换一个口插，地址也重新分。端点号是设备自己定的，不随口和地址变。xv6 的规则：第一级 Hub 下的设备地址 = 口号 + 1，所以口 3 → 地址 4。']:
+        d.t(CX + 40, ty, n, 11.8, '#333')
+        ty += 19
+    return ty
+
+
 def concept_card(d, y):
     rows = sum(len(r) for _, _, r in CONCEPT)
     y0 = y
@@ -945,6 +1053,7 @@ def concept_card(d, y):
             d.t(CX + 40, yy, name, 12.5, col, bold=True)
             d.t(CX + 140, yy, what, 12.5, '#1f2328')
             d.t(CX + 640, yy, note, 12, '#555')
+    yy = pace(d, yy + 24)
     yy = jk_timing(d, yy + 24)
     h = yy - y0 + 10
     d.o.insert(o0, f'<rect x="{CX}" y="{y0}" width="{CW}" height="{h}" rx="10" fill="#fff" stroke="#c9ced6" stroke-width="1.2"/>')
