@@ -179,6 +179,10 @@ kbd6: ch6 arm SSPLIT addr=2 ep1 IN DATA0 mps=8 HCDMA=c803b080 HCTSIZ=80008 HCCHA
 
 ## 步骤 6：通道 6 轮询（没按键 = NAK）
 
+![一次轮询画在硬件上](images/usbkbd-poll-hw.svg)
+
+（硬件连接图：`python3 tools/rpi3_usbkbd_poll_hw_svg.py`。真机上 NAK 由 CSPLIT 带回；QEMU 不模拟 TT，SSPLIT 直接得到 NAK 或数据。）
+
 DWC2 在这份驱动里没有周期调度表，一次只发一个事务，**轮询节奏由软件决定**：
 
 * NAK（`HCINT6 = 0x12` = NAK | ChHltd）：键盘状态没变。`dwc2_interrupt_rx_complete()` 释放通道 6，
