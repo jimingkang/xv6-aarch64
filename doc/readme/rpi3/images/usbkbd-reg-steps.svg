@@ -1,0 +1,678 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1290" height="2496" viewBox="0 0 1290 2496" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, Helvetica Neue, Arial, sans-serif">
+<rect width="1290" height="2496" fill="#ffffff"/>
+<text x="20" y="34" font-size="22" font-weight="bold" fill="#1f2328">USB 键盘枚举逐步演示：DWC2 寄存器、Hub 口、键盘内部状态（3B+ 实板日志）</text>
+<text x="20" y="58" font-size="13" fill="#57606a">每一拍对应 pi3bplus-usbkbd-bytes-trace2.log 里的一条请求；红字 = 这一拍改了的值。HCCHAR0 在地址 1 时的值按字段算出，其余寄存器值来自日志。</text>
+<rect x="20.0" y="70.0" width="1250.0" height="580.0" rx="6" fill="#fbfcfd" stroke="#d0d7de" stroke-width="1"/>
+<text x="30.0" y="93.0" font-size="14" fill="#0969da" font-weight="bold" text-anchor="start">① dwc2_init：给控制器上电、切主机模式、复位根口</text>
+<g class="spbtn" data-p="p0" data-a="reset" style="cursor:pointer"><rect x="856" y="76" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="896.0" y="92" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">⟲ 重来</text></g>
+<g class="spbtn" data-p="p0" data-a="prev" style="cursor:pointer"><rect x="942" y="76" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="982.0" y="92" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">◀ 上一步</text></g>
+<g class="spbtn" data-p="p0" data-a="next" style="cursor:pointer"><rect x="1028" y="76" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="1068.0" y="92" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">下一步 ▶</text></g>
+<g class="spbtn" data-p="p0" data-a="auto" style="cursor:pointer"><rect x="1114" y="76" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="1154.0" y="92" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">自动 ▷</text></g>
+<text id="p0-ctr" x="1264.0" y="93.0" font-size="12.5" fill="#1f2328" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace"></text>
+<rect x="28.0" y="110.0" width="232.0" height="44.0" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="1.5"/>
+<text x="144.0" y="128.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">sh（进程）</text>
+<text x="144.0" y="145.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">consoleread · sleep</text>
+<rect x="28.0" y="162.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="144.0" y="180.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">usbkbd_wq</text>
+<text x="144.0" y="197.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">usbkbd_rx_work</text>
+<rect x="28.0" y="214.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="144.0" y="232.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">system_wq / periodic_wq</text>
+<text x="144.0" y="249.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">urb_work · retry_work</text>
+<rect x="28.0" y="266.0" width="232.0" height="44.0" rx="6" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5"/>
+<text x="144.0" y="284.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">IRQ 9 顶半部</text>
+<text x="144.0" y="301.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">dwc2_irq · split 快路径</text>
+<rect x="28.0" y="318.0" width="232.0" height="44.0" rx="6" fill="#fbefff" stroke="#8250df" stroke-width="1.5"/>
+<text x="144.0" y="336.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">usb.c 总线核心</text>
+<text x="144.0" y="353.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">match · probe</text>
+<rect x="28.0" y="370.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="144.0" y="388.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">启动上下文</text>
+<text x="144.0" y="405.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">dwc2_init · control()</text>
+<rect x="28.0" y="430.0" width="232.0" height="96.0" rx="6" fill="#fff1e5" stroke="#bc4c00" stroke-width="1.4"/>
+<text x="144.0" y="447.0" font-size="12" fill="#bc4c00" font-weight="bold" text-anchor="middle">内存 DDR（DMA 缓冲）</text>
+<text x="36.0" y="467.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">ctrl_buf</text>
+<text id="p0-v-c:ctrlbuf" x="252.0" y="483.0" font-size="10.5" fill="#bc4c00" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="36.0" y="501.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">report[8] @0x003de080</text>
+<text id="p0-v-c:report" x="252.0" y="517.0" font-size="10.5" fill="#bc4c00" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="272.0" y="106.0" width="272.0" height="340.0" rx="6" fill="#fff" stroke="#0969da" stroke-width="1.8"/>
+<text x="408.0" y="124.0" font-size="12.5" fill="#0969da" font-weight="bold" text-anchor="middle">BCM2837 DWC2 0x3f980000（片内）</text>
+<rect x="278.0" y="132.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="146.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x008</text>
+<text x="320.0" y="146.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GAHBCFG</text>
+<text id="p0-v-r:GAHBCFG" x="532.0" y="146.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="154.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="168.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x00c</text>
+<text x="320.0" y="168.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GUSBCFG</text>
+<text id="p0-v-r:GUSBCFG" x="532.0" y="168.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="176.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="190.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x010</text>
+<text x="320.0" y="190.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GRSTCTL</text>
+<text id="p0-v-r:GRSTCTL" x="532.0" y="190.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="198.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="212.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x014</text>
+<text x="320.0" y="212.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GINTSTS</text>
+<text id="p0-v-r:GINTSTS" x="532.0" y="212.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="220.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="234.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x018</text>
+<text x="320.0" y="234.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GINTMSK</text>
+<text id="p0-v-r:GINTMSK" x="532.0" y="234.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="242.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="256.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x414</text>
+<text x="320.0" y="256.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HAINT</text>
+<text id="p0-v-r:HAINT" x="532.0" y="256.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="264.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="278.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x418</text>
+<text x="320.0" y="278.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HAINTMSK</text>
+<text id="p0-v-r:HAINTMSK" x="532.0" y="278.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="286.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="300.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x440</text>
+<text x="320.0" y="300.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HPRT0</text>
+<text id="p0-v-r:HPRT0" x="532.0" y="300.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="284.0" y="324.0" font-size="11" fill="#8250df" font-weight="bold" text-anchor="start">通道</text>
+<text id="p0-v-ch" x="350.0" y="324.0" font-size="12" fill="#8250df" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">ch0</text>
+<text x="532.0" y="324.0" font-size="10" fill="#57606a" font-weight="normal" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">0x500 + 0x20·n</text>
+<rect x="278.0" y="332.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="346.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+00</text>
+<text x="320.0" y="346.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCCHARn</text>
+<text id="p0-v-r:HCCHAR" x="532.0" y="346.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="354.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="368.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+04</text>
+<text x="320.0" y="368.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCSPLTn</text>
+<text id="p0-v-r:HCSPLT" x="532.0" y="368.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="376.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="390.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+08</text>
+<text x="320.0" y="390.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCINTn</text>
+<text id="p0-v-r:HCINT" x="532.0" y="390.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="398.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="412.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+10</text>
+<text x="320.0" y="412.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCTSIZn</text>
+<text id="p0-v-r:HCTSIZ" x="532.0" y="412.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="420.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="434.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+14</text>
+<text x="320.0" y="434.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCDMAn</text>
+<text id="p0-v-r:HCDMA" x="532.0" y="434.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="272.0" y="502.0" width="548.0" height="84.0" rx="5" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="280.0" y="516.0" font-size="10.5" fill="#8c959f" font-weight="bold" text-anchor="start">代码 / 字节</text>
+<g id="p0-code"></g>
+<path d="M554,190 H820" stroke="#4a90d9" stroke-width="3"/>
+<text x="558.0" y="185.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">D+</text>
+<path d="M554,210 H820" stroke="#4a90d9" stroke-width="3"/>
+<text x="558.0" y="205.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">D−</text>
+<text x="687.0" y="162.0" font-size="11.5" fill="#0969da" font-weight="bold" text-anchor="middle">高速差分对 480 Mb/s（DWC2 ↔ Hub）</text>
+<text x="687.0" y="246.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">主机 → 设备：令牌 + 数据（蓝 / 紫）</text>
+<text x="687.0" y="262.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">设备 → 主机：数据 / 握手（绿）</text>
+<text x="687.0" y="292.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">键盘是低速设备：DWC2 不直接跟它说话，</text>
+<text x="687.0" y="308.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">先把事务交给 Hub 的 TT（SSPLIT），</text>
+<text x="687.0" y="324.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">TT 在 1.5 Mb/s 线上自己去问键盘，</text>
+<text x="687.0" y="340.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">主机过 2 个微帧再用 CSPLIT 取结果</text>
+<text x="687.0" y="370.0" font-size="10.5" fill="#cf222e" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCINT：b0 完成 b1 停 b4 NAK</text>
+<text x="687.0" y="386.0" font-size="10.5" fill="#cf222e" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">b5 ACK b6 NYET b7 XACTERR</text>
+<text x="687.0" y="406.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCTSIZ PID：0 DATA0 2 DATA1 3 SETUP</text>
+<text x="687.0" y="426.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCSPLT：b31 使能 b16 CSPLIT</text>
+<text x="687.0" y="442.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">b13:7 Hub 地址 b6:0 口号</text>
+<rect x="830.0" y="106.0" width="432.0" height="168.0" rx="8" fill="#fff" stroke="#8250df" stroke-width="2.0"/>
+<text x="1046.0" y="126.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">LAN7515 内的 Hub 424:2514（地址 1，高速）</text>
+<rect x="840.0" y="138.0" width="412.0" height="22.0" rx="3" fill="#fbefff" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="153.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">口 3 wPortStatus</text>
+<text id="p0-v-c:portst" x="1244.0" y="153.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="164.0" width="412.0" height="22.0" rx="3" fill="#fbefff" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="179.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">口 3 wPortChange</text>
+<text id="p0-v-c:portch" x="1244.0" y="179.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="190.0" width="412.0" height="22.0" rx="3" fill="#fff1e5" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="205.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">TT 缓冲</text>
+<text id="p0-v-c:tt" x="1244.0" y="205.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="848.0" y="236.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">wPortStatus：b0 连接 b1 使能 b4 复位中 b8 供电 b9 低速</text>
+<text x="848.0" y="254.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">wPortChange：b0 C_CONNECTION b4 C_RESET（写 CLEAR_FEATURE 清）</text>
+<path d="M1030,274 V316" stroke="#d07a1c" stroke-width="3"/>
+<path d="M1044,274 V316" stroke="#d07a1c" stroke-width="3"/>
+<text x="1020.0" y="300.0" font-size="11" fill="#bc4c00" font-weight="bold" text-anchor="end">低速 D+/D− 1.5 Mb/s（Hub 口 3 ↔ 键盘）</text>
+<rect x="830.0" y="316.0" width="432.0" height="270.0" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="2.0"/>
+<text x="1046.0" y="336.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">键盘 2a7a:8a47（USB 1.1 低速，芯片内部状态）</text>
+<rect x="840.0" y="346.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="363.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">设备状态</text>
+<text id="p0-v-c:state" x="1244.0" y="363.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="375.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="392.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">地址</text>
+<text id="p0-v-c:addr" x="1244.0" y="392.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="404.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="421.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">EP0 最大包</text>
+<text id="p0-v-c:mps0" x="1244.0" y="421.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="433.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="450.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">当前配置</text>
+<text id="p0-v-c:cfg" x="1244.0" y="450.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="462.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="479.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">HID 协议</text>
+<text id="p0-v-c:proto" x="1244.0" y="479.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="491.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="508.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">Idle</text>
+<text id="p0-v-c:idle" x="1244.0" y="508.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="520.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="537.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">已读描述符</text>
+<text id="p0-v-c:desc" x="1244.0" y="537.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="549.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="566.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">EP1 IN 报告</text>
+<text id="p0-v-c:ep1" x="1244.0" y="566.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text id="p0-cap" x="645" y="616" font-size="13.5" fill="#1f2328" text-anchor="middle">在浏览器里打开，点「下一步」逐步播放（需要 JavaScript）</text>
+<text id="p0-cap2" x="645" y="638" font-size="12.5" fill="#57606a" text-anchor="middle"></text>
+<g id="p0-fx"></g>
+<rect x="20.0" y="674.0" width="1250.0" height="580.0" rx="6" fill="#fbfcfd" stroke="#d0d7de" stroke-width="1"/>
+<text x="30.0" y="697.0" font-size="14" fill="#0969da" font-weight="bold" text-anchor="start">② Hub 口 3：发现低速键盘并复位（ch0 → Hub 地址 1，不 split）</text>
+<g class="spbtn" data-p="p1" data-a="reset" style="cursor:pointer"><rect x="856" y="680" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="896.0" y="696" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">⟲ 重来</text></g>
+<g class="spbtn" data-p="p1" data-a="prev" style="cursor:pointer"><rect x="942" y="680" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="982.0" y="696" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">◀ 上一步</text></g>
+<g class="spbtn" data-p="p1" data-a="next" style="cursor:pointer"><rect x="1028" y="680" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="1068.0" y="696" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">下一步 ▶</text></g>
+<g class="spbtn" data-p="p1" data-a="auto" style="cursor:pointer"><rect x="1114" y="680" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="1154.0" y="696" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">自动 ▷</text></g>
+<text id="p1-ctr" x="1264.0" y="697.0" font-size="12.5" fill="#1f2328" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace"></text>
+<rect x="28.0" y="714.0" width="232.0" height="44.0" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="1.5"/>
+<text x="144.0" y="732.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">sh（进程）</text>
+<text x="144.0" y="749.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">consoleread · sleep</text>
+<rect x="28.0" y="766.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="144.0" y="784.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">usbkbd_wq</text>
+<text x="144.0" y="801.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">usbkbd_rx_work</text>
+<rect x="28.0" y="818.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="144.0" y="836.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">system_wq / periodic_wq</text>
+<text x="144.0" y="853.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">urb_work · retry_work</text>
+<rect x="28.0" y="870.0" width="232.0" height="44.0" rx="6" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5"/>
+<text x="144.0" y="888.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">IRQ 9 顶半部</text>
+<text x="144.0" y="905.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">dwc2_irq · split 快路径</text>
+<rect x="28.0" y="922.0" width="232.0" height="44.0" rx="6" fill="#fbefff" stroke="#8250df" stroke-width="1.5"/>
+<text x="144.0" y="940.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">usb.c 总线核心</text>
+<text x="144.0" y="957.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">match · probe</text>
+<rect x="28.0" y="974.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="144.0" y="992.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">启动上下文</text>
+<text x="144.0" y="1009.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">dwc2_init · control()</text>
+<rect x="28.0" y="1034.0" width="232.0" height="96.0" rx="6" fill="#fff1e5" stroke="#bc4c00" stroke-width="1.4"/>
+<text x="144.0" y="1051.0" font-size="12" fill="#bc4c00" font-weight="bold" text-anchor="middle">内存 DDR（DMA 缓冲）</text>
+<text x="36.0" y="1071.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">ctrl_buf</text>
+<text id="p1-v-c:ctrlbuf" x="252.0" y="1087.0" font-size="10.5" fill="#bc4c00" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="36.0" y="1105.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">report[8] @0x003de080</text>
+<text id="p1-v-c:report" x="252.0" y="1121.0" font-size="10.5" fill="#bc4c00" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="272.0" y="710.0" width="272.0" height="340.0" rx="6" fill="#fff" stroke="#0969da" stroke-width="1.8"/>
+<text x="408.0" y="728.0" font-size="12.5" fill="#0969da" font-weight="bold" text-anchor="middle">BCM2837 DWC2 0x3f980000（片内）</text>
+<rect x="278.0" y="736.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="750.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x008</text>
+<text x="320.0" y="750.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GAHBCFG</text>
+<text id="p1-v-r:GAHBCFG" x="532.0" y="750.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="758.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="772.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x00c</text>
+<text x="320.0" y="772.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GUSBCFG</text>
+<text id="p1-v-r:GUSBCFG" x="532.0" y="772.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="780.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="794.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x010</text>
+<text x="320.0" y="794.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GRSTCTL</text>
+<text id="p1-v-r:GRSTCTL" x="532.0" y="794.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="802.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="816.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x014</text>
+<text x="320.0" y="816.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GINTSTS</text>
+<text id="p1-v-r:GINTSTS" x="532.0" y="816.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="824.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="838.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x018</text>
+<text x="320.0" y="838.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GINTMSK</text>
+<text id="p1-v-r:GINTMSK" x="532.0" y="838.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="846.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="860.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x414</text>
+<text x="320.0" y="860.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HAINT</text>
+<text id="p1-v-r:HAINT" x="532.0" y="860.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="868.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="882.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x418</text>
+<text x="320.0" y="882.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HAINTMSK</text>
+<text id="p1-v-r:HAINTMSK" x="532.0" y="882.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="890.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="904.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x440</text>
+<text x="320.0" y="904.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HPRT0</text>
+<text id="p1-v-r:HPRT0" x="532.0" y="904.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="284.0" y="928.0" font-size="11" fill="#8250df" font-weight="bold" text-anchor="start">通道</text>
+<text id="p1-v-ch" x="350.0" y="928.0" font-size="12" fill="#8250df" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">ch0</text>
+<text x="532.0" y="928.0" font-size="10" fill="#57606a" font-weight="normal" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">0x500 + 0x20·n</text>
+<rect x="278.0" y="936.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="950.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+00</text>
+<text x="320.0" y="950.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCCHARn</text>
+<text id="p1-v-r:HCCHAR" x="532.0" y="950.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="958.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="972.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+04</text>
+<text x="320.0" y="972.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCSPLTn</text>
+<text id="p1-v-r:HCSPLT" x="532.0" y="972.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="980.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="994.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+08</text>
+<text x="320.0" y="994.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCINTn</text>
+<text id="p1-v-r:HCINT" x="532.0" y="994.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1002.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="1016.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+10</text>
+<text x="320.0" y="1016.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCTSIZn</text>
+<text id="p1-v-r:HCTSIZ" x="532.0" y="1016.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1024.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="1038.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+14</text>
+<text x="320.0" y="1038.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCDMAn</text>
+<text id="p1-v-r:HCDMA" x="532.0" y="1038.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="272.0" y="1106.0" width="548.0" height="84.0" rx="5" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="280.0" y="1120.0" font-size="10.5" fill="#8c959f" font-weight="bold" text-anchor="start">代码 / 字节</text>
+<g id="p1-code"></g>
+<path d="M554,794 H820" stroke="#4a90d9" stroke-width="3"/>
+<text x="558.0" y="789.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">D+</text>
+<path d="M554,814 H820" stroke="#4a90d9" stroke-width="3"/>
+<text x="558.0" y="809.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">D−</text>
+<text x="687.0" y="766.0" font-size="11.5" fill="#0969da" font-weight="bold" text-anchor="middle">高速差分对 480 Mb/s（DWC2 ↔ Hub）</text>
+<text x="687.0" y="850.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">主机 → 设备：令牌 + 数据（蓝 / 紫）</text>
+<text x="687.0" y="866.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">设备 → 主机：数据 / 握手（绿）</text>
+<text x="687.0" y="896.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">键盘是低速设备：DWC2 不直接跟它说话，</text>
+<text x="687.0" y="912.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">先把事务交给 Hub 的 TT（SSPLIT），</text>
+<text x="687.0" y="928.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">TT 在 1.5 Mb/s 线上自己去问键盘，</text>
+<text x="687.0" y="944.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">主机过 2 个微帧再用 CSPLIT 取结果</text>
+<text x="687.0" y="974.0" font-size="10.5" fill="#cf222e" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCINT：b0 完成 b1 停 b4 NAK</text>
+<text x="687.0" y="990.0" font-size="10.5" fill="#cf222e" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">b5 ACK b6 NYET b7 XACTERR</text>
+<text x="687.0" y="1010.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCTSIZ PID：0 DATA0 2 DATA1 3 SETUP</text>
+<text x="687.0" y="1030.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCSPLT：b31 使能 b16 CSPLIT</text>
+<text x="687.0" y="1046.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">b13:7 Hub 地址 b6:0 口号</text>
+<rect x="830.0" y="710.0" width="432.0" height="168.0" rx="8" fill="#fff" stroke="#8250df" stroke-width="2.0"/>
+<text x="1046.0" y="730.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">LAN7515 内的 Hub 424:2514（地址 1，高速）</text>
+<rect x="840.0" y="742.0" width="412.0" height="22.0" rx="3" fill="#fbefff" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="757.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">口 3 wPortStatus</text>
+<text id="p1-v-c:portst" x="1244.0" y="757.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="768.0" width="412.0" height="22.0" rx="3" fill="#fbefff" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="783.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">口 3 wPortChange</text>
+<text id="p1-v-c:portch" x="1244.0" y="783.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="794.0" width="412.0" height="22.0" rx="3" fill="#fff1e5" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="809.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">TT 缓冲</text>
+<text id="p1-v-c:tt" x="1244.0" y="809.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="848.0" y="840.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">wPortStatus：b0 连接 b1 使能 b4 复位中 b8 供电 b9 低速</text>
+<text x="848.0" y="858.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">wPortChange：b0 C_CONNECTION b4 C_RESET（写 CLEAR_FEATURE 清）</text>
+<path d="M1030,878 V920" stroke="#d07a1c" stroke-width="3"/>
+<path d="M1044,878 V920" stroke="#d07a1c" stroke-width="3"/>
+<text x="1020.0" y="904.0" font-size="11" fill="#bc4c00" font-weight="bold" text-anchor="end">低速 D+/D− 1.5 Mb/s（Hub 口 3 ↔ 键盘）</text>
+<rect x="830.0" y="920.0" width="432.0" height="270.0" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="2.0"/>
+<text x="1046.0" y="940.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">键盘 2a7a:8a47（USB 1.1 低速，芯片内部状态）</text>
+<rect x="840.0" y="950.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="967.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">设备状态</text>
+<text id="p1-v-c:state" x="1244.0" y="967.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="979.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="996.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">地址</text>
+<text id="p1-v-c:addr" x="1244.0" y="996.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1008.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1025.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">EP0 最大包</text>
+<text id="p1-v-c:mps0" x="1244.0" y="1025.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1037.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1054.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">当前配置</text>
+<text id="p1-v-c:cfg" x="1244.0" y="1054.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1066.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1083.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">HID 协议</text>
+<text id="p1-v-c:proto" x="1244.0" y="1083.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1095.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1112.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">Idle</text>
+<text id="p1-v-c:idle" x="1244.0" y="1112.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1124.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1141.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">已读描述符</text>
+<text id="p1-v-c:desc" x="1244.0" y="1141.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1153.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1170.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">EP1 IN 报告</text>
+<text id="p1-v-c:ep1" x="1244.0" y="1170.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text id="p1-cap" x="645" y="1220" font-size="13.5" fill="#1f2328" text-anchor="middle">在浏览器里打开，点「下一步」逐步播放（需要 JavaScript）</text>
+<text id="p1-cap2" x="645" y="1242" font-size="12.5" fill="#57606a" text-anchor="middle"></text>
+<g id="p1-fx"></g>
+<rect x="20.0" y="1278.0" width="1250.0" height="580.0" rx="6" fill="#fbfcfd" stroke="#d0d7de" stroke-width="1"/>
+<text x="30.0" y="1301.0" font-size="14" fill="#0969da" font-weight="bold" text-anchor="start">③ 键盘枚举：每个标准请求 = 一次经 TT 的 split 控制传输（SETUP / 数据 / 状态三段）</text>
+<g class="spbtn" data-p="p2" data-a="reset" style="cursor:pointer"><rect x="856" y="1284" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="896.0" y="1300" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">⟲ 重来</text></g>
+<g class="spbtn" data-p="p2" data-a="prev" style="cursor:pointer"><rect x="942" y="1284" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="982.0" y="1300" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">◀ 上一步</text></g>
+<g class="spbtn" data-p="p2" data-a="next" style="cursor:pointer"><rect x="1028" y="1284" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="1068.0" y="1300" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">下一步 ▶</text></g>
+<g class="spbtn" data-p="p2" data-a="auto" style="cursor:pointer"><rect x="1114" y="1284" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="1154.0" y="1300" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">自动 ▷</text></g>
+<text id="p2-ctr" x="1264.0" y="1301.0" font-size="12.5" fill="#1f2328" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace"></text>
+<rect x="28.0" y="1318.0" width="232.0" height="44.0" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="1.5"/>
+<text x="144.0" y="1336.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">sh（进程）</text>
+<text x="144.0" y="1353.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">consoleread · sleep</text>
+<rect x="28.0" y="1370.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="144.0" y="1388.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">usbkbd_wq</text>
+<text x="144.0" y="1405.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">usbkbd_rx_work</text>
+<rect x="28.0" y="1422.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="144.0" y="1440.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">system_wq / periodic_wq</text>
+<text x="144.0" y="1457.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">urb_work · retry_work</text>
+<rect x="28.0" y="1474.0" width="232.0" height="44.0" rx="6" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5"/>
+<text x="144.0" y="1492.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">IRQ 9 顶半部</text>
+<text x="144.0" y="1509.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">dwc2_irq · split 快路径</text>
+<rect x="28.0" y="1526.0" width="232.0" height="44.0" rx="6" fill="#fbefff" stroke="#8250df" stroke-width="1.5"/>
+<text x="144.0" y="1544.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">usb.c 总线核心</text>
+<text x="144.0" y="1561.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">match · probe</text>
+<rect x="28.0" y="1578.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="144.0" y="1596.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">启动上下文</text>
+<text x="144.0" y="1613.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">dwc2_init · control()</text>
+<rect x="28.0" y="1638.0" width="232.0" height="96.0" rx="6" fill="#fff1e5" stroke="#bc4c00" stroke-width="1.4"/>
+<text x="144.0" y="1655.0" font-size="12" fill="#bc4c00" font-weight="bold" text-anchor="middle">内存 DDR（DMA 缓冲）</text>
+<text x="36.0" y="1675.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">ctrl_buf</text>
+<text id="p2-v-c:ctrlbuf" x="252.0" y="1691.0" font-size="10.5" fill="#bc4c00" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="36.0" y="1709.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">report[8] @0x003de080</text>
+<text id="p2-v-c:report" x="252.0" y="1725.0" font-size="10.5" fill="#bc4c00" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="272.0" y="1314.0" width="272.0" height="340.0" rx="6" fill="#fff" stroke="#0969da" stroke-width="1.8"/>
+<text x="408.0" y="1332.0" font-size="12.5" fill="#0969da" font-weight="bold" text-anchor="middle">BCM2837 DWC2 0x3f980000（片内）</text>
+<rect x="278.0" y="1340.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="1354.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x008</text>
+<text x="320.0" y="1354.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GAHBCFG</text>
+<text id="p2-v-r:GAHBCFG" x="532.0" y="1354.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1362.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="1376.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x00c</text>
+<text x="320.0" y="1376.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GUSBCFG</text>
+<text id="p2-v-r:GUSBCFG" x="532.0" y="1376.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1384.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="1398.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x010</text>
+<text x="320.0" y="1398.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GRSTCTL</text>
+<text id="p2-v-r:GRSTCTL" x="532.0" y="1398.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1406.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="1420.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x014</text>
+<text x="320.0" y="1420.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GINTSTS</text>
+<text id="p2-v-r:GINTSTS" x="532.0" y="1420.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1428.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="1442.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x018</text>
+<text x="320.0" y="1442.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GINTMSK</text>
+<text id="p2-v-r:GINTMSK" x="532.0" y="1442.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1450.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="1464.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x414</text>
+<text x="320.0" y="1464.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HAINT</text>
+<text id="p2-v-r:HAINT" x="532.0" y="1464.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1472.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="1486.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x418</text>
+<text x="320.0" y="1486.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HAINTMSK</text>
+<text id="p2-v-r:HAINTMSK" x="532.0" y="1486.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1494.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="1508.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x440</text>
+<text x="320.0" y="1508.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HPRT0</text>
+<text id="p2-v-r:HPRT0" x="532.0" y="1508.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="284.0" y="1532.0" font-size="11" fill="#8250df" font-weight="bold" text-anchor="start">通道</text>
+<text id="p2-v-ch" x="350.0" y="1532.0" font-size="12" fill="#8250df" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">ch0</text>
+<text x="532.0" y="1532.0" font-size="10" fill="#57606a" font-weight="normal" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">0x500 + 0x20·n</text>
+<rect x="278.0" y="1540.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="1554.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+00</text>
+<text x="320.0" y="1554.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCCHARn</text>
+<text id="p2-v-r:HCCHAR" x="532.0" y="1554.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1562.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="1576.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+04</text>
+<text x="320.0" y="1576.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCSPLTn</text>
+<text id="p2-v-r:HCSPLT" x="532.0" y="1576.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1584.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="1598.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+08</text>
+<text x="320.0" y="1598.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCINTn</text>
+<text id="p2-v-r:HCINT" x="532.0" y="1598.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1606.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="1620.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+10</text>
+<text x="320.0" y="1620.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCTSIZn</text>
+<text id="p2-v-r:HCTSIZ" x="532.0" y="1620.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1628.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="1642.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+14</text>
+<text x="320.0" y="1642.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCDMAn</text>
+<text id="p2-v-r:HCDMA" x="532.0" y="1642.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="272.0" y="1710.0" width="548.0" height="84.0" rx="5" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="280.0" y="1724.0" font-size="10.5" fill="#8c959f" font-weight="bold" text-anchor="start">代码 / 字节</text>
+<g id="p2-code"></g>
+<path d="M554,1398 H820" stroke="#4a90d9" stroke-width="3"/>
+<text x="558.0" y="1393.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">D+</text>
+<path d="M554,1418 H820" stroke="#4a90d9" stroke-width="3"/>
+<text x="558.0" y="1413.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">D−</text>
+<text x="687.0" y="1370.0" font-size="11.5" fill="#0969da" font-weight="bold" text-anchor="middle">高速差分对 480 Mb/s（DWC2 ↔ Hub）</text>
+<text x="687.0" y="1454.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">主机 → 设备：令牌 + 数据（蓝 / 紫）</text>
+<text x="687.0" y="1470.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">设备 → 主机：数据 / 握手（绿）</text>
+<text x="687.0" y="1500.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">键盘是低速设备：DWC2 不直接跟它说话，</text>
+<text x="687.0" y="1516.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">先把事务交给 Hub 的 TT（SSPLIT），</text>
+<text x="687.0" y="1532.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">TT 在 1.5 Mb/s 线上自己去问键盘，</text>
+<text x="687.0" y="1548.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">主机过 2 个微帧再用 CSPLIT 取结果</text>
+<text x="687.0" y="1578.0" font-size="10.5" fill="#cf222e" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCINT：b0 完成 b1 停 b4 NAK</text>
+<text x="687.0" y="1594.0" font-size="10.5" fill="#cf222e" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">b5 ACK b6 NYET b7 XACTERR</text>
+<text x="687.0" y="1614.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCTSIZ PID：0 DATA0 2 DATA1 3 SETUP</text>
+<text x="687.0" y="1634.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCSPLT：b31 使能 b16 CSPLIT</text>
+<text x="687.0" y="1650.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">b13:7 Hub 地址 b6:0 口号</text>
+<rect x="830.0" y="1314.0" width="432.0" height="168.0" rx="8" fill="#fff" stroke="#8250df" stroke-width="2.0"/>
+<text x="1046.0" y="1334.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">LAN7515 内的 Hub 424:2514（地址 1，高速）</text>
+<rect x="840.0" y="1346.0" width="412.0" height="22.0" rx="3" fill="#fbefff" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="1361.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">口 3 wPortStatus</text>
+<text id="p2-v-c:portst" x="1244.0" y="1361.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1372.0" width="412.0" height="22.0" rx="3" fill="#fbefff" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="1387.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">口 3 wPortChange</text>
+<text id="p2-v-c:portch" x="1244.0" y="1387.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1398.0" width="412.0" height="22.0" rx="3" fill="#fff1e5" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="1413.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">TT 缓冲</text>
+<text id="p2-v-c:tt" x="1244.0" y="1413.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="848.0" y="1444.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">wPortStatus：b0 连接 b1 使能 b4 复位中 b8 供电 b9 低速</text>
+<text x="848.0" y="1462.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">wPortChange：b0 C_CONNECTION b4 C_RESET（写 CLEAR_FEATURE 清）</text>
+<path d="M1030,1482 V1524" stroke="#d07a1c" stroke-width="3"/>
+<path d="M1044,1482 V1524" stroke="#d07a1c" stroke-width="3"/>
+<text x="1020.0" y="1508.0" font-size="11" fill="#bc4c00" font-weight="bold" text-anchor="end">低速 D+/D− 1.5 Mb/s（Hub 口 3 ↔ 键盘）</text>
+<rect x="830.0" y="1524.0" width="432.0" height="270.0" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="2.0"/>
+<text x="1046.0" y="1544.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">键盘 2a7a:8a47（USB 1.1 低速，芯片内部状态）</text>
+<rect x="840.0" y="1554.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1571.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">设备状态</text>
+<text id="p2-v-c:state" x="1244.0" y="1571.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1583.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1600.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">地址</text>
+<text id="p2-v-c:addr" x="1244.0" y="1600.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1612.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1629.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">EP0 最大包</text>
+<text id="p2-v-c:mps0" x="1244.0" y="1629.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1641.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1658.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">当前配置</text>
+<text id="p2-v-c:cfg" x="1244.0" y="1658.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1670.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1687.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">HID 协议</text>
+<text id="p2-v-c:proto" x="1244.0" y="1687.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1699.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1716.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">Idle</text>
+<text id="p2-v-c:idle" x="1244.0" y="1716.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1728.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1745.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">已读描述符</text>
+<text id="p2-v-c:desc" x="1244.0" y="1745.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1757.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="1774.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">EP1 IN 报告</text>
+<text id="p2-v-c:ep1" x="1244.0" y="1774.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text id="p2-cap" x="645" y="1824" font-size="13.5" fill="#1f2328" text-anchor="middle">在浏览器里打开，点「下一步」逐步播放（需要 JavaScript）</text>
+<text id="p2-cap2" x="645" y="1846" font-size="12.5" fill="#57606a" text-anchor="middle"></text>
+<g id="p2-fx"></g>
+<rect x="20.0" y="1882.0" width="1250.0" height="580.0" rx="6" fill="#fbfcfd" stroke="#d0d7de" stroke-width="1"/>
+<text x="30.0" y="1905.0" font-size="14" fill="#0969da" font-weight="bold" text-anchor="start">④ 运行期：ch6 每 10 ms 轮询，按下 l 时报告一路走到 sh</text>
+<g class="spbtn" data-p="p3" data-a="reset" style="cursor:pointer"><rect x="856" y="1888" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="896.0" y="1904" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">⟲ 重来</text></g>
+<g class="spbtn" data-p="p3" data-a="prev" style="cursor:pointer"><rect x="942" y="1888" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="982.0" y="1904" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">◀ 上一步</text></g>
+<g class="spbtn" data-p="p3" data-a="next" style="cursor:pointer"><rect x="1028" y="1888" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="1068.0" y="1904" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">下一步 ▶</text></g>
+<g class="spbtn" data-p="p3" data-a="auto" style="cursor:pointer"><rect x="1114" y="1888" width="80" height="24" rx="5" fill="#fff" stroke="#0969da"/><text x="1154.0" y="1904" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold">自动 ▷</text></g>
+<text id="p3-ctr" x="1264.0" y="1905.0" font-size="12.5" fill="#1f2328" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace"></text>
+<rect x="28.0" y="1922.0" width="232.0" height="44.0" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="1.5"/>
+<text x="144.0" y="1940.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">sh（进程）</text>
+<text x="144.0" y="1957.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">consoleread · sleep</text>
+<rect x="28.0" y="1974.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="144.0" y="1992.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">usbkbd_wq</text>
+<text x="144.0" y="2009.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">usbkbd_rx_work</text>
+<rect x="28.0" y="2026.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="144.0" y="2044.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">system_wq / periodic_wq</text>
+<text x="144.0" y="2061.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">urb_work · retry_work</text>
+<rect x="28.0" y="2078.0" width="232.0" height="44.0" rx="6" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5"/>
+<text x="144.0" y="2096.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">IRQ 9 顶半部</text>
+<text x="144.0" y="2113.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">dwc2_irq · split 快路径</text>
+<rect x="28.0" y="2130.0" width="232.0" height="44.0" rx="6" fill="#fbefff" stroke="#8250df" stroke-width="1.5"/>
+<text x="144.0" y="2148.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">usb.c 总线核心</text>
+<text x="144.0" y="2165.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">match · probe</text>
+<rect x="28.0" y="2182.0" width="232.0" height="44.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="144.0" y="2200.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">启动上下文</text>
+<text x="144.0" y="2217.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">dwc2_init · control()</text>
+<rect x="28.0" y="2242.0" width="232.0" height="96.0" rx="6" fill="#fff1e5" stroke="#bc4c00" stroke-width="1.4"/>
+<text x="144.0" y="2259.0" font-size="12" fill="#bc4c00" font-weight="bold" text-anchor="middle">内存 DDR（DMA 缓冲）</text>
+<text x="36.0" y="2279.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">ctrl_buf</text>
+<text id="p3-v-c:ctrlbuf" x="252.0" y="2295.0" font-size="10.5" fill="#bc4c00" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="36.0" y="2313.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">report[8] @0x003de080</text>
+<text id="p3-v-c:report" x="252.0" y="2329.0" font-size="10.5" fill="#bc4c00" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="272.0" y="1918.0" width="272.0" height="340.0" rx="6" fill="#fff" stroke="#0969da" stroke-width="1.8"/>
+<text x="408.0" y="1936.0" font-size="12.5" fill="#0969da" font-weight="bold" text-anchor="middle">BCM2837 DWC2 0x3f980000（片内）</text>
+<rect x="278.0" y="1944.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="1958.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x008</text>
+<text x="320.0" y="1958.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GAHBCFG</text>
+<text id="p3-v-r:GAHBCFG" x="532.0" y="1958.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1966.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="1980.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x00c</text>
+<text x="320.0" y="1980.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GUSBCFG</text>
+<text id="p3-v-r:GUSBCFG" x="532.0" y="1980.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="1988.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="2002.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x010</text>
+<text x="320.0" y="2002.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GRSTCTL</text>
+<text id="p3-v-r:GRSTCTL" x="532.0" y="2002.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="2010.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="2024.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x014</text>
+<text x="320.0" y="2024.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GINTSTS</text>
+<text id="p3-v-r:GINTSTS" x="532.0" y="2024.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="2032.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="2046.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x018</text>
+<text x="320.0" y="2046.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">GINTMSK</text>
+<text id="p3-v-r:GINTMSK" x="532.0" y="2046.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="2054.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="2068.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x414</text>
+<text x="320.0" y="2068.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HAINT</text>
+<text id="p3-v-r:HAINT" x="532.0" y="2068.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="2076.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="2090.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x418</text>
+<text x="320.0" y="2090.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HAINTMSK</text>
+<text id="p3-v-r:HAINTMSK" x="532.0" y="2090.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="2098.0" width="260.0" height="20.0" rx="3" fill="#ddf4ff" stroke="#b6d4f2" stroke-width="0.8"/>
+<text x="284.0" y="2112.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">0x440</text>
+<text x="320.0" y="2112.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HPRT0</text>
+<text id="p3-v-r:HPRT0" x="532.0" y="2112.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="284.0" y="2136.0" font-size="11" fill="#8250df" font-weight="bold" text-anchor="start">通道</text>
+<text id="p3-v-ch" x="350.0" y="2136.0" font-size="12" fill="#8250df" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">ch0</text>
+<text x="532.0" y="2136.0" font-size="10" fill="#57606a" font-weight="normal" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">0x500 + 0x20·n</text>
+<rect x="278.0" y="2144.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="2158.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+00</text>
+<text x="320.0" y="2158.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCCHARn</text>
+<text id="p3-v-r:HCCHAR" x="532.0" y="2158.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="2166.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="2180.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+04</text>
+<text x="320.0" y="2180.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCSPLTn</text>
+<text id="p3-v-r:HCSPLT" x="532.0" y="2180.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="2188.0" width="260.0" height="20.0" rx="3" fill="#fff5f5" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="2202.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+08</text>
+<text x="320.0" y="2202.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCINTn</text>
+<text id="p3-v-r:HCINT" x="532.0" y="2202.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="2210.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="2224.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+10</text>
+<text x="320.0" y="2224.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCTSIZn</text>
+<text id="p3-v-r:HCTSIZ" x="532.0" y="2224.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="278.0" y="2232.0" width="260.0" height="20.0" rx="3" fill="#f3eefc" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="284.0" y="2246.5" font-size="10" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">+14</text>
+<text x="320.0" y="2246.5" font-size="11" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">HCDMAn</text>
+<text id="p3-v-r:HCDMA" x="532.0" y="2246.5" font-size="11" fill="#0969da" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="272.0" y="2314.0" width="548.0" height="84.0" rx="5" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="280.0" y="2328.0" font-size="10.5" fill="#8c959f" font-weight="bold" text-anchor="start">代码 / 字节</text>
+<g id="p3-code"></g>
+<path d="M554,2002 H820" stroke="#4a90d9" stroke-width="3"/>
+<text x="558.0" y="1997.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">D+</text>
+<path d="M554,2022 H820" stroke="#4a90d9" stroke-width="3"/>
+<text x="558.0" y="2017.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">D−</text>
+<text x="687.0" y="1974.0" font-size="11.5" fill="#0969da" font-weight="bold" text-anchor="middle">高速差分对 480 Mb/s（DWC2 ↔ Hub）</text>
+<text x="687.0" y="2058.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">主机 → 设备：令牌 + 数据（蓝 / 紫）</text>
+<text x="687.0" y="2074.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">设备 → 主机：数据 / 握手（绿）</text>
+<text x="687.0" y="2104.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">键盘是低速设备：DWC2 不直接跟它说话，</text>
+<text x="687.0" y="2120.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">先把事务交给 Hub 的 TT（SSPLIT），</text>
+<text x="687.0" y="2136.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">TT 在 1.5 Mb/s 线上自己去问键盘，</text>
+<text x="687.0" y="2152.0" font-size="11" fill="#57606a" font-weight="normal" text-anchor="middle">主机过 2 个微帧再用 CSPLIT 取结果</text>
+<text x="687.0" y="2182.0" font-size="10.5" fill="#cf222e" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCINT：b0 完成 b1 停 b4 NAK</text>
+<text x="687.0" y="2198.0" font-size="10.5" fill="#cf222e" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">b5 ACK b6 NYET b7 XACTERR</text>
+<text x="687.0" y="2218.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCTSIZ PID：0 DATA0 2 DATA1 3 SETUP</text>
+<text x="687.0" y="2238.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">HCSPLT：b31 使能 b16 CSPLIT</text>
+<text x="687.0" y="2254.0" font-size="10.5" fill="#8250df" font-weight="normal" text-anchor="middle" font-family="Menlo, DejaVu Sans Mono, monospace">b13:7 Hub 地址 b6:0 口号</text>
+<rect x="830.0" y="1918.0" width="432.0" height="168.0" rx="8" fill="#fff" stroke="#8250df" stroke-width="2.0"/>
+<text x="1046.0" y="1938.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">LAN7515 内的 Hub 424:2514（地址 1，高速）</text>
+<rect x="840.0" y="1950.0" width="412.0" height="22.0" rx="3" fill="#fbefff" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="1965.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">口 3 wPortStatus</text>
+<text id="p3-v-c:portst" x="1244.0" y="1965.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="1976.0" width="412.0" height="22.0" rx="3" fill="#fbefff" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="1991.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">口 3 wPortChange</text>
+<text id="p3-v-c:portch" x="1244.0" y="1991.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="2002.0" width="412.0" height="22.0" rx="3" fill="#fff1e5" stroke="#d8c8f4" stroke-width="0.8"/>
+<text x="848.0" y="2017.5" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">TT 缓冲</text>
+<text id="p3-v-c:tt" x="1244.0" y="2017.5" font-size="11" fill="#8250df" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text x="848.0" y="2048.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">wPortStatus：b0 连接 b1 使能 b4 复位中 b8 供电 b9 低速</text>
+<text x="848.0" y="2066.0" font-size="10.5" fill="#57606a" font-weight="normal" text-anchor="start" font-family="Menlo, DejaVu Sans Mono, monospace">wPortChange：b0 C_CONNECTION b4 C_RESET（写 CLEAR_FEATURE 清）</text>
+<path d="M1030,2086 V2128" stroke="#d07a1c" stroke-width="3"/>
+<path d="M1044,2086 V2128" stroke="#d07a1c" stroke-width="3"/>
+<text x="1020.0" y="2112.0" font-size="11" fill="#bc4c00" font-weight="bold" text-anchor="end">低速 D+/D− 1.5 Mb/s（Hub 口 3 ↔ 键盘）</text>
+<rect x="830.0" y="2128.0" width="432.0" height="270.0" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="2.0"/>
+<text x="1046.0" y="2148.0" font-size="13" fill="#1f2328" font-weight="bold" text-anchor="middle">键盘 2a7a:8a47（USB 1.1 低速，芯片内部状态）</text>
+<rect x="840.0" y="2158.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="2175.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">设备状态</text>
+<text id="p3-v-c:state" x="1244.0" y="2175.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="2187.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="2204.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">地址</text>
+<text id="p3-v-c:addr" x="1244.0" y="2204.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="2216.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="2233.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">EP0 最大包</text>
+<text id="p3-v-c:mps0" x="1244.0" y="2233.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="2245.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="2262.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">当前配置</text>
+<text id="p3-v-c:cfg" x="1244.0" y="2262.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="2274.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="2291.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">HID 协议</text>
+<text id="p3-v-c:proto" x="1244.0" y="2291.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="2303.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="2320.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">Idle</text>
+<text id="p3-v-c:idle" x="1244.0" y="2320.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="2332.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="2349.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">已读描述符</text>
+<text id="p3-v-c:desc" x="1244.0" y="2349.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<rect x="840.0" y="2361.0" width="412.0" height="25.0" rx="3" fill="#dafbe1" stroke="#b7dfc0" stroke-width="0.8"/>
+<text x="848.0" y="2378.0" font-size="11.5" fill="#1f2328" font-weight="bold" text-anchor="start">EP1 IN 报告</text>
+<text id="p3-v-c:ep1" x="1244.0" y="2378.0" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="end" font-family="Menlo, DejaVu Sans Mono, monospace">—</text>
+<text id="p3-cap" x="645" y="2428" font-size="13.5" fill="#1f2328" text-anchor="middle">在浏览器里打开，点「下一步」逐步播放（需要 JavaScript）</text>
+<text id="p3-cap2" x="645" y="2450" font-size="12.5" fill="#57606a" text-anchor="middle"></text>
+<g id="p3-fx"></g>
+<script type="text/javascript"><![CDATA[
+window.USBKBD_PANELS={"p0":{"beats":[{"cap":"mailbox SET_POWER_STATE(USB HCD)：VideoCore 先给 USB 控制器上电；读 GSNPSID = 4f54280a（Synopsys OTG 2.80a 核）","cap2":"日志：kbd1: dwc2_init: mailbox SET_POWER_STATE(USB HCD) done, GSNPSID=4f54280a","acts":[["sw","boot"],["hl","dwc2"],["code",["dwc2_init():","  mbox_set_power(USB_HCD, on);","  rd(GSNPSID) == 0x4f54280a"]]]},{"cap":"GRSTCTL.CSFTRST（bit0）= 1：核心软复位；硬件做完自己清 0，再等 AHBIDLE（bit31）= 1","cap2":"复位只清控制器内部状态，D+/D− 上还没有任何动作","acts":[["rv","GRSTCTL","0x00000001"],["code",["wr(GRSTCTL, CSFTRST);","while(rd(GRSTCTL) & CSFTRST) ;","while(!(rd(GRSTCTL) & AHBIDLE)) ;"]]]},{"cap":"GUSBCFG.FORCEHOST（bit29）= 1：OTG 核强制当主机；GINTSTS.CURMOD（bit0）读回 1 = 已在 host 模式","cap2":"日志：GUSBCFG.FORCEHOST -> GINTSTS.CURMOD=host","acts":[["rv","GRSTCTL","0x80000000"],["rv","GUSBCFG","b29=1"],["rv","GINTSTS","CURMOD=1"]]},{"cap":"GAHBCFG = DMA_EN（b5）| GLBL_INTR_EN（b0）= 0x21：通道用 DMA 搬数据，总中断打开；GINTMSK 只开 HCHINT（b25）","cap2":"从此“某个通道停了”才会拉 IRQ 9；端口变化等别的中断都不开","acts":[["rv","GAHBCFG","0x00000021"],["rv","GINTMSK","0x02000000"],["code",["wr(GAHBCFG, GAHBCFG_DMA_EN | GAHBCFG_GLBL_INTR_EN);","wr(GINTMSK, GINTSTS_HCHINT);   // IRQ 9"]]]},{"cap":"HPRT0.PWR（b12）= 1：根口开 VBUS；CONNSTS（b0）= 1、CONNDET（b1）= 1：线上看到了设备（板载 Hub）","cap2":"HPRT0 的 b1/b3/b5 是“写 1 清”位，改其他位时要先屏蔽掉它们（HPRT_W1C）","acts":[["rv","HPRT0","0x00001003"],["hl","b:hub"]]},{"cap":"HPRT0.RST（b8）= 1 保持 50 ms：PHY 在 D+/D− 上打 SE0 复位；高速设备在复位中回 Chirp K，主机回 K-J 序列","cap2":"这就是 usb-chirp-timing.svg 里那段波形","acts":[["rv","HPRT0","0x00001103"],["hs","SE0 复位 50 ms","r","#57606a"],["hs","Chirp K","l"],["hs","K-J-K-J","r","#57606a"]]},{"cap":"清 RST → ENA（b2）、ENCHNG（b3）= 1，SPD（b18:17）= 0 = 高速：日志 host hprt=100f；之后每 125 µs 发一个 SOF","cap2":"日志：dwc2: host hprt=100f · root port HPRT0: PWR -> CONNSTS -> RST 50ms -> ENA, speed=high","acts":[["rv","HPRT0","0x0000100f"],["hs","SOF 每 125 µs","r","#57606a"]]},{"cap":"根设备是 LAN7515 里的 Hub 424:2514（高速）：GET_DESCRIPTOR → SET_ADDRESS 1 → 配置 → Hub 描述符 4 口 → PORT_POWER ×4","cap2":"访问高速 Hub 不需要 split：HCSPLT0 = 0；全部走 ch0，CPU 忙等 HCINT0（不用中断）","acts":[["ch","ch0"],["rv","HCSPLT","0x00000000"],["rv","HCCHAR","0x00408040"],["rv","HCTSIZ","0x60080008"],["hs","SETUP 80 06 …","r"],["hs","DATA1 12 01 …","l"],["hs","SET_ADDRESS 1","r"],["code",["SETUP 23 03 08 00 0n 00 00 00   // SET_FEATURE(PORT_POWER, n)","Hub 描述符 09 29 04 …  → 4 个下游口","dwc2: hub interrupt-IN ep=1 mps=1 interval=12 ports=4"]]]}],"boxes":{"sh":[28,110,232,44],"ukwq":[28,162,232,44],"kw":[28,214,232,44],"irq":[28,266,232,44],"usb":[28,318,232,44],"boot":[28,370,232,44],"ddr":[28,430,232,96],"dwc2":[272,106,272,340],"r:GAHBCFG":[278,132,260,20],"r:GUSBCFG":[278,154,260,20],"r:GRSTCTL":[278,176,260,20],"r:GINTSTS":[278,198,260,20],"r:GINTMSK":[278,220,260,20],"r:HAINT":[278,242,260,20],"r:HAINTMSK":[278,264,260,20],"r:HPRT0":[278,286,260,20],"r:HCCHAR":[278,332,260,20],"r:HCSPLT":[278,354,260,20],"r:HCINT":[278,376,260,20],"r:HCTSIZ":[278,398,260,20],"r:HCDMA":[278,420,260,20],"code":[272,502,548,84],"b:hub":[830,106,432,168],"c:portst":[840,138,412,22],"c:portch":[840,164,412,22],"c:tt":[840,190,412,22],"b:tt":[840,190,412,22],"b:kbd":[830,316,432,270],"c:state":[840,346,412,25],"c:addr":[840,375,412,25],"c:mps0":[840,404,412,25],"c:cfg":[840,433,412,25],"c:proto":[840,462,412,25],"c:idle":[840,491,412,25],"c:desc":[840,520,412,25],"c:ep1":[840,549,412,25]},"anchors":{"sh":[144.0,132.0],"ukwq":[144.0,184.0],"kw":[144.0,236.0],"irq":[144.0,288.0],"usb":[144.0,340.0],"boot":[144.0,392.0],"ddr":[144.0,478.0],"dwc2":[408.0,276.0],"r:GAHBCFG":[408.0,142.0],"r:GUSBCFG":[408.0,164.0],"r:GRSTCTL":[408.0,186.0],"r:GINTSTS":[408.0,208.0],"r:GINTMSK":[408.0,230.0],"r:HAINT":[408.0,252.0],"r:HAINTMSK":[408.0,274.0],"r:HPRT0":[408.0,296.0],"r:HCCHAR":[408.0,342.0],"r:HCSPLT":[408.0,364.0],"r:HCINT":[408.0,386.0],"r:HCTSIZ":[408.0,408.0],"r:HCDMA":[408.0,430.0],"code":[546.0,544.0],"b:hub":[1046.0,190.0],"c:portst":[1046.0,149.0],"c:portch":[1046.0,175.0],"c:tt":[1046.0,201.0],"b:tt":[1046.0,201.0],"b:kbd":[1046.0,451.0],"c:state":[1046.0,358.5],"c:addr":[1046.0,387.5],"c:mps0":[1046.0,416.5],"c:cfg":[1046.0,445.5],"c:proto":[1046.0,474.5],"c:idle":[1046.0,503.5],"c:desc":[1046.0,532.5],"c:ep1":[1046.0,561.5]},"init":{"c:ctrlbuf":"—","c:report":"—","r:GAHBCFG":"—","r:GUSBCFG":"—","r:GRSTCTL":"—","r:GINTSTS":"—","r:GINTMSK":"—","r:HAINT":"—","r:HAINTMSK":"—","r:HPRT0":"—","ch":"ch0","r:HCCHAR":"—","r:HCSPLT":"—","r:HCINT":"—","r:HCTSIZ":"—","r:HCDMA":"—","c:portst":"—","c:portch":"—","c:tt":"—","c:state":"—","c:addr":"—","c:mps0":"—","c:cfg":"—","c:proto":"—","c:idle":"—","c:desc":"—","c:ep1":"—"},"wx0":584,"wx1":814,"wy":200,"codex":282,"codey":534},"p1":{"beats":[{"cap":"GET_STATUS(口 3)：SETUP a3 00 00 00 03 00 04 00 = 设备→主机 · 类请求 · 发给“其他（口）”，bRequest 0，wIndex 3，要 4 字节","cap2":"bmRequestType a3：b7=1 读、b6:5=01 类请求、b4:0=00011 收件者是口","acts":[["sw","boot"],["ch","ch0"],["rv","HCCHAR","0x00400040"],["rv","HCSPLT","0x00000000"],["rv","HCTSIZ","0x60080008"],["rv","HCDMA","ctrl_buf"],["cv","ctrlbuf","a3 00 00 00 03 00 04 00"],["hs","SETUP a3 00 00 00 03 00 04 00","r"],["hs","ACK","l"],["code",["control(1, 0xa3, GET_STATUS, 0, 3, ctrl_buf, 4);","HCTSIZ0 = PID SETUP(3)<<29 | 1 包<<19 | 8 B","HCCHAR0 = 地址 1 · ep0 · 控制 · mps 64 · CHENA"]]]},{"cap":"回 01 03 01 00：wPortStatus = 0x0301 = 连接（b0）+ 供电（b8）+ 低速（b9）；wPortChange = 0x0001 = C_CONNECTION","cap2":"日志：dwc2: hub port 3 status=301 change=1 → hub external port 3 connected","acts":[["rv","HCCHAR","0x00408040"],["rv","HCTSIZ","0x40080004"],["hs","IN","r"],["hs","DATA1 01 03 01 00","l"],["rv","HCINT","0x00000023"],["cv","ctrlbuf","01 03 01 00"],["cv","portst","0x0301 连接·供电·低速"],["cv","portch","0x0001 C_CONNECTION"],["cv","state","Powered（已上电，未复位）"]]},{"cap":"SET_FEATURE(PORT_RESET, 3)：SETUP 23 03 04 00 03 00 00 00 —— 主机→设备 · 类 · 口，bRequest 3，wValue 4 = PORT_RESET","cap2":"Hub 在口 3 的低速线上打 ≥10 ms SE0；键盘复位后回到“默认状态”，只认地址 0","acts":[["rv","HCCHAR","0x00400040"],["rv","HCTSIZ","0x60080008"],["cv","ctrlbuf","23 03 04 00 03 00 00 00"],["hs","SETUP 23 03 04 00 03 …","r"],["hs","ACK","l"],["mv","b:hub","b:kbd","SE0 复位","#bc4c00"],["cv","portst","0x0311 复位中"],["cv","state","Default"],["cv","addr","0"]]},{"cap":"再 GET_STATUS(口 3) → 03 03 11 00：status 0x0303 = +使能（b1）；change 0x0011 = C_CONNECTION + C_RESET（复位完成）","cap2":"日志：hub port 3 after-reset status=303 speed=low —— 低速 ⇒ 以后跟它的事务都要经 TT split","acts":[["rv","HCCHAR","0x00408040"],["hs","SETUP a3 …","r"],["hs","DATA1 03 03 11 00","l"],["cv","ctrlbuf","03 03 11 00"],["cv","portst","0x0303 连接·使能·低速"],["cv","portch","0x0011 C_CONN·C_RESET"]]},{"cap":"CLEAR_FEATURE(C_PORT_CONNECTION) 23 01 10 00 03 … 和 CLEAR_FEATURE(C_PORT_RESET) 23 01 14 00 03 …：把变化位清掉","cap2":"不清的话 Hub 的状态变化端点（ch7）会一直报这个口","acts":[["rv","HCCHAR","0x00400040"],["cv","ctrlbuf","23 01 14 00 03 00 00 00"],["hs","SETUP 23 01 10 …","r"],["hs","SETUP 23 01 14 …","r"],["cv","portch","0x0000"]]},{"cap":"记下路由 usb_route[0] = {hub 1, 口 3, 低速}：从现在起 HCSPLT0 = 8000c083","cap2":"8000c083 = SPLTENA（b31）· XACTPOS=全部（b15:14=11）· HUBADDR=1（b13:7）· PRTADDR=3（b6:0）","acts":[["rv","HCSPLT","0x8000c083"],["code",["usb_route[addr].hub = 1; .port = 3; .low_speed = 1;","HCSPLT = SPLTENA | XACTPOS_ALL | HUBADDR(1) | PRTADDR(3)","       = 0x80000000 | 0xc000 | 0x80 | 0x03"]]]}],"boxes":{"sh":[28,714,232,44],"ukwq":[28,766,232,44],"kw":[28,818,232,44],"irq":[28,870,232,44],"usb":[28,922,232,44],"boot":[28,974,232,44],"ddr":[28,1034,232,96],"dwc2":[272,710,272,340],"r:GAHBCFG":[278,736,260,20],"r:GUSBCFG":[278,758,260,20],"r:GRSTCTL":[278,780,260,20],"r:GINTSTS":[278,802,260,20],"r:GINTMSK":[278,824,260,20],"r:HAINT":[278,846,260,20],"r:HAINTMSK":[278,868,260,20],"r:HPRT0":[278,890,260,20],"r:HCCHAR":[278,936,260,20],"r:HCSPLT":[278,958,260,20],"r:HCINT":[278,980,260,20],"r:HCTSIZ":[278,1002,260,20],"r:HCDMA":[278,1024,260,20],"code":[272,1106,548,84],"b:hub":[830,710,432,168],"c:portst":[840,742,412,22],"c:portch":[840,768,412,22],"c:tt":[840,794,412,22],"b:tt":[840,794,412,22],"b:kbd":[830,920,432,270],"c:state":[840,950,412,25],"c:addr":[840,979,412,25],"c:mps0":[840,1008,412,25],"c:cfg":[840,1037,412,25],"c:proto":[840,1066,412,25],"c:idle":[840,1095,412,25],"c:desc":[840,1124,412,25],"c:ep1":[840,1153,412,25]},"anchors":{"sh":[144.0,736.0],"ukwq":[144.0,788.0],"kw":[144.0,840.0],"irq":[144.0,892.0],"usb":[144.0,944.0],"boot":[144.0,996.0],"ddr":[144.0,1082.0],"dwc2":[408.0,880.0],"r:GAHBCFG":[408.0,746.0],"r:GUSBCFG":[408.0,768.0],"r:GRSTCTL":[408.0,790.0],"r:GINTSTS":[408.0,812.0],"r:GINTMSK":[408.0,834.0],"r:HAINT":[408.0,856.0],"r:HAINTMSK":[408.0,878.0],"r:HPRT0":[408.0,900.0],"r:HCCHAR":[408.0,946.0],"r:HCSPLT":[408.0,968.0],"r:HCINT":[408.0,990.0],"r:HCTSIZ":[408.0,1012.0],"r:HCDMA":[408.0,1034.0],"code":[546.0,1148.0],"b:hub":[1046.0,794.0],"c:portst":[1046.0,753.0],"c:portch":[1046.0,779.0],"c:tt":[1046.0,805.0],"b:tt":[1046.0,805.0],"b:kbd":[1046.0,1055.0],"c:state":[1046.0,962.5],"c:addr":[1046.0,991.5],"c:mps0":[1046.0,1020.5],"c:cfg":[1046.0,1049.5],"c:proto":[1046.0,1078.5],"c:idle":[1046.0,1107.5],"c:desc":[1046.0,1136.5],"c:ep1":[1046.0,1165.5]},"init":{"c:ctrlbuf":"—","c:report":"—","r:GAHBCFG":"—","r:GUSBCFG":"—","r:GRSTCTL":"—","r:GINTSTS":"—","r:GINTMSK":"—","r:HAINT":"—","r:HAINTMSK":"—","r:HPRT0":"—","ch":"ch0","r:HCCHAR":"—","r:HCSPLT":"—","r:HCINT":"—","r:HCTSIZ":"—","r:HCDMA":"—","c:portst":"—","c:portch":"—","c:tt":"—","c:state":"—","c:addr":"—","c:mps0":"—","c:cfg":"—","c:proto":"—","c:idle":"—","c:desc":"—","c:ep1":"—"},"wx0":584,"wx1":814,"wy":804,"codex":282,"codey":1138},"p2":{"beats":[{"cap":"GET_DESCRIPTOR(设备, 8)：SETUP 80 06 00 01 00 00 08 00 —— 读 · 标准 · 设备，bRequest 6，wValue 0x0100（类型 1 = 设备），要 8 B","cap2":"先只要 8 字节：主机还不知道键盘 EP0 的最大包长，8 是所有设备都支持的最小值","acts":[["sw","boot"],["ch","ch0"],["rv","HCSPLT","0x8000c083"],["rv","HCCHAR","0x00020040"],["rv","HCTSIZ","0x60080008"],["rv","HCDMA","ctrl_buf"],["cv","ctrlbuf","80 06 00 01 00 00 08 00"],["cv","portch","0x0000"],["code",["HCCHAR0 = 0x00020040：地址 0 · ep0 · 控制 · LSPDDEV(b17) · OUT · mps 64（暂定）","HCTSIZ0 = 0x60080008：PID SETUP · 1 包 · 8 B","HCSPLT0 = 0x8000c083：SSPLIT（b16=0）"]]]},{"cap":"SETUP 阶段 SSPLIT：DWC2 发 SSPLIT + SETUP + DATA0（8 B）给 TT；TT 收下回 ACK → HCINT0 = 0x22（ACK|CHHLTD）","cap2":"日志：dwc2: ch0 SSPLIT ACK addr=0 in=0 hcint=22 hcsplt=8000c083","acts":[["hs","SSPLIT","r","#8250df"],["hs","SETUP + DATA0 8 B","r"],["hs","ACK（TT 收下）","l"],["rv","HCINT","0x00000022"],["cv","tt","SETUP 8 B 待转发"]]},{"cap":"TT 在 1.5 Mb/s 线上把 SETUP 转给键盘，键盘 ACK；主机过 2 个微帧发 CSPLIT 取回结果 → HCINT0 = 0x21（完成|ACK）","cap2":"CSPLIT = 同样的 HCSPLT 再置 b16：8001c083","acts":[["mv","b:tt","b:kbd","SETUP 8 B","#bc4c00"],["mv","b:kbd","b:tt","ACK","#1a7f37"],["rv","HCSPLT","0x8001c083"],["hs","CSPLIT + SETUP","r","#8250df"],["hs","ACK","l"],["rv","HCINT","0x00000021"],["cv","tt","空"]]},{"cap":"数据阶段 IN：HCCHAR0 置 EPDIR（b15）→ 0x00028040，HCTSIZ0 = DATA1；SSPLIT IN → TT 问键盘 → CSPLIT 拿回 8 B","cap2":"回 12 01 10 01 00 00 00 08：bLength 18 · 类型 1 · bcdUSB 1.10 · class 0（在接口里定义）· bMaxPacketSize0 = 8","acts":[["rv","HCSPLT","0x8000c083"],["rv","HCCHAR","0x00028040"],["rv","HCTSIZ","0x40080008"],["hs","SSPLIT + IN","r","#8250df"],["mv","b:tt","b:kbd","IN","#bc4c00"],["mv","b:kbd","b:tt","DATA1 8 B","#1a7f37"],["rv","HCSPLT","0x8001c083"],["hs","CSPLIT + IN","r","#8250df"],["hs","DATA1 12 01 10 01 …","l"],["rv","HCINT","0x00000023"],["cv","ctrlbuf","12 01 10 01 00 00 00 08"],["cv","mps0","8"],["cv","desc","设备描述符前 8 B"]]},{"cap":"状态阶段：主机发 0 字节 OUT（DATA1），键盘 ACK = 请求完成；从此 HCCHAR0.MPS = 8","cap2":"控制传输的方向规则：状态阶段永远和数据阶段反向；没有数据阶段时状态阶段是 IN","acts":[["rv","HCCHAR","0x00020008"],["rv","HCTSIZ","0x40080000"],["hs","SSPLIT + OUT 0 B","r","#8250df"],["hs","CSPLIT","r","#8250df"],["hs","ACK","l"],["rv","HCINT","0x00000021"]]},{"cap":"GET_DESCRIPTOR(设备, 18)：80 06 00 01 00 00 12 00；split 时 control() 按 mps 8 一包一包发：8 + 8 + 2（DATA1/0/1）","cap2":"回 … 7a 2a 47 8a 01 00 00 01 00 01：idVendor 0x2a7a · idProduct 0x8a47 · bcdDevice 1.00 · 1 个配置","acts":[["rv","HCCHAR","0x00028008"],["cv","ctrlbuf","80 06 00 01 00 00 12 00"],["rv","HCTSIZ","0x40080008"],["hs","DATA1 8 B","l"],["hs","DATA0 8 B","l"],["hs","DATA1 2 B","l"],["rv","HCTSIZ","0x40080002"],["cv","desc","设备 18 B · 2a7a:8a47"],["code",["12 01 10 01 00 00 00 08   bLength 类型 bcdUSB class sub proto mps0","7a 2a 47 8a 01 00        idVendor idProduct bcdDevice","00 00 01                 iManufacturer iProduct iSerial · bNumConfigurations=1","每包 HCTSIZ0：40080008 → 00080008 → 40080002"]]]},{"cap":"SET_ADDRESS(4)：SETUP 00 05 04 00 00 00 00 00 —— 写 · 标准 · 设备，bRequest 5，wValue 4；没有数据阶段","cap2":"状态阶段（IN 0 字节）完成之后键盘才改用地址 4；之后 HCCHAR0.DEVADDR（b28:22）= 4","acts":[["rv","HCCHAR","0x00020008"],["rv","HCTSIZ","0x60080008"],["cv","ctrlbuf","00 05 04 00 00 00 00 00"],["hs","SETUP 00 05 04 00 …","r"],["hs","IN 0 B（状态）","r"],["hs","DATA1 0 B","l"],["mv","b:tt","b:kbd","SET_ADDRESS 4","#bc4c00"],["cv","state","Address"],["cv","addr","4"],["rv","HCCHAR","0x01020008"]]},{"cap":"GET_DESCRIPTOR(配置, 9)：80 06 00 02 00 00 09 00 —— wValue 0x0200（类型 2 = 配置）。日志里的“读配置”就是它，xv6 不发 GET_CONFIGURATION(0x08)","cap2":"回 09 02 3b 00 02 01 00 a0 32：wTotalLength 59 · 2 个接口 · 配置值 1 · a0 = 总线供电 + 远程唤醒 · 0x32×2 = 100 mA","acts":[["rv","HCCHAR","0x01028008"],["rv","HCTSIZ","0x00080001"],["cv","ctrlbuf","09 02 3b 00 02 01 00 a0 32"],["hs","SETUP 80 06 00 02 …","r"],["hs","DATA1 09 02 3b 00 …","l"],["cv","desc","配置头 9 B · 总长 59"]]},{"cap":"GET_DESCRIPTOR(配置, 59)：一次读全：配置 + 接口 0 + HID + 端点 + 接口 1 + HID + 端点（8 个 DATA 包）","cap2":"接口 0：class 3 / sub 1 / proto 1 = HID 启动键盘 · 端点 81 03 08 00 0a = EP1 IN 中断 mps 8 每 10 ms；接口 1 是多媒体键（EP2），xv6 不用","acts":[["rv","HCTSIZ","0x00080003"],["hs","DATA1/0 … ×8","l"],["cv","ctrlbuf","… 07 05 81 03 08 00 0a …"],["cv","desc","配置 59 B：键盘 EP1 IN"],["code",["09 04 00 00 01 03 01 01 00   接口 0：1 个端点 class 3 sub 1 proto 1（键盘）","09 21 10 01 00 01 22 40 00   HID 1.10 · report 描述符 64 B","07 05 81 03 08 00 0a         EP 0x81 IN · 中断(3) · mps 8 · bInterval 10","8 包：7×8 B + 3 B，最后一包 HCTSIZ0 = 00080003（DATA0）"]]]},{"cap":"SET_CONFIGURATION(1)：SETUP 00 09 01 00 00 00 00 00 —— bRequest 9，wValue 1；键盘的接口和中断端点从此生效","cap2":"日志：kbd3: SET_CONFIGURATION 1 on addr 4 -> configured","acts":[["rv","HCCHAR","0x01020008"],["rv","HCTSIZ","0x60080008"],["cv","ctrlbuf","00 09 01 00 00 00 00 00"],["hs","SETUP 00 09 01 00 …","r"],["hs","DATA1 0 B","l"],["mv","b:tt","b:kbd","SET_CONFIG 1","#bc4c00"],["cv","state","Configured"],["cv","cfg","1"]]},{"cap":"usb_device_register → usb_match：接口 0 的 c3s1p1 命中 usbhid-keyboard 的 id_table → usbkbd_probe()","cap2":"日志：kbd4: usb_match: usbH0 (2a7a:8a47 c3s1p1) ~ id_table of driver usbhid-keyboard -> match","acts":[["mv","boot","usb","usb_device_register","#0969da"],["sw","usb"],["mv","usb","ukwq","probe","#8250df"]]},{"cap":"SET_PROTOCOL(0 = boot)：SETUP 21 0b 00 00 00 00 00 00 —— 写 · 类 · 接口（21），bRequest 0x0b，wValue 0，wIndex 接口 0","cap2":"boot 协议：报告固定 8 B [修饰键][保留][键 1…6]，不用解析 64 B 的 report 描述符","acts":[["cv","ctrlbuf","21 0b 00 00 00 00 00 00"],["hs","SETUP 21 0b 00 00 …","r"],["hs","DATA1 0 B","l"],["mv","b:tt","b:kbd","SET_PROTOCOL","#bc4c00"],["cv","proto","boot（8 B 报告）"]]},{"cap":"SET_IDLE(0)：SETUP 21 0a 00 00 00 00 00 00 —— bRequest 0x0a，wValue 高字节 0 = 不定时重发，只有按键状态变了才回报告","cap2":"所以没按键时每次 IN 都是 NAK","acts":[["cv","ctrlbuf","21 0a 00 00 00 00 00 00"],["hs","SETUP 21 0a 00 00 …","r"],["hs","DATA1 0 B","l"],["mv","b:tt","b:kbd","SET_IDLE 0","#bc4c00"],["cv","idle","0（只报变化）"]]},{"cap":"event0 注册；usb_submit_urb → interrupt_rx[0] → 写 ch6：HCCHAR6 = 810e8808、HCDMA6 = c03de080，HAINTMSK |= bit6","cap2":"810e8808 = CHENA · 地址 4 · 中断型(b19:18=3) · LSPDDEV · EP1 IN · mps 8；HCTSIZ6 = 00080008 = DATA0 · 1 包 · 8 B","acts":[["ch","ch6"],["rv","HCCHAR","0x810e8808"],["rv","HCSPLT","0x8000c083"],["rv","HCTSIZ","0x00080008"],["rv","HCDMA","0xc03de080"],["rv","HCINT","0x00000000"],["rv","HAINTMSK","0x00000040"],["mv","ukwq","dwc2","usb_submit_urb","#0969da"],["cv","ep1","轮询中（每 10 ms）"],["code",["kbd6: ch6 arm SSPLIT addr=4 ep1 IN DATA0 mps=8 HCDMA=c03de080 HCTSIZ=80008","dwc2: ch6 armed addr=4 ep=1 split=8000c083 hcchar=10e8808（CHENA 前读回）"]]]}],"boxes":{"sh":[28,1318,232,44],"ukwq":[28,1370,232,44],"kw":[28,1422,232,44],"irq":[28,1474,232,44],"usb":[28,1526,232,44],"boot":[28,1578,232,44],"ddr":[28,1638,232,96],"dwc2":[272,1314,272,340],"r:GAHBCFG":[278,1340,260,20],"r:GUSBCFG":[278,1362,260,20],"r:GRSTCTL":[278,1384,260,20],"r:GINTSTS":[278,1406,260,20],"r:GINTMSK":[278,1428,260,20],"r:HAINT":[278,1450,260,20],"r:HAINTMSK":[278,1472,260,20],"r:HPRT0":[278,1494,260,20],"r:HCCHAR":[278,1540,260,20],"r:HCSPLT":[278,1562,260,20],"r:HCINT":[278,1584,260,20],"r:HCTSIZ":[278,1606,260,20],"r:HCDMA":[278,1628,260,20],"code":[272,1710,548,84],"b:hub":[830,1314,432,168],"c:portst":[840,1346,412,22],"c:portch":[840,1372,412,22],"c:tt":[840,1398,412,22],"b:tt":[840,1398,412,22],"b:kbd":[830,1524,432,270],"c:state":[840,1554,412,25],"c:addr":[840,1583,412,25],"c:mps0":[840,1612,412,25],"c:cfg":[840,1641,412,25],"c:proto":[840,1670,412,25],"c:idle":[840,1699,412,25],"c:desc":[840,1728,412,25],"c:ep1":[840,1757,412,25]},"anchors":{"sh":[144.0,1340.0],"ukwq":[144.0,1392.0],"kw":[144.0,1444.0],"irq":[144.0,1496.0],"usb":[144.0,1548.0],"boot":[144.0,1600.0],"ddr":[144.0,1686.0],"dwc2":[408.0,1484.0],"r:GAHBCFG":[408.0,1350.0],"r:GUSBCFG":[408.0,1372.0],"r:GRSTCTL":[408.0,1394.0],"r:GINTSTS":[408.0,1416.0],"r:GINTMSK":[408.0,1438.0],"r:HAINT":[408.0,1460.0],"r:HAINTMSK":[408.0,1482.0],"r:HPRT0":[408.0,1504.0],"r:HCCHAR":[408.0,1550.0],"r:HCSPLT":[408.0,1572.0],"r:HCINT":[408.0,1594.0],"r:HCTSIZ":[408.0,1616.0],"r:HCDMA":[408.0,1638.0],"code":[546.0,1752.0],"b:hub":[1046.0,1398.0],"c:portst":[1046.0,1357.0],"c:portch":[1046.0,1383.0],"c:tt":[1046.0,1409.0],"b:tt":[1046.0,1409.0],"b:kbd":[1046.0,1659.0],"c:state":[1046.0,1566.5],"c:addr":[1046.0,1595.5],"c:mps0":[1046.0,1624.5],"c:cfg":[1046.0,1653.5],"c:proto":[1046.0,1682.5],"c:idle":[1046.0,1711.5],"c:desc":[1046.0,1740.5],"c:ep1":[1046.0,1769.5]},"init":{"c:ctrlbuf":"—","c:report":"—","r:GAHBCFG":"—","r:GUSBCFG":"—","r:GRSTCTL":"—","r:GINTSTS":"—","r:GINTMSK":"—","r:HAINT":"—","r:HAINTMSK":"—","r:HPRT0":"—","ch":"ch0","r:HCCHAR":"—","r:HCSPLT":"—","r:HCINT":"—","r:HCTSIZ":"—","r:HCDMA":"—","c:portst":"—","c:portch":"—","c:tt":"—","c:state":"—","c:addr":"—","c:mps0":"—","c:cfg":"—","c:proto":"—","c:idle":"—","c:desc":"—","c:ep1":"—"},"wx0":584,"wx1":814,"wy":1408,"codex":282,"codey":1742},"p3":{"beats":[{"cap":"ch6 SSPLIT + IN（地址 4，EP1）：中断型 SSPLIT 线上没有握手，DWC2 发完自己置 HCINT6 = 0x22","cap2":"HCINT6 & HCINTMSK6 → HAINT b6 → GINTSTS.HCHINT → IRQ 9","acts":[["ch","ch6"],["rv","HCCHAR","0x810e8808"],["rv","HCSPLT","0x8000c083"],["rv","HCTSIZ","0x00080008"],["rv","HCDMA","0xc03de080"],["rv","HAINTMSK","0x00000040"],["rv","GAHBCFG","0x00000021"],["rv","GINTMSK","0x02000000"],["cv","state","Configured"],["cv","addr","4"],["cv","proto","boot（8 B 报告）"],["cv","idle","0（只报变化）"],["cv","cfg","1"],["cv","mps0","8"],["hs","SSPLIT + IN","r","#8250df"],["rv","HCINT","0x00000022"],["rv","HAINT","0x00000040"],["rv","GINTSTS","HCHINT b25"],["mv","r:HAINT","irq","IRQ 9","#cf222e"]]},{"cap":"IRQ 9 快路径：拿 usb_lock，等 2 个微帧，HCSPLT6 改 8001c083 再置 CHENA → CSPLIT","cap2":"这一步在中断上下文里完成，不 printf，不交给 kworker（否则赶不上 split 时间窗）","acts":[["sw","irq"],["rv","HCSPLT","0x8001c083"],["mv","irq","dwc2","CSPLIT","#cf222e"],["mv","b:tt","b:kbd","IN","#bc4c00"],["mv","b:kbd","b:tt","NAK","#1a7f37"]]},{"cap":"没按键：TT 交回 NAK → HCINT6 = 0x12（NAK|CHHLTD），DMA 0 字节；schedule_work → system_wq → periodic_wq 10 ms 后再布防","cap2":"每圈：2 次 IRQ 9、约 20 次寄存器访问","acts":[["hs","CSPLIT + IN","r","#8250df"],["hs","NAK","l","#cf222e"],["rv","HCINT","0x00000012"],["mv","irq","kw","schedule_work","#cf222e"],["rv","HAINTMSK","0x00000000"],["sw","kw"],["mv","kw","dwc2","10 ms 后 CHENA","#0969da"],["rv","HCSPLT","0x8000c083"],["rv","HAINTMSK","0x00000040"]]},{"cap":"按下 l：键盘扫描矩阵变了，准备好报告 00 00 0f 00 00 00 00 00（0x0f = 键码 l）","cap2":"下一次 IN 就不是 NAK 了","acts":[["cv","ep1","00 00 0f 00 00 00 00 00"],["hl","b:kbd"]]},{"cap":"SSPLIT → IRQ 快路径 → CSPLIT：TT 交回 DATA0 8 B → 经 FIFO 和 AHB 主口 DMA 到 DDR 0x003de080；HCINT6 = 0x23","cap2":"HCTSIZ6 剩余 0，下次 PID 翻成 DATA1（40080008）","acts":[["rv","HCINT","0x00000022"],["rv","HCSPLT","0x8001c083"],["mv","b:tt","b:kbd","IN","#bc4c00"],["mv","b:kbd","b:tt","DATA0 8 B","#1a7f37"],["hs","CSPLIT + IN","r","#8250df"],["hs","DATA0 00 00 0f …","l"],["mv","dwc2","ddr","DMA 8 B","#bc4c00"],["cv","report","00 00 0f 00 00 00 00 00"],["rv","HCINT","0x00000023"],["rv","HCTSIZ","0x40080008"]]},{"cap":"IRQ 9 → system_wq：读 HCINT6 = 0x23 → giveback → usbkbd_irq_complete → usbkbd_wq：dc ivac 后读报告，0x0f 新按下 → consoleintr('l')","cap2":"回车后 wakeup(&cons.r)，sh 的 read 返回；URB 再提交，回到第 1 拍","acts":[["mv","irq","kw","schedule_work","#cf222e"],["mv","kw","ukwq","queue_work","#0969da"],["mv","ddr","ukwq","report","#bc4c00"],["mv","ukwq","sh","consoleintr('l')","#9a6700"],["sw","sh"],["cv","ep1","轮询中（每 10 ms）"]]}],"boxes":{"sh":[28,1922,232,44],"ukwq":[28,1974,232,44],"kw":[28,2026,232,44],"irq":[28,2078,232,44],"usb":[28,2130,232,44],"boot":[28,2182,232,44],"ddr":[28,2242,232,96],"dwc2":[272,1918,272,340],"r:GAHBCFG":[278,1944,260,20],"r:GUSBCFG":[278,1966,260,20],"r:GRSTCTL":[278,1988,260,20],"r:GINTSTS":[278,2010,260,20],"r:GINTMSK":[278,2032,260,20],"r:HAINT":[278,2054,260,20],"r:HAINTMSK":[278,2076,260,20],"r:HPRT0":[278,2098,260,20],"r:HCCHAR":[278,2144,260,20],"r:HCSPLT":[278,2166,260,20],"r:HCINT":[278,2188,260,20],"r:HCTSIZ":[278,2210,260,20],"r:HCDMA":[278,2232,260,20],"code":[272,2314,548,84],"b:hub":[830,1918,432,168],"c:portst":[840,1950,412,22],"c:portch":[840,1976,412,22],"c:tt":[840,2002,412,22],"b:tt":[840,2002,412,22],"b:kbd":[830,2128,432,270],"c:state":[840,2158,412,25],"c:addr":[840,2187,412,25],"c:mps0":[840,2216,412,25],"c:cfg":[840,2245,412,25],"c:proto":[840,2274,412,25],"c:idle":[840,2303,412,25],"c:desc":[840,2332,412,25],"c:ep1":[840,2361,412,25]},"anchors":{"sh":[144.0,1944.0],"ukwq":[144.0,1996.0],"kw":[144.0,2048.0],"irq":[144.0,2100.0],"usb":[144.0,2152.0],"boot":[144.0,2204.0],"ddr":[144.0,2290.0],"dwc2":[408.0,2088.0],"r:GAHBCFG":[408.0,1954.0],"r:GUSBCFG":[408.0,1976.0],"r:GRSTCTL":[408.0,1998.0],"r:GINTSTS":[408.0,2020.0],"r:GINTMSK":[408.0,2042.0],"r:HAINT":[408.0,2064.0],"r:HAINTMSK":[408.0,2086.0],"r:HPRT0":[408.0,2108.0],"r:HCCHAR":[408.0,2154.0],"r:HCSPLT":[408.0,2176.0],"r:HCINT":[408.0,2198.0],"r:HCTSIZ":[408.0,2220.0],"r:HCDMA":[408.0,2242.0],"code":[546.0,2356.0],"b:hub":[1046.0,2002.0],"c:portst":[1046.0,1961.0],"c:portch":[1046.0,1987.0],"c:tt":[1046.0,2013.0],"b:tt":[1046.0,2013.0],"b:kbd":[1046.0,2263.0],"c:state":[1046.0,2170.5],"c:addr":[1046.0,2199.5],"c:mps0":[1046.0,2228.5],"c:cfg":[1046.0,2257.5],"c:proto":[1046.0,2286.5],"c:idle":[1046.0,2315.5],"c:desc":[1046.0,2344.5],"c:ep1":[1046.0,2373.5]},"init":{"c:ctrlbuf":"—","c:report":"—","r:GAHBCFG":"—","r:GUSBCFG":"—","r:GRSTCTL":"—","r:GINTSTS":"—","r:GINTMSK":"—","r:HAINT":"—","r:HAINTMSK":"—","r:HPRT0":"—","ch":"ch0","r:HCCHAR":"—","r:HCSPLT":"—","r:HCINT":"—","r:HCTSIZ":"—","r:HCDMA":"—","c:portst":"—","c:portch":"—","c:tt":"—","c:state":"—","c:addr":"—","c:mps0":"—","c:cfg":"—","c:proto":"—","c:idle":"—","c:desc":"—","c:ep1":"—"},"wx0":584,"wx1":814,"wy":2012,"codex":282,"codey":2346}};
+
+(function(){
+var NS='http://www.w3.org/2000/svg', P=window.USBKBD_PANELS;
+function $(id){return document.getElementById(id);}
+function mk(tag,a,par){var n=document.createElementNS(NS,tag);for(var k in a)n.setAttribute(k,a[k]);if(par)par.appendChild(n);return n;}
+function state(p,i){
+  var s={v:{},code:[],chg:{}};
+  for(var k in p.init)s.v[k]=p.init[k];
+  for(var j=0;j<=i;j++)p.beats[j].acts.forEach(function(a){
+    if(a[0]=='rv'){s.v['r:'+a[1]]=a[2];if(j==i)s.chg['r:'+a[1]]=1;}
+    else if(a[0]=='cv'){s.v['c:'+a[1]]=a[2];if(j==i)s.chg['c:'+a[1]]=1;}
+    else if(a[0]=='ch'){s.v['ch']=a[1];if(j==i)s.chg['ch']=1;}
+    else if(a[0]=='code')s.code=a[1];
+  });
+  return s;
+}
+function hl(fx,b,col){mk('rect',{x:b[0]-3,y:b[1]-3,width:b[2]+6,height:b[3]+6,rx:6,fill:col,'fill-opacity':0.13,stroke:col,'stroke-width':3},fx);}
+function packet(fx,p1,p2,label,col,delay){
+  var w=label.length*7.2+16;for(var c of label)if(c.charCodeAt(0)>0x2e80)w+=4.8;
+  var g=mk('g',{},fx);g.style.opacity=0;
+  mk('rect',{x:-w/2,y:-10,width:w,height:20,rx:5,fill:col},g);
+  var t=mk('text',{x:0,y:4,'font-size':11.5,fill:'#fff','font-weight':'bold','text-anchor':'middle'},g);t.textContent=label;
+  var tr=function(p){return 'translate('+p[0]+'px,'+p[1]+'px)';};
+  g.style.transform=tr(p1);
+  g.animate([{transform:tr(p1),opacity:1},{transform:tr(p2),opacity:1}],{duration:850,delay:delay,fill:'forwards',easing:'ease-in-out'});
+}
+function fit(n,w){n.removeAttribute('textLength');n.removeAttribute('lengthAdjust');
+  if(n.getComputedTextLength()>w){n.setAttribute('textLength',w);n.setAttribute('lengthAdjust','spacingAndGlyphs');}}
+function show(id,i){
+  var p=P[id];i=Math.max(0,Math.min(p.beats.length-1,i));p.i=i;
+  var s=state(p,i), b=p.beats[i];
+  for(var k in s.v){var n=$(id+'-v-'+k);if(n){n.textContent=s.v[k];n.setAttribute('fill',s.chg[k]?'#cf222e':n.getAttribute('data-c'));}}
+  var cg=$(id+'-code');while(cg.firstChild)cg.removeChild(cg.firstChild);
+  s.code.forEach(function(l,k){var t=mk('text',{x:p.codex,y:p.codey+k*15.5,'font-size':11.5,fill:'#cf222e','font-family':'Menlo, DejaVu Sans Mono, monospace'},cg);t.textContent=l;t.setAttribute('xml:space','preserve');fit(t,530);});
+  var cap=$(id+'-cap');cap.textContent=b.cap;fit(cap,1230);
+  var cap2=$(id+'-cap2');cap2.textContent=b.cap2||'';fit(cap2,1230);
+  $(id+'-ctr').textContent=(i+1)+' / '+p.beats.length;
+  var fx=$(id+'-fx');while(fx.firstChild)fx.removeChild(fx.firstChild);
+  var delay=0;
+  for(var k in s.chg)if(p.boxes[k])hl(fx,p.boxes[k],'#cf222e');
+  b.acts.forEach(function(a){
+    if(a[0]=='sw'||a[0]=='hl'){var bb=p.boxes[a[1]];if(bb)hl(fx,bb,a[1].indexOf('b:')==0?'#1a7f37':'#0969da');}
+    else if(a[0]=='hs'){var L=[p.wx0,p.wy],R=[p.wx1,p.wy];
+      packet(fx,a[2]=='r'?L:R,a[2]=='r'?R:L,a[1],a[3]||(a[2]=='r'?'#0969da':'#1a7f37'),delay);delay+=950;}
+    else if(a[0]=='mv'){packet(fx,p.anchors[a[1]],p.anchors[a[2]],a[3],a[4],delay);delay+=950;}
+  });
+  p.dur=delay+3200;
+}
+function stop(id){var p=P[id];if(p.timer){clearTimeout(p.timer);p.timer=null;}var t=document.querySelector('.spbtn[data-p="'+id+'"][data-a="auto"] text');if(t)t.textContent='自动 ▷';}
+function auto(id){var p=P[id];if(p.timer){stop(id);return;}
+  var t=document.querySelector('.spbtn[data-p="'+id+'"][data-a="auto"] text');if(t)t.textContent='暂停 ❚❚';
+  var step=function(){if(p.i>=p.beats.length-1){show(id,0);}else show(id,p.i+1);p.timer=setTimeout(step,p.dur);};
+  p.timer=setTimeout(step,300);}
+document.querySelectorAll('.spbtn').forEach(function(g){g.addEventListener('click',function(){
+  var id=g.getAttribute('data-p'),a=g.getAttribute('data-a'),p=P[id];
+  if(a=='auto'){auto(id);return;}
+  stop(id);
+  if(a=='next')show(id,p.i+1);else if(a=='prev')show(id,p.i-1);else show(id,0);});});
+for(var id in P){
+  for(var k in P[id].init){var n=$(id+'-v-'+k);if(n)n.setAttribute('data-c',n.getAttribute('fill'));}
+  show(id,0);}
+})();
+]]></script>
+</svg>
