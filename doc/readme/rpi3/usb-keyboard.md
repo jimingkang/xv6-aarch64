@@ -329,6 +329,37 @@ grep -a '^kbd' /tmp/kbd.log
 | `USBKBD_TRACE=2` | `echo Hi⏎`（含 Shift） | 输出 `Hi`，步骤 0–9 全部出现，见 [logs/qemu-usbkbd-trace2.log](logs/qemu-usbkbd-trace2.log) |
 | `USBKBD_TRACE=3` | `ls⏎` | `ls` 正常执行；空闲时每 10 ms 一轮 SSPLIT → NAK → retry |
 
+### 热插拔（QEMU 运行中插拔键盘）
+
+```bash
+make -j8 USBKBD_TRACE=2 kernel/kernel8-xv6_wifi.img fs.img qemu-sd-image
+python3 tools/qemu_usbkbd_run.py --hotplug --log /tmp/hp.log --text 'echo hotplug-ok\n'
+grep -an '^===\|hub IRQ\|disconnected\|keyboard ready' /tmp/hp.log
+```
+
+`--hotplug` 启动时只挂 `usb-hub`（id=hub0），登录后用 HMP 依次执行：
+`device_add usb-kbd,bus=usb-bus.0,port=1.1,id=kbd0` 插入 → 打字 → `device_del kbd0` 拔出 →
+`device_add … id=kbd1` 再插入 → 再打字。手动调试时也可以自己连监视器
+（`nc -U <sock>`，或者在 `make -n qemu` 的命令行里把 `-monitor none` 换成 `-monitor stdio` 之外的 unix/tcp 监视器），
+再配合 `make qemu-gdb` 在 `dwc2_hub_urb_complete` / `dwc2_hub_event_worker` 下断点。
+
+2026-12-15 结果（QEMU 11.0.0，日志 [logs/qemu-usbkbd-hotplug.log](logs/qemu-usbkbd-hotplug.log)）：
+
+| 事件 | 日志里看到的 |
+| --- | --- |
+| 插入 | ch7 中断端点完成 `hcint=3`，状态位图 `change=2`（bit1 = 口 1）→ `GET_STATUS` 口 1 = `01 01 01 00`（连接 + C_CONNECTION）→ `connected=0->2; reprobe` |
+| 重新枚举 | `dwc2_init` 整棵树重来：根口复位 → Hub 地址 1 → 口 1 `SET_FEATURE(PORT_RESET)` → `03 01 13 00` → 清 C_CONNECTION/C_RESET → 键盘 split 枚举、地址 2 → `usbkbd_probe` |
+| 打字 | `echo hotplug-ok` 正常输出 |
+| 拔出 | 同样由 ch7 报 `change=2` → `connected=2->0` → `input: … event0 disconnected` → 再次 reprobe（这时口 1 空） |
+| 再插入 | 与第一次相同，键盘再次可用 |
+
+注意两点：
+
+- **检测是事件驱动的**（ch7 上的 Hub 状态变化中断 URB，空闲时不轮询 `GET_STATUS`），但**处理是整棵树重建**：
+  `dwc2_hub_event_worker` 先关 `HAINTMSK`、注销子设备、停全部通道，再调用 `dwc2_init()` 从根口重新枚举。
+  Linux 只会对变化的那个口做 `hub_port_connect()`。
+- QEMU 不模拟 TT 的握手，split 事务直接得到数据（`HCINT=3`）或 NAK；真机上的 SSPLIT/CSPLIT 时序要看 3B+ 日志。
+
 ## 图和动画的重新生成
 
 ```bash
