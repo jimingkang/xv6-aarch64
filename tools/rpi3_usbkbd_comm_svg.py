@@ -7,7 +7,7 @@
 # values from logs/pi3bplus-usbkbd-bytes-trace2.log (Pi 3B+, keyboard addr 4 behind the LAN7515 hub).
 import sys
 
-W, H = 2000, 1090
+W, H = 2300, 1110
 out = []
 BL, RD, GR, YE, PU, GY, BR, TE = '#1f6fd6', '#d0312d', '#2e8b3e', '#b8860b', '#8e44ad', '#555', '#a0661a', '#16808a'
 
@@ -84,10 +84,16 @@ card(25, 455, 565, 205, RD, '#fdeaea', '中断上下文 dwc2_irq（GINTSTS.HCHIN
     'ch6 → schedule_work(system_wq)（不 printf）'], lock='usb_lock')
 
 # DWC2 channel table
-X, Y, Wd, Hd = 645, 430, 1185, 255
+X, Y, Wd, Hd = 645, 430, 1185, 305
 out.append(f'<rect x="{X}" y="{Y}" width="{Wd}" height="{Hd}" rx="12" fill="#f7f7f8" stroke="#666" stroke-width="2.4"/>')
-T(X + 20, Y + 33, 'DWC2 主机控制器（BCM2837）：每个通道一次只跑一个事务；NAK / DATA0-1 / split 由软件处理',
+out.append(f'<rect x="{X + 8}" y="{Y + 8}" width="{Wd - 16}" height="{Hd - 16}" rx="8" fill="none" stroke="#999" '
+           f'stroke-width="1.4" stroke-dasharray="3 4"/>')
+T(X + 20, Y + 33, 'DWC2 主机控制器（BCM2837 片内硬件 @ 0x3F98_0000）：每个通道一次只跑一个事务；NAK / DATA0-1 / split 由软件处理',
   size=19, fill='#222', bold=True)
+T(X + 20, Y + 262, '▲ 通道 = 片内硬件：8 组寄存器（0x500 + 0x20·n）+ 协议引擎状态机，个数由 GHWCFG2 固定为 8，不能在内存里“开”',
+  size=15.5, fill='#0d5a61', bold=True)
+T(X + 20, Y + 283, '数据 FIFO 也是片内 SRAM（GRXFSIZ / GNPTXFSIZ / HPTXFSIZ 只划分大小）；CPU 经 AHB 从口按 MMIO 访问它们',
+  size=15, fill='#0d5a61')
 rows = [
     ('ch0', 'EP0 控制（枚举）', 'control() 三段 SETUP/DATA/STATUS，经 TT split，CPU 忙等 HCINT0', '#222'),
     ('ch1/2', 'usb-net 批量', '与键盘无关；ch3–5 归 MT7601U', '#888'),
@@ -130,14 +136,14 @@ card(1455, 805, 375, 225, GY, '#f7f7f8', '人', [
 path('M525,310 L525,378 L740,378 L740,428', BL)
 label(40, 368, '0 probe：ch0 枚举 + 提交 URB 挂 ch6', BL)
 # 1 DWC2 -> keyboard
-path(f'M1330,{Y + Hd} L1330,748 L1060,748 L1060,803', PU)
-label(1080, 776, '1 SSPLIT / CSPLIT + IN（ch6，每 10 ms 一轮）', PU)
+path(f'M1330,{Y + Hd} L1330,764 L1060,764 L1060,803', PU)
+label(1080, 792, '1 SSPLIT / CSPLIT + IN（ch6，每 10 ms 一轮）', PU)
 # 2 person -> keyboard
 path('M1453,915 L1349,915', BR)
 label(1402, 900, '2 按键', BR, anchor='middle')
 # 3 keyboard -> DWC2
-path(f'M820,803 L820,728 L740,728 L740,{Y + Hd + 2}', RD)
-label(800, 770, '3 DATA 8 B（或 NAK）→ HCINT6 · DMA → report[8]', RD, anchor='end')
+path(f'M820,803 L820,746 L740,746 L740,{Y + Hd + 2}', RD)
+label(800, 784, '3 DATA 8 B（或 NAK）→ HCINT6 · DMA → report[8]', RD, anchor='end')
 # 4 DWC2 -> irq
 path(f'M{X},565 L593,565', RD)
 label(618, 552, '4', RD, anchor='middle')
@@ -157,8 +163,24 @@ path('M1290,310 L1290,336 L930,336 L930,312', YE)
 label(950, 362, '8 consoleintr(c) / input_report_key', '#9a7000')
 
 T(1860, 760, '', size=1)
-T(1470, 740, '注：QEMU 不模拟 TT，没有 SSPLIT/CSPLIT 两段，', size=14.5, fill='#777')
-T(1470, 760, '1 直接得到 DATA（HCINT6=03）或 NAK（12）。', size=14.5, fill='#777')
+T(1470, 762, '注：QEMU 不模拟 TT，没有 SSPLIT/CSPLIT 两段，', size=14.5, fill='#777')
+T(1470, 782, '1 直接得到 DATA（HCINT6=03）或 NAK（12）。', size=14.5, fill='#777')
+
+# ---- memory: what software actually allocates ----
+card(1890, 430, 385, 305, BR, '#fbf3e8', '内存 DDR（软件开辟）', [
+    'report[8] @ PA 0x003D_E080',
+    '  HCDMA6 只存它的总线地址 0xC03D_E080',
+    'ctrl_buf：控制传输 SETUP/数据',
+    'interrupt_rx[4]：内核 .bss 静态数组',
+    '  PA 0x000F_DE80，608 B（4 × 152）',
+    'URB · usb_route[]：同样在内存',
+    '  这些只有 CPU 读写，DWC2 不读',
+    '通道本身不占内存',
+    'DMA 不经 cache：dc cvac / ivac'], tcolor=BR)
+path(f'M{X + Wd},585 L1888,585', BR)
+path('M1888,615 L1832,615', BR)
+label(1860, 572, 'DMA', BR, anchor='middle', size=14)
+label(1860, 642, '主口', BR, anchor='middle', size=14)
 
 out.append('</svg>')
 p = sys.argv[1] if len(sys.argv) > 1 else 'doc/readme/rpi3/images/usbkbd-comm.svg'
