@@ -184,6 +184,12 @@ def csplit_in(addr, ep, pid, bs, et=0):
     return [spl(1, et), tok('IN', addr, ep, '主机→Hub'), dat(pid, bs, 'Hub TT→主机')]
 
 
+def lines(t, segs, wl):
+    """Line states that are not packets (connect, reset, chirp): one box per segment, each with its
+    own states.  J/K/0 = full level / SE0; lower-case j/k = chirp, driven by current (~800 mV)."""
+    return dict(t=t, c='sof', f=[[a, b, c] for a, b, c, _ in segs], wf=[w for *_, w in segs], hs=1, wl=wl)
+
+
 def SEP(t):
     return dict(sep=t)
 
@@ -342,16 +348,26 @@ STEPS = [
              ('HPRT0.PWR（b12）= 1 开 VBUS；Hub 的 D+ 上拉被看到：CONNSTS（b0）= CONNDET（b1）= 1',
               '复位前所有设备都按全速连上（D+ 上拉），高速要靠下一步的 chirp 协商',
               [('rv', 'HPRT0', '0x00001003'), ('hl', 'b:hub'),
-               ('pk', [sig('Hub 上电后 · D+ 上拉（全速空闲态）', 'D+ 上拉', '线态', 'J')])]),
+               ('pk', [lines('根口 D+/D−：上电前 → Hub 接上（全速空闲态）',
+                             [('VBUS 关', '无上拉', 'SE0', '000'), ('PWR=1', 'Hub D+ 上拉 1.5 kΩ', 'J 空闲', 'JJJJJ')],
+                             '全速线态：J = D+ 高（≈ 3.3 V），SE0 = 两根都低；横轴是时间顺序，不按比例')])]),
              ('HPRT0.RST（b8）= 1 保持 50 ms：根口打 SE0；Hub 在复位里回 Chirp K，主机回 K-J-K-J… → 双方切到 480 Mb/s',
               '这几段是线态，不是包：没有 SYNC/PID',
               [('rv', 'HPRT0', '0x00001103'), ('hs', 'SE0 复位', 'r', '#57606a'), ('hs', 'Chirp K', 'l'),
                ('hs', 'K J K J …', 'r', '#57606a'),
-               ('pk', [sig('主机→Hub · 复位', 'D+/D−', 'SE0', '50 ms'), sig('Hub→主机 · 我能高速', 'Chirp', '≥1 ms', 'K', 'hs'),
-                       sig('主机→Hub · 我也能', 'Chirp', '交替', 'K J K J K J', 'tok')])]),
+               ('pk', [lines('根口 D+/D−：总线复位 + 高速握手（线态，不是包：没有 SYNC / PID / EOP）',
+                             [('连接', '复位前', 'J', 'JJ'), ('RST=1', '主机拉低', 'SE0', '000'),
+                              ('Chirp K', 'Hub 发 1–7 ms', 'D− ≈ 800 mV', 'kkkkkk'), ('间隙', '< 100 µs', 'SE0', '0'),
+                              ('主机 chirp', '每段 40–60 µs', 'K J K J …', 'kjkjkjkjkj'),
+                              ('Hub 切高速', '看到 3 对 KJ', '去上拉 · 接 45 Ω', 'kjkj'), ('RST=0', '满 50 ms', 'SE0', '00')],
+                             '细线 = chirp（电流驱动，≈ 800 mV）；粗线 = 全速 3.3 V；整段 50 ms，横轴不按比例')])]),
              ('清 RST → ENA（b2）= ENCHNG（b3）= 1，SPD（b18:17）= 00 高速：hprt=100f',
               '日志：dwc2: host hprt=100f hcfg=0 hfnum=174009c',
-              [('rv', 'HPRT0', '0x0000100f'), ('cv', 'hstate', 'Default · 地址 0'), ('pk', [])]),
+              [('rv', 'HPRT0', '0x0000100f'), ('cv', 'hstate', 'Default · 地址 0'),
+               ('pk', [lines('根口 D+/D−：高速空闲，等第一个 SOF',
+                             [('线态', '高速空闲', 'SE0（两根 ≈ 0 V）', '000000'),
+                              ('下一个微帧', 'SOF 的 SYNC', 'K J K J …', 'KJKJKJKJ')],
+                             '高速：J = D+ 高（≈ 400 mV），空闲就是 SE0；不再是全速的 J')])]),
              ('端口使能后 DWC2 自己发 SOF：HFNUM = 0x0174009c → 低 16 位 0x009c = 帧 0x013、微帧 4；8 个微帧发同一个帧号',
               'SOF 字段：SYNC · PID A5 · 11 位帧号 · CRC5 · EOP；它让 Hub/设备保持同步，CSPLIT 的“过 2 个微帧”就是按它数的',
               [('hs', 'SOF', 'r', '#57606a'), ('pk', [sof(0x013)]),
