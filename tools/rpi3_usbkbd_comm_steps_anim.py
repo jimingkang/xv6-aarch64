@@ -1201,6 +1201,86 @@ def topo(d, y):
     return ly + 10
 
 
+DESC_TREE = [
+    (0, '设备描述符', '18 B · 类型 1', None, '12 01 10 01 00 00 00 08 7a 2a 47 8a 01 00 00 01 00 01', GREY_S,
+     '[2] bcdUSB 1.10 · [4] class 0（看接口）· [7] EP0 mps 8 · [8] VID 2a7a · [10] PID 8a47 · [15] iProduct 1 · [17] 配置数 1'),
+    (1, '配置描述符', '9 B · 类型 2', (0, 8), '09 02 3b 00 02 01 00 a0 32', B_,
+     '[2] wTotalLength 0x003b = 59 · [4] 接口数 2 · [5] bConfigurationValue 1（SET_CONFIGURATION 用它）· [7] a0 总线供电 + 远程唤醒 · [8] 0x32 × 2 mA = 100 mA'),
+    (2, '接口 0', '9 B · 类型 4', (9, 17), '09 04 00 00 01 03 01 01 00', G_,
+     '[2] 接口号 0 · [3] 备用设置 0 · [4] 端点数 1 · [5] class 3 HID · [6] subclass 1 Boot · [7] protocol 1 键盘 → usbkbd 绑定它'),
+    (3, 'HID 描述符', '9 B · 类型 0x21', (18, 26), '09 21 10 01 00 01 22 40 00', P_,
+     '[2] bcdHID 1.10 · [4] 国家码 0 · [5] 下级描述符 1 个 · [6] 类型 0x22 报告描述符 · [7] 长度 0x0040 = 64 B（boot 协议用不着读）'),
+    (3, '端点 0x81', '7 B · 类型 5', (27, 33), '07 05 81 03 08 00 0a', R_,
+     '[2] 0x81 = IN（bit7）+ 端点 1 · [3] 03 中断 · [4] wMaxPacketSize 8 · [6] bInterval 10 ms → 通道 6 每 10 ms 一个 IN'),
+    (2, '接口 1', '9 B · 类型 4', (34, 42), '09 04 01 00 01 03 00 00 00', G_,
+     '[2] 接口号 1 · [3] 备用设置 0 · [4] 端点数 1 · [5–7] 3/0/0：HID 但不是 boot（多媒体键）→ xv6 不绑定'),
+    (3, 'HID 描述符', '9 B · 类型 0x21', (43, 51), '09 21 10 01 00 01 22 80 00', P_,
+     '[7] 报告描述符长度 0x0080 = 128 B'),
+    (3, '端点 0x82', '7 B · 类型 5', (52, 58), '07 05 82 03 04 00 0a', GREY_S,
+     '[2] 0x82 = IN + 端点 2 · [3] 中断 · [4] wMaxPacketSize 4 · [6] 10 ms（xv6 不用）'),
+]
+
+
+def desc_tree(d, y):
+    d.t(CX + 22, y + 20, '描述符树：设备描述符单独读；配置、接口、HID、端点描述符连成一串 59 字节，由 GET_DESCRIPTOR(配置, 59) 一次读回',
+        13.5, '#1f2328', bold=True)
+    y += 36
+    rh, ind = 50, 34
+    right = CX + CW - 22
+    mids = {}
+    for k, (lv, name, size, off, hexs, col, fields) in enumerate(DESC_TREE):
+        x = CX + 22 + lv * ind
+        yy = y + k * (rh + 6)
+        d.r(x, yy, right - x, rh, '#fff', col, 1.5, 6)
+        d.t(x + 12, yy + 20, name, 13, col, bold=True)
+        d.t(x + 100, yy + 20, size, 11, GREY_S)
+        d.t(x + 210, yy + 20, hexs, 12, '#1f2328', mono=True)
+        d.t(right - 12, yy + 20, ('字节 %d–%d' % off) if off else '不在 59 字节里（GET_DESCRIPTOR(设备, 18)）', 11, GREY_S, 'end')
+        d.t(x + 12, yy + 40, fields, 11.3, '#333')
+        mids[k] = (x, yy + rh / 2)
+        # connector from the closest shallower row above
+        for j in range(k - 1, -1, -1):
+            if DESC_TREE[j][0] == lv - 1:
+                px = mids[j][0] + 14
+                py = y + j * (rh + 6) + rh
+                d.o.append(f'<path d="M{px},{py} V{yy + rh / 2} H{x}" fill="none" stroke="#8c959f" stroke-width="1.4"/>')
+                break
+    y += len(DESC_TREE) * (rh + 6) + 18
+    # 59-byte strip
+    d.t(CX + 22, y + 4, 'GET_DESCRIPTOR(配置, 59) 返回的字节串（偏移从 0 数，逐项按第 0 字节 bLength 前进）', 12.5, '#1f2328', bold=True)
+    y += 18
+    allb = []
+    for lv, name, size, off, hexs, col, fields in DESC_TREE[1:]:
+        for i, h in enumerate(hexs.split()):
+            allb.append((h, col, i, name))
+    assert len(allb) == 59
+    x0 = CX + 30
+    cw = (CW - 60) / 59
+    for i, (h, col, j, name) in enumerate(allb):
+        x = x0 + i * cw
+        fill = '#fff' if j > 1 else '#f6f8fa'
+        d.o.append(f'<rect x="{x:.1f}" y="{y + 16}" width="{cw:.1f}" height="24" fill="{fill}" stroke="{col}" stroke-width="{1.4 if j < 2 else 0.6}"/>')
+        d.t(x + cw / 2, y + 32, h, 10.5, col if j < 2 else '#1f2328', 'middle', j < 2, True)
+        if j == 0:
+            d.t(x + 1, y + 10, str(i), 10, GREY_S, mono=True)
+    # segment brackets
+    i = 0
+    for lv, name, size, off, hexs, col, fields in DESC_TREE[1:]:
+        n = len(hexs.split())
+        xa, xb = x0 + i * cw, x0 + (i + n) * cw
+        d.o.append(f'<path d="M{xa + 2},{y + 46} V{y + 52} H{xb - 2} V{y + 46}" fill="none" stroke="{col}" stroke-width="1.4"/>')
+        d.t((xa + xb) / 2, y + 66, name.replace('描述符', ''), 11.5, col, 'middle', True)
+        d.t((xa + xb) / 2, y + 81, '%d B' % n, 10.5, GREY_S, 'middle')
+        i += n
+    y += 104
+    for n in ['灰底粗边的两格是每个描述符的头：bLength（这段多长）和 bDescriptorType（2 配置、4 接口、0x21 HID、5 端点）。9 + 9 + 9 + 7 + 9 + 9 + 7 = 59 = wTotalLength。',
+              '解析（dwc2.c HID 路径）：off 从 0 开始，每次 off += buf[off]；遇到类型 4 记下接口号和 class，只有 3/1/1 的接口才收它后面的类型 5、IN、中断端点 → 得到 EP1、mps 8、10 ms。',
+              '端点描述符永远跟在它所属的接口后面，直到下一个接口描述符为止；所以 0x82 属于接口 1，不会被误当成键盘的报告端点。EP0 没有端点描述符。']:
+        d.t(CX + 40, y, n, 11.8, '#333')
+        y += 19
+    return y
+
+
 def concept_card(d, y):
     rows = sum(len(r) for _, _, r in CONCEPT)
     y0 = y
@@ -1218,6 +1298,7 @@ def concept_card(d, y):
             d.t(CX + 640, yy, note, 12, '#555')
     yy = pace(d, yy + 24)
     yy = topo(d, yy + 24)
+    yy = desc_tree(d, yy + 24)
     yy = enum_order(d, yy + 24)
     yy = jk_timing(d, yy + 24)
     h = yy - y0 + 10
