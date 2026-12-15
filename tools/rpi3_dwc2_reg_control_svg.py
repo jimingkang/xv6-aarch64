@@ -8,7 +8,7 @@
 # (Pi 3B+, low-speed keyboard behind the LAN7515 hub, address 4, channel 6).
 import sys
 
-W, H = 1700, 1975
+W, H = 1700, 2370
 BL, GR, OR, RD, PU, GY, TE, BR, YE = ('#2f6fd0', '#2e9d5b', '#d07a1c', '#c0392b', '#8e44ad', '#666',
                                       '#16808a', '#7a5c2e', '#b8860b')
 out = []
@@ -279,8 +279,84 @@ rows(260, y + 26, [
     '无按键：HCINT6 = 0x12（NAK b4 | CHHLTD b1），主口不搬数据；两种情况都经 HAINT b6 → GINTSTS b25 → IRQ 9 通知 CPU',
 ], size=12.8, pitch=24, mono=False)
 
+# ================= channel queue: who owns which channel, and the software queues ========
+QY = y + 80
+box(40, QY, W - 80, 400, TE, None, op=0.04, rx=12, sw=1.8)
+T(60, QY + 30, '通道队列：8 个硬件通道怎么分给设备，ch6 怎样被请求表轮转，结果经哪些工作队列走到 sh', size=17,
+  fill='#0d5a61', anchor='start', bold=True)
+T(60, QY + 52, 'DWC2 这里没有周期调度表（不用 SOF 调度），每个通道一次只做一个事务；“队列”在软件里：请求表 + 工作队列',
+  size=13, fill='#555', anchor='start')
+# hardware channels: 2 rows x 4
+chans = [
+    ('ch0', '+500', '控制传输', '同步轮询 HCINT0', GR),
+    ('ch1', '+520', 'usb-net 批量 OUT', '', GY),
+    ('ch2', '+540', 'usb-net 批量 IN', '', GY),
+    ('ch3', '+560', 'MT7601U 批量', '', GY),
+    ('ch4', '+580', 'MT7601U 异步收', '', GY),
+    ('ch5', '+5A0', 'MT7601U 批量', '', GY),
+    ('ch6', '+5C0', '中断 IN：HID', '键盘 / 鼠标轮流用', BL),
+    ('ch7', '+5E0', '中断 IN：Hub 状态', '热插拔位图', PU),
+]
+T(60, QY + 86, '硬件通道（寄存器组 HCCHARn… 在 0x500 + 0x20·n）', size=13.5, fill='#333', anchor='start', bold=True)
+cw, chh = 126, 92
+for i, (n, off, use, note, c) in enumerate(chans):
+    cx = 60 + (i % 4) * (cw + 8)
+    cy = QY + 100 + (i // 4) * (chh + 10)
+    box(cx, cy, cw, chh, c, None, op=0.14 if c != GY else 0.08, rx=6, sw=1.6 if c != GY else 1.0)
+    T(cx + 10, cy + 22, n, size=15, fill='#111', anchor='start', bold=True)
+    T(cx + cw - 10, cy + 22, off, size=11.5, fill='#666', anchor='end', mono=True)
+    T(cx + cw / 2, cy + 48, use, size=11.8, fill='#222')
+    if note:
+        T(cx + cw / 2, cy + 70, note, size=11, fill=c)
+CH6 = (60 + 2 * (cw + 8), QY + 100 + chh + 10)   # top-left of ch6 cell
+T(60, QY + 330, 'ch0 由调用者同步等待（control() 轮询 HCINT0）；', size=12.3, fill='#444', anchor='start')
+T(60, QY + 350, 'ch6/ch7 是中断驱动的；ch1–5 归 usbnet / MT7601U 驱动。', size=12.3, fill='#444', anchor='start')
+
+# request table interrupt_rx[4]
+RX = 640
+T(RX + 140, QY + 86, '请求表 interrupt_rx[4]（usb_lock 保护）', size=13.5, fill='#333', bold=True)
+reqs = [('interrupt_rx[0]', '键盘·占 ch6', BL), ('interrupt_rx[1]', '空 / 鼠标', GY),
+        ('interrupt_rx[2]', '空', GY), ('interrupt_rx[3]', '空', GY)]
+for i, (a, b, c) in enumerate(reqs):
+    ry = QY + 100 + i * 50
+    box(RX, ry, 280, 42, c, None, op=0.12 if c != GY else 0.05, rx=6, sw=1.4)
+    T(RX + 14, ry + 26, a, size=13, fill='#111', anchor='start', mono=True)
+    T(RX + 270, ry + 26, b, size=12, fill=c if c != GY else '#888', anchor='end')
+T(RX + 140, QY + 318, 'interrupt_rx_inflight = 0 · rotate 轮转公平分配', size=12.5, fill=BL, mono=False)
+T(RX + 140, QY + 340, '键盘、鼠标各提交自己的 URB → pending=1', size=12, fill='#555')
+T(RX + 140, QY + 358, 'ch6 空出来 → dwc2_interrupt_schedule_locked() 选下一个', size=12, fill='#555')
+path(f'M{RX},{QY + 121} L612,{QY + 121} L612,{QY + 308} L{CH6[0] + cw / 2},{QY + 308} L{CH6[0] + cw / 2},{CH6[1] + chh + 2}',
+     BL, w=2.6)
+T(470, QY + 326, '布防：写 ch6 寄存器', size=11.5, fill=BL, anchor='start', bg=True)
+
+# software queues (right)
+QX = 980
+T(QX + 320, QY + 86, '结果怎样一路交出去（上半部 → 工作队列）', size=13.5, fill='#333', bold=True)
+qs = [
+    (QX, QY + 100, 'IRQ 9 · dwc2_irq', '中断上下文：SSPLIT ACK / NYET 就地重布防', YE),
+    (QX + 340, QY + 100, 'system_wq', 'dwc2_interrupt_urb_work：读 HCINT6', BL),
+    (QX + 340, QY + 190, 'usbkbd_wq', 'usbkbd_irq_complete → usbkbd_rx_work', BL),
+    (QX + 340, QY + 280, 'consoleintr / evdev', 'sh 读到字符 · /dev/input/event0', GR),
+    (QX, QY + 190, 'dwc2_periodic_wq', 'retry_work：1 jiffy=10 ms → pending=1 再布防', TE),
+    (QX, QY + 280, 'dwc2_hub_wq', 'ch7：retry_work / event_work（热插拔）', PU),
+]
+for x, yy, a, b, c in qs:
+    box(x, yy, 320, 66, c, None, op=0.14, rx=8, sw=1.5)
+    T(x + 160, yy + 27, a, size=14, fill='#111', bold=True)
+    T(x + 160, yy + 50, b, size=11.8, fill='#555')
+path(f'M{QX + 320},{QY + 133} L{QX + 338},{QY + 133}', YE, w=2.6)
+path(f'M{QX + 500},{QY + 166} L{QX + 500},{QY + 188}', BL, w=2.6)
+T(QX + 506, QY + 182, '0x23 有数据', size=11.5, fill=BL, anchor='start', bg=True)
+path(f'M{QX + 500},{QY + 256} L{QX + 500},{QY + 278}', GR, w=2.6)
+path(f'M{QX + 360},{QY + 166} L{QX + 360},{QY + 176} L{QX + 160},{QY + 176} L{QX + 160},{QY + 188}', TE, w=2.4)
+T(QX + 260, QY + 170, '0x12 NAK', size=11.5, fill=TE, bg=True)
+# periodic_wq -> back to request table / ch6 (re-arm)
+path(f'M{QX},{QY + 223} L{RX + 300},{QY + 223} L{RX + 300},{QY + 130} L{RX + 282},{QY + 130}', TE, w=2.4, dash='6 4')
+T(QX, QY + 372, '每次轮询最少 2 次 IRQ 9（真机：SSPLIT 后、CSPLIT 后）；QEMU 无 TT，只有 1 次。', size=12.3, fill='#444',
+  anchor='start')
+
 out.append('</svg>')
 p = sys.argv[1] if len(sys.argv) > 1 else 'doc/readme/rpi3/images/dwc2-ahb-reg-control.svg'
 with open(p, 'w') as f:
     f.write('\n'.join(out) + '\n')
-print(p, W, H, 'end', y + 60)
+print(p, W, H, 'end', QY + 400)

@@ -479,6 +479,7 @@ CPU 只能把请求写成寄存器值和 DDR 缓冲区，由控制器去跑事�
 * **协议引擎把字段拼成包。** SSPLIT 令牌的 Hub/Port/SC/S/ET 来自 `HCSPLT` 和 `HCCHAR`；IN 令牌的 ADDR/ENDP 来自 `HCCHAR`；CRC5/CRC16 由引擎计算；DATA 经 FIFO 和主口写到 `HCDMA` 指的地址。
 * **结果写回寄存器。** ACK/NAK/NYET/STALL 变成 `HCINT` 的位，再经 `HAINT` → `GINTSTS` → IRQ 9 通知 CPU。中断端点 NAK 后硬件不自动重试，由软件决定何时再布防。
 * **端口级的控制** 是另一组位：`HPRT0.PWR` 开 VBUS，`HPRT0.RST` 让 PHY 在线上打 SE0 复位，`HPRT0.ENA` 之后才发 SOF。Hub 下游口不归 `HPRT0` 管，而是通过控制传输（ch0）发 `SET_FEATURE(PORT_RESET)`，同一套通道寄存器只是 `EPTYPE=控制`、`PID=SETUP`。
+* **通道队列**（图最下方）：8 个硬件通道按用途固定分配，ch0 控制（调用者同步轮询 `HCINT0`）、ch1/2 usb-net、ch3–5 MT7601U、ch6 HID 中断 IN、ch7 Hub 状态。DWC2 这里没有周期调度表，ch6 由请求表 `interrupt_rx[4]` 轮转给键盘/鼠标；结果从 IRQ 9 经 `system_wq` 交给 `usbkbd_wq` → `consoleintr`，NAK 则由 `dwc2_periodic_wq` 10 ms 后再布防，ch7 走 `dwc2_hub_wq`。
 
 ## 重新生成
 
