@@ -14,7 +14,11 @@ Token CRC5 and data CRC16 are computed here for every packet whose bytes
 are known.
 
     python3 tools/usb_transfer_examples_svg.py
-writes doc/readme/rpi3/images/usb-transfer-examples.svg
+writes doc/readme/rpi3/images/usb-transfer-examples.svg, plus one file per
+transfer type (usb-transfer-examples-{control,bulk,interrupt,iso}.svg).
+The book uses PDFs of those:
+    rsvg-convert -f pdf -o xv6-book/figure/usb-xfer-control.pdf \
+        doc/readme/rpi3/images/usb-transfer-examples-control.svg   (etc.)
 """
 import os
 from html import escape
@@ -118,13 +122,13 @@ SECTIONS = [
         ], [(0, 0, "Setup"), (1, 1, "Status"), (3, 3, "Setup"), (4, 4, "Status")]),
     ]),
     ("批量传输", "MT7601U（树莓派 3B，地址 3，高速，mps 512，直连高速 Hub，不经 TT）；没有阶段，只是一串同方向的事务；有握手，NAK 了就重来，不丢数据", [
-        ("bulk IN|EP4 (0x84)", "收一个 802.11 帧：设备没帧时 NAK；有帧就按 512 字节一包送，DATA0/1 逐包翻转；最后一个不满 512 的短包表示这次传输结束", [
+        ("bulk IN EP4|0x84 · ch4", "收一个 802.11 帧：设备没帧时 NAK；有帧就按 512 字节一包送，DATA0/1 逐包翻转；最后一个不满 512 的短包表示这次传输结束", [
             ("nk", "IN  → NAK", [tok("IN", 3, 4), hs("D", "NAK")]),
             ("dt", "IN (0)  第 1 包", [tok("IN", 3, 4), dat("D", "DATA0", text=("RXINFO+RXWI", "+ 帧头 512 B")), hs("H", "ACK")]),
             ("dt", "IN (1)  第 2 包", [tok("IN", 3, 4), dat("D", "DATA1", text=("帧体", "512 字节")), hs("H", "ACK")]),
             ("dt", "IN (0)  第 3 包", [tok("IN", 3, 4), dat("D", "DATA0", text=("剩余 n 字节", "n < 512 短包")), hs("H", "ACK")]),
         ], [(0, 0, "还没有帧"), (1, 3, "一次 bulk IN 传输")]),
-        ("bulk OUT|EP8 (0x08)", "下发固件 / 命令：设备缓冲满回 NAK，数据作废、PID 不翻转；高速下主机先用 PING 问“有空了吗”，ACK 后重发同一包", [
+        ("bulk OUT EP8|0x08 · ch5", "下发固件 / 命令：设备缓冲满回 NAK，数据作废、PID 不翻转；高速下主机先用 PING 问“有空了吗”，ACK 后重发同一包", [
             ("dt", "OUT (0)  第 1 包", [tok("OUT", 3, 8), dat("H", "DATA0", text=("固件块", "512 字节")), hs("D", "ACK")]),
             ("nk", "OUT (1)  第 2 包", [tok("OUT", 3, 8), dat("H", "DATA1", text=("固件块", "512 字节")), hs("D", "NAK")]),
             ("nk", "PING", [tok("PING", 3, 8), hs("D", "NAK")]),
@@ -269,10 +273,10 @@ def card(o, x, y, h, sty, title, packets):
         sy += STRIP + SGAP
 
 
-def main():
+def render(sections, heading, out):
     o = []
     y = 104
-    for sec, secnote, rows in SECTIONS:
+    for sec, secnote, rows in sections:
         o.append(f'<rect x="12" y="{y:.1f}" width="{W-24}" height="30" rx="4" fill="#263238"/>')
         text(o, 24, y + 21, sec, 16, fill="white", bold=True)
         lines = wrap(secnote, W - 200, 12.5)
@@ -311,7 +315,7 @@ def main():
     head = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W:.0f}" height="{H:.0f}" '
             f'viewBox="0 0 {W:.0f} {H:.0f}">',
             f'<rect width="{W:.0f}" height="{H:.0f}" fill="white"/>']
-    text(head, W / 2, 30, "四种 USB 传输的具体例子，展开到每个包", 19, anchor="middle", bold=True)
+    text(head, W / 2, 30, heading, 19, anchor="middle", bold=True)
     text(head, W / 2, 54, "传输 → 事务（大框）→ 包（框里每一条）；控制、中断例子来自 3B+ 键盘日志，批量例子是 3B 上的 MT7601U，同步是示意",
          12.5, anchor="middle", fill=NOTE)
     lx = 20
@@ -328,10 +332,21 @@ def main():
         head.append(f'<rect x="{lx}" y="69" width="22" height="16" fill="{fill}" stroke="{edge}"/>')
         text(head, lx + 28, 81, name, 12, fill=BL)
         lx += 28 + tw(name, 12, False) + 22
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "w") as f:
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, "w") as f:
         f.write("\n".join(head + o + ["</svg>"]) + "\n")
-    print(os.path.normpath(OUT))
+    print(os.path.normpath(out))
+
+
+SPLIT = {"控制传输": "control", "批量传输": "bulk", "中断传输": "interrupt", "同步传输": "iso"}
+
+
+def main():
+    render(SECTIONS, "四种 USB 传输的具体例子，展开到每个包", OUT)
+    # one file per transfer type, for the book (xv6-book/figure/usb-xfer-*.pdf)
+    for sec in SECTIONS:
+        render([sec], sec[0] + "的例子，展开到每个包",
+               OUT.replace("usb-transfer-examples", "usb-transfer-examples-" + SPLIT[sec[0]]))
 
 
 if __name__ == "__main__":

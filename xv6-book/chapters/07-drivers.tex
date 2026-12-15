@@ -801,6 +801,19 @@ PID 决定了一个包在事务里扮演什么角色，表~\ref{tab:usb-pids} �
   \label{fig:usb-transaction-phases}
 \end{figure}
 
+图~\ref{fig:usb-transaction-phases} 只画了成功分支。图~\ref{fig:usb-transactions} 把所有事务类别连同其余回应一起列出：IN 事务里设备可以回数据、\code{NAK} 或 \code{STALL}；OUT 事务的握手还多一个高速才有的 \code{NYET}；\code{PING} 只问不发数据；同步事务干脆没有握手；经 Hub 的 TT 访问低速、全速设备时，一个事务在高速线上拆成“开始分割”和“完成分割”两步。
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=0.92\textheight,keepaspectratio]{usb-transactions.pdf}
+  \caption{USB 事务的类别与包序列。每个小方块是一个包，左边色块标出谁发；竖线分叉表示只会出现其中一种回应。split 事务的两步是先后发生的，周期型（中断）的例子就是键盘轮询。底部列出四种传输各用哪些事务}
+  \label{fig:usb-transactions}
+\end{figure}
+
+\paragraph{SOF 与帧.}
+USB 的总线时间按\textbf{帧}（frame）切分：全速、低速每帧 1\,ms，高速再把每帧分成 8 个 125\,$\mu$s 的\textbf{微帧}（microframe）。帧是一段时间片，不是一种包。\textbf{SOF}（Start of Frame）是主机在每个帧（高速是每个微帧）开头广播的那一个令牌包，带 11 位帧号（0--2047 循环；高速下同一帧的 8 个微帧帧号相同）。SOF 没有地址、没人回应，所以不算事务（图~\ref{fig:usb-packet-format}）。它的作用有三：同步端点按它计时，每帧（微帧）做一个事务；中断端点的 \code{bInterval} 也以帧、微帧为单位；只要总线上有 SOF，全速、高速设备就不会进入挂起（总线空闲 3\,ms 即挂起）。低速设备看不到 SOF——Hub 不把高速、全速包转到低速口，而是每帧在低速口上发一个 keep-alive（一个低速 EOP）代替，所以键盘靠它保持唤醒。DWC2 把当前帧号放在 \reg{HFNUM}：低 16 位 FRNUM 是帧号（高速下低 3 位是微帧号），高 16 位 FRREM 是本帧还剩多少时间；日志里的 \code{hfnum=17df118e} 就是 FRNUM\,=\,0x118e。
+
+
 把这套三相格式对回本项目的三个 channel 就很清楚了：ch0 的枚举是反复做 control 事务——先 SETUP 三相把“读描述符/设配置”的请求送进去，再用若干 IN 或 OUT 事务搬运数据，最后用一个反方向的空 Data 事务做 STATUS；ch6 键盘每隔 \code{bInterval} 发一次 IN 事务，设备没按键就回 NAK、有按键才回 DATA1/DATA0；ch4 MT7601U 的 bulk-IN 同样发 IN，靠 DATA0/DATA1 的翻转做流控。下一小节的 split 事务，本质就是把这里的三相包在高速 Hub 的事务转换器（TT）处拆成两拍：主机先发一个 SSPLIT 触发 TT 去总线上跑完整事务，隔 1～2 个微帧再发 CSPLIT 把结果（DATA、ACK、NAK 或 NYET）取回来。
 
 规范按“可靠性、时限、方向”把这同一套三相事务组合成\textbf{四种传输类型}（表~\ref{tab:usb-xfer-types}）。前三者都靠 Handshake 与 DATA0/DATA1 翻转保证不丢不错，只有 isochronous 干脆去掉握手、发出去就不管，用可靠性换实时性；bulk 与 interrupt 同样可靠，区别只落在“有没有周期承诺”这一条上。本项目的落点很清楚：枚举走 control（ch0），键盘和 Hub 状态走 interrupt（ch6、ch7），MT7601U 网卡的报文走 bulk（ch4），isochronous 未使用。
@@ -816,11 +829,42 @@ PID 决定了一个包在事务里扮演什么角色，表~\ref{tab:usb-pids} �
     \midrule
     \textbf{Control} & 保证送达；不承诺延迟但优先调度，主机发起、双向 & 枚举、发命令、取描述符 & ch0（EP0） \\
     \textbf{Interrupt} & 保证送达；\emph{有周期上限}（\code{bInterval} 轮询），每包很小 & 键盘按键、鼠标、Hub 状态变化 & ch6（键盘）、ch7（Hub） \\
-    \textbf{Bulk} & 保证送达；\emph{无时限}，只在剩余带宽里搬运，量大 & U 盘、打印、网络报文 & ch4（MT7601U bulk-IN/OUT） \\
+    \textbf{Bulk} & 保证送达；\emph{无时限}，只在剩余带宽里搬运，量大 & U 盘、打印、网络报文 & ch3--5（MT7601U：ch4 收帧、ch5 发、ch3 命令应答） \\
     \textbf{Isochronous} & \emph{不重传、无握手}；预留带宽、严格实时 & 音频、视频流 & （本项目未用） \\
     \bottomrule
   \end{tabularx}
 \end{table}
+
+表里每种类型落到线上是什么样子，图~\ref{fig:usb-xfer-control}--\ref{fig:usb-xfer-iso} 各举例子，并把每个事务展开到包：控制和中断用 3B+ 键盘日志里的真实字节，批量用 3B 上的 MT7601U，同步是示意。令牌的 CRC5 与数据的 CRC16 都按规范算出。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.9\textwidth,keepaspectratio]{usb-xfer-control.pdf}
+  \caption{控制传输的例子：键盘枚举时的 \code{GET\_DESCRIPTOR(设备, 18)}（地址 0，18 字节分 8+8+2 三个 IN 事务）、\code{SET\_ADDRESS(4)} 与 \code{SET\_CONFIGURATION(1)}。每个大框是一个事务，框里每一条是一个包}
+  \label{fig:usb-xfer-control}
+\end{sidewaysfigure}
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.9\textwidth,keepaspectratio]{usb-xfer-bulk.pdf}
+  \caption{批量传输的例子：MT7601U（3B，地址 3，mps 512）。bulk IN EP4 收帧：先 \code{NAK}，再按 512 字节一包、DATA0/1 翻转，最后一个短包结束；bulk OUT EP8：被 \code{NAK} 的包作废、PID 不翻转，高速下用 \code{PING} 探询后重发同一个 DATA1}
+  \label{fig:usb-xfer-bulk}
+\end{sidewaysfigure}
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.9\textwidth,keepaspectratio]{usb-xfer-interrupt.pdf}
+  \caption{中断传输的例子：键盘 EP1 IN 在 0、10、20\,ms 三次轮询，每次经第一级 Hub 的 TT 拆成 SSPLIT、TT 在低速线上的 IN 事务、CSPLIT（第二次先遇到 \code{NYET}）；以及 Hub 状态变化 EP1 IN（ch7，高速，不用 split），位图 \code{08} 表示口 3 有变化}
+  \label{fig:usb-xfer-interrupt}
+\end{sidewaysfigure}
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.9\textwidth,keepaspectratio]{usb-xfer-iso.pdf}
+  \caption{同步传输的示意（本项目没有 USB 同步设备）：全速声卡每 1\,ms 帧在 SOF 后发一个 192 字节的 OUT 事务；高速摄像头每微帧取一包，CRC 错的包直接丢弃、不重传}
+  \label{fig:usb-xfer-iso}
+\end{sidewaysfigure}
+
 
 \subsection{描述符：设备、配置、接口与端点}
 
@@ -932,6 +976,16 @@ for(int off = 0; off + 9 <= total && ctrl_buf[off] >= 2; off += ctrl_buf[off]){
   \caption{端点 0 control 传输的三种序列（对应规范图 8-37）。框里是令牌（SETUP/OUT/IN）与其后的数据 PID 编号，框下是实际的数据包类型。Data 阶段可长可短（$\cdots$ 表示按 \code{wLength} 重复若干包），也可能根本没有（No-data Control）。注意三处不变量：SETUP 恒用 DATA0；Data 阶段第一包用 DATA1、之后逐包翻转；STATUS 恒为反方向的零长 DATA1}
   \label{fig:usb-control-stages}
 \end{figure}
+
+图~\ref{fig:usb-control-stages-packets} 把这三种序列再展开一层：每个事务里的令牌、数据、握手包各由谁发、线上是什么字节。Control Read 用的是键盘真实的 \code{GET\_DESCRIPTOR(配置, 59)}（mps 8，Data 阶段 8 个 IN 事务），No-data Control 用的是 \code{SET\_CONFIGURATION(1)}。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.9\textwidth,keepaspectratio]{usb-control-stages-packets.pdf}
+  \caption{端点 0 control 传输的三种序列，展开到每个包。Control Write 画通用形式；Control Read、No-data Control 是键盘（地址 4）的真实请求，CRC 按规范算出。数据由数据源发、握手由接收方发，所以状态阶段的方向与 Data 阶段相反}
+  \label{fig:usb-control-stages-packets}
+\end{sidewaysfigure}
+
 
 \paragraph{SETUP 阶段：一次事务把“要什么、给多少、往哪个方向”先谈定.}
 8 字节的 SETUP 包就是“为传送数据做准备”的地方：\code{bmRequestType} 的 bit\,7（D 位）决定随后 Data 阶段的方向——0 为 OUT（主机写向设备，Control Write），1 为 IN（设备回给主机，Control Read）；\code{bRequest} 加 \code{wValue}/\code{wIndex} 说明“要哪一份数据”（例如 \code{GET\_DESCRIPTOR} 的描述符类型与索引）；\code{wLength} 说明“最多给多少字节”。SETUP 永远用 DATA0，并且把 EP0 的数据翻转复位，使 Data 阶段从 DATA1 起步。若 \code{wLength}$=0$（\code{SET\_ADDRESS}、\code{SET\_CONFIGURATION}、\code{SET\_IDLE} 这类），就没有 Data 阶段，直接进入 STATUS，即图中的 No-data Control。

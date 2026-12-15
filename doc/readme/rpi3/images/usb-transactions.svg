@@ -362,12 +362,12 @@
 <text x="540.0" y="1570.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#595959">例：枚举：GET_DESCRIPTOR、SET_ADDRESS、SET_CONFIGURATION</text>
 <text x="20.0" y="1596.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">批量传输</text>
 <text x="90.0" y="1596.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a">IN 或 OUT 事务（+ 高速 PING），有握手、可重传</text>
-<text x="540.0" y="1596.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#595959">例：U 盘、USB Wi-Fi 网卡 MT7601U 的数据（ch1–5）</text>
+<text x="540.0" y="1596.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#595959">例：U 盘、USB Wi-Fi 网卡 MT7601U（ch4 收帧、ch5 发、ch3 命令应答）</text>
 <text x="20.0" y="1622.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">中断传输</text>
 <text x="90.0" y="1622.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a">按 bInterval 周期性的 IN 或 OUT 事务，有握手</text>
 <text x="540.0" y="1622.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#595959">例：键盘 EP1 IN 每 10 ms（ch6）、Hub 状态变化（ch7）</text>
 <text x="20.0" y="1648.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">同步传输</text>
 <text x="90.0" y="1648.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a">按周期的 IN 或 OUT 事务，无握手、不重传</text>
 <text x="540.0" y="1648.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#595959">例：摄像头、音频</text>
-<text x="20.0" y="1696.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">PID 后的十六进制是线上字节；包的字段格式见 usb-packet-format.svg，控制传输三阶段展开见 usb-control-stages.svg。</text>
+<text x="20.0" y="1696.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">PID 后的十六进制是线上字节；包的字段格式、控制传输三个阶段和四种传输的完整例子另有专图。</text>
 </svg>

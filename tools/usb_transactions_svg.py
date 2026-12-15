@@ -99,7 +99,7 @@ ROWS = [
 
 TRANSFERS = [
     ("控制", "SETUP 事务 + 若干 IN/OUT 事务（+ 高速 PING）", "枚举：GET_DESCRIPTOR、SET_ADDRESS、SET_CONFIGURATION"),
-    ("批量", "IN 或 OUT 事务（+ 高速 PING），有握手、可重传", "U 盘、USB Wi-Fi 网卡 MT7601U 的数据（ch1–5）"),
+    ("批量", "IN 或 OUT 事务（+ 高速 PING），有握手、可重传", "U 盘、USB Wi-Fi 网卡 MT7601U（ch4 收帧、ch5 发、ch3 命令应答）"),
     ("中断", "按 bInterval 周期性的 IN 或 OUT 事务，有握手", "键盘 EP1 IN 每 10 ms（ch6）、Hub 状态变化（ch7）"),
     ("同步", "按周期的 IN 或 OUT 事务，无握手、不重传", "摄像头、音频"),
 ]
@@ -261,7 +261,7 @@ def main():
         text(o, cols[0], yy, k + "传输", 13, bold=True)
         text(o, cols[1], yy, how, 13)
         text(o, cols[2], yy, "例：" + eg, 13, fill=NOTE)
-    text(o, X0, H - 14, "PID 后的十六进制是线上字节；包的字段格式见 usb-packet-format.svg，控制传输三阶段展开见 usb-control-stages.svg。",
+    text(o, X0, H - 14, "PID 后的十六进制是线上字节；包的字段格式、控制传输三个阶段和四种传输的完整例子另有专图。",
          11.5, fill=NOTE)
     o.append("</svg>")
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
