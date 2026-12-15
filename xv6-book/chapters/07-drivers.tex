@@ -430,19 +430,18 @@ USB 键盘（低速 1.5 Mb/s）
     \node[hbox, text width=30mm, minimum height=44mm] (dwc) at (48,48) {};
     \node[font=\small\bfseries, anchor=north] at (48,69.5) {DWC2 主机控制器};
     \node[lab, anchor=north] at (48,65) {\code{0x3f980000}，IRQ 9};
-    \node[box, font=\scriptsize, text width=26mm, minimum height=5.5mm] (c0) at (48,57) {ch0：control（枚举）};
-    \node[box, font=\scriptsize, text width=26mm, minimum height=5.5mm, fill=orange!15] (c6) at (48,51) {ch6：interrupt-IN（键盘）};
-    \node[box, font=\scriptsize, text width=26mm, minimum height=5.5mm] (c7) at (48,45) {ch7：interrupt-IN（Hub）};
-    \node[box, font=\scriptsize, text width=26mm, minimum height=5.5mm] (c4) at (48,39) {ch1--5：bulk（MT7601U）};
-    \node[lab, align=center] at (48,31.5) {每个 channel：\code{HCCHAR HCSPLT}\\\code{HCTSIZ HCDMA HCINT}};
+    \node[box, font=\scriptsize, text width=26mm, minimum height=6mm] (c0) at (48,58) {ch0：control（枚举）};
+    \node[box, font=\scriptsize, text width=26mm, minimum height=6mm, fill=orange!15] (c6) at (48,50) {ch6：interrupt-IN（键盘）};
+    \node[box, font=\scriptsize, text width=26mm, minimum height=6mm] (c4) at (48,42) {ch4：bulk-IN（MT7601U）};
+    \node[lab, align=center] at (48,32.5) {每个 channel：\code{HCCHAR HCSPLT}\\\code{HCTSIZ HCDMA HCINT}};
     \node[blk, text width=20mm] (ic) at (11,14) {中断控制器\\IRQ 9};
     % hub
     \node[hbox, text width=30mm, minimum height=14mm] (hub) at (94,60) {第一级 Hub（高速）\\\code{0424:2514}，地址 1};
     \node[box, text width=30mm, minimum height=9mm, fill=orange!10] (tt) at (94,44) {事务转换器 TT\\高速 $\leftrightarrow$ 全速/低速};
-    \node[box, font=\scriptsize, text width=31mm, minimum height=10mm] (h2) at (94,28.5) {口 1：第二级 Hub（地址 2）\\→ 口 1：以太网 LAN7800\\\code{0424:7800}（地址 8）};
+    \node[box, font=\scriptsize, text width=30mm, minimum height=9mm] (h2) at (94,28) {port 1：第二级 Hub（地址 2）\\→ 以太网 LAN7800 \code{0424:7800}};
     % keyboard
-    \node[hbox, text width=26mm, minimum height=12mm] (kb) at (137,44) {USB 键盘接收器\\\code{2a7a:8a47}\\低速 1.5\,Mb/s};
-    \node[lab, align=center] at (137,33) {插在第一级 Hub 口 3\\地址 4，EP1 IN 0x81};
+    \node[hbox, text width=26mm, minimum height=12mm] (kb) at (132,44) {USB 键盘接收器\\\code{2a7a:8a47}\\低速 1.5\,Mb/s};
+    \node[lab] at (132,33) {第一级 Hub port 3，地址 4};
     % edges
     \draw[ctl] (cpu.east |- c0) -- node[lab, above]{MMIO} (c0.west -| 33,0);
     \draw[data] (dwc.east |- hub) -- node[lab, above, text=orange!50!black]{480 Mb/s} (hub.west);
@@ -450,10 +449,10 @@ USB 键盘（低速 1.5 Mb/s）
     \draw[data] (tt.east) -- node[lab, below, text=orange!50!black]{1.5 Mb/s} (kb.west);
     \draw[gray!60, thick] (hub.west) ++(0,-3) -- ++(-1.5,0) |- (h2.west);
     \draw[data] (dwc.south) -- node[lab, right, text=orange!50!black]{DMA：\code{0xC0000000|PA}} (ram.north);
-    \draw[evt] ([yshift=3mm]dwc.south west) -- ++(-6,0) node[lab, left]{HAINT} |- (ic.east);
+    \draw[evt] ([yshift=3mm]dwc.south west) -- node[lab, above]{HAINT} ++(-6,0) |- (ic.east);
     \draw[evt] (ic.north) -- (cpu.south);
   \end{tikzpicture}
-  \caption{USB 键盘的硬件路径。DWC2 用 host channel 发起事务、用 DMA 读写内存；树莓派 3B+ 的 USB 口都在板载 LAN7515 后面（芯片里是 Hub \code{424:2514} 地址 1 → 第二级 Hub 地址 2 → 网卡 LAN7800 地址 8；3B 上是 LAN9514）。低速键盘插在第一级 Hub 的口 3，枚举后是地址 4，与 Hub 之间靠事务转换器（TT）完成速率转换}
+  \caption{USB 键盘的硬件路径。DWC2 用 host channel 发起事务、用 DMA 读写内存；树莓派 3B+ 的 USB 口都在板载 LAN7515 的第一级 Hub（地址 1）后面，网卡 LAN7800 在第二级 Hub（地址 2）后面；低速键盘插在第一级 Hub 的 port 3，与 Hub 之间靠事务转换器（TT）完成速率转换}
   \label{fig:usb-hw}
 \end{figure}
 
