@@ -8,6 +8,7 @@
 | 材料 | 内容 |
 | --- | --- |
 | [images/usbkbd-overview.svg](images/usbkbd-overview.svg) | 拓扑与通道分工、通道 6 状态机、一次按键跨越的 5 个执行上下文 |
+| [images/usbkbd-comm.svg](images/usbkbd-comm.svg) | **通信图**（与 MT7601U 通信图同一画法）：启动 / sh / kworker / 中断上下文、DWC2 通道表、键盘与人，0–8 号消息与锁（`tools/rpi3_usbkbd_comm_svg.py`） |
 | [images/usbkbd-comm-steps.svg](images/usbkbd-comm-steps.svg) | 步骤 0–9 卡片：上下文、调用树、锁、寄存器/报文按位展开、对应日志 |
 | [images/usbkbd-packets-3bplus.svg](images/usbkbd-packets-3bplus.svg) | **3B+ 真机逐包图**：Hub 口复位、一次 split 控制传输的 9 个包、键盘返回的全部描述符字节逐字段解码、通道 6 中断 IN（l/s/Enter） |
 | [images/dwc2-channel-queues.svg](images/dwc2-channel-queues.svg) | DWC2 通道“队列”收发图（对照 tiny210 的 ehci-qh-queues）：ch0 控制、ch6 + interrupt_rx[4]、完成路径、ch7、EHCI/DWC2 对照 |
