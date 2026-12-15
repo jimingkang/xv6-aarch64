@@ -1,0 +1,1137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1420" height="2600" viewBox="0 0 1420 2600">
+<rect width="1420" height="2600" fill="white"/>
+<text x="710.0" y="30.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="19" fill="#1a1a1a" font-weight="bold">四种 USB 传输的具体例子，展开到每个包</text>
+<text x="710.0" y="54.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#595959">传输 → 事务（大框）→ 包（框里每一条）；控制、中断例子来自 3B+ 键盘日志，批量例子是 3B 上的 MT7601U，同步是示意</text>
+<rect x="20" y="68" width="30" height="18" rx="4" fill="#1F6F8B"/>
+<text x="35.0" y="81.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<text x="56.0" y="81.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">主机发</text>
+<rect x="116" y="68" width="30" height="18" rx="4" fill="#B4561A"/>
+<text x="131.0" y="81.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<text x="152.0" y="81.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">设备发</text>
+<rect x="212" y="68" width="30" height="18" rx="4" fill="#6B4FA0"/>
+<text x="227.0" y="81.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">TT</text>
+<text x="248.0" y="81.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">Hub 的 TT 发（代主机或代设备）</text>
+<rect x="457.76" y="69" width="22" height="16" fill="#FFEDD6" stroke="#BF6000"/>
+<text x="485.8" y="81.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">PID</text>
+<rect x="527.92" y="69" width="22" height="16" fill="#E4F7F7" stroke="#168285"/>
+<text x="555.9" y="81.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">地址 + 端点 / 帧号</text>
+<rect x="690.24" y="69" width="22" height="16" fill="#D9F0EF" stroke="#0E6E70"/>
+<text x="718.2" y="81.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">SPLIT 字段</text>
+<rect x="804.5600000000001" y="69" width="22" height="16" fill="#E6E6FF" stroke="#00008C"/>
+<text x="832.6" y="81.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">数据负载</text>
+<rect x="902.5600000000001" y="69" width="22" height="16" fill="#D6FFD6" stroke="#008000"/>
+<text x="930.6" y="81.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">校验</text>
+<rect x="12" y="104.0" width="1396" height="30" rx="4" fill="#263238"/>
+<text x="24.0" y="125.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="16" fill="white" font-weight="bold">控制传输</text>
+<text x="120.0" y="123.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#E0E0E0">端点 0、mps 8；Setup → Data → Status 三个阶段。3B+ 上键盘是低速设备，下面每个事务在高速线上实际还要经第一级 Hub 的 TT 拆成 SSPLIT + CSPLIT（日志 633–660）</text>
+<text x="160.0" y="164.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#7a3d00">地址 0（还没分配地址）；18 = 8 + 8 + 2，Data 阶段 3 个 IN 事务；VID 2a7a PID 8a47</text>
+<text x="146.0" y="278.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#4D4D4D" font-weight="bold">GET_DESCRIPTOR</text>
+<text x="146.0" y="296.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#4D4D4D" font-weight="bold">(设备, 18)</text>
+<path d="M164.0,200.0 Q164.0,197.0 167.0,197.0 L275.0,197.0 Q278.0,197.0 278.0,194.0 Q278.0,197.0 281.0,197.0 L389.0,197.0 Q392.0,197.0 392.0,200.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="278.0" y="188.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">Setup Stage</text>
+<path d="M412.0,200.0 Q412.0,197.0 415.0,197.0 L771.0,197.0 Q774.0,197.0 774.0,194.0 Q774.0,197.0 777.0,197.0 L1133.0,197.0 Q1136.0,197.0 1136.0,200.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="774.0" y="188.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">Data Stage</text>
+<path d="M1156.0,200.0 Q1156.0,197.0 1159.0,197.0 L1267.0,197.0 Q1270.0,197.0 1270.0,194.0 Q1270.0,197.0 1273.0,197.0 L1381.0,197.0 Q1384.0,197.0 1384.0,200.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="1270.0" y="188.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">Status Stage</text>
+<rect x="160.0" y="208.0" width="236" height="148" rx="5" fill="white" stroke="#168285" stroke-width="1.2"/>
+<path d="M160.0,234.0 V213.0 Q160.0,208.0 165.0,208.0 H391.0 Q396.0,208.0 396.0,213.0 V234.0 Z" fill="#DBF4F5" stroke="#168285" stroke-width="1.2"/>
+<text x="278.0" y="226.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">SETUP (0)</text>
+<rect x="167.0" y="242.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="262.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="242.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="222.8" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SETUP</text>
+<text x="222.8" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">2D</text>
+<rect x="246.6" y="242.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="270.6" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 0</text>
+<text x="270.6" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="297.5" y="242.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="315.5" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="315.5" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">02</text>
+<rect x="167.0" y="279.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="299.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="279.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="222.8" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="222.8" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="246.6" y="279.0" width="79.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="286.4" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">80 06 00 01</text>
+<text x="286.4" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 12 00</text>
+<rect x="329.1" y="279.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="349.9" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="349.9" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">e0 f4</text>
+<rect x="167.0" y="316.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="182.0" y="336.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="202.0" y="316.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="329.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="220.0" y="343.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="408.0" y="208.0" width="236" height="148" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M408.0,234.0 V213.0 Q408.0,208.0 413.0,208.0 H639.0 Q644.0,208.0 644.0,213.0 V234.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="526.0" y="226.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN (1)  第 1 包</text>
+<rect x="415.0" y="242.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="262.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="242.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="468.0" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="489.0" y="242.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="513.0" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 0</text>
+<text x="513.0" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="539.9" y="242.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="557.9" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="557.9" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">02</text>
+<rect x="415.0" y="279.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="430.0" y="299.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="450.0" y="279.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="470.8" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA1</text>
+<text x="470.8" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">4B</text>
+<rect x="494.6" y="279.0" width="79.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="534.4" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">12 01 10 01</text>
+<text x="534.4" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 00 08</text>
+<rect x="577.1" y="279.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="597.9" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="597.9" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">11 77</text>
+<rect x="415.0" y="316.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="336.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="316.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="329.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="468.0" y="343.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="656.0" y="208.0" width="236" height="148" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M656.0,234.0 V213.0 Q656.0,208.0 661.0,208.0 H887.0 Q892.0,208.0 892.0,213.0 V234.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="774.0" y="226.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN (0)  第 2 包</text>
+<rect x="663.0" y="242.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="262.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="242.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="716.0" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="737.0" y="242.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="761.0" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 0</text>
+<text x="761.0" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="787.9" y="242.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="805.9" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="805.9" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">02</text>
+<rect x="663.0" y="279.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="678.0" y="299.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="698.0" y="279.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="718.8" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="718.8" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="742.6" y="279.0" width="79.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="782.4" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">7a 2a 47 8a</text>
+<text x="782.4" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">01 00 00 01</text>
+<rect x="825.1" y="279.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="845.9" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="845.9" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">e5 f9</text>
+<rect x="663.0" y="316.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="336.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="316.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="329.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="716.0" y="343.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="904.0" y="208.0" width="236" height="148" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M904.0,234.0 V213.0 Q904.0,208.0 909.0,208.0 H1135.0 Q1140.0,208.0 1140.0,213.0 V234.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="1022.0" y="226.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN (1)  第 3 包</text>
+<rect x="911.0" y="242.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="926.0" y="262.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="946.0" y="242.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="964.0" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="964.0" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="985.0" y="242.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="1009.0" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 0</text>
+<text x="1009.0" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="1035.9" y="242.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1053.9" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="1053.9" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">02</text>
+<rect x="911.0" y="279.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="926.0" y="299.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="946.0" y="279.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="966.8" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA1</text>
+<text x="966.8" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">4B</text>
+<rect x="990.6" y="279.0" width="41.6" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="1011.4" y="299.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 01</text>
+<rect x="1035.2" y="279.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1056.0" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="1056.0" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">3f 8f</text>
+<rect x="911.0" y="316.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="926.0" y="336.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="946.0" y="316.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="964.0" y="329.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="964.0" y="343.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="1152.0" y="208.0" width="236" height="148" rx="5" fill="white" stroke="#BF6000" stroke-width="1.2"/>
+<path d="M1152.0,234.0 V213.0 Q1152.0,208.0 1157.0,208.0 H1383.0 Q1388.0,208.0 1388.0,213.0 V234.0 Z" fill="#FFEDD6" stroke="#BF6000" stroke-width="1.2"/>
+<text x="1270.0" y="226.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">OUT (1)  状态</text>
+<rect x="1159.0" y="242.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="1174.0" y="262.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="1194.0" y="242.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="1212.0" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">OUT</text>
+<text x="1212.0" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">E1</text>
+<rect x="1233.0" y="242.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="1257.0" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 0</text>
+<text x="1257.0" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="1283.9" y="242.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1301.9" y="255.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="1301.9" y="269.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">02</text>
+<rect x="1159.0" y="279.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="1174.0" y="299.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="1194.0" y="279.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="1214.8" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA1</text>
+<text x="1214.8" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">4B</text>
+<rect x="1238.6" y="279.0" width="62.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="1269.9" y="292.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">0 字节</text>
+<text x="1269.9" y="306.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">（零长包）</text>
+<rect x="1304.1" y="279.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1324.9" y="292.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="1324.9" y="306.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00</text>
+<rect x="1159.0" y="316.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="1174.0" y="336.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="1194.0" y="316.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="1212.0" y="329.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="1212.0" y="343.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<text x="160.0" y="392.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#7a3d00">左：发往地址 0，状态阶段完成后设备才改用地址 4；右：发往地址 4。两者都没有 Data 阶段</text>
+<text x="146.0" y="506.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#4D4D4D" font-weight="bold">SET_ADDRESS(4)</text>
+<text x="146.0" y="524.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#4D4D4D" font-weight="bold">SET_CONFIG(1)</text>
+<path d="M164.0,428.0 Q164.0,425.0 167.0,425.0 L275.0,425.0 Q278.0,425.0 278.0,422.0 Q278.0,425.0 281.0,425.0 L389.0,425.0 Q392.0,425.0 392.0,428.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="278.0" y="416.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">Setup</text>
+<path d="M412.0,428.0 Q412.0,425.0 415.0,425.0 L523.0,425.0 Q526.0,425.0 526.0,422.0 Q526.0,425.0 529.0,425.0 L637.0,425.0 Q640.0,425.0 640.0,428.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="526.0" y="416.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">Status</text>
+<path d="M698.0,428.0 Q698.0,425.0 701.0,425.0 L809.0,425.0 Q812.0,425.0 812.0,422.0 Q812.0,425.0 815.0,425.0 L923.0,425.0 Q926.0,425.0 926.0,428.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="812.0" y="416.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">Setup</text>
+<path d="M946.0,428.0 Q946.0,425.0 949.0,425.0 L1057.0,425.0 Q1060.0,425.0 1060.0,422.0 Q1060.0,425.0 1063.0,425.0 L1171.0,425.0 Q1174.0,425.0 1174.0,428.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="1060.0" y="416.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">Status</text>
+<rect x="160.0" y="436.0" width="236" height="148" rx="5" fill="white" stroke="#168285" stroke-width="1.2"/>
+<path d="M160.0,462.0 V441.0 Q160.0,436.0 165.0,436.0 H391.0 Q396.0,436.0 396.0,441.0 V462.0 Z" fill="#DBF4F5" stroke="#168285" stroke-width="1.2"/>
+<text x="278.0" y="454.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">SETUP (0)</text>
+<rect x="167.0" y="470.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="490.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="470.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="222.8" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SETUP</text>
+<text x="222.8" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">2D</text>
+<rect x="246.6" y="470.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="270.6" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 0</text>
+<text x="270.6" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="297.5" y="470.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="315.5" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="315.5" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">02</text>
+<rect x="167.0" y="507.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="527.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="507.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="222.8" y="520.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="222.8" y="534.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="246.6" y="507.0" width="79.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="286.4" y="520.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 05 04 00</text>
+<text x="286.4" y="534.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 00 00</text>
+<rect x="329.1" y="507.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="349.9" y="520.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="349.9" y="534.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">eb 70</text>
+<rect x="167.0" y="544.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="182.0" y="564.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="202.0" y="544.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="557.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="220.0" y="571.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="408.0" y="436.0" width="236" height="148" rx="5" fill="white" stroke="#BF6000" stroke-width="1.2"/>
+<path d="M408.0,462.0 V441.0 Q408.0,436.0 413.0,436.0 H639.0 Q644.0,436.0 644.0,441.0 V462.0 Z" fill="#FFEDD6" stroke="#BF6000" stroke-width="1.2"/>
+<text x="526.0" y="454.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN (1)  状态</text>
+<rect x="415.0" y="470.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="490.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="470.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="468.0" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="489.0" y="470.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="513.0" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 0</text>
+<text x="513.0" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="539.9" y="470.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="557.9" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="557.9" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">02</text>
+<rect x="415.0" y="507.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="430.0" y="527.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="450.0" y="507.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="470.8" y="520.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA1</text>
+<text x="470.8" y="534.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">4B</text>
+<rect x="494.6" y="507.0" width="62.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="525.9" y="520.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">0 字节</text>
+<text x="525.9" y="534.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">（零长包）</text>
+<rect x="560.1" y="507.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="580.9" y="520.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="580.9" y="534.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00</text>
+<rect x="415.0" y="544.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="564.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="544.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="557.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="468.0" y="571.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<line x1="669.0" y1="406.0" x2="669.0" y2="584.0" stroke="#C8C8C8" stroke-dasharray="4 3"/>
+<rect x="694.0" y="436.0" width="236" height="148" rx="5" fill="white" stroke="#168285" stroke-width="1.2"/>
+<path d="M694.0,462.0 V441.0 Q694.0,436.0 699.0,436.0 H925.0 Q930.0,436.0 930.0,441.0 V462.0 Z" fill="#DBF4F5" stroke="#168285" stroke-width="1.2"/>
+<text x="812.0" y="454.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">SETUP (0)</text>
+<rect x="701.0" y="470.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="716.0" y="490.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="736.0" y="470.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="756.8" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SETUP</text>
+<text x="756.8" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">2D</text>
+<rect x="780.6" y="470.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="804.6" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="804.6" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="831.5" y="470.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="849.5" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="849.5" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">05</text>
+<rect x="701.0" y="507.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="716.0" y="527.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="736.0" y="507.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="756.8" y="520.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="756.8" y="534.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="780.6" y="507.0" width="79.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="820.4" y="520.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 09 01 00</text>
+<text x="820.4" y="534.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 00 00</text>
+<rect x="863.1" y="507.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="883.9" y="520.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="883.9" y="534.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">27 25</text>
+<rect x="701.0" y="544.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="716.0" y="564.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="736.0" y="544.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="754.0" y="557.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="754.0" y="571.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="942.0" y="436.0" width="236" height="148" rx="5" fill="white" stroke="#BF6000" stroke-width="1.2"/>
+<path d="M942.0,462.0 V441.0 Q942.0,436.0 947.0,436.0 H1173.0 Q1178.0,436.0 1178.0,441.0 V462.0 Z" fill="#FFEDD6" stroke="#BF6000" stroke-width="1.2"/>
+<text x="1060.0" y="454.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN (1)  状态</text>
+<rect x="949.0" y="470.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="964.0" y="490.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="984.0" y="470.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="1002.0" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="1002.0" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="1023.0" y="470.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="1047.0" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="1047.0" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="1073.9" y="470.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1091.9" y="483.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="1091.9" y="497.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">05</text>
+<rect x="949.0" y="507.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="964.0" y="527.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="984.0" y="507.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="1004.8" y="520.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA1</text>
+<text x="1004.8" y="534.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">4B</text>
+<rect x="1028.6" y="507.0" width="62.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="1059.9" y="520.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">0 字节</text>
+<text x="1059.9" y="534.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">（零长包）</text>
+<rect x="1094.1" y="507.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1114.9" y="520.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="1114.9" y="534.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00</text>
+<rect x="949.0" y="544.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="964.0" y="564.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="984.0" y="544.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="1002.0" y="557.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="1002.0" y="571.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="12" y="616.0" width="1396" height="30" rx="4" fill="#263238"/>
+<text x="24.0" y="637.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="16" fill="white" font-weight="bold">批量传输</text>
+<text x="120.0" y="635.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#E0E0E0">MT7601U（树莓派 3B，地址 3，高速，mps 512，直连高速 Hub，不经 TT）；没有阶段，只是一串同方向的事务；有握手，NAK 了就重来，不丢数据</text>
+<text x="160.0" y="676.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#7a3d00">收一个 802.11 帧：设备没帧时 NAK；有帧就按 512 字节一包送，DATA0/1 逐包翻转；最后一个不满 512 的短包表示这次传输结束</text>
+<text x="146.0" y="790.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#4D4D4D" font-weight="bold">bulk IN</text>
+<text x="146.0" y="808.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#4D4D4D" font-weight="bold">EP4 (0x84)</text>
+<path d="M164.0,712.0 Q164.0,709.0 167.0,709.0 L275.0,709.0 Q278.0,709.0 278.0,706.0 Q278.0,709.0 281.0,709.0 L389.0,709.0 Q392.0,709.0 392.0,712.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="278.0" y="700.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">还没有帧</text>
+<path d="M412.0,712.0 Q412.0,709.0 415.0,709.0 L771.0,709.0 Q774.0,709.0 774.0,706.0 Q774.0,709.0 777.0,709.0 L1133.0,709.0 Q1136.0,709.0 1136.0,712.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="774.0" y="700.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">一次 bulk IN 传输</text>
+<rect x="160.0" y="720.0" width="236" height="148" rx="5" fill="white" stroke="#7A7A7A" stroke-width="1.2"/>
+<path d="M160.0,746.0 V725.0 Q160.0,720.0 165.0,720.0 H391.0 Q396.0,720.0 396.0,725.0 V746.0 Z" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1.2"/>
+<text x="278.0" y="738.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN  → NAK</text>
+<rect x="167.0" y="754.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="774.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="754.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="220.0" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="241.0" y="754.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="265.0" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 3</text>
+<text x="265.0" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 4</text>
+<rect x="291.9" y="754.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="309.9" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="309.9" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00</text>
+<rect x="167.0" y="791.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="182.0" y="811.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="202.0" y="791.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="804.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">NAK</text>
+<text x="220.0" y="818.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">5A</text>
+<rect x="408.0" y="720.0" width="236" height="148" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M408.0,746.0 V725.0 Q408.0,720.0 413.0,720.0 H639.0 Q644.0,720.0 644.0,725.0 V746.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="526.0" y="738.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN (0)  第 1 包</text>
+<rect x="415.0" y="754.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="774.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="754.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="468.0" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="489.0" y="754.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="513.0" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 3</text>
+<text x="513.0" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 4</text>
+<rect x="539.9" y="754.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="557.9" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="557.9" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00</text>
+<rect x="415.0" y="791.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="430.0" y="811.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="450.0" y="791.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="470.8" y="804.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="470.8" y="818.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="494.6" y="791.0" width="79.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="534.4" y="804.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">RXINFO+RXWI</text>
+<text x="534.4" y="818.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">+ 帧头 512 B</text>
+<rect x="577.1" y="791.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="597.9" y="811.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<rect x="415.0" y="828.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="848.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="828.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="841.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="468.0" y="855.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="656.0" y="720.0" width="236" height="148" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M656.0,746.0 V725.0 Q656.0,720.0 661.0,720.0 H887.0 Q892.0,720.0 892.0,725.0 V746.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="774.0" y="738.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN (1)  第 2 包</text>
+<rect x="663.0" y="754.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="774.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="754.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="716.0" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="737.0" y="754.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="761.0" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 3</text>
+<text x="761.0" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 4</text>
+<rect x="787.9" y="754.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="805.9" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="805.9" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00</text>
+<rect x="663.0" y="791.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="678.0" y="811.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="698.0" y="791.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="718.8" y="804.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA1</text>
+<text x="718.8" y="818.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">4B</text>
+<rect x="742.6" y="791.0" width="54.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="769.9" y="804.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">帧体</text>
+<text x="769.9" y="818.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">512 字节</text>
+<rect x="800.1" y="791.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="820.9" y="811.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<rect x="663.0" y="828.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="848.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="828.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="841.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="716.0" y="855.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="904.0" y="720.0" width="236" height="148" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M904.0,746.0 V725.0 Q904.0,720.0 909.0,720.0 H1135.0 Q1140.0,720.0 1140.0,725.0 V746.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="1022.0" y="738.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN (0)  第 3 包</text>
+<rect x="911.0" y="754.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="926.0" y="774.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="946.0" y="754.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="964.0" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="964.0" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="985.0" y="754.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="1009.0" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 3</text>
+<text x="1009.0" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 4</text>
+<rect x="1035.9" y="754.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1053.9" y="767.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="1053.9" y="781.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00</text>
+<rect x="911.0" y="791.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="926.0" y="811.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="946.0" y="791.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="966.8" y="804.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="966.8" y="818.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="990.6" y="791.0" width="78.0" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="1029.6" y="804.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">剩余 n 字节</text>
+<text x="1029.6" y="818.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">n &lt; 512 短包</text>
+<rect x="1071.6" y="791.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1092.4" y="811.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<rect x="911.0" y="828.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="926.0" y="848.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="946.0" y="828.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="964.0" y="841.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="964.0" y="855.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<text x="160.0" y="904.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#7a3d00">下发固件 / 命令：设备缓冲满回 NAK，数据作废、PID 不翻转；高速下主机先用 PING 问“有空了吗”，ACK 后重发同一包</text>
+<text x="146.0" y="1018.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#4D4D4D" font-weight="bold">bulk OUT</text>
+<text x="146.0" y="1036.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#4D4D4D" font-weight="bold">EP8 (0x08)</text>
+<path d="M164.0,940.0 Q164.0,937.0 167.0,937.0 L275.0,937.0 Q278.0,937.0 278.0,934.0 Q278.0,937.0 281.0,937.0 L389.0,937.0 Q392.0,937.0 392.0,940.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="278.0" y="928.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">发出</text>
+<path d="M412.0,940.0 Q412.0,937.0 415.0,937.0 L523.0,937.0 Q526.0,937.0 526.0,934.0 Q526.0,937.0 529.0,937.0 L637.0,937.0 Q640.0,937.0 640.0,940.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="526.0" y="928.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">缓冲满</text>
+<path d="M660.0,940.0 Q660.0,937.0 663.0,937.0 L895.0,937.0 Q898.0,937.0 898.0,934.0 Q898.0,937.0 901.0,937.0 L1133.0,937.0 Q1136.0,937.0 1136.0,940.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="898.0" y="928.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">探询（只问不发数据）</text>
+<path d="M1156.0,940.0 Q1156.0,937.0 1159.0,937.0 L1267.0,937.0 Q1270.0,937.0 1270.0,934.0 Q1270.0,937.0 1273.0,937.0 L1381.0,937.0 Q1384.0,937.0 1384.0,940.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="1270.0" y="928.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">重传</text>
+<rect x="160.0" y="948.0" width="236" height="148" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M160.0,974.0 V953.0 Q160.0,948.0 165.0,948.0 H391.0 Q396.0,948.0 396.0,953.0 V974.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="278.0" y="966.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">OUT (0)  第 1 包</text>
+<rect x="167.0" y="982.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="1002.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="982.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">OUT</text>
+<text x="220.0" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">E1</text>
+<rect x="241.0" y="982.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="265.0" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 3</text>
+<text x="265.0" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 8</text>
+<rect x="291.9" y="982.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="309.9" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="309.9" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">1e</text>
+<rect x="167.0" y="1019.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="1039.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="1019.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="222.8" y="1032.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="222.8" y="1046.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="246.6" y="1019.0" width="54.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="273.9" y="1032.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">固件块</text>
+<text x="273.9" y="1046.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">512 字节</text>
+<rect x="304.1" y="1019.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="324.9" y="1039.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<rect x="167.0" y="1056.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="182.0" y="1076.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="202.0" y="1056.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="1069.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="220.0" y="1083.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="408.0" y="948.0" width="236" height="148" rx="5" fill="white" stroke="#7A7A7A" stroke-width="1.2"/>
+<path d="M408.0,974.0 V953.0 Q408.0,948.0 413.0,948.0 H639.0 Q644.0,948.0 644.0,953.0 V974.0 Z" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1.2"/>
+<text x="526.0" y="966.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">OUT (1)  第 2 包</text>
+<rect x="415.0" y="982.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="1002.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="982.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">OUT</text>
+<text x="468.0" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">E1</text>
+<rect x="489.0" y="982.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="513.0" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 3</text>
+<text x="513.0" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 8</text>
+<rect x="539.9" y="982.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="557.9" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="557.9" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">1e</text>
+<rect x="415.0" y="1019.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="1039.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="1019.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="470.8" y="1032.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA1</text>
+<text x="470.8" y="1046.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">4B</text>
+<rect x="494.6" y="1019.0" width="54.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="521.9" y="1032.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">固件块</text>
+<text x="521.9" y="1046.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">512 字节</text>
+<rect x="552.1" y="1019.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="572.9" y="1039.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<rect x="415.0" y="1056.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="430.0" y="1076.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="450.0" y="1056.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="1069.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">NAK</text>
+<text x="468.0" y="1083.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">5A</text>
+<rect x="656.0" y="948.0" width="236" height="148" rx="5" fill="white" stroke="#7A7A7A" stroke-width="1.2"/>
+<path d="M656.0,974.0 V953.0 Q656.0,948.0 661.0,948.0 H887.0 Q892.0,948.0 892.0,953.0 V974.0 Z" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1.2"/>
+<text x="774.0" y="966.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">PING</text>
+<rect x="663.0" y="982.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="1002.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="982.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">PING</text>
+<text x="716.0" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">B4</text>
+<rect x="737.0" y="982.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="761.0" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 3</text>
+<text x="761.0" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 8</text>
+<rect x="787.9" y="982.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="805.9" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="805.9" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">1e</text>
+<rect x="663.0" y="1019.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="678.0" y="1039.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="698.0" y="1019.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="1032.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">NAK</text>
+<text x="716.0" y="1046.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">5A</text>
+<rect x="904.0" y="948.0" width="236" height="148" rx="5" fill="white" stroke="#7A7A7A" stroke-width="1.2"/>
+<path d="M904.0,974.0 V953.0 Q904.0,948.0 909.0,948.0 H1135.0 Q1140.0,948.0 1140.0,953.0 V974.0 Z" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1.2"/>
+<text x="1022.0" y="966.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">PING</text>
+<rect x="911.0" y="982.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="926.0" y="1002.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="946.0" y="982.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="964.0" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">PING</text>
+<text x="964.0" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">B4</text>
+<rect x="985.0" y="982.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="1009.0" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 3</text>
+<text x="1009.0" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 8</text>
+<rect x="1035.9" y="982.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1053.9" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="1053.9" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">1e</text>
+<rect x="911.0" y="1019.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="926.0" y="1039.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="946.0" y="1019.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="964.0" y="1032.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="964.0" y="1046.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="1152.0" y="948.0" width="236" height="148" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M1152.0,974.0 V953.0 Q1152.0,948.0 1157.0,948.0 H1383.0 Q1388.0,948.0 1388.0,953.0 V974.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="1270.0" y="966.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">OUT (1)  重发第 2 包</text>
+<rect x="1159.0" y="982.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="1174.0" y="1002.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="1194.0" y="982.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="1212.0" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">OUT</text>
+<text x="1212.0" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">E1</text>
+<rect x="1233.0" y="982.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="1257.0" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 3</text>
+<text x="1257.0" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 8</text>
+<rect x="1283.9" y="982.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1301.9" y="995.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="1301.9" y="1009.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">1e</text>
+<rect x="1159.0" y="1019.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="1174.0" y="1039.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="1194.0" y="1019.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="1214.8" y="1032.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA1</text>
+<text x="1214.8" y="1046.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">4B</text>
+<rect x="1238.6" y="1019.0" width="54.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="1265.9" y="1032.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">同一块</text>
+<text x="1265.9" y="1046.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">512 字节</text>
+<rect x="1296.1" y="1019.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1316.9" y="1039.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<rect x="1159.0" y="1056.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="1174.0" y="1076.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="1194.0" y="1056.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="1212.0" y="1069.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="1212.0" y="1083.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="12" y="1128.0" width="1396" height="30" rx="4" fill="#263238"/>
+<text x="24.0" y="1149.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="16" fill="white" font-weight="bold">中断传输</text>
+<text x="120.0" y="1147.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#E0E0E0">按 bInterval 周期轮询；有握手、出错会在下个周期重试。“中断”不是设备打断主机：数据仍要主机发 IN 去取，只是由 DWC2 周期地自动发，取到了才给 CPU 一个 IRQ</text>
+<text x="160.0" y="1188.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#7a3d00">高速线上是 split 事务（Hub 1、口 3、S=1 低速、ET=3 中断），中间的低速事务由 TT 代主机在键盘那条线上执行</text>
+<text x="146.0" y="1302.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#4D4D4D" font-weight="bold">键盘 EP1 IN</text>
+<text x="146.0" y="1320.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#4D4D4D" font-weight="bold">0 ms：没按键</text>
+<path d="M164.0,1224.0 Q164.0,1221.0 167.0,1221.0 L275.0,1221.0 Q278.0,1221.0 278.0,1218.0 Q278.0,1221.0 281.0,1221.0 L389.0,1221.0 Q392.0,1221.0 392.0,1224.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="278.0" y="1212.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">① 开始分割</text>
+<path d="M412.0,1224.0 Q412.0,1221.0 415.0,1221.0 L523.0,1221.0 Q526.0,1221.0 526.0,1218.0 Q526.0,1221.0 529.0,1221.0 L637.0,1221.0 Q640.0,1221.0 640.0,1224.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="526.0" y="1212.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">TT 执行</text>
+<path d="M660.0,1224.0 Q660.0,1221.0 663.0,1221.0 L771.0,1221.0 Q774.0,1221.0 774.0,1218.0 Q774.0,1221.0 777.0,1221.0 L885.0,1221.0 Q888.0,1221.0 888.0,1224.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="774.0" y="1212.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">② 完成分割</text>
+<rect x="160.0" y="1232.0" width="236" height="148" rx="5" fill="white" stroke="#168285" stroke-width="1.2"/>
+<path d="M160.0,1258.0 V1237.0 Q160.0,1232.0 165.0,1232.0 H391.0 Q396.0,1232.0 396.0,1237.0 V1258.0 Z" fill="#E4F7F7" stroke="#168285" stroke-width="1.2"/>
+<text x="278.0" y="1250.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">SSPLIT（高速线）</text>
+<rect x="167.0" y="1266.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="1286.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="1266.0" width="47.9" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="226.0" y="1279.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SSPLIT</text>
+<text x="226.0" y="1293.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">78</text>
+<rect x="252.9" y="1266.0" width="41.6" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="273.7" y="1279.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">HUB 1</text>
+<text x="273.7" y="1293.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SC 0</text>
+<rect x="297.5" y="1266.0" width="47.9" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="321.5" y="1279.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">PORT 3</text>
+<text x="321.5" y="1293.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">S1 ET3</text>
+<rect x="348.5" y="1266.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="366.5" y="1286.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="167.0" y="1303.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="1323.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="1303.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="1316.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="220.0" y="1330.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="241.0" y="1303.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="265.0" y="1316.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="265.0" y="1330.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="291.9" y="1303.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="309.9" y="1316.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="309.9" y="1330.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">13</text>
+<rect x="408.0" y="1232.0" width="236" height="148" rx="5" fill="white" stroke="#B08A00" stroke-width="1.2"/>
+<path d="M408.0,1258.0 V1237.0 Q408.0,1232.0 413.0,1232.0 H639.0 Q644.0,1232.0 644.0,1237.0 V1258.0 Z" fill="#FFF6D5" stroke="#B08A00" stroke-width="1.2"/>
+<text x="526.0" y="1250.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">TT ↔ 键盘（低速线）</text>
+<rect x="415.0" y="1266.0" width="30" height="32" rx="4" fill="#6B4FA0"/>
+<text x="430.0" y="1286.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">TT</text>
+<rect x="450.0" y="1266.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="1279.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="468.0" y="1293.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="489.0" y="1266.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="513.0" y="1279.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="513.0" y="1293.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="539.9" y="1266.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="557.9" y="1279.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="557.9" y="1293.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">13</text>
+<rect x="415.0" y="1303.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="430.0" y="1323.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="450.0" y="1303.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="1316.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">NAK</text>
+<text x="468.0" y="1330.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">5A</text>
+<rect x="656.0" y="1232.0" width="236" height="148" rx="5" fill="white" stroke="#7A7A7A" stroke-width="1.2"/>
+<path d="M656.0,1258.0 V1237.0 Q656.0,1232.0 661.0,1232.0 H887.0 Q892.0,1232.0 892.0,1237.0 V1258.0 Z" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1.2"/>
+<text x="774.0" y="1250.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">CSPLIT（高速线）</text>
+<rect x="663.0" y="1266.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="1286.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="1266.0" width="47.9" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="722.0" y="1279.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CSPLIT</text>
+<text x="722.0" y="1293.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">78</text>
+<rect x="748.9" y="1266.0" width="41.6" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="769.7" y="1279.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">HUB 1</text>
+<text x="769.7" y="1293.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SC 1</text>
+<rect x="793.5" y="1266.0" width="47.9" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="817.5" y="1279.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">PORT 3</text>
+<text x="817.5" y="1293.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">S1 ET3</text>
+<rect x="844.5" y="1266.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="862.5" y="1286.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="663.0" y="1303.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="1323.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="1303.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="1316.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="716.0" y="1330.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="737.0" y="1303.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="761.0" y="1316.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="761.0" y="1330.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="787.9" y="1303.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="805.9" y="1316.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="805.9" y="1330.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">13</text>
+<rect x="663.0" y="1340.0" width="30" height="32" rx="4" fill="#6B4FA0"/>
+<text x="678.0" y="1360.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">TT</text>
+<rect x="698.0" y="1340.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="1353.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">NAK</text>
+<text x="716.0" y="1367.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">5A</text>
+<text x="160.0" y="1416.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#7a3d00">第一次 CSPLIT 来早了，TT 还没拿到结果回 NYET；下一个微帧再 CSPLIT 拿到 8 字节报告（键码 0x04 = a）。TT 已在低速线上 ACK 过键盘，主机不再回 ACK</text>
+<text x="146.0" y="1530.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#4D4D4D" font-weight="bold">键盘 EP1 IN</text>
+<text x="146.0" y="1548.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#4D4D4D" font-weight="bold">10 ms：按下 a</text>
+<path d="M164.0,1452.0 Q164.0,1449.0 167.0,1449.0 L275.0,1449.0 Q278.0,1449.0 278.0,1446.0 Q278.0,1449.0 281.0,1449.0 L389.0,1449.0 Q392.0,1449.0 392.0,1452.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="278.0" y="1440.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">① 开始分割</text>
+<path d="M412.0,1452.0 Q412.0,1449.0 415.0,1449.0 L523.0,1449.0 Q526.0,1449.0 526.0,1446.0 Q526.0,1449.0 529.0,1449.0 L637.0,1449.0 Q640.0,1449.0 640.0,1452.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="526.0" y="1440.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">TT 执行</text>
+<path d="M660.0,1452.0 Q660.0,1449.0 663.0,1449.0 L895.0,1449.0 Q898.0,1449.0 898.0,1446.0 Q898.0,1449.0 901.0,1449.0 L1133.0,1449.0 Q1136.0,1449.0 1136.0,1452.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="898.0" y="1440.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">② 完成分割</text>
+<rect x="160.0" y="1460.0" width="236" height="148" rx="5" fill="white" stroke="#168285" stroke-width="1.2"/>
+<path d="M160.0,1486.0 V1465.0 Q160.0,1460.0 165.0,1460.0 H391.0 Q396.0,1460.0 396.0,1465.0 V1486.0 Z" fill="#E4F7F7" stroke="#168285" stroke-width="1.2"/>
+<text x="278.0" y="1478.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">SSPLIT（高速线）</text>
+<rect x="167.0" y="1494.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="1514.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="1494.0" width="47.9" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="226.0" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SSPLIT</text>
+<text x="226.0" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">78</text>
+<rect x="252.9" y="1494.0" width="41.6" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="273.7" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">HUB 1</text>
+<text x="273.7" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SC 0</text>
+<rect x="297.5" y="1494.0" width="47.9" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="321.5" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">PORT 3</text>
+<text x="321.5" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">S1 ET3</text>
+<rect x="348.5" y="1494.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="366.5" y="1514.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="167.0" y="1531.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="1551.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="1531.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="220.0" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="241.0" y="1531.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="265.0" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="265.0" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="291.9" y="1531.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="309.9" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="309.9" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">13</text>
+<rect x="408.0" y="1460.0" width="236" height="148" rx="5" fill="white" stroke="#B08A00" stroke-width="1.2"/>
+<path d="M408.0,1486.0 V1465.0 Q408.0,1460.0 413.0,1460.0 H639.0 Q644.0,1460.0 644.0,1465.0 V1486.0 Z" fill="#FFF6D5" stroke="#B08A00" stroke-width="1.2"/>
+<text x="526.0" y="1478.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">TT ↔ 键盘（低速线）</text>
+<rect x="415.0" y="1494.0" width="30" height="32" rx="4" fill="#6B4FA0"/>
+<text x="430.0" y="1514.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">TT</text>
+<rect x="450.0" y="1494.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="468.0" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="489.0" y="1494.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="513.0" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="513.0" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="539.9" y="1494.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="557.9" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="557.9" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">13</text>
+<rect x="415.0" y="1531.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="430.0" y="1551.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="450.0" y="1531.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="470.8" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="470.8" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="494.6" y="1531.0" width="79.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="534.4" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 04 00</text>
+<text x="534.4" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 00 00</text>
+<rect x="577.1" y="1531.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="597.9" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="597.9" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">be 70</text>
+<rect x="415.0" y="1568.0" width="30" height="32" rx="4" fill="#6B4FA0"/>
+<text x="430.0" y="1588.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">TT</text>
+<rect x="450.0" y="1568.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="1581.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="468.0" y="1595.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="656.0" y="1460.0" width="236" height="148" rx="5" fill="white" stroke="#7A7A7A" stroke-width="1.2"/>
+<path d="M656.0,1486.0 V1465.0 Q656.0,1460.0 661.0,1460.0 H887.0 Q892.0,1460.0 892.0,1465.0 V1486.0 Z" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1.2"/>
+<text x="774.0" y="1478.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">CSPLIT → NYET</text>
+<rect x="663.0" y="1494.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="1514.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="1494.0" width="47.9" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="722.0" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CSPLIT</text>
+<text x="722.0" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">78</text>
+<rect x="748.9" y="1494.0" width="41.6" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="769.7" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">HUB 1</text>
+<text x="769.7" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SC 1</text>
+<rect x="793.5" y="1494.0" width="47.9" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="817.5" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">PORT 3</text>
+<text x="817.5" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">S1 ET3</text>
+<rect x="844.5" y="1494.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="862.5" y="1514.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="663.0" y="1531.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="1551.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="1531.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="716.0" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="737.0" y="1531.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="761.0" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="761.0" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="787.9" y="1531.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="805.9" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="805.9" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">13</text>
+<rect x="663.0" y="1568.0" width="30" height="32" rx="4" fill="#6B4FA0"/>
+<text x="678.0" y="1588.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">TT</text>
+<rect x="698.0" y="1568.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="1581.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">NYET</text>
+<text x="716.0" y="1595.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">96</text>
+<rect x="904.0" y="1460.0" width="236" height="148" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M904.0,1486.0 V1465.0 Q904.0,1460.0 909.0,1460.0 H1135.0 Q1140.0,1460.0 1140.0,1465.0 V1486.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="1022.0" y="1478.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">CSPLIT → DATA0</text>
+<rect x="911.0" y="1494.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="926.0" y="1514.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="946.0" y="1494.0" width="47.9" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="970.0" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CSPLIT</text>
+<text x="970.0" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">78</text>
+<rect x="996.9" y="1494.0" width="41.6" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="1017.7" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">HUB 1</text>
+<text x="1017.7" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SC 1</text>
+<rect x="1041.5" y="1494.0" width="47.9" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="1065.5" y="1507.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">PORT 3</text>
+<text x="1065.5" y="1521.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">S1 ET3</text>
+<rect x="1092.5" y="1494.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1110.5" y="1514.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="911.0" y="1531.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="926.0" y="1551.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="946.0" y="1531.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="964.0" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="964.0" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="985.0" y="1531.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="1009.0" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="1009.0" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="1035.9" y="1531.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1053.9" y="1544.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="1053.9" y="1558.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">13</text>
+<rect x="911.0" y="1568.0" width="30" height="32" rx="4" fill="#6B4FA0"/>
+<text x="926.0" y="1588.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">TT</text>
+<rect x="946.0" y="1568.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="966.8" y="1581.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="966.8" y="1595.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="990.6" y="1568.0" width="79.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="1030.4" y="1581.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 04 00</text>
+<text x="1030.4" y="1595.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 00 00</text>
+<rect x="1073.1" y="1568.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1093.9" y="1581.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="1093.9" y="1595.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">be 70</text>
+<text x="160.0" y="1644.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#7a3d00">上一次成功拿到数据，PID 翻转成 DATA1；全 0 报告表示没有键按着</text>
+<text x="146.0" y="1758.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#4D4D4D" font-weight="bold">键盘 EP1 IN</text>
+<text x="146.0" y="1776.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#4D4D4D" font-weight="bold">20 ms：松开</text>
+<path d="M164.0,1680.0 Q164.0,1677.0 167.0,1677.0 L275.0,1677.0 Q278.0,1677.0 278.0,1674.0 Q278.0,1677.0 281.0,1677.0 L389.0,1677.0 Q392.0,1677.0 392.0,1680.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="278.0" y="1668.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">① 开始分割</text>
+<path d="M412.0,1680.0 Q412.0,1677.0 415.0,1677.0 L523.0,1677.0 Q526.0,1677.0 526.0,1674.0 Q526.0,1677.0 529.0,1677.0 L637.0,1677.0 Q640.0,1677.0 640.0,1680.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="526.0" y="1668.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">TT 执行</text>
+<path d="M660.0,1680.0 Q660.0,1677.0 663.0,1677.0 L771.0,1677.0 Q774.0,1677.0 774.0,1674.0 Q774.0,1677.0 777.0,1677.0 L885.0,1677.0 Q888.0,1677.0 888.0,1680.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="774.0" y="1668.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">② 完成分割</text>
+<rect x="160.0" y="1688.0" width="236" height="148" rx="5" fill="white" stroke="#168285" stroke-width="1.2"/>
+<path d="M160.0,1714.0 V1693.0 Q160.0,1688.0 165.0,1688.0 H391.0 Q396.0,1688.0 396.0,1693.0 V1714.0 Z" fill="#E4F7F7" stroke="#168285" stroke-width="1.2"/>
+<text x="278.0" y="1706.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">SSPLIT（高速线）</text>
+<rect x="167.0" y="1722.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="1742.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="1722.0" width="47.9" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="226.0" y="1735.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SSPLIT</text>
+<text x="226.0" y="1749.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">78</text>
+<rect x="252.9" y="1722.0" width="41.6" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="273.7" y="1735.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">HUB 1</text>
+<text x="273.7" y="1749.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SC 0</text>
+<rect x="297.5" y="1722.0" width="47.9" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="321.5" y="1735.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">PORT 3</text>
+<text x="321.5" y="1749.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">S1 ET3</text>
+<rect x="348.5" y="1722.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="366.5" y="1742.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="167.0" y="1759.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="1779.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="1759.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="1772.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="220.0" y="1786.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="241.0" y="1759.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="265.0" y="1772.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="265.0" y="1786.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="291.9" y="1759.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="309.9" y="1772.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="309.9" y="1786.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">13</text>
+<rect x="408.0" y="1688.0" width="236" height="148" rx="5" fill="white" stroke="#B08A00" stroke-width="1.2"/>
+<path d="M408.0,1714.0 V1693.0 Q408.0,1688.0 413.0,1688.0 H639.0 Q644.0,1688.0 644.0,1693.0 V1714.0 Z" fill="#FFF6D5" stroke="#B08A00" stroke-width="1.2"/>
+<text x="526.0" y="1706.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">TT ↔ 键盘（低速线）</text>
+<rect x="415.0" y="1722.0" width="30" height="32" rx="4" fill="#6B4FA0"/>
+<text x="430.0" y="1742.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">TT</text>
+<rect x="450.0" y="1722.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="1735.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="468.0" y="1749.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="489.0" y="1722.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="513.0" y="1735.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="513.0" y="1749.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="539.9" y="1722.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="557.9" y="1735.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="557.9" y="1749.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">13</text>
+<rect x="415.0" y="1759.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="430.0" y="1779.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="450.0" y="1759.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="470.8" y="1772.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA1</text>
+<text x="470.8" y="1786.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">4B</text>
+<rect x="494.6" y="1759.0" width="79.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="534.4" y="1772.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 00 00</text>
+<text x="534.4" y="1786.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 00 00</text>
+<rect x="577.1" y="1759.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="597.9" y="1772.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="597.9" y="1786.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">bf f4</text>
+<rect x="415.0" y="1796.0" width="30" height="32" rx="4" fill="#6B4FA0"/>
+<text x="430.0" y="1816.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">TT</text>
+<rect x="450.0" y="1796.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="1809.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="468.0" y="1823.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="656.0" y="1688.0" width="236" height="148" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M656.0,1714.0 V1693.0 Q656.0,1688.0 661.0,1688.0 H887.0 Q892.0,1688.0 892.0,1693.0 V1714.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="774.0" y="1706.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">CSPLIT → DATA1</text>
+<rect x="663.0" y="1722.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="1742.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="1722.0" width="47.9" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="722.0" y="1735.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CSPLIT</text>
+<text x="722.0" y="1749.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">78</text>
+<rect x="748.9" y="1722.0" width="41.6" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="769.7" y="1735.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">HUB 1</text>
+<text x="769.7" y="1749.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SC 1</text>
+<rect x="793.5" y="1722.0" width="47.9" height="32" fill="#D9F0EF" stroke="#0E6E70" stroke-width="0.9"/>
+<text x="817.5" y="1735.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">PORT 3</text>
+<text x="817.5" y="1749.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">S1 ET3</text>
+<rect x="844.5" y="1722.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="862.5" y="1742.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="663.0" y="1759.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="1779.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="1759.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="1772.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="716.0" y="1786.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="737.0" y="1759.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="761.0" y="1772.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 4</text>
+<text x="761.0" y="1786.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="787.9" y="1759.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="805.9" y="1772.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="805.9" y="1786.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">13</text>
+<rect x="663.0" y="1796.0" width="30" height="32" rx="4" fill="#6B4FA0"/>
+<text x="678.0" y="1816.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">TT</text>
+<rect x="698.0" y="1796.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="718.8" y="1809.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA1</text>
+<text x="718.8" y="1823.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">4B</text>
+<rect x="742.6" y="1796.0" width="79.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="782.4" y="1809.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 00 00</text>
+<text x="782.4" y="1823.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">00 00 00 00</text>
+<rect x="825.1" y="1796.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="845.9" y="1809.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="845.9" y="1823.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">bf f4</text>
+<text x="160.0" y="1872.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#7a3d00">第一级 Hub 地址 1 是高速设备，不用 split；mps 1，bInterval 12。没变化回 NAK（日志 811 首个 IRQ hcint=12 就是 NAK）；位图 bit 3 = 口 3 有变化</text>
+<text x="146.0" y="1986.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#4D4D4D" font-weight="bold">Hub 状态变化</text>
+<text x="146.0" y="2004.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#4D4D4D" font-weight="bold">EP1 IN（ch7）</text>
+<path d="M164.0,1908.0 Q164.0,1905.0 167.0,1905.0 L399.0,1905.0 Q402.0,1905.0 402.0,1902.0 Q402.0,1905.0 405.0,1905.0 L637.0,1905.0 Q640.0,1905.0 640.0,1908.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="402.0" y="1896.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">规范周期：2^(12-1) 微帧 = 256 ms 问一次</text>
+<path d="M660.0,1908.0 Q660.0,1905.0 663.0,1905.0 L771.0,1905.0 Q774.0,1905.0 774.0,1902.0 Q774.0,1905.0 777.0,1905.0 L885.0,1905.0 Q888.0,1905.0 888.0,1908.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="774.0" y="1896.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">口 3 变化</text>
+<rect x="160.0" y="1916.0" width="236" height="148" rx="5" fill="white" stroke="#7A7A7A" stroke-width="1.2"/>
+<path d="M160.0,1942.0 V1921.0 Q160.0,1916.0 165.0,1916.0 H391.0 Q396.0,1916.0 396.0,1921.0 V1942.0 Z" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1.2"/>
+<text x="278.0" y="1934.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN → NAK</text>
+<rect x="167.0" y="1950.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="1970.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="1950.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="1963.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="220.0" y="1977.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="241.0" y="1950.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="265.0" y="1963.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 1</text>
+<text x="265.0" y="1977.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="291.9" y="1950.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="309.9" y="1963.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="309.9" y="1977.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">0b</text>
+<rect x="167.0" y="1987.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="182.0" y="2007.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="202.0" y="1987.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="2000.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">NAK</text>
+<text x="220.0" y="2014.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">5A</text>
+<rect x="408.0" y="1916.0" width="236" height="148" rx="5" fill="white" stroke="#7A7A7A" stroke-width="1.2"/>
+<path d="M408.0,1942.0 V1921.0 Q408.0,1916.0 413.0,1916.0 H639.0 Q644.0,1916.0 644.0,1921.0 V1942.0 Z" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1.2"/>
+<text x="526.0" y="1934.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN → NAK</text>
+<rect x="415.0" y="1950.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="1970.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="1950.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="1963.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="468.0" y="1977.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="489.0" y="1950.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="513.0" y="1963.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 1</text>
+<text x="513.0" y="1977.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="539.9" y="1950.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="557.9" y="1963.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="557.9" y="1977.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">0b</text>
+<rect x="415.0" y="1987.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="430.0" y="2007.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="450.0" y="1987.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="2000.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">NAK</text>
+<text x="468.0" y="2014.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">5A</text>
+<rect x="656.0" y="1916.0" width="236" height="148" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M656.0,1942.0 V1921.0 Q656.0,1916.0 661.0,1916.0 H887.0 Q892.0,1916.0 892.0,1921.0 V1942.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="774.0" y="1934.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN (0)  键盘插入</text>
+<rect x="663.0" y="1950.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="1970.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="1950.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="1963.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="716.0" y="1977.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="737.0" y="1950.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="761.0" y="1963.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR 1</text>
+<text x="761.0" y="1977.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 1</text>
+<rect x="787.9" y="1950.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="805.9" y="1963.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<text x="805.9" y="1977.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">0b</text>
+<rect x="663.0" y="1987.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="678.0" y="2007.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="698.0" y="1987.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="718.8" y="2000.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="718.8" y="2014.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="742.6" y="1987.0" width="36.0" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="760.6" y="2007.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">08</text>
+<rect x="781.6" y="1987.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="802.4" y="2000.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="802.4" y="2014.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">41 79</text>
+<rect x="663.0" y="2024.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="2044.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="2024.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="2037.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ACK</text>
+<text x="716.0" y="2051.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">D2</text>
+<rect x="12" y="2096.0" width="1396" height="30" rx="4" fill="#263238"/>
+<text x="24.0" y="2117.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="16" fill="white" font-weight="bold">同步传输</text>
+<text x="120.0" y="2115.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#E0E0E0">示意：本项目没有 USB 同步设备（树莓派摄像头走 CSI / Unicam）。按帧/微帧定时，每周期固定一个事务；没有握手、不重传、PID 一直是 DATA0，错了就丢</text>
+<text x="160.0" y="2156.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#7a3d00">48 kHz × 16 位 × 2 声道 = 192 字节/ms：每个 1 ms 帧开头主机广播 SOF，紧跟一个 192 字节的 OUT 事务</text>
+<text x="146.0" y="2251.5" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#4D4D4D" font-weight="bold">USB 声卡播放</text>
+<text x="146.0" y="2269.5" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#4D4D4D" font-weight="bold">全速 OUT</text>
+<path d="M164.0,2192.0 Q164.0,2189.0 167.0,2189.0 L399.0,2189.0 Q402.0,2189.0 402.0,2186.0 Q402.0,2189.0 405.0,2189.0 L637.0,2189.0 Q640.0,2189.0 640.0,2192.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="402.0" y="2180.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">1 ms</text>
+<path d="M660.0,2192.0 Q660.0,2189.0 663.0,2189.0 L895.0,2189.0 Q898.0,2189.0 898.0,2186.0 Q898.0,2189.0 901.0,2189.0 L1133.0,2189.0 Q1136.0,2189.0 1136.0,2192.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="898.0" y="2180.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">1 ms</text>
+<rect x="160.0" y="2200.0" width="236" height="111" rx="5" fill="white" stroke="#7A7A7A" stroke-width="1.2"/>
+<path d="M160.0,2226.0 V2205.0 Q160.0,2200.0 165.0,2200.0 H391.0 Q396.0,2200.0 396.0,2205.0 V2226.0 Z" fill="#F2F2F2" stroke="#7A7A7A" stroke-width="1.2"/>
+<text x="278.0" y="2218.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">SOF  帧 N</text>
+<rect x="167.0" y="2234.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="2254.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="2234.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="2247.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SOF</text>
+<text x="220.0" y="2261.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">A5</text>
+<rect x="241.0" y="2234.0" width="41.6" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="261.8" y="2247.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">FRAME</text>
+<text x="261.8" y="2261.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">N</text>
+<rect x="285.6" y="2234.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="303.6" y="2254.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="408.0" y="2200.0" width="236" height="111" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M408.0,2226.0 V2205.0 Q408.0,2200.0 413.0,2200.0 H639.0 Q644.0,2200.0 644.0,2205.0 V2226.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="526.0" y="2218.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">OUT  帧 N</text>
+<rect x="415.0" y="2234.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="2254.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="2234.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="2247.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">OUT</text>
+<text x="468.0" y="2261.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">E1</text>
+<rect x="489.0" y="2234.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="513.0" y="2247.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR</text>
+<text x="513.0" y="2261.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="539.9" y="2234.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="557.9" y="2254.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="415.0" y="2271.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="2291.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="2271.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="470.8" y="2284.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="470.8" y="2298.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="494.6" y="2271.0" width="54.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="521.9" y="2284.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">PCM 样本</text>
+<text x="521.9" y="2298.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">192 字节</text>
+<rect x="552.1" y="2271.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="572.9" y="2291.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<rect x="656.0" y="2200.0" width="236" height="111" rx="5" fill="white" stroke="#7A7A7A" stroke-width="1.2"/>
+<path d="M656.0,2226.0 V2205.0 Q656.0,2200.0 661.0,2200.0 H887.0 Q892.0,2200.0 892.0,2205.0 V2226.0 Z" fill="#F2F2F2" stroke="#7A7A7A" stroke-width="1.2"/>
+<text x="774.0" y="2218.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">SOF  帧 N+1</text>
+<rect x="663.0" y="2234.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="2254.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="2234.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="2247.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">SOF</text>
+<text x="716.0" y="2261.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">A5</text>
+<rect x="737.0" y="2234.0" width="41.6" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="757.8" y="2247.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">FRAME</text>
+<text x="757.8" y="2261.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">N+1</text>
+<rect x="781.6" y="2234.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="799.6" y="2254.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="904.0" y="2200.0" width="236" height="111" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M904.0,2226.0 V2205.0 Q904.0,2200.0 909.0,2200.0 H1135.0 Q1140.0,2200.0 1140.0,2205.0 V2226.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="1022.0" y="2218.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">OUT  帧 N+1</text>
+<rect x="911.0" y="2234.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="926.0" y="2254.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="946.0" y="2234.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="964.0" y="2247.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">OUT</text>
+<text x="964.0" y="2261.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">E1</text>
+<rect x="985.0" y="2234.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="1009.0" y="2247.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR</text>
+<text x="1009.0" y="2261.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="1035.9" y="2234.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1053.9" y="2254.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="911.0" y="2271.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="926.0" y="2291.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="946.0" y="2271.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="966.8" y="2284.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="966.8" y="2298.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="990.6" y="2271.0" width="54.5" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="1017.9" y="2284.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">PCM 样本</text>
+<text x="1017.9" y="2298.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">192 字节</text>
+<rect x="1048.1" y="2271.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="1068.9" y="2291.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="160.0" y="2347.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#7a3d00">每 125 µs 微帧取一包 ≤ 1024 字节；中间一包 CRC 错，主机直接丢弃、不重传，画面少一块，后面照常</text>
+<text x="146.0" y="2442.5" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#4D4D4D" font-weight="bold">USB 摄像头</text>
+<text x="146.0" y="2460.5" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#4D4D4D" font-weight="bold">高速 IN</text>
+<path d="M164.0,2383.0 Q164.0,2380.0 167.0,2380.0 L275.0,2380.0 Q278.0,2380.0 278.0,2377.0 Q278.0,2380.0 281.0,2380.0 L389.0,2380.0 Q392.0,2380.0 392.0,2383.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="278.0" y="2371.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">125 µs</text>
+<path d="M412.0,2383.0 Q412.0,2380.0 415.0,2380.0 L523.0,2380.0 Q526.0,2380.0 526.0,2377.0 Q526.0,2380.0 529.0,2380.0 L637.0,2380.0 Q640.0,2380.0 640.0,2383.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="526.0" y="2371.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">125 µs</text>
+<path d="M660.0,2383.0 Q660.0,2380.0 663.0,2380.0 L771.0,2380.0 Q774.0,2380.0 774.0,2377.0 Q774.0,2380.0 777.0,2380.0 L885.0,2380.0 Q888.0,2380.0 888.0,2383.0" fill="none" stroke="#8C8C8C" stroke-width="1.1"/>
+<text x="774.0" y="2371.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#4D4D4D" font-weight="bold">125 µs</text>
+<rect x="160.0" y="2391.0" width="236" height="111" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M160.0,2417.0 V2396.0 Q160.0,2391.0 165.0,2391.0 H391.0 Q396.0,2391.0 396.0,2396.0 V2417.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="278.0" y="2409.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN  微帧 k</text>
+<rect x="167.0" y="2425.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="182.0" y="2445.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="202.0" y="2425.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="220.0" y="2438.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="220.0" y="2452.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="241.0" y="2425.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="265.0" y="2438.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR</text>
+<text x="265.0" y="2452.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="291.9" y="2425.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="309.9" y="2445.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="167.0" y="2462.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="182.0" y="2482.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="202.0" y="2462.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="222.8" y="2475.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="222.8" y="2489.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="246.6" y="2462.0" width="60.6" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="276.9" y="2475.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">视频数据</text>
+<text x="276.9" y="2489.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">≤ 1024 B</text>
+<rect x="310.2" y="2462.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="331.0" y="2482.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<rect x="408.0" y="2391.0" width="236" height="111" rx="5" fill="white" stroke="#7A7A7A" stroke-width="1.2"/>
+<path d="M408.0,2417.0 V2396.0 Q408.0,2391.0 413.0,2391.0 H639.0 Q644.0,2391.0 644.0,2396.0 V2417.0 Z" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1.2"/>
+<text x="526.0" y="2409.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN  微帧 k+1</text>
+<rect x="415.0" y="2425.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="430.0" y="2445.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="450.0" y="2425.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="468.0" y="2438.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="468.0" y="2452.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="489.0" y="2425.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="513.0" y="2438.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR</text>
+<text x="513.0" y="2452.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="539.9" y="2425.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="557.9" y="2445.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="415.0" y="2462.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="430.0" y="2482.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="450.0" y="2462.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="470.8" y="2475.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="470.8" y="2489.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="494.6" y="2462.0" width="44.0" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="516.6" y="2475.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#C62828">CRC 错</text>
+<text x="516.6" y="2489.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#C62828">→ 丢弃</text>
+<rect x="541.6" y="2462.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="562.4" y="2475.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#C62828">CRC16</text>
+<text x="562.4" y="2489.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#C62828">✗</text>
+<rect x="656.0" y="2391.0" width="236" height="111" rx="5" fill="white" stroke="#00008C" stroke-width="1.2"/>
+<path d="M656.0,2417.0 V2396.0 Q656.0,2391.0 661.0,2391.0 H887.0 Q892.0,2391.0 892.0,2396.0 V2417.0 Z" fill="#E8E8FF" stroke="#00008C" stroke-width="1.2"/>
+<text x="774.0" y="2409.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#1a1a1a" font-weight="bold">IN  微帧 k+2</text>
+<rect x="663.0" y="2425.0" width="30" height="32" rx="4" fill="#1F6F8B"/>
+<text x="678.0" y="2445.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">主机</text>
+<rect x="698.0" y="2425.0" width="36.0" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="716.0" y="2438.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">IN</text>
+<text x="716.0" y="2452.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">69</text>
+<rect x="737.0" y="2425.0" width="47.9" height="32" fill="#E4F7F7" stroke="#168285" stroke-width="0.9"/>
+<text x="761.0" y="2438.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ADDR</text>
+<text x="761.0" y="2452.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">ENDP 0</text>
+<rect x="787.9" y="2425.0" width="36.0" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="805.9" y="2445.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC5</text>
+<rect x="663.0" y="2462.0" width="30" height="32" rx="4" fill="#B4561A"/>
+<text x="678.0" y="2482.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="white" font-weight="bold">设备</text>
+<rect x="698.0" y="2462.0" width="41.6" height="32" fill="#FFEDD6" stroke="#BF6000" stroke-width="0.9"/>
+<text x="718.8" y="2475.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">DATA0</text>
+<text x="718.8" y="2489.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">C3</text>
+<rect x="742.6" y="2462.0" width="60.6" height="32" fill="#E6E6FF" stroke="#00008C" stroke-width="0.9"/>
+<text x="772.9" y="2475.5" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="10.5" fill="#1a1a1a">视频数据</text>
+<text x="772.9" y="2489.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">≤ 1024 B</text>
+<rect x="806.2" y="2462.0" width="41.6" height="32" fill="#D6FFD6" stroke="#008000" stroke-width="0.9"/>
+<text x="827.0" y="2482.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10.5" fill="#1a1a1a">CRC16</text>
+<text x="20.0" y="2534.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#595959">每个大框是一个事务，里面依次是这个事务的包（SYNC、EOP 未画），左侧标签是发这个包的一方；PID 下的十六进制是线上字节，CRC5 / CRC16 按规范算出。</text>
+<text x="20.0" y="2554.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#595959">批量和中断都有握手、会重试；区别是批量见缝插针、不保证时间，中断按 bInterval 定期轮询；同步按时但不重试；控制传输是唯一分阶段的传输。</text>
+<text x="20.0" y="2574.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#595959">split 包的字段：HUB = Hub 地址，SC = 0 开始 / 1 完成，PORT = Hub 口号，S = 1 低速，ET = 3 中断端点（CRC5 未标值）。</text>
+</svg>
