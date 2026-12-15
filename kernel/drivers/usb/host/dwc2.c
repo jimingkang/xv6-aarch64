@@ -193,6 +193,15 @@ static struct dwc2_rx_request {
 static int async_rx_active = -1;
 static uchar setup_buf[64] __attribute__((aligned(64)));
 static uchar ctrl_buf[512] __attribute__((aligned(64)));
+// The whole configuration descriptor (configuration + interfaces + class +
+// endpoints) of the device last probed for a boot-HID interface.  Probing
+// reads it once; the HID setup path reuses it instead of asking the device
+// again (two split control transfers, 9 + wTotalLength bytes, on a low-speed
+// keyboard).  Invalidated when enumeration restarts, when its address is
+// handed out again, or once consumed.
+static uchar cfg_cache[sizeof(ctrl_buf)];
+static int cfg_cache_addr = -1;
+static int cfg_cache_len;
 static uchar rx_buf[USB_BUF_SIZE] __attribute__((aligned(64)));
 static uchar rx_deliver_buf[USB_BUF_SIZE] __attribute__((aligned(64)));
 static uchar tx_buf[USB_BUF_SIZE] __attribute__((aligned(64)));
@@ -561,6 +570,8 @@ control(int addr, uint8 type, uint8 request, uint16 value, uint16 index,
   int in = (type & 0x80) != 0;
   int r;
 
+  if(request == USB_SET_ADDRESS && type == 0x00 && value == cfg_cache_addr)
+    cfg_cache_addr = -1;
   s->type = type;
   s->request = request;
   s->value = value;
@@ -642,19 +653,38 @@ get_device_descriptor(int addr, uchar *descriptor)
   return 0;
 }
 
+// GET_DESCRIPTOR(configuration): 9 bytes for wTotalLength, then the whole
+// thing, into ctrl_buf.  Returns wTotalLength, or -1.
+static int
+read_config_desc(int addr)
+{
+  int total;
+
+  if(cfg_cache_addr == addr){
+    memmove(ctrl_buf, cfg_cache, cfg_cache_len);
+    return cfg_cache_len;
+  }
+  memset(ctrl_buf, 0, sizeof(ctrl_buf));
+  if(control(addr, 0x80, USB_GET_DESCRIPTOR, USB_DT_CONFIG << 8, 0,
+             ctrl_buf, 9) < 0 || ctrl_buf[1] != USB_DT_CONFIG)
+    return -1;
+  total = ctrl_buf[2] | ((uint16)ctrl_buf[3] << 8);
+  if(total < 9 || total > (int)sizeof(ctrl_buf) ||
+     control(addr, 0x80, USB_GET_DESCRIPTOR, USB_DT_CONFIG << 8, 0,
+             ctrl_buf, total) < 0)
+    return -1;
+  memmove(cfg_cache, ctrl_buf, total);
+  cfg_cache_len = total;
+  cfg_cache_addr = addr;
+  return total;
+}
+
 static int
 config_has_boot_input(int addr, struct hid_selection *sel)
 {
   int total;
 
-  memset(ctrl_buf, 0, sizeof(ctrl_buf));
-  if(control(addr, 0x80, USB_GET_DESCRIPTOR, USB_DT_CONFIG << 8, 0,
-             ctrl_buf, 9) < 0 || ctrl_buf[1] != USB_DT_CONFIG)
-    return 0;
-  total = ctrl_buf[2] | ((uint16)ctrl_buf[3] << 8);
-  if(total < 9 || total > (int)sizeof(ctrl_buf) ||
-     control(addr, 0x80, USB_GET_DESCRIPTOR, USB_DT_CONFIG << 8, 0,
-             ctrl_buf, total) < 0)
+  if((total = read_config_desc(addr)) < 0)
     return 0;
   for(int off = 0; off + 9 <= total && ctrl_buf[off] >= 2;
       off += ctrl_buf[off]){
@@ -2016,6 +2046,7 @@ dwc2_init(void)
   usb_ready = 0;
   usb_address = 0;
   usb_hid_child_count = 0;
+  cfg_cache_addr = -1;
   ep0_mps = 8;
   usb_next_address = 8;
   dwc2_hub_ports = 0;
@@ -2331,13 +2362,9 @@ dwc2_init(void)
       }
       // Most HID devices report class 0 in the device descriptor and put
       // class/subclass/protocol in their interface descriptor.
-      memset(ctrl_buf, 0, sizeof(ctrl_buf));
-      if(control(usb_address, 0x80, USB_GET_DESCRIPTOR,
-                 USB_DT_CONFIG << 8, 0, ctrl_buf, 9) == 0){
-        int probe_total = ctrl_buf[2] | ((uint16)ctrl_buf[3] << 8);
-        if(probe_total >= 9 && probe_total <= (int)sizeof(ctrl_buf) &&
-           control(usb_address, 0x80, USB_GET_DESCRIPTOR,
-                   USB_DT_CONFIG << 8, 0, ctrl_buf, probe_total) == 0){
+      {
+        int probe_total = read_config_desc(usb_address);
+        if(probe_total >= 9){
           for(int poff = 0; poff + 9 <= probe_total && ctrl_buf[poff] >= 2;
               poff += ctrl_buf[poff]){
             if(ctrl_buf[poff + 1] == 4 && ctrl_buf[poff] >= 9 &&
@@ -2431,23 +2458,15 @@ dwc2_init(void)
       return;
     }
   } else if(hid_found || root_class == 3){
-    memset(ctrl_buf, 0, sizeof(ctrl_buf));
-    if(control(usb_address, 0x80, USB_GET_DESCRIPTOR,
-               USB_DT_CONFIG << 8, 0, ctrl_buf, 9) < 0 ||
-       ctrl_buf[1] != USB_DT_CONFIG || ctrl_buf[5] == 0){
+    // Normally already read while probing the port: reuse that copy.
+    total = read_config_desc(usb_address);
+    cfg_cache_addr = -1;
+    if(total < 9 || ctrl_buf[5] == 0){
       printf("dwc2: HID configuration descriptor failed\n");
       dwc2_start_hub_monitor();
       return;
     }
     cfg = ctrl_buf[5];
-    total = ctrl_buf[2] | ((uint16)ctrl_buf[3] << 8);
-    if(total < 9 || total > (int)sizeof(ctrl_buf) ||
-       control(usb_address, 0x80, USB_GET_DESCRIPTOR,
-               USB_DT_CONFIG << 8, 0, ctrl_buf, total) < 0){
-      printf("dwc2: HID full configuration descriptor failed\n");
-      dwc2_start_hub_monitor();
-      return;
-    }
     // Walk the configuration descriptor and publish one usb_device per
     // boot-HID interface (class 03 / subclass 01 / protocol 01|02) that owns
     // an interrupt-IN endpoint.  An interface's endpoint descriptors follow it
