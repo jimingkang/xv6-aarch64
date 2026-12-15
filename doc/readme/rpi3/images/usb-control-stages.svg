@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="924" height="468" viewBox="0 0 924 468">
+<rect width="924" height="468" fill="white"/>
+<text x="462" y="26" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="17" font-weight="bold">端点 0 control 传输的三种序列（USB 2.0 规范图 8-37）</text>
+<text x="138.0" y="117.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" font-weight="bold" fill="#4D4D4D">Control</text>
+<text x="138.0" y="133.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" font-weight="bold" fill="#4D4D4D">Write</text>
+<rect x="153.0" y="97.5" width="102.0" height="45.0" rx="4" fill="#DBF4F5" stroke="#606060" stroke-width="1"/>
+<text x="204.0" y="125.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">SETUP (0)</text>
+<text x="204.0" y="159.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA0</text>
+<rect x="285.0" y="97.5" width="102.0" height="45.0" rx="4" fill="#E8E8FF" stroke="#606060" stroke-width="1"/>
+<text x="336.0" y="125.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">OUT (1)</text>
+<text x="336.0" y="159.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA1</text>
+<rect x="417.0" y="97.5" width="102.0" height="45.0" rx="4" fill="#E8E8FF" stroke="#606060" stroke-width="1"/>
+<text x="468.0" y="125.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">OUT (0)</text>
+<text x="468.0" y="159.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA0</text>
+<text x="582.0" y="125.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="18">···</text>
+<rect x="645.0" y="97.5" width="102.0" height="45.0" rx="4" fill="#E8E8FF" stroke="#606060" stroke-width="1"/>
+<text x="696.0" y="125.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">OUT (0/1)</text>
+<text x="696.0" y="159.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA0/1</text>
+<rect x="789.0" y="97.5" width="102.0" height="45.0" rx="4" fill="#FFEDD6" stroke="#606060" stroke-width="1"/>
+<text x="840.0" y="125.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">IN (1)</text>
+<text x="840.0" y="159.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA1</text>
+<path d="M153.0,88.8 Q153.0,84.6 157.2,84.6 L199.8,84.6 Q204.0,84.6 204.0,80.3 Q204.0,84.6 208.2,84.6 L250.8,84.6 Q255.0,84.6 255.0,88.8" fill="none" stroke="#8C8C8C" stroke-width="1"/>
+<text x="204.0" y="71.2" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" font-weight="bold" fill="#4D4D4D">Setup Stage</text>
+<path d="M285.0,88.8 Q285.0,84.6 289.2,84.6 L511.8,84.6 Q516.0,84.6 516.0,80.3 Q516.0,84.6 520.2,84.6 L742.8,84.6 Q747.0,84.6 747.0,88.8" fill="none" stroke="#8C8C8C" stroke-width="1"/>
+<text x="516.0" y="71.2" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" font-weight="bold" fill="#4D4D4D">Data Stage</text>
+<path d="M789.0,88.8 Q789.0,84.6 793.2,84.6 L835.8,84.6 Q840.0,84.6 840.0,80.3 Q840.0,84.6 844.2,84.6 L886.8,84.6 Q891.0,84.6 891.0,88.8" fill="none" stroke="#8C8C8C" stroke-width="1"/>
+<text x="840.0" y="71.2" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" font-weight="bold" fill="#4D4D4D">Status Stage</text>
+<text x="138.0" y="213.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" font-weight="bold" fill="#4D4D4D">Control</text>
+<text x="138.0" y="229.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" font-weight="bold" fill="#4D4D4D">Read</text>
+<rect x="153.0" y="193.5" width="102.0" height="45.0" rx="4" fill="#DBF4F5" stroke="#606060" stroke-width="1"/>
+<text x="204.0" y="221.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">SETUP (0)</text>
+<text x="204.0" y="255.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA0</text>
+<rect x="285.0" y="193.5" width="102.0" height="45.0" rx="4" fill="#E8E8FF" stroke="#606060" stroke-width="1"/>
+<text x="336.0" y="221.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">IN (1)</text>
+<text x="336.0" y="255.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA1</text>
+<rect x="417.0" y="193.5" width="102.0" height="45.0" rx="4" fill="#E8E8FF" stroke="#606060" stroke-width="1"/>
+<text x="468.0" y="221.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">IN (0)</text>
+<text x="468.0" y="255.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA0</text>
+<text x="582.0" y="221.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="18">···</text>
+<rect x="645.0" y="193.5" width="102.0" height="45.0" rx="4" fill="#E8E8FF" stroke="#606060" stroke-width="1"/>
+<text x="696.0" y="221.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">IN (0/1)</text>
+<text x="696.0" y="255.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA0/1</text>
+<rect x="789.0" y="193.5" width="102.0" height="45.0" rx="4" fill="#FFEDD6" stroke="#606060" stroke-width="1"/>
+<text x="840.0" y="221.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">OUT (1)</text>
+<text x="840.0" y="255.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA1</text>
+<text x="138.0" y="333.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" font-weight="bold" fill="#4D4D4D">No-data</text>
+<text x="138.0" y="349.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" font-weight="bold" fill="#4D4D4D">Control</text>
+<rect x="153.0" y="313.5" width="102.0" height="45.0" rx="4" fill="#DBF4F5" stroke="#606060" stroke-width="1"/>
+<text x="204.0" y="341.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">SETUP (0)</text>
+<text x="204.0" y="375.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA0</text>
+<rect x="285.0" y="313.5" width="102.0" height="45.0" rx="4" fill="#FFEDD6" stroke="#606060" stroke-width="1"/>
+<text x="336.0" y="341.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="14">IN (1)</text>
+<text x="336.0" y="375.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13" fill="#464646">DATA1</text>
+<path d="M153.0,304.8 Q153.0,300.6 157.2,300.6 L199.8,300.6 Q204.0,300.6 204.0,296.3 Q204.0,300.6 208.2,300.6 L250.8,300.6 Q255.0,300.6 255.0,304.8" fill="none" stroke="#8C8C8C" stroke-width="1"/>
+<text x="204.0" y="287.2" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" font-weight="bold" fill="#4D4D4D">Setup Stage</text>
+<path d="M285.0,304.8 Q285.0,300.6 289.2,300.6 L331.8,300.6 Q336.0,300.6 336.0,296.3 Q336.0,300.6 340.2,300.6 L382.8,300.6 Q387.0,300.6 387.0,304.8" fill="none" stroke="#8C8C8C" stroke-width="1"/>
+<text x="336.0" y="287.2" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" font-weight="bold" fill="#4D4D4D">Status Stage</text>
+<text x="20" y="408.0" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#595959">框里是令牌（SETUP/OUT/IN）与其后数据包的 PID 编号，框下是实际的数据包类型；每个框是一个事务（令牌 + 数据 + 握手，握手未画）。</text>
+<text x="20" y="427.0" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#595959">三处不变量：SETUP 恒用 DATA0；Data 阶段第一包用 DATA1、之后逐包翻转（··· 表示按 wLength 重复若干包）；</text>
+<text x="20" y="446.0" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#595959">Status 阶段恒为反方向的零长 DATA1。No-data Control（如 SET_ADDRESS、SET_CONFIGURATION）没有 Data 阶段。</text>
+</svg>
