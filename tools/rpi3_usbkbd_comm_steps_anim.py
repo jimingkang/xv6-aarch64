@@ -59,6 +59,53 @@ def pidf(name):
     return ['PID', 8, f'{name} {(v | ((~v & 0xf) << 4)):02X}']
 
 
+def _lsb(v, n):
+    return [(v >> i) & 1 for i in range(n)]
+
+
+def wire(fields, hs):
+    """Line states of one packet: idle, SYNC, the fields (NRZI + bit stuffing), EOP, idle.
+    fields = [(name, bits)] after SYNC.  Returns (states, [(start, name)]) where a state is
+    J, K or 0 (SE0).  Low/full speed idle is J and EOP is SE0 SE0 J; high speed idles in
+    SE0, uses a 32-bit SYNC and ends with an 8-bit EOP that breaks the stuffing rule."""
+    st = [] if hs else ['J', 'J']
+    marks = []
+    cur = 'J'
+    sync = [0] * 31 + [1] if hs else [0] * 7 + [1]
+    ones = 0
+    for name, bits in [('SYNC', sync)] + fields:
+        marks.append((len(st), name))
+        for b in bits:
+            cur = cur if b else ('K' if cur == 'J' else 'J')
+            st.append(cur)
+            ones = ones + 1 if b else 0
+            if ones == 6 and name != 'SYNC':
+                cur = 'K' if cur == 'J' else 'J'
+                st.append(cur)
+                ones = 0
+    marks.append((len(st), 'EOP'))
+    if hs:
+        cur = 'K' if cur == 'J' else 'J'
+        st += [cur] * 8
+        st = ['0', '0'] + st + ['0', '0']
+        marks = [(m + 2, n) for m, n in marks]
+    else:
+        st += ['0', '0', 'J', 'J', 'J']
+    return ''.join(st), marks
+
+
+def wired(d, fields, hs):
+    d['w'], marks = wire(fields, hs)
+    d['wm'] = [m for m, _ in marks]
+    d['hs'] = 1 if hs else 0
+    return d
+
+
+def PB(name):
+    v = PIDV[name]
+    return _lsb(v | ((~v & 0xf) << 4), 8)
+
+
 def SY(hs):
     return ['SYNC', 32 if hs else 8, 'KJ…KJKK' if hs else 'KJKJKJKK']
 
@@ -68,17 +115,20 @@ def EO(hs):
 
 
 def tok(pid, addr, ep, who, hs=True):
-    return dict(t=f'{who} · {pid} 令牌（{"高速" if hs else "低速"}）', c='tok',
-                f=[SY(hs), pidf(pid), ['ADDR', 7, str(addr)], ['ENDP', 4, str(ep)],
-                   ['CRC5', 5, f'{crc5(addr | ep << 7, 11):05b}'], EO(hs)])
+    return wired(dict(t=f'{who} · {pid} 令牌（{"高速" if hs else "低速"}）', c='tok',
+                  f=[SY(hs), pidf(pid), ['ADDR', 7, str(addr)], ['ENDP', 4, str(ep)],
+                     ['CRC5', 5, f'{crc5(addr | ep << 7, 11):05b}'], EO(hs)]),
+             [('PID', PB(pid)), ('ADDR', _lsb(addr, 7)), ('ENDP', _lsb(ep, 4)),
+              ('CRC5', _lsb(crc5(addr | ep << 7, 11), 5))], hs)
 
 
 def spl(sc, et, who='主机→Hub'):
     v = 1 | sc << 7 | 3 << 8 | 1 << 15 | et << 17
-    return dict(t=f'{who} · {"CSPLIT" if sc else "SSPLIT"} 令牌（高速）', c='spl',
-                f=[SY(True), pidf('SPLIT'), ['Hub', 7, '1'], ['SC', 1, '1 完成' if sc else '0 开始'], ['Port', 7, '3'],
-                   ['S', 1, '1 低速'], ['E', 1, '0'], ['ET', 2, {0: '00 控制', 3: '11 中断'}[et]],
-                   ['CRC5', 5, f'{crc5(v, 19):05b}'], EO(True)])
+    return wired(dict(t=f'{who} · {"CSPLIT" if sc else "SSPLIT"} 令牌（高速）', c='spl',
+                  f=[SY(True), pidf('SPLIT'), ['Hub', 7, '1'], ['SC', 1, '1 完成' if sc else '0 开始'], ['Port', 7, '3'],
+                     ['S', 1, '1 低速'], ['E', 1, '0'], ['ET', 2, {0: '00 控制', 3: '11 中断'}[et]],
+                     ['CRC5', 5, f'{crc5(v, 19):05b}'], EO(True)]),
+             [('PID', PB('SPLIT')), ('Hub..ET', _lsb(v, 19)), ('CRC5', _lsb(crc5(v, 19), 5))], True)
 
 
 def H(s):
@@ -88,17 +138,21 @@ def H(s):
 def dat(pid, bs, who, hs=True, show=8):
     bs = H(bs) if isinstance(bs, str) else bs
     txt = ' '.join(f'{x:02x}' for x in bs[:show]) + (' …' if len(bs) > show else '') if bs else '（0 字节）'
-    return dict(t=f'{who} · {pid}（{len(bs)} B）', c='dat',
-                f=[SY(hs), pidf(pid), ['DATA', len(bs) * 8, txt], ['CRC16', 16, crc16(bs)], EO(hs)])
+    return wired(dict(t=f'{who} · {pid}（{len(bs)} B）', c='dat',
+                  f=[SY(hs), pidf(pid), ['DATA', len(bs) * 8, txt], ['CRC16', 16, crc16(bs)], EO(hs)]),
+             [('PID', PB(pid)), ('DATA', [b for x in bs for b in _lsb(x, 8)]),
+              ('CRC16', [b for x in H(crc16(bs)) for b in _lsb(x, 8)])], hs)
 
 
 def hsk(pid, who, hs=True):
-    return dict(t=f'{who} · {pid}', c='hs' if pid == 'ACK' else 'bad', f=[SY(hs), pidf(pid), EO(hs)])
+    return wired(dict(t=f'{who} · {pid}', c='hs' if pid == 'ACK' else 'bad', f=[SY(hs), pidf(pid), EO(hs)]),
+             [('PID', PB(pid))], hs)
 
 
 def sof(frame):
-    return dict(t='主机→所有设备 · SOF（每 125 µs 一个微帧，8 个同号）', c='sof',
-                f=[SY(True), pidf('SOF'), ['Frame', 11, f'0x{frame:03x}'], ['CRC5', 5, f'{crc5(frame, 11):05b}'], EO(True)])
+    return wired(dict(t='主机→所有设备 · SOF（每 125 µs 一个微帧，8 个同号）', c='sof',
+                  f=[SY(True), pidf('SOF'), ['Frame', 11, f'0x{frame:03x}'], ['CRC5', 5, f'{crc5(frame, 11):05b}'], EO(True)]),
+             [('PID', PB('SOF')), ('Frame', _lsb(frame, 11)), ('CRC5', _lsb(crc5(frame, 11), 5))], True)
 
 
 def sig(t, name, bits, val, c='sof'):
@@ -723,7 +777,7 @@ class Doc:
 
 def strip_h(c):
     rows = max([2] + [pk_rows(a[1]) for _, _, acts in c['beats'] for a in acts if a[0] == 'pk'])
-    return rows * 56 + 20
+    return rows * 106 + 30
 
 
 def card_h(c):

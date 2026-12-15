@@ -176,7 +176,7 @@ class Panel:
         # packets on the wire
         if self.pkt:
             self.r(8, 524, PANEL_W - 16, self.pkh + 2, '#fff', '#d0d7de', 1, 5, key='pkt')
-            self.t(16, 540, '线上的包（从左到右按时间；字段宽度不按比例，括号里是位数）', 11, '#8c959f', True)
+            self.t(16, 540, '线上的包（从左到右按时间；字段宽度不按比例，括号里是位数；每个包下面是 D+（蓝）/ D−（棕）的 J/K 线态，NRZI + 位填充，竖虚线是字段边界）', 11, '#8c959f', True)
             self.o.append(f'<g id="{self.id}-pk"></g>')
         cy = self.h - PANEL_H
         # caption
@@ -225,7 +225,7 @@ function tw(t,sz,mono){var w=0;for(var c of t)w+=c.charCodeAt(0)>0x2e80?sz:sz*(m
 var PKC={tok:['#ddf4ff','#0969da'],spl:['#fbefff','#8250df'],dat:['#fff1e5','#bc4c00'],hs:['#dafbe1','#1a7f37'],
   bad:['#ffebe9','#cf222e'],sof:['#f6f8fa','#57606a']};
 function drawpk(g,p,pks){
-  var x=p.pkx,y=p.pky,x1=p.pkx+p.pkw,rowh=56;
+  var x=p.pkx,y=p.pky,x1=p.pkx+p.pkw,rowh=pks.some(function(k){return k.w;})?106:56;
   pks.forEach(function(k,n){
     if(k.sep!==undefined){
       if(x>p.pkx){x=p.pkx;y+=rowh;}
@@ -245,8 +245,26 @@ function drawpk(g,p,pks){
       var a=mk('text',{x:xx+ws[i]/2,y:y+25,'font-size':9.5,fill:'#57606a','text-anchor':'middle'},gg);a.textContent=f[0]+'('+f[1]+')';
       var v=mk('text',{x:xx+ws[i]/2,y:y+41,'font-size':11,fill:'#1f2328','font-weight':'bold','text-anchor':'middle','font-family':'Menlo, DejaVu Sans Mono, monospace'},gg);v.textContent=f[2];
       xx+=ws[i];});
+    if(k.w)wave(gg,x,y+52,tot,k);
     x=Math.max(xx,x+lw)+14;
   });
+}
+// D+ / D- line states under a packet: J/K/0(SE0) per bit time, scaled to the packet's width.
+// Low/full speed: J = D- high, K = D+ high.  High speed: J = D+ high, K = D- high (400 mV).
+function wave(g,x,y,w,k){
+  var n=k.w.length, bw=w/n, hs=k.hs, rows=[[y,y+11,'#0969da','D+'],[y+16,y+27,'#bc4c00','D\u2212']];
+  mk('rect',{x:x,y:y-2,width:w,height:31,fill:hs?'#f6f8fa':'#fffdf5',stroke:'none'},g);
+  rows.forEach(function(r,ri){
+    var d='', prev=null;
+    for(var i=0;i<n;i++){
+      var c=k.w[i], high=(c=='0')?false:(ri==0?(hs?c=='J':c=='K'):(hs?c=='K':c=='J'));
+      var yy=high?r[0]:r[1], xa=x+i*bw;
+      d+=(i==0?'M'+xa.toFixed(1)+','+yy:(prev!==yy?' L'+xa.toFixed(1)+','+yy:''))+' L'+(xa+bw).toFixed(1)+','+yy;
+      prev=yy;}
+    mk('path',{d:d,fill:'none',stroke:r[2],'stroke-width':1.3},g);});
+  (k.wm||[]).forEach(function(m){mk('path',{d:'M'+(x+m*bw).toFixed(1)+','+(y-3)+' V'+(y+29),stroke:'#8c959f','stroke-width':0.6,'stroke-dasharray':'2 2'},g);});
+  var lab=mk('text',{x:x+w,y:y+38,'font-size':8.5,fill:'#8c959f','text-anchor':'end'},g);
+  lab.textContent=(hs?'高速：J = D+ 高，空闲 SE0，':'低速：J = D\u2212 高，空闲 J，')+n+' 个位时间'+(hs?'（2.08 ns/位）':'（667 ns/位）');
 }
 function fit(n,w){n.removeAttribute('textLength');n.removeAttribute('lengthAdjust');
   if(n.getComputedTextLength()>w){n.setAttribute('textLength',w);n.setAttribute('lengthAdjust','spacingAndGlyphs');}}
