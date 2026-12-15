@@ -1038,6 +1038,67 @@ def pace(d, y):
     return ty
 
 
+ENUM_ORDER = [
+    ('① 端口', '发给 Hub 地址 1\nwIndex = 口 3', GREY_S, [
+        ('614–617', '1', 'GET_STATUS(口 3)', 'a3 00 00 00 03 00 04 00', '读到 01 03 01 00：有设备接入（C_CONNECTION），低速'),
+        ('619', '1', 'SET_FEATURE(PORT_RESET)', '23 03 04 00 03 00 00 00', 'Hub 在口 3 上打 SE0 10–20 ms；复位后键盘只认地址 0'),
+        ('621–624', '1', 'GET_STATUS(口 3)', 'a3 00 00 00 03 00 04 00', '读到 03 03 11 00：复位结束、口已使能、低速 → 以后走 split'),
+        ('625、627', '1', 'CLEAR_FEATURE ×2', '23 01 10/14 00 03 00 00 00', '清 C_PORT_CONNECTION、C_PORT_RESET 两个变化位'),
+    ]),
+    ('② 设备', '地址 0（默认地址）\n只有 EP0 能用', O_, [
+        ('633', '0', 'GET_DESCRIPTOR(设备, 8)', '80 06 00 01 00 00 08 00', '读到 12 01 10 01 00 00 00 08：EP0 的 mps = 8（之前按 64 发）'),
+        ('644', '0', 'GET_DESCRIPTOR(设备, 18)', '80 06 00 01 00 00 12 00', 'VID:PID 2a7a:8a47、class 0（看接口）、bNumConfigurations = 1'),
+        ('650', '0 → 4', 'SET_ADDRESS(4)', '00 05 04 00 00 00 00 00', '状态阶段仍发往地址 0，结束后键盘才改用 4；地址 0 让给下一个设备'),
+    ]),
+    ('③ 配置', '地址 4\n接口、端点一起读', B_, [
+        ('660', '4', 'GET_DESCRIPTOR(配置, 9)', '80 06 00 02 00 00 09 00', 'wValue 0x0200 = 类型 2、索引 0；读到 wTotalLength = 59、2 个接口、配置号 1'),
+        ('681', '4', 'GET_DESCRIPTOR(配置, 59)', '80 06 00 02 00 00 3b 00', '配置 + 接口 0 + HID + 端点 0x81 + 接口 1 + HID + 端点 0x82'),
+        ('693、714', '4', '再读一次 9 和 59', '（同上）', '多余：Hub 扫口时判断是不是 HID 读了一遍，HID 配置路径又读一遍'),
+        ('720', '—', '解析（不发请求）', '', '接口 0 = 3/1/1 boot 键盘，中断 IN EP1，mps 8，间隔 10 ms → 值得启用'),
+        ('723–725', '4', 'SET_CONFIGURATION(1)', '00 09 01 00 00 00 00 00', 'wValue = 描述符里的 bConfigurationValue（不是索引）；EP1、EP2 启用，DATA0 复位'),
+    ]),
+    ('④ 接口', '驱动绑定接口 0\nwIndex = 接口号 0', G_, [
+        ('726–728', '—', 'match / probe（不发请求）', '', 'usbH0（接口 0，3/1/1）匹配 usbhid-keyboard 的 id_table → usbkbd_probe'),
+        ('732', '4', 'HID SET_PROTOCOL(0)', '21 0b 00 00 00 00 00 00', '接口 0 用 boot 协议：报告固定 8 字节，不用读 HID 报告描述符'),
+        ('736', '4', 'HID SET_IDLE(0)', '21 0a 00 00 00 00 00 00', '按键不变就不报告 → 平时 IN 得到 NAK'),
+    ]),
+    ('⑤ 端点', '没有请求能“设置”端点\n只是开始使用', R_, [
+        ('739–740', '—', 'usb_fill_int_urb / submit', '', 'URB 挂到 EP1 IN，缓冲区 report[8]'),
+        ('742–743', '4', '通道 6 布防', 'HCCHAR6 810e8808', '指向地址 4 · EP1 IN，HCSPLT 8000c083；以后每 10 ms 一个 IN 事务（步骤 6）'),
+    ]),
+]
+
+
+def enum_order(d, y):
+    d.t(CX + 22, y + 20, '枚举顺序（实板日志行号）：先读后设，由外向内——端口 → 设备 → 配置 → 接口 → 端点', 13.5, '#1f2328', bold=True)
+    cols = [CX + 150, CX + 222, CX + 282, CX + 510, CX + 720]
+    y += 44
+    for x, h in zip(cols, ['日志行', '地址', '请求', 'SETUP 8 字节', '读到 / 设了什么']):
+        d.t(x, y, h, 12, GREY_S, bold=True)
+    y += 8
+    for name, sub, col, rows in ENUM_ORDER:
+        h = max(len(rows), 3) * 21 + 8
+        d.r(CX + 22, y + 2, 116, h - 4, '#fff', col, 1.6, 6)
+        d.t(CX + 80, y + h / 2 - 2, name, 13, col, 'middle', True)
+        for k, l in enumerate(sub.split('\n')):
+            d.t(CX + 80, y + h / 2 + 13 + k * 13, l, 9.5, GREY_S, 'middle')
+        for k, (ln, ad, rq, su, res) in enumerate(rows):
+            yy = y + 18 + k * 21
+            d.t(cols[0], yy, ln, 11.5, GREY_S, mono=True)
+            d.t(cols[1], yy, ad, 11.5, col if ad not in ('—', '1') else GREY_S, bold=True, mono=True)
+            d.t(cols[2], yy, rq, 12, '#1f2328', bold=('不发' not in rq and '布防' not in rq and '再读' not in rq))
+            d.t(cols[3], yy, su, 11, B_ if su[:1].isdigit() or su[:1] in 'abc' else GREY_S, mono=True)
+            d.t(cols[4], yy, res, 11.8, R_ if '多余' in res else '#333')
+        y += h + 4
+    y += 14
+    for n in ['地址 0 是默认地址，同一时刻只有一个刚复位的设备在用：19–20 行 LAN7515 第一级 Hub → 1，68 行第二级 Hub → 2，142 行网卡 → 8，633–650 行键盘 → 4。',
+              '接口描述符、端点描述符没有单独的读请求，只能跟着 GET_DESCRIPTOR(配置) 一起读出来，所以先读 9 字节拿总长，再读全长。',
+              '“设置”只有三处：SET_ADDRESS（地址）、SET_CONFIGURATION（配置，连带启用接口和端点）、类请求（接口）；有备用设置的接口还要 SET_INTERFACE，键盘没有。']:
+        d.t(CX + 40, y, n, 11.8, '#333')
+        y += 19
+    return y
+
+
 def concept_card(d, y):
     rows = sum(len(r) for _, _, r in CONCEPT)
     y0 = y
@@ -1054,6 +1115,7 @@ def concept_card(d, y):
             d.t(CX + 140, yy, what, 12.5, '#1f2328')
             d.t(CX + 640, yy, note, 12, '#555')
     yy = pace(d, yy + 24)
+    yy = enum_order(d, yy + 24)
     yy = jk_timing(d, yy + 24)
     h = yy - y0 + 10
     d.o.insert(o0, f'<rect x="{CX}" y="{y0}" width="{CW}" height="{h}" rx="10" fill="#fff" stroke="#c9ced6" stroke-width="1.2"/>')
