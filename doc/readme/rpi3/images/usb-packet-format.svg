@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="582" viewBox="0 0 840 582">
+<rect width="840" height="582" fill="white"/>
+<text x="420.0" y="30" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="bold">USB 包的场布局：令牌 / SOF / SPLIT / 数据 / 握手</text>
+<text x="102" y="86.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold">Token</text>
+<rect x="120.0" y="58" width="47.2" height="46" fill="#EDEDED" stroke="#5A5A5A" stroke-width="1"/>
+<text x="143.6" y="85.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">SYNC</text>
+<rect x="171.2" y="58" width="111.4" height="46" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="226.9" y="74.7" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">PID</text>
+<text x="226.9" y="86.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="9.5">OUT E1 / IN 69</text>
+<text x="226.9" y="97.3" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="9.5">SETUP 2D / PING B4</text>
+<rect x="286.6" y="58" width="70.6" height="46" fill="#E4F7F7" stroke="#168285" stroke-width="1"/>
+<text x="321.9" y="78.1" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">ADDR(7)</text>
+<text x="321.9" y="93.1" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">ENDP(4)</text>
+<rect x="361.2" y="58" width="47.2" height="46" fill="#D6FFD6" stroke="#008000" stroke-width="1"/>
+<text x="384.8" y="85.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">CRC5</text>
+<rect x="412.4" y="58" width="39.4" height="46" fill="#FFE6E6" stroke="#990000" stroke-width="1"/>
+<text x="432.1" y="85.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">EOP</text>
+<text x="120" y="121" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="11.5" fill="#595959">开启一个事务：对哪个地址、哪个端点、做什么</text>
+<text x="120" y="136" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="11.5" fill="#595959">例：IN → 地址 4 端点 1 = 69 84 98</text>
+<text x="102" y="188.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold">SOF</text>
+<rect x="120.0" y="160" width="47.2" height="46" fill="#EDEDED" stroke="#5A5A5A" stroke-width="1"/>
+<text x="143.6" y="187.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">SYNC</text>
+<rect x="171.2" y="160" width="49.2" height="46" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="195.8" y="182.2" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">PID</text>
+<text x="195.8" y="193.8" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="9.5">SOF A5</text>
+<rect x="224.4" y="160" width="86.2" height="46" fill="#E4F7F7" stroke="#168285" stroke-width="1"/>
+<text x="267.5" y="179.8" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="12">帧号</text>
+<text x="267.5" y="194.5" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">FRAME(11)</text>
+<rect x="314.6" y="160" width="47.2" height="46" fill="#D6FFD6" stroke="#008000" stroke-width="1"/>
+<text x="338.2" y="187.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">CRC5</text>
+<rect x="365.8" y="160" width="39.4" height="46" fill="#FFE6E6" stroke="#990000" stroke-width="1"/>
+<text x="385.5" y="187.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">EOP</text>
+<text x="120" y="223" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="11.5" fill="#595959">也属令牌类，但没有地址和端点；每 1 ms（高速每</text>
+<text x="120" y="238" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="11.5" fill="#595959">125 µs 微帧）广播一个，没人回应，不算事务</text>
+<text x="102" y="290.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold">SPLIT</text>
+<rect x="120.0" y="262" width="47.2" height="46" fill="#EDEDED" stroke="#5A5A5A" stroke-width="1"/>
+<text x="143.6" y="289.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">SYNC</text>
+<rect x="171.2" y="262" width="61.4" height="46" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="201.9" y="284.2" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">PID</text>
+<text x="201.9" y="295.8" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="9.5">SPLIT 78</text>
+<rect x="236.6" y="262" width="62.8" height="46" fill="#E4F7F7" stroke="#168285" stroke-width="1"/>
+<text x="268.0" y="282.1" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">HUB(7)</text>
+<text x="268.0" y="297.1" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">SC(1)</text>
+<rect x="303.4" y="262" width="109.6" height="46" fill="#E4F7F7" stroke="#168285" stroke-width="1"/>
+<text x="358.2" y="282.1" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">PORT(7) S(1)</text>
+<text x="358.2" y="297.1" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">E(1) ET(2)</text>
+<rect x="417.0" y="262" width="47.2" height="46" fill="#D6FFD6" stroke="#008000" stroke-width="1"/>
+<text x="440.6" y="289.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">CRC5</text>
+<rect x="468.2" y="262" width="39.4" height="46" fill="#FFE6E6" stroke="#990000" stroke-width="1"/>
+<text x="487.9" y="289.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">EOP</text>
+<text x="120" y="325" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="11.5" fill="#595959">只在高速线上，前缀在真正的令牌前；SC=0 开始（SSPLIT）、</text>
+<text x="120" y="340" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="11.5" fill="#595959">1 完成（CSPLIT）；S 低速、ET 端点类型；例：Hub 1 口 3</text>
+<text x="102" y="392.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold">Data</text>
+<rect x="120.0" y="364" width="47.2" height="46" fill="#EDEDED" stroke="#5A5A5A" stroke-width="1"/>
+<text x="143.6" y="391.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">SYNC</text>
+<rect x="171.2" y="364" width="117.5" height="46" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="229.9" y="380.7" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">PID</text>
+<text x="229.9" y="392.4" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="9.5">DATA0 C3 / DATA1 4B</text>
+<text x="229.9" y="403.3" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="9.5">DATA2 87 / MDATA 0F</text>
+<rect x="292.7" y="364" width="150.0" height="46" fill="#E6E6FF" stroke="#00008C" stroke-width="1"/>
+<text x="367.7" y="384.7" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">PAYLOAD</text>
+<text x="367.7" y="398.7" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="12">0..mps 字节</text>
+<rect x="446.7" y="364" width="55.0" height="46" fill="#D6FFD6" stroke="#008000" stroke-width="1"/>
+<text x="474.2" y="391.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">CRC16</text>
+<rect x="505.7" y="364" width="39.4" height="46" fill="#FFE6E6" stroke="#990000" stroke-width="1"/>
+<text x="525.4" y="391.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">EOP</text>
+<text x="120" y="427" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="11.5" fill="#595959">负载上限 = 端点的 mps：控制 8（低速）/ 64；批量 64（全速）/ 512（高速）；</text>
+<text x="120" y="442" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="11.5" fill="#595959">中断 8 / 64 / 1024；同步 1023（全速）/ 1024（高速）。DATA2/MDATA 只用于高速高带宽同步</text>
+<text x="102" y="494.0" text-anchor="end" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="15" font-weight="bold">Handshake</text>
+<rect x="120.0" y="466" width="47.2" height="46" fill="#EDEDED" stroke="#5A5A5A" stroke-width="1"/>
+<text x="143.6" y="493.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">SYNC</text>
+<rect x="171.2" y="466" width="199.2" height="46" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="270.8" y="488.2" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">PID</text>
+<text x="270.8" y="499.8" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="9.5">ACK D2 / NAK 5A / STALL 1E / NYET 96</text>
+<rect x="374.4" y="466" width="39.4" height="46" fill="#FFE6E6" stroke="#990000" stroke-width="1"/>
+<text x="394.1" y="493.6" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13">EOP</text>
+<text x="120" y="529" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="11.5" fill="#595959">整个包只有 PID 一个字节；由数据的接收方发；NYET 只在高速</text>
+<text x="20" y="570" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif" font-size="11" fill="#595959">SYNC：低速、全速 8 位（KJKJKJKK），高速 32 位；EOP：低速、全速是 SE0 两个位时间加一个 J。所有字段低位先发，PID 后的十六进制是线上那个字节</text>
+</svg>

@@ -675,7 +675,7 @@ IRQ 9 -> dwc2_irq -> dwc2_interrupt_urb_work # 硬中断只 schedule_work
 
 \begin{figure}[htbp]
   \centering
-  \resizebox{0.9\linewidth}{!}{%
+  \resizebox{\linewidth}{!}{%
   \begin{tikzpicture}[x=1mm,y=1mm, font=\scriptsize,
       f/.style={draw=gray!70!black, minimum height=9mm, inner sep=2pt, align=center},
       pid/.style={f, fill=orange!18, draw=orange!75!black},
@@ -684,29 +684,51 @@ IRQ 9 -> dwc2_irq -> dwc2_interrupt_urb_work # 硬中断只 schedule_work
       crc/.style={f, fill=green!16, draw=green!50!black},
       syc/.style={f, fill=gray!14},
       eop/.style={f, fill=red!10, draw=red!60!black},
-      rowlab/.style={font=\small\bfseries, anchor=east}]
+      rowlab/.style={font=\small\bfseries, anchor=east},
+      note/.style={font=\scriptsize, text=gray!70!black, anchor=north west, align=left}]
     % ---- Token row ----
     \node[syc] (tk1) at (14,0) {\code{SYNC}};
-    \node[pid, right=1pt of tk1] (tk2) {\code{PID}\\{\tiny OUT/IN/}\{\tiny SETUP/PING\}};
+    \node[pid, right=1pt of tk1] (tk2) {\code{PID}\\{\tiny OUT E1 / IN 69}\\{\tiny SETUP 2D / PING B4}};
     \node[adr, right=1pt of tk2] (tk3) {\code{ADDR(7)}\\\code{ENDP(4)}};
     \node[crc, right=1pt of tk3] (tk4) {\code{CRC5}};
     \node[eop, right=1pt of tk4] (tk5) {\code{EOP}};
     \node[rowlab] at (2,0) {Token};
+    \node[note] at ([yshift=-0.8mm]tk1.south west) {开启一个事务：对哪个地址、哪个端点、做什么\\例：IN → 地址 4 端点 1 = \code{69 84 98}};
+    % ---- SOF row ----
+    \node[syc] (sf1) at (14,-20) {\code{SYNC}};
+    \node[pid, right=1pt of sf1] (sf2) {\code{PID}\\{\tiny SOF A5}};
+    \node[adr, right=1pt of sf2] (sf3) {帧号\\\code{FRAME(11)}};
+    \node[crc, right=1pt of sf3] (sf4) {\code{CRC5}};
+    \node[eop, right=1pt of sf4] (sf5) {\code{EOP}};
+    \node[rowlab] at (2,-20) {SOF};
+    \node[note] at ([yshift=-0.8mm]sf1.south west) {也属令牌类，但没有地址和端点；每 1\,ms（高速每\\125\,$\mu$s 微帧）广播一个，没人回应，不算事务};
+    % ---- SPLIT row ----
+    \node[syc] (sp1) at (14,-40) {\code{SYNC}};
+    \node[pid, right=1pt of sp1] (sp2) {\code{PID}\\{\tiny SPLIT 78}};
+    \node[adr, right=1pt of sp2] (sp3) {\code{HUB(7)}\\\code{SC(1)}};
+    \node[adr, right=1pt of sp3] (sp4) {\code{PORT(7) S(1)}\\\code{E(1) ET(2)}};
+    \node[crc, right=1pt of sp4] (sp5) {\code{CRC5}};
+    \node[eop, right=1pt of sp5] (sp6) {\code{EOP}};
+    \node[rowlab] at (2,-40) {SPLIT};
+    \node[note] at ([yshift=-0.8mm]sp1.south west) {只在高速线上，前缀在真正的令牌前；SC=0 开始（SSPLIT）、\\1 完成（CSPLIT）；S 低速、ET 端点类型；例：Hub 1 口 3};
     % ---- Data row ----
-    \node[syc] (dt1) at (14,-16) {\code{SYNC}};
-    \node[pid, right=1pt of dt1] (dt2) {\code{PID}\\{\tiny DATA0/}\{\tiny DATA1\}};
-    \node[pay, right=1pt of dt2, minimum width=44mm] (dt3) {\code{PAYLOAD}\ \code{0--1023\,B}};
+    \node[syc] (dt1) at (14,-60) {\code{SYNC}};
+    \node[pid, right=1pt of dt1] (dt2) {\code{PID}\\{\tiny DATA0 C3 / DATA1 4B}\\{\tiny DATA2 87 / MDATA 0F}};
+    \node[pay, right=1pt of dt2, minimum width=30mm] (dt3) {\code{PAYLOAD}\\0..mps 字节};
     \node[crc, right=1pt of dt3] (dt4) {\code{CRC16}};
     \node[eop, right=1pt of dt4] (dt5) {\code{EOP}};
-    \node[rowlab] at (2,-16) {Data};
+    \node[rowlab] at (2,-60) {Data};
+    \node[note] at ([yshift=-0.8mm]dt1.south west) {负载上限 = 端点的 mps：控制 8（低速）/ 64；批量 64（全速）/ 512（高速）；\\中断 8 / 64 / 1024；同步 1023（全速）/ 1024（高速）。DATA2/MDATA 只用于高速高带宽同步};
     % ---- Handshake row ----
-    \node[syc] (hs1) at (14,-32) {\code{SYNC}};
-    \node[pid, right=1pt of hs1, minimum width=34mm] (hs2) {\code{PID}\ \ {\tiny ACK/NAK/NYET/STALL}};
+    \node[syc] (hs1) at (14,-80) {\code{SYNC}};
+    \node[pid, right=1pt of hs1, minimum width=34mm] (hs2) {\code{PID}\\{\tiny ACK D2 / NAK 5A / STALL 1E / NYET 96}};
     \node[eop, right=1pt of hs2] (hs3) {\code{EOP}};
-    \node[rowlab] at (2,-32) {Handshake};
+    \node[rowlab] at (2,-80) {Handshake};
+    \node[note] at ([yshift=-0.8mm]hs1.south west) {整个包只有 PID 一个字节；由数据的接收方发；NYET 只在高速};
+    \node[note] at (-14,-93) {SYNC：低速、全速 8 位（\code{KJKJKJKK}），高速 32 位；EOP：低速、全速是 SE0 两个位时间加一个 J。所有字段低位先发，PID 后的十六进制是线上那个字节};
   \end{tikzpicture}%
   }
-  \caption{USB 三种包的场布局。Token 包用 CRC5 保护“地址+端点”，Data 包用 CRC16 保护负载，Handshake 包只有 SYNC/PID/EOP、既无负载也无 CRC 场。关键区别：\textbf{PID 场本身占 8 位（4 位本体再取反重发一次）}，双重编码已足以自校验，所以 PID 不需要额外 CRC，握手包也因此不必带 CRC}
+  \caption{USB 包的场布局。令牌类有三种格式：普通令牌（OUT/IN/SETUP/PING）用 CRC5 保护“地址+端点”，SOF 携带 11 位帧号，SPLIT 是高速线上给 Hub 的 TT 看的前缀；Data 包用 CRC16 保护负载，负载上限由端点的 mps 决定；Handshake 包只有 SYNC/PID/EOP、既无负载也无 CRC 场。关键区别：\textbf{PID 场本身占 8 位（4 位本体再取反重发一次）}，双重编码已足以自校验，所以 PID 不需要额外 CRC，握手包也因此不必带 CRC}
   \label{fig:usb-packet-format}
 \end{figure}
 
