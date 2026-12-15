@@ -459,6 +459,52 @@ USB 键盘（低速 1.5 Mb/s）
 
 \begin{figure}[htbp]
   \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[x=1mm,y=1mm, font=\footnotesize,
+      data/.style={line width=1.6pt, draw=gray!55!black},
+      pt/.style={fill=black!70, text=white, font=\tiny\bfseries, minimum size=3.2mm, inner sep=0pt},
+      tier/.style={lab, font=\scriptsize, text=structurecolor!70!black}]
+    % root: DWC2
+    \draw[rounded corners=3pt, draw=gray!60, fill=gray!4] (-2,40) rectangle (30,76);
+    \node[lab, anchor=north west] at (-1,75.5) {BCM2837 SoC};
+    \node[hbox, text width=24mm, minimum height=22mm] (dwc) at (13,57) {\textbf{DWC2}\\主机控制器\\[2pt]根 Hub：\reg{HPRT0}\\1 个口，无地址};
+    \node[tier] at (13,42.5) {第 1 层：根};
+    \node[pt] (rp) at (dwc.east) {R};
+    % LAN7515
+    \draw[rounded corners=3pt, draw=gray!60, fill=gray!4] (40,0) rectangle (114,76);
+    \node[lab, anchor=north west] at (41,75.5) {LAN7515（板载芯片，3B+）};
+    \node[hbox, text width=58mm, inner xsep=4.5mm, minimum height=17mm] (h1) at (78,61) {\textbf{第一级 Hub} \code{424:2514}，\textbf{地址 1}\\4 个下游口\quad 第 2 层\\EP0 · 配置 1 · 接口 0 · EP1 IN（ch7）};
+    \node[pt] (h1u) at (rp -| h1.west) {$\uparrow$};
+    \foreach \i/\x in {1/60,2/70,3/86,4/96}{ \node[pt] (p\i) at ({\x},0 |- h1.south) {\i}; }
+    \node[lab, font=\scriptsize] at (70,48.5) {空};
+    \node[lab, font=\scriptsize, align=center] at (99,46.5) {未扫描\\（找到键盘就停）};
+    \node[box, text width=36mm, minimum height=11mm] (h2) at (66,33) {\textbf{第二级 Hub} \code{424:2514}\\\textbf{地址 2}，3 个口\quad 第 3 层};
+    \foreach \i/\x in {1/54,2/66,3/76}{ \node[pt] (q\i) at (\x,27.5) {\i}; }
+    \node[lab, font=\scriptsize] at (71,23.5) {口 2、3 空};
+    \node[gbox, text width=36mm, minimum height=11mm] (eth) at (66,11) {\textbf{以太网 LAN7800} \code{424:7800}\\\textbf{地址 8}\quad 第 4 层};
+    % keyboard
+    \node[box, fill=orange!12, draw=orange!70!black, text width=58mm, inner xsep=4.5mm, align=left, minimum height=34mm] (kb) at (168,38) {%
+      \textbf{USB 键盘接收器} \code{2a7a:8a47}\\\textbf{地址 4}，低速 1.5\,Mb/s，第 3 层\\[2pt]
+      EP0：控制，mps 8（ch0，枚举）\\
+      配置 1（59 B）\\
+      \quad 接口 0：3/1/1 boot 键盘\\
+      \quad\quad → EP1 IN \code{0x81}，8 B，10\,ms（ch6）\\
+      \quad 接口 1：3/0/0 多媒体键（不用）\\
+      \quad\quad → EP2 IN \code{0x82}};
+    \node[pt] (ku) at ($(kb.west)+(0,0)$) {$\uparrow$};
+    % links (physical)
+    \draw[data] (rp.east) -- node[lab, above]{480\,Mb/s} node[lab, below]{根口} (h1u.west);
+    \draw[data] (p1.south) -- node[lab, right, font=\scriptsize]{口 1} (p1.south |- h2.north);
+    \draw[data] (q1.south) -- node[lab, right, font=\scriptsize]{口 1} (q1.south |- eth.north);
+    \draw[data] (p3.south) |- (ku.west);
+    \node[lab, font=\scriptsize, anchor=north west, align=left] at ($(p3 |- ku)+(2,-1.5)$) {口 3 → 地址 4\\1.5\,Mb/s，经 Hub 1 的 TT 走 split};
+  \end{tikzpicture}}
+  \caption{树莓派 3B+ 实板上的 USB 拓扑。DWC2 自己就是树根：它的根 Hub 只有 \reg{HPRT0} 一个口，不是总线设备，没有地址；LAN7515 芯片里是两级 Hub 和网卡；键盘插在第一级 Hub 的口 3。方块是物理口，地址由 \code{SET\_ADDRESS} 分配（xv6 的规则：第一级 Hub 下的设备地址 = 口号 + 1）。Linux 会给根 Hub 也编一个设备号（\code{lsusb} 里的 Device 001），所以那边的编号和这里不同，树的形状一样}
+  \label{fig:usb-topo}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
   \resizebox{0.92\linewidth}{!}{%
   \begin{tikzpicture}[x=1mm,y=1mm,font=\scriptsize,
       phy/.style={{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]},
@@ -523,7 +569,7 @@ USB 键盘（低速 1.5 Mb/s）
 
 \paragraph{host channel 与 DMA.} DWC2 有 8 个 host channel，每个 channel 是一组寄存器，描述“对哪个设备的哪个端点做一次什么传输”：\reg{HCCHAR}（设备地址、端点号、方向、传输类型、最大包长、是否低速）、\reg{HCSPLT}（split 事务参数）、\reg{HCTSIZ}（字节数、包数、DATA0/1）、\reg{HCDMA}（缓冲区的总线地址）、\reg{HCINT}（完成、ACK、NAK、NYET、错误等状态）。本项目固定分工：ch0 做枚举时的 control 传输，ch6 给键盘的 interrupt-IN，ch4 给 MT7601U 的 bulk-IN。和 Arasan 不同，DWC2 自己用 DMA 读写内存，所以缓冲区在提交前要 clean、完成后要 invalidate 缓存，地址也要换成 \code{0xC0000000|PA} 的总线地址。
 
-\paragraph{一切都在 Hub 后面.} 树莓派 3B+ 的 SoC 只有一个 USB 口，直接接板载 LAN7515。它内部是两级高速 Hub（都是 \code{424:2514}，枚举后是地址 1 和地址 2）和一块 USB 以太网卡 LAN7800（\code{424:7800}，挂在第二级 Hub 的口 1，地址 8）；板上的 USB 插座接在第一级 Hub 的下游口上，键盘就插在口 3，地址 4。3B 上这颗芯片是 LAN9514，只有一级 Hub。外面插的键盘一般是低速（1.5\,Mb/s）设备，而 DWC2 和 Hub 之间跑的是高速（480\,Mb/s）。两种速率之间靠 Hub 里的\emph{事务转换器}（TT）衔接，这就是后面 split transaction 的由来。
+\paragraph{一切都在 Hub 后面.} 树莓派 3B+ 的 SoC 只有一个 USB 口，直接接板载 LAN7515。它内部是两级高速 Hub（都是 \code{424:2514}，枚举后是地址 1 和地址 2）和一块 USB 以太网卡 LAN7800（\code{424:7800}，挂在第二级 Hub 的口 1，地址 8）；板上的 USB 插座接在第一级 Hub 的下游口上，键盘就插在口 3，地址 4。树根是 DWC2 自己：它内置的根 Hub 只有 \reg{HPRT0} 一个口，没有地址（图~\ref{fig:usb-topo}）。3B 上这颗芯片是 LAN9514，只有一级 Hub。外面插的键盘一般是低速（1.5\,Mb/s）设备，而 DWC2 和 Hub 之间跑的是高速（480\,Mb/s）。两种速率之间靠 Hub 里的\emph{事务转换器}（TT）衔接，这就是后面 split transaction 的由来。
 
 \subsection{内核软件框架：五层栈与三条抽象边界}
 
