@@ -800,12 +800,142 @@ CONCEPT = [
 ]
 
 
+LAYERS = [
+    ('传输', '驱动发起的一次请求', ['控制 / 批量 / 中断 / 同步', '例：一次 GET_DESCRIPTOR'], G_),
+    ('阶段', '只有控制传输有', ['SETUP（1 个事务）· 数据（0..N）', '· 状态（1 个，反方向 0 B）'], O_),
+    ('逻辑事务', '令牌开头的一问一答', ['SETUP / IN / OUT 事务', '数据超过 mps 就拆成多个'], R_),
+    ('线上事务', '真正在线上跑的', ['直连：1 个；经 TT：3 个', 'SSPLIT · 低速 · CSPLIT', '另加 NAK / NYET 重试'], P_),
+    ('包', '1–3 个', ['令牌 · 数据 · 握手', 'SYNC 开头，EOP 结尾'], B_),
+    ('位 / 线态', 'D+ / D− 上的电平', ['NRZI：0 翻转，1 不变', 'J / K / SE0（见下面时序图）'], GREY_S),
+]
+LAYER_EX = [
+    ('Hub 的 GET_DESCRIPTOR(设备, 18)', '64', '1 个（18 B 一包装下）', '1 个 · 3 包', '阶段 = 事务'),
+    ('键盘的 GET_DESCRIPTOR(设备, 8)', '8', '1 个', '3 个 · 9 包', '逻辑上 1 个，线上拆 3 段'),
+    ('键盘的 GET_DESCRIPTOR(设备, 18)', '8', '3 个：8 + 8 + 2（DATA1/0/1）', '9 个 · 27 包', '数据阶段 ≠ 一个事务'),
+    ('键盘的 GET_DESCRIPTOR(配置, 59)', '8', '8 个：7 × 8 + 3', '24 个 · 72 包', ''),
+    ('SET_ADDRESS / SET_CONFIGURATION / SET_IDLE', '—', '0 个（没有数据阶段）', '0', '只有 SETUP + 状态 2 个阶段'),
+]
+
+
+def layers(d, y):
+    d.t(CX + 22, y + 20, '层次：一次传输一直拆到 D+/D− 上的电平', 13.5, '#1f2328', bold=True)
+    y += 34
+    bw, gap = 196, 26
+    for i, (name, sub, lines, col) in enumerate(LAYERS):
+        x = CX + 22 + i * (bw + gap)
+        d.r(x, y, bw, 98, '#fff', col, 1.6, 8)
+        d.t(x + bw / 2, y + 22, name, 14, col, 'middle', True)
+        d.t(x + bw / 2, y + 40, sub, 11.5, GREY_S, 'middle')
+        for k, l in enumerate(lines):
+            d.t(x + bw / 2, y + 60 + k * 16, l, 11.5, '#1f2328', 'middle')
+        if i:
+            d.o.append(f'<path d="M{x - gap + 3},{y + 49} H{x - 5}" stroke="#57606a" stroke-width="1.6"/>'
+                       f'<path d="M{x - 11},{y + 44} L{x - 4},{y + 49} L{x - 11},{y + 54}" fill="none" stroke="#57606a" stroke-width="1.6"/>')
+    y += 118
+    cols = [CX + 40, CX + 400, CX + 450, CX + 720, CX + 880]
+    for x, h in zip(cols, ['请求', 'mps', '数据阶段里的逻辑事务', '数据阶段的线上事务', '说明']):
+        d.t(x, y, h, 12, GREY_S, bold=True)
+    for r in LAYER_EX:
+        y += 20
+        for k, (x, v) in enumerate(zip(cols, r)):
+            d.t(x, y, v, 12.2, '#1f2328' if k != 4 else R_, mono=(k == 1))
+    y += 16
+    d.t(CX + 40, y + 4, '线上事务按数据阶段算；整个请求还要加 SETUP 阶段和状态阶段（经 TT 各 3 个线上事务、10 个包）。'
+        'DWC2：一次通道运行跑完一个阶段（HCTSIZ.PKTCNT 个包），split 时 xv6 每包一次。', 11.8, GREY_S)
+    return y + 20
+
+
+def nrzi_packet():
+    """IN token to addr 4 / EP1 on the low-speed wire: bit list with field names, stuffing and NRZI states"""
+    fields = [('SYNC', [0] * 7 + [1])]
+    lsb = lambda v, n: [(v >> i) & 1 for i in range(n)]
+    pid = PIDV['IN'] | ((~PIDV['IN'] & 0xf) << 4)
+    fields += [('PID 69（IN）', lsb(pid, 8)), ('ADDR 4', lsb(4, 7)), ('ENDP 1', lsb(1, 4)),
+               ('CRC5', lsb(crc5(4 | 1 << 7, 11), 5))]
+    cells, ones, st = [], 0, 'J'
+    for name, bits in fields:
+        for b in bits:
+            st = st if b else ('K' if st == 'J' else 'J')
+            cells.append((name, str(b), st))
+            ones = ones + 1 if b else 0
+            if ones == 6:                                   # bit stuffing
+                st = 'K' if st == 'J' else 'J'
+                cells.append((name, 's', st))
+                ones = 0
+    return cells + [('EOP', '', 'SE0'), ('EOP', '', 'SE0'), ('EOP', '', 'J')]
+
+
+def jk_timing(d, y):
+    d.t(CX + 22, y + 20, 'D+ / D− 线上：TT 发给键盘的 IN 令牌（地址 4，端点 1，低速 1.5 Mb/s，即步骤 6 里每 10 ms 一次的那个）',
+        13.5, '#1f2328', bold=True)
+    cells = [('空闲', '', 'J'), ('空闲', '', 'J')] + nrzi_packet() + [('空闲', '', 'J'), ('空闲', '', 'J')]
+    cw = min(28, (CW - 190) / len(cells))
+    x0 = CX + 150
+    yf, yb, yj = y + 44, y + 92, y + 110          # field row, bit row, J/K row
+    dp_hi, dp_lo = y + 130, y + 170                # D+ trace
+    dm_hi, dm_lo = y + 196, y + 236                # D- trace
+    # fields
+    i = 0
+    while i < len(cells):
+        j = i
+        while j < len(cells) and cells[j][0] == cells[i][0]:
+            j += 1
+        name = cells[i][0]
+        col = {'SYNC': GREY_S, 'EOP': GREY_S, '空闲': '#8c959f'}.get(name, B_ if 'PID' in name else (O_ if 'CRC' in name else P_))
+        xa, xb = x0 + i * cw, x0 + j * cw
+        d.o.append(f'<path d="M{xa + 2},{yf + 14} V{yf + 20} H{xb - 2} V{yf + 14}" fill="none" stroke="{col}" stroke-width="1.4"/>')
+        d.t((xa + xb) / 2, yf + 8, name, 11.5, col, 'middle', True)
+        i = j
+    # grid, bits, J/K
+    for k, (name, b, stt) in enumerate(cells):
+        x = x0 + k * cw
+        d.o.append(f'<path d="M{x},{yb - 14} V{dm_lo + 6}" stroke="#eaeef2" stroke-width="1"/>')
+        if b:
+            d.t(x + cw / 2, yb, b if b != 's' else '0', 11, R_ if b == 's' else '#1f2328', 'middle', b == 's', True)
+        d.t(x + cw / 2, yj, stt, 10.5 if stt != 'SE0' else 8.5, {'J': B_, 'K': O_}.get(stt, R_), 'middle', True)
+    # traces (low speed: J = D- high, K = D+ high, SE0 = both low)
+    def trace(hi, lo, high_when, col):
+        pts = []
+        for k, (_, _, stt) in enumerate(cells):
+            yv = hi if stt == high_when else lo
+            pts += [(x0 + k * cw, yv), (x0 + (k + 1) * cw, yv)]
+        dd = 'M' + ' L'.join(f'{px:.1f},{py}' for px, py in pts)
+        d.o.append(f'<path d="{dd}" fill="none" stroke="{col}" stroke-width="2.4"/>')
+    trace(dp_hi, dp_lo, 'K', '#0969da')
+    trace(dm_hi, dm_lo, 'J', '#bc4c00')
+    for name, hi, lo, col in (('D+', dp_hi, dp_lo, '#0969da'), ('D−', dm_hi, dm_lo, '#bc4c00')):
+        d.t(CX + 40, (hi + lo) / 2 + 5, name, 15, col, bold=True)
+        d.t(x0 - 8, hi + 4, '3.3 V', 10, GREY_S, 'end')
+        d.t(x0 - 8, lo + 4, '0 V', 10, GREY_S, 'end')
+    d.t(CX + 40, yb, '位', 11.5, GREY_S, bold=True)
+    d.t(CX + 40, yj, '线态', 11.5, GREY_S, bold=True)
+    # time axis
+    ty = dm_lo + 22
+    for k in range(2, len(cells) - 1, 4):            # t = 0 at the first SYNC bit
+        x = x0 + k * cw
+        d.o.append(f'<path d="M{x},{ty - 8} V{ty - 2}" stroke="#57606a"/>')
+        d.t(x, ty + 10, f'{(k - 2) * 0.667:.1f}', 9.5, GREY_S, 'middle')
+    d.t(x0 + len(cells) * cw + 6, ty + 10, 'µs（1 位 = 667 ns）', 10, GREY_S)
+    notes = [
+        '低速：J = D− 高、D+ 低；K = D+ 高、D− 低；SE0 = 两根都低。空闲 = J，因为键盘在 D− 上接 1.5 kΩ 上拉（主机靠这个认出低速设备）。',
+        '全速 / 高速极性相反：J = D+ 高（全速设备的上拉在 D+）。高速是 17.78 mA 电流驱动，摆幅只有 400 mV，EOP 改成故意违反位填充的 8 位。',
+        'NRZI：位 0 = 线态翻转，位 1 = 保持；所以 SYNC 00000001 变成 KJKJKJKK，最后两个 K 告诉接收方“同步结束，下面是 PID”。',
+        '位填充：连续 6 个 1 后插一个 0（红色），防止长时间不翻转丢时钟；这个令牌里没有 6 个连 1，所以没有插。每个字段低位先发。',
+        'EOP：SE0 两个位时间 + 一个 J，然后回到空闲。整包 = 8 SYNC + 8 PID + 7 ADDR + 4 ENDP + 5 CRC5 + 3 EOP = 35 位 ≈ 23 µs。',
+    ]
+    ny = ty + 34
+    for n in notes:
+        d.t(CX + 40, ny, n, 12, '#333')
+        ny += 19
+    return ny
+
+
 def concept_card(d, y):
     rows = sum(len(r) for _, _, r in CONCEPT)
-    h = 50 + len(CONCEPT) * 34 + rows * 20 + 10
-    d.r(CX, y, CW, h, '#fff', '#c9ced6', 1.2, 10)
-    d.t(CX + 22, y + 30, '先分清三层：包 → 事务 → 传输（下面每一拍的“线上的包”都按这个分）', 17, '#111', bold=True)
-    yy = y + 50
+    y0 = y
+    o0 = len(d.o)
+    d.t(CX + 22, y + 30, '先分清几层：传输 → 阶段 → 事务 → 包 → 位（下面每一拍的“线上的包”都按这个分）', 17, '#111', bold=True)
+    yy = layers(d, y + 44)
     for title, col, items in CONCEPT:
         yy += 26
         d.t(CX + 22, yy, title, 13.5, col, bold=True)
@@ -815,7 +945,10 @@ def concept_card(d, y):
             d.t(CX + 40, yy, name, 12.5, col, bold=True)
             d.t(CX + 140, yy, what, 12.5, '#1f2328')
             d.t(CX + 640, yy, note, 12, '#555')
-    return y + h + 18
+    yy = jk_timing(d, yy + 24)
+    h = yy - y0 + 10
+    d.o.insert(o0, f'<rect x="{CX}" y="{y0}" width="{CW}" height="{h}" rx="10" fill="#fff" stroke="#c9ced6" stroke-width="1.2"/>')
+    return y0 + h + 18
 
 
 def comm_overview(d, y):
