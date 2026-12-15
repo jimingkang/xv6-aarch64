@@ -9,6 +9,7 @@
 | --- | --- |
 | [images/usbkbd-overview.svg](images/usbkbd-overview.svg) | 拓扑与通道分工、通道 6 状态机、一次按键跨越的 5 个执行上下文 |
 | [images/usbkbd-comm.svg](images/usbkbd-comm.svg) | **通信图**（与 MT7601U 通信图同一画法）：启动 / sh / kworker / 中断上下文、DWC2 通道表、键盘与人，0–8 号消息与锁（`tools/rpi3_usbkbd_comm_svg.py`） |
+| [usbkbd-comm-steps-anim.html](usbkbd-comm-steps-anim.html)（同内容 [images/usbkbd-comm-steps-anim.svg](images/usbkbd-comm-steps-anim.svg)） | **通信总图 + 步骤 0–9 + 每步逐拍动画**（照 SDIO 的 comm-steps 版式）：每步有函数调用链、3B+ 日志，以及一块可点的面板：DWC2 寄存器值、Hub（地址 0→1）和键盘（地址 0→4）内部状态、线上每个包的字段（SYNC / PID / ADDR / ENDP / CRC5、SPLIT 的 Hub / SC / Port / S / E / ET、DATA0/1 + CRC16、ACK/NAK、SOF），CRC 是算出来的（`tools/rpi3_usbkbd_comm_steps_anim.py`） |
 | [usbkbd-reg-steps.html](usbkbd-reg-steps.html)（同内容 [images/usbkbd-reg-steps.svg](images/usbkbd-reg-steps.svg)，用浏览器打开） | **逐步演示（可点）**：左边上下文，中间 DWC2 寄存器每拍的值，右边 Hub 口 3 状态和键盘内部状态；dwc2_init、Hub 口复位、GET_DESCRIPTOR 8/18、SET_ADDRESS 4、配置描述符 9/59、SET_CONFIGURATION、SET_PROTOCOL、SET_IDLE、ch6 轮询，每条请求逐字节解释（`tools/rpi3_usbkbd_reg_steps.py`） |
 | [videos/usbkbd-comm.mp4](videos/usbkbd-comm.mp4) | 通信图的 manim 动画：消息 0–8 依次走一遍（空闲 NAK、按下 l、松开），`tools/manim/rpi3_usbkbd_comm_anim.py` |
 | [images/usbkbd-comm-steps.svg](images/usbkbd-comm-steps.svg) | 步骤 0–9 卡片：上下文、调用树、锁、寄存器/报文按位展开、对应日志 |
@@ -382,6 +383,7 @@ for f in usbkbd-comm-steps usbkbd-overview; do
 manim -qh --media_dir build/manim tools/manim/rpi3_usbkbd_anim.py UsbKbdRpi3
 cp build/manim/videos/rpi3_usbkbd_anim/1080p60/UsbKbdRpi3.mp4 doc/readme/rpi3/videos/usbkbd-flow.mp4
 python3 tools/rpi3_usbkbd_reg_steps.py      # images/usbkbd-reg-steps.svg + usbkbd-reg-steps.html
+python3 tools/rpi3_usbkbd_comm_steps_anim.py  # images/usbkbd-comm-steps-anim.svg + usbkbd-comm-steps-anim.html（顶部嵌 usbkbd-comm.svg）
 manim -qh --media_dir build/manim tools/manim/rpi3_usbkbd_comm_anim.py UsbKbdComm
 cp build/manim/videos/rpi3_usbkbd_comm_anim/1080p60/UsbKbdComm.mp4 doc/readme/rpi3/videos/usbkbd-comm.mp4
 ```

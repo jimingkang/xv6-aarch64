@@ -1,0 +1,732 @@
+#!/usr/bin/env python3
+"""USB keyboard on the Pi 3B+: communication diagram on top, steps 0-9 below, each step a card with
+its function call chain, real-board log lines, and a clickable step-through panel.
+
+Layout follows rpi3_sdio-wifi-comm-steps.svg (overview, then one card per step).  The panels are the
+ones of tools/rpi3_usbkbd_reg_steps.py with a packet strip added: every transaction on the wire is
+drawn field by field (SYNC, PID, ADDR, ENDP, CRC5, SPLIT hub/SC/port/S/E/ET, DATA, CRC16, EOP).
+CRC5 / CRC16 are computed, the bytes are the ones in doc/readme/rpi3/logs/pi3bplus-usbkbd-bytes-trace2.log.
+
+    python3 tools/rpi3_usbkbd_comm_steps_anim.py
+    -> doc/readme/rpi3/images/usbkbd-comm-steps-anim.svg  (open in a browser: needs JavaScript)
+       doc/readme/rpi3/usbkbd-comm-steps-anim.html
+"""
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rpi3_usbkbd_reg_steps as rs  # noqa: E402
+from rpi3_usbkbd_reg_steps import (BLUE_S, GREEN_S, GREY_S, ORANGE_S, PURP_S, RED, YEL_S, e)  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+IMG = os.path.join(ROOT, 'doc/readme/rpi3/images')
+LOG = os.path.join(ROOT, 'doc/readme/rpi3/logs/pi3bplus-usbkbd-bytes-trace2.log')
+W = 1400
+CX, CW = 30, W - 60
+PX = CX + (CW - rs.PANEL_W) // 2
+MONO = 'Menlo, DejaVu Sans Mono, monospace'
+B_, G_, P_, R_, O_ = BLUE_S, GREEN_S, PURP_S, RED, ORANGE_S
+
+
+# ------------------------------------------------------------------ packets
+def crc5(v, n):
+    c = 0x1f
+    for i in range(n):
+        c = ((c >> 1) ^ 0x14) if ((c ^ (v >> i)) & 1) else c >> 1
+    return c ^ 0x1f
+
+
+def crc16(bs):
+    c = 0xffff
+    for x in bs:
+        for i in range(8):
+            c = ((c >> 1) ^ 0xa001) if ((c ^ (x >> i)) & 1) else c >> 1
+    c ^= 0xffff
+    return f'{c & 0xff:02x} {c >> 8:02x}'
+
+
+assert crc5(0, 11) == 0x02 and crc5(1, 11) == 0x1d                      # 2D 00 10 / 2D 01 E8
+assert crc16([0x80, 6, 0, 1, 0, 0, 0x40, 0]) == 'dd 94'                  # well-known GET_DESCRIPTOR capture
+
+PIDV = dict(OUT=0x1, IN=0x9, SOF=0x5, SETUP=0xd, DATA0=0x3, DATA1=0xb, ACK=0x2, NAK=0xa, STALL=0xe, NYET=0x6,
+            SPLIT=0x8)
+
+
+def pidf(name):
+    v = PIDV[name]
+    return ['PID', 8, f'{name} {(v | ((~v & 0xf) << 4)):02X}']
+
+
+def SY(hs):
+    return ['SYNC', 32 if hs else 8, 'KJ…KJKK' if hs else 'KJKJKJKK']
+
+
+def EO(hs):
+    return ['EOP', 8 if hs else 3, '无填充' if hs else 'SE0 SE0 J']
+
+
+def tok(pid, addr, ep, who, hs=True):
+    return dict(t=f'{who} · {pid} 令牌（{"高速" if hs else "低速"}）', c='tok',
+                f=[SY(hs), pidf(pid), ['ADDR', 7, str(addr)], ['ENDP', 4, str(ep)],
+                   ['CRC5', 5, f'{crc5(addr | ep << 7, 11):05b}'], EO(hs)])
+
+
+def spl(sc, et, who='主机→Hub'):
+    v = 1 | sc << 7 | 3 << 8 | 1 << 15 | et << 17
+    return dict(t=f'{who} · {"CSPLIT" if sc else "SSPLIT"} 令牌（高速）', c='spl',
+                f=[SY(True), pidf('SPLIT'), ['Hub', 7, '1'], ['SC', 1, '1 完成' if sc else '0 开始'], ['Port', 7, '3'],
+                   ['S', 1, '1 低速'], ['E', 1, '0'], ['ET', 2, {0: '00 控制', 3: '11 中断'}[et]],
+                   ['CRC5', 5, f'{crc5(v, 19):05b}'], EO(True)])
+
+
+def H(s):
+    return [int(x, 16) for x in s.split()]
+
+
+def dat(pid, bs, who, hs=True, show=8):
+    bs = H(bs) if isinstance(bs, str) else bs
+    txt = ' '.join(f'{x:02x}' for x in bs[:show]) + (' …' if len(bs) > show else '') if bs else '（0 字节）'
+    return dict(t=f'{who} · {pid}（{len(bs)} B）', c='dat',
+                f=[SY(hs), pidf(pid), ['DATA', len(bs) * 8, txt], ['CRC16', 16, crc16(bs)], EO(hs)])
+
+
+def hsk(pid, who, hs=True):
+    return dict(t=f'{who} · {pid}', c='hs' if pid == 'ACK' else 'bad', f=[SY(hs), pidf(pid), EO(hs)])
+
+
+def sof(frame):
+    return dict(t='主机→所有设备 · SOF（每 125 µs 一个微帧，8 个同号）', c='sof',
+                f=[SY(True), pidf('SOF'), ['Frame', 11, f'0x{frame:03x}'], ['CRC5', 5, f'{crc5(frame, 11):05b}'], EO(True)])
+
+
+def sig(t, name, bits, val, c='sof'):
+    return dict(t=t, c=c, f=[[name, bits, val]])
+
+
+# host <-> hub at high speed, hub TT <-> keyboard at low speed
+def setup_hs(addr, bs):                     # plain high-speed SETUP transaction (hub)
+    return [tok('SETUP', addr, 0, '主机→Hub'), dat('DATA0', bs, '主机→Hub'), hsk('ACK', 'Hub→主机')]
+
+
+def in_hs(addr, bs, pid='DATA1'):
+    return [tok('IN', addr, 0, '主机→Hub'), dat(pid, bs, 'Hub→主机'), hsk('ACK', '主机→Hub')]
+
+
+def out0_hs(addr):
+    return [tok('OUT', addr, 0, '主机→Hub'), dat('DATA1', [], '主机→Hub'), hsk('ACK', 'Hub→主机')]
+
+
+def ssplit_setup(addr, bs):
+    return [spl(0, 0), tok('SETUP', addr, 0, '主机→Hub'), dat('DATA0', bs, '主机→Hub'), hsk('ACK', 'Hub TT→主机')]
+
+
+def ls_setup(addr, bs):
+    return [tok('SETUP', addr, 0, 'TT→键盘', False), dat('DATA0', bs, 'TT→键盘', False), hsk('ACK', '键盘→TT', False)]
+
+
+def csplit_in(addr, ep, pid, bs, et=0):
+    return [spl(1, et), tok('IN', addr, ep, '主机→Hub'), dat(pid, bs, 'Hub TT→主机')]
+
+
+# ------------------------------------------------------------------ log lines
+LOGL = [l.rstrip('\n') for l in open(LOG, encoding='utf-8', errors='replace')] if os.path.exists(LOG) else []
+
+
+def logs(*specs):
+    out = []
+    for sp in specs:
+        if isinstance(sp, int):
+            out.append(LOGL[sp - 1])
+        else:
+            a, b = sp
+            out += LOGL[a - 1:b]
+    return out
+
+
+# ------------------------------------------------------------------ baselines carried between steps
+BASE_DWC = [('rv', 'GAHBCFG', '0x00000021'), ('rv', 'GUSBCFG', 'b29=1'), ('rv', 'GINTMSK', '0x02000000'),
+            ('rv', 'HPRT0', '0x0000100f'), ('rv', 'GRSTCTL', '0x80000000')]
+BASE_HUB = [('cv', 'hstate', 'Configured · 地址 1')]
+BASE_KBD = [('cv', 'state', 'Configured'), ('cv', 'addr', '4'), ('cv', 'mps0', '8'), ('cv', 'cfg', '1'),
+            ('cv', 'desc', '设备 18 B · 配置 59 B'), ('cv', 'portst', '0x0303 连接·使能·低速'), ('cv', 'portch', '0x0000')]
+BASE_RUN = BASE_DWC + BASE_HUB + BASE_KBD + [('cv', 'proto', 'boot（8 B 报告）'), ('cv', 'idle', '0（只报变化）'),
+                                             ('ch', 'ch6'), ('rv', 'HCCHAR', '0x810e8808'), ('rv', 'HCSPLT', '0x8000c083'),
+                                             ('rv', 'HCDMA', '0xc03de080'), ('rv', 'HAINTMSK', '0x00000040')]
+
+CFG59 = H('09 02 3b 00 02 01 00 a0 32 09 04 00 00 01 03 01 01 00 09 21 10 01 00 01 22 40 00 07 05 81 03 08 '
+          '00 0a 09 04 01 00 01 03 00 00 00 09 21 10 01 00 01 22 80 00 07 05 82 03 04 00 0a')
+assert len(CFG59) == 59
+HUBCFG41 = H('09 02 29 00 01 01 00 e0 01 09 04 00 00 01 09 00 01 00 07 05 81 03 01 00 0c 09 04 00 01 01 09 00 02 00 '
+             '07 05 81 03 01 00 0c')
+assert len(HUBCFG41) == 41
+
+# ------------------------------------------------------------------ steps
+STEPS = [
+    dict(n=0, col=GREY_S, title='模块加载：usbhid-kbd（order 2）先于 dwc2（order 4）',
+         ctx='启动上下文 · main() → do_initcalls() → module_init 按 order 排序', lock='usb_bus 驱动链表',
+         desc=['usbkbd 先把 usb_driver 挂到 usb 总线并建好 usbkbd_wq；dwc2 后注册 platform 设备，一匹配就调 dwc2_probe()。',
+               '这一步只有软件：USB 线上还没有任何包，DWC2 寄存器也还没碰。'],
+         calls=[(0, 'usbkbd_driver_init()', 'kernel/drivers/input/usbkbd.c'),
+                (1, 'init_workqueue(&usbkbd_wq, 1)', '单 worker：报告按顺序处理'),
+                (1, 'usb_register_driver(&usbkbd_driver)', 'id_table：class 3 / sub 1 / proto 1'),
+                (0, 'dwc2_driver_init()', 'MMIO 0x3f980000，IRQ 9'),
+                (1, 'platform_device_register + platform_driver_register', ''),
+                (2, 'dwc2_probe()：dwc2_periodic_wq / dwc2_hub_wq，init_work ×4', 'interrupt_rx[i].work / retry_work'),
+                (2, 'dwc2_init()', '→ 步骤 1')],
+         logs=logs(1, 3),
+         beats=[
+             ('do_initcalls：usbhid-kbd 是 order 2 —— 建 usbkbd_wq，把 usbkbd_driver 挂到 usb 总线',
+              '此时总线上还没有设备，driver 只是等着',
+              [('sw', 'boot'), ('mv', 'boot', 'ukwq', 'init_workqueue', B_), ('mv', 'boot', 'usb', 'usb_register_driver', P_),
+               ('code', ['usbkbd_driver_init():', '  init_workqueue(&usbkbd_wq, "usbkbd_wq", 1);',
+                         '  usb_register_driver(&usbkbd_driver);   // id_table 3/1/1'])]),
+             ('dwc2 是 order 4：注册 platform 设备 bcm2837-dwc2（MMIO 0x3f980000，按 Device-nGnRnE 映射），驱动匹配 → dwc2_probe',
+              'dwc2_probe 建两条工作队列：dwc2_periodic_wq（中断端点重试）、dwc2_hub_wq（热插拔）',
+              [('mv', 'boot', 'kw', 'periodic_wq / hub_wq', B_), ('hl', 'dwc2'),
+               ('code', ['dwc2_probe(pdev):', '  init_workqueue(&dwc2_periodic_wq); init_workqueue(&dwc2_hub_wq);',
+                         '  for i < 4: init_work(&interrupt_rx[i].work) …', '  dwc2_init();   // → 步骤 1'])]),
+             ('寄存器都还是复位值；线上没有包。下一步 dwc2_init 才开始写寄存器',
+              '读者可以对照右边：Hub、键盘的状态都还是“—”', [('hl', 'b:hub'), ('hl', 'b:kbd'), ('pk', [])]),
+         ]),
+    dict(n=1, col=BLUE_S, title='主控初始化：上电、软复位、强制主机、开中断、根口复位（高速 chirp）、SOF',
+         ctx='启动上下文 · dwc2_probe → dwc2_init（kernel/drivers/usb/host/dwc2.c）', lock='无（单 CPU 同步）',
+         desc=['VideoCore 邮箱 SET_POWER_STATE 给 USB 上电；GRSTCTL 软复位后才置 GUSBCFG.FORCEHOST；GINTMSK 只开 HCHINT。',
+               'HPRT0 供电 → 看到 CONNSTS → RST 保持 50 ms，期间 Hub 用 Chirp K 表示自己能跑高速 → ENA=1，SPD=0（高速）。',
+               '端口使能后 DWC2 自己每 125 µs 发一个 SOF，HFNUM 计数；软件不用管。'],
+         calls=[(0, 'usb_firmware_power_on()', 'mbox tag 0x28001，id 3'),
+                (0, 'wr(GRSTCTL, CSFTRST); 等 AHBIDLE', ''),
+                (0, 'wr(GUSBCFG, FORCEHOST)', 'GINTSTS.CURMOD = 1'),
+                (0, 'wr(GINTMSK, HCHINT); wr(GAHBCFG, DMA_EN | GLBL_INTR_EN)', '只要通道中断 → IRQ 9'),
+                (0, 'wr(HPRT0, PWR) … PWR|RST（50 ms）… 清 RST', 'hprt=100f'),
+                (0, 'HFNUM 开始走：SOF 每 125 µs', 'hfnum=174009c')],
+         logs=logs((6, 11)),
+         beats=[
+             ('mailbox SET_POWER_STATE(USB HCD)：VideoCore 先给 USB 控制器上电；读 GSNPSID = 4f54280a（Synopsys OTG 2.80a）',
+              '日志：dwc2_init: mailbox SET_POWER_STATE(USB HCD) done, GSNPSID=4f54280a',
+              [('sw', 'boot'), ('hl', 'dwc2'), ('code', ['usb_firmware_power_on();', 'rd(GSNPSID) == 0x4f54280a'])]),
+             ('GRSTCTL.CSFTRST（b0）= 1 → 硬件做完清 0；再等 AHBIDLE（b31）',
+              '先复位再置 FORCEHOST：反过来会被复位冲掉',
+              [('rv', 'GRSTCTL', '0x00000001'), ('rv', 'GRSTCTL', '0x80000000'),
+               ('code', ['wr(GRSTCTL, CSFTRST);', 'while(rd(GRSTCTL) & CSFTRST) ;', 'while(!(rd(GRSTCTL) & AHBIDLE)) ;'])]),
+             ('GUSBCFG.FORCEHOST（b29）= 1；GINTSTS.CURMOD（b0）读回 1 = 主机模式；GAHBCFG = 0x21，GINTMSK 只开 HCHINT（b25）',
+              '以后只有“某个通道停了”才会拉 IRQ 9',
+              [('rv', 'GUSBCFG', 'b29=1'), ('rv', 'GINTSTS', 'CURMOD=1'), ('rv', 'GAHBCFG', '0x00000021'),
+               ('rv', 'GINTMSK', '0x02000000')]),
+             ('HPRT0.PWR（b12）= 1 开 VBUS；Hub 的 D+ 上拉被看到：CONNSTS（b0）= CONNDET（b1）= 1',
+              '复位前所有设备都按全速连上（D+ 上拉），高速要靠下一步的 chirp 协商',
+              [('rv', 'HPRT0', '0x00001003'), ('hl', 'b:hub'),
+               ('pk', [sig('Hub 上电后 · D+ 上拉（全速空闲态）', 'D+ 上拉', '线态', 'J')])]),
+             ('HPRT0.RST（b8）= 1 保持 50 ms：根口打 SE0；Hub 在复位里回 Chirp K，主机回 K-J-K-J… → 双方切到 480 Mb/s',
+              '这几段是线态，不是包：没有 SYNC/PID',
+              [('rv', 'HPRT0', '0x00001103'), ('hs', 'SE0 复位', 'r', '#57606a'), ('hs', 'Chirp K', 'l'),
+               ('hs', 'K J K J …', 'r', '#57606a'),
+               ('pk', [sig('主机→Hub · 复位', 'D+/D−', 'SE0', '50 ms'), sig('Hub→主机 · 我能高速', 'Chirp', '≥1 ms', 'K', 'hs'),
+                       sig('主机→Hub · 我也能', 'Chirp', '交替', 'K J K J K J', 'tok')])]),
+             ('清 RST → ENA（b2）= ENCHNG（b3）= 1，SPD（b18:17）= 00 高速：hprt=100f',
+              '日志：dwc2: host hprt=100f hcfg=0 hfnum=174009c',
+              [('rv', 'HPRT0', '0x0000100f'), ('cv', 'hstate', 'Default · 地址 0'), ('pk', [])]),
+             ('端口使能后 DWC2 自己发 SOF：HFNUM = 0x0174009c → 低 16 位 0x009c = 帧 0x013、微帧 4；8 个微帧发同一个帧号',
+              'SOF 字段：SYNC · PID A5 · 11 位帧号 · CRC5 · EOP；它让 Hub/设备保持同步，CSPLIT 的“过 2 个微帧”就是按它数的',
+              [('hs', 'SOF', 'r', '#57606a'), ('pk', [sof(0x013)]),
+               ('code', ['HFNUM = 0x0174009c', '  FRNUM[15:0] = 0x009c → frame 0x009c>>3 = 0x013，µframe 4',
+                         '  FRREM[31:16] = 剩余时间'])]),
+         ]),
+    dict(n=2, col=BLUE_S, title='枚举根设备 = Hub 424:2514：地址 0 → 地址 1 的每一个包',
+         ctx='启动上下文 · dwc2_init → control() → channel_xfer(ch0)，CPU 忙等 HCINT0', lock='无',
+         desc=['Hub 是高速设备，直接说话，不用 split（HCSPLT0 = 0）。一次控制传输 = SETUP 事务 + 数据事务（可无）+ 状态事务；',
+               '每个事务 = 令牌包 + 数据包 + 握手包。先在地址 0 读 8 字节设备描述符拿 bMaxPacketSize0，再 SET_ADDRESS 1；',
+               '之后所有令牌的 ADDR 字段 = 1。读配置描述符找状态变化端点（EP1 IN，以后交给通道 7），SET_CONFIGURATION，读 Hub 描述符，各口 PORT_POWER。'],
+         calls=[(0, 'get_device_descriptor(0, ctrl_buf, 8)', '→ bMaxPacketSize0 = 64'),
+                (1, 'control(addr, type, req, value, index, data, len)', ''),
+                (2, 'channel_xfer(0, …, PID_SETUP) → 数据阶段 → 状态阶段', 'HCDMA = 0xc0000000 | phys'),
+                (0, 'control(0, 0x00, SET_ADDRESS, 1)', 'usb_ep0_mps[1] = 64'),
+                (0, 'control(1, 0x80, GET_DESCRIPTOR, CONFIG<<8, 0, 41)', 'EP1 IN 中断，mps 1，bInterval 12'),
+                (0, 'control(1, 0x00, SET_CONFIGURATION, 1)', ''),
+                (0, 'control(1, 0xa0, GET_DESCRIPTOR, HUB<<8, 0, 9)', '4 个口'),
+                (0, 'control(1, 0x23, SET_FEATURE, PORT_POWER, n)', 'n = 1..4')],
+         logs=logs((12, 14), (20, 21), (26, 30), (33, 38)),
+         beats=[
+             ('GET_DESCRIPTOR(设备, 8) 的 SETUP 事务：SETUP 令牌（ADDR 0，ENDP 0）+ DATA0 8 字节 + Hub 回 ACK',
+              'SETUP 数据：80 = 读·标准·设备；06 = GET_DESCRIPTOR；wValue 0100 = 类型 1（设备）序号 0；wIndex 0；wLength 8',
+              BASE_DWC + [('sw', 'boot'), ('ch', 'ch0'), ('rv', 'HCSPLT', '0x00000000'), ('rv', 'HCCHAR', '0x00000008'),
+                          ('rv', 'HCTSIZ', '0x60080008'), ('rv', 'HCDMA', 'ctrl_buf'), ('cv', 'ctrlbuf', '80 06 00 01 00 00 08 00'),
+                          ('cv', 'hstate', 'Default · 地址 0'),
+                          ('hs', 'SETUP', 'r'), ('hs', 'DATA0 80 06 …', 'r'), ('hs', 'ACK', 'l'), ('rv', 'HCINT', '0x00000023'),
+                          ('pk', setup_hs(0, '80 06 00 01 00 00 08 00')),
+                          ('code', ['HCCHAR0 = 0x00000008：DEVADDR 0 · EPNUM 0 · 控制 · OUT · MPS 8（还不知道）',
+                                    'HCTSIZ0 = 0x60080008：PID SETUP(3)<<29 · 1 包<<19 · 8 B',
+                                    'HCCHAR0 |= CHENA → DWC2 从 HCDMA 取 8 B 发出；HCINT0 = 0x23'])]),
+             ('数据事务（IN）：HCCHAR0.EPDIR = 1；Hub 回 DATA1 8 字节，主机回 ACK',
+              '12 01 00 02 09 00 02 40：bLength 18 · 类型 1 · bcdUSB 2.00 · class 9（Hub）· sub 0 · proto 2（多 TT）· bMaxPacketSize0 = 64',
+              [('rv', 'HCCHAR', '0x00008008'), ('rv', 'HCTSIZ', '0x40080008'), ('hs', 'IN', 'r'), ('hs', 'DATA1 12 01 …', 'l'),
+               ('hs', 'ACK', 'r'), ('cv', 'ctrlbuf', '12 01 00 02 09 00 02 40'), ('rv', 'HCINT', '0x00000023'),
+               ('pk', in_hs(0, '12 01 00 02 09 00 02 40'))]),
+             ('状态事务：方向和数据阶段相反 → OUT 令牌 + 0 字节 DATA1（CRC16 = 00 00）+ Hub ACK；从此 EP0 按 mps 64 发',
+              '控制传输的状态阶段永远是 DATA1；0 字节包只有 SYNC、PID、CRC16、EOP',
+              [('rv', 'HCCHAR', '0x00000008'), ('rv', 'HCTSIZ', '0x40080000'), ('hs', 'OUT', 'r'), ('hs', 'DATA1 0 B', 'r'),
+               ('hs', 'ACK', 'l'), ('pk', out0_hs(0))]),
+             ('GET_DESCRIPTOR(设备, 18)：mps 64，一个 DATA1 就装下 18 字节',
+              '…24 04 14 25 b3 0b 00 00 00 01：idVendor 0x0424 · idProduct 0x2514 · bcdDevice 0x0bb3 · 字符串都没有 · 1 个配置',
+              [('rv', 'HCCHAR', '0x00008040'), ('rv', 'HCTSIZ', '0x40080012'), ('hs', 'DATA1 18 B', 'l'),
+               ('cv', 'ctrlbuf', '… 24 04 14 25 b3 0b'),
+               ('pk', in_hs(0, '12 01 00 02 09 00 02 40 24 04 14 25 b3 0b 00 00 00 01'))]),
+             ('SET_ADDRESS(1)：SETUP 00 05 01 00 00 00 00 00 —— 写·标准·设备，bRequest 5，wValue 1，没有数据阶段',
+              '令牌 ADDR 仍是 0：Hub 要等状态阶段结束才换地址',
+              [('rv', 'HCCHAR', '0x00000040'), ('rv', 'HCTSIZ', '0x60080008'), ('cv', 'ctrlbuf', '00 05 01 00 00 00 00 00'),
+               ('hs', 'SETUP 00 05 01 …', 'r'), ('hs', 'ACK', 'l'), ('pk', setup_hs(0, '00 05 01 00 00 00 00 00'))]),
+             ('状态事务是 IN：Hub 回 0 字节 DATA1，主机 ACK → Hub 改用地址 1；之后 HCCHAR0.DEVADDR（b28:22）= 1',
+              '日志：root device 424:2514 class=9: GET_DESCRIPTOR(8) -> bMaxPacketSize0=64, SET_ADDRESS 1',
+              [('rv', 'HCCHAR', '0x00008040'), ('rv', 'HCTSIZ', '0x40080000'), ('hs', 'IN', 'r'), ('hs', 'DATA1 0 B', 'l'),
+               ('hs', 'ACK', 'r'), ('cv', 'hstate', 'Address · 地址 1'), ('pk', in_hs(0, []))]),
+             ('地址 1：GET_DESCRIPTOR(配置, 41)；令牌 ADDR = 1，CRC5 跟着变（11101）',
+              '09 02 29 00 01 01 00 e0 01：总长 41 · 1 个接口 · 配置值 1 · e0 = 自供电 + 远程唤醒 · 2 mA',
+              [('rv', 'HCCHAR', '0x00408040'), ('rv', 'HCTSIZ', '0x40080029'), ('hs', 'IN', 'r'), ('hs', 'DATA1 41 B', 'l'),
+               ('cv', 'ctrlbuf', '09 02 29 00 01 01 00 e0 …'), ('pk', in_hs(1, HUBCFG41)),
+               ('code', ['09 04 00 00 01 09 00 01 00   接口 0 alt 0：1 个端点 · class 9 · proto 1（单 TT）',
+                         '07 05 81 03 01 00 0c         EP 0x81 IN · 中断 · mps 1 · bInterval 12 → 2^11 微帧 = 256 ms',
+                         '09 04 00 01 01 09 00 02 00   alt 1：proto 2（多 TT），xv6 用 alt 0'])]),
+             ('SET_CONFIGURATION(1)：SETUP 00 09 01 00 00 00 00 00 → Hub 进入 Configured，下游口才能供电',
+              '状态阶段：IN 令牌 + 0 字节 DATA1（同上一拍的格式）',
+              [('rv', 'HCCHAR', '0x00400040'), ('rv', 'HCTSIZ', '0x60080008'), ('cv', 'ctrlbuf', '00 09 01 00 00 00 00 00'),
+               ('hs', 'SETUP 00 09 01 …', 'r'), ('hs', 'ACK', 'l'), ('cv', 'hstate', 'Configured · 地址 1'),
+               ('pk', setup_hs(1, '00 09 01 00 00 00 00 00'))]),
+             ('Hub 类请求 GET_DESCRIPTOR(Hub, 9)：SETUP a0 06 00 29 00 00 09 00 —— a0 = 读·类·设备，wValue 0x2900 = 类型 0x29',
+              '09 29 04 0d 00 32 01 02 ff：4 个口 · wHubCharacteristics 0x000d · 上电到稳定 0x32×2 = 100 ms · 口 1 不可拔（板载）',
+              [('rv', 'HCCHAR', '0x00408040'), ('rv', 'HCTSIZ', '0x40080009'), ('cv', 'ctrlbuf', '09 29 04 0d 00 32 01 02'),
+               ('hs', 'SETUP a0 06 00 29 …', 'r'), ('hs', 'DATA1 09 29 04 …', 'l'),
+               ('pk', [tok('SETUP', 1, 0, '主机→Hub'), dat('DATA0', 'a0 06 00 29 00 00 09 00', '主机→Hub'),
+                       hsk('ACK', 'Hub→主机'), tok('IN', 1, 0, '主机→Hub'),
+                       dat('DATA1', '09 29 04 0d 00 32 01 02 ff', 'Hub→主机')])]),
+             ('SET_FEATURE(PORT_POWER, n)：SETUP 23 03 08 00 0n 00 00 00 —— 23 = 写·类·其他（口），bRequest 3，wValue 8，wIndex 口号',
+              '对口 1..4 各发一次；之后口 3 有键盘就会在 wPortStatus 里看到“连接”',
+              [('rv', 'HCCHAR', '0x00400040'), ('rv', 'HCTSIZ', '0x60080008'), ('cv', 'ctrlbuf', '23 03 08 00 03 00 00 00'),
+               ('hs', 'SETUP 23 03 08 00 03 …', 'r'), ('hs', 'ACK', 'l'), ('cv', 'portst', '0x0100 供电'),
+               ('pk', setup_hs(1, '23 03 08 00 03 00 00 00'))]),
+         ]),
+    dict(n=3, col=PURP_S, title='Hub 口 3 复位 → split 路由 → 键盘地址 0 → 4 → 配置描述符 → SET_CONFIGURATION',
+         ctx='启动上下文 · dwc2_init 扫 Hub 各口（HUB_GET_STATUS / SET_FEATURE(PORT_RESET)），再枚举口上的设备', lock='无',
+         desc=['口 3 状态 0x0301：连接 + 供电 + 低速。PORT_RESET 后 0x0303（使能）。低速设备挂在高速 Hub 后面：主机不能直接用 1.5 Mb/s 说话，',
+               '必须把事务交给 Hub 的 TT：SSPLIT（开始拆分，Hub ACK 表示收下）→ TT 在低速线上自己完成 → 主机过 2 个微帧发 CSPLIT 取结果。',
+               '于是 usb_route[addr] = {hub 1, port 3, low_speed}，以后每次写 HCSPLT0 = 8000c083（CSPLIT 时 b16 = 1）。'],
+         calls=[(0, 'control(1, 0xa3, GET_STATUS, 0, 3, buf, 4)', 'wPortStatus / wPortChange'),
+                (0, 'control(1, 0x23, SET_FEATURE, PORT_RESET, 3)', '轮询到 Enable'),
+                (0, 'control(1, 0x23, CLEAR_FEATURE, C_PORT_CONNECTION / C_PORT_RESET, 3)', ''),
+                (0, 'usb_route[0] = {hub 1, port 3, low_speed 1}', '→ HCSPLT'),
+                (0, 'get_device_descriptor(0) → SET_ADDRESS 4', '2a7a:8a47'),
+                (1, 'channel_xfer(): SSPLIT ACK → udelay(125) → CSPLIT', 'NYET 再发 CSPLIT'),
+                (0, 'GET_DESCRIPTOR(配置, 9) → (配置, 59)', '接口 0 = 3/1/1'),
+                (0, 'control(4, 0x00, SET_CONFIGURATION, 1)', 'Configured')],
+         logs=logs((614, 628), 629, 630, 650, 651, 653, (720, 720), 725),
+         beats=[
+             ('GET_STATUS(口 3)：SETUP 事务发给 Hub（地址 1，高速，不 split）—— a3 = 读·类·其他（口），wIndex 3，wLength 4',
+              '紧接着 IN 事务取 4 字节',
+              BASE_DWC + [('sw', 'boot'), ('ch', 'ch0'), ('cv', 'hstate', 'Configured · 地址 1'), ('cv', 'portst', '0x0100 供电'),
+                          ('rv', 'HCSPLT', '0x00000000'), ('rv', 'HCCHAR', '0x00400040'), ('rv', 'HCTSIZ', '0x60080008'),
+                          ('rv', 'HCDMA', 'ctrl_buf'), ('cv', 'ctrlbuf', 'a3 00 00 00 03 00 04 00'),
+                          ('hs', 'SETUP a3 00 …', 'r'), ('hs', 'ACK', 'l'), ('pk', setup_hs(1, 'a3 00 00 00 03 00 04 00'))]),
+             ('Hub 回 01 03 01 00：wPortStatus 0x0301 = 连接 b0 + 供电 b8 + 低速 b9；wPortChange 0x0001 = C_CONNECTION',
+              '日志：dwc2: hub port 3 status=301 change=1 → hub external port 3 connected',
+              [('rv', 'HCCHAR', '0x00408040'), ('rv', 'HCTSIZ', '0x40080004'), ('hs', 'IN', 'r'), ('hs', 'DATA1 01 03 01 00', 'l'),
+               ('cv', 'ctrlbuf', '01 03 01 00'), ('cv', 'portst', '0x0301 连接·供电·低速'), ('cv', 'portch', '0x0001 C_CONNECTION'),
+               ('cv', 'state', 'Powered'), ('pk', in_hs(1, '01 03 01 00'))]),
+             ('SET_FEATURE(PORT_RESET, 3)：23 03 04 00 03 00 00 00 → Hub 在口 3 的低速线上打 ≥10 ms SE0',
+              '复位后键盘回到 Default 状态，只认地址 0',
+              [('rv', 'HCCHAR', '0x00400040'), ('rv', 'HCTSIZ', '0x60080008'), ('cv', 'ctrlbuf', '23 03 04 00 03 00 00 00'),
+               ('hs', 'SETUP 23 03 04 …', 'r'), ('mv', 'b:hub', 'b:kbd', 'SE0 复位', O_), ('cv', 'portst', '0x0311 复位中'),
+               ('cv', 'state', 'Default'), ('cv', 'addr', '0'),
+               ('pk', setup_hs(1, '23 03 04 00 03 00 00 00') + [sig('Hub 口 3→键盘 · 复位（低速线）', 'D+/D−', 'SE0', '≥10 ms')])]),
+             ('再 GET_STATUS → 03 03 11 00：0x0303 = +使能；change 0x0011 = C_CONNECTION + C_RESET。两个变化位用 CLEAR_FEATURE 清掉',
+              'CLEAR_FEATURE：23 01 10 00 03 …（C_PORT_CONNECTION=16）、23 01 14 00 03 …（C_PORT_RESET=20）',
+              [('cv', 'ctrlbuf', '23 01 14 00 03 00 00 00'), ('cv', 'portst', '0x0303 连接·使能·低速'), ('cv', 'portch', '0x0000'),
+               ('pk', in_hs(1, '03 03 11 00') + [tok('SETUP', 1, 0, '主机→Hub'),
+                                                 dat('DATA0', '23 01 10 00 03 00 00 00', '主机→Hub')])]),
+             ('低速 ⇒ split：usb_route[0] = {hub 1, port 3, low}，HCSPLT0 = 8000c083；HCCHAR0.LSPDDEV（b17）= 1',
+              '8000c083 = SPLTENA b31 · XACTPOS b15:14 = 11（全部）· HUBADDR b13:7 = 1 · PRTADDR b6:0 = 3；CSPLIT 时再置 COMPSPLT b16',
+              [('rv', 'HCSPLT', '0x8000c083'), ('rv', 'HCCHAR', '0x00020040'),
+               ('code', ['usb_route[0] = { .hub = 1, .port = 3, .low_speed = 1 };',
+                         'HCSPLT0 = SPLTENA | XACTPOS_ALL | HUBADDR(1) | PRTADDR(3) = 0x8000c083',
+                         'HCCHAR0 |= LSPDDEV (b17)  → 0x00020040'])]),
+             ('SSPLIT + SETUP：先发 SPLIT 令牌（Hub 1、SC=0 开始、口 3、S=1 低速、ET=00 控制），再接 SETUP 令牌和 DATA0；TT 收下回 ACK',
+              'HCINT0 = 0x22（ACK | CHHLTD）—— 日志：ch0 SSPLIT ACK addr=0 in=0 hcint=22 hcsplt=8000c083 hcchar=20040',
+              [('rv', 'HCTSIZ', '0x60080008'), ('cv', 'ctrlbuf', '80 06 00 01 00 00 08 00'), ('hs', 'SSPLIT', 'r', P_),
+               ('hs', 'SETUP + DATA0', 'r'), ('hs', 'ACK', 'l'), ('rv', 'HCINT', '0x00000022'), ('cv', 'tt', 'SETUP 8 B 待转发'),
+               ('pk', ssplit_setup(0, '80 06 00 01 00 00 08 00'))]),
+             ('TT 在 1.5 Mb/s 线上自己完成：SETUP 令牌 + DATA0 + 键盘 ACK（低速 SYNC 只有 8 位）',
+              '这段主机看不见，DWC2 寄存器不变；TT 把结果（ACK）留在缓冲里等 CSPLIT 来取',
+              [('mv', 'b:tt', 'b:kbd', 'SETUP + DATA0', O_), ('mv', 'b:kbd', 'b:tt', 'ACK', G_), ('cv', 'tt', '结果：ACK'),
+               ('pk', ls_setup(0, '80 06 00 01 00 00 08 00'))]),
+             ('过 2 个微帧发 CSPLIT（SC=1，HCSPLT0 = 8001c083）+ 同样的 SETUP 令牌 → TT 交回 ACK，SETUP 阶段完成',
+              'HCINT0 = 0x21（XFERCOMPL | CHHLTD）；CSPLIT 不带数据包',
+              [('rv', 'HCSPLT', '0x8001c083'), ('hs', 'CSPLIT + SETUP', 'r', P_), ('hs', 'ACK', 'l'), ('rv', 'HCINT', '0x00000021'),
+               ('cv', 'tt', '空'), ('pk', [spl(1, 0), tok('SETUP', 0, 0, '主机→Hub'), hsk('ACK', 'Hub TT→主机')])]),
+             ('数据阶段：SSPLIT + IN（ACK）→ TT 问键盘 → 键盘 DATA1 8 字节 → CSPLIT + IN 取回；CSPLIT IN 主机不回握手',
+              '12 01 10 01 00 00 00 08：bcdUSB 1.10 · class 0 · bMaxPacketSize0 = 8 —— 日志：CSPLIT complete addr=0 bytes=8/8 hcint=21',
+              [('rv', 'HCSPLT', '0x8000c083'), ('rv', 'HCCHAR', '0x00028040'), ('rv', 'HCTSIZ', '0x40080008'),
+               ('mv', 'b:tt', 'b:kbd', 'IN', O_), ('mv', 'b:kbd', 'b:tt', 'DATA1 8 B', G_), ('rv', 'HCSPLT', '0x8001c083'),
+               ('hs', 'CSPLIT + IN', 'r', P_), ('hs', 'DATA1 12 01 10 01 …', 'l'), ('rv', 'HCINT', '0x00000021'),
+               ('cv', 'ctrlbuf', '12 01 10 01 00 00 00 08'), ('cv', 'mps0', '8'), ('cv', 'desc', '设备前 8 B'),
+               ('pk', csplit_in(0, 0, 'DATA1', '12 01 10 01 00 00 00 08') +
+                [tok('IN', 0, 0, 'TT→键盘', False), dat('DATA1', '12 01 10 01 00 00 00 08', '键盘→TT', False)])]),
+             ('GET_DESCRIPTOR(设备, 18)：mps 8，control() 一包一包发：8 + 8 + 2（DATA1/0/1，各自 SSPLIT/CSPLIT）',
+              '7a 2a 47 8a 01 00 00 01 00 01：idVendor 2a7a · idProduct 8a47 · bcdDevice 0001 · iProduct 1 · 1 个配置',
+              [('rv', 'HCCHAR', '0x00028008'), ('rv', 'HCTSIZ', '0x40080002'), ('cv', 'ctrlbuf', '7a 2a 47 8a 01 00 00 01'),
+               ('cv', 'desc', '设备 18 B · 2a7a:8a47'),
+               ('pk', [dat('DATA1', '12 01 10 01 00 00 00 08', 'TT→主机'), dat('DATA0', '7a 2a 47 8a 01 00 00 01', 'TT→主机'),
+                       dat('DATA1', '00 01', 'TT→主机')])]),
+             ('SET_ADDRESS(4)：SSPLIT + SETUP 00 05 04 00 00 00 00 00 → TT 收下（ACK）→ 在低速线上转给键盘 → CSPLIT 取回 ACK',
+              '00 = 写·标准·设备，bRequest 5，wValue 4；没有数据阶段',
+              [('rv', 'HCSPLT', '0x8000c083'), ('rv', 'HCCHAR', '0x00020008'), ('rv', 'HCTSIZ', '0x60080008'),
+               ('cv', 'ctrlbuf', '00 05 04 00 00 00 00 00'), ('hs', 'SSPLIT + SETUP', 'r', P_), ('hs', 'ACK', 'l'),
+               ('mv', 'b:tt', 'b:kbd', 'SET_ADDRESS 4', O_), ('rv', 'HCINT', '0x00000022'),
+               ('pk', ssplit_setup(0, '00 05 04 00 00 00 00 00'))]),
+             ('状态阶段是 IN：CSPLIT + IN 取回 0 字节 DATA1 → 键盘改用地址 4；之后 HCCHAR0 = 0x01020008（DEVADDR 4 · LSPDDEV · mps 8）',
+              '日志：hub port 3: PORT_RESET -> enabled low speed; route SPLIT via hub TT',
+              [('rv', 'HCSPLT', '0x8001c083'), ('rv', 'HCCHAR', '0x00028008'), ('rv', 'HCTSIZ', '0x40080000'),
+               ('hs', 'CSPLIT + IN', 'r', P_), ('hs', 'DATA1 0 B', 'l'), ('rv', 'HCINT', '0x00000021'),
+               ('cv', 'state', 'Address'), ('cv', 'addr', '4'), ('rv', 'HCCHAR', '0x01020008'),
+               ('pk', [spl(1, 0), tok('IN', 0, 0, '主机→Hub'), dat('DATA1', [], 'Hub TT→主机')])]),
+             ('GET_DESCRIPTOR(配置, 59)：令牌 ADDR = 4；8 个 DATA 包（7×8 + 3），每包一对 SSPLIT/CSPLIT',
+              '09 02 3b 00 02 01 00 a0 32：总长 59 · 2 个接口 · 配置值 1 · a0 = 总线供电 + 远程唤醒 · 100 mA',
+              [('rv', 'HCCHAR', '0x01028008'), ('rv', 'HCTSIZ', '0x40080008'), ('cv', 'ctrlbuf', '09 02 3b 00 02 01 00 a0'),
+               ('hs', 'CSPLIT + IN', 'r', P_), ('hs', 'DATA1 09 02 3b …', 'l'),
+               ('pk', csplit_in(4, 0, 'DATA1', CFG59[0:8]) + [dat('DATA0', CFG59[8:16], 'TT→主机'),
+                                                              dat('DATA1', CFG59[16:24], 'TT→主机')])]),
+             ('第 4、5 包里是键盘接口的端点：07 05 81 03 08 00 0a = EP1 IN · 中断 · mps 8 · 每 10 ms',
+              '接口 0 = class 3 / sub 1 / proto 1（boot 键盘），HID 描述符说 report 描述符 64 B；接口 1 是多媒体键（EP2），xv6 不用',
+              [('rv', 'HCTSIZ', '0x00080003'), ('cv', 'desc', '设备 18 B · 配置 59 B'),
+               ('pk', [dat('DATA0', CFG59[24:32], 'TT→主机'), dat('DATA1', CFG59[32:40], 'TT→主机'),
+                       dat('DATA0', CFG59[56:59], 'TT→主机')]),
+               ('code', ['09 04 00 00 01 03 01 01 00   接口 0：1 个端点 · class 3 sub 1 proto 1',
+                         '09 21 10 01 00 01 22 40 00   HID 1.10 · report 描述符 64 B',
+                         '07 05 81 03 08 00 0a         EP 0x81 IN · 中断(3) · mps 8 · bInterval 10',
+                         '第 8 包只有 3 B（04 00 0a），HCTSIZ0 = 00080003（DATA0）'])]),
+             ('SET_CONFIGURATION(1)：SSPLIT + SETUP 00 09 01 00 00 00 00 00 → 键盘进入 Configured，EP1 生效',
+              '日志：kbd3: SET_CONFIGURATION 1 on addr 4 -> configured',
+              [('rv', 'HCSPLT', '0x8000c083'), ('rv', 'HCCHAR', '0x01020008'), ('rv', 'HCTSIZ', '0x60080008'),
+               ('cv', 'ctrlbuf', '00 09 01 00 00 00 00 00'), ('mv', 'b:tt', 'b:kbd', 'SET_CONFIG 1', O_),
+               ('cv', 'state', 'Configured'), ('cv', 'cfg', '1'), ('rv', 'HCINT', '0x00000022'),
+               ('pk', ssplit_setup(4, '00 09 01 00 00 00 00 00'))]),
+         ]),
+    dict(n=4, col=YEL_S, title='注册 usb_device → usb 总线 match → probe',
+         ctx='启动上下文 · usb_device_register → bus_probe_device → usb_match / usb_probe（drivers/usb/core/usb.c）',
+         lock='device / driver 链表锁',
+         desc=['每个 boot-HID 接口发布一个 usb_device（usbH0..3）。usb_match 只比较 id_table 里 match_flags 指定的字段：',
+               'CLASS | SUBCLASS | PROTOCOL = 3/1/1，不看 VID/PID。纯软件步骤，线上没有包。'],
+         calls=[(0, 'usb_device_register(&usb_hid_child[0])', 'dev.bus = &usb_bus'),
+                (1, 'device_register → 遍历 usb_bus 的驱动', ''),
+                (2, 'usb_match(dev, drv)', 'c03 s01 p01 == id_table[0]'),
+                (2, 'usb_probe(dev) → usbkbd_probe(udev)', '→ 步骤 5')],
+         logs=logs((726, 728)),
+         beats=[
+             ('usb_device_register(usbH0)：地址 4、接口 0、class 3/1/1 挂到 usb 总线',
+              '日志：kbd4: usb_device_register(usbH0) addr=4 intf=0 -> bus_type usb: match/probe',
+              BASE_DWC + BASE_HUB + BASE_KBD + [('sw', 'boot'), ('mv', 'boot', 'usb', 'usb_device_register', P_), ('pk', []),
+                                                ('code', ['usb_hid_child[0] = { .addr = 4, .intf = 0, .cls = 3,',
+                                                          '                     .sub = 1, .proto = 1, .ep = 0x81, .mps = 8 };',
+                                                          'usb_device_register(&usb_hid_child[0]);'])]),
+             ('usb_match：(c3 s1 p1) 命中 usbhid-keyboard 的 id_table', '日志：usb_match: usbH0 (2a7a:8a47 c3s1p1) ~ id_table of driver usbhid-keyboard',
+              [('sw', 'usb'), ('code', ['usb_match(dev, drv):', '  id->match_flags = CLASS | SUBCLASS | PROTOCOL',
+                                        '  3 == 3 && 1 == 1 && 1 == 1 → 匹配'])]),
+             ('usb_probe → usbkbd_probe(udev)：驱动拿到设备，进入步骤 5', '日志：usb_probe: dev->driver=usbhid-keyboard -> usbhid-keyboard->probe()',
+              [('mv', 'usb', 'ukwq', 'probe', P_), ('hl', 'b:kbd')]),
+         ]),
+    dict(n=5, col=ORANGE_S, title='usbkbd_probe：SET_PROTOCOL / SET_IDLE（split 控制传输）→ 提交中断 URB → 布防通道 6',
+         ctx='启动上下文 · usbkbd_probe → usb_submit_urb → dwc2_submit_urb → dwc2_interrupt_rx_start', lock='urb->lock · usb_lock',
+         desc=['SET_PROTOCOL(0 = boot) 让报告固定 8 字节；SET_IDLE(0) 让键盘只在状态变化时回报告。两个都是类请求（21 = 写·类·接口），走 ch0 split。',
+               'URB 提交后归 HCD：dwc2 把它放进 interrupt_rx[0]，写通道 6 的 HCSPLT/HCDMA/HCTSIZ/HCINTMSK、HAINTMSK |= b6，最后 HCCHAR6.CHENA。',
+               '中断端点的 SPLIT 令牌 ET = 11；周期性 SSPLIT 没有握手（Hub 不回 ACK），DWC2 发完自己置 HCINT6 = 0x22。'],
+         calls=[(0, 'control(4, 0x21, HID_SET_PROTOCOL, 0, 0)', ''),
+                (0, 'control(4, 0x21, HID_SET_IDLE, 0, 0)', ''),
+                (0, 'input_register_device(kbd->input)', '/dev/input/event0'),
+                (0, 'usb_fill_int_urb(urb, udev, 1, report, 8, usbkbd_irq_complete, kbd, 10)', ''),
+                (0, 'usb_submit_urb(urb)', 'IDLE → SUBMITTED'),
+                (1, 'dwc2_submit_urb(urb)', 'interrupt_rx[0].pending = 1'),
+                (2, 'dwc2_interrupt_schedule_locked()', '轮转选一个 pending'),
+                (3, 'dwc2_interrupt_rx_start(req)', 'HCSPLT/HCDMA/HCTSIZ/HAINTMSK/HCCHAR')],
+         logs=logs(729, (732, 733), (736, 743)),
+         beats=[
+             ('SET_PROTOCOL(0)：SETUP 21 0b 00 00 00 00 00 00 —— 21 = 写·类·接口，bRequest 0x0b，wValue 0 = boot，wIndex 接口 0',
+              '和步骤 3 一样走 SSPLIT → TT → CSPLIT；状态阶段 IN 0 字节',
+              BASE_DWC + BASE_HUB + BASE_KBD + [('sw', 'boot'), ('ch', 'ch0'), ('rv', 'HCSPLT', '0x8000c083'),
+                                                ('rv', 'HCCHAR', '0x01020008'), ('rv', 'HCTSIZ', '0x60080008'),
+                                                ('rv', 'HCDMA', 'ctrl_buf'), ('cv', 'ctrlbuf', '21 0b 00 00 00 00 00 00'),
+                                                ('hs', 'SSPLIT + SETUP', 'r', P_), ('mv', 'b:tt', 'b:kbd', 'SET_PROTOCOL', O_),
+                                                ('cv', 'proto', 'boot（8 B 报告）'),
+                                                ('pk', ssplit_setup(4, '21 0b 00 00 00 00 00 00'))]),
+             ('SET_IDLE(0)：SETUP 21 0a 00 00 00 00 00 00 —— wValue 高字节 0 = 不定时重发，只有按键变化才回报告',
+              '所以没按键时每次 IN 都是 NAK（步骤 6）',
+              [('cv', 'ctrlbuf', '21 0a 00 00 00 00 00 00'), ('mv', 'b:tt', 'b:kbd', 'SET_IDLE 0', O_), ('cv', 'idle', '0（只报变化）'),
+               ('pk', ls_setup(4, '21 0a 00 00 00 00 00 00'))]),
+             ('input_register_device → event0；usb_fill_int_urb：report[8] 在 DDR 0x003de080，完成回调 usbkbd_irq_complete，间隔 10',
+              '日志：usb_fill_int_urb(ep1, buf=report[8], complete=usbkbd_irq_complete, interval=10)',
+              [('sw', 'ukwq'), ('cv', 'report', '00 00 00 00 00 00 00 00'), ('hl', 'ddr'), ('pk', [])]),
+             ('usb_submit_urb → dwc2_submit_urb：interrupt_rx[0] = {addr 4, ep1, mps 8, split hub1/port3}，pending = 1',
+              '通道 6 空闲 → 立刻 dwc2_interrupt_rx_start',
+              [('mv', 'ukwq', 'dwc2', 'usb_submit_urb', B_), ('ch', 'ch6'), ('rv', 'HCINT', '0x00000000'),
+               ('code', ['dwc2_submit_urb(urb):   🔒 usb_lock', '  req = &interrupt_rx[0]; req->urb = urb; req->pending = 1;',
+                         '  dwc2_interrupt_schedule_locked() → dwc2_interrupt_rx_start(req)'])]),
+             ('写通道 6：HCSPLT6 = 8000c083、HCDMA6 = c03de080（0xc0000000 | report 物理地址）、HCTSIZ6 = 00080008（DATA0 · 1 包 · 8 B）',
+              'HCINTMSK6 开 XFERCOMPL/CHHLTD/NAK/ACK…，HAINTMSK |= b6',
+              [('rv', 'HCSPLT', '0x8000c083'), ('rv', 'HCDMA', '0xc03de080'), ('rv', 'HCTSIZ', '0x00080008'),
+               ('rv', 'HAINTMSK', '0x00000040')]),
+             ('最后写 HCCHAR6 = 810e8808：CHENA · DEVADDR 4 · EPTYPE 3（中断）· LSPDDEV · EPDIR IN · EPNUM 1 · MPS 8 → 通道开跑',
+              '第一个事务：SPLIT（ET=11 中断）+ IN 令牌（ADDR 4 ENDP 1）；周期 SSPLIT 没有握手',
+              [('rv', 'HCCHAR', '0x810e8808'), ('hs', 'SSPLIT + IN', 'r', P_), ('cv', 'ep1', '轮询中（每 10 ms）'),
+               ('pk', [spl(0, 3), tok('IN', 4, 1, '主机→Hub'), sig('Hub→主机', '握手', '—', '（无：周期 SSPLIT 不回 ACK）', 'sof')]),
+               ('code', ['810e8808 = CHENA b31 | DEVADDR(4) b28:22 | EC b21:20=1',
+                         '         | EPTYPE(3) b19:18 | LSPDDEV b17 | EPDIR b15 | EPNUM(1) | MPS(8)',
+                         'dwc2: ch6 armed addr=4 ep=1 split=8000c083 hcchar=10e8808'])]),
+         ]),
+    dict(n=6, col='#0d5a61', title='通道 6 轮询：SSPLIT → IRQ 快路径 CSPLIT → 没按键 = NAK → 10 ms 后再布防',
+         ctx='硬件发包 + 中断上下文（split 快路径）+ kworker（system_wq / dwc2_periodic_wq）', lock='usb_lock',
+         desc=['DWC2 没有周期调度表：一次只跑一个事务。SSPLIT 发完 HCINT6 = 0x22 → IRQ 9；dwc2_irq 的快路径在中断里等 2 个微帧，',
+               '把 HCSPLT6 改成 8001c083 再置 CHENA 发 CSPLIT（时间窗只有几个微帧，不能交给 kworker）。',
+               'TT 交回 NAK → HCINT6 = 0x12，交给 system_wq，再由 dwc2_periodic_wq 隔 1 jiffy（10 ms）重新布防；DATA 不翻转。'],
+         calls=[(0, 'dwc2_irq() → dwc2_interrupt_rx_irq_fast()', 'SSPLIT ACK：等 2 微帧 → CSPLIT'),
+                (1, 'wr(HCSPLT6, … | COMPSPLT); wr(HCCHAR6, … | CHENA)', '8001c083'),
+                (0, 'dwc2_irq(): HCINT6 = NAK → HAINTMSK &= ~b6', ''),
+                (1, 'schedule_work(&interrupt_rx[0].work)', 'system_wq'),
+                (0, 'dwc2_interrupt_urb_work → rx_complete(): NAK', 'release ch6'),
+                (1, 'mod_delayed_work(&dwc2_periodic_wq, &req->retry_work, 1)', '10 ms'),
+                (0, 'dwc2_interrupt_retry_work() → rx_start()', '再 SSPLIT')],
+         logs=[],
+         beats=[
+             ('SSPLIT + IN：通道 6 发 SPLIT（Hub 1、SC=0、口 3、低速、ET=11 中断）+ IN（ADDR 4，ENDP 1）；没有握手',
+              'DWC2 发完就停：HCINT6 = 0x22 → HAINT b6 → GINTSTS.HCHINT → IRQ 9',
+              BASE_RUN + [('rv', 'HCTSIZ', '0x00080008'), ('cv', 'ep1', '轮询中（每 10 ms）'), ('hs', 'SSPLIT + IN', 'r', P_),
+                          ('rv', 'HCINT', '0x00000022'), ('rv', 'HAINT', '0x00000040'), ('rv', 'GINTSTS', 'HCHINT b25'),
+                          ('cv', 'tt', 'IN 待转发'), ('mv', 'r:HAINT', 'irq', 'IRQ 9', R_),
+                          ('pk', [spl(0, 3), tok('IN', 4, 1, '主机→Hub')])]),
+             ('TT 在低速线上问键盘：IN 令牌（ADDR 4，ENDP 1，低速）→ 键盘没变化，回 NAK',
+              '这一段主机看不到；TT 把 NAK 存着',
+              [('mv', 'b:tt', 'b:kbd', 'IN', O_), ('mv', 'b:kbd', 'b:tt', 'NAK', R_), ('cv', 'tt', '结果：NAK'),
+               ('pk', [tok('IN', 4, 1, 'TT→键盘', False), hsk('NAK', '键盘→TT', False)])]),
+             ('IRQ 9 快路径：🔒 usb_lock，等 2 个微帧，HCSPLT6 = 8001c083 再 CHENA → CSPLIT + IN；TT 交回 NAK',
+              'HCINT6 = 0x12（NAK | CHHLTD）：没有数据，DMA 0 字节',
+              [('sw', 'irq'), ('rv', 'HCSPLT', '0x8001c083'), ('mv', 'irq', 'dwc2', 'CSPLIT', R_), ('hs', 'CSPLIT + IN', 'r', P_),
+               ('hs', 'NAK', 'l', R_), ('rv', 'HCINT', '0x00000012'), ('cv', 'tt', '空'),
+               ('pk', [spl(1, 3), tok('IN', 4, 1, '主机→Hub'), hsk('NAK', 'Hub TT→主机')])]),
+             ('dwc2_irq：HAINTMSK &= ~b6（防止重入），schedule_work → system_wq；kworker 读到 NAK，放掉通道 6',
+              'mod_delayed_work(dwc2_periodic_wq, retry_work, 1 jiffy = 10 ms)',
+              [('rv', 'HAINTMSK', '0x00000000'), ('mv', 'irq', 'kw', 'schedule_work', R_), ('sw', 'kw'), ('pk', [])]),
+             ('10 ms 后 retry_work：HCSPLT6 回 8000c083，HCTSIZ6 仍是 DATA0（NAK 不翻转），HAINTMSK |= b6，CHENA → 回到第 1 拍',
+              '没按键时就这样一圈一圈：每圈 2 次 IRQ 9、约 20 次寄存器访问、0 字节 DMA',
+              [('mv', 'kw', 'dwc2', '10 ms 后 CHENA', B_), ('rv', 'HCSPLT', '0x8000c083'), ('rv', 'HAINTMSK', '0x00000040'),
+               ('rv', 'HCINT', '0x00000000'), ('pk', [spl(0, 3), tok('IN', 4, 1, '主机→Hub')])]),
+         ]),
+    dict(n=7, col=RED, title='按下 l：键盘回 DATA0 报告 → DMA 进 DDR → XFERCOMPL → IRQ 9（上半部）',
+         ctx='硬件 + 中断上下文 · el1 IRQ 向量 → devintr() → IRQ_PENDING_1 b9 → dwc2_irq()', lock='usb_lock（快路径）',
+         desc=['按下 l，键盘扫描矩阵变了，下一次 IN 就回 8 字节 DATA0：00 00 0f 00 00 00 00 00（0x0f = 键码 l）。',
+               'CSPLIT 拿到数据后 DWC2 经 FIFO 和 AHB 主口把 8 字节 DMA 到 0x003de080，HCINT6 = 0x23，HAINT b6 → GINTSTS.HCHINT → IRQ 9。',
+               'dwc2_irq 不处理数据：屏蔽 HAINTMSK b6，schedule_work 交给 system_wq。'],
+         calls=[(0, 'devintr(): irq == DWC2_IRQ (9)', 'trap.c'),
+                (1, 'dwc2_irq()', ''),
+                (2, 'GINTSTS & GINTMSK & HCHINT ; ch = HAINT & HAINTMSK', '= 0x40'),
+                (2, 'dwc2_interrupt_rx_irq_fast()', 'XFERCOMPL → 0（交给下半部）'),
+                (2, 'wr(HAINTMSK, ~ch); dwc2_irq_pending |= ch', ''),
+                (2, 'schedule_work(&interrupt_rx[0].work)', 'system_wq')],
+         logs=[],
+         beats=[
+             ('按下 l：键盘准备好 00 00 0f 00 00 00 00 00 —— [修饰键][保留][键 1…6]，0x0f = l',
+              '下一次 IN 就不是 NAK 了',
+              BASE_RUN + [('rv', 'HCTSIZ', '0x00080008'), ('rv', 'HCINT', '0x00000000'), ('cv', 'ep1', '00 00 0f 00 00 00 00 00'),
+                          ('hl', 'b:kbd'), ('pk', [])]),
+             ('SSPLIT + IN（HCINT6 = 0x22）→ TT 问键盘 → 键盘回 DATA0 8 字节，TT 回 ACK（低速）',
+              '低速数据包：SYNC 8 位 · PID C3 · 8 字节 · CRC16 · EOP',
+              [('hs', 'SSPLIT + IN', 'r', P_), ('rv', 'HCINT', '0x00000022'), ('mv', 'b:tt', 'b:kbd', 'IN', O_),
+               ('mv', 'b:kbd', 'b:tt', 'DATA0 8 B', G_), ('cv', 'tt', 'DATA0 8 B'),
+               ('pk', [spl(0, 3), tok('IN', 4, 1, '主机→Hub'), tok('IN', 4, 1, 'TT→键盘', False),
+                       dat('DATA0', '00 00 0f 00 00 00 00 00', '键盘→TT', False), hsk('ACK', 'TT→键盘', False)])]),
+             ('IRQ 快路径发 CSPLIT + IN → TT 交回 DATA0 8 字节（高速）→ DWC2 经 FIFO、AHB 主口 DMA 到 DDR 0x003de080',
+              'HCINT6 = 0x23（XFERCOMPL | CHHLTD | ACK）；HCTSIZ6 剩余 0，下一次 PID 是 DATA1',
+              [('rv', 'HCSPLT', '0x8001c083'), ('hs', 'CSPLIT + IN', 'r', P_), ('hs', 'DATA0 00 00 0f …', 'l'),
+               ('mv', 'dwc2', 'ddr', 'DMA 8 B', O_), ('cv', 'report', '00 00 0f 00 00 00 00 00'), ('rv', 'HCINT', '0x00000023'),
+               ('rv', 'HCTSIZ', '0x40000000'), ('cv', 'tt', '空'),
+               ('pk', csplit_in(4, 1, 'DATA0', '00 00 0f 00 00 00 00 00', et=3))]),
+             ('HCINT6 & HCINTMSK6 → HAINT b6 → GINTSTS.HCHINT（b25）→ ARMCTRL IRQ_PENDING_1 b9 → 本地中断控制器 → CPU IRQ',
+              'devintr() 看到 9 → dwc2_irq()',
+              [('rv', 'HAINT', '0x00000040'), ('rv', 'GINTSTS', 'HCHINT b25'), ('mv', 'r:HAINT', 'irq', 'IRQ 9', R_), ('sw', 'irq'),
+               ('pk', []), ('code', ['ARMCTRL 0x3f00b204 IRQ_PENDING_1 bit9 = 1', 'CORE0_IRQ_SOURCE 0x40000060 bit8 = GPU',
+                                     'devintr() → dwc2_irq()'])]),
+             ('dwc2_irq：HAINTMSK &= ~b6（防重入风暴），dwc2_irq_pending |= b6，schedule_work → system_wq；中断上下文不 printf',
+              '数据已经在 DDR 里了，但 cache 里可能还是旧值：要等下半部 dc ivac',
+              [('rv', 'HAINTMSK', '0x00000000'), ('mv', 'irq', 'kw', 'schedule_work', R_),
+               ('code', ['dwc2_irq():', '  ch = rd(HAINT) & rd(HAINTMSK);        // 0x40',
+                         '  wr(HAINTMSK, rd(HAINTMSK) & ~ch); dwc2_irq_pending |= ch;',
+                         '  schedule_work(&interrupt_rx[0].work);'])]),
+         ]),
+    dict(n=8, col=PURP_S, title='dwc2 下半部：读结果、翻转 DATA toggle、cache 失效、归还 URB',
+         ctx='kworker（system_wq）· dwc2_interrupt_urb_work → dwc2_interrupt_rx_complete → usb_hcd_giveback_urb',
+         lock='usb_lock → urb->lock（回调前释放）',
+         desc=['🔒 usb_lock 读 HCINT6 = 0x23、HCTSIZ6 剩余 0 → 实收 8 字节；收到 1 个包 → interrupt_in_toggle ^= 1（下次 DATA1）。',
+               'dc ivac 让 report[] 的 cache 行失效，CPU 才看得到 DMA 写进去的值。放掉通道 6 给别的中断端点，',
+               'usb_hcd_giveback_urb：URB 状态 SUBMITTED → IDLE，调用 usbkbd_irq_complete，它只 queue_work(usbkbd_wq)。'],
+         calls=[(0, 'dwc2_interrupt_urb_work(work)', ''),
+                (1, 'dwc2_interrupt_rx_complete(req)', 'XFERCOMPL，8 字节'),
+                (2, 'cache_invalidate_range(report, 8)', 'dc ivac'),
+                (2, 'dwc2_interrupt_release_locked + schedule_locked', '通道 6 空出'),
+                (1, 'usb_hcd_giveback_urb(urb, 0, 8)', 'urb->state = IDLE'),
+                (2, 'urb->complete(urb) = usbkbd_irq_complete', '🔒 kbd->lock'),
+                (3, 'queue_work(&usbkbd_wq, &kbd->rx_work)', '')],
+         logs=[],
+         beats=[
+             ('system_wq：🔒 usb_lock，读 HCINT6 = 0x23（完成），HCTSIZ6 = 0x40000000（剩 0 字节，下次 PID = DATA1）',
+              '8 − 0 = 8 字节到手；写 HCINT6 = 0x3fff 清状态',
+              BASE_RUN + [('rv', 'HAINTMSK', '0x00000000'), ('rv', 'HCINT', '0x00000023'), ('rv', 'HCTSIZ', '0x40000000'),
+                          ('cv', 'report', '00 00 0f 00 00 00 00 00'), ('sw', 'kw'), ('pk', []),
+                          ('code', ['dwc2_interrupt_rx_complete(req):   🔒 usb_lock', '  hcint = rd(HCINT(6));      // 0x23',
+                                    '  left = rd(HCTSIZ(6)) & 0x7ffff; got = 8 - left;   // 8'])]),
+             ('interrupt_in_toggle ^= 1 → 下一次 DATA1；cache_invalidate_range(report, 8)：dc ivac 丢掉旧 cache 行',
+              '不做这一步，CPU 可能读到 DMA 之前的旧报告',
+              [('mv', 'ddr', 'kw', 'dc ivac', O_), ('rv', 'HCINT', '0x00000000'),
+               ('code', ['req->toggle ^= 1;                 // DATA0 → DATA1', 'cache_invalidate_range(report, 8);   // dc ivac ×1 行'])]),
+             ('放掉通道 6（interrupt_rx 轮转里如果有别的 pending 端点，现在轮到它）；usb_hcd_giveback_urb：URB 还给键盘驱动',
+              'usbkbd_irq_complete 只 🔒 kbd->lock 记状态，然后 queue_work(usbkbd_wq)',
+              [('rv', 'HCCHAR', '0x010e8808'), ('cv', 'ep1', '等待再提交'), ('mv', 'kw', 'ukwq', 'queue_work', B_),
+               ('code', ['dwc2_interrupt_release_locked(req);', 'usb_hcd_giveback_urb(urb, 0, 8);   // SUBMITTED → IDLE',
+                         '  → usbkbd_irq_complete(urb) → queue_work(&usbkbd_wq, &kbd->rx_work)'])]),
+         ]),
+    dict(n=9, col=GREEN_S, title='usbkbd_rx_work：报告差分 → consoleintr / input 事件 → 重新提交 URB（DATA1）',
+         ctx='kworker（usbkbd_wq）· usbkbd_rx_work → consoleintr()（tty）+ input_report_key / input_sync（evdev）',
+         lock='kbd->lock · cons.lock · input dev->lock',
+         desc=['和上一份报告比：新出现的 usage = 按下，消失的 = 松开。0x0f 是新按下 → 查表得 \'l\' → consoleintr(\'l\')：回显、存进 cons.buf；',
+               '回车时 wakeup(&cons.r)，sh 的 read 返回。同时给 evdev 报 KEY_L。最后 usb_submit_urb 重新挂上，这次 PID 是 DATA1。'],
+         calls=[(0, 'usbkbd_rx_work(work)', ''),
+                (1, 'for 新 usage: usbkbd_key(kbd, mod, 0x0f)', "keymap[0x0f] = 'l'"),
+                (2, "consoleintr('l')", '🔒 cons.lock · echo · cons.buf'),
+                (2, 'input_report_key(input, KEY_L, 1)', 'evdev'),
+                (1, 'input_sync(input)', 'EV_SYN'),
+                (1, 'usb_submit_urb(kbd->irq_urb)', '→ dwc2_submit_urb → 通道 6')],
+         logs=[],
+         beats=[
+             ('usbkbd_wq：🔒 kbd->lock，old = 00…，new = 00 00 0f …：0x0f 新出现 = 按下 l',
+              '修饰键字节 0 = 没有 Shift/Ctrl',
+              BASE_RUN + [('rv', 'HAINTMSK', '0x00000000'), ('rv', 'HCTSIZ', '0x40000000'), ('cv', 'report', '00 00 0f 00 00 00 00 00'),
+                          ('sw', 'ukwq'), ('pk', []),
+                          ('code', ['usbkbd_rx_work(work):   🔒 kbd->lock', '  for k in new[2..7] not in old[2..7]: usbkbd_key(kbd, new[0], k)',
+                                    "  0x0f → keymap → 'l'"])]),
+             ("consoleintr('l')：🔒 cons.lock，回显 l、存进 cons.buf；同时 input_report_key(KEY_L, 1) + input_sync",
+              '一行结束（回车）才 wakeup(&cons.r) 唤醒 sh 的 read',
+              [('mv', 'ukwq', 'sh', "consoleintr('l')", YEL_S), ('sw', 'sh')]),
+             ('usb_submit_urb → 通道 6 再布防：HCTSIZ6 = 40080008（DATA1 · 1 包 · 8 B），HAINTMSK |= b6，HCCHAR6 CHENA',
+              '回到步骤 6 的轮询；松开 l 时键盘回 DATA1 全 0 报告，差分得到“松开”，只给 evdev 发 KEY_L 0',
+              [('mv', 'ukwq', 'dwc2', 'usb_submit_urb', B_), ('rv', 'HCTSIZ', '0x40080008'), ('rv', 'HAINTMSK', '0x00000040'),
+               ('rv', 'HCCHAR', '0x810e8808'), ('rv', 'HCSPLT', '0x8000c083'), ('cv', 'ep1', '轮询中（每 10 ms）'),
+               ('hs', 'SSPLIT + IN', 'r', P_), ('pk', [spl(0, 3), tok('IN', 4, 1, '主机→Hub')])]),
+             ('松开 l：下一份报告 00 00 00 00 00 00 00 00（DATA1）→ 0x0f 消失 = 松开；不产生字符',
+              'PID 又换回 DATA0',
+              [('cv', 'ep1', '00 00 00 00 00 00 00 00'), ('cv', 'report', '00 00 00 00 00 00 00 00'),
+               ('pk', csplit_in(4, 1, 'DATA1', '00 00 00 00 00 00 00 00', et=3))]),
+         ]),
+]
+
+
+# ------------------------------------------------------------------ card drawing
+class Doc:
+    def __init__(self):
+        self.o = []
+
+    def t(self, x, y, s, size=13, fill='#1f2328', anchor='start', bold=False, mono=False):
+        fam = f' font-family="{MONO}"' if mono else ''
+        self.o.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" '
+                      f'font-weight="{"bold" if bold else "normal"}"{fam} xml:space="preserve">{e(s)}</text>')
+
+    def r(self, x, y, w, h, fill, stroke, sw=1.2, rx=8):
+        self.o.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" fill="{fill}" '
+                      f'stroke="{stroke}" stroke-width="{sw}"/>')
+
+
+def card_h(c):
+    h = 70 + 18 * len(c['desc']) + 12 + 18 * len(c['calls']) + 10
+    if c['logs']:
+        h += 34 + 16 * len(c['logs'])
+    return h + rs.PANEL_H + rs.PKT_H + 24
+
+
+def draw_card(d, y, c, specs):
+    h = card_h(c)
+    col = c['col']
+    d.r(CX, y, CW, h, '#fff', '#c9ced6', 1.2, 10)
+    d.o.append(f'<circle cx="{CX + 32}" cy="{y + 30}" r="17" fill="{col}"/>')
+    d.t(CX + 32, y + 36, str(c['n']), 17, '#fff', 'middle', True)
+    d.t(CX + 62, y + 30, c['title'], 17, '#111', bold=True)
+    d.t(CX + 62, y + 52, c['ctx'], 12.5, col)
+    d.t(CX + CW - 20, y + 30, '锁：' + c['lock'], 12, YEL_S, 'end')
+    yy = y + 76
+    for s in c['desc']:
+        d.t(CX + 62, yy, s, 12.6, '#333')
+        yy += 18
+    yy += 12
+    d.t(CX + 22, yy, '函数', 12.5, ORANGE_S, bold=True)
+    for depth, code, note in c['calls']:
+        xx = CX + 110 + depth * 22
+        if depth:
+            d.t(xx - 16, yy, '└', 12, '#999', mono=True)
+        d.t(xx, yy, code, 12, PURP_S, mono=True)
+        if note:
+            d.o.append(f'<path d="M{xx + 7.3 * len(code) + 8:.0f},{yy - 4} H{CX + 860}" stroke="#ddd" stroke-dasharray="3 3"/>')
+            d.t(CX + 870, yy, note, 11.8, '#555')
+        yy += 18
+    yy += 10
+    if c['logs']:
+        lh = 26 + 16 * len(c['logs'])
+        d.r(CX + 22, yy - 8, CW - 44, lh, '#f5f6f8', '#d5d9df', 1, 6)
+        d.t(CX + 34, yy + 8, '3B+ 实板日志（make USBKBD_TRACE=2，pi3bplus-usbkbd-bytes-trace2.log，行尾按 80 列截断）', 11, '#777')
+        for i, l in enumerate(c['logs']):
+            d.t(CX + 34, yy + 26 + 16 * i, l[:150], 11.2, '#1b3a57', mono=True)
+        yy += lh + 8
+    p = rs.Panel(f's{c["n"]}', PX, yy, f'逐步演示 · 步骤 {c["n"]}（DWC2 寄存器 · Hub / 键盘状态 · 线上的包）', '', pkt=True)
+    p.build()
+    specs[p.id] = p.spec(c['beats'])
+    d.o += p.o
+    return y + h + 18
+
+
+def comm_overview(d, y):
+    src = open(os.path.join(IMG, 'usbkbd-comm.svg'), encoding='utf-8').read()
+    src = re.sub(r'<\?xml[^>]*>\s*', '', src)
+    m = re.match(r'\s*<svg\b([^>]*)>', src)
+    vb = re.search(r'viewBox="([^"]+)"', m.group(1)).group(1)
+    vw, vh = [float(v) for v in vb.split()[2:]]
+    w = CW
+    h = vh * w / vw
+    body = src[m.end():src.rindex('</svg>')]
+    body = re.sub(r'id="([^"]+)"', r'id="ov-\1"', body)
+    body = re.sub(r'url\(#([^)]+)\)', r'url(#ov-\1)', body)
+    d.o.append(f'<svg x="{CX}" y="{y}" width="{w}" height="{h:.0f}" viewBox="{vb}">{body}</svg>')
+    return y + h
+
+
+def main(svg_path, html_path):
+    d = Doc()
+    specs = {}
+    d.t(W / 2, 34, 'USB 键盘（3B+，DWC2）加载与通信图：上下文、0–8 号消息、每一步的函数链、寄存器与线上的包', 20, '#1f2328',
+        'middle', True)
+    d.t(W / 2, 56, '上：通信总图（与 usbkbd-comm.svg 相同）。下：步骤 0–9，每步一张卡片 + 一块可点的逐步演示（重来 / 上一步 / 下一步 / 自动）。'
+        '在浏览器里打开才会动。', 12.5, GREY_S, 'middle')
+    y = comm_overview(d, 70) + 20
+    d.t(CX, y + 4, '0–9 步逐步说明（函数调用链 + 实板日志 + 逐拍演示：寄存器值、Hub/键盘内部状态、每个包的各个字段）', 16, '#1f2328',
+        bold=True)
+    y += 22
+    for c in STEPS:
+        y = draw_card(d, y, c, specs)
+    H_ = y + 10
+    head = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H_:.0f}" viewBox="0 0 {W} {H_:.0f}" '
+            f'font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, Helvetica Neue, Arial, sans-serif">',
+            f'<rect width="{W}" height="{H_:.0f}" fill="#ffffff"/>']
+    script = ('<script type="text/javascript"><![CDATA[\nwindow.USBKBD_PANELS=' +
+              json.dumps(specs, ensure_ascii=False, separators=(',', ':')) + ';\n' + rs.JS + ']]></script>')
+    svg = '\n'.join(head + d.o + [script, '</svg>']) + '\n'
+    open(svg_path, 'w', encoding='utf-8').write(svg)
+    open(html_path, 'w', encoding='utf-8').write(
+        '<!DOCTYPE html>\n<html lang="zh"><head><meta charset="utf-8"><title>USB 键盘通信图与逐步演示（DWC2）</title>'
+        '<style>body{margin:0;background:#fff}svg{display:block;margin:0 auto;max-width:100%;height:auto}</style>'
+        '</head><body>\n' + svg + '</body></html>\n')
+    print(svg_path, html_path, W, round(H_), sum(len(c['beats']) for c in STEPS), 'beats')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1] if len(sys.argv) > 1 else os.path.join(IMG, 'usbkbd-comm-steps-anim.svg'),
+         sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'doc/readme/rpi3/usbkbd-comm-steps-anim.html'))

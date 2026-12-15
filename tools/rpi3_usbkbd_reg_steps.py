@@ -19,6 +19,7 @@ import sys
 from html import escape
 
 PANEL_W, PANEL_H = 1250, 580
+PKT_H = 134                     # extra height for the packet strip
 MONO = 'Menlo, DejaVu Sans Mono, monospace'
 BLUE, BLUE_S = '#ddf4ff', '#0969da'
 YEL, YEL_S = '#fff8c5', '#9a6700'
@@ -37,7 +38,7 @@ SW = [('sh', 'sh（进程）', 'consoleread · sleep', YEL, YEL_S),
 REGS = [('008', 'GAHBCFG'), ('00c', 'GUSBCFG'), ('010', 'GRSTCTL'), ('014', 'GINTSTS'), ('018', 'GINTMSK'),
         ('414', 'HAINT'), ('418', 'HAINTMSK'), ('440', 'HPRT0')]
 CREGS = [('+00', 'HCCHAR'), ('+04', 'HCSPLT'), ('+08', 'HCINT'), ('+10', 'HCTSIZ'), ('+14', 'HCDMA')]
-HUB = [('portst', '口 3 wPortStatus'), ('portch', '口 3 wPortChange'), ('tt', 'TT 缓冲')]
+HUB = [('hstate', 'Hub 设备状态 / 地址'), ('portst', '口 3 wPortStatus'), ('portch', '口 3 wPortChange'), ('tt', 'TT 缓冲')]
 KBD = [('state', '设备状态'), ('addr', '地址'), ('mps0', 'EP0 最大包'), ('cfg', '当前配置'),
        ('proto', 'HID 协议'), ('idle', 'Idle'), ('desc', '已读描述符'), ('ep1', 'EP1 IN 报告')]
 
@@ -47,9 +48,11 @@ def e(s):
 
 
 class Panel:
-    def __init__(self, pid, x0, y0, title, sub):
+    def __init__(self, pid, x0, y0, title, sub, pkt=False):
         self.id, self.x0, self.y0 = pid, x0, y0
         self.title, self.sub = title, sub
+        self.pkt = pkt
+        self.h = PANEL_H + (PKT_H if pkt else 0)
         self.o, self.boxes, self.init = [], {}, {}
 
     def X(self, x):
@@ -82,7 +85,7 @@ class Panel:
                       f'text-anchor="middle" font-weight="bold">{e(label)}</text></g>')
 
     def build(self):
-        self.r(0, 0, PANEL_W, PANEL_H, '#fbfcfd', '#d0d7de', 1, 6)
+        self.r(0, 0, PANEL_W, self.h, '#fbfcfd', '#d0d7de', 1, 6)
         self.t(10, 23, self.title, 14, BLUE_S, True)
         bx = PANEL_W - 4 * 86 - 70
         for i, (lab, act) in enumerate([('⟲ 重来', 'reset'), ('◀ 上一步', 'prev'), ('下一步 ▶', 'next'), ('自动 ▷', 'auto')]):
@@ -147,20 +150,20 @@ class Panel:
         self.t(667, 372, 'b13:7 Hub 地址 b6:0 口号', 10.5, PURP_S, False, 'middle', True)
         # hub
         hx = 810
-        self.r(hx, 36, 432, 168, '#fff', PURP_S, 2.0, 8, key='b:hub')
+        self.r(hx, 36, 432, 196, '#fff', PURP_S, 2.0, 8, key='b:hub')
         self.t(hx + 216, 56, 'LAN7515 内的 Hub 424:2514（地址 1，高速）', 13, '#1f2328', True, 'middle')
         for i, (k, n) in enumerate(HUB):
             yy = 68 + i * 26
             self.r(hx + 10, yy, 412, 22, PURP if k != 'tt' else ORANGE, '#d8c8f4', 0.8, 3, key='c:' + k)
             self.t(hx + 18, yy + 15.5, n, 11.5, '#1f2328', True)
             self.slot('c:' + k, hx + 414, yy + 15.5, '—', 11, 'end', PURP_S)
-        self.t(hx + 18, 166, 'wPortStatus：b0 连接 b1 使能 b4 复位中 b8 供电 b9 低速', 10.5, GREY_S, mono=True)
-        self.t(hx + 18, 184, 'wPortChange：b0 C_CONNECTION b4 C_RESET（写 CLEAR_FEATURE 清）', 10.5, GREY_S, mono=True)
+        self.t(hx + 18, 188, 'Status b0 连接 b1 使能 b4 复位中 b8 供电 b9 低速', 10.5, GREY_S, mono=True)
+        self.t(hx + 18, 204, 'Change b0 C_CONNECTION b4 C_RESET（CLEAR_FEATURE 清）', 10.5, GREY_S, mono=True)
         self.boxes['b:tt'] = self.boxes['c:tt']
         # low speed pair
-        self.o.append(f'<path d="M{self.X(hx + 200)},{self.Y(204)} V{self.Y(246)}" stroke="#d07a1c" stroke-width="3"/>')
-        self.o.append(f'<path d="M{self.X(hx + 214)},{self.Y(204)} V{self.Y(246)}" stroke="#d07a1c" stroke-width="3"/>')
-        self.t(hx + 190, 230, '低速 D+/D− 1.5 Mb/s（Hub 口 3 ↔ 键盘）', 11, ORANGE_S, True, 'end')
+        self.o.append(f'<path d="M{self.X(hx + 200)},{self.Y(232)} V{self.Y(246)}" stroke="#d07a1c" stroke-width="3"/>')
+        self.o.append(f'<path d="M{self.X(hx + 214)},{self.Y(232)} V{self.Y(246)}" stroke="#d07a1c" stroke-width="3"/>')
+        self.t(hx + 226, 243, '低速 D+/D− 1.5 Mb/s（Hub 口 3 ↔ 键盘）', 10.5, ORANGE_S, True)
         # keyboard
         self.r(hx, 246, 432, 270, '#fff', GREEN_S, 2.0, 8, key='b:kbd')
         self.t(hx + 216, 266, '键盘 2a7a:8a47（USB 1.1 低速，芯片内部状态）', 13, '#1f2328', True, 'middle')
@@ -169,10 +172,16 @@ class Panel:
             self.r(hx + 10, yy, 412, 25, GREEN, '#b7dfc0', 0.8, 3, key='c:' + k)
             self.t(hx + 18, yy + 17, n, 11.5, '#1f2328', True)
             self.slot('c:' + k, hx + 414, yy + 17, '—', 11, 'end', GREEN_S)
+        # packets on the wire
+        if self.pkt:
+            self.r(8, 524, PANEL_W - 16, PKT_H + 2, '#fff', '#d0d7de', 1, 5, key='pkt')
+            self.t(16, 540, '线上的包（从左到右按时间；字段宽度不按比例，括号里是位数）', 11, '#8c959f', True)
+            self.o.append(f'<g id="{self.id}-pk"></g>')
+        cy = self.h - PANEL_H
         # caption
-        self.o.append(f'<text id="{self.id}-cap" x="{self.X(625)}" y="{self.Y(546)}" font-size="13.5" fill="#1f2328" '
+        self.o.append(f'<text id="{self.id}-cap" x="{self.X(625)}" y="{self.Y(546 + cy)}" font-size="13.5" fill="#1f2328" '
                       f'text-anchor="middle">在浏览器里打开，点「下一步」逐步播放（需要 JavaScript）</text>')
-        self.o.append(f'<text id="{self.id}-cap2" x="{self.X(625)}" y="{self.Y(568)}" font-size="12.5" fill="{GREY_S}" '
+        self.o.append(f'<text id="{self.id}-cap2" x="{self.X(625)}" y="{self.Y(568 + cy)}" font-size="12.5" fill="{GREY_S}" '
                       f'text-anchor="middle"></text>')
         self.o.append(f'<g id="{self.id}-fx"></g>')
 
@@ -180,7 +189,7 @@ class Panel:
         anchors = {k: [b[0] + b[2] / 2, b[1] + b[3] / 2] for k, b in self.boxes.items()}
         return dict(beats=[dict(cap=c, cap2=c2, acts=a) for c, c2, a in beats], boxes=self.boxes, anchors=anchors,
                     init=self.init, wx0=self.X(self.wx0 + 30), wx1=self.X(self.wx1 - 6), wy=self.Y(130),
-                    codex=self.X(262), codey=self.Y(464))
+                    codex=self.X(262), codey=self.Y(464), pkx=self.X(16), pky=self.Y(552), pkw=PANEL_W - 32)
 
 
 JS = r"""
@@ -189,14 +198,16 @@ var NS='http://www.w3.org/2000/svg', P=window.USBKBD_PANELS;
 function $(id){return document.getElementById(id);}
 function mk(tag,a,par){var n=document.createElementNS(NS,tag);for(var k in a)n.setAttribute(k,a[k]);if(par)par.appendChild(n);return n;}
 function state(p,i){
-  var s={v:{},code:[],chg:{}};
+  var s={v:{},code:[],chg:{},pk:null};
   for(var k in p.init)s.v[k]=p.init[k];
   for(var j=0;j<=i;j++)p.beats[j].acts.forEach(function(a){
     if(a[0]=='rv'){s.v['r:'+a[1]]=a[2];if(j==i)s.chg['r:'+a[1]]=1;}
     else if(a[0]=='cv'){s.v['c:'+a[1]]=a[2];if(j==i)s.chg['c:'+a[1]]=1;}
     else if(a[0]=='ch'){s.v['ch']=a[1];if(j==i)s.chg['ch']=1;}
     else if(a[0]=='code')s.code=a[1];
+    else if(a[0]=='pk'){s.pk=(j==i)?a[1]:s.pk;}
   });
+  if(s.pk===null)s.pk=[];
   return s;
 }
 function hl(fx,b,col){mk('rect',{x:b[0]-3,y:b[1]-3,width:b[2]+6,height:b[3]+6,rx:6,fill:col,'fill-opacity':0.13,stroke:col,'stroke-width':3},fx);}
@@ -209,6 +220,26 @@ function packet(fx,p1,p2,label,col,delay){
   g.style.transform=tr(p1);
   g.animate([{transform:tr(p1),opacity:1},{transform:tr(p2),opacity:1}],{duration:850,delay:delay,fill:'forwards',easing:'ease-in-out'});
 }
+function tw(t,sz,mono){var w=0;for(var c of t)w+=c.charCodeAt(0)>0x2e80?sz:sz*(mono?0.62:0.56);return w;}
+var PKC={tok:['#ddf4ff','#0969da'],spl:['#fbefff','#8250df'],dat:['#fff1e5','#bc4c00'],hs:['#dafbe1','#1a7f37'],
+  bad:['#ffebe9','#cf222e'],sof:['#f6f8fa','#57606a']};
+function drawpk(g,p,pks){
+  var x=p.pkx,y=p.pky,x1=p.pkx+p.pkw,rowh=56;
+  pks.forEach(function(k,n){
+    var col=PKC[k.c]||PKC.tok, ws=k.f.map(function(f){return Math.max(tw(f[0]+'('+f[1]+')',9.5,false),tw(String(f[2]),11,true))+10;});
+    var tot=ws.reduce(function(a,b){return a+b;},0), lw=tw(k.t,10.5,false);
+    if(x+Math.max(tot,lw)>x1&&x>p.pkx){x=p.pkx;y+=rowh;}
+    var gg=mk('g',{},g);gg.style.opacity=0;gg.animate([{opacity:0},{opacity:1}],{duration:350,delay:n*280,fill:'forwards'});
+    var t=mk('text',{x:x,y:y+8,'font-size':10.5,fill:col[1],'font-weight':'bold'},gg);t.textContent=k.t;
+    var xx=x;
+    k.f.forEach(function(f,i){
+      mk('rect',{x:xx,y:y+13,width:ws[i],height:34,fill:col[0],stroke:col[1],'stroke-width':0.8},gg);
+      var a=mk('text',{x:xx+ws[i]/2,y:y+25,'font-size':9.5,fill:'#57606a','text-anchor':'middle'},gg);a.textContent=f[0]+'('+f[1]+')';
+      var v=mk('text',{x:xx+ws[i]/2,y:y+41,'font-size':11,fill:'#1f2328','font-weight':'bold','text-anchor':'middle','font-family':'Menlo, DejaVu Sans Mono, monospace'},gg);v.textContent=f[2];
+      xx+=ws[i];});
+    x=xx+14;
+  });
+}
 function fit(n,w){n.removeAttribute('textLength');n.removeAttribute('lengthAdjust');
   if(n.getComputedTextLength()>w){n.setAttribute('textLength',w);n.setAttribute('lengthAdjust','spacingAndGlyphs');}}
 function show(id,i){
@@ -217,6 +248,7 @@ function show(id,i){
   for(var k in s.v){var n=$(id+'-v-'+k);if(n){n.textContent=s.v[k];n.setAttribute('fill',s.chg[k]?'#cf222e':n.getAttribute('data-c'));}}
   var cg=$(id+'-code');while(cg.firstChild)cg.removeChild(cg.firstChild);
   s.code.forEach(function(l,k){var t=mk('text',{x:p.codex,y:p.codey+k*15.5,'font-size':11.5,fill:'#cf222e','font-family':'Menlo, DejaVu Sans Mono, monospace'},cg);t.textContent=l;t.setAttribute('xml:space','preserve');fit(t,530);});
+  var pg=$(id+'-pk');if(pg){while(pg.firstChild)pg.removeChild(pg.firstChild);drawpk(pg,p,s.pk);}
   var cap=$(id+'-cap');cap.textContent=b.cap;fit(cap,1230);
   var cap2=$(id+'-cap2');cap2.textContent=b.cap2||'';fit(cap2,1230);
   $(id+'-ctr').textContent=(i+1)+' / '+p.beats.length;
@@ -342,13 +374,13 @@ PANELS = [
          [('rv', 'HCCHAR', '0x00020008'), ('rv', 'HCTSIZ', '0x40080000'), ('hs', 'SSPLIT + OUT 0 B', 'r', P_),
           ('hs', 'CSPLIT', 'r', P_), ('hs', 'ACK', 'l'), ('rv', 'HCINT', '0x00000021')]),
         ('GET_DESCRIPTOR(设备, 18)：80 06 00 01 00 00 12 00；split 时 control() 按 mps 8 一包一包发：8 + 8 + 2（DATA1/0/1）',
-         '回 … 7a 2a 47 8a 01 00 00 01 00 01：idVendor 0x2a7a · idProduct 0x8a47 · bcdDevice 1.00 · 1 个配置',
+         '回 … 7a 2a 47 8a 01 00 00 01 00 01：idVendor 0x2a7a · idProduct 0x8a47 · bcdDevice 0x0001 · iProduct 1 · 1 个配置',
          [('rv', 'HCCHAR', '0x00028008'), ('cv', 'ctrlbuf', '80 06 00 01 00 00 12 00'),
           ('rv', 'HCTSIZ', '0x40080008'), ('hs', 'DATA1 8 B', 'l'), ('hs', 'DATA0 8 B', 'l'), ('hs', 'DATA1 2 B', 'l'),
           ('rv', 'HCTSIZ', '0x40080002'),
           ('cv', 'desc', '设备 18 B · 2a7a:8a47'), ('code', ['12 01 10 01 00 00 00 08   bLength 类型 bcdUSB class sub proto mps0',
-                                                          '7a 2a 47 8a 01 00        idVendor idProduct bcdDevice',
-                                                          '00 00 01                 iManufacturer iProduct iSerial · bNumConfigurations=1',
+                                                          '7a 2a 47 8a 01 00        idVendor 2a7a · idProduct 8a47 · bcdDevice 0001',
+                                                          '00 01 00 01              iManufacturer 0 · iProduct 1 · iSerial 0 · 1 个配置',
                                                           '每包 HCTSIZ0：40080008 → 00080008 → 40080002'])]),
         ('SET_ADDRESS(4)：SETUP 00 05 04 00 00 00 00 00 —— 写 · 标准 · 设备，bRequest 5，wValue 4；没有数据阶段',
          '状态阶段（IN 0 字节）完成之后键盘才改用地址 4；之后 HCCHAR0.DEVADDR（b28:22）= 4',
