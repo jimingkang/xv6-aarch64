@@ -423,25 +423,26 @@ USB 键盘（低速 1.5 Mb/s）
     \draw[rounded corners=3pt, draw=gray!60, fill=gray!4] (-2,-2) rectangle (70,74);
     \node[lab, anchor=north west] at (-1,73.5) {BCM2837 SoC};
     \draw[rounded corners=3pt, draw=gray!60, fill=gray!4] (76,20) rectangle (112,74);
-    \node[lab, anchor=north west] at (77,73.5) {LAN9514（板载）};
+    \node[lab, anchor=north west] at (77,73.5) {LAN7515（板载，3B+）};
     % SoC
     \node[hbox, minimum width=22mm, minimum height=36mm, text width=20mm] (cpu) at (11,52) {ARM\\Cortex-A53\\[2pt]\file{usbkbd.c}\\\file{usb.c}\\\file{dwc2.c}};
     \node[gbox, minimum width=30mm, minimum height=9mm, text width=30mm] (ram) at (48,6) {SDRAM\\8 字节报告缓冲};
     \node[hbox, text width=30mm, minimum height=44mm] (dwc) at (48,48) {};
     \node[font=\small\bfseries, anchor=north] at (48,69.5) {DWC2 主机控制器};
     \node[lab, anchor=north] at (48,65) {\code{0x3f980000}，IRQ 9};
-    \node[box, font=\scriptsize, text width=26mm, minimum height=6mm] (c0) at (48,58) {ch0：control（枚举）};
-    \node[box, font=\scriptsize, text width=26mm, minimum height=6mm, fill=orange!15] (c6) at (48,50) {ch6：interrupt-IN（键盘）};
-    \node[box, font=\scriptsize, text width=26mm, minimum height=6mm] (c4) at (48,42) {ch4：bulk-IN（MT7601U）};
-    \node[lab, align=center] at (48,32.5) {每个 channel：\code{HCCHAR HCSPLT}\\\code{HCTSIZ HCDMA HCINT}};
+    \node[box, font=\scriptsize, text width=26mm, minimum height=5.5mm] (c0) at (48,57) {ch0：control（枚举）};
+    \node[box, font=\scriptsize, text width=26mm, minimum height=5.5mm, fill=orange!15] (c6) at (48,51) {ch6：interrupt-IN（键盘）};
+    \node[box, font=\scriptsize, text width=26mm, minimum height=5.5mm] (c7) at (48,45) {ch7：interrupt-IN（Hub）};
+    \node[box, font=\scriptsize, text width=26mm, minimum height=5.5mm] (c4) at (48,39) {ch1--5：bulk（MT7601U）};
+    \node[lab, align=center] at (48,31.5) {每个 channel：\code{HCCHAR HCSPLT}\\\code{HCTSIZ HCDMA HCINT}};
     \node[blk, text width=20mm] (ic) at (11,14) {中断控制器\\IRQ 9};
     % hub
-    \node[hbox, text width=30mm, minimum height=14mm] (hub) at (94,60) {根 Hub（高速）\\\code{0424:2514}};
+    \node[hbox, text width=30mm, minimum height=14mm] (hub) at (94,60) {第一级 Hub（高速）\\\code{0424:2514}，地址 1};
     \node[box, text width=30mm, minimum height=9mm, fill=orange!10] (tt) at (94,44) {事务转换器 TT\\高速 $\leftrightarrow$ 全速/低速};
-    \node[box, text width=30mm, minimum height=9mm] (h2) at (94,28) {port 1：子 Hub\\→ 以太网 \code{0424:7800}};
+    \node[box, font=\scriptsize, text width=31mm, minimum height=10mm] (h2) at (94,28.5) {口 1：第二级 Hub（地址 2）\\→ 口 1：以太网 LAN7800\\\code{0424:7800}（地址 8）};
     % keyboard
-    \node[hbox, text width=26mm, minimum height=12mm] (kb) at (132,44) {USB 键盘接收器\\\code{2a7a:8a47}\\低速 1.5\,Mb/s};
-    \node[lab] at (132,33) {hub port 3};
+    \node[hbox, text width=26mm, minimum height=12mm] (kb) at (137,44) {USB 键盘接收器\\\code{2a7a:8a47}\\低速 1.5\,Mb/s};
+    \node[lab, align=center] at (137,33) {插在第一级 Hub 口 3\\地址 4，EP1 IN 0x81};
     % edges
     \draw[ctl] (cpu.east |- c0) -- node[lab, above]{MMIO} (c0.west -| 33,0);
     \draw[data] (dwc.east |- hub) -- node[lab, above, text=orange!50!black]{480 Mb/s} (hub.west);
@@ -449,10 +450,10 @@ USB 键盘（低速 1.5 Mb/s）
     \draw[data] (tt.east) -- node[lab, below, text=orange!50!black]{1.5 Mb/s} (kb.west);
     \draw[gray!60, thick] (hub.west) ++(0,-3) -- ++(-1.5,0) |- (h2.west);
     \draw[data] (dwc.south) -- node[lab, right, text=orange!50!black]{DMA：\code{0xC0000000|PA}} (ram.north);
-    \draw[evt] ([yshift=3mm]dwc.south west) -- node[lab, above]{HAINT} ++(-6,0) |- (ic.east);
+    \draw[evt] ([yshift=3mm]dwc.south west) -- ++(-6,0) node[lab, left]{HAINT} |- (ic.east);
     \draw[evt] (ic.north) -- (cpu.south);
   \end{tikzpicture}
-  \caption{USB 键盘的硬件路径。DWC2 用 host channel 发起事务、用 DMA 读写内存；树莓派 3 的 USB 口都在板载 LAN9514 Hub 后面，低速键盘与 Hub 之间靠事务转换器（TT）完成速率转换}
+  \caption{USB 键盘的硬件路径。DWC2 用 host channel 发起事务、用 DMA 读写内存；树莓派 3B+ 的 USB 口都在板载 LAN7515 后面（芯片里是 Hub \code{424:2514} 地址 1 → 第二级 Hub 地址 2 → 网卡 LAN7800 地址 8；3B 上是 LAN9514）。低速键盘插在第一级 Hub 的口 3，枚举后是地址 4，与 Hub 之间靠事务转换器（TT）完成速率转换}
   \label{fig:usb-hw}
 \end{figure}
 
@@ -768,31 +769,34 @@ PID 决定了一个包在事务里扮演什么角色，表~\ref{tab:usb-pids} �
       [7] \code{bMaxPacketSize0}＝8\\{}
       [8] \code{idVendor}＝\code{2a7a}\\{}[10] \code{idProduct}＝\code{8a47}};
     \node[d=52mm] (cfg) at (10,60) {\textbf{配置描述符}（9 B，类型 2）\\{}
-      [2] \code{wTotalLength}：整串描述符的长度\\{}
-      [4] \code{bNumInterfaces}＝2\\{}[5] \code{bConfigurationValue}＝1};
+      [2] \code{wTotalLength}＝59：整串描述符的长度\\{}
+      [4] \code{bNumInterfaces}＝2\\{}[5] \code{bConfigurationValue}＝1\\{}
+      [7] \code{bmAttributes}＝\code{a0}\quad [8] 100\,mA};
     \node[d=46mm, sel] (if0) at (20,39) {\textbf{接口 0}（9 B，类型 4）\\{}
       [5] class＝3 HID\\{}[6] subclass＝1 Boot\\{}
       [7] protocol＝1 键盘};
-    \node[d=46mm] (hid0) at (30,20) {HID 描述符（类型 \code{0x21}）\\报告描述符长度等};
+    \node[d=46mm] (hid0) at (30,20) {HID 描述符（类型 \code{0x21}）\\{}[7] 报告描述符长度＝64 B};
     \node[d=50mm, sel] (ep0) at (30,9) {\textbf{端点}（7 B，类型 5）\\{}
       [2] \code{0x81}：IN，端点 1\\{}
       [3] 属性＝3 interrupt\quad [4] MPS＝8\\{}[6] \code{bInterval}＝10（ms）};
-    \node[d=44mm] (if1) at (88,39) {\textbf{接口 1}（9 B）\\class＝3，protocol＝2（鼠标）\\或 0（多媒体键等）};
-    \node[d=40mm] (ep1) at (98,20) {端点 \code{0x82}：interrupt-IN};
+    \node[d=44mm] (if1) at (88,39) {\textbf{接口 1}（9 B，类型 4）\\class/subclass/protocol＝3/0/0\\多媒体键，xv6 不绑定};
+    \node[d=40mm] (hid1) at (98,27) {HID 描述符：报告描述符 128 B};
+    \node[d=40mm] (ep1) at (98,18) {端点 \code{0x82}：interrupt-IN\\MPS＝4，\code{bInterval}＝10};
     \draw[tree] (dev.south west) ++(3,0) |- (cfg.west);
     \draw[tree] (cfg.south west) ++(3,0) |- (if0.west);
     \draw[tree] (cfg.east) -| (if1.north);
     \draw[tree] (if0.south west) ++(3,0) |- (hid0.west);
     \draw[tree] (if0.south west) ++(3,0) |- (ep0.west);
+    \draw[tree] (if1.south west) ++(3,0) |- (hid1.west);
     \draw[tree] (if1.south west) ++(3,0) |- (ep1.west);
     % byte stream
-    \node[lab, anchor=west] at (0,-14) {\code{GET\_DESCRIPTOR(Configuration, wTotalLength)} 一次返回的字节串，逐项按 \code{bLength} 前进：};
+    \node[lab, anchor=west] at (0,-14) {\code{GET\_DESCRIPTOR(Configuration, 59)} 一次返回的 59 字节，逐项按 \code{bLength} 前进：};
     \foreach \x/\w/\t/\c in {0/14/配置 9/structurecolor!10, 14/14/接口0 9/orange!20, 28/14/HID 9/structurecolor!5, 42/12/端点 7/orange!20, 54/14/接口1 9/gray!10, 68/14/HID 9/gray!5, 82/12/端点 7/gray!10}{
       \draw[fill=\c, draw=gray!60] (\x,-23) rectangle ++(\w,6) node[midway]{\t};
     }
     \node[lab, anchor=west, align=left] at (96,-20) {只在接口 0 范围内\\挑 interrupt-IN 端点};
   \end{tikzpicture}
-  \caption{一个 USB 键盘接收器的描述符层次（示意，方括号里是字节偏移；VID/PID 取自真机日志）。驱动按类别匹配，而不是按 VID/PID：先找 class/subclass/protocol＝3/1/1 的 Boot Keyboard 接口，再只在这个接口里找 interrupt-IN 端点}
+  \caption{一个 USB 键盘接收器的描述符层次（方括号里是字节偏移；数值都取自真机日志）。驱动按类别匹配，而不是按 VID/PID：先找 class/subclass/protocol＝3/1/1 的 Boot Keyboard 接口，再只在这个接口里找 interrupt-IN 端点}
   \label{fig:usb-desc}
 \end{figure}
 
