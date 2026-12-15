@@ -1053,7 +1053,7 @@ ENUM_ORDER = [
     ('③ 配置', '地址 4\n接口、端点一起读', B_, [
         ('660', '4', 'GET_DESCRIPTOR(配置, 9)', '80 06 00 02 00 00 09 00', 'wValue 0x0200 = 类型 2、索引 0；读到 wTotalLength = 59、2 个接口、配置号 1'),
         ('681', '4', 'GET_DESCRIPTOR(配置, 59)', '80 06 00 02 00 00 3b 00', '配置 + 接口 0 + HID + 端点 0x81 + 接口 1 + HID + 端点 0x82'),
-        ('693、714', '4', '再读一次 9 和 59', '（同上）', '多余：Hub 扫口时判断是不是 HID 读了一遍，HID 配置路径又读一遍'),
+        ('693、714', '4', '再读一次 9 和 59', '（同上）', '旧内核多余的一次（扫口探测读一遍，HID 路径又读一遍）；现在复用第一次读到的，已去掉'),
         ('720', '—', '解析（不发请求）', '', '接口 0 = 3/1/1 boot 键盘，中断 IN EP1，mps 8，间隔 10 ms → 值得启用'),
         ('723–725', '4', 'SET_CONFIGURATION(1)', '00 09 01 00 00 00 00 00', 'wValue = 描述符里的 bConfigurationValue（不是索引）；EP1、EP2 启用，DATA0 复位'),
     ]),
@@ -1099,6 +1099,108 @@ def enum_order(d, y):
     return y
 
 
+def topo(d, y):
+    d.t(CX + 22, y + 20, '拓扑：根口 → Hub 1 → 键盘（口 = 物理，地址 = 逻辑；设备 ⊃ 配置 ⊃ 接口 ⊃ 端点，EP0 在配置外）',
+        13.5, '#1f2328', bold=True)
+    y0 = y + 40
+    dash = lambda x, yy, w, h, col, fill='#fff': d.o.append(
+        f'<rect x="{x}" y="{yy}" width="{w}" height="{h}" rx="5" fill="{fill}" stroke="{col}" stroke-width="1.4" stroke-dasharray="5 3"/>')
+    wire = lambda pts: d.o.append('<path d="M' + ' L'.join(f'{a},{b}' for a, b in pts) +
+                                  '" fill="none" stroke="#57606a" stroke-width="5" stroke-linejoin="round"/>')
+    port = lambda x, yy, lab: (d.r(x - 9, yy - 9, 18, 18, '#57606a', '#24292f', 1.2, 2),
+                               d.t(x, yy + 4, lab, 10, '#fff', 'middle', True))
+
+    def ep(x, yy, w, name, note, col):
+        dash(x, yy, w, 28, col)
+        d.t(x + 10, yy + 19, name, 11.5, col, bold=True, mono=True)
+        d.t(x + 104, yy + 19, note, 11, '#1f2328')
+
+    def device(x, w, h, title, addr, col, fill):
+        d.r(x, y0, w, h, fill, col, 1.8, 8)
+        d.t(x + 14, y0 + 22, title, 13, col, bold=True)
+        dash(x + w - 132, y0 + 8, 118, 24, col)
+        d.t(x + w - 73, y0 + 25, addr, 12, col, 'middle', True)
+
+    # root
+    rx, rw = CX + 22, 130
+    d.r(rx, y0 + 60, rw, 92, '#f6f8fa', GREY_S, 1.4, 8)
+    d.t(rx + rw / 2, y0 + 84, 'DWC2 主机', 13, '#1f2328', 'middle', True)
+    d.t(rx + rw / 2, y0 + 104, '根口 HPRT0', 11.5, GREY_S, 'middle')
+    d.t(rx + rw / 2, y0 + 122, '只有 1 个口', 11, GREY_S, 'middle')
+    d.t(rx + rw / 2, y0 + 140, '主机没有地址', 11, GREY_S, 'middle')
+    py = y0 + 106
+    port(rx + rw, py, 'R')
+    # hub 1
+    hx, hw, hh = CX + 262, 460, 300
+    device(hx, hw, hh, 'Hub 424:2514（LAN7515 第一级）', '地址 1', P_, '#fbf8ff')
+    port(hx, py, '↑')
+    wire([(rx + rw + 9, py), (hx - 9, py)])
+    d.t((rx + rw + hx) / 2, py - 26, '根口', 11, GREY_S, 'middle', True)
+    d.t((rx + rw + hx) / 2, py - 12, '（地址 1）', 11, P_, 'middle', True)
+    d.t((rx + rw + hx) / 2, py + 26, '高速', 10.5, GREY_S, 'middle')
+    ep(hx + 16, y0 + 44, hw - 32, 'EP0', '控制 · mps 64 · 设备级，不属于任何配置', O_)
+    d.r(hx + 16, y0 + 84, hw - 32, 176, '#fff', B_, 1.4, 6)
+    d.t(hx + 28, y0 + 103, '配置 1 · 41 B · 自供电 · 远程唤醒（bmAttributes e0）', 12, B_, bold=True)
+    d.r(hx + 28, y0 + 114, hw - 56, 136, '#fff', G_, 1.4, 6)
+    d.t(hx + 40, y0 + 133, '接口 0 · class 9（Hub）', 12, G_, bold=True)
+    d.t(hx + 40, y0 + 151, '备用设置 0 = 单 TT · 1 = 多 TT（xv6 用 0）', 11, GREY_S)
+    ep(hx + 40, y0 + 162, hw - 80, 'EP1 IN 0x81', '中断 · 1 B · 256 ms · 端口变化位图 ← ch7', P_)
+    d.t(hx + 40, y0 + 212, '两个备用设置各带一个同样的 EP1 IN', 11, GREY_S)
+    d.t(hx + 40, y0 + 230, '配置描述符 41 B = 9 + (9 + 7) × 2', 11, GREY_S)
+    pyb = y0 + hh
+    pxs = {k: hx + 70 + (k - 1) * 100 for k in range(1, 5)}
+    for k, px in pxs.items():
+        port(px, pyb, str(k))
+    d.t(hx + 16, pyb - 16, '下游口：', 11, '#1f2328', bold=True)
+    d.t(pxs[2], pyb - 16, '空', 10.5, GREY_S, 'middle')
+    d.t(pxs[4], pyb - 16, '空', 10.5, GREY_S, 'middle')
+    # keyboard
+    kx = hx + hw + 30
+    kw = CX + CW - 22 - kx
+    device(kx, kw, hh, '键盘 2a7a:8a47（低速 1.5 Mb/s）', '地址 4', R_, '#fff8f8')
+    ep(kx + 16, y0 + 44, kw - 32, 'EP0', '控制 · mps 8 · 设备级；枚举全靠它 ← ch0', O_)
+    d.r(kx + 16, y0 + 84, kw - 32, 200, '#fff', B_, 1.4, 6)
+    d.t(kx + 28, y0 + 103, '配置 1 · 59 B · 总线供电 100 mA · 远程唤醒（a0 32）', 12, B_, bold=True)
+    iw = (kw - 32 - 36) / 2
+    for k, (nm, sub, hid, epn, epnote, col) in enumerate((
+            ('接口 0 · 3/1/1', 'boot 键盘 → usbkbd 驱动', 'HID 描述符 · 报告描述符 64 B', 'EP1 IN 0x81', '中断 8 B · 10 ms ← ch6', R_),
+            ('接口 1 · 3/0/0', '多媒体键 · xv6 不用', 'HID 描述符 · 报告描述符 128 B', 'EP2 IN 0x82', '中断 4 B · 10 ms', GREY_S))):
+        ix = kx + 28 + k * (iw + 12)
+        d.r(ix, y0 + 114, iw, 160, '#fff', G_, 1.4, 6)
+        d.t(ix + 12, y0 + 133, nm, 12, G_, bold=True, mono=False)
+        d.t(ix + 12, y0 + 151, sub, 11, GREY_S)
+        d.r(ix + 12, y0 + 162, iw - 24, 26, '#f6f8fa', '#d0d7de', 1, 4)
+        d.t(ix + 22, y0 + 180, hid, 10.5, GREY_S)
+        dash(ix + 12, y0 + 198, iw - 24, 28, col)
+        d.t(ix + 22, y0 + 217, epn, 11.5, col, bold=True, mono=True)
+        d.t(ix + 22, y0 + 246, epnote, 11, '#1f2328')
+        d.t(ix + 22, y0 + 264, '（属于接口 %d）' % k, 10.5, GREY_S)
+    kpx = kx + 60
+    port(kpx, pyb, '↑')
+    wire([(pxs[3], pyb + 9), (pxs[3], pyb + 40), (kpx, pyb + 40), (kpx, pyb + 9)])
+    d.t((pxs[3] + kpx) / 2, pyb + 60, '口 3（地址 4）· 低速，走 split', 11, R_, 'middle', True)
+    # hub 2 + LAN7800 (summary)
+    by = pyb + 66
+    wire([(pxs[1], pyb + 9), (pxs[1], by + 22), (hx + 120, by + 22)])
+    d.t(pxs[1] + 8, pyb + 30, '口 1（地址 2）', 11, P_, bold=True)
+    d.r(hx + 120, by, 250, 44, '#fbf8ff', P_, 1.4, 6)
+    d.t(hx + 132, by + 19, 'Hub 424:2514（第二级）· 地址 2', 11.5, P_, bold=True)
+    d.t(hx + 132, by + 36, 'EP0 · 配置 1 · 接口 0 · EP1 IN · 3 个口', 10.5, GREY_S)
+    wire([(hx + 370, by + 22), (hx + 450, by + 22)])
+    d.t(hx + 410, by + 14, '口 1（地址 8）', 10.5, GREY_S, 'middle', True)
+    d.r(hx + 450, by, 300, 44, '#f6f8fa', GREY_S, 1.4, 6)
+    d.t(hx + 462, by + 19, '网卡 LAN7800 424:7800 · 地址 8', 11.5, '#1f2328', bold=True)
+    d.t(hx + 462, by + 36, 'EP0 · 配置 1 · 接口 0 · 批量 IN/OUT + 中断 IN', 10.5, GREY_S)
+    ly = by + 72
+    items = [('#57606a', '方块 / 粗线 = 物理口和线'), (P_, '虚线框 = 地址（SET_ADDRESS 分配）'), (B_, '蓝框 = 配置（SET_CONFIGURATION 选）'),
+             (G_, '绿框 = 接口（驱动绑定的单位）'), (R_, '虚线小框 = 端点（← 用它的通道）')]
+    for k, (col, txt) in enumerate(items):
+        x = CX + 40 + k * 262
+        d.r(x, ly - 11, 12, 12, '#fff', col, 1.6, 2)
+        d.t(x + 18, ly, txt, 11, '#1f2328')
+    return ly + 10
+
+
 def concept_card(d, y):
     rows = sum(len(r) for _, _, r in CONCEPT)
     y0 = y
@@ -1115,6 +1217,7 @@ def concept_card(d, y):
             d.t(CX + 140, yy, what, 12.5, '#1f2328')
             d.t(CX + 640, yy, note, 12, '#555')
     yy = pace(d, yy + 24)
+    yy = topo(d, yy + 24)
     yy = enum_order(d, yy + 24)
     yy = jk_timing(d, yy + 24)
     h = yy - y0 + 10
