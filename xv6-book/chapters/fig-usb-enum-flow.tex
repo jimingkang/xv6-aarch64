@@ -32,7 +32,7 @@
     \fill[enumstgE,rounded corners=2pt] (-16,183) rectangle (164,205);
   \end{scope}
   \node[eband] at (-14,-8) {阶段 1：控制器上电，进入主机模式};
-  \node[eband] at (-14,26) {阶段 2：认出根 Hub 与外部 Hub，给下游端口供电};
+  \node[eband] at (-14,26) {阶段 2：认出根口上的第一级 Hub（地址 1），给下游端口供电};
   \node[eband] at (-14,78) {阶段 3：扫描 Hub 端口，判断速度并建立路由};
   \node[eband] at (-14,136) {阶段 4：地址、描述符与 Boot Keyboard 接口匹配};
   \node[eband] at (-14,186) {阶段 5：注册设备、绑定驱动、武装 interrupt-IN};
@@ -47,7 +47,7 @@
   \draw[eflow] (a3) -- (a4);
 
   % ---- 阶段 2
-  \node[estep] (b1) at (0,44) {读根设备\\描述符};
+  \node[estep] (b1) at (0,44) {读根口上设备\\的描述符};
   \node[edec]  (b2) at (30,44) {class 是\\9（Hub）？};
   \node[estep] (b3) at (60,44) {\code{SET\_CONFIGURATION}\\配置这一层 Hub};
   \node[estep] (b4) at (90,44) {读 Hub 描述符\\取端口数量};

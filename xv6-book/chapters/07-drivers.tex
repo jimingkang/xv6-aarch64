@@ -517,31 +517,31 @@ USB 键盘（低速 1.5 Mb/s）
     \node[dev,fill=red!5,draw=red!65!black] (dwc2) at (0,88)
       {\textbf{DWC2 USB 主机控制器}\\Host Controller};
     \node[dev,fill=structurecolor!8,draw=structurecolor!70!black] (root) at (0,62)
-      {\textbf{Root Hub（根集线器）}\\port 1};
+      {\textbf{Root Hub（根集线器，DWC2 内置）}\\\reg{HPRT0}：1 个口，没有地址};
     \node[dev,fill=green!10,draw=green!45!black] (ext) at (0,34)
-      {\textbf{External Hub（外部集线器）}\\VID/PID \code{0424:2514}，addr 2};
+      {\textbf{第一级 Hub（LAN7515 内）}\\VID/PID \code{0424:2514}，addr 1};
     \node[dev,fill=blue!8,draw=blue!55!black] (kbd) at (0,5)
       {\textbf{USB Keyboard（HID）}\\VID/PID \code{2a7a:8a47}，addr 4\\low speed，1.5\,Mbit/s};
 
     \begin{scope}[on background layer]
       \node[draw=gray!55,fill=gray!3,rounded corners=3pt,
-        fit=(dwc2)(root),inner sep=6mm,label={[font=\scriptsize\bfseries]above:SoC / 主板}] {};
+        fit=(dwc2)(root),inner sep=6mm,label={[font=\scriptsize\bfseries, anchor=south west]north west:BCM2837 SoC：DWC2 = 主机控制器 + 根 Hub}] {};
       \node[draw=green!40!black,fill=green!2,rounded corners=3pt,
-        fit=(ext),inner sep=5mm,label={[font=\scriptsize\bfseries]above:外部扩展}] {};
+        fit=(ext),inner sep=5mm,label={[font=\scriptsize\bfseries, anchor=south west]north west:LAN7515（板载，3B+）}] {};
       \node[draw=blue!45!black,fill=blue!2,rounded corners=3pt,
-        fit=(kbd),inner sep=5mm,label={[font=\scriptsize\bfseries]above:USB 键盘设备}] {};
+        fit=(kbd),inner sep=5mm,label={[font=\scriptsize\bfseries, anchor=south west]north west:USB 键盘设备}] {};
     \end{scope}
 
-    \draw[phy] (dwc2.south) -- node[flabel,right]{high/full speed} (root.north);
-    \draw[phy] (root.south) -- node[flabel,right]{high speed} (ext.north);
+    \draw[phy] (dwc2.south) -- node[flabel,right]{片内} (root.north);
+    \draw[phy] (root.south) -- node[flabel,right]{根口\\high speed} (ext.north);
     \draw[phy] (ext.south) -- node[flabel,right]{port 3\\low speed} (kbd.north);
 
     % Hub status path: the interrupt endpoint reports a change bitmap; only
     % then does the worker read the affected port status.
-    \draw[flow] (dwc2.west) to[out=190,in=170]
-      node[flabel,left]{1. 提交 Hub\\interrupt-IN} (root.west);
-    \draw[flow] (root.east) to[out=10,in=-10]
-      node[flabel,right]{2. port 1 change\\bitmap / IRQ} (dwc2.east);
+    \draw[flow] (dwc2.west) to[out=180,in=180,looseness=2.1]
+      node[flabel,left,pos=0.35]{1. 提交 Hub\\interrupt-IN（ch7）} (ext.west);
+    \draw[flow] (ext.east) to[out=0,in=0,looseness=2.1]
+      node[flabel,right,pos=0.65]{2. port 3 change\\bitmap / IRQ} (dwc2.east);
 
     % Low-speed transfers are executed by the hub transaction translator.
     \draw[flow] (dwc2.west) to[out=205,in=155]
@@ -557,12 +557,12 @@ USB 键盘（低速 1.5 Mb/s）
   \caption{USB 键盘的物理连接与 split transaction 数据路径。实线表示总线连接和
   速率，红色虚线表示一次端口变化通知以及低速事务的 SSPLIT--设备响应--CSPLIT
   往返。Hub interrupt-IN不是设备主动把数据推给 CPU，而是 DWC2 周期提交事务；
-  端口变化完成后才产生 host-channel IRQ}
+  端口变化完成后才产生 host-channel IRQ。根 Hub 是 DWC2 自带的（\reg{HPRT0}），键盘挂在 LAN7515 第一级 Hub（地址 1）的 port 3，split 也由这个 Hub 的 TT 完成；完整拓扑见图~\ref{fig:usb-topo}}
   \label{fig:usb-kbd-topology}
 \end{figure}
 
 图~\ref{fig:usb-hw}从控制器内部展示 channel、DMA 和 IRQ，
-图~\ref{fig:usb-kbd-topology}则从外部连接展示两级 Hub、链路速率和一次 split
+图~\ref{fig:usb-kbd-topology}则从外部连接展示根 Hub、第一级 Hub、链路速率和一次 split
 事务。有几个特点和前面的 Wi-Fi、摄像头都不一样：
 
 \paragraph{主机发起一切.} USB 是严格的主从结构，设备永远不能主动说话。即使是名为“interrupt”的传输类型，也只是“主机承诺每隔 \code{bInterval} 毫秒来问一次”：主机发 IN 令牌，设备有数据就回 DATA，没有就回 NAK。所谓“键盘中断”，其实是主机控制器替 CPU 轮询，问到数据后才用 IRQ 9 通知 CPU。
@@ -648,7 +648,7 @@ IRQ 9 -> dwc2_irq -> dwc2_interrupt_urb_work # 硬中断只 schedule_work
 上面五层是“数据通路”，还有一层\emph{横向}的注册/绑定机制把它们接起来，即 \file{device.c} 的 \code{struct bus\_type}。USB core 向设备模型注册一条名为 \code{usb} 的总线（\code{usb\_bus}，带 \code{match}/\code{probe}/\code{remove}/\code{modalias} 四个钩子），类驱动 \code{usb\_register\_driver()}、枚举出的设备 \code{usb\_device\_register()} 分别把自己挂上去；一旦设备和驱动在总线上相遇，\code{usb\_match()} 按 class/subclass/protocol 或 ID 表判定匹配，\code{usb\_probe()} 调用类驱动的 \code{probe()}。热插拔与自动装载正来自这一层：匹配失败时 \code{modalias} 生成 \code{usb:cXXsXXpXX} 触发 \code{request\_module()} 去加载对应的 \code{.ko}（详见 §\ref{sec:usb-hotplug} 与 §\ref{sec:usb-mouse-autoload} 鼠标自动装载一节）。
 
 \paragraph{与 Linux 的对应与简化.}
-表~\ref{tab:usb-stack-map} 给出每层对应的 Linux 路径。本项目有两处刻意的简化：其一，没有独立的 \code{usb\_hcd} 对象，也没有单独的 hub-driver 层——\file{dwc2.c} 同时充当 platform 驱动（HCD）、根 Hub 的模拟者（\code{dwc2\_root\_hub} 复用自己的 \code{dwc2\_usb\_ops}）和总线枚举者；其二，\code{usb\_host\_ops} 把异步 URB 接口和遗留的同步 \code{control}/\code{bulk} 混在同一张表里，类驱动在枚举阶段可以直接调用同步接口，运行期才走 URB。
+表~\ref{tab:usb-stack-map} 给出每层对应的 Linux 路径。本项目有两处刻意的简化：其一，没有独立的 \code{usb\_hcd} 对象，也没有单独的 hub-driver 层——\file{dwc2.c} 同时充当 platform 驱动（HCD）、第一级 Hub 的代表（变量名 \code{dwc2\_root\_hub} 是历史叫法，指的是根口上地址 1 的外部 Hub，复用自己的 \code{dwc2\_usb\_ops}）和总线枚举者；其二，\code{usb\_host\_ops} 把异步 URB 接口和遗留的同步 \code{control}/\code{bulk} 混在同一张表里，类驱动在枚举阶段可以直接调用同步接口，运行期才走 URB。
 
 \begin{table}[htbp]
   \centering
@@ -1060,7 +1060,7 @@ for(int off = 0; off + 9 <= total && ctrl_buf[off] >= 2; off += ctrl_buf[off]){
     \draw[call] (45,50) -- node[callmsg,above]{初始化锁、IRQ work、\code{dwc2\_periodic\_wq}；调用 \code{dwc2\_init()}} (45,50);
     \node[log] at (78,50) {dwc2: firmware USB HCD power on};
 
-    \node[phase] at (-16,56) {B. ch0 同步控制传输：初始化根 Hub};
+    \node[phase] at (-16,56) {B. ch0 同步控制传输：根口与第一级 Hub};
     \draw[call] (45,62) -- node[callmsg,above]{\code{usb\_firmware\_power\_on()}；core reset；host/DMA/IRQ enable} (45,62);
     \node[log] at (78,62) {dwc2: host-channel IRQ enabled};
     \draw[call] (45,70) -- node[callmsg,above]{root port power/reset；\code{get\_device\_descriptor(0)}} (45,70);

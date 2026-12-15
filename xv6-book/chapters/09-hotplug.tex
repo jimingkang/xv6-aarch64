@@ -83,7 +83,7 @@ dwc2: hub ch7 first IRQ hcint=... hctsiz=...
 
 一次真机热插 port 3 键盘时，连接位图从 \code{0x2} 变为 \code{0xa}：
 \code{0x2} 表示 port 1 已连接，\code{0xa} 则表示 port 1 和 port 3 已连接，
-位图的 bit 号就是 root hub 的端口号，所以新增设备来自 port 3。Hub
+位图的 bit 号就是第一级 Hub（地址 1）的端口号，所以新增设备来自 port 3。Hub
 interrupt URB 通知 worker 后，可看到类似日志：
 
 \begin{txtcode}
@@ -122,7 +122,7 @@ usbkbd: channel 6 transfer error; rearming
 dwc2: control data failed req=0 addr=1 result=-1
 \end{txtcode}
 
-其中 \code{req=0, addr=1} 是事件 worker 向根 Hub 发端口
+其中 \code{req=0, addr=1} 是事件 worker 向第一级 Hub（地址 1）发端口
 \code{GET\_STATUS}，并不是周期拓扑轮询出错了。这里的根因很隐蔽：早期实现把
 4 字节的端口状态数组放在 worker 的内核栈上，又直接把它交给 DWC2 做 DMA。
 缓存维护按 64 字节 cache line 向外取整，\emph{invalidate} 时会把同一条
