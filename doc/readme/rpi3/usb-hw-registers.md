@@ -11,6 +11,7 @@
 | [images/usbkbd-log-analysis.svg](images/usbkbd-log-analysis.svg) | 真机 + QEMU 日志逐段解码：SETUP 字节 → 线上包 → 主机寄存器值 → Hub/键盘内部变化 |
 | [images/usb-chirp-timing.svg](images/usb-chirp-timing.svg) | 连接与复位期间的 D+/D− 波形：高速 Chirp 握手、全速、低速三种情况，对照日志里的 Hub 口状态值 |
 | [images/usbkbd-ahb-path.svg](images/usbkbd-ahb-path.svg) | 以 DWC2 的 AHB 从口 / 主口为骨架：寄存器、DMA、中断线、UTMI+/PHY、D+/D−、TT 到键盘，一次按键的 11 步各走哪条路 |
+| [images/dwc2-ahb-reg-control.svg](images/dwc2-ahb-reg-control.svg) | 按 AHB 主/从口框图展开：寄存器组 → 通道协议引擎 → 线上 SPLIT/IN/DATA 每个字段来自哪个寄存器 → HCINT 回到中断线 |
 
 ## 1. 板级：DWC2 为什么只能当主机
 
@@ -466,6 +467,19 @@ CPU 只能把请求写成寄存器值和 DDR 缓冲区，由控制器去跑事�
 * ② 主口只在键盘有报告时搬 8 字节；没按键时 TT 交回 NAK（`HCINT6=0x12`），主口一个字节都不传。
 * 报告 `00 00 0f 00 00 00 00 00` 的 CRC16 是 `BF 0B`；中断 SSPLIT 的 CRC5 是 `11000`，CSPLIT 是 `00011`（S=1 低速，ET=11 中断）。
 
+## 11. 寄存器怎样控制 USB 设备
+
+![寄存器怎样控制 USB 设备](images/dwc2-ahb-reg-control.svg)
+
+上半部沿用“DWC2 的两个 AHB 口”框图：A53 经地址桥、互连、AXI→AHB 桥进 DWC2 的 **从口**（①），DWC2 的 **主口** 经 AHB→AXI 桥、互连进 DDR（②），中断线（③）是不走 AHB 的边带信号，经 ARMCTRL 到 core0。
+
+下半部回答“寄存器怎么变成对设备的控制”：
+
+* **CPU 不发包。** 它只把一次事务“描述”进通道寄存器：`HCCHAR` 说是谁（地址、端点、方向、类型、速度、mps），`HCSPLT` 说经哪个 TT，`HCTSIZ` 说多少字节、几个包、什么 PID，`HCDMA` 说数据在哪。最后写 `HCCHAR.CHENA` 就是“开始”。
+* **协议引擎把字段拼成包。** SSPLIT 令牌的 Hub/Port/SC/S/ET 来自 `HCSPLT` 和 `HCCHAR`；IN 令牌的 ADDR/ENDP 来自 `HCCHAR`；CRC5/CRC16 由引擎计算；DATA 经 FIFO 和主口写到 `HCDMA` 指的地址。
+* **结果写回寄存器。** ACK/NAK/NYET/STALL 变成 `HCINT` 的位，再经 `HAINT` → `GINTSTS` → IRQ 9 通知 CPU。中断端点 NAK 后硬件不自动重试，由软件决定何时再布防。
+* **端口级的控制** 是另一组位：`HPRT0.PWR` 开 VBUS，`HPRT0.RST` 让 PHY 在线上打 SE0 复位，`HPRT0.ENA` 之后才发 SOF。Hub 下游口不归 `HPRT0` 管，而是通过控制传输（ch0）发 `SET_FEATURE(PORT_RESET)`，同一套通道寄存器只是 `EPTYPE=控制`、`PID=SETUP`。
+
 ## 重新生成
 
 ```bash
@@ -473,7 +487,8 @@ python3 tools/rpi3_usbkbd_regtimeline_svg.py      # usbkbd-register-timeline.svg
 python3 tools/rpi3_usbkbd_loganalysis_svg.py      # usbkbd-log-analysis.svg
 python3 tools/rpi3_usb_chirp_svg.py                # usb-chirp-timing.svg
 python3 tools/rpi3_usbkbd_ahb_path_svg.py          # usbkbd-ahb-path.svg
-for f in usb-lan7515-board dwc2-register-control usbkbd-register-timeline usbkbd-log-analysis usb-chirp-timing usbkbd-ahb-path; do
+python3 tools/rpi3_dwc2_reg_control_svg.py         # dwc2-ahb-reg-control.svg
+for f in usb-lan7515-board dwc2-register-control usbkbd-register-timeline usbkbd-log-analysis usb-chirp-timing usbkbd-ahb-path dwc2-ahb-reg-control; do
   rsvg-convert doc/readme/rpi3/images/$f.svg -o doc/readme/rpi3/images/$f.png; done
 ```
 
