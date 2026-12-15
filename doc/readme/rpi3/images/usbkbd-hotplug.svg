@@ -1,0 +1,307 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="2664" viewBox="0 0 1920 2664" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif" font-size="13">
+<rect width="1920" height="2664" fill="#fafbfc"/>
+<text x="960.0" y="40" font-size="23" fill="#111" text-anchor="middle" font-weight="bold">QEMU 里热插拔 USB 键盘：Hub 状态变化中断（ch7）→ 工作队列 → 整棵树重新枚举</text>
+<text x="960.0" y="68" font-size="14" fill="#555" text-anchor="middle">拓扑：DWC2 根口 → usb-hub 409:55aa（地址 1，8 口，全速）→ 口 1 usb-kbd 627:1（全速，split 经 TT）。数据取自 logs/qemu-usbkbd-hotplug.log（USBKBD_TRACE=2，QEMU 11.0.0）</text>
+<text x="960.0" y="92" font-size="14" fill="#555" text-anchor="middle">tools/qemu_usbkbd_run.py --hotplug：插入 → 打字 → 拔出 → 再插入 → 再打字。实线 = 请求 / 事件，虚线 = 应答；灰色等宽字 = 线上 SETUP 字节</text>
+<rect x="8" y="234" width="1904" height="1172" rx="10" fill="#d07a1c" fill-opacity="0.04" stroke="#d07a1c" stroke-width="1.6" stroke-dasharray="8 5"/>
+<text x="52" y="258" font-size="16" fill="#d07a1c" text-anchor="start" font-weight="bold">Ⓐ 插入（device_add）</text>
+<rect x="8" y="1424" width="1904" height="618" rx="10" fill="#c0392b" fill-opacity="0.04" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="8 5"/>
+<text x="52" y="1448" font-size="16" fill="#c0392b" text-anchor="start" font-weight="bold">Ⓑ 拔出（device_del）</text>
+<rect x="8" y="2060" width="1904" height="274" rx="10" fill="#8e44ad" fill-opacity="0.04" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="8 5"/>
+<text x="52" y="2084" font-size="16" fill="#8e44ad" text-anchor="start" font-weight="bold">Ⓒ 再插入（device_add，碰上空口扫描）</text>
+<line x1="112" y1="218" x2="112" y2="2334" stroke="#555" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 5"/>
+<line x1="349" y1="218" x2="349" y2="2334" stroke="#d07a1c" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 5"/>
+<line x1="586" y1="218" x2="586" y2="2334" stroke="#8e44ad" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 5"/>
+<line x1="823" y1="218" x2="823" y2="2334" stroke="#2f6fd0" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 5"/>
+<line x1="1060" y1="218" x2="1060" y2="2334" stroke="#c0392b" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 5"/>
+<line x1="1297" y1="218" x2="1297" y2="2334" stroke="#16808a" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 5"/>
+<line x1="1534" y1="218" x2="1534" y2="2334" stroke="#2e9d5b" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 5"/>
+<line x1="1771" y1="218" x2="1771" y2="2334" stroke="#7a5c2e" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 5"/>
+<rect x="4" y="142" width="216" height="52" rx="8" fill="#555" fill-opacity="0.16" stroke="#555" stroke-width="1.6"/>
+<text x="112" y="163" font-size="15" fill="#111" text-anchor="middle" font-weight="bold">HMP 监视器</text>
+<text x="112" y="183" font-size="12" fill="#555" text-anchor="middle">QEMU：device_add / del</text>
+<rect x="241" y="142" width="216" height="52" rx="8" fill="#d07a1c" fill-opacity="0.16" stroke="#d07a1c" stroke-width="1.6"/>
+<text x="349" y="163" font-size="15" fill="#111" text-anchor="middle" font-weight="bold">usb-kbd</text>
+<text x="349" y="183" font-size="12" fill="#555" text-anchor="middle">QEMU 设备 627:1</text>
+<rect x="478" y="142" width="216" height="52" rx="8" fill="#8e44ad" fill-opacity="0.16" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="586" y="163" font-size="15" fill="#111" text-anchor="middle" font-weight="bold">Hub 409:55aa</text>
+<text x="586" y="183" font-size="12" fill="#555" text-anchor="middle">地址 1 · 口 1（=1.1）</text>
+<rect x="715" y="142" width="216" height="52" rx="8" fill="#2f6fd0" fill-opacity="0.16" stroke="#2f6fd0" stroke-width="1.6"/>
+<text x="823" y="163" font-size="15" fill="#111" text-anchor="middle" font-weight="bold">DWC2 硬件</text>
+<text x="823" y="183" font-size="12" fill="#555" text-anchor="middle">ch7 Hub 中断 · ch0 控制</text>
+<rect x="952" y="142" width="216" height="52" rx="8" fill="#c0392b" fill-opacity="0.16" stroke="#c0392b" stroke-width="1.6"/>
+<text x="1060" y="163" font-size="15" fill="#111" text-anchor="middle" font-weight="bold">IRQ 9 上半部</text>
+<text x="1060" y="183" font-size="12" fill="#555" text-anchor="middle">dwc2_irq → urb 完成回调</text>
+<rect x="1189" y="142" width="216" height="52" rx="8" fill="#16808a" fill-opacity="0.16" stroke="#16808a" stroke-width="1.6"/>
+<text x="1297" y="163" font-size="15" fill="#111" text-anchor="middle" font-weight="bold">dwc2_hub_wq</text>
+<text x="1297" y="183" font-size="12" fill="#555" text-anchor="middle">dwc2_hub_event_worker</text>
+<rect x="1426" y="142" width="216" height="52" rx="8" fill="#2e9d5b" fill-opacity="0.16" stroke="#2e9d5b" stroke-width="1.6"/>
+<text x="1534" y="163" font-size="15" fill="#111" text-anchor="middle" font-weight="bold">dwc2_init()</text>
+<text x="1534" y="183" font-size="12" fill="#555" text-anchor="middle">整棵树重新枚举</text>
+<rect x="1663" y="142" width="216" height="52" rx="8" fill="#7a5c2e" fill-opacity="0.16" stroke="#7a5c2e" stroke-width="1.6"/>
+<text x="1771" y="163" font-size="15" fill="#111" text-anchor="middle" font-weight="bold">usbkbd / input</text>
+<text x="1771" y="183" font-size="12" fill="#555" text-anchor="middle">probe · remove · event0</text>
+<text x="941.5" y="132" font-size="12.5" fill="#777" text-anchor="middle">硬件 ⟵ │ ⟶ 软件（xv6 内核）</text>
+<line x1="941.5" y1="138" x2="941.5" y2="196" stroke="#999" stroke-width="1.2"/>
+<circle cx="26" cy="290" r="11" fill="#d07a1c"/>
+<text x="26" y="294.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<rect x="710.0" y="281" width="226" height="25" rx="6" fill="#2f6fd0" fill-opacity="0.13" stroke="#2f6fd0" stroke-width="1.3"/>
+<text x="823.0" y="297" font-size="12.5" fill="#222" text-anchor="middle">ch7：IN ep1 每 255 帧发一次</text>
+<rect x="496.0" y="281" width="180" height="25" rx="6" fill="#8e44ad" fill-opacity="0.13" stroke="#8e44ad" stroke-width="1.3"/>
+<text x="586.0" y="297" font-size="12.5" fill="#222" text-anchor="middle">无变化 → NAK</text>
+<text x="1060" y="297" font-size="12" fill="#888" text-anchor="middle">（NAK 不进 CPU：空闲时没有中断）</text>
+<circle cx="26" cy="330" r="11" fill="#d07a1c"/>
+<text x="26" y="334.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<line x1="119" y1="334" x2="342" y2="334" stroke="#555" stroke-width="2"/>
+<path d="M342,334 l-10,-5 l0,10 z" fill="#555"/>
+<text x="230.5" y="327" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">device_add usb-kbd,port=1.1,id=kbd0</text>
+<circle cx="26" cy="368" r="11" fill="#d07a1c"/>
+<text x="26" y="372.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<line x1="356" y1="372" x2="579" y2="372" stroke="#d07a1c" stroke-width="2"/>
+<path d="M579,372 l-10,-5 l0,10 z" fill="#d07a1c"/>
+<text x="467.5" y="365" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">口 1 连接（全速，D+ 上拉）</text>
+<text x="467.5" y="388" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">PORT_CONNECTION=1, C_CONNECTION=1</text>
+<circle cx="26" cy="414" r="11" fill="#d07a1c"/>
+<text x="26" y="418.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<line x1="816" y1="418" x2="593" y2="418" stroke="#2f6fd0" stroke-width="2" stroke-dasharray="6 4"/>
+<path d="M593,418 l10,-5 l0,10 z" fill="#2f6fd0"/>
+<text x="704.5" y="411" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">IN ep1</text>
+<circle cx="26" cy="444" r="11" fill="#d07a1c"/>
+<text x="26" y="448.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<line x1="593" y1="448" x2="816" y2="448" stroke="#8e44ad" stroke-width="2"/>
+<path d="M816,448 l-10,-5 l0,10 z" fill="#8e44ad"/>
+<text x="704.5" y="441" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">DATA 02 00 → 位图 bit1 = 口 1 有变化</text>
+<text x="704.5" y="464" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">HCINT7=3 (XFERCOMPL|CHHLTD)</text>
+<circle cx="26" cy="490" r="11" fill="#d07a1c"/>
+<text x="26" y="494.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<line x1="830" y1="494" x2="1053" y2="494" stroke="#2f6fd0" stroke-width="2"/>
+<path d="M1053,494 l-10,-5 l0,10 z" fill="#2f6fd0"/>
+<text x="941.5" y="487" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">GINTSTS.HCHINT, HAINT bit7</text>
+<circle cx="26" cy="528" r="11" fill="#d07a1c"/>
+<text x="26" y="532.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<line x1="1067" y1="532" x2="1290" y2="532" stroke="#c0392b" stroke-width="2"/>
+<path d="M1290,532 l-10,-5 l0,10 z" fill="#c0392b"/>
+<text x="1178.5" y="525" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">urb_complete: changes=0x2 → queue_work</text>
+<text x="1178.5" y="548" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">dwc2_hub_urb_complete()</text>
+<circle cx="26" cy="574" r="11" fill="#d07a1c"/>
+<text x="26" y="578.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<line x1="1290" y1="578" x2="593" y2="578" stroke="#16808a" stroke-width="2"/>
+<path d="M593,578 l10,-5 l0,10 z" fill="#16808a"/>
+<text x="941.5" y="571" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">ch0 GET_STATUS(口1)</text>
+<text x="941.5" y="594" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">a3 00 00 00 01 00 04 00</text>
+<circle cx="26" cy="620" r="11" fill="#d07a1c"/>
+<text x="26" y="624.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<line x1="593" y1="624" x2="1290" y2="624" stroke="#8e44ad" stroke-width="2" stroke-dasharray="6 4"/>
+<path d="M1290,624 l-10,-5 l0,10 z" fill="#8e44ad"/>
+<text x="941.5" y="617" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">01 01 01 00：status 0x0101 连接+供电，change 0x0001</text>
+<circle cx="26" cy="658" r="11" fill="#d07a1c"/>
+<text x="26" y="662.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<line x1="1290" y1="662" x2="593" y2="662" stroke="#16808a" stroke-width="2"/>
+<path d="M593,662 l10,-5 l0,10 z" fill="#16808a"/>
+<text x="941.5" y="655" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">CLEAR_FEATURE(C_PORT_CONNECTION)</text>
+<text x="941.5" y="678" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">23 01 10 00 01 00 00 00</text>
+<circle cx="26" cy="704" r="11" fill="#d07a1c"/>
+<text x="26" y="708.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
+<rect x="1147" y="695" width="300" height="59" rx="6" fill="#16808a" fill-opacity="0.13" stroke="#16808a" stroke-width="1.3"/>
+<text x="1297.0" y="711" font-size="12.5" fill="#222" text-anchor="middle">位图 0 → 2（≠ 旧值）</text>
+<text x="1297.0" y="728" font-size="12.5" fill="#222" text-anchor="middle">“connected=0-&gt;2; reprobe”</text>
+<text x="1297.0" y="745" font-size="12.5" fill="#222" text-anchor="middle">HAINTMSK=0 · 注销子设备 · halt ch0–7</text>
+<circle cx="26" cy="770" r="11" fill="#d07a1c"/>
+<text x="26" y="774.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">12</text>
+<line x1="1304" y1="774" x2="1527" y2="774" stroke="#16808a" stroke-width="2"/>
+<path d="M1527,774 l-10,-5 l0,10 z" fill="#16808a"/>
+<text x="1415.5" y="767" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">调用 dwc2_init()</text>
+<circle cx="26" cy="808" r="11" fill="#d07a1c"/>
+<text x="26" y="812.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">13</text>
+<rect x="1369" y="799" width="330" height="59" rx="6" fill="#2e9d5b" fill-opacity="0.13" stroke="#2e9d5b" stroke-width="1.3"/>
+<text x="1534.0" y="815" font-size="12.5" fill="#222" text-anchor="middle">固件 SET_POWER_STATE · CSFTRST</text>
+<text x="1534.0" y="832" font-size="12.5" fill="#222" text-anchor="middle">根口 HPRT0：PWR → RST 50 ms → ENA</text>
+<text x="1534.0" y="849" font-size="12.5" fill="#222" text-anchor="middle">Hub 地址 0→1 · SET_CONFIG · PORT_POWER×8</text>
+<circle cx="26" cy="874" r="11" fill="#d07a1c"/>
+<text x="26" y="878.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">14</text>
+<line x1="1527" y1="878" x2="593" y2="878" stroke="#2e9d5b" stroke-width="2"/>
+<path d="M593,878 l10,-5 l0,10 z" fill="#2e9d5b"/>
+<text x="1060.0" y="871" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">逐口 GET_STATUS：口 1 = 01 01 01 00</text>
+<circle cx="26" cy="912" r="11" fill="#d07a1c"/>
+<text x="26" y="916.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">15</text>
+<line x1="1527" y1="916" x2="593" y2="916" stroke="#2e9d5b" stroke-width="2"/>
+<path d="M593,916 l10,-5 l0,10 z" fill="#2e9d5b"/>
+<text x="1060.0" y="909" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">SET_FEATURE(PORT_RESET, 口1)</text>
+<text x="1060.0" y="932" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">23 03 04 00 01 00 00 00</text>
+<circle cx="26" cy="958" r="11" fill="#d07a1c"/>
+<text x="26" y="962.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">16</text>
+<line x1="579" y1="962" x2="356" y2="962" stroke="#8e44ad" stroke-width="2"/>
+<path d="M356,962 l10,-5 l0,10 z" fill="#8e44ad"/>
+<text x="467.5" y="955" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">口 1 复位（SE0 10 ms 级）→ 使能</text>
+<circle cx="26" cy="996" r="11" fill="#d07a1c"/>
+<text x="26" y="1000.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">17</text>
+<line x1="593" y1="1000" x2="1527" y2="1000" stroke="#8e44ad" stroke-width="2" stroke-dasharray="6 4"/>
+<path d="M1527,1000 l-10,-5 l0,10 z" fill="#8e44ad"/>
+<text x="1060.0" y="993" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">03 01 13 00：status 0x0103 +ENABLE，change 0x0013</text>
+<circle cx="26" cy="1034" r="11" fill="#d07a1c"/>
+<text x="26" y="1038.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">18</text>
+<line x1="1527" y1="1038" x2="593" y2="1038" stroke="#2e9d5b" stroke-width="2"/>
+<path d="M593,1038 l10,-5 l0,10 z" fill="#2e9d5b"/>
+<text x="1060.0" y="1031" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">CLEAR C_PORT_CONNECTION · CLEAR C_PORT_RESET</text>
+<text x="1060.0" y="1054" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">23 01 10 … / 23 01 14 …</text>
+<circle cx="26" cy="1080" r="11" fill="#d07a1c"/>
+<text x="26" y="1084.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">19</text>
+<line x1="1527" y1="1084" x2="356" y2="1084" stroke="#2e9d5b" stroke-width="2"/>
+<path d="M356,1084 l10,-5 l0,10 z" fill="#2e9d5b"/>
+<text x="941.5" y="1077" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">split（经 TT）地址 0：GET_DESCRIPTOR 8 → 18 → SET_ADDRESS 2</text>
+<text x="941.5" y="1100" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">12 01 00 02 … 27 06 01 00 → 627:1, mps 8</text>
+<circle cx="26" cy="1126" r="11" fill="#d07a1c"/>
+<text x="26" y="1130.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">20</text>
+<line x1="1527" y1="1130" x2="356" y2="1130" stroke="#2e9d5b" stroke-width="2"/>
+<path d="M356,1130 l10,-5 l0,10 z" fill="#2e9d5b"/>
+<text x="941.5" y="1123" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">地址 2：配置描述符 9 → 34 B → SET_CONFIGURATION 1</text>
+<text x="941.5" y="1146" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">class 3/1/1 boot keyboard, ep1 IN mps 8 bInterval 10</text>
+<circle cx="26" cy="1172" r="11" fill="#d07a1c"/>
+<text x="26" y="1176.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">21</text>
+<line x1="1541" y1="1176" x2="1764" y2="1176" stroke="#2e9d5b" stroke-width="2"/>
+<path d="M1764,1176 l-10,-5 l0,10 z" fill="#2e9d5b"/>
+<text x="1652.5" y="1169" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">usb_device_register → usb_match → probe</text>
+<circle cx="26" cy="1210" r="11" fill="#d07a1c"/>
+<text x="26" y="1214.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">22</text>
+<rect x="1658.0" y="1201" width="226" height="59" rx="6" fill="#7a5c2e" fill-opacity="0.13" stroke="#7a5c2e" stroke-width="1.3"/>
+<text x="1771.0" y="1217" font-size="12.5" fill="#222" text-anchor="middle">usbkbd_probe：</text>
+<text x="1771.0" y="1234" font-size="12.5" fill="#222" text-anchor="middle">SET_PROTOCOL(boot)</text>
+<text x="1771.0" y="1251" font-size="12.5" fill="#222" text-anchor="middle">SET_IDLE(0) · event0 注册</text>
+<circle cx="26" cy="1276" r="11" fill="#d07a1c"/>
+<text x="26" y="1280.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">23</text>
+<line x1="1764" y1="1280" x2="830" y2="1280" stroke="#7a5c2e" stroke-width="2"/>
+<path d="M830,1280 l10,-5 l0,10 z" fill="#7a5c2e"/>
+<text x="1297.0" y="1273" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">usb_submit_urb → ch6 SSPLIT addr 2 ep1（每 10 帧）</text>
+<circle cx="26" cy="1314" r="11" fill="#d07a1c"/>
+<text x="26" y="1318.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">24</text>
+<rect x="1418.0" y="1305" width="232" height="42" rx="6" fill="#2e9d5b" fill-opacity="0.13" stroke="#2e9d5b" stroke-width="1.3"/>
+<text x="1534.0" y="1321" font-size="12.5" fill="#222" text-anchor="middle">dwc2_start_hub_monitor：</text>
+<text x="1534.0" y="1338" font-size="12.5" fill="#222" text-anchor="middle">ch7 URB 一个周期后重新挂上</text>
+<circle cx="26" cy="1364" r="11" fill="#d07a1c"/>
+<text x="26" y="1368.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">25</text>
+<line x1="119" y1="1368" x2="342" y2="1368" stroke="#555" stroke-width="2" stroke-dasharray="6 4"/>
+<path d="M342,1368 l-10,-5 l0,10 z" fill="#555"/>
+<text x="230.5" y="1361" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">sendkey … → echo hotplug-ok 输出正常</text>
+<circle cx="26" cy="1480" r="11" fill="#c0392b"/>
+<text x="26" y="1484.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<line x1="119" y1="1484" x2="342" y2="1484" stroke="#555" stroke-width="2"/>
+<path d="M342,1484 l-10,-5 l0,10 z" fill="#555"/>
+<text x="230.5" y="1477" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">device_del kbd0</text>
+<circle cx="26" cy="1518" r="11" fill="#c0392b"/>
+<text x="26" y="1522.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<line x1="356" y1="1522" x2="579" y2="1522" stroke="#d07a1c" stroke-width="2"/>
+<path d="M579,1522 l-10,-5 l0,10 z" fill="#d07a1c"/>
+<text x="467.5" y="1515" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">口 1 断开</text>
+<text x="467.5" y="1538" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">CONNECTION=0 · ENABLE=0 · C_CONNECTION=C_ENABLE=1</text>
+<circle cx="26" cy="1564" r="11" fill="#c0392b"/>
+<text x="26" y="1568.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<line x1="593" y1="1568" x2="816" y2="1568" stroke="#8e44ad" stroke-width="2"/>
+<path d="M816,1568 l-10,-5 l0,10 z" fill="#8e44ad"/>
+<text x="704.5" y="1561" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">ch7 IN ep1 → DATA 02 00</text>
+<text x="704.5" y="1584" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">HCINT7=3</text>
+<circle cx="26" cy="1610" r="11" fill="#c0392b"/>
+<text x="26" y="1614.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<line x1="830" y1="1614" x2="1290" y2="1614" stroke="#c0392b" stroke-width="2"/>
+<path d="M1290,1614 l-10,-5 l0,10 z" fill="#c0392b"/>
+<text x="1060.0" y="1607" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">IRQ 9 → urb_complete changes=0x2 → queue_work</text>
+<circle cx="26" cy="1648" r="11" fill="#c0392b"/>
+<text x="26" y="1652.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<line x1="1290" y1="1652" x2="593" y2="1652" stroke="#16808a" stroke-width="2"/>
+<path d="M593,1652 l10,-5 l0,10 z" fill="#16808a"/>
+<text x="941.5" y="1645" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">GET_STATUS(口1)</text>
+<circle cx="26" cy="1678" r="11" fill="#c0392b"/>
+<text x="26" y="1682.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">6</text>
+<line x1="593" y1="1682" x2="1290" y2="1682" stroke="#8e44ad" stroke-width="2" stroke-dasharray="6 4"/>
+<path d="M1290,1682 l-10,-5 l0,10 z" fill="#8e44ad"/>
+<text x="941.5" y="1675" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">00 01 03 00：status 0x0100 只剩供电，change 0x0003</text>
+<circle cx="26" cy="1716" r="11" fill="#c0392b"/>
+<text x="26" y="1720.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">7</text>
+<line x1="1290" y1="1720" x2="593" y2="1720" stroke="#16808a" stroke-width="2"/>
+<path d="M593,1720 l10,-5 l0,10 z" fill="#16808a"/>
+<text x="941.5" y="1713" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">CLEAR C_PORT_CONNECTION · CLEAR C_PORT_ENABLE</text>
+<text x="941.5" y="1736" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">23 01 10 … / 23 01 11 …</text>
+<circle cx="26" cy="1762" r="11" fill="#c0392b"/>
+<text x="26" y="1766.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">8</text>
+<rect x="1147" y="1753" width="300" height="42" rx="6" fill="#16808a" fill-opacity="0.13" stroke="#16808a" stroke-width="1.3"/>
+<text x="1297.0" y="1769" font-size="12.5" fill="#222" text-anchor="middle">位图 2 → 0：“connected=2-&gt;0; reprobe”</text>
+<text x="1297.0" y="1786" font-size="12.5" fill="#222" text-anchor="middle">HAINTMSK=0 先关通道中断，再注销</text>
+<circle cx="26" cy="1812" r="11" fill="#c0392b"/>
+<text x="26" y="1816.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">9</text>
+<line x1="1304" y1="1816" x2="1764" y2="1816" stroke="#16808a" stroke-width="2"/>
+<path d="M1764,1816 l-10,-5 l0,10 z" fill="#16808a"/>
+<text x="1534.0" y="1809" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">usb_device_unregister → usbkbd_remove</text>
+<circle cx="26" cy="1850" r="11" fill="#c0392b"/>
+<text x="26" y="1854.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">10</text>
+<rect x="1655.0" y="1841" width="232" height="42" rx="6" fill="#7a5c2e" fill-opacity="0.13" stroke="#7a5c2e" stroke-width="1.3"/>
+<text x="1771.0" y="1857" font-size="12.5" fill="#222" text-anchor="middle">kill ch6 URB · 释放 report[8]</text>
+<text x="1771.0" y="1874" font-size="12.5" fill="#222" text-anchor="middle">“event0 disconnected”</text>
+<circle cx="26" cy="1900" r="11" fill="#c0392b"/>
+<text x="26" y="1904.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">11</text>
+<line x1="1304" y1="1904" x2="1527" y2="1904" stroke="#16808a" stroke-width="2"/>
+<path d="M1527,1904 l-10,-5 l0,10 z" fill="#16808a"/>
+<text x="1415.5" y="1897" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">halt ch0–7 → dwc2_init()</text>
+<circle cx="26" cy="1938" r="11" fill="#c0392b"/>
+<text x="26" y="1942.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">12</text>
+<rect x="1369" y="1929" width="330" height="93" rx="6" fill="#2e9d5b" fill-opacity="0.13" stroke="#2e9d5b" stroke-width="1.3"/>
+<text x="1534.0" y="1945" font-size="12.5" fill="#222" text-anchor="middle">重新枚举 Hub，再扫 8 个口：</text>
+<text x="1534.0" y="1962" font-size="12.5" fill="#222" text-anchor="middle">空口每口 GET_STATUS 最多 50 次 × 10 ms</text>
+<text x="1534.0" y="1979" font-size="12.5" fill="#222" text-anchor="middle">≈ 0.5 s/口，8 口 ≈ 4 s、约 400 次控制传输</text>
+<text x="1534.0" y="1996" font-size="12.5" fill="#222" text-anchor="middle">→ “no supported USB child”</text>
+<text x="1534.0" y="2013" font-size="12.5" fill="#222" text-anchor="middle">→ ch7 URB 重新挂上</text>
+<circle cx="26" cy="2116" r="11" fill="#8e44ad"/>
+<text x="26" y="2120.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">1</text>
+<line x1="119" y1="2120" x2="342" y2="2120" stroke="#555" stroke-width="2"/>
+<path d="M342,2120 l-10,-5 l0,10 z" fill="#555"/>
+<text x="230.5" y="2113" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">device_add … id=kbd1（落在上面的空口扫描期间，扫到口 6）</text>
+<circle cx="26" cy="2154" r="11" fill="#8e44ad"/>
+<text x="26" y="2158.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">2</text>
+<line x1="356" y1="2158" x2="579" y2="2158" stroke="#d07a1c" stroke-width="2"/>
+<path d="M579,2158 l-10,-5 l0,10 z" fill="#d07a1c"/>
+<text x="467.5" y="2151" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">口 1 连接</text>
+<text x="467.5" y="2174" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">Hub 锁存 C_CONNECTION=1：事件不会丢</text>
+<circle cx="26" cy="2200" r="11" fill="#8e44ad"/>
+<text x="26" y="2204.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">3</text>
+<rect x="1418.0" y="2191" width="232" height="42" rx="6" fill="#2e9d5b" fill-opacity="0.13" stroke="#2e9d5b" stroke-width="1.3"/>
+<text x="1534.0" y="2207" font-size="12.5" fill="#222" text-anchor="middle">口 1 已经扫过，本轮看不到</text>
+<text x="1534.0" y="2224" font-size="12.5" fill="#222" text-anchor="middle">扫描结束 → ch7 URB 挂上</text>
+<circle cx="26" cy="2250" r="11" fill="#8e44ad"/>
+<text x="26" y="2254.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">4</text>
+<line x1="593" y1="2254" x2="816" y2="2254" stroke="#8e44ad" stroke-width="2"/>
+<path d="M816,2254 l-10,-5 l0,10 z" fill="#8e44ad"/>
+<text x="704.5" y="2247" font-size="12.5" fill="#222" text-anchor="middle" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">第一次 IN ep1 就拿到 DATA 02 00</text>
+<text x="704.5" y="2270" font-size="11.5" fill="#666" text-anchor="middle" font-family="Menlo,Consolas,monospace" style="paint-order:stroke" stroke="#fafbfc" stroke-width="5" stroke-linejoin="round">→ IRQ 9 → worker → reprobe</text>
+<circle cx="26" cy="2296" r="11" fill="#8e44ad"/>
+<text x="26" y="2300.5" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">5</text>
+<rect x="710.0" y="2287" width="1174" height="25" rx="6" fill="#2f6fd0" fill-opacity="0.13" stroke="#2f6fd0" stroke-width="1.3"/>
+<text x="1297.0" y="2303" font-size="12.5" fill="#222" text-anchor="middle">之后与 Ⓐ 第 8–25 步完全相同：键盘再次可用，echo 再次输出</text>
+<rect x="8.0" y="2364" width="621.3333333333334" height="262" rx="10" fill="#8e44ad" fill-opacity="0.07" stroke="#8e44ad" stroke-width="1.4"/>
+<text x="26.0" y="2394" font-size="15.5" fill="#8e44ad" text-anchor="start" font-weight="bold">Hub 口状态 4 字节（GET_STATUS 返回）</text>
+<text x="26.0" y="2424" font-size="13.5" fill="#222" text-anchor="start">wPortStatus（低 16 位）：</text>
+<text x="48.0" y="2449" font-size="13.5" fill="#222" text-anchor="start">bit0 CONNECTION · bit1 ENABLE · bit4 RESET</text>
+<text x="48.0" y="2474" font-size="13.5" fill="#222" text-anchor="start">bit8 POWER · bit9 LOW_SPEED · bit10 HIGH_SPEED</text>
+<text x="26.0" y="2499" font-size="13.5" fill="#222" text-anchor="start">wPortChange（高 16 位）：</text>
+<text x="48.0" y="2524" font-size="13.5" fill="#222" text-anchor="start">bit0 C_CONNECTION · bit1 C_ENABLE · bit4 C_RESET</text>
+<text x="26.0" y="2549" font-size="13.5" fill="#222" text-anchor="start">插入 01 01 01 00 · 复位后 03 01 13 00</text>
+<text x="26.0" y="2574" font-size="13.5" fill="#222" text-anchor="start">拔出 00 01 03 00（ENABLE 掉了，多一个 C_ENABLE）</text>
+<text x="26.0" y="2599" font-size="13.5" fill="#222" text-anchor="start">change 位不清掉，ep1 会一直报这个口</text>
+<rect x="649.3333333333334" y="2364" width="621.3333333333334" height="262" rx="10" fill="#16808a" fill-opacity="0.07" stroke="#16808a" stroke-width="1.4"/>
+<text x="667.3333333333334" y="2394" font-size="15.5" fill="#16808a" text-anchor="start" font-weight="bold">xv6 与 Linux hub_event 的差别</text>
+<text x="667.3333333333334" y="2424" font-size="13.5" fill="#222" text-anchor="start">检测：两者一样，靠 Hub ep1 的状态变化位图，</text>
+<text x="689.3333333333334" y="2449" font-size="13.5" fill="#222" text-anchor="start">空闲时只有 NAK，不轮询 GET_STATUS</text>
+<text x="667.3333333333334" y="2474" font-size="13.5" fill="#222" text-anchor="start">处理：xv6 只要位图变了就 dwc2_init() 整树重来，</text>
+<text x="689.3333333333334" y="2499" font-size="13.5" fill="#222" text-anchor="start">Hub、usbnet、键盘全部重新枚举</text>
+<text x="667.3333333333334" y="2524" font-size="13.5" fill="#222" text-anchor="start">Linux：hub_port_connect_change() 只处理变化的口，</text>
+<text x="689.3333333333334" y="2549" font-size="13.5" fill="#222" text-anchor="start">其他口上的设备不受影响</text>
+<text x="667.3333333333334" y="2574" font-size="13.5" fill="#222" text-anchor="start">先 HAINTMSK=0 再 remove：防止别的 CPU</text>
+<text x="689.3333333333334" y="2599" font-size="13.5" fill="#222" text-anchor="start">在 ch6 快路径上用到正被释放的键盘 URB</text>
+<rect x="1290.6666666666667" y="2364" width="621.3333333333334" height="262" rx="10" fill="#555" fill-opacity="0.07" stroke="#555" stroke-width="1.4"/>
+<text x="1308.6666666666667" y="2394" font-size="15.5" fill="#555" text-anchor="start" font-weight="bold">QEMU 与真机的差别</text>
+<text x="1308.6666666666667" y="2424" font-size="13.5" fill="#222" text-anchor="start">device_add/del 是瞬间的：没有触点抖动，</text>
+<text x="1330.6666666666667" y="2449" font-size="13.5" fill="#222" text-anchor="start">也没有 100 ms 的上电 / 去抖等待需求</text>
+<text x="1308.6666666666667" y="2474" font-size="13.5" fill="#222" text-anchor="start">QEMU 不模拟 TT 握手：split 直接给数据</text>
+<text x="1330.6666666666667" y="2499" font-size="13.5" fill="#222" text-anchor="start">（HCINT=3）或 NAK，没有 NYET / 线上 ACK</text>
+<text x="1308.6666666666667" y="2524" font-size="13.5" fill="#222" text-anchor="start">空口扫描 50×10 ms 是 xv6 的等待循环，</text>
+<text x="1330.6666666666667" y="2549" font-size="13.5" fill="#222" text-anchor="start">真机 LAN7515 上同样耗时</text>
+<text x="1308.6666666666667" y="2574" font-size="13.5" fill="#222" text-anchor="start">单步：make qemu-gdb，断点 dwc2_hub_urb_complete</text>
+<text x="1330.6666666666667" y="2599" font-size="13.5" fill="#222" text-anchor="start">/ dwc2_hub_event_worker，再手动 device_add</text>
+</svg>

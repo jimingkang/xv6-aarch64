@@ -343,6 +343,10 @@ grep -an '^===\|hub IRQ\|disconnected\|keyboard ready' /tmp/hp.log
 （`nc -U <sock>`，或者在 `make -n qemu` 的命令行里把 `-monitor none` 换成 `-monitor stdio` 之外的 unix/tcp 监视器），
 再配合 `make qemu-gdb` 在 `dwc2_hub_urb_complete` / `dwc2_hub_event_worker` 下断点。
 
+![QEMU 热插拔时序](images/usbkbd-hotplug.svg)
+
+（图由 `python3 tools/rpi3_usbkbd_hotplug_svg.py` 生成，再 `rsvg-convert` 出 PNG。）
+
 2026-12-15 结果（QEMU 11.0.0，日志 [logs/qemu-usbkbd-hotplug.log](logs/qemu-usbkbd-hotplug.log)）：
 
 | 事件 | 日志里看到的 |
