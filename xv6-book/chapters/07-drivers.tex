@@ -1065,6 +1065,15 @@ for(int off = 0; off + 9 <= total && ctrl_buf[off] >= 2; off += ctrl_buf[off]){
   \label{fig:usb-enum-flow}
 \end{figure}
 
+图~\ref{fig:usb-enum-flow} 是驱动里的判断；落到总线上，同一个过程就是一串传输。图~\ref{fig:usbkbd-transfers-flow} 按日志顺序列出键盘从被发现到送出按键的每一次传输，并把每次传输拆到阶段和事务：先对第一级 Hub（地址 1）做 5 次 Hub 类请求，问口 3 状态、复位、清变化位；再对键盘做 6 次标准请求（地址 0 时读设备描述符、分配地址，地址 4 时读配置描述符、选配置）；然后是 \code{usbkbd\_probe()} 的两个 HID 类请求；最后在 ch6 上每 10\,ms 一次中断传输。这里看得很清楚：控制传输都是 Setup、Data（可没有）、Status 三阶段，Data 阶段的事务数由长度和 mps 决定（59 字节、mps 8 就是 8 个 IN 事务）；中断传输没有阶段，一次传输就是一个 IN 事务，没按键时被 \code{NAK}。
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=0.92\textheight,keepaspectratio]{usbkbd-transfers-flow.pdf}
+  \caption{USB 键盘从被发现到送出按键的全部传输（3B+ 实板日志 \file{pi3bplus-usbkbd-bytes-trace2.log}，左列是行号）。每行一次传输，每个小块一个事务（上：令牌；下：数据 PID 与字节数），虚线框圈出同一阶段的事务。①② 发往高速的第一级 Hub，不用 split；③④⑤ 发往低速键盘，每个事务在高速线上都是 SSPLIT\,+\,CSPLIT。灰色一行是旧内核的重复读取，38c8c1e 已去掉}
+  \label{fig:usbkbd-transfers-flow}
+\end{figure}
+
 \code{SET\_PROTOCOL(boot)} 很关键。HID 设备本来用“报告描述符”描述自己的报告格式，解析它需要一个不小的解释器；而 Boot 协议是 BIOS 时代为了不解析报告描述符而规定的固定格式，所有键盘都必须支持。用它，驱动只需理解图~\ref{fig:hid-report} 这 8 个字节。
 
 \begin{figure}[H]
