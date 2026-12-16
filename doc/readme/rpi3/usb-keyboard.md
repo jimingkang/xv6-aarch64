@@ -366,6 +366,24 @@ nc 127.0.0.1 4444
 `QEMU_MON_PORT=n` 换端口，`QEMU_USB_HOTPLUG=0` 恢复原来的 `-monitor none`、无 Hub 命令行
 （`tools/qemu_usbkbd_run.py` 用的就是这个，它自己挂 Hub）。
 
+**把 Mac 上的真实插拔转给 QEMU**：`tools/qemu_usb_host_watch.py` 每秒读一次 `ioreg -p IOUSB`，
+Mac 上新插的设备就 `device_add usb-host,vendorid=…,productid=…,bus=usb-bus.0,port=1.N,id=h<locationID>`
+挂到 hub0 的空口上，拔掉就 `device_del`，xv6 的 ch7 看到的是真的连接 / 断开。默认只转发启动后才插上的设备
+（Mac 自己的键盘、接 Pi 的 CP2102 串口不会被抢走），`--match VID:PID` 连已经插着的也转；Hub 本身不转，
+它后面的设备照转；QEMU 重启后会重新挂上。VS Code 的两个调试配置用组合任务
+“xv6: QEMU GDB server + host USB hotplug”，在 `make qemu-gdb` 旁边带 `--exit-with-qemu` 跑它。
+
+```bash
+python3 tools/qemu_usb_host_watch.py --list               # Mac 上的 USB 设备
+python3 tools/qemu_usb_host_watch.py --match 046d:c534    # 连已插着的罗技接收器一起转
+```
+
+限制在 macOS：usb-host 靠 libusb 从系统手里拿设备。2026-12-16 用罗技接收器试（普通用户跑 QEMU）：xv6 收到
+`hub IRQ change=2 connected=0->2; reprobe`，经 hub0 口 1 全速枚举出 `vid=46d pid=c534`，拔出是 `2->0`、
+`no supported USB child`；但 QEMU 报 `libusb_detach_kernel_driver: -3 [ACCESS]`，macOS 的 HID 驱动不放手，
+`SET_CONFIGURATION` 被 STALL（`HID SET_CONFIG 1 failed`）。键盘、鼠标、接收器这类 HID 设备要用 root 跑 QEMU
+（libusb 才能卸掉 HID 驱动，这期间 Mac 自己用不了它）；串口、U 盘这类非 HID 设备一般普通用户就行。
+
 ![QEMU 热插拔时序](images/usbkbd-hotplug.svg)
 
 （图由 `python3 tools/rpi3_usbkbd_hotplug_svg.py` 生成，再 `rsvg-convert` 出 PNG。）

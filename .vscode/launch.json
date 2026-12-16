@@ -11,7 +11,7 @@
             "miDebuggerPath": "/opt/homebrew/bin/aarch64-elf-gdb",
             "miDebuggerArgs": "-nx",
             "miDebuggerServerAddress": "127.0.0.1:25501",
-            "preLaunchTask": "xv6: start QEMU GDB server",
+            "preLaunchTask": "xv6: QEMU GDB server + host USB hotplug",
             "stopAtEntry": false,
             "stopAtConnect": false,
             "postRemoteConnectCommands": [
@@ -39,7 +39,7 @@
             "miDebuggerPath": "/opt/homebrew/bin/aarch64-elf-gdb",
             "miDebuggerArgs": "-nx",
             "miDebuggerServerAddress": "127.0.0.1:25501",
-            "preLaunchTask": "xv6: start QEMU GDB server",
+            "preLaunchTask": "xv6: QEMU GDB server + host USB hotplug",
             "stopAtEntry": false,
             "stopAtConnect": false,
             "postRemoteConnectCommands": [

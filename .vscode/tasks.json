@@ -20,6 +20,50 @@
             ]
         },
         {
+            // Forward USB devices plugged into the Mac to QEMU's hub0 (device_add usb-host / device_del
+            // over the monitor on 4444), so xv6's hub monitor sees real plug / unplug events.
+            // Devices already plugged in when it starts are left alone; to forward one anyway add
+            // "--match", "046d:c534" (VID:PID) to args.  HID devices (keyboards, mice, receivers) need
+            // QEMU run as root on macOS, otherwise they enumerate but SET_CONFIGURATION stalls.
+            "label": "xv6: forward host USB hotplug",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/tools/qemu_usb_host_watch.py",
+                "--exit-with-qemu"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "isBackground": true,
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": {
+                "owner": "xv6-usb-watch",
+                "pattern": {
+                    "regexp": "^.*-> FAILED: (.*)$",
+                    "message": 1
+                },
+                "background": {
+                    "activeOnStart": true,
+                    "beginsPattern": "^.*$",
+                    "endsPattern": "^USB_WATCH_READY.*$"
+                }
+            }
+        },
+        {
+            "label": "xv6: QEMU GDB server + host USB hotplug",
+            "dependsOn": [
+                "xv6: start QEMU GDB server",
+                "xv6: forward host USB hotplug"
+            ],
+            "dependsOrder": "parallel",
+            "problemMatcher": []
+        },
+        {
             "label": "xv6: start QEMU GDB server",
             "type": "shell",
             "command": "/bin/zsh",
