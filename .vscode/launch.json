@@ -61,6 +61,69 @@
                 "trace": false,
                 "traceResponse": false
             }
+        },
+        {
+            "name": "Debug USB hotplug (break on hub events)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/kernel/kernel",
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "/opt/homebrew/bin/aarch64-elf-gdb",
+            "miDebuggerArgs": "-nx",
+            "miDebuggerServerAddress": "127.0.0.1:25501",
+            "preLaunchTask": "xv6: QEMU GDB server + host USB hotplug",
+            "stopAtEntry": false,
+            "stopAtConnect": false,
+            "postRemoteConnectCommands": [
+                {
+                    "description": "所有 CPU 在 continue 时都允许运行",
+                    "text": "set scheduler-locking off",
+                    "ignoreFailures": false
+                },
+                {
+                    "description": "① ch7 拿到 Hub 状态位图（有口变化）",
+                    "text": "break dwc2_hub_urb_complete",
+                    "ignoreFailures": true
+                },
+                {
+                    "description": "② hub_event：GET_STATUS / CLEAR_FEATURE，决定是否 reprobe",
+                    "text": "break dwc2_hub_event_worker",
+                    "ignoreFailures": true
+                },
+                {
+                    "description": "③ 重建时发现 boot-HID 设备：读配置、SET_CONFIGURATION、发布接口",
+                    "text": "break dwc2_publish_hid",
+                    "ignoreFailures": true
+                },
+                {
+                    "description": "④ 键盘接口绑定 usbkbd",
+                    "text": "break usbkbd_probe",
+                    "ignoreFailures": true
+                },
+                {
+                    "description": "④ 鼠标接口没有内置驱动：kmod 工作队列读入并重定位 usbmouse.ko（request_module 开机时每个无驱动设备都会调，不在那里停）",
+                    "text": "break kmod_run",
+                    "ignoreFailures": true
+                },
+                {
+                    "description": "⑤ 键盘 / 鼠标注册成 eventN（鼠标从 usbmouse.ko 里调到这里）",
+                    "text": "break input_register_device",
+                    "ignoreFailures": true
+                },
+                {
+                    "description": "⑥ 拔出：键盘驱动解绑",
+                    "text": "break usbkbd_remove",
+                    "ignoreFailures": true
+                }
+            ],
+            "launchCompleteCommand": "exec-continue",
+            "externalConsole": false,
+            "logging": {
+                "engineLogging": false,
+                "trace": false,
+                "traceResponse": false
+            }
         }
     ]
 }

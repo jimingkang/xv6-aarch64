@@ -63,6 +63,7 @@ def main():
     def pump(until=None, secs=1.0):
         nonlocal buf
         end = time.time() + secs
+        start = len(buf)    # only output that arrives during this call counts
         while time.time() < end:
             r, _, _ = select.select([p.stdout], [], [], 0.1)
             if r:
@@ -71,7 +72,7 @@ def main():
                     return False
                 buf += d
                 sys.stdout.buffer.write(d); sys.stdout.flush()
-                if until and until.encode() in buf[-4096:]:
+                if until and until.encode() in buf[start:]:
                     return True
         return False
 

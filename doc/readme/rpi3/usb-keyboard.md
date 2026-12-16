@@ -362,7 +362,11 @@ nc 127.0.0.1 4444
 (qemu) info usb
 ```
 
-用 `make qemu-gdb` 时可以在 `dwc2_hub_urb_complete` / `dwc2_hub_event_worker` 下断点。
+VS Code 里选调试配置 **Debug USB hotplug (break on hub events)**：启动 `make qemu-gdb` 和下面的主机插拔转发，
+预设断点按热插拔顺序停：`dwc2_hub_urb_complete`（ch7 拿到位图）→ `dwc2_hub_event_worker`（读口状态、决定 reprobe）
+→ `dwc2_publish_hid`（重建时发布 HID 接口）→ `usbkbd_probe` / `kmod_run`（读入 usbmouse.ko）→ `input_register_device`，
+拔出时还有 `usbkbd_remove`。开机阶段不会停（`request_module` 开机时每个无驱动设备都会调，所以停在 `kmod_run`）；
+usbmouse_probe 在 .ko 里，加载地址运行时才定，GDB 事先解析不了，从 `input_register_device` 的回溯里看。
 `QEMU_MON_PORT=n` 换端口，`QEMU_USB_HOTPLUG=0` 恢复原来的 `-monitor none`、无 Hub 命令行
 （`tools/qemu_usbkbd_run.py` 用的就是这个，它自己挂 Hub）。
 
@@ -432,10 +436,12 @@ python3 tools/qemu_usb_host_watch.py --match 046d:c534    # 连已插着的罗�
   口 3、口 4 都是 `status=100` → `no supported USB child` → ch7 重新布防。
 - **鼠标接口的 probe 没有走完**：SET_IDLE 被 STALL 之后，日志里没有 `input: USB HID Boot Mouse registered as event1`，
   也没有 `usbmouse: … ready`，拔出时也没有鼠标的 disconnected。SET_IDLE 的 STALL 不是原因（probe 不看它的返回值）：
-  这个分支的 `module.c` 还没有 rpi3-VideoCore 上 5bcc6fd 的 `.ko` 重定位修复（ADR_PREL_PG_HI21 页掩码、immhi 掩码、
-  ADD_ABS_LO12_NC 掩码），usbmouse.ko 里的字符串指针被重定位成 NULL，`input_register_device()` 拒绝注册。
+  当时 rpi3-lock 的 `module.c` 还没有 rpi3-VideoCore 上 5bcc6fd 的 `.ko` 重定位修复（ADR_PREL_PG_HI21 页掩码、immhi 掩码、
+  ADD_ABS_LO12_NC 掩码），usbmouse.ko 里的字符串指针被重定位成 NULL，`input_register_device()` 拒绝注册；
   QEMU 里 `device_add usb-mouse` 复现了同样的现象，拔掉再插还会在模块代码里 panic（ESR EC=0）。
-  rpi3-VideoCore、tiny210 上鼠标可以在界面里正常操作。
+  **5bcc6fd 现已移植到 rpi3-lock**：QEMU 里鼠标插入 → `registered as event0` → 收到移动，拔出 / 再插不再 panic，
+  键盘和鼠标插在 hub0 的不同口上同时可用（`dwc2_publish_hid()` 每个口都发布，不再只取第一个 HID 设备）。
+  真机要换上新内核再插一次确认。
 - ch7 只监视**第一级** Hub 的状态端点。嵌套 Hub（第二级 424:2514）只在枚举时扫描一次，没有监视它的状态端点，所以插拔它下面的口**不会被检测到**，要等下一次别的拓扑变化或重启。
 - 每次插拔都会 `usbnet_detach()` 并重建 LAN7800，正在进行的网络连接会断。
 
