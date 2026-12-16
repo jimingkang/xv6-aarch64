@@ -63,7 +63,7 @@ def tw(s, size):
 
 
 # ------------------------------------------------------------------ geometry
-TOP = 250                    # board top
+TOP = 372                    # board top
 GX, GW = 40, 165             # producers gutter
 PX = [230, 540, 850, 1160]   # place columns (rows A and B)
 PW, PH = 290, 104
@@ -153,7 +153,7 @@ KW = 'kthread_entry → kworker(&{})'
 STEPS = [
     ('空闲：Hub 的 URB 在 HCD 手里，通道 7 每 ~260 ms 问一次 Hub', [
         S('起点：dwc2_hub_urb 是 SUBMITTED，令牌在 HCD 的 hub_interrupt_rx 里；dwc2_hub_retry_work 挂在定时链表上',
-          '全部 kworker 都在睡（chan = 自己的队列）。键盘还没插，kbd->irq_urb 还不存在。注意：URB 本身从来不进队列，进队列的是 work_struct。',
+          '绿框里的 dwc2_hub_retry_work 是延时工单（不是线程）：26 tick 后时钟中断把它投进 dwc2_hub_wq，由同名 kworker 线程执行；紫色虚线 = 它执行时要处理的就是 H。',
           ['（没有线程在跑：所有 kworker 都 SLEEPING）'],
           ['static struct dwc2_hub_request {', '  struct urb *urb;          // = dwc2_hub_urb（令牌在这）',
            '  struct work_struct work;  // 中断时排进 dwc2_hub_wq', '  int active;               // 1 = HCD 正持有',
@@ -651,7 +651,10 @@ def arrow_svg(a, b, label, col):
     d = 'M' + ' L'.join(f'{x:.1f},{y:.1f}' for x, y in pts)
     segs = list(zip(pts, pts[1:]))
     (x1, y1), (x2, y2) = max(segs, key=lambda s: abs(s[1][0] - s[0][0]) + abs(s[1][1] - s[0][1]))
-    lx, ly = (x1 + x2) / 2, (y1 + y2) / 2 + 4
+    f = 0.5
+    if len(pts) == 2 and min(y1, y2) < GBC < max(y1, y2):   # row C -> row B: label in the gap between the bands
+        f = (GBC - 4 - y1) / (y2 - y1)
+    lx, ly = x1 + (x2 - x1) * f, y1 + (y2 - y1) * f + 4
     wd = tw(label, 11) + 10
     return (f'<path d="{d}" fill="none" stroke="{col}" stroke-width="2.4" stroke-linejoin="round" '
             f'marker-end="url(#m{col[1:]})" class="flow"/>'
@@ -731,6 +734,38 @@ def build_beats():
 NSTACK, NCODE = 6, 8
 
 
+
+def draw_legend(y):
+    """what each kind of mark on the board is: thread / work item / the two lists / URB token"""
+    r(40, y, 1420, 116, '#fff', '#d0d7de', 8, 1)
+    t(56, y + 20, '图例：只有椭圆是线程；棕色小条是工单（不是线程，也不是队列）；绿框和棕框是两条不同的链表', 13, INK, weight='bold')
+    yy = y + 34
+    # 1 thread
+    o.append(f'<ellipse cx="110" cy="{yy + 30}" rx="58" ry="24" fill="#fbf3e2" stroke="{BRN}" stroke-width="1.4" stroke-dasharray="5 4"/>')
+    t(110, yy + 27, 'kworker', 11, '#3d2a05', 'middle', 'bold')
+    t(110, yy + 41, '"dwc2_hub_wq"', 10, '#3d2a05', 'middle', mono=True)
+    for i, ln in enumerate(['内核线程 = struct proc', 'init_workqueue() 里 kthread_create 建，', '名字取队列名；一生只跑 kworker(wq)']):
+        t(178, yy + 12 + i * 17, ln, 11.3, INK, weight='bold' if i == 0 else 'normal')
+    # 2 work item
+    x = 395
+    r(x, yy + 6, 172, 27, BRN_BG, BRN, 4, 1.3)
+    t(x + 8, yy + 18, 'dwc2_hub_retry_work', 10.5, '#3d2a05', weight='bold', mono=True)
+    t(x + 8, yy + 29, 'dwc2_hub_retry_worker()', 9.5, MUTED, mono=True)
+    for i, ln in enumerate(['工单 = work_struct：func + next 指针', 'dwc2_hub_retry_work 是延时工单', '（delayed_work），.work 是里面的普通工单；', '小字 = 工单要调的函数']):
+        t(x + 182, yy + 12 + i * 17, ln, 11.3, INK, weight='bold' if i == 0 else 'normal')
+    # 3 two lists
+    x = 925
+    r(x, yy + 2, 16, 16, GREEN_BG, GREEN, 3, 1.3)
+    t(x + 24, yy + 15, '定时链表 delayed_head：全局只有一条，挂还没到期的 delayed_work，', 11.3, INK)
+    t(x + 24, yy + 32, '  按 expires 排序；消费者 = 时钟中断（每 10 ms，不是线程），到期 → queue_work(target)', 11.3, MUTED)
+    r(x, yy + 42, 16, 16, '#fff', BRN, 3, 1.3)
+    t(x + 24, yy + 55, '工作队列 struct workqueue：每个队列一条，挂已到期、等执行的 work_struct，', 11.3, INK)
+    t(x + 24, yy + 72, '  先进先出；消费者 = 这个队列的 kworker 线程（work->func(work)）', 11.3, MUTED)
+    # URB token + dashed line, under the thread/work samples
+    o.append(f'<path d="M180,{yy + 72} H250" stroke="{PUR}" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#m{PUR[1:]})"/>')
+    t(258, yy + 76, '紫色虚线：这张工单执行时要处理的 URB（令牌，H / K 圆角条）。URB 本身不进任何链表', 11.3, PUR)
+
+
 def draw_static(beats):
     b0 = beats[0]
     t(W / 2, 34, 'USB 键盘热插拔（3B+，DWC2）：把 URB 当令牌，看它在驱动、HCD、通道和四条工作队列之间怎么流转', 20, INK, 'middle', 'bold')
@@ -749,7 +784,8 @@ def draw_static(beats):
         t(56, 94 + i * 17.5, s, 12.2 if not bold else 13, c, weight='bold' if bold else 'normal')
 
     # controls
-    cy = 186
+    draw_legend(180)
+    cy = 308
     btns = [('b_restart', '⟲ 重来'), ('b_prev', '◀ 上一拍'), ('b_next', '下一拍 ▶'), ('b_auto', '▶▶ 自动')]
     x = 40
     for bid, s in btns:
@@ -806,11 +842,12 @@ def draw_static(beats):
     for q, (x, w) in COLS.items():
         if q == 'dl':
             r(x, CY + 6, w, 82, GREEN_BG, GREEN, 30, 1.3)
-            t(x + w / 2, CY + 36, '没有线程', 12.5, GREEN, 'middle', 'bold')
-            t(x + w / 2, CY + 56, '时钟中断扫 delayed_head，', 11, INK, 'middle')
+            t(x + w / 2, CY + 36, '时钟中断（不是线程）', 12.5, GREEN, 'middle', 'bold')
+            t(x + w / 2, CY + 56, '每 10 ms 扫 delayed_head，', 11, INK, 'middle')
             t(x + w / 2, CY + 72, '到期 → queue_work(target, …)', 11, INK, 'middle', mono=True)
             r(x, SLOT0 - 36, w, 140, '#fff', GREEN, 6, 1.4)
             t(x + 10, SLOT0 - 18, '定时链表 delayed_head', 12, GREEN, weight='bold', mono=True)
+            t(x + 10, SLOT0 - 2, '挂延时工单，不是线程', 10, MUTED)
             continue
         if q == 'sys':
             for i in range(4):
