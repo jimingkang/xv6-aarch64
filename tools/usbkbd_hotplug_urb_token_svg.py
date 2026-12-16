@@ -402,6 +402,104 @@ STEPS = [
     ]),
 ]
 
+
+# Each step's call chain; the set is the beats (0-based, within the step) that line belongs to.
+ALL = set(range(9))
+CHAINS = [
+    [('时钟中断 → workqueue_timer_tick()                timer.c:81 → workqueue.c:244', {1}),
+     ('  → queue_work(&dwc2_hub_wq, &dwc2_hub_retry_work.work)', {1}),
+     ('kthread_entry → kworker(&dwc2_hub_wq)            workqueue.c:35  work->func(work)', {2}),
+     ('  → dwc2_hub_retry_worker()                      dwc2.c:1146', {2}),
+     ('    → dwc2_hub_interrupt_start()                 dwc2.c:1110   写 HCCHAR7，通道 7 发 IN', {2}),
+     ('IRQ 9 → dwc2_irq()                               dwc2.c:1971   NAK', {3}),
+     ('  → queue_work(&dwc2_hub_wq, &hub_interrupt_rx.work)', {3}),
+     ('kthread_entry → kworker(&dwc2_hub_wq)            workqueue.c:35', {4}),
+     ('  → dwc2_hub_urb_work()                          dwc2.c:1247', {4}),
+     ('    → dwc2_hub_interrupt_complete() = -2         dwc2.c:1201   NAK，不 giveback', {4}),
+     ('      → mod_delayed_work(&dwc2_hub_wq, &dwc2_hub_retry_work, 26)', {4})],
+    [('（插上键盘：Hub 口 3 置连接位 + 变化位，等下一次轮询）', {0}),
+     ('时钟中断 → workqueue_timer_tick() → queue_work(&dwc2_hub_wq, &dwc2_hub_retry_work.work)', {1}),
+     ('kworker(&dwc2_hub_wq) → dwc2_hub_retry_worker() → dwc2_hub_interrupt_start()', {1}),
+     ('IRQ 9 → dwc2_irq() → queue_work(&dwc2_hub_wq, &hub_interrupt_rx.work)   XFERCOMPL，位图 08', {2}),
+     ('kthread_entry → kworker(&dwc2_hub_wq)            workqueue.c:35', {3, 4}),
+     ('  → dwc2_hub_urb_work()                          dwc2.c:1247', {3, 4}),
+     ('    → dwc2_hub_interrupt_complete() = 1          dwc2.c:1201', {3}),
+     ('    → usb_hcd_giveback_urb(urb, 0, 1)            usb.c:236     SUBMITTED → IDLE', {3, 4}),
+     ('      → dwc2_hub_urb_complete()                  dwc2.c:1693   ← 断点 ①', {3, 4}),
+     ('        → queue_work(&dwc2_hub_wq, &dwc2_hub_event_work)', {4})],
+    [('kthread_entry → kworker(&dwc2_hub_wq)            workqueue.c:35', {0, 1}),
+     ('  → dwc2_hub_event_worker()                      dwc2.c:1758   ← 断点 ②', {0, 1}),
+     ('    → control(1, 0xa3, GET_STATUS, 0, 3, buf, 4)          通道 0', {0}),
+     ('    → control(1, 0x23, CLEAR_FEATURE, C_PORT_CONNECTION, 3)', {0}),
+     ('    位图 0b0010 → 0b1010，变了 → reprobe：', {1}),
+     ('    → cancel_delayed_work_sync(&dwc2_hub_retry_work)', {1}),
+     ('    → wr(HAINTMSK, 0)；interrupt_rx[] 清零；hub_interrupt_rx.active = 0', {1}),
+     ('    → usb_device_unregister(旧子设备) · usbnet_detach()', {1}),
+     ('    → b dwc2_init（尾调用，不留栈帧 → 步骤 3）', {1})],
+    [('kthread_entry → kworker(&dwc2_hub_wq)            workqueue.c:35', ALL),
+     ('  → dwc2_init()                                  dwc2.c:2140   （event_worker 尾调用进来）', ALL),
+     ('    → 口 3：SET_ADDRESS(4) · GET_DESCRIPTOR · SET_CONFIGURATION(1)     通道 0', {0}),
+     ('    → dwc2_publish_hid(4, 8, 0x2a7a, 0x8a47)     dwc2.c:2483', {1, 2, 3, 4}),
+     ('      → usb_device_register()                    usb.c:130', {1, 2, 3, 4}),
+     ('        → device_register()                      device.c:457', {1, 2, 3, 4}),
+     ('          → bind()                               device.c:58   id c03s01p01 匹配', {1, 2, 3, 4}),
+     ('            → usbkbd_probe()                     usbkbd.c:277  ← 断点 ③', {1, 2, 3, 4}),
+     ('              → usb_alloc_urb()                  usb.c:160     令牌诞生，IDLE', {1}),
+     ('              → SET_PROTOCOL(boot) · SET_IDLE(0)', {2}),
+     ('              → input_register_device()          usbkbd.c:324  ← 断点 ④，event0', {2}),
+     ('              → usb_fill_int_urb()               usb.c:180', {2}),
+     ('              → usb_submit_urb(kbd->irq_urb)     usb.c:203     IDLE → SUBMITTED', {3, 4}),
+     ('                → dwc2_submit_urb()              dwc2.c:1265   落进 interrupt_rx[0]', {3, 4}),
+     ('                  → dwc2_interrupt_schedule_locked()   dwc2.c:959', {4}),
+     ('                    → dwc2_interrupt_rx_start()        dwc2.c:895   通道 6 发 SSPLIT', {4}),
+     ('    → dwc2_start_hub_monitor()                   dwc2.c:1720', {5}),
+     ('      → mod_delayed_work(&dwc2_hub_wq, &dwc2_hub_retry_work, 26)', {5})],
+    [('IRQ 9 → dwc2_irq()                               dwc2.c:1971   NAK', {0}),
+     ('  → schedule_work(&interrupt_rx[0].work)         dwc2.c:2024   = queue_work(&system_wq, …)', {0}),
+     ('kthread_entry → kworker(&system_wq)  #1          workqueue.c:35', {1}),
+     ('  → dwc2_interrupt_urb_work()                    dwc2.c:1481', {1}),
+     ('    → dwc2_interrupt_rx_complete() = -2          dwc2.c:1356   NAK，不 giveback', {1}),
+     ('      → mod_delayed_work(&dwc2_periodic_wq, &interrupt_rx[0].retry_work, 1)', {1}),
+     ('时钟中断 → workqueue_timer_tick() → queue_work(&dwc2_periodic_wq, &…retry_work.work)', {2}),
+     ('kthread_entry → kworker(&dwc2_periodic_wq)       workqueue.c:35', {3}),
+     ('  → dwc2_interrupt_retry_work()                  dwc2.c:1331', {3}),
+     ('    → dwc2_interrupt_schedule_locked() → dwc2_interrupt_rx_start()    通道 6 再发', {3}),
+     ('kthread_entry → kworker(&dwc2_hub_wq)            （Hub 的 retry 同时到期）', {4}),
+     ('  → dwc2_hub_retry_worker()                      dwc2.c:1146', {4}),
+     ('    → usb_submit_urb(dwc2_hub_urb)               usb.c:203', {4}),
+     ('      → dwc2_submit_hub_urb()                    dwc2.c:1179', {4}),
+     ('        → dwc2_hub_interrupt_start()             dwc2.c:1110   Hub 令牌回到 HCD', {4})],
+    [('IRQ 9 → dwc2_irq() → schedule_work(&interrupt_rx[0].work)      DATA0 8 B', {0}),
+     ('kthread_entry → kworker(&system_wq)  #2          workqueue.c:35', {1, 2}),
+     ('  → dwc2_interrupt_urb_work()                    dwc2.c:1481', {1, 2}),
+     ('    → dwc2_interrupt_rx_complete() = 8           dwc2.c:1356', {1}),
+     ('    → usb_hcd_giveback_urb(urb, 0, 8)            usb.c:236     SUBMITTED → IDLE', {1, 2}),
+     ('      → usbkbd_irq_complete()                    usbkbd.c:260', {1, 2}),
+     ('        → queue_work(&usbkbd_wq, &kbd->rx_work)', {2}),
+     ('kthread_entry → kworker(&usbkbd_wq)              workqueue.c:35', {3, 4}),
+     ('  → usbkbd_rx_work()                             usbkbd.c:163', {3, 4}),
+     ('    → input_report_key(kbd->input, KEY_L, 1) → input_sync()', {3}),
+     ('    → kbd_tty() → consoleintr()                  usbkbd.c:104', {3}),
+     ('    → usb_submit_urb(kbd->irq_urb)               usbkbd.c:249  再交给 HCD', {4}),
+     ('      → dwc2_submit_urb() → dwc2_interrupt_schedule_locked() → dwc2_interrupt_rx_start()', {4})],
+    [('（通道 7 → IRQ 9 → hub_interrupt_rx.work，同步骤 1）', {0}),
+     ('kthread_entry → kworker(&dwc2_hub_wq)            workqueue.c:35', ALL),
+     ('  → dwc2_hub_urb_work() → usb_hcd_giveback_urb() → dwc2_hub_urb_complete()   ← 断点 ①', {0}),
+     ('    → queue_work(&dwc2_hub_wq, &dwc2_hub_event_work)', {0}),
+     ('  → dwc2_hub_event_worker()                      dwc2.c:1758   ← 断点 ②', {1, 2, 3, 4}),
+     ('    → GET_STATUS(3) = 0x0100（已断开）→ reprobe：wr(HAINTMSK, 0)', {1}),
+     ('    → usb_device_unregister(&usb_hid_child[0])   usb.c:139 → device_unregister()', {2, 3}),
+     ('      → usbkbd_remove()                          usbkbd.c:355', {2, 3}),
+     ('        → usb_kill_urb(kbd->irq_urb)             usb.c:278', {2}),
+     ('          → dwc2_kill_urb()                      dwc2.c:1499   停通道 6，收回 retry_work 和 work', {2}),
+     ('          → urb->state = URB_KILLED', {2}),
+     ('        → cancel_work_sync(&kbd->rx_work)', {3}),
+     ('        → input_unregister_device()              event0 消失', {3}),
+     ('        → usb_free_urb()                         usb.c:171     令牌回 slab', {3}),
+     ('    → b dwc2_init → dwc2_start_hub_monitor()     dwc2.c:1720 → 回到步骤 0', {4})],
+]
+assert len(CHAINS) == len(STEPS)
+
 TABLE = [
     ('0', '空闲轮询', 'Hub：HCD 记录 ⇄ 通道 7（SUBMITTED，NAK 不交还）', 'IRQ 9 · dwc2_hub_wq · 时钟'),
     ('1', '插入', 'Hub：通道 7 → giveback → 回调 → 驱动（IDLE，不再提交）', 'IRQ 9 · dwc2_hub_wq'),
@@ -779,6 +877,31 @@ def draw_static(beats):
     return by + 40 + NCODE * 17
 
 
+
+CL_H = 15
+
+
+def draw_chains(y):
+    t(40, y + 22, '每一步的调用链（kworker 那一行 = kthread_entry → kworker(&队列)，在 workqueue.c:35 通过 work->func(work) 调进来）', 16, INK,
+      weight='bold')
+    t(40, y + 42, '播放时当前步骤的框加粗，当前这一拍涉及的行变紫加粗；不开 JavaScript 时七条链都能直接读。行号对应本分支的源码', 12, MUTED)
+    y += 56
+    cols = [[0, 1, 2, 3], [4, 5, 6]]
+    xs = [40, 755]
+    bottoms = []
+    for ci, steps in enumerate(cols):
+        yy = y
+        for si in steps:
+            lines = CHAINS[si]
+            h = 34 + CL_H * len(lines) + 8
+            r(xs[ci], yy, 705, h, '#fff', '#d0d7de', 8, 1.2, id=f'cb{si}', extra=' data-s="#d0d7de"')
+            t(xs[ci] + 14, yy + 22, f'步骤 {si}：{STEPS[si][0]}', 13, BRN, weight='bold', id=f'cbt{si}')
+            for li, (s, _) in enumerate(lines):
+                t(xs[ci] + 14, yy + 44 + li * CL_H, s, 10.8, INK, mono=True, id=f'cl{si}_{li}')
+            yy += h + 12
+        bottoms.append(yy)
+    return max(bottoms)
+
 def draw_table(y):
     t(40, y + 22, '七步一览：令牌怎么走、谁在搬（不开 JavaScript 也能看）', 16, INK, weight='bold')
     y += 36
@@ -802,7 +925,7 @@ def draw_table(y):
 
 JS = r'''
 (function(){
-var D=window.URBTOK, k=0, timer=null;
+var D=window.URBTOK, CH=window.URBCH, k=0, timer=null;
 function $(i){return document.getElementById(i);}
 var SC={SUBMITTED:['#ffebe9','#cf222e'],IDLE:['#ddf4ff','#0969da'],KILLED:['#f6f8fa','#6e7781']};
 var PC={SLEEPING:['#fbf3e2','5 4','normal'],RUNNABLE:['#ffe08a','','normal'],RUNNING:['#e3bd78','','bold']};
@@ -829,7 +952,12 @@ function show(n){
   txt('cap',b.cap); txt('sub',b.sub); txt('steptitle','步骤 '+b.s+'：'+b.title);
   for(var i=0;i<%NS%;i++) txt('stk'+i,b.stack[i]); for(var i=0;i<%NC%;i++) txt('code'+i,b.code[i]);
   for(var i=0;i<5;i++) txt('fld'+i,b.f[i]);
-  var nb=0,first=0; for(var i=0;i<D.length;i++){ if(D[i].s===b.s){ if(!nb) first=i; nb++; } }
+  var nb=0,first=0; for(var i=0;i<D.length;i++){ if(D[i].s===b.s){ first=i; break; } }
+  for(var s=0;s<CH.length;s++){ var on=s===b.s, r=$('cb'+s);
+    r.setAttribute('stroke',on?'#8a5a12':'#d0d7de'); r.setAttribute('stroke-width',on?2.6:1.2); r.setAttribute('fill',on?'#fffaf0':'#fff');
+    for(var l=0;l<CH[s].length;l++){ var e=$('cl'+s+'_'+l), act=on&&CH[s][l].indexOf(k-first)>=0;
+      e.setAttribute('fill',act?'#8250df':(on?'#24292f':'#57606a')); e.setAttribute('font-weight',act?'bold':'normal'); } }
+  nb=0; for(var i=0;i<D.length;i++){ if(D[i].s===b.s){ if(!nb) first=i; nb++; } }
   txt('beatno','第 '+(k+1)+' / '+D.length+' 拍 · 本步 '+(k-first+1)+' / '+nb);
   for(var s=0;s<%NSTEP%;s++){ $('chip'+s+'_r').setAttribute('fill',s===b.s?'#8a5a12':'#fff'); $('chip'+s+'_t').setAttribute('fill',s===b.s?'#fff':'#8a5a12'); }
 }
@@ -909,6 +1037,16 @@ def bake(body, beats, k):
     for i in range(5):
         settext(f'fld{i}', b['f'][i])
     same = [i for i, x in enumerate(beats) if x['s'] == b['s']]
+    first = same[0]
+    for si, lines in enumerate(CHAINS):
+        on = si == b['s']
+        setattr_(f'cb{si}', 'stroke', BRN if on else '#d0d7de')
+        setattr_(f'cb{si}', 'stroke-width', 2.6 if on else 1.2)
+        setattr_(f'cb{si}', 'fill', '#fffaf0' if on else '#fff')
+        for li, (_, tags) in enumerate(lines):
+            act = on and (k - first) in tags
+            setattr_(f'cl{si}_{li}', 'fill', PUR if act else (INK if on else MUTED))
+            setattr_(f'cl{si}_{li}', 'font-weight', 'bold' if act else 'normal')
     settext('beatno', f'第 {k + 1} / {len(beats)} 拍 · 本步 {k - same[0] + 1} / {len(same)}')
     setattr_(f"chip{b['s']}_r", 'fill', BRN)
     setattr_(f"chip{b['s']}_t", 'fill', '#fff')
@@ -920,7 +1058,7 @@ def main():
     o.clear()
     beats = build_beats()
     bottom = draw_static(beats)
-    H = int(draw_table(bottom + 16) + 10)
+    H = int(draw_table(draw_chains(bottom + 16)) + 10)
     cols = {INK, MUTED, GREEN, BLUE, YEL, RED, PUR, ORA, GRAY}
     defs = ''.join(f'<marker id="m{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
                    f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in cols)
@@ -928,7 +1066,7 @@ def main():
              '.flow{stroke-dasharray:7 5;animation:flow 1s linear infinite;}@keyframes flow{to{stroke-dashoffset:-24;}}</style>')
     body = bake('\n'.join(o), beats, 0)
     js = (JS.replace('%NS%', str(NSTACK)).replace('%NC%', str(NCODE)).replace('%NSTEP%', str(len(STEPS))))
-    script = ('<script type="text/javascript"><![CDATA[\nwindow.URBTOK=' +
+    script = ('<script type="text/javascript"><![CDATA[\nwindow.URBCH=' + json.dumps([[sorted(t) for _, t in c] for c in CHAINS]) + ';\nwindow.URBTOK=' +
               json.dumps(beats, ensure_ascii=False, separators=(',', ':')).replace(']]>', ']]\\u003e') + ';\n' + js + ']]></script>')
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="{FONT}">\n'
            f'<defs>{defs}</defs>{style}\n<rect width="{W}" height="{H}" fill="#ffffff"/>\n' + body + '\n' + script + '\n</svg>\n')
