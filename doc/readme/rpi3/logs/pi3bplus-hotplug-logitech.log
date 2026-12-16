@@ -1,0 +1,118 @@
+$ dwc2: hub IRQ change=8 connected=2->a; reprobe
+dwc2: firmware USB HCD power on
+dwc2: host-channel IRQ enabled
+dwc2: host hprt=100f hcfg=0 hfnum=16a009c
+dwc2: root device class=9 vid=424 pid=2514 configs=1 mps=64
+dwc2: hub interrupt-IN ep=1 mps=1 interval=12 ports=4
+dwc2: hub port 1 status=101 change=1
+dwc2: hub external port 1 connected status=101
+dwc2: hub port 1 after-reset status=503 speed=high
+dwc2: hub port=1 child class=9 vid=424 pid=2514 mps=64
+dwc2: scanning nested hub addr=2 depth=1 ports=3
+dwc2: nested hub 2 port 1 status=101
+dwc2: nested hub=2 port=1 child class=255 vid=424 pid=7800 addr=8
+dwc2: nested hub 2 port 2 status=100
+dwc2: nested hub 2 port 3 status=100
+dwc2: hub port 2 status=100 change=0
+dwc2: hub port 3 status=101 change=1
+dwc2: hub external port 3 connected status=101
+dwc2: hub port 3 after-reset status=103 speed=full
+dwc2: ch0 SSPLIT ACK addr=0 in=0 hcint=22 hcsplt=8000c083 hcchar=40 hctsiz=60080008 hfnum=9e60214
+dwc2: ch0 SSPLIT ACK addr=0 in=1 hcint=22 hcsplt=8000c083 hcchar=8040 hctsiz=40080008 hfnum=1adb025b
+dwc2: ch0 CSPLIT complete addr=0 bytes=8/8 hcint=23 hctsiz=0 hfnum=7ee02a2
+dwc2: ch0 SSPLIT ACK addr=0 in=0 hcint=22 hcsplt=8000c083 hcchar=40 hctsiz=40080000 hfnum=1a4502d7
+dwc2: ch0 SSPLIT ACK addr=0 in=0 hcint=22 hcsplt=8000c083 hcchar=8 hctsiz=60080008 hfnum=1226031e
+dwc2: ch0 SSPLIT ACK addr=0 in=1 hcint=22 hcsplt=8000c083 hcchar=8008 hctsiz=40080008 hfnum=2d50363
+dwc2: ch0 CSPLIT complete addr=0 bytes=8/8 hcint=21 hctsiz=0 hfnum=4a903aa
+dwc2: ch0 SSPLIT ACK addr=0 in=1 hcint=22 hcsplt=8000c083 hcchar=8008 hctsiz=80008 hfnum=170903df
+dwc2: ch0 CSPLIT complete addr=0 bytes=8/8 hcint=21 hctsiz=40000000 hfnum=6d10425
+dwc2: ch0 SSPLIT ACK addr=0 in=1 hcint=22 hcsplt=8000c083 hcchar=8008 hctsiz=40080002 hfnum=1ba7045f
+dwc2: ch0 CSPLIT complete addr=0 bytes=2/2 hcint=23 hctsiz=0 hfnum=83f04a7
+dwc2: ch0 SSPLIT ACK addr=0 in=0 hcint=22 hcsplt=8000c083 hcchar=8 hctsiz=40080000 hfnum=1aa504dc
+dwc2: ch0 SSPLIT ACK addr=0 in=0 hcint=22 hcsplt=8000c083 hcchar=8 hctsiz=60080008 hfnum=9bc0522
+dwc2: ch0 SSPLIT ACK addr=0 in=1 hcint=22 hcsplt=8000c083 hcchar=8008 hctsiz=40080000 hfnum=f140567
+dwc2: hub port=3 child class=0 vid=46d pid=c534 mps=8
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=60080008 hfnum=36505f6
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080008 hfnum=2270640
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=0 hfnum=1880689
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=80001 hfnum=101606be
+dwc2: ch0 CSPLIT complete addr=4 bytes=1/1 hcint=23 hctsiz=40000000 hfnum=ad0706
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=40080000 hfnum=bc6073f
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=60080008 hfnum=a0d0789
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080008 hfnum=85707d2
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=21 hctsiz=0 hfnum=7c1081b
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=80008 hfnum=19370850
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=40000000 hfnum=6cb0898
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080008 hfnum=1ac008d2
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=21 hctsiz=0 hfnum=515091c
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=80008 hfnum=16ac0951
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=40000000 hfnum=4160999
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080008 hfnum=182909d3
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=0 hfnum=2750a1d
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=80008 hfnum=11960a52
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=40000000 hfnum=1190a9a
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080008 hfnum=15dd0ad4
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=0 hfnum=1ca60b1f
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=80003 hfnum=1a780b54
+dwc2: ch0 CSPLIT complete addr=4 bytes=3/3 hcint=23 hctsiz=40000000 hfnum=7370b9c
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=40080000 hfnum=1bef0bd6
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=60080008 hfnum=2de0c20
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080008 hfnum=3bf0c69
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=0 hfnum=2690cb2
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=80001 hfnum=14ba0ce7
+dwc2: ch0 CSPLIT complete addr=4 bytes=1/1 hcint=23 hctsiz=40000000 hfnum=1880d2f
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=40080000 hfnum=16340d69
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=60080008 hfnum=1bec0db4
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080008 hfnum=6cb0dfd
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=0 hfnum=5630e46
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=80008 hfnum=17bd0e7b
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=21 hctsiz=40000000 hfnum=46d0ec3
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080008 hfnum=19340efd
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=0 hfnum=e60f47
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=80008 hfnum=c650f7b
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=40000000 hfnum=d940fc3
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080008 hfnum=5240ffc
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=0 hfnum=33b1046
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=80008 hfnum=15a1107b
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=40000000 hfnum=23c10c3
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080008 hfnum=171810fd
+dwc2: ch0 CSPLIT complete addr=4 bytes=8/8 hcint=23 hctsiz=0 hfnum=a11147
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=80003 hfnum=a37117b
+dwc2: ch0 CSPLIT complete addr=4 bytes=3/3 hcint=21 hctsiz=40000000 hfnum=b9011c3
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=40080000 hfnum=2ea11fc
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=60080008 hfnum=1ba71247
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080000 hfnum=82d1290
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=60080008 hfnum=8912d9
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080000 hfnum=199a1322
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=60080008 hfnum=2de136b
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080000 hfnum=1f113b4
+input: USB HID Boot Keyboard registered as event0
+devtmpfs: applied 1 device node change
+dwc2: ch6 armed addr=4 ep=1 split=8000c083 hcchar=810c8808 hctsiz=80008 hcintmsk=7ff haintmsk=40 gintmsk=2000000
+usbkbd: IRQ-driven boot keyboard ready ep=1 mps=8 interval=8
+dwc2: HID boot keyboard intf 0 handed to usb bus
+dwc2: HID boot mouse intf 1 handed to usb bus
+dwc2: event-driven hub hotplug v2 scheduled on channel 7
+request_module: loading /lib/modules/usbmouse.ko
+workqueue: usbmouse_wq worker=0 pid=20
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=60080008 hfnum=50c1564
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080000 hfnum=8b115ae
+dwc2: ch0 SSPLIT ACK addr=4 in=0 hcint=22 hcsplt=8000c083 hcchar=1000008 hctsiz=60080008 hfnum=74f15f7
+dwc2: ch0 SSPLIT ACK addr=4 in=1 hcint=22 hcsplt=8000c083 hcchar=1008008 hctsiz=40080000 hfnum=5ab1640
+dwc2: channel 0 error intr=a hcchar=1008008 hctsiz=40080000
+dwc2: control status failed req=10 addr=4 result=-1
+module: loaded usbhid-mouse (1912 bytes)
+dwc2: hub ch7 scheduler alive active=0 urb-state=0
+dwc2: hub ch7 first IRQ hcint=12 hctsiz=80080001
+dwc2 ch6 final p=0 int=0 uf=2 issue=24f1 age=1 ssack=24a2
+dwc2 ch6 final p=1 int=0 uf=5 issue=2cfd age=0 ssack=2cfc
+dwc2 ch6 final p=0 int=0 uf=1 issue=3d10 age=1 ssack=3cc2
+dwc2 ch6 final p=0 int=0 uf=3 issue=51a age=1 ssack=4cc
+dwc2 ch6 final p=1 int=0 uf=7 issue=d27 age=0 ssack=d26
+dwc2 ch6 final p=1 int=0 uf=1 issue=1531 age=0 ssack=1530
+dwc2 ch6 final p=0 int=0 uf=3 issue=1d3a age=1 ssack=1cec
+dwc2 ch6 final p=0 int=0 uf=5 issue=2544 age=1 ssack=24f6
+dwc2 ch6 final p=1 int=0 uf=1 issue=2d51 age=0 ssack=2d50
+dwc2 ch6 final p=0 int=0 uf=2 issue=3559 age=1 ssack=350a
+dwc2 ch6 final p=0 int=0 uf=7 issue=56e age=1 ssack=520
+dwc2 ch6 final p=0 int=0 uf=1 issue=d78 age=1 ssack=d2a

@@ -349,9 +349,22 @@ grep -an '^===\|hub IRQ\|disconnected\|keyboard ready' /tmp/hp.log
 
 `--hotplug` 启动时只挂 `usb-hub`（id=hub0），登录后用 HMP 依次执行：
 `device_add usb-kbd,bus=usb-bus.0,port=1.1,id=kbd0` 插入 → 打字 → `device_del kbd0` 拔出 →
-`device_add … id=kbd1` 再插入 → 再打字。手动调试时也可以自己连监视器
-（`nc -U <sock>`，或者在 `make -n qemu` 的命令行里把 `-monitor none` 换成 `-monitor stdio` 之外的 unix/tcp 监视器），
-再配合 `make qemu-gdb` 在 `dwc2_hub_urb_complete` / `dwc2_hub_event_worker` 下断点。
+`device_add … id=kbd1` 再插入 → 再打字。
+
+手动调试直接用 `make qemu` 或 `make qemu-gdb`：它们已经在根口挂好空的 `usb-hub`（id=hub0），
+QEMU 监视器在 `tcp:127.0.0.1:4444`（串口仍独占 stdio）。另开一个终端：
+
+```
+nc 127.0.0.1 4444
+(qemu) device_add usb-kbd,bus=usb-bus.0,port=1.1,id=kbd0   # 插入
+(qemu) sendkey a                                          # 在这个 USB 键盘上按键
+(qemu) device_del kbd0                                    # 拔出
+(qemu) info usb
+```
+
+用 `make qemu-gdb` 时可以在 `dwc2_hub_urb_complete` / `dwc2_hub_event_worker` 下断点。
+`QEMU_MON_PORT=n` 换端口，`QEMU_USB_HOTPLUG=0` 恢复原来的 `-monitor none`、无 Hub 命令行
+（`tools/qemu_usbkbd_run.py` 用的就是这个，它自己挂 Hub）。
 
 ![QEMU 热插拔时序](images/usbkbd-hotplug.svg)
 
@@ -374,6 +387,31 @@ grep -an '^===\|hub IRQ\|disconnected\|keyboard ready' /tmp/hp.log
   Linux 只会对变化的那个口做 `hub_port_connect()`。
 - QEMU 不模拟 TT 的握手，split 事务直接得到数据（`HCINT=3`）或 NAK；真机上的 SSPLIT/CSPLIT 时序要看 3B+ 日志。
 
+### 热插拔（3B+ 真机插入罗技接收器）
+
+2026-12-16，系统运行中把罗技 Unifying 接收器（46d:c534，全速，一个键盘接口 + 一个鼠标接口）
+插进第一级 Hub（424:2514）的口 3。串口日志 [logs/pi3bplus-hotplug-logitech.log](logs/pi3bplus-hotplug-logitech.log)：
+
+| 行 | 日志 | 含义 |
+| --- | --- | --- |
+| 1 | `hub IRQ change=8 connected=2->a; reprobe` | ch7 收到 Hub 状态变化端点的报告：位图 `0x08` = bit 3 = 口 3 有变化；连接位图从 `0b0010`（只有口 1 的嵌套 Hub）变成 `0b1010`（口 1 + 口 3） |
+| 2–15 | `firmware USB HCD power on` … `nested hub=2 port=1 child … 424:7800 addr=8` | 整棵树重建：根口上电复位 → 第一级 Hub → 口 1 的嵌套 Hub（高速，`status=503`）→ 其口 1 的 LAN7800。**插一次 USB 设备，以太网也被重新初始化** |
+| 17–19 | `hub port 3 status=101 change=1` → `after-reset status=103 speed=full` | 口 3：连接 + C_CONNECTION → `PORT_RESET` 后使能，全速（bit 9 低速、bit 10 高速都为 0） |
+| 20–33 | `ch0 SSPLIT ACK … CSPLIT complete addr=0` | 地址 0 上的设备描述符读取。全速设备挂在高速 Hub 下，控制传输全部走 split：`hcsplt=8000c083` = SpltEna、XactPos=ALL、HubAddr 1、PrtAddr 3；TT 对 SSPLIT 回 ACK（`hcint=0x22` = ACK + CHHLTD），CSPLIT 带回数据（`0x21`/`0x23`，含 XFERCOMPL） |
+| 34 | `hub port=3 child class=0 vid=46d pid=c534 mps=8` | 读到设备描述符，类在接口里定义 |
+| 35–88 | `addr=4` 的一串 split 事务 | 地址分配为 4 之后的控制传输：读设备/配置描述符、SET_CONFIGURATION、键盘接口的初始化请求 |
+| 89–93 | `registered as event0` … `IRQ-driven boot keyboard ready ep=1 mps=8 interval=8` | 接口 0 由内置的 usbkbd 绑定，ch6 开始轮询（这个接收器的 bInterval 是 8，之前的键盘是 10） |
+| 94, 96–97, 104 | `HID boot mouse intf 1 handed to usb bus` → `request_module: loading /lib/modules/usbmouse.ko` → `module: loaded usbhid-mouse` | 接口 1 没有内置驱动，`device_register()` 按 MODALIAS `usb:c03s01p02` 调 `request_module()`，kmod 工作队列从根文件系统读 `.ko` 并重定位，`usb_register_driver()` 的绑定扫描再把这个接口交给它。这就是 Linux 里“uevent → udev/mdev → modprobe”那条链，在 xv6 里折叠进内核完成 |
+| 102–103 | `channel 0 error intr=a` / `control status failed req=10 addr=4` | usbmouse 发的 `SET_IDLE`（bRequest 0x0A = 10）在状态阶段（`hcchar` EPDIR=IN，`hctsiz` DATA1、0 字节）被设备 **STALL**（`intr=0xa` = CHHLTD + STALL）。SET_IDLE 对鼠标是可选请求，设备用 STALL 表示不支持；`usbmouse_probe()` 不检查它的返回值，probe 照常完成。无害 |
+| 105–106 | `hub ch7 scheduler alive` / `first IRQ hcint=12` | 新一代的 ch7 重新挂上 Hub 状态端点，`0x12` = NAK + CHHLTD，即“目前没有变化” |
+| 107–118 | `dwc2 ch6 final … int=0` | 诊断打印，最多 12 行（`interrupt_rx_irq_logs`）。`int=0` 是因为快速路径已清掉 HCINT，不是错误 |
+
+结论与限制：
+
+- **真机插入已验证**：ch7 的事件驱动检测、整树重建、键盘绑定、鼠标 `.ko` 自动加载都正常。**拔出在真机上还没验证**，预期是 `connected=a->2; reprobe` 和 `input: … disconnected`。
+- ch7 只监视**第一级** Hub 的状态端点。嵌套 Hub（第二级 424:2514）只在枚举时扫描一次，没有监视它的状态端点，所以插拔它下面的口**不会被检测到**，要等下一次别的拓扑变化或重启。
+- 每次插拔都会 `usbnet_detach()` 并重建 LAN7800，正在进行的网络连接会断。
+
 ## 图和动画的重新生成
 
 ```bash
@@ -393,7 +431,7 @@ SVG 里的日志行是从 `logs/qemu-usbkbd-trace2.log` 按正则抽取的，重
 ## 当前边界
 
 * 通道 6 一次只服务一个中断端点，多个 HID 接口轮流用；轮询周期最小 10 ms（workqueue jiffy），不按 1 ms 精度。
-* 热插拔由通道 7 的 Hub 状态端点触发，但拓扑变化时整棵 DWC2 树拆掉重新枚举（`dwc2_hub_event_worker`），不是逐口增删。
+* 热插拔由通道 7 的 Hub 状态端点触发，但拓扑变化时整棵 DWC2 树拆掉重新枚举（`dwc2_hub_event_worker`），不是逐口增删；只监视第一级 Hub，嵌套 Hub 下的口插拔检测不到。
 * 只用 boot 协议（8 字节固定格式），不解析 HID report descriptor；没有 LED（Caps Lock 灯）输出报告。
 * QEMU 不模拟 split 的 ACK/NYET，`dwc2_interrupt_rx_irq_fast` 的路径只能在真机上验证（3B+ 上已验证，见上节）。
 
