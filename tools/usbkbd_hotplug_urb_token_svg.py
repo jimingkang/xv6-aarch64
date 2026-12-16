@@ -403,6 +403,69 @@ STEPS = [
 ]
 
 
+# Every beat's arrows, numbered in the order things happen, each with what that step does.
+# (from, to, label, colour); the circled number is added from the position in the list.
+BEAT_ARROWS = {
+    1: [('tick.r', 'dl.l', '每 10 ms 扫一次：retry 还没到期', GREEN)],
+    2: [('tick.r', 'dl.l', '到期：从定时链表摘下 retry_work', GREEN),
+        ('dl.q', 'hubwq.q', 'queue_work → dwc2_hub_wq，wakeup', GREEN)],
+    3: [('hubwq.run', 'ch7.b', 'retry_worker → interrupt_start：写 HCCHAR7·CHENA', BLUE)],
+    4: [('ch7.t', 'irq.r', 'IN → Hub 回 NAK：HCINT7 = 0x12', RED),
+        ('irq.r', 'hubwq.q', 'dwc2_irq：queue_work(hub_interrupt_rx.work)', RED)],
+    5: [('ch7.l', 'hrx.r', 'urb_work 返回 -2：令牌退回记录', RED),
+        ('hubwq.run', 'dl.q', 'mod_delayed_work(26)：retry 挂回定时链表', GREEN)],
+    6: [('hw.r', 'ch7.t', '插入：Hub 口 3 置变化位，等通道 7 来问', ORA)],
+    7: [('tick.r', 'dl.l', '260 ms 到期 → retry 进队列', GREEN),
+        ('hubwq.run', 'ch7.b', 'retry_worker：写 HCCHAR7·CHENA', BLUE)],
+    8: [('hw.r', 'ch7.t', 'Hub 回 DATA 08（口 3 变了）', ORA),
+        ('ch7.t', 'irq.r', 'XFERCOMPL：DMA 写 08', RED),
+        ('irq.r', 'hubwq.q', 'queue_work(hub_interrupt_rx.work)', RED)],
+    9: [('ch7.t', 'cb.b', 'urb_work 返回 1 → giveback：IDLE，调 complete()', BLUE)],
+    10: [('cb.b', 'hubwq.t', 'changes = 08 → queue_work(event_work)', ORA),
+         ('cb.l', 'hdrv.r', '回调返回：不重提交', BLUE)],
+    11: [('hubwq.run', 'hw.r', 'event_worker · 通道 0：GET_STATUS(3) → CLEAR', ORA)],
+    12: [('hubwq.run', 'hw.r', 'reprobe：停监视 · HAINTMSK = 0 · 注销旧设备', ORA)],
+    13: [('hubwq.run', 'hw.r', 'dwc2_init · 通道 0：复位 → 枚举 → SET_ADDRESS 4', ORA)],
+    14: [('hubwq.t', 'kdrv.b', 'usbkbd_probe → usb_alloc_urb：生出 K', PUR)],
+    15: [('hubwq.run', 'hw.r', '通道 0：SET_PROTOCOL · SET_IDLE · fill URB', ORA)],
+    16: [('kdrv.b', 'rxq.t', 'usb_submit_urb：IDLE → SUBMITTED', BLUE)],
+    17: [('rxq.r', 'ch6.l', '通道 6 空闲 → rx_start：SSPLIT', BLUE)],
+    18: [('hubwq.run', 'dl.q', 'start_hub_monitor：mod_delayed_work(26)', GREEN)],
+    19: [('ch6.t', 'irq.r', 'CSPLIT → 键盘回 NAK', RED),
+         ('irq.r', 'sys.q', 'schedule_work(interrupt_rx[0].work)', RED)],
+    20: [('ch6.l', 'rxq.r', 'NAK：放开通道 6，K 退回记录', RED),
+         ('sys.run', 'dl.q', 'mod_delayed_work(periodic, 1)', GREEN)],
+    21: [('tick.r', 'dl.l', '10 ms 到期', GREEN),
+         ('dl.q', 'per.q', 'queue_work → dwc2_periodic_wq', GREEN)],
+    22: [('per.run', 'ch6.b', 'retry_work → 调度：通道 6 再发 SSPLIT', BLUE)],
+    23: [('hdrv.b', 'hrx.t', 'retry_worker：usb_submit_urb(H)', BLUE),
+         ('hrx.r', 'ch7.l', 'interrupt_start：CHENA', BLUE)],
+    24: [('hw.r', 'ch6.t', '按下 l：键盘回 DATA 8 B', ORA),
+         ('ch6.t', 'irq.r', 'XFERCOMPL：DMA 写 report', RED),
+         ('irq.r', 'sys.q', 'schedule_work', RED)],
+    25: [('ch6.t', 'cb.b', 'urb_work 返回 8 → giveback：调 usbkbd_irq_complete', BLUE)],
+    26: [('cb.b', 'kbdwq.t', 'queue_work(&usbkbd_wq, &kbd->rx_work)', ORA),
+         ('cb.r', 'kdrv.l', '回调返回：K 归 usbkbd', BLUE)],
+    27: [('kbdwq.run', 'kdrv.b', 'rx_work：report → KEY_L → tty', PUR, (1225, TOP + 291))],
+    28: [('kdrv.b', 'rxq.t', 'rx_work 末尾：usb_submit_urb(K)', BLUE),
+         ('rxq.r', 'ch6.l', '通道 6：SSPLIT 上线', BLUE)],
+    29: [('hw.r', 'ch7.t', '拔出：Hub 回 08', ORA),
+         ('ch7.t', 'hdrv.b', 'giveback → complete → queue_work(event)', BLUE)],
+    30: [('hubwq.run', 'hw.r', 'event_worker：GET_STATUS(3) = 没连接 → reprobe', ORA),
+         ('ch6.l', 'rxq.r', 'halt 通道 6，K 退回记录', RED)],
+    31: [('rxq.t', 'dead.b', 'usbkbd_remove → usb_kill_urb：→ KILLED', GRAY)],
+    32: [('hubwq.t', 'dead.b', 'cancel rx_work · 注销 event0 · usb_free_urb', GRAY)],
+    33: [('hubwq.run', 'hw.r', 'dwc2_init：重新枚举（没有键盘）', ORA),
+         ('hubwq.run', 'dl.q', 'start_hub_monitor：mod_delayed_work(26)', GREEN)],
+}
+_k = 0
+for _title, _beats in STEPS:
+    for _b in _beats:
+        _k += 1
+        _b['arrows'] = [(e[0], e[1], '①②③④'[i] + ' ' + e[2]) + tuple(e[3:]) for i, e in enumerate(BEAT_ARROWS[_k])]
+assert _k == len(BEAT_ARROWS)
+
+
 # Each step's call chain; the set is the beats (0-based, within the step) that line belongs to.
 ALL = set(range(9))
 CHAINS = [
@@ -632,10 +695,26 @@ def route(a, b):
         _, c, _ = colx('hubwq')
         kx, _ = P('kdrv')
         return [(c + 50, CY + 9), (c + 50, GBC), (840, GBC), (840, GAB), (kx + 70, GAB), (kx + 70, AY + PH)]
+    if a == 'hw.r':                                   # the device answers on a channel's next IN
+        hy = PROD['hw'][0] + 28
+        tx = P(pb)[0] + 60
+        return [(GX + GW, hy), (209, hy), (209, GAB - 6), (tx, GAB - 6), (tx, BY)]
+    if a == 'kbdwq.run' and b == 'kdrv.b':            # rx_work reads the report the URB carried
+        x0, _, _ = colx('kbdwq')
+        kx, _ = P('kdrv')
+        return [(x0 + 30, CY + 4), (x0 + 30, GBC), (1150, GBC), (1150, GAB), (kx + 250, GAB), (kx + 250, AY + PH)]
+    if a == 'hubwq.t' and b == 'dead.b':              # usbkbd_remove frees the URB
+        _, c, _ = colx('hubwq')
+        dx, _ = P('dead')
+        return [(c + 50, CY + 9), (c + 50, GBC), (1150, GBC), (1150, GAB), (dx + 70, GAB), (dx + 70, AY + PH)]
     xa, ya = P(pa)
     xb, yb = P(pb)
     if ya == yb:                                      # neighbours in one row
-        return [(xa + PW, ya + PH / 2 + 12), (xb, yb + PH / 2 + 12)]
+        # through the gap above row A / below row B, so neither the line nor its label covers a token
+        sx, tx = (xa + 60, xb + PW - 60) if xa > xb else (xa + PW - 60, xb + 60)
+        if ya == AY:
+            return [(sx, ya), (sx, ya - 9), (tx, ya - 9), (tx, yb)]
+        return [(sx, ya + PH), (sx, ya + PH + 9), (tx, ya + PH + 9), (tx, yb + PH)]
     if xa == xb:                                      # straight up / down
         x = xa + (PW - 60 if pa in ('kdrv', 'rxq', 'hdrv', 'hrx') and xa != PX[1] else 100)
         return [(x, ya), (x, yb + PH)] if ya > yb else [(x, ya + PH), (x, yb)]
@@ -646,7 +725,7 @@ def route(a, b):
     return [(sx, ya if up else ya + PH), (sx, GAB), (tx, GAB), (tx, yb + PH if up else yb)]
 
 
-def arrow_svg(a, b, label, col):
+def arrow_svg(a, b, label, col, at=None):
     pts = route(a, b)
     d = 'M' + ' L'.join(f'{x:.1f},{y:.1f}' for x, y in pts)
     segs = list(zip(pts, pts[1:]))
@@ -654,7 +733,13 @@ def arrow_svg(a, b, label, col):
     f = 0.5
     if len(pts) == 2 and min(y1, y2) < GBC < max(y1, y2):   # row C -> row B: label in the gap between the bands
         f = (GBC - 4 - y1) / (y2 - y1)
+    if a == 'hw.r':                                   # keep clear of the channel -> IRQ label on the same gap
+        f = 0.3
+    elif b == 'irq.r':
+        f = 0.25
     lx, ly = x1 + (x2 - x1) * f, y1 + (y2 - y1) * f + 4
+    if at:
+        lx, ly = at[0], at[1] + 4
     wd = tw(label, 11) + 10
     return (f'<path d="{d}" fill="none" stroke="{col}" stroke-width="2.4" stroke-linejoin="round" '
             f'marker-end="url(#m{col[1:]})" class="flow"/>'
