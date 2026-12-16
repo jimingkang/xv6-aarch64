@@ -1222,6 +1222,92 @@ def draw_layers(y):
 
 
 
+def draw_nourb(y):
+    """the keyboard's URB path next to mt7601u, which talks to dwc2's ops directly"""
+    t(40, y + 22, '对照：USB Wi-Fi（mt7601u）一个 URB 都不用——直接调 dwc2 的 ops，发送原地等，接收布防后自己来查收', 16, INK,
+      weight='bold')
+    t(40, y + 42, '同一层的格子横着比。灰色虚线格 = 这一层被跳过。通道号是 dwc2.c 里写死的：ch6 给 HID，ch5 / ch3 给同步 bulk，ch4 给异步接收',
+      12, MUTED)
+    LX, LW = 40, 150
+    CX = [200, 620, 1040]
+    CW = 400
+    heads = [('键盘：kbd->irq_urb', '中断端点 · 走 URB', BLUE), ('mt7601u 发送 / 固件', 'bulk OUT · 同步', ORA),
+             ('mt7601u 接收', 'bulk IN · 布防 + 查收', GREEN)]
+    top = y + 58
+    for (h1, h2, col), x in zip(heads, CX):
+        r(x, top, CW, 40, '#fff', col, 6, 1.8)
+        t(x + CW / 2, top + 17, h1, 13, col, 'middle', 'bold')
+        t(x + CW / 2, top + 33, h2, 10.5, MUTED, 'middle')
+    rows = [
+        ('驱动怎么发起', BLUE, BLUE_BG,
+         [['usb_submit_urb(kbd->irq_urb)', '立刻返回，不等结果'],
+          ['ops->bulk(udev, bulk_out_ep, buf, len)', '下载固件、发 802.11 帧：原地等它传完'],
+          ['ops->bulk_rx_arm(udev, bulk_in_ep, buf, len)', '布防后立刻返回']]),
+        ('USB 核心 usb.c', PUR, PUR_BG,
+         [['IDLE → SUBMITTED，调 ops->submit_urb', 'giveback / kill 也在这里'], None, None]),
+        ('HCD 登记', RED, RED_BG,
+         [['interrupt_rx[0]', 'urb · pending · inflight · retry_work'],
+          ['没有登记', 'dwc2_usb_bulk 直接 channel_xfer'],
+          ['async_rx[slot]（4 个槽）', 'buffer · length · state = RX_QUEUED']]),
+        ('通道', ORA, ORA_BG,
+         [['ch6（HID 轮流用）· SSPLIT / CSPLIT', 'NAK → 10 ms 后由 retry_work 再来'],
+          ['ch5 OUT（同步 IN 用 ch3）', '忙等 HCINT，失败再试一次'],
+          ['ch4 · bulk IN', '完成 → HCINT4 → IRQ 9']]),
+        ('结果怎么回来', PUR, PUR_BG,
+         [['IRQ 9 → system_wq → giveback', '→ complete(urb) = usbkbd_irq_complete'],
+          ['函数返回值', '= 传了多少字节，下一行直接用'],
+          ['IRQ 9 → mt7601u_rx_irq → napi_schedule', '→ mt7601u_wq：napi_poll → bulk_rx_complete() 查收']]),
+        ('下一次', GRAY, GRAY_BG,
+         [['rx_work 末尾 usb_submit_urb', '同一个 URB 再交给 HCD'],
+          ['下一帧再调 ops->bulk', '一次只有一帧在路上'],
+          ['service 里再 bulk_rx_arm', '最多 4 个槽同时布防']]),
+    ]
+    RH, RG = 50, 20
+    yy = top + 40 + RG
+    ys = []
+    for name, col, bg, cells in rows:
+        ys.append(yy)
+        r(LX, yy, LW, RH, '#fff', col, 6, 1.4)
+        t(LX + LW / 2, yy + 30, name, 12.5, col, 'middle', 'bold')
+        for cell, x in zip(cells, CX):
+            if cell is None:
+                r(x, yy, CW, RH, '#fafbfc', '#afb8c1', 6, 1.2, dash=True)
+                t(x + CW / 2, yy + 22, '跳过：没有 struct urb', 12, GRAY, 'middle', 'bold')
+                t(x + CW / 2, yy + 39, '没有 IDLE / SUBMITTED 状态机，没有回调', 10.5, GRAY, 'middle')
+                continue
+            r(x, yy, CW, RH, bg, col, 6, 1.3)
+            t(x + 12, yy + 21, cell[0], 11.8, INK, weight='bold', mono=True)
+            t(x + 12, yy + 39, cell[1], 11, MUTED)
+        yy += RH + RG
+    # down arrows in each column between rows
+    for x, col in zip(CX, (BLUE, ORA, GREEN)):
+        ax = x + CW - 24
+        for i in range(len(ys) - 1):
+            if x != CX[0] and i < 2:              # mt7601u skips usb.c: only the grey bypass crosses it
+                continue
+            y1, y2 = ys[i] + RH, ys[i + 1]
+            o.append(f'<path d="M{ax},{y1 + 2} V{y2 - 2}" stroke="{col}" stroke-width="2" marker-end="url(#m{col[1:]})"/>')
+    # skipped-layer bypass for the two mt7601u columns
+    for x in CX[1:]:
+        ax = x + 24
+        o.append(f'<path d="M{ax},{ys[0] + RH} V{ys[2] - 2}" stroke="{GRAY}" stroke-width="1.6" stroke-dasharray="5 4" '
+                 f'marker-end="url(#m{GRAY[1:]})"/>')
+    yy += 4
+    notes = [
+        ('URB 版本：请求单、状态机、回调都在 usb.c；驱动只认 struct urb，换控制器只换 HCD 的 ops->submit_urb / kill_urb。', BLUE),
+        ('mt7601u：直接调 dwc2 的 ops->bulk / bulk_rx_arm / bulk_rx_complete；等待、重试、查收是驱动和 dwc2 私下的约定，'
+         '换一个 HCD 就得重写这三个 ops。', ORA),
+        ('Linux 的 mt7601u 同样的活全用 URB：一组接收 URB 排成环（一个完成时下一个已经在等）、每个待发帧一个发送 URB，完成都走 complete 回调。',
+         GREEN),
+        ('寄存器读写、MCU 命令两边都走 ops->control（ch0，同步），和枚举一样不用 URB。', MUTED),
+    ]
+    for s_, col in notes:
+        t(40, yy + 14, s_, 12, col, weight='bold' if col != MUTED else 'normal')
+        yy += 22
+    return yy + 6
+
+
+
 def draw_async(y):
     """async submit + completion callback vs synchronous wait; when the callback runs"""
     t(40, y + 22, '异步提交 + 回调 vs 同步等待：回调不是“状态一变就调”，而是每次 giveback 调一次；NAK 既不改状态，也不调回调', 16, INK,
@@ -1556,7 +1642,7 @@ def main():
     o.clear()
     beats = build_beats()
     bottom = draw_static(beats)
-    H = int(draw_table(draw_chains(draw_async(draw_layers(draw_links(bottom + 16) + 14) + 14) + 10)) + 10)
+    H = int(draw_table(draw_chains(draw_async(draw_nourb(draw_layers(draw_links(bottom + 16) + 14) + 14) + 14) + 10)) + 10)
     cols = {INK, MUTED, GREEN, BLUE, YEL, RED, PUR, ORA, GRAY}
     defs = ''.join(f'<marker id="m{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
                    f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in cols)

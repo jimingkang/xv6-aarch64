@@ -392,7 +392,7 @@ URB 本身从不进工作队列：中断排的是 HCD 记录里嵌着的 work，
 （图里的紫色虚线）。步骤 0–6：空闲轮询 → 插入（Hub URB 完成、交还）→ hub_event → 重新枚举并在 `dwc2_hub_wq` 线程里
 `usbkbd_probe`、`usb_alloc_urb` 出键盘的令牌 → NAK 轮询（system_wq ⇄ 定时链表 ⇄ dwc2_periodic_wq）→ 按键
 （system_wq → giveback → usbkbd_wq → 再提交）→ 拔出（`usb_kill_urb` → KILLED → free）。
-在浏览器里直接打开 SVG 可以逐拍演示，每一拍的箭头按发生顺序编号 ①②③，标签写明这一步做了什么。棋盘下方依次是：① `dwc2_hub_wq` 里三种工单逐字段展开（`next` 横着串队伍，`wq` 向上指回队列）；② URB / HCD 登记 / 通道 / 包 / 设备端点的分层，以及 URB 为什么存在（ch0 控制传输就不走 URB）；③ 异步提交 + 回调与同步等待的对比——回调不是“状态一变就调”，而是每次 `usb_hcd_giveback_urb` 调一次，NAK 既不改状态也不调回调；④ 每一步的函数调用链（带文件:行号），播放时当前步骤和当前拍的行会高亮（`python3 tools/usbkbd_hotplug_urb_token_svg.py` 生成）：
+在浏览器里直接打开 SVG 可以逐拍演示，每一拍的箭头按发生顺序编号 ①②③，标签写明这一步做了什么。棋盘下方依次是：① `dwc2_hub_wq` 里三种工单逐字段展开（`next` 横着串队伍，`wq` 向上指回队列）；② URB / HCD 登记 / 通道 / 包 / 设备端点的分层，以及 URB 为什么存在（ch0 控制传输就不走 URB）；再往下一张对照表：USB Wi-Fi（mt7601u）一个 URB 都不用，直接调 dwc2 的 `ops->bulk` / `bulk_rx_arm` / `bulk_rx_complete`；③ 异步提交 + 回调与同步等待的对比——回调不是“状态一变就调”，而是每次 `usb_hcd_giveback_urb` 调一次，NAK 既不改状态也不调回调；④ 每一步的函数调用链（带文件:行号），播放时当前步骤和当前拍的行会高亮（`python3 tools/usbkbd_hotplug_urb_token_svg.py` 生成）：
 
 ![URB 令牌在热插拔中的流转](images/usbkbd-hotplug-urb-token.svg)
 `QEMU_MON_PORT=n` 换端口，`QEMU_USB_HOTPLUG=0` 恢复原来的 `-monitor none`、无 Hub 命令行
