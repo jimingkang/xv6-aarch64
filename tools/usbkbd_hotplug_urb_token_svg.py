@@ -1018,6 +1018,163 @@ def draw_links(y):
     t(qx + 60, bus + 100, '三张工单的外层各不相同（HCD 记录 / 光秃秃 / 延时工单），队列只串里面的 work_struct；执行时 func 自己用 container_of 找回外层', 11.5, INK)
     return bus + 116
 
+def draw_async(y):
+    """async submit + completion callback vs synchronous wait; when the callback runs"""
+    t(40, y + 22, '异步提交 + 回调 vs 同步等待：回调不是“状态一变就调”，而是每次 giveback 调一次；NAK 既不改状态，也不调回调', 16, INK,
+      weight='bold')
+    t(40, y + 42, '左：Hub 的中断传输（ch7，usb_submit_urb → … → urb->complete）。右：枚举 / GET_STATUS 用的 ch0 控制传输，'
+      '原地等结果。键盘的 ch6 + usbkbd_irq_complete 和左边同一个套路', 12, MUTED)
+
+    def arrow(x1, y1, x2, y2, col, label='', dash=False, lw=1.6, above=True, lab_col=None, size=11, anchor=None):
+        d = ' stroke-dasharray="5 4"' if dash else ''
+        o.append(f'<path d="M{x1:.1f},{y1:.1f} L{x2:.1f},{y2:.1f}" stroke="{col}" stroke-width="{lw}"{d} fill="none" '
+                 f'marker-end="url(#m{col[1:]})"/>')
+        if label:
+            a = anchor or 'middle'
+            lx = (x1 + x2) / 2 if a == 'middle' else (min(x1, x2) + 6)
+            t(lx, y1 - 5 if above else y1 + 14, label, size, lab_col or col, a, mono=False)
+
+    def selfnote(x, yy, text, col, w=None, fill='#fff'):
+        w = w or tw(text, 10.8) + 14
+        r(x, yy - 12, w, 18, fill, col, 4, 1)
+        t(x + 7, yy + 1, text, 10.8, col)
+
+    # ---------------- panel A: async ----------------
+    ax, ay, aw = 40, y + 58, 900
+    PH = 616
+    r(ax, ay, aw, PH, '#fff', '#d0d7de', 8, 1)
+    t(ax + 14, ay + 22, '异步：提交立刻返回，结果以后由别人“叫”回来', 13.5, PUR, weight='bold')
+    L = [(ax + 105, 'URB 主人', 'dwc2 Hub 监视 / usbkbd', BLUE),
+         (ax + 340, 'HCD dwc2 + 通道 7', '硬件做单次事务', RED),
+         (ax + 545, 'IRQ 9 顶半部', 'dwc2_irq()', RED),
+         (ax + 760, 'kworker', '“dwc2_hub_wq” 线程', BRN)]
+    top = ay + 40
+    for x, n1, n2, col in L:
+        r(x - 82, top, 164, 38, '#fff', col, 6, 1.4)
+        t(x, top + 16, n1, 12, col, 'middle', 'bold')
+        t(x, top + 31, n2, 10.5, MUTED, 'middle')
+        o.append(f'<path d="M{x},{top + 38} V{ay + PH - 12}" stroke="#afb8c1" stroke-width="1.2" stroke-dasharray="3 4"/>')
+    x1, x2, x3, x4 = [l[0] for l in L]
+    yy = top + 66
+    # 1 submit
+    arrow(x1, yy, x2, yy, BLUE, 'usb_submit_urb(urb)：IDLE → SUBMITTED', lw=2)
+    yy += 26
+    arrow(x2, yy, x1, yy, BLUE, '立刻返回 0：不等结果', dash=True)
+    yy += 22
+    selfnote(x1 - 90, yy, '主人接着干别的，没有线程在等', BLUE)
+    # 2 NAK loop
+    yy += 34
+    lb = yy - 18
+    selfnote(x2 - 72, yy, 'CHENA → IN → Hub 回 NAK', RED)
+    yy += 28
+    arrow(x2, yy, x3, yy, RED, 'HCINT7 = NAK')
+    yy += 26
+    arrow(x3, yy, x4, yy, RED, 'queue_work(hub_interrupt_rx.work)')
+    yy += 26
+    selfnote(x4 - 125, yy, 'urb_work：返回 -2，不 giveback', BRN)
+    yy += 22
+    selfnote(x4 - 125, yy, '状态仍 SUBMITTED · 回调不调用', BRN, fill='#fffaf0')
+    yy += 22
+    selfnote(x4 - 125, yy, 'mod_delayed_work(retry, 26)', GREEN)
+    yy += 12
+    o.append(f'<path d="M{ax + 12},{lb} h-4 V{yy} h4" fill="none" stroke="{GREEN}" stroke-width="1.6"/>')
+    t(ax + 190, yy + 2, '↑ 这一段每 ~260 ms 重复 N 次：令牌一直是 SUBMITTED，主人完全不知道', 11, GREEN, weight='bold')
+    # 3 DATA
+    yy += 34
+    selfnote(x2 - 72, yy, 'IN → DATA 08 → ACK', RED)
+    yy += 28
+    arrow(x2, yy, x3, yy, RED, 'HCINT7 = XFERCOMPL')
+    yy += 26
+    arrow(x3, yy, x4, yy, RED, 'queue_work(hub_interrupt_rx.work)')
+    yy += 26
+    selfnote(x4 - 125, yy, 'urb_work：返回 1 → usb_hcd_giveback_urb', BRN)
+    yy += 22
+    selfnote(x4 - 125, yy, 'SUBMITTED → IDLE，completing = 1', BLUE, fill=BLUE_BG)
+    yy += 32
+    arrow(x4, yy, x1, yy, PUR, 'urb->complete(urb) = dwc2_hub_urb_complete(urb)   ← 回调：在 kworker 里调主人的函数', lw=2.6,
+          lab_col=PUR, size=11.5)
+    yy += 24
+    selfnote(x1 - 90, yy, '查 status · actual_length · 数据，决定下一步', PUR, fill=PUR_BG)
+    yy += 30
+    arrow(x1, yy, x2, yy, BLUE, '全 0 → 再 usb_submit_urb：IDLE → SUBMITTED，回到第 2 段', dash=True)
+    yy += 26
+    arrow(x1, yy, x4, yy, BRN if False else ORA, '≠ 0（08）→ queue_work(event_work)，H 留在 IDLE', dash=True)
+    yy += 24
+    selfnote(x4 - 125, yy, '回调返回 → completing = 0', BRN)
+
+    # ---------------- panel B: sync ----------------
+    bx, bw = 960, 500
+    r(bx, ay, bw, PH, '#fff', '#d0d7de', 8, 1)
+    t(bx + 14, ay + 22, '同步：调用者原地等，结果是函数返回值', 13.5, ORA, weight='bold')
+    M = [(bx + 120, '调用者', 'event_worker（kworker 里）', BRN), (bx + 375, 'HCD + 通道 0', 'channel_xfer()', RED)]
+    for x, n1, n2, col in M:
+        r(x - 90, top, 180, 38, '#fff', col, 6, 1.4)
+        t(x, top + 16, n1, 12, col, 'middle', 'bold')
+        t(x, top + 31, n2, 10.5, MUTED, 'middle')
+        o.append(f'<path d="M{x},{top + 38} V{ay + PH - 12}" stroke="#afb8c1" stroke-width="1.2" stroke-dasharray="3 4"/>')
+    m1, m2 = M[0][0], M[1][0]
+    yy = top + 66
+    arrow(m1, yy, m2, yy, ORA, 'control(4, …, GET_STATUS, 口 3)', lw=2)
+    # blocked bar on caller
+    r(m1 - 7, yy + 6, 14, 186, ORA_BG, ORA, 2, 1.3)
+    for k in range(9):
+        o.append(f'<path d="M{m1 - 7},{yy + 14 + k * 20} l14,-8" stroke="{ORA}" stroke-width="1"/>')
+    yy += 30
+    selfnote(m2 - 70, yy, 'SETUP · DATA0 8 字节', RED)
+    yy += 26
+    selfnote(m2 - 70, yy, 'IN → Hub 回 4 字节状态', RED)
+    yy += 26
+    selfnote(m2 - 70, yy, 'OUT 零长度 · 状态阶段', RED)
+    yy += 30
+    selfnote(m2 - 110, yy, 'for(;;) rd(HCINT(0)) 忙等', RED, fill=RED_BG)
+    t(m2 - 110, yy + 22, 'channel_xfer() · dwc2.c:434', 10, MUTED)
+    t(m1 + 14, yy - 52, '原地等', 11.5, ORA, weight='bold')
+    t(m1 + 14, yy - 36, '（这段时间', 10.5, ORA)
+    t(m1 + 14, yy - 22, '线程什么都', 10.5, ORA)
+    t(m1 + 14, yy - 8, '不能做）', 10.5, ORA)
+    yy += 34
+    arrow(m2, yy, m1, yy, ORA, '返回 4 = 字节数，状态已写进缓冲区', dash=True)
+    yy += 30
+    selfnote(m1 - 100, yy, '下一行代码直接用结果：if(状态 & 连接变化) …', BRN, fill='#fffaf0')
+    yy += 46
+    for i, ln in enumerate(['适合：一定很快回来（几百 µs），', '而且下一步必须用到这一步的结果，', '比如枚举：GET_DESCRIPTOR → SET_ADDRESS',
+                            '→ SET_CONFIGURATION，按顺序写最简单。', '', '中断端点不行：键盘可能 3 小时没人按，',
+                            '同步就得一个线程陪着等 3 小时。']):
+        t(bx + 18, yy + i * 18, ln, 11.5, INK if i < 4 else MUTED)
+
+    # ---------------- state strip ----------------
+    sy = ay + PH + 30
+    t(40, sy, '同一个 URB 的状态只在这三个函数里变：submit、giveback、kill；回调只在 giveback 里被调一次', 13, INK, weight='bold')
+    sy += 16
+    boxes = [('IDLE', BLUE, BLUE_BG, '主人持有'), ('SUBMITTED', RED, RED_BG, 'HCD 持有'),
+             ('IDLE · completing', BLUE, BLUE_BG, 'complete() 正在跑'), ('IDLE', BLUE, BLUE_BG, '回调返回后')]
+    bxs = [40, 390, 830, 1250]
+    bw2 = 170
+    for (lab, c, bg, sub), x in zip(boxes, bxs):
+        r(x, sy, bw2 if lab != 'IDLE · completing' else 200, 44, bg, c, 18, 2)
+        t(x + (bw2 if lab != 'IDLE · completing' else 200) / 2, sy + 19, lab, 13, c, 'middle', 'bold', mono=True)
+        t(x + (bw2 if lab != 'IDLE · completing' else 200) / 2, sy + 35, sub, 10.5, MUTED, 'middle')
+    mid = sy + 22
+    arrow(40 + bw2, mid, 390, mid, BLUE, 'usb_submit_urb', lw=2)
+    arrow(390 + bw2, mid, 830, mid, BLUE, 'usb_hcd_giveback_urb（DATA / 出错）', lw=2)
+    arrow(1030, mid, 1250, mid, PUR, 'complete(urb) 返回', lw=2)
+    # NAK self loop on SUBMITTED
+    cx = 390 + bw2 / 2
+    o.append(f'<path d="M{cx - 30},{sy + 44} C{cx - 40},{sy + 86} {cx + 40},{sy + 86} {cx + 30},{sy + 46}" fill="none" '
+             f'stroke="{GREEN}" stroke-width="1.6" marker-end="url(#m{GREEN[1:]})"/>')
+    t(cx + 48, sy + 74, 'NAK：不 giveback，状态不变，不调回调（重试工单 260 ms 后再问）', 11, GREEN)
+    # resubmit back
+    o.append(f'<path d="M{1250 + bw2 / 2},{sy} V{sy - 0} " fill="none"/>')
+    o.append(f'<path d="M{1250 + bw2 / 2},{sy + 44} V{sy + 104} H{390 + bw2 - 20} V{sy + 46}" fill="none" stroke="{BLUE}" '
+             f'stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#m{BLUE[1:]})"/>')
+    t(1250 + bw2 / 2 - 8, sy + 98, '回调里又 usb_submit_urb（Hub 全 0 / 键盘每次）→ 再进 HCD', 11, BLUE, 'end')
+    t(1250 + bw2 / 2, sy + 120, '不提交 → 留在 IDLE（Hub 有变化：等 event_work 处理完、start_hub_monitor 再提交）', 11, MUTED, 'end')
+    t(40, sy + 142, 'usb_kill_urb（拔出）：IDLE → KILLED；SUBMITTED 时先让 HCD 停通道，若 completing = 1 就等回调返回，再 KILLED。'
+      '所以回调检查的不是“状态变了没有”，而是这一次传输的结果：status、actual_length、缓冲区里的数据', 11.5, INK)
+    return sy + 156
+
+
+
 def draw_chains(y):
     t(40, y + 22, '每一步的调用链（kworker 那一行 = kthread_entry → kworker(&队列)，在 workqueue.c:35 通过 work->func(work) 调进来）', 16, INK,
       weight='bold')
@@ -1195,7 +1352,7 @@ def main():
     o.clear()
     beats = build_beats()
     bottom = draw_static(beats)
-    H = int(draw_table(draw_chains(draw_links(bottom + 16) + 10)) + 10)
+    H = int(draw_table(draw_chains(draw_async(draw_links(bottom + 16) + 14) + 10)) + 10)
     cols = {INK, MUTED, GREEN, BLUE, YEL, RED, PUR, ORA, GRAY}
     defs = ''.join(f'<marker id="m{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
                    f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in cols)
