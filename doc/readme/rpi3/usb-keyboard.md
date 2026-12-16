@@ -384,6 +384,17 @@ workqueue 怎么跑、URB 在驱动和 HCD 之间怎么交接，以及一次插�
 `dwc2_hub_wq`、`dwc2_periodic_wq`、`usbkbd_wq` 各 1 个（`python3 tools/rpi3_workqueue_struct_svg.py` 生成）：
 
 ![workqueue 的队列、任务、内核线程](images/workqueue-struct.svg)
+
+把两张图合起来、按 URB 的生命周期走一遍热插拔：URB 是令牌，同一时刻只有一个持有者。IDLE 归类驱动（只有这时能 fill、
+submit）；SUBMITTED 归 HCD（在 `hub_interrupt_rx` / `interrupt_rx[0]` 里等，或在通道 7 / 6 上传输）；只有
+`usb_hcd_giveback_urb()` 能把它交还驱动，交还时先改 IDLE、再在当前线程里调 `complete()`；NAK 不算完成，令牌留在 HCD。
+URB 本身从不进工作队列：中断排的是 HCD 记录里嵌着的 work，kworker 执行时用 container_of 找回记录，再取 `req->urb`
+（图里的紫色虚线）。步骤 0–6：空闲轮询 → 插入（Hub URB 完成、交还）→ hub_event → 重新枚举并在 `dwc2_hub_wq` 线程里
+`usbkbd_probe`、`usb_alloc_urb` 出键盘的令牌 → NAK 轮询（system_wq ⇄ 定时链表 ⇄ dwc2_periodic_wq）→ 按键
+（system_wq → giveback → usbkbd_wq → 再提交）→ 拔出（`usb_kill_urb` → KILLED → free）。
+在浏览器里直接打开 SVG 可以逐拍演示（`python3 tools/usbkbd_hotplug_urb_token_svg.py` 生成）：
+
+![URB 令牌在热插拔中的流转](images/usbkbd-hotplug-urb-token.svg)
 `QEMU_MON_PORT=n` 换端口，`QEMU_USB_HOTPLUG=0` 恢复原来的 `-monitor none`、无 Hub 命令行
 （`tools/qemu_usbkbd_run.py` 用的就是这个，它自己挂 Hub）。
 
