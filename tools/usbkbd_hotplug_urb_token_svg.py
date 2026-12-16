@@ -1103,6 +1103,125 @@ def draw_links(y):
     t(qx + 60, bus + 100, '三张工单的外层各不相同（HCD 记录 / 光秃秃 / 延时工单），队列只串里面的 work_struct；执行时 func 自己用 container_of 找回外层', 11.5, INK)
     return bus + 116
 
+def draw_layers(y):
+    """where a URB lives: request -> core -> HCD record -> channel -> packets -> endpoint; why URBs exist"""
+    t(40, y + 22, 'URB 在哪一层：它是主机内存里的一张“请求单”，从不上线；上线的是通道按它发出的包', 16, INK, weight='bold')
+    t(40, y + 42, '以键盘令牌 K 的一次轮询为例，从上往下是“提交”，从下往上是“完成”。左边虚线：ch0 控制传输不走 URB，直接写通道并原地等', 12, MUTED)
+    X0, X1 = 70, 1000
+    BH, GAP = 60, 28
+    top = y + 62
+    L = [
+        ('类驱动 usbkbd', 'URB 的主人', BLUE, BLUE_BG,
+         ['struct urb K：dev = 地址 4 · EP1 IN · buf = kbd->report（8 B）', 'complete = usbkbd_irq_complete · 只说“要什么”，不知道通道和包'],
+         '1 个 URB'),
+        ('USB 核心 usb.c', '管状态', PUR, PUR_BG,
+         ['usb_submit_urb / usb_hcd_giveback_urb / usb_kill_urb', 'IDLE ⇄ SUBMITTED → KILLED · 调 dev->ops->submit_urb（换控制器只换 ops）'],
+         ''),
+        ('HCD dwc2.c', 'HCD 登记', RED, RED_BG,
+         ['interrupt_rx[0] = { urb, pending, inflight, split 进度, retry_work }',
+          '排队 → 轮到就占通道 6 → 写 HCSPLT6 · HCTSIZ6 · HCDMA6 · HCCHAR6.CHENA'],
+         '1 条登记'),
+        ('DWC2 通道 6', '控制器硬件', ORA, ORA_BG,
+         ['一次事务：SSPLIT 交给 Hub 的 TT → 隔几个微帧 CSPLIT 取结果',
+          '结果写 HCINT6（XFERCOMPL / NAK），数据经 DMA 直接写进 kbd->report'],
+         'N 次事务'),
+        ('总线上的包', 'D+ / D−', INK, GRAY_BG, None, '每次 4–6 个包'),
+        ('设备端', 'Hub TT → 键盘', GREEN, GREEN_BG,
+         ['Hub 的 TT 把高速 split 转成全速/低速事务发给键盘（地址 4）',
+          '键盘 EP1 IN：有按键就把 8 B report 放进 FIFO，没有就回 NAK'],
+         ''),
+    ]
+    ys = []
+    for i, (name, sub, col, bg, lines, mult) in enumerate(L):
+        by = top + i * (BH + GAP)
+        ys.append(by)
+        r(X0, by, X1 - X0, BH, bg, col, 6, 1.5)
+        r(X0, by, 150, BH, '#fff', col, 6, 1.5)
+        t(X0 + 75, by + 26, name, 12.5, col, 'middle', 'bold')
+        t(X0 + 75, by + 44, sub, 10.5, MUTED, 'middle')
+        if lines:
+            for k, ln in enumerate(lines):
+                t(X0 + 164, by + 25 + k * 19, ln, 11.5, INK, mono=False)
+        if mult:
+            t(X1 - 10, by + 16, mult, 11, col, 'end', 'bold')
+    # the packets band
+    py = ys[4] + 12
+
+    def pkt(x, lab, col, w=None):
+        w = w or tw(lab, 10.5) + 12
+        r(x, py, w, 18, '#fff', col, 3, 1.2)
+        t(x + w / 2, py + 13, lab, 10.5, col, 'middle', mono=True)
+        return x + w + 4
+    x = X0 + 164
+    t(x, py - 1, '', 1)
+    x = pkt(x, 'SPLIT(SS)', INK)
+    x = pkt(x, 'IN 4·EP1', INK)
+    x = pkt(x, '← ACK', GREEN) + 18
+    x = pkt(x, 'SPLIT(CS)', INK)
+    x = pkt(x, 'IN 4·EP1', INK)
+    x = pkt(x, '← DATA0 8 B', BLUE)
+    x = pkt(x, 'ACK →', GREEN)
+    t(x + 6, py + 13, '或  ← NAK（这次没数据）', 10.5, RED)
+    t(X0 + 164, py + 38, '只有这一层在线上；上面三层都在主机内存或控制器寄存器里', 11, MUTED)
+
+    # down (submit) and up (complete) arrows in the gaps
+    downs = ['usb_submit_urb(K)', 'ops->submit_urb = dwc2_submit_urb', '写 HCCHAR6.CHENA', '通道按微帧发包', '经 Hub 到键盘']
+    ups = ['complete(K) = usbkbd_irq_complete', 'usb_hcd_giveback_urb：SUBMITTED → IDLE', 'IRQ 9 → schedule_work → dwc2_interrupt_urb_work',
+           'HCINT6 置位', 'DATA0 / NAK 回来']
+    dx, ux = 300, 640
+    for i in range(5):
+        y1, y2 = ys[i] + BH, ys[i + 1]
+        o.append(f'<path d="M{dx},{y1 + 2} V{y2 - 2}" stroke="{BLUE}" stroke-width="2" marker-end="url(#m{BLUE[1:]})"/>')
+        t(dx + 8, (y1 + y2) / 2 + 4, '↓ ' + downs[i], 11, BLUE, weight='bold')
+        o.append(f'<path d="M{ux},{y2 - 2} V{y1 + 2}" stroke="{PUR}" stroke-width="2" marker-end="url(#m{PUR[1:]})"/>')
+        t(ux + 8, (y1 + y2) / 2 + 4, '↑ ' + ups[i], 11, PUR, weight='bold')
+    # NAK note on the right of the channel band
+    t(X1 - 10, ys[3] + 34, 'NAK → 10 ms 后再来一次', 10.5, ORA, 'end')
+    t(X1 - 10, ys[3] + 50, '（URB 一直 SUBMITTED）', 10.5, ORA, 'end')
+    # ch0 bypass: class/HCD code calls control() directly
+    bx = 52
+    ya, yb = ys[0] + BH / 2, ys[3] + BH / 2
+    o.append(f'<path d="M{X0},{ya} H{bx} V{yb} H{X0 - 2}" fill="none" stroke="{GRAY}" stroke-width="1.6" stroke-dasharray="5 4" '
+             f'marker-end="url(#m{GRAY[1:]})"/>')
+    mid = (ya + yb) / 2
+    o.append(f'<text x="{bx - 6}" y="{mid}" font-size="11" fill="{GRAY}" text-anchor="middle" font-weight="bold" '
+             f'transform="rotate(-90 {bx - 6} {mid})">ch0 控制传输：不走 URB，直写通道</text>')
+    bottom = ys[5] + BH
+
+    # why URBs
+    rx, rw = 1020, 440
+    r(rx, top, rw, bottom - top, '#fff', '#d0d7de', 8, 1)
+    lines = [
+        ('URB 是为了什么', INK, 13.5, 'bold'),
+        ('① 统一接口：usbkbd 只认 struct urb；', BLUE, 11.5, 'bold'),
+        ('   换控制器（dwc2 / xHCI / EHCI）只换 HCD，', INK, 11.5, 'normal'),
+        ('   驱动一行不改', INK, 11.5, 'normal'),
+        ('② 异步 + 所有权：IDLE / SUBMITTED / KILLED', BLUE, 11.5, 'bold'),
+        ('   说清“此刻谁能碰缓冲区”，DMA 在写时', INK, 11.5, 'normal'),
+        ('   驱动不会读到半截', INK, 11.5, 'normal'),
+        ('③ 藏起调度细节：通道分配、split、NAK 重试、', BLUE, 11.5, 'bold'),
+        ('   DATA0/1 翻转、DMA 都在 HCD；驱动只提交一次', INK, 11.5, 'normal'),
+        ('④ 热插拔能干净撤销：usb_kill_urb 停通道、', BLUE, 11.5, 'bold'),
+        ('   等回调返回、作废，再 usb_free_urb', INK, 11.5, 'normal'),
+        ('', INK, 6, 'normal'),
+        ('没有 URB 也能写驱动吗？能', ORA, 13, 'bold'),
+        ('xv6 自己的 ch0 就是：control() → channel_xfer()', INK, 11.5, 'normal'),
+        ('直接写通道 0、for(;;) 忙等 HCINT0。代价：', INK, 11.5, 'normal'),
+        ('· 驱动绑死在 dwc2 的寄存器上', MUTED, 11.5, 'normal'),
+        ('· 每个驱动自己做重试、等待、取消、抢通道', MUTED, 11.5, 'normal'),
+        ('· 中断端点只能忙等（占着 CPU 几小时），', MUTED, 11.5, 'normal'),
+        ('  要么自己再造“请求 + 回调”——那就是 URB', MUTED, 11.5, 'normal'),
+        ('控制传输一定很快回来，所以 xv6 让它直接走；', INK, 11.5, 'normal'),
+        ('中断端点不知道何时回来，才值得用 URB', INK, 11.5, 'normal'),
+    ]
+    yy = top + 26
+    for s_, col, size, wt in lines:
+        t(rx + 16, yy, s_, size, col, weight=wt)
+        yy += 21 if size > 7 else 8
+    return max(bottom, yy) + 14
+
+
+
 def draw_async(y):
     """async submit + completion callback vs synchronous wait; when the callback runs"""
     t(40, y + 22, '异步提交 + 回调 vs 同步等待：回调不是“状态一变就调”，而是每次 giveback 调一次；NAK 既不改状态，也不调回调', 16, INK,
@@ -1437,7 +1556,7 @@ def main():
     o.clear()
     beats = build_beats()
     bottom = draw_static(beats)
-    H = int(draw_table(draw_chains(draw_async(draw_links(bottom + 16) + 14) + 10)) + 10)
+    H = int(draw_table(draw_chains(draw_async(draw_layers(draw_links(bottom + 16) + 14) + 14) + 10)) + 10)
     cols = {INK, MUTED, GREEN, BLUE, YEL, RED, PUR, ORA, GRAY}
     defs = ''.join(f'<marker id="m{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
                    f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in cols)
