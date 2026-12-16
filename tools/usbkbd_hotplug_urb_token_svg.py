@@ -918,6 +918,106 @@ def draw_static(beats):
 CL_H = 15
 
 
+
+def draw_links(y):
+    """dwc2_hub_wq's work items: different outer structs, the same work_struct inside; next vs wq"""
+    t(40, y + 22, 'dwc2_hub_wq 里的工单：外层结构各不相同，队列只认里面的 work_struct；next 横着串队伍，wq 向上指回队列', 16, INK,
+      weight='bold')
+    t(40, y + 42, '快照 = 步骤 1 第 5 拍：kworker 正在执行 hub_interrupt_rx.work（已出队），dwc2_hub_event_work 刚排进来，'
+      'dwc2_hub_retry_work 空闲。字段值都是这一刻的真实值', 12, MUTED)
+    FH = 21
+
+    def fields(x, y0, w, rows, col):
+        """rows: (name, value, kind) kind: '' | 'next' | 'wq' | 'tgt'; returns {name: (dot_x, dot_y)}"""
+        pos = {}
+        for i, (nm, val, kind) in enumerate(rows):
+            yy = y0 + i * FH
+            fill = {'next': '#eef6ff', 'wq': '#fff1e5', 'tgt': '#e9f7ec'}.get(kind, '#fffaf0')
+            stroke = {'next': BLUE, 'wq': ORA, 'tgt': GREEN}.get(kind, '#c9a463')
+            r(x, yy, w, FH - 3, fill, stroke, 3, 1.1 if kind else 1)
+            t(x + 7, yy + 13, nm, 11, {'next': BLUE, 'wq': ORA, 'tgt': GREEN}.get(kind, '#5a3d06'), mono=True,
+              weight='bold' if kind else 'normal')
+            t(x + w - 22, yy + 13, val, 10.5, MUTED, 'end', mono=True)
+            if kind in ('wq', 'tgt') or (kind == 'next' and val == ''):
+                o.append(f'<circle cx="{x + w - 11}" cy="{yy + 9}" r="3.8" fill="{stroke}"/>')
+            pos[nm] = (x + w - 11, yy + 9)
+        return pos
+
+    top = y + 64
+    # the queue
+    qx, qy, qw = 40, top + 40, 230
+    r(qx, qy, qw, 30 + 4 * FH + 8, BRN_BG, BRN, 5, 1.6)
+    t(qx + 10, qy + 20, 'struct workqueue dwc2_hub_wq', 11.5, BRN, weight='bold', mono=True)
+    q = fields(qx + 8, qy + 30, qw - 16, [('lock', 'spinlock', ''), ('name', '"dwc2_hub_wq"', ''), ('head', '', 'next'),
+                                          ('tail', '', 'next')], BRN)
+    t(qx, top + 6, '队列 = 锁 + head/tail 两个指针，', 11.5, INK)
+    t(qx, top + 24, '中间的工单靠各自的 next 串起来', 11.5, INK)
+
+    WROWS = lambda func, nxt, nnote, pend, run: [('func', func, ''), ('next', nxt, 'next'), ('pending', pend, ''),
+                                                  ('running', run, ''), ('rerun', '0', ''), ('wq', '&dwc2_hub_wq', 'wq')]
+    # A: hub_interrupt_rx (running, dequeued)
+    ax, ay, aw = 300, top, 350
+    r(ax, ay, aw, 252, RED_BG, RED, 8, 1.4)
+    t(ax + 10, ay + 18, 'struct dwc2_hub_request hub_interrupt_rx', 11.5, RED, weight='bold', mono=True)
+    fields(ax + 10, ay + 28, aw - 20, [('urb', 'dwc2_hub_urb', '')], RED)
+    r(ax + 10, ay + 52, aw - 20, 30 + 6 * FH + 4, BRN_BG, BRN, 4, 1.3)
+    t(ax + 18, ay + 70, '.work（struct work_struct）', 11, '#3d2a05', weight='bold', mono=True)
+    a = fields(ax + 18, ay + 80, aw - 36, WROWS('dwc2_hub_urb_work', '0', '', '0', '1'), BRN)
+    fields(ax + 10, ay + 52 + 30 + 6 * FH + 10, aw - 20, [('active', '0', '')], RED)
+    t(ax, ay - 8, '① 正在被 kworker 执行：已出队，next 清 0；wq 不变', 11.5, RED, weight='bold')
+    # B: dwc2_hub_event_work (queued)
+    bx, by, bw = 690, top + 52, 300
+    r(bx, by, bw, 30 + 6 * FH + 4, BRN_BG, BRN, 5, 1.6)
+    t(bx + 10, by + 18, 'dwc2_hub_event_work', 11.5, '#3d2a05', weight='bold', mono=True)
+    t(bx + bw - 8, by + 18, '光秃秃的 work_struct', 10, MUTED, 'end')
+    b = fields(bx + 8, by + 28, bw - 16, WROWS('dwc2_hub_event_worker', '0', '', '1', '0'), BRN)
+    t(bx, by - 8, '② 排在队里：head = tail = 它；队尾，所以 next = 0', 11.5, BRN, weight='bold')
+    # C: dwc2_hub_retry_work (idle)
+    cx, cy, cw = 1030, top, 430
+    r(cx, cy, cw, 252, GREEN_BG, GREEN, 8, 1.4, dash=True)
+    t(cx + 10, cy + 18, 'struct delayed_work dwc2_hub_retry_work', 11.5, GREEN, weight='bold', mono=True)
+    r(cx + 10, cy + 28, cw - 20, 30 + 6 * FH + 4, BRN_BG, BRN, 4, 1.3)
+    t(cx + 18, cy + 46, '.work（struct work_struct）', 11, '#3d2a05', weight='bold', mono=True)
+    c = fields(cx + 18, cy + 56, cw - 36, WROWS('dwc2_hub_retry_worker', '0', '', '0', '0'), BRN)
+    c2 = fields(cx + 10, cy + 28 + 30 + 6 * FH + 10, cw - 20,
+                [('next', '0（定时链表用，不是队列的 next）', ''), ('target', '&dwc2_hub_wq', 'tgt'), ('expires', '上次到期的 tick', '')],
+                GREEN)
+    t(cx, cy - 8, '③ 空闲：不在队列，也不在定时链表；两个 next 都是 0', 11.5, GREEN, weight='bold')
+
+    def poly(pts, col, dash=False, label=None, lab_at=None):
+        d = ' stroke-dasharray="5 4"' if dash else ''
+        path = 'M' + ' L'.join(f'{px:.1f},{py:.1f}' for px, py in pts)
+        o.append(f'<path d="{path}" fill="none" stroke="{col}" stroke-width="1.8" stroke-linejoin="round"{d} '
+                 f'marker-end="url(#m{col[1:]})"/>')
+        o.append(f'<circle cx="{pts[0][0]:.1f}" cy="{pts[0][1]:.1f}" r="3.8" fill="{col}"/>')
+        if label:
+            lx, ly = lab_at
+            wd = tw(label, 10.5) + 10
+            o.append(f'<rect x="{lx - wd / 2:.1f}" y="{ly - 11:.1f}" width="{wd:.1f}" height="16" rx="7" fill="#fff" '
+                     f'stroke="{col}" stroke-width="1"/>')
+            t(lx, ly + 1, label, 10.5, col, 'middle', 'bold')
+
+    # head / tail -> B
+    hx, hy = q['head']
+    poly([(hx, hy), (hx + 14, hy), (hx + 14, top + 260), (664, top + 260), (664, by + 14), (bx, by + 14)], BLUE)
+    tx_, ty_ = q['tail']
+    poly([(tx_, ty_), (tx_ + 6, ty_), (tx_ + 6, top + 268), (674, top + 268), (674, by + 40), (bx, by + 40)], BLUE)
+    # wq / target back-pointers -> queue box bottom
+    qb = qy + 30 + 4 * FH + 8
+    bus = top + 282
+    for i, (pos, col, lab) in enumerate([(a['wq'], ORA, None), (b['wq'], ORA, None), (c['wq'], ORA, None), (c2['target'], GREEN, None)]):
+        px, py = pos
+        ex = qx + 60 + i * 40
+        yb = bus + i * 7
+        poly([(px, py), (px + 14 if i != 3 else px + 14, py), (px + 14, yb), (ex, yb), (ex, qb + 2)], col, dash=(col == ORA))
+    t(qx + 60, bus + 46, 'wq（橙）：工单 → 它被投进的队列。queue_work 时写入 work->wq = wq；cancel_work_sync / flush_work 靠它找到 wq->lock 和要扫的链表。'
+      '出队后也不清，所以执行中也找得到', 11.5, ORA)
+    t(qx + 60, bus + 64, 'target（绿）：delayed_work 到期后要投进的队列，mod_delayed_work 时写入；时钟中断到期时调 queue_work(target, &dwork->work)', 11.5, GREEN)
+    t(qx + 60, bus + 82, 'next（蓝）：同一队列里“我后面那张”。queue_work 挂队尾：tail->next = work；kworker 取队头：head = work->next，然后 work->next = 0。'
+      '若此刻再排进一张 X：event_work.next = &X，tail = &X', 11.5, BLUE)
+    t(qx + 60, bus + 100, '三张工单的外层各不相同（HCD 记录 / 光秃秃 / 延时工单），队列只串里面的 work_struct；执行时 func 自己用 container_of 找回外层', 11.5, INK)
+    return bus + 116
+
 def draw_chains(y):
     t(40, y + 22, '每一步的调用链（kworker 那一行 = kthread_entry → kworker(&队列)，在 workqueue.c:35 通过 work->func(work) 调进来）', 16, INK,
       weight='bold')
@@ -1095,7 +1195,7 @@ def main():
     o.clear()
     beats = build_beats()
     bottom = draw_static(beats)
-    H = int(draw_table(draw_chains(bottom + 16)) + 10)
+    H = int(draw_table(draw_chains(draw_links(bottom + 16) + 10)) + 10)
     cols = {INK, MUTED, GREEN, BLUE, YEL, RED, PUR, ORA, GRAY}
     defs = ''.join(f'<marker id="m{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
                    f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in cols)
