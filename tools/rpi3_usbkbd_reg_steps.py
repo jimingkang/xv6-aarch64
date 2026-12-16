@@ -42,14 +42,27 @@ HUB = [('hstate', 'Hub 设备状态 / 地址'), ('portst', '口 3 wPortStatus'),
 KBD = [('state', '设备状态'), ('addr', '地址'), ('mps0', 'EP0 最大包'), ('cfg', '当前配置'),
        ('proto', 'HID 协议'), ('idle', 'Idle'), ('desc', '已读描述符'), ('ep1', 'EP1 IN 报告')]
 
+# Everything in the panel that names the keyboard set-up.  Another device (the mouse-receiver hotplug
+# panels in usbmouse_hotplug_anim.py) passes a copy with its own labels as Panel(dev=...).
+KBD_DEV = dict(
+    sw=SW, hub_rows=HUB, hub_dy=26, hub_h=22,
+    hub_title='LAN7515 内的 Hub 424:2514（地址 1，高速）',
+    hub_notes=['Status b0 连接 b1 使能 b4 复位中 b8 供电 b9 低速', 'Change b0 C_CONNECTION b4 C_RESET（CLEAR_FEATURE 清）'],
+    wire_notes=['键盘是低速设备：DWC2 不直接跟它说话，', '先把事务交给 Hub 的 TT（SSPLIT），',
+                'TT 在 1.5 Mb/s 线上自己去问键盘，', '主机过 2 个微帧再用 CSPLIT 取结果'],
+    pair_label='低速 D+/D− 1.5 Mb/s（Hub 口 3 ↔ 键盘）',
+    dev_title='键盘 2a7a:8a47（USB 1.1 低速，芯片内部状态）', dev_rows=KBD,
+    report_label='report[8] @0x003de080')
+
 
 def e(s):
     return escape(str(s), quote=True)
 
 
 class Panel:
-    def __init__(self, pid, x0, y0, title, sub, pkt=False):
+    def __init__(self, pid, x0, y0, title, sub, pkt=False, dev=None):
         self.id, self.x0, self.y0 = pid, x0, y0
+        self.dev = dev or KBD_DEV
         self.title, self.sub = title, sub
         self.pkt = pkt                                  # False, True (PKT_H) or the strip height
         self.pkh = (PKT_H if pkt is True else pkt) if pkt else 0
@@ -92,8 +105,9 @@ class Panel:
         for i, (lab, act) in enumerate([('⟲ 重来', 'reset'), ('◀ 上一步', 'prev'), ('下一步 ▶', 'next'), ('自动 ▷', 'auto')]):
             self.button(bx + i * 86, lab, act, 80)
         self.t(PANEL_W - 6, 23, '', 12.5, '#1f2328', True, 'end', True, id=f'{self.id}-ctr')
+        L = self.dev
         # software column
-        for i, (k, name, sub, fill, st) in enumerate(SW):
+        for i, (k, name, sub, fill, st) in enumerate(L['sw']):
             y = 40 + i * 52
             self.r(8, y, 232, 44, fill, st, 1.5, 6, '5 3' if k == 'boot' else None, key=k)
             self.t(124, y + 18, name, 13, '#1f2328', True, 'middle')
@@ -102,7 +116,7 @@ class Panel:
         self.t(124, 377, '内存 DDR（DMA 缓冲）', 12, ORANGE_S, True, 'middle')
         self.t(16, 397, 'ctrl_buf', 10.5, GREY_S, mono=True)
         self.slot('c:ctrlbuf', 232, 413, '—', 10.5, 'end', ORANGE_S)
-        self.t(16, 431, 'report[8] @0x003de080', 10.5, GREY_S, mono=True)
+        self.t(16, 431, L['report_label'], 10.5, GREY_S, mono=True)
         self.slot('c:report', 232, 447, '—', 10.5, 'end', ORANGE_S)
         # DWC2 registers
         nreg = len(REGS) + len(CREGS)
@@ -140,10 +154,8 @@ class Panel:
         self.t(667, 92, '高速差分对 480 Mb/s（DWC2 ↔ Hub）', 11.5, BLUE_S, True, 'middle')
         self.t(667, 176, '主机 → 设备：令牌 + 数据（蓝 / 紫）', 11, GREY_S, False, 'middle')
         self.t(667, 192, '设备 → 主机：数据 / 握手（绿）', 11, GREY_S, False, 'middle')
-        self.t(667, 222, '键盘是低速设备：DWC2 不直接跟它说话，', 11, GREY_S, False, 'middle')
-        self.t(667, 238, '先把事务交给 Hub 的 TT（SSPLIT），', 11, GREY_S, False, 'middle')
-        self.t(667, 254, 'TT 在 1.5 Mb/s 线上自己去问键盘，', 11, GREY_S, False, 'middle')
-        self.t(667, 270, '主机过 2 个微帧再用 CSPLIT 取结果', 11, GREY_S, False, 'middle')
+        for i, ln in enumerate(L['wire_notes']):
+            self.t(667, 222 + 16 * i, ln, 11, GREY_S, False, 'middle')
         self.t(667, 300, 'HCINT：b0 完成 b1 停 b4 NAK', 10.5, RED, False, 'middle', True)
         self.t(667, 316, 'b5 ACK b6 NYET b7 XACTERR', 10.5, RED, False, 'middle', True)
         self.t(667, 336, 'HCTSIZ PID：0 DATA0 2 DATA1 3 SETUP', 10.5, PURP_S, False, 'middle', True)
@@ -152,23 +164,23 @@ class Panel:
         # hub
         hx = 810
         self.r(hx, 36, 432, 196, '#fff', PURP_S, 2.0, 8, key='b:hub')
-        self.t(hx + 216, 56, 'LAN7515 内的 Hub 424:2514（地址 1，高速）', 13, '#1f2328', True, 'middle')
-        for i, (k, n) in enumerate(HUB):
-            yy = 68 + i * 26
-            self.r(hx + 10, yy, 412, 22, PURP if k != 'tt' else ORANGE, '#d8c8f4', 0.8, 3, key='c:' + k)
-            self.t(hx + 18, yy + 15.5, n, 11.5, '#1f2328', True)
-            self.slot('c:' + k, hx + 414, yy + 15.5, '—', 11, 'end', PURP_S)
-        self.t(hx + 18, 188, 'Status b0 连接 b1 使能 b4 复位中 b8 供电 b9 低速', 10.5, GREY_S, mono=True)
-        self.t(hx + 18, 204, 'Change b0 C_CONNECTION b4 C_RESET（CLEAR_FEATURE 清）', 10.5, GREY_S, mono=True)
+        self.t(hx + 216, 56, L['hub_title'], 13, '#1f2328', True, 'middle')
+        for i, (k, n) in enumerate(L['hub_rows']):
+            yy = 68 + i * L['hub_dy']
+            self.r(hx + 10, yy, 412, L['hub_h'], PURP if k != 'tt' else ORANGE, '#d8c8f4', 0.8, 3, key='c:' + k)
+            self.t(hx + 18, yy + L['hub_h'] - 6.5, n, 11.5, '#1f2328', True)
+            self.slot('c:' + k, hx + 414, yy + L['hub_h'] - 6.5, '—', 11, 'end', PURP_S)
+        for i, ln in enumerate(L['hub_notes']):
+            self.t(hx + 18, 188 + 16 * i + (len(L['hub_rows']) - 4) * 8, ln, 10.5, GREY_S, mono=True)
         self.boxes['b:tt'] = self.boxes['c:tt']
         # low speed pair
         self.o.append(f'<path d="M{self.X(hx + 200)},{self.Y(232)} V{self.Y(246)}" stroke="#d07a1c" stroke-width="3"/>')
         self.o.append(f'<path d="M{self.X(hx + 214)},{self.Y(232)} V{self.Y(246)}" stroke="#d07a1c" stroke-width="3"/>')
-        self.t(hx + 226, 243, '低速 D+/D− 1.5 Mb/s（Hub 口 3 ↔ 键盘）', 10.5, ORANGE_S, True)
+        self.t(hx + 226, 243, L['pair_label'], 10.5, ORANGE_S, True)
         # keyboard
         self.r(hx, 246, 432, 270, '#fff', GREEN_S, 2.0, 8, key='b:kbd')
-        self.t(hx + 216, 266, '键盘 2a7a:8a47（USB 1.1 低速，芯片内部状态）', 13, '#1f2328', True, 'middle')
-        for i, (k, n) in enumerate(KBD):
+        self.t(hx + 216, 266, L['dev_title'], 13, '#1f2328', True, 'middle')
+        for i, (k, n) in enumerate(L['dev_rows']):
             yy = 276 + i * 29
             self.r(hx + 10, yy, 412, 25, GREEN, '#b7dfc0', 0.8, 3, key='c:' + k)
             self.t(hx + 18, yy + 17, n, 11.5, '#1f2328', True)
@@ -250,11 +262,12 @@ function drawpk(g,p,pks){
   });
 }
 // D+ / D- line states under a packet: J/K/0(SE0) per bit time, scaled to the packet's width.
-// Low/full speed: J = D- high, K = D+ high.  High speed: J = D+ high, K = D- high (400 mV).
+// Low speed: J = D- high, K = D+ high.  Full speed (k.fs): J = D+ high, K = D- high, same SYNC/EOP
+// framing as low speed.  High speed: J = D+ high, K = D- high (400 mV).
 function wave(g,x,y,w,k,ws){
   // segments [x, width, state]: a packet spreads its bits over its width; line-state strips (k.wf)
   // put each field's states inside that field's box.  Lower-case j/k = chirp, drawn at half height.
-  var hs=k.hs, segs=[], marks=[], n=0;
+  var hs=k.hs, jp=hs||k.fs, segs=[], marks=[], n=0;
   if(k.wf){var xx=x;k.wf.forEach(function(st,i){var bw=ws[i]/st.length;
       for(var j=0;j<st.length;j++)segs.push([xx+j*bw,bw,st[j]]);xx+=ws[i];if(i<k.wf.length-1)marks.push(xx);});}
   else{n=k.w.length;var bw=w/n;for(var i=0;i<n;i++)segs.push([x+i*bw,bw,k.w[i]]);
@@ -263,14 +276,14 @@ function wave(g,x,y,w,k,ws){
   [[y,y+11,'#0969da'],[y+16,y+27,'#bc4c00']].forEach(function(r,ri){
     var d='', prev=null, thin=null;
     segs.forEach(function(sg,i){
-      var c=sg[2], C=c.toUpperCase(), on=c!='0'&&(ri==0?C==(hs?'J':'K'):C==(hs?'K':'J'));
+      var c=sg[2], C=c.toUpperCase(), on=c!='0'&&(ri==0?C==(jp?'J':'K'):C==(jp?'K':'J'));
       var yy=on?(c==C?r[0]:(r[0]+r[1])/2):r[1];
       d+=(i==0?'M'+sg[0].toFixed(1)+','+yy:(prev!==yy?' L'+sg[0].toFixed(1)+','+yy:''))+' L'+(sg[0]+sg[1]).toFixed(1)+','+yy;
       prev=yy;});
     mk('path',{d:d,fill:'none',stroke:r[2],'stroke-width':1.3},g);});
   marks.forEach(function(mx){mk('path',{d:'M'+mx.toFixed(1)+','+(y-3)+' V'+(y+29),stroke:'#8c959f','stroke-width':0.6,'stroke-dasharray':'2 2'},g);});
   var lab=mk('text',{x:k.wl?x:x+w,y:y+38,'font-size':8.5,fill:'#8c959f','text-anchor':k.wl?'start':'end'},g);
-  lab.textContent=k.wl||((hs?'高速：J = D+ 高，空闲 SE0，':'低速：J = D− 高，空闲 J，')+n+' 个位时间'+(hs?'（2.08 ns/位）':'（667 ns/位）'));
+  lab.textContent=k.wl||((hs?'高速：J = D+ 高，空闲 SE0，':k.fs?'全速：J = D+ 高，空闲 J，':'低速：J = D− 高，空闲 J，')+n+' 个位时间'+(hs?'（2.08 ns/位）':k.fs?'（83.3 ns/位）':'（667 ns/位）'));
 }
 function fit(n,w){n.removeAttribute('textLength');n.removeAttribute('lengthAdjust');
   if(n.getComputedTextLength()>w){n.setAttribute('textLength',w);n.setAttribute('lengthAdjust','spacingAndGlyphs');}}

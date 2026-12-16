@@ -408,9 +408,28 @@ nc 127.0.0.1 4444
 
 结论与限制：
 
-- **真机插入已验证**：ch7 的事件驱动检测、整树重建、键盘绑定、鼠标 `.ko` 自动加载都正常。**拔出在真机上还没验证**，预期是 `connected=a->2; reprobe` 和 `input: … disconnected`。
+- **真机插拔都已验证**：ch7 的事件驱动检测、整树重建、键盘接口绑定、鼠标 `.ko` 自动加载都正常。
+  拔出日志 [logs/pi3bplus-hotplug-logitech-unplug.log](logs/pi3bplus-hotplug-logitech-unplug.log)：
+  `change=8 connected=a->2; reprobe` → `input: USB HID Boot Keyboard event0 disconnected` → 整树重建 →
+  口 3、口 4 都是 `status=100` → `no supported USB child` → ch7 重新布防。
+- **鼠标接口的 probe 没有走完**：SET_IDLE 被 STALL 之后，日志里没有 `input: USB HID Boot Mouse registered as event1`，
+  也没有 `usbmouse: … ready`，拔出时也没有鼠标的 disconnected。按代码 probe 不检查 SET_IDLE 的返回值，应该继续注册 event1，
+  所以这里还有一个没查清的问题；在它解决之前，接收器上的鼠标移动不会进到 input 核心（win32k 的光标也就不会动）。
 - ch7 只监视**第一级** Hub 的状态端点。嵌套 Hub（第二级 424:2514）只在枚举时扫描一次，没有监视它的状态端点，所以插拔它下面的口**不会被检测到**，要等下一次别的拓扑变化或重启。
 - 每次插拔都会 `usbnet_detach()` 并重建 LAN7800，正在进行的网络连接会断。
+
+传输总图和逐步演示（同一次插拔，按代码和上面两份日志画；默认构建没打接收器返回的字节，图里画成 `??`）：
+
+![鼠标接收器热插拔：每次传输、阶段、事务](images/usbmouse-hotplug-flow.svg)
+
+[images/usbmouse-hotplug-anim.svg](images/usbmouse-hotplug-anim.svg)：在浏览器里直接打开这个 SVG，
+步骤 0–7 每步一块可点的面板（重来 / 上一步 / 下一步 / 自动）：DWC2 寄存器值、Hub 口 3 与接收器内部状态、
+线上的每个包（SSPLIT / 全速线 / CSPLIT 三段，字段 + D+/D− J/K 波形）。
+
+```bash
+python3 tools/usbmouse_hotplug_flow_svg.py   # images/usbmouse-hotplug-flow.svg
+python3 tools/usbmouse_hotplug_anim.py       # images/usbmouse-hotplug-anim.svg（顶部嵌入上面的总图）
+```
 
 ## 图和动画的重新生成
 

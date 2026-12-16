@@ -2999,11 +2999,12 @@ function drawpk(g,p,pks){
   });
 }
 // D+ / D- line states under a packet: J/K/0(SE0) per bit time, scaled to the packet's width.
-// Low/full speed: J = D- high, K = D+ high.  High speed: J = D+ high, K = D- high (400 mV).
+// Low speed: J = D- high, K = D+ high.  Full speed (k.fs): J = D+ high, K = D- high, same SYNC/EOP
+// framing as low speed.  High speed: J = D+ high, K = D- high (400 mV).
 function wave(g,x,y,w,k,ws){
   // segments [x, width, state]: a packet spreads its bits over its width; line-state strips (k.wf)
   // put each field's states inside that field's box.  Lower-case j/k = chirp, drawn at half height.
-  var hs=k.hs, segs=[], marks=[], n=0;
+  var hs=k.hs, jp=hs||k.fs, segs=[], marks=[], n=0;
   if(k.wf){var xx=x;k.wf.forEach(function(st,i){var bw=ws[i]/st.length;
       for(var j=0;j<st.length;j++)segs.push([xx+j*bw,bw,st[j]]);xx+=ws[i];if(i<k.wf.length-1)marks.push(xx);});}
   else{n=k.w.length;var bw=w/n;for(var i=0;i<n;i++)segs.push([x+i*bw,bw,k.w[i]]);
@@ -3012,14 +3013,14 @@ function wave(g,x,y,w,k,ws){
   [[y,y+11,'#0969da'],[y+16,y+27,'#bc4c00']].forEach(function(r,ri){
     var d='', prev=null, thin=null;
     segs.forEach(function(sg,i){
-      var c=sg[2], C=c.toUpperCase(), on=c!='0'&&(ri==0?C==(hs?'J':'K'):C==(hs?'K':'J'));
+      var c=sg[2], C=c.toUpperCase(), on=c!='0'&&(ri==0?C==(jp?'J':'K'):C==(jp?'K':'J'));
       var yy=on?(c==C?r[0]:(r[0]+r[1])/2):r[1];
       d+=(i==0?'M'+sg[0].toFixed(1)+','+yy:(prev!==yy?' L'+sg[0].toFixed(1)+','+yy:''))+' L'+(sg[0]+sg[1]).toFixed(1)+','+yy;
       prev=yy;});
     mk('path',{d:d,fill:'none',stroke:r[2],'stroke-width':1.3},g);});
   marks.forEach(function(mx){mk('path',{d:'M'+mx.toFixed(1)+','+(y-3)+' V'+(y+29),stroke:'#8c959f','stroke-width':0.6,'stroke-dasharray':'2 2'},g);});
   var lab=mk('text',{x:k.wl?x:x+w,y:y+38,'font-size':8.5,fill:'#8c959f','text-anchor':k.wl?'start':'end'},g);
-  lab.textContent=k.wl||((hs?'高速：J = D+ 高，空闲 SE0，':'低速：J = D− 高，空闲 J，')+n+' 个位时间'+(hs?'（2.08 ns/位）':'（667 ns/位）'));
+  lab.textContent=k.wl||((hs?'高速：J = D+ 高，空闲 SE0，':k.fs?'全速：J = D+ 高，空闲 J，':'低速：J = D− 高，空闲 J，')+n+' 个位时间'+(hs?'（2.08 ns/位）':k.fs?'（83.3 ns/位）':'（667 ns/位）'));
 }
 function fit(n,w){n.removeAttribute('textLength');n.removeAttribute('lengthAdjust');
   if(n.getComputedTextLength()>w){n.setAttribute('textLength',w);n.setAttribute('lengthAdjust','spacingAndGlyphs');}}

@@ -1,0 +1,23 @@
+dwc2: hub IRQ change=8 connected=a->2; reprobe
+input: USB HID Boot Keyboard event0 disconnected
+dwc2: firmware USB HCD power on
+dwc2: host-channel IRQ enabled
+dwc2: host hprt=100f hcfg=0 hfnum=163009c
+dwc2: root device class=9 vid=424 pid=2514 configs=1 mps=64
+dwc2: hub interrupt-IN ep=1 mps=1 interval=12 ports=4
+dwc2: hub port 1 status=101 change=1
+dwc2: hub external port 1 connected status=101
+dwc2: hub port 1 after-reset status=503 speed=high
+dwc2: hub port=1 child class=9 vid=424 pid=2514 mps=64
+dwc2: scanning nested hub addr=2 depth=1 ports=3
+dwc2: nested hub 2 port 1 status=101
+dwc2: nested hub=2 port=1 child class=255 vid=424 pid=7800 addr=8
+dwc2: nested hub 2 port 2 status=100
+dwc2: nested hub 2 port 3 status=100
+dwc2: hub port 2 status=100 change=0
+dwc2: hub port 3 status=100 change=0
+dwc2: hub port 4 status=100 change=0
+dwc2: no supported USB child on external hub ports
+dwc2: event-driven hub hotplug v2 scheduled on channel 7
+dwc2: hub ch7 scheduler alive active=0 urb-state=0
+dwc2: hub ch7 first IRQ hcint=12 hctsiz=80080001

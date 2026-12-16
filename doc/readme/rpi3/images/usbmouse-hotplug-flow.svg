@@ -1,0 +1,765 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="2846" viewBox="0 0 1440 2846">
+<rect width="1440" height="2846" fill="white"/>
+<text x="720.0" y="30.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="19" fill="#1a1a1a" font-weight="bold">无线鼠标接收器热插拔：从 Hub 报告变化到驱动接管、再到拔出，每次传输、每个阶段、每个事务</text>
+<text x="720.0" y="54.0" text-anchor="middle" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12.5" fill="#595959">树莓派 3B+，罗技接收器 46d:c534（接口 0 boot 键盘 + 接口 1 boot 鼠标）插在 LAN7515 第一级 Hub 的口 3（全速，最终地址 4）</text>
+<rect x="18" y="70" width="26" height="18" rx="3" fill="#DBF4F5" stroke="#168285"/>
+<text x="50.0" y="84.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">Setup 阶段的事务</text>
+<rect x="173.76" y="70" width="26" height="18" rx="3" fill="#E8E8FF" stroke="#00008C"/>
+<text x="205.8" y="84.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">Data 阶段的事务</text>
+<rect x="322.56" y="70" width="26" height="18" rx="3" fill="#FFEDD6" stroke="#BF6000"/>
+<text x="354.6" y="84.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">Status 阶段的事务</text>
+<rect x="485.28" y="70" width="26" height="18" rx="3" fill="#E8E8FF" stroke="#00008C"/>
+<text x="517.3" y="84.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">中断 IN 拿到数据</text>
+<rect x="639.12" y="70" width="26" height="18" rx="3" fill="#EFEFEF" stroke="#7A7A7A"/>
+<text x="671.1" y="84.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#4D4D4D">中断 IN 被 NAK</text>
+<text x="784.8" y="84.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#9E9E9E">灰掉的行：从略 / 旧内核的重复读取</text>
+<rect x="18" y="112" width="1404" height="30" rx="4" fill="#263238"/>
+<text x="30.0" y="133.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="15" fill="white" font-weight="bold">① 发现插入</text>
+<text x="168.0" y="132.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#E0E0E0">ch7 → 第一级 Hub（地址 1，高速直连）状态变化端点 EP1 IN，mps 1，bInterval 12 = 每 256 ms 一次；没变化时 Hub 回 NAK</text>
+<g>
+<text x="22.0" y="180.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="176.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">Hub 状态端点轮询</text>
+<text x="70.0" y="194.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 1 EP1 · Interrupt IN</text>
+<rect x="342.0" y="166.0" width="58" height="34" rx="3" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1"/>
+<text x="371.0" y="180.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="371.0" y="194.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">NAK</text>
+<rect x="414.0" y="166.0" width="58" height="34" rx="3" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1"/>
+<text x="443.0" y="180.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="194.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">NAK</text>
+<rect x="486.0" y="166.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="515.0" y="180.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="515.0" y="194.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·1B</text>
+<text x="996.0" y="176.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">插入前每次都是 NAK；插入后 Hub 回 1 字节位图 08 = bit 3 = 口 3 有</text>
+<text x="996.0" y="192.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">变化 → dwc2_hub_urb_complete → queue_work(hub_event)</text>
+</g>
+<line x1="18" y1="206" x2="1422" y2="206" stroke="#ececec"/>
+<g>
+<text x="22.0" y="242.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="238.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_STATUS(口 3)</text>
+<text x="70.0" y="256.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · Control Read</text>
+<rect x="339.0" y="214.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="224.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="228.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="242.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="256.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="214.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="224.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="228.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="242.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="256.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·4B</text>
+<rect x="483.0" y="214.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="224.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="228.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="242.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="256.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="238.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">01 01 01 00：已连接、供电，b9/b10 都是 0 = 全速；变化位</text>
+<text x="996.0" y="254.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">C_CONNECTION</text>
+</g>
+<line x1="18" y1="268" x2="1422" y2="268" stroke="#ececec"/>
+<g>
+<text x="22.0" y="304.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="300.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#1a1a1a" font-weight="bold">CLEAR_FEATURE(C_PORT_CONNECTION)</text>
+<text x="70.0" y="318.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · No-data</text>
+<rect x="339.0" y="276.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="286.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="290.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="304.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="318.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="276.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="286.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="290.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="304.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="318.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="300.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">清掉变化位，Hub 的状态端点才会安静下来</text>
+</g>
+<line x1="18" y1="330" x2="1422" y2="330" stroke="#ececec"/>
+<g>
+<text x="22.0" y="366.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P1</text>
+<text x="70.0" y="362.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">connected 2 → a；reprobe</text>
+<text x="70.0" y="380.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">软件</text>
+<text x="996.0" y="362.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">连接位图从 0b0010（口 1：嵌套 Hub）变成 0b1010（口 1 + 口 3）→ 关</text>
+<text x="996.0" y="378.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">HAINTMSK、注销子设备、usbnet_detach()、停 8 个通道、dwc2_init()</text>
+</g>
+<line x1="18" y1="392" x2="1422" y2="392" stroke="#ececec"/>
+<rect x="18" y="402" width="1404" height="30" rx="4" fill="#263238"/>
+<text x="30.0" y="423.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="15" fill="white" font-weight="bold">② 整棵树重建</text>
+<text x="168.0" y="422.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#E0E0E0">dwc2_init()：软复位、根口复位，再把第一级 Hub、嵌套 Hub、LAN7800 全部枚举一遍（与开机相同，这里只列第一级 Hub）</text>
+<g>
+<text x="22.0" y="470.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P2–5</text>
+<text x="70.0" y="466.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">根口 HPRT0 上电 · 复位 50 ms</text>
+<text x="70.0" y="484.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">线态，不是传输</text>
+<text x="996.0" y="466.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">SE0 复位 + chirp，Hub 重新回到地址 0</text>
+</g>
+<line x1="18" y1="496" x2="1422" y2="496" stroke="#ececec"/>
+<g>
+<text x="22.0" y="532.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="528.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_DESCRIPTOR(设备, 8)</text>
+<text x="70.0" y="546.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 0 · Control Read</text>
+<rect x="339.0" y="504.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="514.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="518.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="532.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="546.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="504.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="514.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="518.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="532.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="546.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·8B</text>
+<rect x="483.0" y="504.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="514.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="518.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="532.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="546.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="528.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">12 01 00 02 09 00 02 40：Hub，EP0 mps 64（字节见</text>
+<text x="996.0" y="544.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">pi3bplus-usbkbd-bytes-trace2.log）</text>
+</g>
+<line x1="18" y1="558" x2="1422" y2="558" stroke="#ececec"/>
+<g>
+<text x="22.0" y="594.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P6</text>
+<text x="70.0" y="590.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_DESCRIPTOR(设备, 18)</text>
+<text x="70.0" y="608.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 0 · Control Read</text>
+<rect x="339.0" y="566.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="576.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="580.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="594.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="608.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="566.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="576.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="580.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="594.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="608.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·18B</text>
+<rect x="483.0" y="566.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="576.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="580.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="594.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="608.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="590.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">424:2514，mps 64 一包就装下 18 字节</text>
+</g>
+<line x1="18" y1="620" x2="1422" y2="620" stroke="#ececec"/>
+<g>
+<text x="22.0" y="656.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="652.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#1a1a1a" font-weight="bold">SET_ADDRESS(1)</text>
+<text x="70.0" y="670.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 0 · No-data</text>
+<rect x="339.0" y="628.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="638.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="642.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="656.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="670.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="628.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="638.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="642.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="656.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="670.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="652.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">Hub 改用地址 1</text>
+</g>
+<line x1="18" y1="682" x2="1422" y2="682" stroke="#ececec"/>
+<g>
+<text x="22.0" y="718.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="714.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_DESCRIPTOR(配置, 9)</text>
+<text x="70.0" y="732.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 1 · Control Read</text>
+<rect x="339.0" y="690.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="700.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="704.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="718.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="732.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="690.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="700.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="704.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="718.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="732.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·9B</text>
+<rect x="483.0" y="690.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="700.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="704.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="718.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="732.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="714.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">09 02 29 00 …：wTotalLength = 41</text>
+</g>
+<line x1="18" y1="744" x2="1422" y2="744" stroke="#ececec"/>
+<g>
+<text x="22.0" y="780.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="776.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_DESCRIPTOR(配置, 41)</text>
+<text x="70.0" y="794.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 1 · Control Read</text>
+<rect x="339.0" y="752.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="762.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="766.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="780.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="752.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="762.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="766.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="780.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·41B</text>
+<rect x="483.0" y="752.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="762.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="766.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="780.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="776.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">里面有状态端点 07 05 81 03 01 00 0c：EP1 IN · 中断 · mps 1 ·</text>
+<text x="996.0" y="792.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">bInterval 12</text>
+</g>
+<line x1="18" y1="806" x2="1422" y2="806" stroke="#ececec"/>
+<g>
+<text x="22.0" y="842.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="838.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#1a1a1a" font-weight="bold">SET_CONFIGURATION(1)</text>
+<text x="70.0" y="856.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 1 · No-data</text>
+<rect x="339.0" y="814.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="824.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="828.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="842.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="856.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="814.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="824.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="828.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="842.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="856.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+</g>
+<line x1="18" y1="868" x2="1422" y2="868" stroke="#ececec"/>
+<g>
+<text x="22.0" y="904.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P7</text>
+<text x="70.0" y="900.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_DESCRIPTOR(Hub, 9)</text>
+<text x="70.0" y="918.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · Control Read</text>
+<rect x="339.0" y="876.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="886.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="890.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="904.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="918.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="876.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="886.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="890.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="904.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="918.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·9B</text>
+<rect x="483.0" y="876.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="886.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="890.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="904.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="918.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="900.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">09 29 04 …：4 个下行口</text>
+</g>
+<line x1="18" y1="930" x2="1422" y2="930" stroke="#ececec"/>
+<g>
+<text x="22.0" y="966.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="962.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">SET_FEATURE(PORT_POWER) ×4</text>
+<text x="70.0" y="980.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · No-data，口 1–4 各一次</text>
+<rect x="339.0" y="938.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="948.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="952.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="966.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="980.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="938.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="948.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="952.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="966.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="980.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="962.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">给 4 个口上电（只画 1 次）</text>
+</g>
+<line x1="18" y1="992" x2="1422" y2="992" stroke="#ececec"/>
+<g opacity="0.45">
+<text x="22.0" y="1028.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P8–16</text>
+<text x="70.0" y="1024.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">口 1：嵌套 Hub（地址 2）+ LAN7800（地址 8）</text>
+<text x="70.0" y="1042.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">约 30 次传输，从略</text>
+<text x="996.0" y="1024.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">复位口 1、枚举嵌套 Hub、扫它的 3 个口、枚举 LAN7800；插一次鼠标，以</text>
+<text x="996.0" y="1040.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">太网也被重建</text>
+</g>
+<line x1="18" y1="1054" x2="1422" y2="1054" stroke="#ececec"/>
+<g>
+<text x="22.0" y="1090.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P17</text>
+<text x="70.0" y="1086.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_STATUS(口 2)</text>
+<text x="70.0" y="1104.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · Control Read</text>
+<rect x="339.0" y="1062.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1072.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1076.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1090.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1104.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1062.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1072.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="1076.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="1090.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1104.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·4B</text>
+<rect x="483.0" y="1062.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="1072.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="1076.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="1090.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="1104.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1086.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">00 01 00 00：只供电，没有设备，跳过</text>
+</g>
+<line x1="18" y1="1116" x2="1422" y2="1116" stroke="#ececec"/>
+<rect x="18" y="1126" width="1404" height="30" rx="4" fill="#263238"/>
+<text x="30.0" y="1147.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="15" fill="white" font-weight="bold">③ 复位口 3</text>
+<text x="168.0" y="1146.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#E0E0E0">仍是 ch0 → Hub 地址 1，不 split</text>
+<g>
+<text x="22.0" y="1194.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P18</text>
+<text x="70.0" y="1190.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_STATUS(口 3)</text>
+<text x="70.0" y="1208.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · Control Read</text>
+<rect x="339.0" y="1166.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1176.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1180.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1194.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1208.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1166.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1176.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="1180.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="1194.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1208.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·4B</text>
+<rect x="483.0" y="1166.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="1176.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="1180.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="1194.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="1208.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1190.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">01 01 01 00：连接、全速；C_CONNECTION（Hub 刚被复位过，变化位又置上</text>
+<text x="996.0" y="1206.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">了）</text>
+</g>
+<line x1="18" y1="1220" x2="1422" y2="1220" stroke="#ececec"/>
+<g>
+<text x="22.0" y="1256.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="1252.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#1a1a1a" font-weight="bold">SET_FEATURE(PORT_RESET)</text>
+<text x="70.0" y="1270.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · No-data</text>
+<rect x="339.0" y="1228.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1238.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1242.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1256.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1270.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1228.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1238.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="1242.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="1256.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1270.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1252.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">Hub 在口 3 上打 ≥10 ms SE0，接收器回到地址 0</text>
+</g>
+<line x1="18" y1="1282" x2="1422" y2="1282" stroke="#ececec"/>
+<g>
+<text x="22.0" y="1318.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P19</text>
+<text x="70.0" y="1314.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_STATUS(口 3)</text>
+<text x="70.0" y="1332.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · Control Read</text>
+<rect x="339.0" y="1290.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1300.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1304.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1318.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1332.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1290.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1300.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="1304.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="1318.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1332.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·4B</text>
+<rect x="483.0" y="1290.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="1300.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="1304.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="1318.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="1332.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1314.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">03 01 11 00：+使能（0x0103，全速）；变化位 C_CONNECTION +</text>
+<text x="996.0" y="1330.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">C_RESET（按规范）</text>
+</g>
+<line x1="18" y1="1344" x2="1422" y2="1344" stroke="#ececec"/>
+<g>
+<text x="22.0" y="1380.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="1376.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#1a1a1a" font-weight="bold">CLEAR_FEATURE(C_PORT_CONNECTION)</text>
+<text x="70.0" y="1394.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · No-data</text>
+<rect x="339.0" y="1352.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1362.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1366.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1380.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1394.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1352.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1362.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="1366.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="1380.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1394.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1376.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">23 01 10 00 03 00 00 00</text>
+</g>
+<line x1="18" y1="1406" x2="1422" y2="1406" stroke="#ececec"/>
+<g>
+<text x="22.0" y="1442.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="1438.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#1a1a1a" font-weight="bold">CLEAR_FEATURE(C_PORT_RESET)</text>
+<text x="70.0" y="1456.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · No-data</text>
+<rect x="339.0" y="1414.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1424.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1428.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1442.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1456.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1414.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1424.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="1428.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="1442.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1456.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1438.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">23 01 14 00 03 00 00 00；之后 usb_route[0] = {hub 1, port 3,</text>
+<text x="996.0" y="1454.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">全速} → HCSPLT = 8000c083</text>
+</g>
+<line x1="18" y1="1468" x2="1422" y2="1468" stroke="#ececec"/>
+<rect x="18" y="1478" width="1404" height="30" rx="4" fill="#263238"/>
+<text x="30.0" y="1499.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="15" fill="white" font-weight="bold">④ 枚举接收器</text>
+<text x="168.0" y="1498.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#E0E0E0">ch0 → 接收器 EP0；全速设备挂在高速 Hub 后面，每个事务在高速线上都是 SSPLIT + CSPLIT（SPLIT 令牌 S = 0）</text>
+<g>
+<text x="22.0" y="1546.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P20</text>
+<text x="70.0" y="1542.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_DESCRIPTOR(设备, 8)</text>
+<text x="70.0" y="1560.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 0 · Control Read</text>
+<rect x="339.0" y="1518.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1528.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1532.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1546.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1560.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1518.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1528.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="1532.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="1546.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1560.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·8B</text>
+<rect x="483.0" y="1518.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="1528.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="1532.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="1546.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="1560.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1542.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">12 01 … 08：bMaxPacketSize0 = 8。HCCHAR0 = 0x40：mps 还是 64（</text>
+<text x="996.0" y="1558.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">嵌套 Hub 在地址 0 时留下的），只读 8 字节不影响</text>
+</g>
+<line x1="18" y1="1572" x2="1422" y2="1572" stroke="#ececec"/>
+<g>
+<text x="22.0" y="1608.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P24</text>
+<text x="70.0" y="1604.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_DESCRIPTOR(设备, 18)</text>
+<text x="70.0" y="1622.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 0 · Control Read</text>
+<rect x="339.0" y="1580.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1590.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1594.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1608.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1622.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1580.0" width="188.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1590.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="1594.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="1608.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1622.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·8B</text>
+<rect x="476.0" y="1594.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="505.0" y="1608.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="505.0" y="1622.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="538.0" y="1594.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="567.0" y="1608.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="567.0" y="1622.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·2B</text>
+<rect x="607.0" y="1580.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="611.0" y="1590.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="610.0" y="1594.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="639.0" y="1608.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="639.0" y="1622.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1604.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">VID 046d、PID c534、class 0（类在接口里）</text>
+</g>
+<line x1="18" y1="1634" x2="1422" y2="1634" stroke="#ececec"/>
+<g>
+<text x="22.0" y="1670.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P32</text>
+<text x="70.0" y="1666.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#1a1a1a" font-weight="bold">SET_ADDRESS(4)</text>
+<text x="70.0" y="1684.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 0 · No-data</text>
+<rect x="339.0" y="1642.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1652.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1656.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1670.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1684.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1642.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1652.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="1656.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="1670.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1684.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1666.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">地址 = 口号 + 1 = 4</text>
+</g>
+<line x1="18" y1="1696" x2="1422" y2="1696" stroke="#ececec"/>
+<g>
+<text x="22.0" y="1732.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P35</text>
+<text x="70.0" y="1728.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_DESCRIPTOR(配置, 9)</text>
+<text x="70.0" y="1746.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 4 · Control Read</text>
+<rect x="339.0" y="1704.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1714.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1718.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1732.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1746.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1704.0" width="126.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1714.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="1718.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="1732.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1746.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·8B</text>
+<rect x="476.0" y="1718.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="505.0" y="1732.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="505.0" y="1746.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·1B</text>
+<rect x="545.0" y="1704.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="549.0" y="1714.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="548.0" y="1718.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="577.0" y="1732.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="577.0" y="1746.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1728.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">09 02 3b 00 …：wTotalLength = 59</text>
+</g>
+<line x1="18" y1="1758" x2="1422" y2="1758" stroke="#ececec"/>
+<g>
+<text x="22.0" y="1794.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P41</text>
+<text x="70.0" y="1790.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_DESCRIPTOR(配置, 59)</text>
+<text x="70.0" y="1808.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 4 · Control Read</text>
+<rect x="339.0" y="1766.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1776.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1780.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1808.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1766.0" width="498.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1776.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="1780.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="1794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1808.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·8B</text>
+<rect x="476.0" y="1780.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="505.0" y="1794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="505.0" y="1808.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="538.0" y="1780.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="567.0" y="1794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="567.0" y="1808.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·8B</text>
+<rect x="600.0" y="1780.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="629.0" y="1794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="629.0" y="1808.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="662.0" y="1780.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="691.0" y="1794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="691.0" y="1808.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·8B</text>
+<rect x="724.0" y="1780.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="753.0" y="1794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="753.0" y="1808.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="786.0" y="1780.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="815.0" y="1794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="815.0" y="1808.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·8B</text>
+<rect x="848.0" y="1780.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="877.0" y="1794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="877.0" y="1808.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·3B</text>
+<rect x="917.0" y="1766.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="921.0" y="1776.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="920.0" y="1780.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="949.0" y="1794.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="949.0" y="1808.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1790.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">接口 0 = 3/1/1 boot 键盘（EP1 IN mps 8 bInterval 8），接口 1 =</text>
+<text x="996.0" y="1806.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">3/1/2 boot 鼠标</text>
+</g>
+<line x1="18" y1="1820" x2="1422" y2="1820" stroke="#ececec"/>
+<g opacity="0.45">
+<text x="22.0" y="1856.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P59</text>
+<text x="70.0" y="1852.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_DESCRIPTOR(配置, 9 / 59)</text>
+<text x="70.0" y="1870.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">旧内核重复读</text>
+<rect x="339.0" y="1828.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1838.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1842.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1856.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1870.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1828.0" width="126.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1838.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="1842.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="1856.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1870.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·8B</text>
+<rect x="476.0" y="1842.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="505.0" y="1856.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="505.0" y="1870.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·1B</text>
+<rect x="545.0" y="1828.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="549.0" y="1838.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="548.0" y="1842.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="577.0" y="1856.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="577.0" y="1870.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1852.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">P59–82 是板上旧内核把配置描述符又读了一遍，38c8c1e 起只读一次</text>
+</g>
+<line x1="18" y1="1882" x2="1422" y2="1882" stroke="#ececec"/>
+<g>
+<text x="22.0" y="1918.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P83</text>
+<text x="70.0" y="1914.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#1a1a1a" font-weight="bold">SET_CONFIGURATION(1)</text>
+<text x="70.0" y="1932.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 4 · No-data</text>
+<rect x="339.0" y="1890.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="1900.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="1904.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="1918.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="1932.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1890.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="1900.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="1904.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="1918.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="1932.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="1914.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">两个接口的中断端点从此可用</text>
+</g>
+<line x1="18" y1="1944" x2="1422" y2="1944" stroke="#ececec"/>
+<rect x="18" y="1954" width="1404" height="30" rx="4" fill="#263238"/>
+<text x="30.0" y="1975.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="15" fill="white" font-weight="bold">⑤ 两个 HID 驱动</text>
+<text x="168.9" y="1974.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#E0E0E0">接口 0 → 内置 usbkbd；接口 1 → 没有内置驱动 → request_module() 读 /lib/modules/usbmouse.ko</text>
+<g>
+<text x="22.0" y="2022.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P85</text>
+<text x="70.0" y="2018.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">SET_PROTOCOL(0) 接口 0</text>
+<text x="70.0" y="2036.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">HID 类 · No-data</text>
+<rect x="339.0" y="1994.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="2004.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="2008.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="2022.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="2036.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="1994.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="2004.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="2008.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="2022.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="2036.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="2018.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">21 0b 00 00 00 00 00 00：boot 协议</text>
+</g>
+<line x1="18" y1="2048" x2="1422" y2="2048" stroke="#ececec"/>
+<g>
+<text x="22.0" y="2084.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P87</text>
+<text x="70.0" y="2080.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">SET_IDLE(0) 接口 0</text>
+<text x="70.0" y="2098.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">HID 类 · No-data</text>
+<rect x="339.0" y="2056.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="2066.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="2070.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="2084.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="2098.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="2056.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="2066.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="2070.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="2084.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="2098.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="2080.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">21 0a …：只在变化时报告 → ch6 布防 EP1（P91–92）</text>
+</g>
+<line x1="18" y1="2110" x2="1422" y2="2110" stroke="#ececec"/>
+<g>
+<text x="22.0" y="2146.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P98</text>
+<text x="70.0" y="2142.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">SET_PROTOCOL(0) 接口 1</text>
+<text x="70.0" y="2160.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">HID 类 · No-data</text>
+<rect x="339.0" y="2118.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="2128.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="2132.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="2146.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="2160.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="2118.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="2128.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="2132.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="2146.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="2160.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="2142.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">usbmouse.ko 加载后 probe 发出</text>
+</g>
+<line x1="18" y1="2172" x2="1422" y2="2172" stroke="#ececec"/>
+<g>
+<text x="22.0" y="2208.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P100</text>
+<text x="70.0" y="2204.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">SET_IDLE(0) 接口 1</text>
+<text x="70.0" y="2222.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">HID 类 · No-data</text>
+<rect x="339.0" y="2180.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="2190.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="2194.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="2208.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="2222.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="2180.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="2190.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="2194.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="2208.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="2222.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">STALL</text>
+<text x="996.0" y="2204.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">状态阶段被 STALL（HCINT0 = 0x0a）：鼠标接口不支持 SET_IDLE。probe</text>
+<text x="996.0" y="2220.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">不检查这个返回值；但日志里之后没有 registered as event1，鼠标 probe</text>
+<text x="996.0" y="2236.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">没有走完（待查）</text>
+</g>
+<line x1="18" y1="2234" x2="1422" y2="2234" stroke="#ececec"/>
+<g>
+<text x="22.0" y="2270.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">P105</text>
+<text x="70.0" y="2266.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">ch7 重新布防</text>
+<text x="70.0" y="2284.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">软件</text>
+<text x="996.0" y="2266.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">dwc2_start_hub_monitor()，又回到 ① 的 NAK 轮询</text>
+</g>
+<line x1="18" y1="2296" x2="1422" y2="2296" stroke="#ececec"/>
+<rect x="18" y="2306" width="1404" height="30" rx="4" fill="#263238"/>
+<text x="30.0" y="2327.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="15" fill="white" font-weight="bold">⑥ 拔出</text>
+<text x="168.0" y="2326.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#E0E0E0">同一条路：ch7 拿到位图 08 → 读口 3 → 整树重建，这次口 3 是空的</text>
+<g>
+<text x="22.0" y="2374.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="2370.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">Hub 状态端点</text>
+<text x="70.0" y="2388.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">地址 1 EP1 · Interrupt IN</text>
+<rect x="342.0" y="2360.0" width="58" height="34" rx="3" fill="#EFEFEF" stroke="#7A7A7A" stroke-width="1"/>
+<text x="371.0" y="2374.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="371.0" y="2388.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">NAK</text>
+<rect x="414.0" y="2360.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="2374.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="2388.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·1B</text>
+<text x="996.0" y="2370.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">位图 08：口 3 又变了</text>
+</g>
+<line x1="18" y1="2400" x2="1422" y2="2400" stroke="#ececec"/>
+<g>
+<text x="22.0" y="2436.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="2432.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_STATUS(口 3)</text>
+<text x="70.0" y="2450.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · Control Read</text>
+<rect x="339.0" y="2408.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="2418.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="2422.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="2436.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="2450.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="2408.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="2418.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="2422.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="2436.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="2450.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·4B</text>
+<rect x="483.0" y="2408.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="2418.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="2422.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="2436.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="2450.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="2432.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">00 01 01 00：没连接，只供电；C_CONNECTION</text>
+</g>
+<line x1="18" y1="2462" x2="1422" y2="2462" stroke="#ececec"/>
+<g>
+<text x="22.0" y="2498.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">代码</text>
+<text x="70.0" y="2494.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#1a1a1a" font-weight="bold">CLEAR_FEATURE(C_PORT_CONNECTION)</text>
+<text x="70.0" y="2512.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · No-data</text>
+<rect x="339.0" y="2470.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="2480.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="2484.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="2498.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="2512.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="2470.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="2480.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="414.0" y="2484.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="443.0" y="2498.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="2512.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+</g>
+<line x1="18" y1="2524" x2="1422" y2="2524" stroke="#ececec"/>
+<g>
+<text x="22.0" y="2560.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">U1–2</text>
+<text x="70.0" y="2556.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">connected a → 2；reprobe</text>
+<text x="70.0" y="2574.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">软件</text>
+<text x="996.0" y="2556.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">usb_device_unregister → usbkbd_remove：input event0</text>
+<text x="996.0" y="2572.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">disconnected；没有鼠标的那一行（它没注册成功）</text>
+</g>
+<line x1="18" y1="2586" x2="1422" y2="2586" stroke="#ececec"/>
+<g opacity="0.45">
+<text x="22.0" y="2622.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">U3–17</text>
+<text x="70.0" y="2618.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">整棵树重建（同 ②）</text>
+<text x="70.0" y="2636.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">约 40 次传输，从略</text>
+</g>
+<line x1="18" y1="2648" x2="1422" y2="2648" stroke="#ececec"/>
+<g>
+<text x="22.0" y="2684.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">U18</text>
+<text x="70.0" y="2680.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_STATUS(口 3)</text>
+<text x="70.0" y="2698.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · Control Read</text>
+<rect x="339.0" y="2656.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="2666.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="2670.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="2684.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="2698.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="2656.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="2666.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="2670.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="2684.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="2698.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·4B</text>
+<rect x="483.0" y="2656.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="2666.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="2670.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="2684.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="2698.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="2680.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">00 01 00 00：口 3 空了</text>
+</g>
+<line x1="18" y1="2710" x2="1422" y2="2710" stroke="#ececec"/>
+<g>
+<text x="22.0" y="2746.0" text-anchor="start" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="12" fill="#7a3d00">U19</text>
+<text x="70.0" y="2742.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="13.5" fill="#1a1a1a" font-weight="bold">GET_STATUS(口 4)</text>
+<text x="70.0" y="2760.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="11.5" fill="#595959">Hub 类 · Control Read</text>
+<rect x="339.0" y="2718.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#168285" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="343.0" y="2728.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#168285" font-weight="bold">Setup</text>
+<rect x="342.0" y="2732.0" width="58" height="34" rx="3" fill="#DBF4F5" stroke="#168285" stroke-width="1"/>
+<text x="371.0" y="2746.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">SETUP</text>
+<text x="371.0" y="2760.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D0·8B</text>
+<rect x="411.0" y="2718.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#00008C" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="415.0" y="2728.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#00008C" font-weight="bold">Data</text>
+<rect x="414.0" y="2732.0" width="58" height="34" rx="3" fill="#E8E8FF" stroke="#00008C" stroke-width="1"/>
+<text x="443.0" y="2746.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">IN</text>
+<text x="443.0" y="2760.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·4B</text>
+<rect x="483.0" y="2718.0" width="64.0" height="51.0" rx="5" fill="none" stroke="#BF6000" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="487.0" y="2728.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="9.5" fill="#BF6000" font-weight="bold">Status</text>
+<rect x="486.0" y="2732.0" width="58" height="34" rx="3" fill="#FFEDD6" stroke="#BF6000" stroke-width="1"/>
+<text x="515.0" y="2746.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="11.5" fill="#1a1a1a" font-weight="bold">OUT</text>
+<text x="515.0" y="2760.0" text-anchor="middle" font-family="Menlo, 'DejaVu Sans Mono', monospace" font-size="10" fill="#333">D1·0B</text>
+<text x="996.0" y="2742.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">00 01 00 00：也空 → no supported USB child → ch7 重新布防（U20–</text>
+<text x="996.0" y="2758.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#333">23）</text>
+</g>
+<line x1="18" y1="2772" x2="1422" y2="2772" stroke="#ececec"/>
+<text x="18.0" y="2796.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#595959">每一行是一次传输（一次 control() 调用或一次中断 IN），每个小块是一个事务：上行是令牌，下行是数据包 PID 与字节数；虚线框圈出同一阶段的事务。标 ×4 的行（PORT_POWER 口 1–4）只画了一次。</text>
+<text x="18.0" y="2814.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#595959">左列：P/U 是插入 / 拔出日志（pi3bplus-hotplug-logitech*.log）的行号；“代码”是默认构建不打印、按 dwc2.c 推出来的 Hub 请求。①②③⑥ 发往高速 Hub，不用 split；④⑤ 发往全速接收器，每个事务在高速线上都是 SSPLIT + CSPLIT。</text>
+<text x="18.0" y="2832.0" text-anchor="start" font-family="'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', Helvetica, sans-serif" font-size="12" fill="#595959">灰掉的行：从略的部分（与开机相同）和旧内核的重复读取。接收器返回的字节默认构建没有打印，只有长度和 VID/PID/类；逐包内容见 usbmouse-hotplug-anim.svg。</text>
+</svg>
