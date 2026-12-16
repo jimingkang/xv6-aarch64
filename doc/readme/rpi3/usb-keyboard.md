@@ -367,6 +367,14 @@ VS Code 里选调试配置 **Debug USB hotplug (break on hub events)**：启动 
 → `dwc2_publish_hid`（重建时发布 HID 接口）→ `usbkbd_probe` / `kmod_run`（读入 usbmouse.ko）→ `input_register_device`，
 拔出时还有 `usbkbd_remove`。开机阶段不会停（`request_module` 开机时每个无驱动设备都会调，所以停在 `kmod_run`）；
 usbmouse_probe 在 .ko 里，加载地址运行时才定，GDB 事先解析不了，从 `input_register_device` 的回溯里看。
+
+断点停下时调用栈是 `kthread_entry → kworker → dwc2_hub_urb_work → usb_hcd_giveback_urb → dwc2_hub_urb_complete`：
+顶半部 `dwc2_irq()` 只 `queue_work`，真正的处理在 `dwc2_probe()` 预先建好的 `dwc2_hub_wq`（1 个 kworker 线程）里串行执行；
+URB 也只在 `dwc2_probe()` 分配一次，每一代 Hub 由 `dwc2_start_hub_monitor()` 重新填。下图画了这些对象从哪来、
+workqueue 怎么跑、URB 在驱动和 HCD 之间怎么交接，以及一次插入在各个上下文里的时间线
+（`python3 tools/rpi3_dwc2_hub_urb_svg.py` 生成）：
+
+![dwc2_hub_wq 与 dwc2_hub_urb 的生命周期](images/dwc2-hub-workqueue-urb.svg)
 `QEMU_MON_PORT=n` 换端口，`QEMU_USB_HOTPLUG=0` 恢复原来的 `-monitor none`、无 Hub 命令行
 （`tools/qemu_usbkbd_run.py` 用的就是这个，它自己挂 Hub）。
 

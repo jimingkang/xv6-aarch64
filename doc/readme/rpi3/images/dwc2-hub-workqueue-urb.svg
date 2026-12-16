@@ -1,0 +1,335 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="2406" viewBox="0 0 1400 2406" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif">
+<defs><marker id="a0969da" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0969da"/></marker><marker id="a24292f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#24292f"/></marker><marker id="a9a6700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9a6700"/></marker><marker id="a1a7f37" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a7f37"/></marker><marker id="abc4c00" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#bc4c00"/></marker><marker id="a8250df" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8250df"/></marker><marker id="acf222e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cf222e"/></marker><marker id="a57606a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker></defs>
+<rect width="1400" height="2406" fill="#ffffff"/>
+<text x="700.0" y="30.0" font-size="20" fill="#24292f" text-anchor="middle" font-weight="bold" xml:space="preserve">Hub 热插拔监视：dwc2_hub_wq 工作队列 与 dwc2_hub_urb 的生命周期（xv6 rpi3 / DWC2）</text>
+<text x="700.0" y="54.0" font-size="12.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">源码：kernel/core/workqueue.c · kernel/drivers/usb/core/usb.c · kernel/drivers/usb/host/dwc2.c；VS Code 配置 “Debug USB hotplug” 的断点 ①②③ 标在图中</text>
+<text x="40.0" y="100.0" font-size="17" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">①  提前准备好的：队列、线程、work、URB（热插拔之前就都在）</text>
+<text x="40.0" y="121.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">不是每次插拔临时创建：dwc2 驱动绑定时一次建好，之后每一代 Hub 只是重新填 URB</text>
+<rect x="40.0" y="140.0" width="400.0" height="262.0" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="52.0" y="162.0" font-size="13.5" fill="#1a7f37" text-anchor="start" font-weight="bold" xml:space="preserve">开机 main() → workqueue_init()</text>
+<text x="54.0" y="184.0" font-size="11.0" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">kernel/init/main.c:89</text>
+<text x="54.0" y="202.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">建通用队列 system_wq：</text>
+<text x="54.0" y="220.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">init_workqueue(&amp;system_wq, "system_wq", N)</text>
+<text x="54.0" y="238.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">→ kthread_create(kworker, wq, name) × N</text>
+<text x="54.0" y="256.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">每个 kworker 睡在 sleep(wq) 上等活</text>
+<text x="54.0" y="274.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"></text>
+<text x="54.0" y="292.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">延时 work 的时钟：</text>
+<text x="54.0" y="310.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">timer.c:81  每 10 ms  workqueue_timer_tick()</text>
+<text x="54.0" y="328.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">work_jiffies++，把到期的 delayed_work</text>
+<text x="54.0" y="346.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">queue_work() 进各自的目标队列</text>
+<text x="54.0" y="364.0" font-size="11.0" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">（dwc2 的 260 ms 重试就靠它：26 个 tick）</text>
+<rect x="470.0" y="140.0" width="470.0" height="262.0" rx="8" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="482.0" y="162.0" font-size="13.5" fill="#0969da" text-anchor="start" font-weight="bold" xml:space="preserve">dwc2_probe()：设备核心把 dwc2 平台设备绑定驱动时</text>
+<text x="484.0" y="184.0" font-size="11.0" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">kernel/drivers/usb/host/dwc2.c:2606，只执行一次</text>
+<text x="484.0" y="202.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">init_workqueue(&amp;dwc2_hub_wq, "dwc2_hub_wq", 1);</text>
+<text x="484.0" y="220.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">  → 专用 kworker 线程 1 个（日志 workqueue: dwc2_hub_wq pid=…）</text>
+<text x="484.0" y="238.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">init_work(&amp;hub_interrupt_rx.work, dwc2_hub_urb_work);</text>
+<text x="484.0" y="256.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">init_work(&amp;dwc2_hub_event_work,  dwc2_hub_event_worker);</text>
+<text x="484.0" y="274.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">init_delayed_work(&amp;dwc2_hub_retry_work, dwc2_hub_retry_worker);</text>
+<text x="484.0" y="292.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">  → 三个 work 只是“函数 + 链表节点”，先不排队</text>
+<text x="484.0" y="310.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">dwc2_hub_urb = usb_alloc_urb();</text>
+<text x="484.0" y="328.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">  → 从 slab urb_cache 分配，state = URB_IDLE</text>
+<text x="484.0" y="346.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">dwc2_init();</text>
+<text x="484.0" y="364.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">  → 枚举根口和 Hub，最后调 dwc2_start_hub_monitor()</text>
+<text x="484.0" y="382.0" font-size="11.0" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">只有 dwc2_remove() 才 usb_free_urb()</text>
+<rect x="970.0" y="140.0" width="420.0" height="262.0" rx="8" fill="#fbefff" stroke="#8250df" stroke-width="1.5"/>
+<text x="982.0" y="162.0" font-size="13.5" fill="#8250df" text-anchor="start" font-weight="bold" xml:space="preserve">dwc2_start_hub_monitor()：每一代 Hub</text>
+<text x="984.0" y="184.0" font-size="11.0" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">开机枚举完一次；之后每次 reprobe 重建完再一次</text>
+<text x="984.0" y="202.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">dwc2_root_hub = {addr 1, ep 1, mps, interval}</text>
+<text x="984.0" y="220.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">usb_fill_int_urb(dwc2_hub_urb, &amp;dwc2_root_hub,</text>
+<text x="984.0" y="238.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">    ep, dwc2_hub_status, bytes,</text>
+<text x="984.0" y="256.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">    dwc2_hub_urb_complete, 0, interval);</text>
+<text x="984.0" y="274.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">  bytes = (口数 + 1 + 7) / 8：3B+ 4 口 = 1，QEMU 8 口 = 2</text>
+<text x="984.0" y="292.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">dwc2_hub_monitoring = 1;</text>
+<text x="984.0" y="310.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">mod_delayed_work(&amp;dwc2_hub_wq,</text>
+<text x="984.0" y="328.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">                 &amp;dwc2_hub_retry_work, 26);</text>
+<text x="984.0" y="346.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">  → 一个周期后 retry_worker 第一次提交 URB</text>
+<text x="984.0" y="364.0" font-size="11.0" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">日志：event-driven hub hotplug v2 scheduled</text>
+<path d="M442.0,271.0 L466.0,271.0" fill="none" stroke="#24292f" stroke-width="1.6" marker-end="url(#a24292f)"/>
+<path d="M942.0,271.0 L966.0,271.0" fill="none" stroke="#24292f" stroke-width="1.6" marker-end="url(#a24292f)"/>
+<text x="40.0" y="442.0" font-size="17" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">②  workqueue 怎么跑：谁往队列里放 work，谁取出来执行</text>
+<text x="40.0" y="463.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">struct workqueue 就是一把锁 + 一条 work_struct 单链表；kworker 线程循环“睡 → 取 → 执行”</text>
+<rect x="40.0" y="482.0" width="330.0" height="104.0" rx="8" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5"/>
+<text x="52.0" y="504.0" font-size="12.5" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve">IRQ 9 顶半部  dwc2_irq()</text>
+<text x="54.0" y="526.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">通道 7 停下（NAK / 收到数据 / 出错）</text>
+<text x="54.0" y="544.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">queue_work(&amp;dwc2_hub_wq,</text>
+<text x="54.0" y="562.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">           &amp;hub_interrupt_rx.work)</text>
+<text x="54.0" y="580.0" font-size="11.0" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2.c:2031</text>
+<rect x="40.0" y="600.0" width="330.0" height="88.0" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="52.0" y="622.0" font-size="12.5" fill="#1a7f37" text-anchor="start" font-weight="bold" xml:space="preserve">时钟 tick  workqueue_timer_tick()</text>
+<text x="54.0" y="644.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">retry_work 到期（26 tick ≈ 260 ms）</text>
+<text x="54.0" y="662.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">queue_work(target, &amp;dwork-&gt;work)</text>
+<text x="54.0" y="680.0" font-size="11.0" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">workqueue.c:244</text>
+<rect x="40.0" y="702.0" width="330.0" height="104.0" rx="8" fill="#fbefff" stroke="#8250df" stroke-width="1.5"/>
+<text x="52.0" y="724.0" font-size="12.5" fill="#8250df" text-anchor="start" font-weight="bold" xml:space="preserve">完成回调  dwc2_hub_urb_complete()</text>
+<text x="54.0" y="746.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">位图 ≠ 0：有口变化</text>
+<text x="54.0" y="764.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">queue_work(&amp;dwc2_hub_wq,</text>
+<text x="54.0" y="782.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">           &amp;dwc2_hub_event_work)</text>
+<text x="54.0" y="800.0" font-size="11.0" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2.c:1711</text>
+<rect x="420.0" y="482.0" width="440.0" height="330.0" rx="8" fill="#f6f8fa" stroke="#24292f" stroke-width="1.5"/>
+<text x="432.0" y="504.0" font-size="13.5" fill="#24292f" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">static struct workqueue dwc2_hub_wq</text>
+<text x="434.0" y="526.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">{ spinlock lock; work_struct *head, *tail; name }</text>
+<text x="434.0" y="552.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">queue_work(wq, w)：持 wq-&gt;lock</text>
+<text x="446.0" y="571.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">w 正在执行 (running) → 记 rerun = 1，跑完再排一次</text>
+<text x="446.0" y="589.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">w 已在队列 (pending) → 什么也不做（合并）</text>
+<text x="446.0" y="607.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">否则挂到 tail，pending = 1，wakeup(wq)</text>
+<text x="434.0" y="660.0" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">head</text>
+<rect x="480.0" y="642.0" width="190.0" height="56.0" rx="6" fill="#fff" stroke="#cf222e" stroke-width="1.4"/>
+<text x="488.0" y="660.0" font-size="10.8" fill="#cf222e" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">hub_interrupt_rx.work</text>
+<text x="488.0" y="677.0" font-size="9.6" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">.func = dwc2_hub_urb_work</text>
+<text x="488.0" y="691.0" font-size="9.6" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">.next  pending=1</text>
+<path d="M670.0,670.0 L692.0,670.0" fill="none" stroke="#24292f" stroke-width="1.6" marker-end="url(#a24292f)"/>
+<rect x="696.0" y="642.0" width="190.0" height="56.0" rx="6" fill="#fff" stroke="#8250df" stroke-width="1.4"/>
+<text x="704.0" y="660.0" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">dwc2_hub_event_work</text>
+<text x="704.0" y="677.0" font-size="9.6" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">.func = dwc2_hub_event_worker</text>
+<text x="704.0" y="691.0" font-size="9.6" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">.next  pending=1</text>
+<path d="M464.0,656.0 L478.0,664.0" fill="none" stroke="#24292f" stroke-width="1.2" marker-end="url(#a24292f)"/>
+<text x="434.0" y="726.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">tail ↗ 最后一个；队列空时 head = tail = 0</text>
+<text x="434.0" y="752.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">三个 work 都排在这一个队列、由这一个线程执行 →</text>
+<text x="434.0" y="770.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">天然串行：URB 处理、hub_event、重试永远不会并发。</text>
+<text x="434.0" y="788.0" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">delayed_work 先挂在全局延时链表上，到期才 queue_work。</text>
+<path d="M372.0,534.0 L416.0,534.0" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a57606a)"/>
+<path d="M372.0,644.0 L416.0,644.0" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a57606a)"/>
+<path d="M372.0,754.0 L416.0,754.0" fill="none" stroke="#57606a" stroke-width="1.6" marker-end="url(#a57606a)"/>
+<rect x="900.0" y="482.0" width="460.0" height="330.0" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="1.5"/>
+<text x="912.0" y="504.0" font-size="13.5" fill="#9a6700" text-anchor="start" font-weight="bold" xml:space="preserve">kworker 线程（dwc2_hub_wq 只有 1 个）  workqueue.c:17</text>
+<text x="916.0" y="530.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">for(;;){</text>
+<text x="916.0" y="547.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  acquire(&amp;wq-&gt;lock);</text>
+<text x="916.0" y="564.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  while(wq-&gt;head == 0)</text>
+<text x="916.0" y="581.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">    sleep(wq, &amp;wq-&gt;lock);      // 没活：睡</text>
+<text x="916.0" y="598.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  work = wq-&gt;head; 出队;</text>
+<text x="916.0" y="615.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  work-&gt;pending = 0; work-&gt;running = 1;</text>
+<text x="916.0" y="632.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  release(&amp;wq-&gt;lock);</text>
+<text x="916.0" y="649.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  work-&gt;func(work);            // 进程上下文：</text>
+<text x="916.0" y="666.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">                               // 可以睡、可发控制传输</text>
+<text x="916.0" y="683.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  acquire(&amp;wq-&gt;lock); running = 0;</text>
+<text x="916.0" y="700.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  if(rerun) 再挂回队尾;</text>
+<text x="916.0" y="717.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  wakeup(work);  // cancel/flush 在等它</text>
+<text x="916.0" y="734.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">}</text>
+<text x="916.0" y="759.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">队列里排到的 func 依次在这里执行：</text>
+<text x="916.0" y="778.0" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">dwc2_hub_urb_work · dwc2_hub_event_worker · dwc2_hub_retry_worker</text>
+<path d="M862.0,602.0 L896.0,602.0" fill="none" stroke="#24292f" stroke-width="1.6" marker-end="url(#a24292f)"/>
+<rect x="841.9" y="583.0" width="76.2" height="16.0" fill="#fff" opacity="0.92"/>
+<text x="880.0" y="594.0" font-size="11" fill="#24292f" text-anchor="middle" font-weight="normal" xml:space="preserve">wakeup(wq)</text>
+<rect x="40.0" y="834.0" width="820.0" height="150.0" rx="8" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5"/>
+<text x="52.0" y="856.0" font-size="13.5" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve">static struct dwc2_hub_request hub_interrupt_rx   （dwc2.c:241）：HCD 这一侧的“在途记录”</text>
+<text x="54.0" y="878.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">struct urb *urb;          // 当前挂在通道 7 上的 URB（就是 dwc2_hub_urb）</text>
+<text x="54.0" y="896.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">struct work_struct work;  // = dwc2_hub_urb_work：在线程里处理通道 7 的完成</text>
+<text x="54.0" y="914.0" font-size="11.0" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">int active;               // 1 = URB 在 HCD 手里、ch7 正在轮询；0 = 已交还或停了</text>
+<text x="54.0" y="932.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">URB 是“请求”，属于驱动；hub_interrupt_rx 是 HCD 记账：dwc2_submit_hub_urb() 填上它并写 ch7 寄存器，</text>
+<text x="54.0" y="950.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">中断来了靠它的 work 进线程；dwc2_hub_interrupt_complete() 看到真完成就 active = 0，再 giveback 给驱动。</text>
+<rect x="900.0" y="834.0" width="460.0" height="150.0" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="912.0" y="856.0" font-size="13.5" fill="#1a7f37" text-anchor="start" font-weight="bold" xml:space="preserve">dwc2_hub_retry_work（delayed_work）</text>
+<text x="914.0" y="878.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">两个用途，同一个函数 dwc2_hub_retry_worker：</text>
+<text x="914.0" y="896.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">· active = 1：NAK 后 260 ms 重新布防 ch7</text>
+<text x="914.0" y="914.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">  （dwc2_hub_interrupt_start，URB 不交还）</text>
+<text x="914.0" y="932.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">· active = 0：URB 空闲 → usb_submit_urb 提交</text>
+<text x="914.0" y="950.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">  （新一代 Hub 的第一次；或提交失败后重试）</text>
+<text x="40.0" y="1024.0" font-size="17" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">③  URB 生命周期：谁拥有它、什么时候交还</text>
+<text x="40.0" y="1045.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">usb.c 的状态：URB_IDLE（驱动持有，可改可提交）· URB_SUBMITTED（HCD 持有，驱动不能碰）· URB_KILLED（被 kill）</text>
+<rect x="40.0" y="1070.0" width="250.0" height="86.0" rx="8" fill="#f6f8fa" stroke="#24292f" stroke-width="1.5"/>
+<text x="52.0" y="1092.0" font-size="13" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">usb_alloc_urb()</text>
+<text x="54.0" y="1114.0" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2_probe 时一次</text>
+<text x="54.0" y="1131.8" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">state = URB_IDLE</text>
+<rect x="40.0" y="1210.0" width="250.0" height="128.0" rx="8" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="52.0" y="1232.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="bold" xml:space="preserve">URB_IDLE  驱动持有</text>
+<text x="54.0" y="1254.0" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">usb_fill_int_urb 填：dev、ep、</text>
+<text x="54.0" y="1271.8" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">buffer = dwc2_hub_status、</text>
+<text x="54.0" y="1289.6" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">complete = dwc2_hub_urb_complete</text>
+<text x="54.0" y="1307.4" font-size="10.8" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">（start_hub_monitor 时）</text>
+<rect x="470.0" y="1190.0" width="380.0" height="168.0" rx="8" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5"/>
+<text x="482.0" y="1212.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve">URB_SUBMITTED  HCD 持有</text>
+<text x="484.0" y="1234.0" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">usb_submit_urb → ops-&gt;submit_urb</text>
+<text x="484.0" y="1251.8" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">→ dwc2_submit_hub_urb():</text>
+<text x="484.0" y="1269.6" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">清零缓冲区、hub_interrupt_rx = {urb, active 1}</text>
+<text x="484.0" y="1287.4" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">→ dwc2_hub_interrupt_start(): 写 HCSPLT7 = 0,</text>
+<text x="484.0" y="1305.2" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  HCDMA7, HCTSIZ7, HAINTMSK |= b7, HCCHAR7</text>
+<text x="484.0" y="1323.0" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">通道 7 每个微帧向 Hub EP1 发 IN 令牌</text>
+<rect x="470.0" y="1060.0" width="380.0" height="96.0" rx="8" fill="#fff1e5" stroke="#bc4c00" stroke-width="1.5"/>
+<text x="482.0" y="1082.0" font-size="13" fill="#bc4c00" text-anchor="start" font-weight="bold" xml:space="preserve">Hub 回 NAK：没有口变化</text>
+<text x="484.0" y="1104.0" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">IRQ → urb_work → interrupt_complete 返回 -2</text>
+<text x="484.0" y="1121.8" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">关 HAINTMSK b7，retry_work 26 tick 后</text>
+<text x="484.0" y="1139.6" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">再 dwc2_hub_interrupt_start —— URB 一直不交还</text>
+<rect x="970.0" y="1190.0" width="390.0" height="168.0" rx="8" fill="#fbefff" stroke="#8250df" stroke-width="1.5"/>
+<text x="982.0" y="1212.0" font-size="13" fill="#8250df" text-anchor="start" font-weight="bold" xml:space="preserve">Hub 回 DATA：位图</text>
+<text x="984.0" y="1234.0" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">IRQ → urb_work → interrupt_complete：</text>
+<text x="984.0" y="1251.8" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">读 HCTSIZ7 剩余 → 收到 n 字节，翻 DATA0/1，active = 0</text>
+<text x="984.0" y="1269.6" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">usb_hcd_giveback_urb(urb, 0, n):</text>
+<text x="984.0" y="1287.4" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  state = URB_IDLE; actual_length = n;</text>
+<text x="984.0" y="1305.2" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  urb-&gt;complete(urb)</text>
+<text x="984.0" y="1323.0" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">→ 所有权回到驱动，回调里可以立刻再提交</text>
+<rect x="970.0" y="1410.0" width="390.0" height="150.0" rx="8" fill="#fbefff" stroke="#8250df" stroke-width="1.5"/>
+<text x="982.0" y="1432.0" font-size="13" fill="#8250df" text-anchor="start" font-weight="bold" xml:space="preserve">dwc2_hub_urb_complete(urb)</text>
+<text x="984.0" y="1454.0" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">断点 ① 停的地方。拼位图 changes：</text>
+<text x="984.0" y="1471.8" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">== 0：usb_submit_urb(urb)  → SUBMITTED</text>
+<text x="984.0" y="1489.6" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">!= 0：queue_work(&amp;dwc2_hub_event_work)</text>
+<text x="984.0" y="1507.4" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">      URB 留在 IDLE，先不提交</text>
+<text x="984.0" y="1525.2" font-size="10.8" fill="#8250df" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">出错：retry_work 稍后再提交</text>
+<rect x="470.0" y="1410.0" width="380.0" height="150.0" rx="8" fill="#fbefff" stroke="#8250df" stroke-width="1.5"/>
+<text x="482.0" y="1432.0" font-size="13" fill="#8250df" text-anchor="start" font-weight="bold" xml:space="preserve">dwc2_hub_event_worker()</text>
+<text x="484.0" y="1454.0" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">断点 ②。只对位图点到的口：</text>
+<text x="484.0" y="1471.8" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">GET_STATUS → CLEAR_FEATURE(C_…)</text>
+<text x="484.0" y="1489.6" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">连接位图没变 → usb_submit_urb → SUBMITTED</text>
+<text x="484.0" y="1507.4" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">变了 → reprobe：monitoring = 0、拆子设备、</text>
+<text x="484.0" y="1525.2" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2_init() 整树重建</text>
+<rect x="40.0" y="1410.0" width="250.0" height="150.0" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="52.0" y="1432.0" font-size="13" fill="#1a7f37" text-anchor="start" font-weight="bold" xml:space="preserve">dwc2_start_hub_monitor()</text>
+<text x="54.0" y="1454.0" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">重建完：重新 usb_fill_int_urb</text>
+<text x="54.0" y="1471.8" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">（新一代 Hub 可能口数不同）</text>
+<text x="54.0" y="1489.6" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">monitoring = 1，retry 26 tick 后</text>
+<text x="54.0" y="1507.4" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">retry_worker 看到 active = 0</text>
+<text x="54.0" y="1525.2" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">→ usb_submit_urb</text>
+<rect x="40.0" y="1610.0" width="250.0" height="86.0" rx="8" fill="#f6f8fa" stroke="#57606a" stroke-width="1.5"/>
+<text x="52.0" y="1632.0" font-size="13" fill="#57606a" text-anchor="start" font-weight="bold" xml:space="preserve">URB_KILLED</text>
+<text x="54.0" y="1654.0" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2_remove → usb_free_urb</text>
+<text x="54.0" y="1671.8" font-size="11.3" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">→ usb_kill_urb，再还给 slab</text>
+<path d="M165.0,1156.0 L165.0,1206.0" fill="none" stroke="#24292f" stroke-width="1.6" marker-end="url(#a24292f)"/>
+<path d="M292.0,1254.0 L466.0,1254.0" fill="none" stroke="#cf222e" stroke-width="2" marker-end="url(#acf222e)"/>
+<rect x="326.1" y="1234.5" width="107.8" height="16.5" fill="#fff" opacity="0.92"/>
+<text x="380.0" y="1246.0" font-size="11.5" fill="#cf222e" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">usb_submit_urb</text>
+<rect x="275.1" y="1255.5" width="209.8" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="380.0" y="1266.0" font-size="10.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">retry_worker / complete / event</text>
+<path d="M590.0,1188.0 L590.0,1160.0" fill="none" stroke="#bc4c00" stroke-width="1.8" marker-end="url(#abc4c00)"/>
+<path d="M730.0,1158.0 L730.0,1186.0" fill="none" stroke="#bc4c00" stroke-width="1.8" marker-end="url(#abc4c00)"/>
+<rect x="575.8" y="1167.0" width="28.5" height="16.0" fill="#fff" opacity="0.92"/>
+<text x="590.0" y="1178.0" font-size="11" fill="#bc4c00" text-anchor="middle" font-weight="normal" xml:space="preserve">NAK</text>
+<rect x="674.1" y="1167.0" width="111.8" height="16.0" fill="#fff" opacity="0.92"/>
+<text x="730.0" y="1178.0" font-size="11" fill="#bc4c00" text-anchor="middle" font-weight="normal" xml:space="preserve">260 ms 后重新布防</text>
+<path d="M852.0,1274.0 L966.0,1274.0" fill="none" stroke="#8250df" stroke-width="2" marker-end="url(#a8250df)"/>
+<rect x="877.7" y="1255.0" width="64.5" height="16.0" fill="#fff" opacity="0.92"/>
+<text x="910.0" y="1266.0" font-size="11" fill="#8250df" text-anchor="middle" font-weight="normal" xml:space="preserve">DATA 位图</text>
+<path d="M1165.0,1358.0 L1165.0,1406.0" fill="none" stroke="#8250df" stroke-width="2" marker-end="url(#a8250df)"/>
+<rect x="1167.9" y="1377.0" width="94.2" height="16.0" fill="#fff" opacity="0.92"/>
+<text x="1215.0" y="1388.0" font-size="11" fill="#0969da" text-anchor="middle" font-weight="normal" xml:space="preserve">state → IDLE</text>
+<path d="M1030.0,1408.0 L1030.0,1384.0 L810.0,1384.0 L810.0,1362.0" fill="none" stroke="#cf222e" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#acf222e)"/>
+<rect x="883.1" y="1367.0" width="113.8" height="16.0" fill="#fff" opacity="0.92"/>
+<text x="940.0" y="1378.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="normal" xml:space="preserve">位图 = 0：重新提交</text>
+<path d="M968.0,1515.0 L854.0,1515.0" fill="none" stroke="#8250df" stroke-width="2" marker-end="url(#a8250df)"/>
+<rect x="848.0" y="1496.0" width="123.9" height="16.0" fill="#fff" opacity="0.92"/>
+<text x="910.0" y="1507.0" font-size="11" fill="#8250df" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">queue_work(event)</text>
+<path d="M560.0,1408.0 L560.0,1362.0" fill="none" stroke="#cf222e" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#acf222e)"/>
+<rect x="516.7" y="1385.0" width="86.5" height="16.0" fill="#fff" opacity="0.92"/>
+<text x="560.0" y="1396.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="normal" xml:space="preserve">没变：重新提交</text>
+<path d="M468.0,1505.0 L294.0,1505.0" fill="none" stroke="#1a7f37" stroke-width="2" marker-end="url(#a1a7f37)"/>
+<rect x="309.0" y="1486.0" width="142.0" height="16.0" fill="#fff" opacity="0.92"/>
+<text x="380.0" y="1497.0" font-size="11" fill="#1a7f37" text-anchor="middle" font-weight="normal" xml:space="preserve">reprobe → dwc2_init</text>
+<path d="M165.0,1410.0 L165.0,1342.0" fill="none" stroke="#1a7f37" stroke-width="2" marker-end="url(#a1a7f37)"/>
+<rect x="196.7" y="1367.0" width="64.5" height="16.0" fill="#fff" opacity="0.92"/>
+<text x="229.0" y="1378.0" font-size="11" fill="#1a7f37" text-anchor="middle" font-weight="normal" xml:space="preserve">重新 fill</text>
+<path d="M165.0,1560.0 L165.0,1606.0" fill="none" stroke="#57606a" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#a57606a)"/>
+<rect x="212.9" y="1578.0" width="64.1" height="16.0" fill="#fff" opacity="0.92"/>
+<text x="245.0" y="1589.0" font-size="11" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">驱动卸载时</text>
+<rect x="470.0" y="1610.0" width="890.0" height="86.0" rx="8" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="484.0" y="1634.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">读法：</text>
+<text x="530.0" y="1634.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">蓝 = 驱动持有（IDLE）；红 = HCD 持有（SUBMITTED，ch7 在跑）；紫 = 交还和回调；绿 = 重建、重新填。</text>
+<text x="484.0" y="1656.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">同一个 dwc2_hub_urb 反复用：空闲时 Hub 只会回 NAK，URB 一直 SUBMITTED，不调回调、也不发 GET_STATUS；</text>
+<text x="484.0" y="1676.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">只有位图不为 0 才 giveback → 回调 → hub_event。Linux 同理：hub_irq() → kick_hub_wq() → hub_event()。</text>
+<text x="40.0" y="1736.0" font-size="17" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">④  一次插入的时间线：每一步在哪个上下文里执行</text>
+<text x="40.0" y="1757.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">列 = 执行者；箭头 = 交接（写寄存器、中断、queue_work、定时到期）。断点 ①②③ 都停在 kworker 那一列</text>
+<rect x="40.0" y="1782.0" width="250.0" height="584.0" rx="6" fill="#f6f8fa" stroke="#24292f" stroke-width="1"/>
+<text x="165.0" y="1804.0" font-size="12.5" fill="#24292f" text-anchor="middle" font-weight="bold" xml:space="preserve">Hub EP1 / 通道 7（硬件）</text>
+<rect x="310.0" y="1782.0" width="170.0" height="584.0" rx="6" fill="#ffebe9" stroke="#cf222e" stroke-width="1"/>
+<text x="395.0" y="1804.0" font-size="12.5" fill="#cf222e" text-anchor="middle" font-weight="bold" xml:space="preserve">IRQ 9 顶半部</text>
+<rect x="500.0" y="1782.0" width="150.0" height="584.0" rx="6" fill="#dafbe1" stroke="#1a7f37" stroke-width="1"/>
+<text x="575.0" y="1804.0" font-size="12.5" fill="#1a7f37" text-anchor="middle" font-weight="bold" xml:space="preserve">时钟 tick（10 ms）</text>
+<rect x="670.0" y="1782.0" width="500.0" height="584.0" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="1"/>
+<text x="920.0" y="1804.0" font-size="12.5" fill="#9a6700" text-anchor="middle" font-weight="bold" xml:space="preserve">dwc2_hub_wq 的 kworker 线程</text>
+<rect x="1190.0" y="1782.0" width="170.0" height="584.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1"/>
+<text x="1275.0" y="1804.0" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold" xml:space="preserve">dwc2_hub_urb 状态</text>
+<circle cx="575.0" cy="1838.0" r="3.5" fill="#1a7f37"/>
+<path d="M575.0,1838.0 L676.0,1838.0" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#a1a7f37)"/>
+<rect x="610.8" y="1822.5" width="29.4" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="625.5" y="1833.0" font-size="10.5" fill="#1a7f37" text-anchor="middle" font-weight="normal" xml:space="preserve">到期</text>
+<text x="684.0" y="1842.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2_hub_retry_worker → dwc2_hub_interrupt_start()</text>
+<rect x="1215.0" y="1827.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1275.0" y="1842.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SUBMITTED</text>
+<circle cx="920.0" cy="1868.0" r="3.5" fill="#9a6700"/>
+<path d="M920.0,1868.0 L284.0,1868.0" fill="none" stroke="#9a6700" stroke-width="1.6" marker-end="url(#a9a6700)"/>
+<rect x="538.5" y="1852.5" width="127.1" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="602.0" y="1863.0" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="normal" xml:space="preserve">写 HCCHAR7 … CHENA</text>
+<text x="276.0" y="1872.0" font-size="11.2" fill="#24292f" text-anchor="end" font-weight="normal" xml:space="preserve">通道 7 向 Hub EP1 发 IN</text>
+<rect x="1215.0" y="1857.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1275.0" y="1872.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SUBMITTED</text>
+<circle cx="165.0" cy="1898.0" r="3.5" fill="#24292f"/>
+<path d="M165.0,1898.0 L316.0,1898.0" fill="none" stroke="#24292f" stroke-width="1.6" marker-end="url(#a24292f)"/>
+<rect x="205.3" y="1882.5" width="70.4" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="240.5" y="1893.0" font-size="10.5" fill="#24292f" text-anchor="middle" font-weight="normal" xml:space="preserve">NAK，通道停</text>
+<text x="324.0" y="1902.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2_irq()</text>
+<rect x="1215.0" y="1887.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1275.0" y="1902.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SUBMITTED</text>
+<circle cx="395.0" cy="1928.0" r="3.5" fill="#cf222e"/>
+<path d="M395.0,1928.0 L676.0,1928.0" fill="none" stroke="#cf222e" stroke-width="1.6" marker-end="url(#acf222e)"/>
+<rect x="498.9" y="1912.5" width="73.1" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="535.5" y="1923.0" font-size="10.5" fill="#cf222e" text-anchor="middle" font-weight="normal" xml:space="preserve">queue_work</text>
+<text x="684.0" y="1932.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2_hub_urb_work → interrupt_complete 返回 -2</text>
+<rect x="1215.0" y="1917.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1275.0" y="1932.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SUBMITTED</text>
+<circle cx="920.0" cy="1958.0" r="3.5" fill="#9a6700"/>
+<path d="M920.0,1958.0 L644.0,1958.0" fill="none" stroke="#9a6700" stroke-width="1.6" marker-end="url(#a9a6700)"/>
+<rect x="725.9" y="1942.5" width="112.2" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="782.0" y="1953.0" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="normal" xml:space="preserve">mod_delayed_work</text>
+<text x="636.0" y="1962.0" font-size="11.2" fill="#24292f" text-anchor="end" font-weight="normal" xml:space="preserve">数 26 个 tick</text>
+<rect x="1215.0" y="1947.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1275.0" y="1962.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SUBMITTED</text>
+<text x="50.0" y="1992.0" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">…… 空闲时上面 5 步每 ~260 ms 循环一次：URB 一直 SUBMITTED，不回调、不发 GET_STATUS ……</text>
+<text x="52.0" y="2022.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">插上键盘：Hub 口 1 连接，位图 bit 1 置位</text>
+<rect x="1215.0" y="2007.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1275.0" y="2022.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SUBMITTED</text>
+<circle cx="575.0" cy="2048.0" r="3.5" fill="#1a7f37"/>
+<path d="M575.0,2048.0 L676.0,2048.0" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#a1a7f37)"/>
+<rect x="610.8" y="2032.5" width="29.4" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="625.5" y="2043.0" font-size="10.5" fill="#1a7f37" text-anchor="middle" font-weight="normal" xml:space="preserve">到期</text>
+<text x="684.0" y="2052.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2_hub_retry_worker → dwc2_hub_interrupt_start()</text>
+<rect x="1215.0" y="2037.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1275.0" y="2052.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SUBMITTED</text>
+<circle cx="920.0" cy="2078.0" r="3.5" fill="#9a6700"/>
+<path d="M920.0,2078.0 L284.0,2078.0" fill="none" stroke="#9a6700" stroke-width="1.6" marker-end="url(#a9a6700)"/>
+<rect x="566.6" y="2062.5" width="70.8" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="602.0" y="2073.0" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="normal" xml:space="preserve">写 HCCHAR7</text>
+<text x="276.0" y="2082.0" font-size="11.2" fill="#24292f" text-anchor="end" font-weight="normal" xml:space="preserve">IN → DATA 02 00 → ACK</text>
+<rect x="1215.0" y="2067.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1275.0" y="2082.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SUBMITTED</text>
+<circle cx="165.0" cy="2108.0" r="3.5" fill="#24292f"/>
+<path d="M165.0,2108.0 L316.0,2108.0" fill="none" stroke="#24292f" stroke-width="1.6" marker-end="url(#a24292f)"/>
+<rect x="207.2" y="2092.5" width="66.6" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="240.5" y="2103.0" font-size="10.5" fill="#24292f" text-anchor="middle" font-weight="normal" xml:space="preserve">XFERCOMPL</text>
+<text x="324.0" y="2112.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2_irq()</text>
+<rect x="1215.0" y="2097.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1275.0" y="2112.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SUBMITTED</text>
+<circle cx="395.0" cy="2138.0" r="3.5" fill="#cf222e"/>
+<path d="M395.0,2138.0 L676.0,2138.0" fill="none" stroke="#cf222e" stroke-width="1.6" marker-end="url(#acf222e)"/>
+<rect x="498.9" y="2122.5" width="73.1" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="535.5" y="2133.0" font-size="10.5" fill="#cf222e" text-anchor="middle" font-weight="normal" xml:space="preserve">queue_work</text>
+<text x="684.0" y="2142.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2_hub_urb_work → interrupt_complete 返回 2</text>
+<rect x="1215.0" y="2127.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1275.0" y="2142.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SUBMITTED</text>
+<text x="682.0" y="2172.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">usb_hcd_giveback_urb() → ① dwc2_hub_urb_complete()</text>
+<rect x="1215.0" y="2157.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#0969da" stroke-width="1.3"/>
+<text x="1275.0" y="2172.0" font-size="11" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">IDLE</text>
+<text x="682.0" y="2202.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">changes = 0x02 → queue_work(&amp;dwc2_hub_event_work)</text>
+<rect x="1215.0" y="2187.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#0969da" stroke-width="1.3"/>
+<text x="1275.0" y="2202.0" font-size="11" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">IDLE</text>
+<text x="682.0" y="2232.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">② dwc2_hub_event_worker()：GET_STATUS(1)、CLEAR(C_CONNECTION)</text>
+<rect x="1215.0" y="2217.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#0969da" stroke-width="1.3"/>
+<text x="1275.0" y="2232.0" font-size="11" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">IDLE</text>
+<text x="682.0" y="2262.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">连接位图 0 → 0b10：reprobe → dwc2_init() → ③ dwc2_publish_hid() …</text>
+<rect x="1215.0" y="2247.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#0969da" stroke-width="1.3"/>
+<text x="1275.0" y="2262.0" font-size="11" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">IDLE</text>
+<text x="682.0" y="2292.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">dwc2_start_hub_monitor()：重新 fill URB</text>
+<rect x="1215.0" y="2277.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#0969da" stroke-width="1.3"/>
+<text x="1275.0" y="2292.0" font-size="11" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">IDLE</text>
+<circle cx="920.0" cy="2318.0" r="3.5" fill="#9a6700"/>
+<path d="M920.0,2318.0 L644.0,2318.0" fill="none" stroke="#9a6700" stroke-width="1.6" marker-end="url(#a9a6700)"/>
+<rect x="725.9" y="2302.5" width="112.2" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="782.0" y="2313.0" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="normal" xml:space="preserve">mod_delayed_work</text>
+<text x="636.0" y="2322.0" font-size="11.2" fill="#24292f" text-anchor="end" font-weight="normal" xml:space="preserve">数 26 个 tick</text>
+<rect x="1215.0" y="2307.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#0969da" stroke-width="1.3"/>
+<text x="1275.0" y="2322.0" font-size="11" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">IDLE</text>
+<circle cx="575.0" cy="2348.0" r="3.5" fill="#1a7f37"/>
+<path d="M575.0,2348.0 L676.0,2348.0" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#a1a7f37)"/>
+<rect x="610.8" y="2332.5" width="29.4" height="15.5" fill="#fff" opacity="0.92"/>
+<text x="625.5" y="2343.0" font-size="10.5" fill="#1a7f37" text-anchor="middle" font-weight="normal" xml:space="preserve">到期</text>
+<text x="684.0" y="2352.0" font-size="11.2" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">retry_worker：active = 0 → usb_submit_urb()</text>
+<rect x="1215.0" y="2337.0" width="120.0" height="20.0" rx="10" fill="#fff" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1275.0" y="2352.0" font-size="11" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SUBMITTED</text>
+</svg>
