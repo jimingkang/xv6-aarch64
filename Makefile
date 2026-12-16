@@ -851,7 +851,30 @@ QEMUOPTS += -chardev stdio,id=xv6uart,signal=off
 # Give the guest exclusive ownership of stdio.  mon:stdio multiplexes the
 # QEMU monitor and UART, so a monitor-mode switch can make login appear hung:
 # typed characters/Enter no longer reach consoleread().
-QEMUOPTS += -serial null -serial chardev:xv6uart -monitor none
+QEMUOPTS += -serial null -serial chardev:xv6uart
+# USB hotplug debugging.  The monitor lives on TCP instead (stdio stays the
+# guest's), and the single DWC2 root port gets an empty usb-hub so devices can
+# be plugged in and out while xv6 runs.  From another terminal:
+#   nc 127.0.0.1 4444
+#   (qemu) device_add usb-kbd,bus=usb-bus.0,port=1.1,id=kbd0   # plug in
+#   (qemu) sendkey a                                          # type on it
+#   (qemu) device_del kbd0                                    # unplug
+#   (qemu) info usb
+# xv6 sees the hub's status-change endpoint (DWC2 ch7) fire and
+# dwc2_hub_event_worker() enumerates or tears the device down.
+# The hub goes on `make qemu` and `make qemu-gdb` only.  qemu-net is left as
+# it was: QEMU already puts a hub of its own on the root port there and hangs
+# usb-net off its port 1.1.
+# QEMU_MON_PORT=n moves the monitor; QEMU_USB_HOTPLUG=0 gives the old
+# "-monitor none", no-hub command line.
+QEMU_USB_HOTPLUG ?= 1
+QEMU_MON_PORT ?= 4444
+ifeq ($(QEMU_USB_HOTPLUG),1)
+QEMUOPTS += -monitor tcp:127.0.0.1:$(QEMU_MON_PORT),server,nowait
+QEMU_HOTPLUG_HUB = -device usb-hub,bus=usb-bus.0,port=1,id=hub0
+else
+QEMUOPTS += -monitor none
+endif
 QEMUOPTS += -drive file=$(SDIMAGE),if=sd,format=raw
 # Hand the kernel a flattened device tree in x0 (as the Pi firmware does) so
 # memblock_init() learns the RAM layout from /memory.  QEMU rewrites the
@@ -911,7 +934,7 @@ endif
 
 .PHONY: qemu qemu-net qemu-gdb
 qemu: $(QEMU_SD_DEP)
-	$(QEMU) $(QEMUOPTS)
+	$(QEMU) $(QEMUOPTS) $(QEMU_HOTPLUG_HUB)
 
 qemu-net: $(QEMU_SD_DEP)
 	$(QEMU) $(QEMUOPTS) $(QEMUNETOPTS)
@@ -921,4 +944,4 @@ qemu-net: $(QEMU_SD_DEP)
 
 qemu-gdb: $(KERNEL_IMAGE) .gdbinit $(QEMU_SD_DEP)
 	@echo "*** Now run 'gdb' in another window." 1>&2
-	$(QEMU) $(QEMUOPTS) -S $(QEMUGDB)
+	$(QEMU) $(QEMUOPTS) $(QEMU_HOTPLUG_HUB) -S $(QEMUGDB)

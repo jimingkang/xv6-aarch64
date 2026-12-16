@@ -24,7 +24,7 @@ KEYMAP = {' ': 'spc', '\n': 'ret', '-': 'minus', '/': 'slash', '.': 'dot',
 
 
 def qemu_cmd(topo, mon, hotplug=False):
-    out = subprocess.check_output(['make', '-s', '-n', 'qemu'], cwd=ROOT,
+    out = subprocess.check_output(['make', '-s', '-n', 'qemu', 'QEMU_USB_HOTPLUG=0'], cwd=ROOT,
                                   text=True).strip().splitlines()[-1]
     cmd = out.split()
     if hotplug:
