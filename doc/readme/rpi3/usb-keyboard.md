@@ -387,6 +387,14 @@ python3 tools/qemu_usb_host_watch.py --match 046d:c534    # 连已插着的罗�
 `no supported USB child`；但 QEMU 报 `libusb_detach_kernel_driver: -3 [ACCESS]`，macOS 的 HID 驱动不放手，
 `SET_CONFIGURATION` 被 STALL（`HID SET_CONFIG 1 failed`）。键盘、鼠标、接收器这类 HID 设备要用 root 跑 QEMU
 （libusb 才能卸掉 HID 驱动，这期间 Mac 自己用不了它）；串口、U 盘这类非 HID 设备一般普通用户就行。
+最好用一个备用键盘 / 鼠标：转发脚本只转启动后才插上的设备，Mac 原来的不受影响。只让 QEMU 走 sudo（构建仍是普通用户）：
+
+```bash
+make qemu-gdb QEMU="sudo qemu-system-aarch64"
+```
+
+然后在 VS Code 里启动调试：`start-qemu-gdb.zsh` 发现 25501 已在监听就复用这个 QEMU（用 bind 探测；
+普通用户的 lsof 看不到 root 进程的端口），插拔转发照常连 4444。
 
 ![QEMU 热插拔时序](images/usbkbd-hotplug.svg)
 
