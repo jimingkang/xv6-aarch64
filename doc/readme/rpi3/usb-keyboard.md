@@ -431,8 +431,11 @@ python3 tools/qemu_usb_host_watch.py --match 046d:c534    # 连已插着的罗�
   `change=8 connected=a->2; reprobe` → `input: USB HID Boot Keyboard event0 disconnected` → 整树重建 →
   口 3、口 4 都是 `status=100` → `no supported USB child` → ch7 重新布防。
 - **鼠标接口的 probe 没有走完**：SET_IDLE 被 STALL 之后，日志里没有 `input: USB HID Boot Mouse registered as event1`，
-  也没有 `usbmouse: … ready`，拔出时也没有鼠标的 disconnected。按代码 probe 不检查 SET_IDLE 的返回值，应该继续注册 event1，
-  所以这里还有一个没查清的问题；在它解决之前，接收器上的鼠标移动不会进到 input 核心（win32k 的光标也就不会动）。
+  也没有 `usbmouse: … ready`，拔出时也没有鼠标的 disconnected。SET_IDLE 的 STALL 不是原因（probe 不看它的返回值）：
+  这个分支的 `module.c` 还没有 rpi3-VideoCore 上 5bcc6fd 的 `.ko` 重定位修复（ADR_PREL_PG_HI21 页掩码、immhi 掩码、
+  ADD_ABS_LO12_NC 掩码），usbmouse.ko 里的字符串指针被重定位成 NULL，`input_register_device()` 拒绝注册。
+  QEMU 里 `device_add usb-mouse` 复现了同样的现象，拔掉再插还会在模块代码里 panic（ESR EC=0）。
+  rpi3-VideoCore、tiny210 上鼠标可以在界面里正常操作。
 - ch7 只监视**第一级** Hub 的状态端点。嵌套 Hub（第二级 424:2514）只在枚举时扫描一次，没有监视它的状态端点，所以插拔它下面的口**不会被检测到**，要等下一次别的拓扑变化或重启。
 - 每次插拔都会 `usbnet_detach()` 并重建 LAN7800，正在进行的网络连接会断。
 
