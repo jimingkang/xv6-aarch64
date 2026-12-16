@@ -34,11 +34,11 @@
 <text x="665" y="261" font-size="16" fill="#222" text-anchor="start">evdev 读者：read(/dev/input/event0)</text>
 <text x="1194" y="296" font-size="13.5" fill="#a0661a" text-anchor="end" font-family="Menlo,Consolas,monospace">cons.lock</text>
 <rect x="1265" y="105" width="565" height="205" rx="12" fill="#e8f8ea" stroke="#2e8b3e" stroke-width="2.4"/>
-<text x="1285" y="138" font-size="19" fill="#2e8b3e" text-anchor="start" font-weight="bold">kworker：三条工作队列（各自单线程）</text>
-<text x="1285" y="169" font-size="16" fill="#222" text-anchor="start">system_wq：dwc2_interrupt_urb_work 读 HCINT6</text>
+<text x="1285" y="138" font-size="19" fill="#2e8b3e" text-anchor="start" font-weight="bold">kworker：三条工作队列（线程数见每行）</text>
+<text x="1285" y="169" font-size="16" fill="#222" text-anchor="start">system_wq（NCPU=4 线程）：dwc2_interrupt_urb_work 读 HCINT6</text>
 <text x="1285" y="192" font-size="16" fill="#222" text-anchor="start">  → usb_hcd_giveback_urb → usbkbd_irq_complete</text>
-<text x="1285" y="215" font-size="16" fill="#222" text-anchor="start">dwc2_periodic_wq：retry_work（bInterval 10 ms）</text>
-<text x="1285" y="238" font-size="16" fill="#222" text-anchor="start">usbkbd_wq：usbkbd_rx_work：dc ivac 读 report[8]</text>
+<text x="1285" y="215" font-size="16" fill="#222" text-anchor="start">dwc2_periodic_wq（1 线程）：retry_work（bInterval 10 ms）</text>
+<text x="1285" y="238" font-size="16" fill="#222" text-anchor="start">usbkbd_wq（1 线程）：usbkbd_rx_work：dc ivac 读 report[8]</text>
 <text x="1285" y="261" font-size="16" fill="#222" text-anchor="start">  与上次比较 → 按下/松开 → 重新提交 URB</text>
 <text x="1814" y="296" font-size="13.5" fill="#a0661a" text-anchor="end" font-family="Menlo,Consolas,monospace">usb_lock · kbd-&gt;lock</text>
 <rect x="25" y="455" width="565" height="205" rx="12" fill="#fdeaea" stroke="#d0312d" stroke-width="2.4"/>

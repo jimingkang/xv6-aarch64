@@ -375,6 +375,15 @@ workqueue 怎么跑、URB 在驱动和 HCD 之间怎么交接，以及一次插�
 （`python3 tools/rpi3_dwc2_hub_urb_svg.py` 生成）：
 
 ![dwc2_hub_wq 与 dwc2_hub_urb 的生命周期](images/dwc2-hub-workqueue-urb.svg)
+
+“队列 / 任务 / 内核线程”分别是哪个结构体，可以对照 Linux 等待队列图（wait_queue_head → wait_queue → task_struct）的画法来看：
+队列是 `struct workqueue`（一把锁加 head/tail 单链表）；任务是 `struct work_struct`（func + next + pending/running/rerun），
+常嵌在别的结构里（`hub_interrupt_rx`、`interrupt_rx[i]`、`struct delayed_work`）；内核线程是 `kthread_create()` 建出来的
+`struct proc`，永远跑 `kworker(wq)`。线程不挂在任何链表上：`sleep(wq)` 只是把 `p->chan` 设成 `wq`，`queue_work()` 里的
+`wakeup(wq)` 扫一遍全部进程，chan 对得上的变成 RUNNABLE。`system_wq` 有 NCPU（rpi3 = 4）个这样的线程，
+`dwc2_hub_wq`、`dwc2_periodic_wq`、`usbkbd_wq` 各 1 个（`python3 tools/rpi3_workqueue_struct_svg.py` 生成）：
+
+![workqueue 的队列、任务、内核线程](images/workqueue-struct.svg)
 `QEMU_MON_PORT=n` 换端口，`QEMU_USB_HOTPLUG=0` 恢复原来的 `-monitor none`、无 Hub 命令行
 （`tools/qemu_usbkbd_run.py` 用的就是这个，它自己挂 Hub）。
 

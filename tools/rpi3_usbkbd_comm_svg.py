@@ -68,11 +68,11 @@ card(645, 105, 565, 205, YE, '#fff8dc', '用户进程 sh + 控制台（/bin/sh�
     'consoleintr(c)：回显、行编辑，存进 cons.buf',
     '一行结束 → wakeup(&cons.r) → read 返回',
     'evdev 读者：read(/dev/input/event0)'], tcolor='#9a7000', lock='cons.lock')
-card(1265, 105, 565, 205, GR, '#e8f8ea', 'kworker：三条工作队列（各自单线程）', [
-    'system_wq：dwc2_interrupt_urb_work 读 HCINT6',
+card(1265, 105, 565, 205, GR, '#e8f8ea', 'kworker：三条工作队列（线程数见每行）', [
+    'system_wq（NCPU=4 线程）：dwc2_interrupt_urb_work 读 HCINT6',
     '  → usb_hcd_giveback_urb → usbkbd_irq_complete',
-    'dwc2_periodic_wq：retry_work（bInterval 10 ms）',
-    'usbkbd_wq：usbkbd_rx_work：dc ivac 读 report[8]',
+    'dwc2_periodic_wq（1 线程）：retry_work（bInterval 10 ms）',
+    'usbkbd_wq（1 线程）：usbkbd_rx_work：dc ivac 读 report[8]',
     '  与上次比较 → 按下/松开 → 重新提交 URB'], lock='usb_lock · kbd->lock')
 
 # ---- row 2 ----
