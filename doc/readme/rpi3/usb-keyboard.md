@@ -421,19 +421,54 @@ OHCI 的 ED/TD + HCCA 32 项中断表、EHCI 的 QH/qTD 异步环 + 1024 项帧�
 
 ![dwc2 / OHCI / EHCI / xHCI 怎么处理 HCD 队列](images/hcd-queue-compare.svg)
 
-下一张图把上面的 URB 令牌图换成 OHCI、EHCI、xHCI，画法相同：一个全速键盘的中断 URB 当作令牌，每一拍用编号箭头画出谁碰了什么。
-参与者有类驱动、USB 核心、HCD（CPU）、内存描述符、寄存器、主控和键盘。
+下一张图把上面的 URB 令牌图扩成四种主控：本项目的 dwc2，以及 OHCI、EHCI、xHCI。画法相同：一个全速键盘的中断 URB 当作令牌，每一拍用编号箭头画出谁碰了什么。
+参与者有类驱动、USB 核心、HCD（CPU）、内存里的队列、寄存器、主控和键盘。
 
-每种主控都是 11 步：分配、提交、登记（`urb->hcpriv`）、启动、轮询、数据、写回、收结果、归还、重提交、取消。差别最大的是：
+内存列按 hcd-register-compare 的画法把队列内部画出来。紫色是只有 CPU 读写的软件队列，蓝色是主控按规范格式 DMA 读写的结构：
 
-* **启动**：OHCI 不写寄存器；EHCI 只在第一次写 `USBCMD.PSE`；xHCI 每次入队都敲 Doorbell。
-* **NAK 轮询**：三种都由主控自己完成，CPU 不参与。
-* **完成怎么回来**：OHCI 是 Done 队列加 `DoneHead`；EHCI 只清 qTD 的 Active 位，要 HCD 自己扫；xHCI 写一条 Event TRB。
-* **取消**：OHCI 是 sKip 加 SF；EHCI 是摘 QH 后等一帧；xHCI 是 Stop Endpoint 命令。
+* **dwc2**：
+  * `interrupt_rx[4]` 的四个槽（urb、pending、inflight、work、retry_work）；
+  * `usb_route[]`；
+  * 三个工作队列：`system_wq`、`dwc2_periodic_wq`、`usbkbd_wq`；
+  * `kbd->report`。
+* **OHCI**：
+  * HCCA 的 `int_table[32]`；
+  * ED 的各字段，HeadP / TailP 指向 TD 和哑 TD；
+  * Done 队列（倒序）。
+* **EHCI**：
+  * 周期帧表；
+  * QH 的各字段（S/C-mask、Hub / 口、overlay）；
+  * qTD 加哑 qTD。
 
-在浏览器里打开 SVG 可以切换主控、逐拍播放。下方的并排表格不需要 JavaScript 也能看（`python3 tools/hcd_urb_flow_svg.py` 生成）：
+  EHCI 没有完成队列，HCD 要自己扫 `intr_qh_list`。
+* **xHCI**：
+  * DCBAA → Device Context，其中 EP1 IN 的 TR Dequeue 指向环；
+  * Transfer Ring（Enqueue / Dequeue、Link TRB 绕回）；
+  * Event Ring 和 Command Ring。
 
-![OHCI / EHCI / xHCI 上键盘中断 URB 的流转](images/hcd-urb-flow.svg)
+每种主控都是 11 步：分配、提交、登记、启动、轮询、数据、写回、收结果、归还、重提交、取消。差别最大的是：
+
+* **登记**：dwc2 没有 `urb->hcpriv`，按 urb 指针在 `interrupt_rx[]` 里找槽，主控看不见这个数组；另外三种把 URB 记进主控能 DMA 读的 ED/TD、QH/qTD 或 TRB。
+* **启动**：
+  * dwc2 每次轮询都由 CPU 写满 `HCSPLT6` / `HCDMA6` / `HCTSIZ6` / `HCCHAR6.CHENA`；
+  * OHCI 不写寄存器；
+  * EHCI 只在第一次写 `USBCMD.PSE`；
+  * xHCI 每次入队都敲 Doorbell。
+* **NAK 轮询**：dwc2 每一步都回到 CPU。SSPLIT 的 ACK 中断里发 CSPLIT；NAK 经中断、`system_wq`、`retry_work` 定时器，等 bInterval 后重来。另外三种都由主控自己完成，CPU 不参与。
+* **完成怎么回来**：
+  * dwc2 的结果只在 `HCINT6` / `HCTSIZ6` 里；
+  * OHCI 是 Done 队列加 `DoneHead`；
+  * EHCI 只清 qTD 的 Active 位，要 HCD 自己扫；
+  * xHCI 写一条 Event TRB。
+* **取消**：
+  * dwc2 是 halt 通道 6、取消定时器、清空槽，不调回调；
+  * OHCI 是 sKip 加 SF；
+  * EHCI 是摘 QH 后等一帧；
+  * xHCI 是 Stop Endpoint 命令。
+
+在浏览器里打开 SVG 可以切换主控、逐拍播放。下方的四列并排表格不需要 JavaScript 也能看（`python3 tools/hcd_urb_flow_svg.py` 生成）：
+
+![dwc2 / OHCI / EHCI / xHCI 上键盘中断 URB 的流转](images/hcd-urb-flow.svg)
 
 `QEMU_MON_PORT=n` 换端口，`QEMU_USB_HOTPLUG=0` 恢复原来的 `-monitor none`、无 Hub 命令行
 （`tools/qemu_usbkbd_run.py` 用的就是这个，它自己挂 Hub）。
