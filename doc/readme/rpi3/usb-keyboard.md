@@ -405,6 +405,22 @@ OHCI 的 ED/TD + HCCA 32 项中断表、EHCI 的 QH/qTD 异步环 + 1024 项帧�
 
 ![HCD 登记在 dwc2 / OHCI / EHCI / xHCI 里的对应](images/hcd-register-compare.svg)
 
+下一张图讲队列怎么被“处理”：dwc2 的队列在内存里，8 个通道是硬件，但通道从不读 `interrupt_rx[]`。每处理一项要走八步：
+
+1. CPU 读出一项；
+2. CPU 写 `HCSPLT6/HCDMA6/HCTSIZ6`；
+3. CPU 写 `HCCHAR6`，置 `CHENA=1`；
+4. 通道在总线上执行一次事务；
+5. 有数据时，通道 DMA 只写 `HCDMA6` 指向的 `transfer_buffer`；
+6. 通道置 `HCINT6`，经 `HAINT`、`GINTSTS` 送出 IRQ 9；
+7. CPU 读 `HCINT6/HCTSIZ6`；
+8. CPU 改写队列项，归还 URB。
+
+所以寄存器只是一次事务的参数窗口和结果窗口，不是队列本身。图里接着把四种主控并排比较“谁去读队列”：dwc2 是 CPU，另外三种是主控的 DMA。
+最后逐项对比入队、取下一项、NAK、找完成结果、DATA0/1 翻转和取消（`python3 tools/rpi3_hcd_queue_compare_svg.py` 生成）：
+
+![dwc2 / OHCI / EHCI / xHCI 怎么处理 HCD 队列](images/hcd-queue-compare.svg)
+
 `QEMU_MON_PORT=n` 换端口，`QEMU_USB_HOTPLUG=0` 恢复原来的 `-monitor none`、无 Hub 命令行
 （`tools/qemu_usbkbd_run.py` 用的就是这个，它自己挂 Hub）。
 
