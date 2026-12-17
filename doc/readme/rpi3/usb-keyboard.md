@@ -395,6 +395,16 @@ URB 本身从不进工作队列：中断排的是 HCD 记录里嵌着的 work，
 在浏览器里直接打开 SVG 可以逐拍演示，每一拍的箭头按发生顺序编号 ①②③，标签写明这一步做了什么。棋盘下方依次是：① `dwc2_hub_wq` 里三种工单逐字段展开（`next` 横着串队伍，`wq` 向上指回队列）；② URB / HCD 登记 / 通道 / 包 / 设备端点的分层，以及 URB 为什么存在（ch0 控制传输就不走 URB）；再往下一张对照表：USB Wi-Fi（mt7601u）一个 URB 都不用，直接调 dwc2 的 `ops->bulk` / `bulk_rx_arm` / `bulk_rx_complete`；③ 异步提交 + 回调与同步等待的对比——回调不是“状态一变就调”，而是每次 `usb_hcd_giveback_urb` 调一次，NAK 既不改状态也不调回调；④ 每一步的函数调用链（带文件:行号），播放时当前步骤和当前拍的行会高亮（`python3 tools/usbkbd_hotplug_urb_token_svg.py` 生成）：
 
 ![URB 令牌在热插拔中的流转](images/usbkbd-hotplug-urb-token.svg)
+
+图里的“HCD 登记”不是 dwc2 特有的：OHCI / EHCI / xHCI 的 `submit_urb` 同样先把 URB 记进一本账，区别在账本放哪、谁去读。
+dwc2 的账本是 CPU 自己的软件数组（`interrupt_rx[4]`、`async_rx[4]`、`hub_interrupt_rx`），硬件看不见它，CPU 挑出一项后写通道寄存器
+（`HCCHAR/HCSPLT/HCTSIZ/HCDMA` + `CHENA`），一个通道一次只做一个事务，周期轮询靠 `dwc2_periodic_wq` 软件定时；
+OHCI 的 ED/TD + HCCA 32 项中断表、EHCI 的 QH/qTD 异步环 + 1024 项帧表、xHCI 的每端点 TRB 环 + Device Context，
+都是规范定义格式的内存描述符，由主控按帧/微帧（xHCI 按门铃）自己用 DMA 扫描，寄存器只放基地址和开关，完成后写回描述符或 Event Ring
+再中断 CPU（`python3 tools/rpi3_hcd_register_svg.py` 生成）：
+
+![HCD 登记在 dwc2 / OHCI / EHCI / xHCI 里的对应](images/hcd-register-compare.svg)
+
 `QEMU_MON_PORT=n` 换端口，`QEMU_USB_HOTPLUG=0` 恢复原来的 `-monitor none`、无 Hub 命令行
 （`tools/qemu_usbkbd_run.py` 用的就是这个，它自己挂 Hub）。
 

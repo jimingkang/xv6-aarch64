@@ -1,0 +1,528 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="2097" viewBox="0 0 1500 2097" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif">
+<defs><marker id="a8250df" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8250df"/></marker><marker id="a9a6700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9a6700"/></marker><marker id="a57606a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker><marker id="a24292f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#24292f"/></marker><marker id="abc4c00" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#bc4c00"/></marker><marker id="a0969da" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0969da"/></marker><marker id="a1a7f37" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a7f37"/></marker><marker id="acf222e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cf222e"/></marker><marker id="a8a5a12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a5a12"/></marker></defs>
+<rect width="1500" height="2097" fill="#ffffff"/>
+<text x="750.0" y="32.0" font-size="19" fill="#24292f" text-anchor="middle" font-weight="bold" xml:space="preserve">“HCD 登记”在 dwc2 / OHCI / EHCI / xHCI 里分别是什么：账本放哪、谁去读、谁去做</text>
+<text x="750.0" y="56.0" font-size="12.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">本项目 kernel/drivers/usb/host/dwc2.c、kernel/drivers/usb/core/usb.c；tiny210 分支 ehci-hcd.c；OHCI 1.0a / EHCI 1.0 / xHCI 1.2 规范；Linux drivers/usb/host</text>
+<text x="40.0" y="96.0" font-size="17" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">A  分层：从 usb_submit_urb 到四种主控各自的“账本”和“执行”</text>
+<text x="40.0" y="117.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">到 HCD 的 submit_urb 为止大家一样；之后的“登记”都是把 URB 记进一本账，区别在于账本放在哪、谁去读它。蓝底 = 内存，橙底 = 寄存器，紫箭头 = CPU 读，绿箭头 = 主控 DMA 读</text>
+<rect x="470.0" y="142.0" width="560.0" height="44.0" rx="6" fill="#f6f8fa" stroke="#57606a" stroke-width="1.3"/>
+<text x="750.0" y="160.0" font-size="12.5" fill="#24292f" text-anchor="middle" font-weight="bold" xml:space="preserve">类驱动（usbkbd / usbmouse / hub）</text>
+<text x="750.0" y="178.0" font-size="11.5" fill="#24292f" text-anchor="middle" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.0">usb_fill_int_urb(urb, …, complete, ctx, interval)</tspan> → <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.0">usb_submit_urb(urb)</tspan></text>
+<rect x="470.0" y="212.0" width="560.0" height="44.0" rx="6" fill="#f6f8fa" stroke="#57606a" stroke-width="1.3"/>
+<text x="750.0" y="230.0" font-size="12" fill="#24292f" text-anchor="middle" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.5">usb.c:203 usb_submit_urb()</tspan>：检查参数，<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.5">state: IDLE → SUBMITTED</tspan></text>
+<text x="750.0" y="248.0" font-size="11.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.0">r = urb-&gt;dev-&gt;ops-&gt;submit_urb(urb)</tspan> —— 所有 HCD 共用到这里为止</text>
+<path d="M750.0,186.0 L750.0,209.0" fill="none" stroke="#24292f" stroke-width="1.4" marker-end="url(#a24292f)"/>
+<text x="760.0" y="202.0" font-size="10.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">URB 令牌交给 usb core</text>
+<text x="1050.0" y="172.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">令牌（URB）内容各 HCD 一样：设备、端点、方向、</text>
+<text x="1050.0" y="189.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">transfer_buffer</tspan>、长度、<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">complete</tspan>、<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">interval</tspan></text>
+<text x="1050.0" y="206.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">不一样的是 HCD 收到后“记在哪、谁去做”</text>
+<path d="M750.0,256.0 L750.0,286.0 L210.0,286.0 L210.0,313.0" fill="none" stroke="#24292f" stroke-width="1.3" marker-end="url(#a24292f)"/>
+<rect x="40.0" y="316.0" width="340.0" height="50.0" rx="6" fill="#ffebe9" stroke="#cf222e" stroke-width="1.6"/>
+<text x="210.0" y="337.0" font-size="14" fill="#cf222e" text-anchor="middle" font-weight="bold" xml:space="preserve">dwc2（本项目 rpi3）</text>
+<text x="210.0" y="356.0" font-size="10.5" fill="#24292f" text-anchor="middle" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">dwc2_submit_urb()</tspan>  dwc2.c:1302</text>
+<path d="M750.0,256.0 L750.0,286.0 L570.0,286.0 L570.0,313.0" fill="none" stroke="#24292f" stroke-width="1.3" marker-end="url(#a24292f)"/>
+<rect x="400.0" y="316.0" width="340.0" height="50.0" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="1.6"/>
+<text x="570.0" y="337.0" font-size="14" fill="#9a6700" text-anchor="middle" font-weight="bold" xml:space="preserve">OHCI（USB 1.1）</text>
+<text x="570.0" y="356.0" font-size="10.5" fill="#24292f" text-anchor="middle" font-weight="normal" xml:space="preserve">Linux <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">ohci_urb_enqueue()</tspan></text>
+<path d="M750.0,256.0 L750.0,286.0 L930.0,286.0 L930.0,313.0" fill="none" stroke="#24292f" stroke-width="1.3" marker-end="url(#a24292f)"/>
+<rect x="760.0" y="316.0" width="340.0" height="50.0" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.6"/>
+<text x="930.0" y="337.0" font-size="14" fill="#0969da" text-anchor="middle" font-weight="bold" xml:space="preserve">EHCI（USB 2.0）</text>
+<text x="930.0" y="356.0" font-size="10.5" fill="#24292f" text-anchor="middle" font-weight="normal" xml:space="preserve">tiny210 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">ehci_submit_urb()</tspan> / Linux <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">ehci_urb_enqueue()</tspan></text>
+<path d="M750.0,256.0 L750.0,286.0 L1290.0,286.0 L1290.0,313.0" fill="none" stroke="#24292f" stroke-width="1.3" marker-end="url(#a24292f)"/>
+<rect x="1120.0" y="316.0" width="340.0" height="50.0" rx="6" fill="#fbefff" stroke="#8250df" stroke-width="1.6"/>
+<text x="1290.0" y="337.0" font-size="14" fill="#8250df" text-anchor="middle" font-weight="bold" xml:space="preserve">xHCI（USB 3.x）</text>
+<text x="1290.0" y="356.0" font-size="10.5" fill="#24292f" text-anchor="middle" font-weight="normal" xml:space="preserve">Linux <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">xhci_urb_enqueue()</tspan></text>
+<rect x="621.1" y="271.0" width="257.7" height="16.0" rx="3" fill="#fff" opacity="0.95"/>
+<text x="750.0" y="282.0" font-size="11" fill="#24292f" text-anchor="middle" font-weight="normal" xml:space="preserve">.submit_urb 函数指针：各 HCD 自己的“登记”</text>
+<rect x="28.0" y="390.0" width="1444.0" height="390.0" rx="10" fill="#f3f9ff" stroke="#0969da" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="40.0" y="410.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="bold" xml:space="preserve">内存（DRAM）—— 账本：HCD 把 URB 记成这里的结构</text>
+<text x="1460.0" y="410.0" font-size="11.5" fill="#0969da" text-anchor="end" font-weight="normal" xml:space="preserve">dwc2 的账本只有 CPU 看；另外三种的账本格式由规范定死，主控自己用 DMA 读</text>
+<rect x="40.0" y="424.0" width="340.0" height="346.0" rx="6" fill="#fff" stroke="#cf222e" stroke-width="1.2"/>
+<rect x="400.0" y="424.0" width="340.0" height="346.0" rx="6" fill="#fff" stroke="#9a6700" stroke-width="1.2"/>
+<rect x="760.0" y="424.0" width="340.0" height="346.0" rx="6" fill="#fff" stroke="#0969da" stroke-width="1.2"/>
+<rect x="1120.0" y="424.0" width="340.0" height="346.0" rx="6" fill="#fff" stroke="#8250df" stroke-width="1.2"/>
+<text x="52.0" y="444.0" font-size="11.5" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve">软件数组（C 语言 static 变量），格式随便定</text>
+<rect x="50.0" y="456.0" width="320.0" height="82.0" rx="4" fill="#ffebe9" stroke="#cf222e" stroke-width="1.1"/>
+<text x="58.0" y="473.0" font-size="12" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.5">interrupt_rx[4]</tspan></text>
+<text x="362.0" y="473.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal" xml:space="preserve">dwc2.c:152–172</text>
+<text x="58.0" y="490.0" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">struct dwc2_interrupt_request</text>
+<text x="58.0" y="508.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">urb</tspan> · <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">pending</tspan> · <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">inflight</tspan> · <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">complete_split</tspan></text>
+<text x="58.0" y="524.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">work</tspan> · <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">retry_work</tspan>（bInterval 定时）</text>
+<rect x="50.0" y="546.0" width="320.0" height="82.0" rx="4" fill="#ffebe9" stroke="#cf222e" stroke-width="1.1"/>
+<text x="58.0" y="563.0" font-size="12" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.5">async_rx[4]</tspan></text>
+<text x="362.0" y="563.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal" xml:space="preserve">dwc2.c:184</text>
+<text x="58.0" y="580.0" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">struct dwc2_rx_request</text>
+<text x="58.0" y="598.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">buffer</tspan> · <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">length</tspan> · <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">endpoint</tspan> · <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">state</tspan></text>
+<text x="58.0" y="614.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">FREE → QUEUED → ACTIVE → DONE（批量收）</text>
+<rect x="50.0" y="636.0" width="320.0" height="82.0" rx="4" fill="#ffebe9" stroke="#cf222e" stroke-width="1.1"/>
+<text x="58.0" y="653.0" font-size="12" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.5">hub_interrupt_rx</tspan></text>
+<text x="362.0" y="653.0" font-size="10" fill="#57606a" text-anchor="end" font-weight="normal" xml:space="preserve">dwc2.c:244</text>
+<text x="58.0" y="670.0" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">struct dwc2_hub_request</text>
+<text x="58.0" y="688.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">urb = dwc2_hub_urb</tspan> · <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">work</tspan> · <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">active</tspan></text>
+<text x="58.0" y="704.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">根 Hub 状态变化 URB，专用 ch7</text>
+<text x="52.0" y="738.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">登记 = 找空位/同一 URB 的槽，<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">req-&gt;urb = urb</tspan>、</text>
+<text x="52.0" y="755.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">pending = 1</tspan>；硬件不知道这个数组存在</text>
+<text x="412.0" y="444.0" font-size="11.5" fill="#9a6700" text-anchor="start" font-weight="bold" xml:space="preserve">ED / TD 链表 + HCCA（规范定义的格式）</text>
+<rect x="410.0" y="456.0" width="120.0" height="132.0" rx="4" fill="#fff8c5" stroke="#9a6700" stroke-width="1.1"/>
+<text x="470.0" y="472.0" font-size="11" fill="#9a6700" text-anchor="middle" font-weight="bold" xml:space="preserve">HCCA（256 B）</text>
+<rect x="418.0" y="480.0" width="104.0" height="19.0" rx="3" fill="#fff" stroke="#9a6700" stroke-width="1.2"/>
+<text x="470.0" y="492.9" font-size="9.5" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">IntTable[0]</text>
+<rect x="418.0" y="502.0" width="104.0" height="19.0" rx="3" fill="#fff" stroke="#9a6700" stroke-width="1.2"/>
+<text x="470.0" y="514.9" font-size="9.5" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">IntTable[1]</text>
+<rect x="418.0" y="524.0" width="104.0" height="19.0" rx="3" fill="#fff" stroke="#9a6700" stroke-width="1.2"/>
+<text x="470.0" y="536.9" font-size="9.5" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">…</text>
+<rect x="418.0" y="546.0" width="104.0" height="19.0" rx="3" fill="#fff" stroke="#9a6700" stroke-width="1.2"/>
+<text x="470.0" y="558.9" font-size="9.5" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">IntTable[31]</text>
+<text x="470.0" y="580.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">FrameNo · DoneHead</text>
+<path d="M522.0,490.0 L550.0,490.0" fill="none" stroke="#9a6700" stroke-width="1.2" marker-end="url(#a9a6700)"/>
+<path d="M522.0,512.0 L540.0,512.0 L540.0,494.0 L550.0,494.0" fill="none" stroke="#9a6700" stroke-width="1.2" marker-end="url(#a9a6700)"/>
+<rect x="552.0" y="480.0" width="64.0" height="30.0" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.2"/>
+<text x="584.0" y="494.0" font-size="11" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">ED</text>
+<text x="584.0" y="505.0" font-size="9" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">int 8 ms</text>
+<path d="M616.0,495.0 L632.0,495.0" fill="none" stroke="#9a6700" stroke-width="1.2" marker-end="url(#a9a6700)"/>
+<rect x="634.0" y="480.0" width="64.0" height="30.0" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.2"/>
+<text x="666.0" y="494.0" font-size="11" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">ED</text>
+<text x="666.0" y="505.0" font-size="9" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">int 1 ms</text>
+<path d="M584.0,510.0 L584.0,526.0" fill="none" stroke="#9a6700" stroke-width="1.2" marker-end="url(#a9a6700)"/>
+<rect x="558.0" y="528.0" width="52.0" height="20.0" rx="3" fill="#fff" stroke="#9a6700" stroke-width="1.2"/>
+<text x="584.0" y="541.8" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">TD</text>
+<text x="622.0" y="542.0" font-size="9.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">32 项 × 二叉树</text>
+<text x="622.0" y="556.0" font-size="9.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">= 1/2/4/…/32 ms</text>
+<text x="412.0" y="602.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">控制链（HcControlHeadED →）</text>
+<rect x="412.0" y="610.0" width="50.0" height="22.0" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.2"/>
+<text x="437.0" y="624.8" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">ED</text>
+<path d="M462.0,621.0 L476.0,621.0" fill="none" stroke="#9a6700" stroke-width="1.2" marker-end="url(#a9a6700)"/>
+<rect x="478.0" y="610.0" width="50.0" height="22.0" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.2"/>
+<text x="503.0" y="624.8" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">TD</text>
+<path d="M528.0,621.0 L542.0,621.0" fill="none" stroke="#9a6700" stroke-width="1.2" marker-end="url(#a9a6700)"/>
+<rect x="544.0" y="610.0" width="50.0" height="22.0" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.2"/>
+<text x="569.0" y="624.8" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">TD</text>
+<text x="412.0" y="652.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">批量链（HcBulkHeadED →）</text>
+<rect x="412.0" y="660.0" width="50.0" height="22.0" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.2"/>
+<text x="437.0" y="674.8" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">ED</text>
+<path d="M462.0,671.0 L476.0,671.0" fill="none" stroke="#9a6700" stroke-width="1.2" marker-end="url(#a9a6700)"/>
+<rect x="478.0" y="660.0" width="50.0" height="22.0" rx="3" fill="#fff8c5" stroke="#9a6700" stroke-width="1.2"/>
+<text x="503.0" y="674.8" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">TD</text>
+<text x="612.0" y="624.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">每端点 1 个 ED，</text>
+<text x="612.0" y="640.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">每段传输若干 TD</text>
+<text x="560.0" y="676.0" font-size="10.5" fill="#9a6700" text-anchor="start" font-weight="bold" xml:space="preserve">登记 = 分配 TD 挂到 ED 尾</text>
+<text x="772.0" y="444.0" font-size="11.5" fill="#0969da" text-anchor="start" font-weight="bold" xml:space="preserve">QH / qTD + 周期帧表（规范定义的格式）</text>
+<rect x="770.0" y="456.0" width="120.0" height="132.0" rx="4" fill="#ddf4ff" stroke="#0969da" stroke-width="1.1"/>
+<text x="830.0" y="472.0" font-size="10.5" fill="#0969da" text-anchor="middle" font-weight="bold" xml:space="preserve">帧表（4 KiB 对齐）</text>
+<rect x="778.0" y="480.0" width="104.0" height="19.0" rx="3" fill="#fff" stroke="#0969da" stroke-width="1.2"/>
+<text x="830.0" y="492.9" font-size="9.5" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">frame[0]</text>
+<rect x="778.0" y="502.0" width="104.0" height="19.0" rx="3" fill="#fff" stroke="#0969da" stroke-width="1.2"/>
+<text x="830.0" y="514.9" font-size="9.5" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">frame[1]</text>
+<rect x="778.0" y="524.0" width="104.0" height="19.0" rx="3" fill="#fff" stroke="#0969da" stroke-width="1.2"/>
+<text x="830.0" y="536.9" font-size="9.5" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">…</text>
+<rect x="778.0" y="546.0" width="104.0" height="19.0" rx="3" fill="#fff" stroke="#0969da" stroke-width="1.2"/>
+<text x="830.0" y="558.9" font-size="9.5" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">frame[1023]</text>
+<text x="830.0" y="580.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">1024 项 × 1 ms</text>
+<path d="M882.0,490.0 L910.0,490.0" fill="none" stroke="#0969da" stroke-width="1.2" marker-end="url(#a0969da)"/>
+<path d="M882.0,512.0 L900.0,512.0 L900.0,494.0 L910.0,494.0" fill="none" stroke="#0969da" stroke-width="1.2" marker-end="url(#a0969da)"/>
+<rect x="912.0" y="480.0" width="64.0" height="30.0" rx="3" fill="#ddf4ff" stroke="#0969da" stroke-width="1.2"/>
+<text x="944.0" y="494.0" font-size="11" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">QH</text>
+<text x="944.0" y="505.0" font-size="9" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">S-mask</text>
+<path d="M976.0,495.0 L992.0,495.0" fill="none" stroke="#0969da" stroke-width="1.2" marker-end="url(#a0969da)"/>
+<rect x="994.0" y="480.0" width="64.0" height="30.0" rx="3" fill="#ddf4ff" stroke="#0969da" stroke-width="1.2"/>
+<text x="1026.0" y="493.6" font-size="10" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">iTD/siTD</text>
+<text x="1026.0" y="505.0" font-size="9" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">同步</text>
+<path d="M944.0,510.0 L944.0,526.0" fill="none" stroke="#0969da" stroke-width="1.2" marker-end="url(#a0969da)"/>
+<rect x="918.0" y="528.0" width="52.0" height="20.0" rx="3" fill="#fff" stroke="#0969da" stroke-width="1.2"/>
+<text x="944.0" y="541.8" font-size="10.5" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">qTD</text>
+<text x="982.0" y="542.0" font-size="9.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">中断端点 QH</text>
+<text x="982.0" y="556.0" font-size="9.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="9.0">qh_create_intr()</tspan></text>
+<text x="772.0" y="602.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">异步环（ASYNCLISTADDR →）控制 + 批量</text>
+<rect x="772.0" y="610.0" width="50.0" height="22.0" rx="3" fill="#ddf4ff" stroke="#0969da" stroke-width="1.2"/>
+<text x="797.0" y="624.8" font-size="10.5" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">head</text>
+<path d="M822.0,621.0 L836.0,621.0" fill="none" stroke="#0969da" stroke-width="1.2" marker-end="url(#a0969da)"/>
+<rect x="838.0" y="610.0" width="50.0" height="22.0" rx="3" fill="#ddf4ff" stroke="#0969da" stroke-width="1.2"/>
+<text x="863.0" y="624.8" font-size="10.5" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">QH</text>
+<path d="M888.0,621.0 L902.0,621.0" fill="none" stroke="#0969da" stroke-width="1.2" marker-end="url(#a0969da)"/>
+<rect x="904.0" y="610.0" width="50.0" height="22.0" rx="3" fill="#ddf4ff" stroke="#0969da" stroke-width="1.2"/>
+<text x="929.0" y="624.8" font-size="10.5" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">QH</text>
+<path d="M954,621 h10 v20 H782 v-9" fill="none" stroke="#0969da" stroke-width="1.2" marker-end="url(#a0969da)"/>
+<text x="970.0" y="625.0" font-size="10" fill="#0969da" text-anchor="start" font-weight="normal" xml:space="preserve">↺ 环</text>
+<text x="772.0" y="664.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">QH →</text>
+<rect x="810.0" y="652.0" width="50.0" height="20.0" rx="3" fill="#fff" stroke="#0969da" stroke-width="1.2"/>
+<text x="835.0" y="665.6" font-size="10" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">qTD</text>
+<path d="M860.0,662.0 L872.0,662.0" fill="none" stroke="#0969da" stroke-width="1.2" marker-end="url(#a0969da)"/>
+<rect x="874.0" y="652.0" width="50.0" height="20.0" rx="3" fill="#fff" stroke="#0969da" stroke-width="1.2"/>
+<text x="899.0" y="665.6" font-size="10" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">qTD</text>
+<path d="M924.0,662.0 L936.0,662.0" fill="none" stroke="#0969da" stroke-width="1.2" marker-end="url(#a0969da)"/>
+<rect x="938.0" y="652.0" width="50.0" height="20.0" rx="3" fill="#fff" stroke="#0969da" stroke-width="1.2"/>
+<text x="963.0" y="665.6" font-size="10" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">dummy</text>
+<text x="772.0" y="690.0" font-size="10.5" fill="#0969da" text-anchor="start" font-weight="bold" xml:space="preserve">登记 = <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">qtd_fill()</tspan> + <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">qh_append()</tspan>（dummy 法）</text>
+<text x="1132.0" y="444.0" font-size="11.5" fill="#8250df" text-anchor="start" font-weight="bold" xml:space="preserve">Context + TRB 环（规范定义的格式）</text>
+<rect x="1130.0" y="456.0" width="96.0" height="96.0" rx="4" fill="#fbefff" stroke="#8250df" stroke-width="1.1"/>
+<text x="1178.0" y="472.0" font-size="11" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">DCBAA</text>
+<rect x="1138.0" y="480.0" width="80.0" height="19.0" rx="3" fill="#fff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1178.0" y="492.9" font-size="9.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">[0]</text>
+<rect x="1138.0" y="502.0" width="80.0" height="19.0" rx="3" fill="#fff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1178.0" y="514.9" font-size="9.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">[slot]</text>
+<rect x="1138.0" y="524.0" width="80.0" height="19.0" rx="3" fill="#fff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1178.0" y="536.9" font-size="9.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">…</text>
+<rect x="1250.0" y="456.0" width="196.0" height="96.0" rx="4" fill="#fbefff" stroke="#8250df" stroke-width="1.1"/>
+<text x="1348.0" y="472.0" font-size="11" fill="#8250df" text-anchor="middle" font-weight="bold" xml:space="preserve">Device Context</text>
+<rect x="1258.0" y="480.0" width="180.0" height="19.0" rx="3" fill="#fff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1348.0" y="492.9" font-size="9.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">Slot Context</text>
+<rect x="1258.0" y="502.0" width="180.0" height="19.0" rx="3" fill="#fff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1348.0" y="514.9" font-size="9.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">EP Context[DCI] · Interval</text>
+<rect x="1258.0" y="524.0" width="180.0" height="19.0" rx="3" fill="#fff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1348.0" y="536.9" font-size="9.5" fill="#8250df" text-anchor="middle" font-weight="bold" xml:space="preserve">… 共 31 个端点</text>
+<path d="M1218.0,512.0 L1248.0,512.0 L1248.0,490.0 L1256.0,490.0" fill="none" stroke="#8250df" stroke-width="1.2" marker-end="url(#a8250df)"/>
+<text x="1132.0" y="570.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">Transfer Ring（每端点一个；TR Dequeue 指针 ↑）</text>
+<path d="M1440.0,512.0 L1450.0,512.0 L1450.0,590.0 L1432.0,590.0" fill="none" stroke="#8250df" stroke-width="1.2" marker-end="url(#a8250df)"/>
+<rect x="1132.0" y="578.0" width="60.0" height="24.0" rx="3" fill="#fbefff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1162.0" y="593.8" font-size="10.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">TRB</text>
+<rect x="1204.0" y="578.0" width="60.0" height="24.0" rx="3" fill="#fbefff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1234.0" y="593.8" font-size="10.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">TRB</text>
+<rect x="1276.0" y="578.0" width="60.0" height="24.0" rx="3" fill="#fbefff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1306.0" y="593.8" font-size="10.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">TRB</text>
+<rect x="1348.0" y="578.0" width="60.0" height="24.0" rx="3" fill="#fff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1378.0" y="593.8" font-size="10.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">Link</text>
+<text x="1132.0" y="618.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">每个 TRB 有 cycle 位：主控只取 cycle 对得上的</text>
+<text x="1132.0" y="642.0" font-size="10.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">Event Ring（主控写、驱动读）：</text>
+<rect x="1320.0" y="630.0" width="46.0" height="20.0" rx="3" fill="#fff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1343.0" y="643.6" font-size="10" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">Evt</text>
+<path d="M1366.0,640.0 L1378.0,640.0" fill="none" stroke="#8250df" stroke-width="1.2" marker-end="url(#a8250df)"/>
+<rect x="1380.0" y="630.0" width="46.0" height="20.0" rx="3" fill="#fff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1403.0" y="643.6" font-size="10" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">Evt</text>
+<text x="1132.0" y="666.0" font-size="10.5" fill="#8250df" text-anchor="start" font-weight="bold" xml:space="preserve">登记 = 在端点 ring 上写 TRB、翻 cycle 位</text>
+<text x="1132.0" y="684.0" font-size="10" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">（Context 在 Address/Configure 命令时建好）</text>
+<path d="M80.0,770.0 L80.0,934.0" fill="none" stroke="#8250df" stroke-width="2" marker-end="url(#a8250df)"/>
+<circle cx="80.0" cy="770.0" r="3.2" fill="#8250df"/>
+<rect x="85.0" y="796.5" width="139.3" height="16.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="90.0" y="808.0" font-size="11.5" fill="#8250df" text-anchor="start" font-weight="bold" xml:space="preserve">CPU 读账本（软件调度）</text>
+<rect x="85.0" y="815.5" width="211.6" height="15.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="90.0" y="826.0" font-size="10.5" fill="#8250df" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.0">dwc2_interrupt_schedule_locked()</tspan></text>
+<rect x="85.0" y="832.5" width="173.8" height="15.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="90.0" y="843.0" font-size="10.5" fill="#8250df" text-anchor="start" font-weight="normal" xml:space="preserve">挑一个 pending → 写通道寄存器</text>
+<path d="M470.0,980.0 L470.0,772.0" fill="none" stroke="#1a7f37" stroke-width="2" marker-end="url(#a1a7f37)"/>
+<circle cx="470.0" cy="980.0" r="3.2" fill="#1a7f37"/>
+<rect x="475.0" y="798.5" width="99.7" height="16.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="480.0" y="810.0" font-size="11.5" fill="#1a7f37" text-anchor="start" font-weight="bold" xml:space="preserve">主控 DMA 读账本</text>
+<rect x="475.0" y="817.5" width="97.8" height="15.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="480.0" y="828.0" font-size="10.5" fill="#1a7f37" text-anchor="start" font-weight="normal" xml:space="preserve">每 1 ms 帧自己扫</text>
+<path d="M680.0,934.0 L680.0,772.0" fill="none" stroke="#bc4c00" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#abc4c00)"/>
+<circle cx="680.0" cy="934.0" r="3.2" fill="#bc4c00"/>
+<rect x="595.1" y="833.5" width="83.9" height="15.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="674.0" y="844.0" font-size="10.5" fill="#bc4c00" text-anchor="end" font-weight="normal" xml:space="preserve">写回 DoneHead</text>
+<path d="M830.0,980.0 L830.0,772.0" fill="none" stroke="#1a7f37" stroke-width="2" marker-end="url(#a1a7f37)"/>
+<circle cx="830.0" cy="980.0" r="3.2" fill="#1a7f37"/>
+<rect x="835.0" y="798.5" width="99.7" height="16.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="840.0" y="810.0" font-size="11.5" fill="#1a7f37" text-anchor="start" font-weight="bold" xml:space="preserve">主控 DMA 读账本</text>
+<rect x="835.0" y="817.5" width="124.7" height="15.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="840.0" y="828.0" font-size="10.5" fill="#1a7f37" text-anchor="start" font-weight="normal" xml:space="preserve">每 125 µs 微帧自己扫</text>
+<path d="M1040.0,934.0 L1040.0,772.0" fill="none" stroke="#bc4c00" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#abc4c00)"/>
+<circle cx="1040.0" cy="934.0" r="3.2" fill="#bc4c00"/>
+<rect x="949.2" y="833.5" width="89.8" height="15.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="1034.0" y="844.0" font-size="10.5" fill="#bc4c00" text-anchor="end" font-weight="normal" xml:space="preserve">写回 qTD token</text>
+<path d="M1190.0,980.0 L1190.0,772.0" fill="none" stroke="#1a7f37" stroke-width="2" marker-end="url(#a1a7f37)"/>
+<circle cx="1190.0" cy="980.0" r="3.2" fill="#1a7f37"/>
+<rect x="1195.0" y="798.5" width="99.7" height="16.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="1200.0" y="810.0" font-size="11.5" fill="#1a7f37" text-anchor="start" font-weight="bold" xml:space="preserve">主控 DMA 读账本</text>
+<rect x="1195.0" y="817.5" width="128.0" height="15.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="1200.0" y="828.0" font-size="10.5" fill="#1a7f37" text-anchor="start" font-weight="normal" xml:space="preserve">门铃后按端点自己取 TRB</text>
+<path d="M1400.0,934.0 L1400.0,772.0" fill="none" stroke="#bc4c00" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#abc4c00)"/>
+<circle cx="1400.0" cy="934.0" r="3.2" fill="#bc4c00"/>
+<rect x="1319.7" y="833.5" width="79.3" height="15.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="1394.0" y="844.0" font-size="10.5" fill="#bc4c00" text-anchor="end" font-weight="normal" xml:space="preserve">写 Event TRB</text>
+<path d="M350.0,934.0 L350.0,772.0" fill="none" stroke="#1a7f37" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#a1a7f37)"/>
+<circle cx="350.0" cy="934.0" r="3.2" fill="#1a7f37"/>
+<rect x="271.5" y="851.5" width="75.5" height="15.5" rx="3" fill="#fff" opacity="0.95"/>
+<text x="342.0" y="862.0" font-size="10.5" fill="#1a7f37" text-anchor="end" font-weight="normal" xml:space="preserve">DMA 只搬数据</text>
+<rect x="183.8" y="868.0" width="163.2" height="15.0" rx="3" fill="#fff" opacity="0.95"/>
+<text x="342.0" y="878.0" font-size="10" fill="#1a7f37" text-anchor="end" font-weight="normal" xml:space="preserve">（HCDMA → transfer_buffer）</text>
+<rect x="28.0" y="884.0" width="1444.0" height="196.0" rx="10" fill="#fffaf5" stroke="#bc4c00" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="40.0" y="904.0" font-size="13" fill="#bc4c00" text-anchor="start" font-weight="bold" xml:space="preserve">主控寄存器（MMIO）—— 执行：启动、状态、中断</text>
+<text x="1460.0" y="904.0" font-size="11.5" fill="#bc4c00" text-anchor="end" font-weight="normal" xml:space="preserve">dwc2 的寄存器就是“工单本身”；另外三种的寄存器只放账本的基地址和开关</text>
+<rect x="40.0" y="916.0" width="340.0" height="154.0" rx="6" fill="#fff" stroke="#cf222e" stroke-width="1.2"/>
+<rect x="400.0" y="916.0" width="340.0" height="154.0" rx="6" fill="#fff" stroke="#9a6700" stroke-width="1.2"/>
+<rect x="760.0" y="916.0" width="340.0" height="154.0" rx="6" fill="#fff" stroke="#0969da" stroke-width="1.2"/>
+<rect x="1120.0" y="916.0" width="340.0" height="154.0" rx="6" fill="#fff" stroke="#8250df" stroke-width="1.2"/>
+<text x="52.0" y="938.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">通道 n（0–7）：<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCCHAR</tspan> <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCSPLT</tspan> <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCTSIZ</tspan> <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCDMA</tspan></text>
+<text x="52.0" y="957.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">写完 → <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCCHAR.CHENA = 1</tspan>：启动“一个事务”</text>
+<text x="52.0" y="976.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">完成：<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">GINTSTS.HCINT</tspan> → <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HAINT</tspan> 位 n</text>
+<text x="52.0" y="995.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">→ <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCINT(n)</tspan>：XFERCOMPL / NAK / CHHLTD</text>
+<text x="52.0" y="1014.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">CPU 读 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCTSIZ</tspan> 算剩余长度</text>
+<text x="52.0" y="1033.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">本项目：ch0 控制，ch2 批量，ch4 async_rx，</text>
+<text x="52.0" y="1052.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">ch6 interrupt_rx 轮转，ch7 Hub</text>
+<text x="412.0" y="938.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HcHCCA</tspan> = HCCA 物理地址</text>
+<text x="412.0" y="957.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HcControlHeadED</tspan> / <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HcBulkHeadED</tspan></text>
+<text x="412.0" y="976.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HcControl</tspan>：CLE / BLE / PLE / IE 开各链表</text>
+<text x="412.0" y="995.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HcCommandStatus</tspan>：CLF / BLF “链表有新 TD”</text>
+<text x="412.0" y="1014.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HcInterruptStatus.WDH</tspan>：DoneHead 已写回</text>
+<text x="412.0" y="1033.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HcFmNumber</tspan>：当前帧号</text>
+<text x="772.0" y="938.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">PERIODICLISTBASE</tspan> = 帧表物理地址</text>
+<text x="772.0" y="957.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">ASYNCLISTADDR</tspan> = 异步环里一个 QH</text>
+<text x="772.0" y="976.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">USBCMD</tspan>：RUN / PSE（周期）/ ASE（异步）</text>
+<text x="772.0" y="995.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">USBCMD.IAAD</tspan>：删 QH 前请主控“让一圈”</text>
+<text x="772.0" y="1014.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">USBSTS.USBINT</tspan>：有 IOC 的 qTD 做完</text>
+<text x="772.0" y="1033.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">FRINDEX</tspan>：当前微帧号</text>
+<text x="1132.0" y="938.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">DCBAAP</tspan> = DCBAA 物理地址</text>
+<text x="1132.0" y="957.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">CRCR</tspan> = Command Ring；<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">ERSTBA</tspan> / <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">ERDP</tspan> = Event Ring</text>
+<text x="1132.0" y="976.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">Doorbell[slot]</tspan> = 端点 DCI：“这个 ring 有活”</text>
+<text x="1132.0" y="995.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">Doorbell[0]</tspan>：Command Ring 有新命令</text>
+<text x="1132.0" y="1014.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">IMAN</tspan> / <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">IMOD</tspan>：中断使能、节流</text>
+<text x="1132.0" y="1033.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">USBCMD.R/S</tspan>、<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">MFINDEX</tspan>：微帧号</text>
+<rect x="28.0" y="1098.0" width="1444.0" height="84.0" rx="10" fill="#f6f8fa" stroke="#57606a" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="40.0" y="1118.0" font-size="13" fill="#57606a" text-anchor="start" font-weight="bold" xml:space="preserve">主控硬件 → USB 总线</text>
+<path d="M210.0,1070.0 L210.0,1126.0" fill="none" stroke="#57606a" stroke-width="1.2" marker-end="url(#a57606a)"/>
+<text x="52.0" y="1144.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">8 个通道，每个一次只做一个事务；</text>
+<text x="52.0" y="1161.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">没有帧表：下一帧发什么全靠 CPU 再写一次</text>
+<path d="M570.0,1070.0 L570.0,1126.0" fill="none" stroke="#57606a" stroke-width="1.2" marker-end="url(#a57606a)"/>
+<text x="412.0" y="1144.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">帧调度器：每 1 ms 先走周期链（中断/同步），</text>
+<text x="412.0" y="1161.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">剩余时间轮流走控制链、批量链</text>
+<path d="M930.0,1070.0 L930.0,1126.0" fill="none" stroke="#57606a" stroke-width="1.2" marker-end="url(#a57606a)"/>
+<text x="772.0" y="1144.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">微帧调度器：每 125 µs 先按帧表跑周期 QH，</text>
+<text x="772.0" y="1161.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">split 的 SSPLIT/CSPLIT 也按 S/C-mask 自己发</text>
+<path d="M1290.0,1070.0 L1290.0,1126.0" fill="none" stroke="#57606a" stroke-width="1.2" marker-end="url(#a57606a)"/>
+<text x="1132.0" y="1144.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">端点调度器：按 Endpoint Context 的 Interval</text>
+<text x="1132.0" y="1161.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">自己排周期端点，驱动不管帧</text>
+<text x="40.0" y="1216.0" font-size="17" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">B  总表：“HCD 登记”在四种主控里分别是什么</text>
+<text x="40.0" y="1237.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">四种都有登记这一步；dwc2 记在 CPU 自己的数组里、靠通道寄存器一次做一个事务，另外三种记在规范定义的内存描述符里、由主控 DMA 扫</text>
+<rect x="40.0" y="1258.0" width="110.0" height="30.0" rx="0" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+<text x="48.0" y="1278.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve"></text>
+<rect x="150.0" y="1258.0" width="236.0" height="30.0" rx="0" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+<text x="158.0" y="1278.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">登记在哪（内存结构）</text>
+<rect x="386.0" y="1258.0" width="226.0" height="30.0" rx="0" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+<text x="394.0" y="1278.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">谁去扫账本</text>
+<rect x="612.0" y="1258.0" width="208.0" height="30.0" rx="0" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+<text x="620.0" y="1278.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">怎么启动（寄存器）</text>
+<rect x="820.0" y="1258.0" width="216.0" height="30.0" rx="0" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+<text x="828.0" y="1278.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">完成怎么回来</text>
+<rect x="1036.0" y="1258.0" width="222.0" height="30.0" rx="0" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+<text x="1044.0" y="1278.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">周期传输怎么排</text>
+<rect x="1258.0" y="1258.0" width="202.0" height="30.0" rx="0" fill="#eaeef2" stroke="#d0d7de" stroke-width="1"/>
+<text x="1266.0" y="1278.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.5">urb-&gt;hcpriv</tspan> 指向什么</text>
+<rect x="40.0" y="1288.0" width="110.0" height="99.0" rx="0" fill="#ffebe9" stroke="#d0d7de" stroke-width="1"/>
+<text x="48.0" y="1310.0" font-size="14" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve">dwc2</text>
+<text x="48.0" y="1330.0" font-size="10.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">（本项目</text>
+<text x="48.0" y="1347.0" font-size="10.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">rpi3）</text>
+<rect x="150.0" y="1288.0" width="236.0" height="99.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="158.0" y="1308.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">软件数组：</text>
+<text x="158.0" y="1325.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">interrupt_rx[4]</tspan>（dwc2.c:152–172）</text>
+<text x="158.0" y="1342.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">async_rx[4]</tspan>（dwc2.c:184）</text>
+<text x="158.0" y="1359.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">hub_interrupt_rx</tspan>（<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">dwc2_hub_urb</tspan>，</text>
+<text x="158.0" y="1376.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">ch7 专用）；硬件完全看不见它们</text>
+<rect x="386.0" y="1288.0" width="226.0" height="99.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="394.0" y="1308.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">CPU：</text>
+<text x="394.0" y="1325.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">dwc2_interrupt_schedule_locked()</tspan></text>
+<text x="394.0" y="1342.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">挑一个 pending 的槽，</text>
+<text x="394.0" y="1359.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">写到空闲通道上</text>
+<rect x="612.0" y="1288.0" width="208.0" height="99.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="620.0" y="1308.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">写通道 n 的</text>
+<text x="620.0" y="1325.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCCHAR</tspan>/<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCSPLT</tspan>/<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCTSIZ</tspan>/<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCDMA</tspan>，</text>
+<text x="620.0" y="1342.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">置 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCCHAR.CHENA</tspan>；</text>
+<text x="620.0" y="1359.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">一个通道一次一个事务</text>
+<rect x="820.0" y="1288.0" width="216.0" height="99.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="828.0" y="1308.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">IRQ 9：<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">GINTSTS</tspan>→<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HAINT</tspan></text>
+<text x="828.0" y="1325.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">→<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCINT(n)</tspan>；CPU 读 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HCTSIZ</tspan></text>
+<text x="828.0" y="1342.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">算长度 → workqueue →</text>
+<text x="828.0" y="1359.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">usb_hcd_giveback_urb()</tspan></text>
+<rect x="1036.0" y="1288.0" width="222.0" height="99.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="1044.0" y="1308.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">没有硬件周期表：</text>
+<text x="1044.0" y="1325.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">NAK 后 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">mod_delayed_work(</tspan></text>
+<text x="1044.0" y="1342.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">&amp;dwc2_periodic_wq, retry_work)</text>
+<text x="1044.0" y="1359.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">按 bInterval 软件定时，</text>
+<text x="1044.0" y="1376.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">再置 pending、轮转共用 ch6</text>
+<rect x="1258.0" y="1288.0" width="202.0" height="99.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="1266.0" y="1308.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">本项目 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">struct urb</tspan> 没有</text>
+<text x="1266.0" y="1325.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">hcpriv：反向找</text>
+<text x="1266.0" y="1342.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">interrupt_rx[i].urb == urb</tspan></text>
+<text x="1266.0" y="1359.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">Linux dwc2：<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">dwc2_hcd_urb</tspan></text>
+<text x="1266.0" y="1376.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">（软件 qtd → qh 队列）</text>
+<rect x="40.0" y="1387.0" width="110.0" height="82.0" rx="0" fill="#fff8c5" stroke="#d0d7de" stroke-width="1"/>
+<text x="48.0" y="1409.0" font-size="14" fill="#9a6700" text-anchor="start" font-weight="bold" xml:space="preserve">OHCI</text>
+<text x="48.0" y="1429.0" font-size="10.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">（USB 1.1）</text>
+<rect x="150.0" y="1387.0" width="236.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="158.0" y="1407.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">每端点一个 ED，</text>
+<text x="158.0" y="1424.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">下面挂 TD 链；</text>
+<text x="158.0" y="1441.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">HCCA 里 32 项中断表</text>
+<text x="158.0" y="1458.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">指向中断 ED 树</text>
+<rect x="386.0" y="1387.0" width="226.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="394.0" y="1407.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">主控 DMA：</text>
+<text x="394.0" y="1424.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">每 1 ms 帧先扫周期链，</text>
+<text x="394.0" y="1441.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">再扫控制链、批量链</text>
+<rect x="612.0" y="1387.0" width="208.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="620.0" y="1407.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">TD 挂到 ED 尾后写</text>
+<text x="620.0" y="1424.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HcCommandStatus</tspan> CLF/BLF；</text>
+<text x="620.0" y="1441.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HcControl</tspan> CLE/BLE/PLE</text>
+<text x="620.0" y="1458.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">打开各链表</text>
+<rect x="820.0" y="1387.0" width="216.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="828.0" y="1407.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">主控把完成的 TD 反串成</text>
+<text x="828.0" y="1424.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">done 链，写 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">HccaDoneHead</tspan>，</text>
+<text x="828.0" y="1441.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">置 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">WDH</tspan> 中断；驱动遍历</text>
+<text x="828.0" y="1458.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">→ giveback</text>
+<rect x="1036.0" y="1387.0" width="222.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="1044.0" y="1407.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">驱动把中断 ED 挂进</text>
+<text x="1044.0" y="1424.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">32 项表的二叉树</text>
+<text x="1044.0" y="1441.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">（1/2/4/8/16/32 ms 层），</text>
+<text x="1044.0" y="1458.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">主控每帧取 table[帧号%32]</text>
+<rect x="1258.0" y="1387.0" width="202.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="1266.0" y="1407.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">struct urb_priv</tspan>：</text>
+<text x="1266.0" y="1424.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">所属 ED + <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">td[]</tspan> 数组</text>
+<text x="1266.0" y="1441.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">（这个 URB 拆成的 TD）</text>
+<rect x="40.0" y="1469.0" width="110.0" height="82.0" rx="0" fill="#ddf4ff" stroke="#d0d7de" stroke-width="1"/>
+<text x="48.0" y="1491.0" font-size="14" fill="#0969da" text-anchor="start" font-weight="bold" xml:space="preserve">EHCI</text>
+<text x="48.0" y="1511.0" font-size="10.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">（USB 2.0）</text>
+<rect x="150.0" y="1469.0" width="236.0" height="82.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="158.0" y="1489.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">每端点一个 QH + qTD 链；</text>
+<text x="158.0" y="1506.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">控制/批量 QH 串成异步环；</text>
+<text x="158.0" y="1523.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">周期帧表 1024 项</text>
+<text x="158.0" y="1540.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">→ 中断 QH、iTD/siTD</text>
+<rect x="386.0" y="1469.0" width="226.0" height="82.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="394.0" y="1489.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">主控 DMA：</text>
+<text x="394.0" y="1506.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">每 125 µs 微帧先按</text>
+<text x="394.0" y="1523.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">frame[FRINDEX&gt;&gt;3]</tspan> 跑周期，</text>
+<text x="394.0" y="1540.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">剩余时间绕异步环</text>
+<rect x="612.0" y="1469.0" width="208.0" height="82.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="620.0" y="1489.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">qTD 挂进 QH（dummy 法），</text>
+<text x="620.0" y="1506.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">主控下次扫到就做；</text>
+<text x="620.0" y="1523.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">USBCMD</tspan> 的 PSE/ASE</text>
+<text x="620.0" y="1540.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">打开周期/异步调度</text>
+<rect x="820.0" y="1469.0" width="216.0" height="82.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="828.0" y="1489.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">主控清 qTD token 的</text>
+<text x="828.0" y="1506.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">Active 位、写回剩余字节；</text>
+<text x="828.0" y="1523.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">IOC → <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">USBSTS.USBINT</tspan>；</text>
+<text x="828.0" y="1540.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">驱动扫 qTD → giveback</text>
+<rect x="1036.0" y="1469.0" width="222.0" height="82.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="1044.0" y="1489.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">中断 QH 挂进帧表，</text>
+<text x="1044.0" y="1506.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">S-mask/C-mask 选微帧</text>
+<text x="1044.0" y="1523.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">（split 也由主控发）；</text>
+<text x="1044.0" y="1540.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">同步传输用 iTD/siTD</text>
+<rect x="1258.0" y="1469.0" width="202.0" height="82.0" rx="0" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="1266.0" y="1489.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">Linux：端点的 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">struct ehci_qh</tspan>；</text>
+<text x="1266.0" y="1506.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">tiny210 没有 hcpriv，</text>
+<text x="1266.0" y="1523.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">用 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">intrs[i]{urb, qh, qtd}</tspan></text>
+<text x="1266.0" y="1540.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">登记</text>
+<rect x="40.0" y="1551.0" width="110.0" height="82.0" rx="0" fill="#fbefff" stroke="#d0d7de" stroke-width="1"/>
+<text x="48.0" y="1573.0" font-size="14" fill="#8250df" text-anchor="start" font-weight="bold" xml:space="preserve">xHCI</text>
+<text x="48.0" y="1593.0" font-size="10.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">（USB 3.x）</text>
+<rect x="150.0" y="1551.0" width="236.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="158.0" y="1571.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">每端点一个 Transfer Ring</text>
+<text x="158.0" y="1588.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">（TRB）；Device Context /</text>
+<text x="158.0" y="1605.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">Endpoint Context；</text>
+<text x="158.0" y="1622.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">DCBAA[slot] → Device Ctx</text>
+<rect x="386.0" y="1551.0" width="226.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="394.0" y="1571.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">主控 DMA：</text>
+<text x="394.0" y="1588.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">门铃响后按端点读 TRB，</text>
+<text x="394.0" y="1605.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">只取 cycle 位对上的</text>
+<rect x="612.0" y="1551.0" width="208.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="620.0" y="1571.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">写 TRB、翻 cycle 位，</text>
+<text x="620.0" y="1588.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">再写 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">Doorbell[slot]</tspan></text>
+<text x="620.0" y="1605.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">= 端点 DCI</text>
+<rect x="820.0" y="1551.0" width="216.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="828.0" y="1571.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">主控往 Event Ring 写</text>
+<text x="828.0" y="1588.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">Transfer Event TRB → 中断；</text>
+<text x="828.0" y="1605.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">驱动处理事件、推 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">ERDP</tspan></text>
+<text x="828.0" y="1622.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">→ giveback</text>
+<rect x="1036.0" y="1551.0" width="222.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="1044.0" y="1571.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">驱动不排表：</text>
+<text x="1044.0" y="1588.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">Endpoint Context 写 Interval，</text>
+<text x="1044.0" y="1605.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">主控按 2^Interval × 125 µs</text>
+<text x="1044.0" y="1622.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">自己调度</text>
+<rect x="1258.0" y="1551.0" width="202.0" height="82.0" rx="0" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="1266.0" y="1571.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">struct urb_priv</tspan>：</text>
+<text x="1266.0" y="1588.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve"><tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="10.5">td[]</tspan>，每个 TD 记着它在</text>
+<text x="1266.0" y="1605.0" font-size="11" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">ring 上的起止 TRB</text>
+<text x="40.0" y="1667.0" font-size="17" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">C  为什么 dwc2 要软件轮询、要分时间片，而 OHCI / EHCI / xHCI 不用</text>
+<text x="40.0" y="1688.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">同一个键盘中断端点（bInterval = 10 ms），没按键时设备一直回 NAK：看每一次轮询是谁发起的</text>
+<line x1="230.0" y1="1713" x2="230.0" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="259.3" y="1709.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">0 ms</text>
+<line x1="288.6" y1="1713" x2="288.6" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<line x1="347.1" y1="1713" x2="347.1" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="376.4" y="1709.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">2 ms</text>
+<line x1="405.7" y1="1713" x2="405.7" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<line x1="464.3" y1="1713" x2="464.3" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="493.6" y="1709.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">4 ms</text>
+<line x1="522.9" y1="1713" x2="522.9" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<line x1="581.4" y1="1713" x2="581.4" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="610.7" y="1709.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">6 ms</text>
+<line x1="640.0" y1="1713" x2="640.0" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<line x1="698.6" y1="1713" x2="698.6" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="727.9" y="1709.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">8 ms</text>
+<line x1="757.1" y1="1713" x2="757.1" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<line x1="815.7" y1="1713" x2="815.7" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="845.0" y="1709.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">10 ms</text>
+<line x1="874.3" y1="1713" x2="874.3" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<line x1="932.9" y1="1713" x2="932.9" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="962.1" y="1709.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">12 ms</text>
+<line x1="991.4" y1="1713" x2="991.4" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<line x1="1050.0" y1="1713" x2="1050.0" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="1079.3" y="1709.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">14 ms</text>
+<line x1="1108.6" y1="1713" x2="1108.6" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<line x1="1167.1" y1="1713" x2="1167.1" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="1196.4" y="1709.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">16 ms</text>
+<line x1="1225.7" y1="1713" x2="1225.7" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<line x1="1284.3" y1="1713" x2="1284.3" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="1313.6" y="1709.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">18 ms</text>
+<line x1="1342.9" y1="1713" x2="1342.9" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<line x1="1401.4" y1="1713" x2="1401.4" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="1430.7" y="1709.0" font-size="9.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">20 ms</text>
+<line x1="1460.0" y1="1713" x2="1460.0" y2="1863" stroke="#d0d7de" stroke-width="1"/>
+<text x="220.0" y="1709.0" font-size="10.5" fill="#57606a" text-anchor="end" font-weight="normal" xml:space="preserve">USB 帧（1 ms）</text>
+<text x="40.0" y="1749.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve">dwc2（本项目）</text>
+<text x="40.0" y="1767.0" font-size="10.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">CPU 每次轮询都要参与</text>
+<rect x="233.0" y="1731.0" width="52.6" height="18.0" rx="3" fill="#fbefff" stroke="#8250df" stroke-width="1.2"/>
+<text x="259.3" y="1743.4" font-size="9.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">CPU</text>
+<rect x="233.0" y="1753.0" width="52.6" height="18.0" rx="3" fill="#ffebe9" stroke="#cf222e" stroke-width="1.2"/>
+<text x="259.3" y="1765.4" font-size="9.5" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">NAK</text>
+<path d="M285.6,1740.0 L817.7,1740.0" fill="none" stroke="#8250df" stroke-width="1.1" stroke-dasharray="5 4" marker-end="url(#a8250df)"/>
+<rect x="326.9" y="1734.0" width="450.4" height="15.0" rx="3" fill="#fff" opacity="0.95"/>
+<text x="552.1" y="1744.0" font-size="10" fill="#8250df" text-anchor="middle" font-weight="normal" xml:space="preserve">NAK → IRQ 9 → CPU 处理 → mod_delayed_work(…, bInterval) → 到期 work 再写 ch6</text>
+<rect x="818.7" y="1731.0" width="52.6" height="18.0" rx="3" fill="#fbefff" stroke="#8250df" stroke-width="1.2"/>
+<text x="845.0" y="1743.4" font-size="9.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">CPU</text>
+<rect x="818.7" y="1753.0" width="52.6" height="18.0" rx="3" fill="#ffebe9" stroke="#cf222e" stroke-width="1.2"/>
+<text x="845.0" y="1765.4" font-size="9.5" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">NAK</text>
+<path d="M871.3,1740.0 L1403.4,1740.0" fill="none" stroke="#8250df" stroke-width="1.1" stroke-dasharray="5 4" marker-end="url(#a8250df)"/>
+<rect x="912.7" y="1734.0" width="450.4" height="15.0" rx="3" fill="#fff" opacity="0.95"/>
+<text x="1137.9" y="1744.0" font-size="10" fill="#8250df" text-anchor="middle" font-weight="normal" xml:space="preserve">NAK → IRQ 9 → CPU 处理 → mod_delayed_work(…, bInterval) → 到期 work 再写 ch6</text>
+<rect x="1404.4" y="1731.0" width="52.6" height="18.0" rx="3" fill="#fbefff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1430.7" y="1743.4" font-size="9.5" fill="#8250df" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">CPU</text>
+<rect x="1404.4" y="1753.0" width="52.6" height="18.0" rx="3" fill="#ffebe9" stroke="#cf222e" stroke-width="1.2"/>
+<text x="1430.7" y="1765.4" font-size="9.5" fill="#cf222e" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">NAK</text>
+<text x="233.0" y="1787.0" font-size="10.5" fill="#cf222e" text-anchor="start" font-weight="normal" xml:space="preserve">每格 CPU = 写 HCSPLT/HCTSIZ/HCDMA/HCCHAR + 处理中断；低速键盘走 split 时 SSPLIT、CSPLIT 还要各写一次</text>
+<text x="40.0" y="1819.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="bold" xml:space="preserve">EHCI（OHCI/xHCI 同理）</text>
+<text x="40.0" y="1837.0" font-size="10.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">主控自己按帧表扫</text>
+<rect x="233.0" y="1805.0" width="52.6" height="18.0" rx="3" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.2"/>
+<text x="259.3" y="1817.4" font-size="9.5" fill="#1a7f37" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">HC</text>
+<rect x="233.0" y="1827.0" width="52.6" height="18.0" rx="3" fill="#ddf4ff" stroke="#0969da" stroke-width="1.2"/>
+<text x="259.3" y="1839.4" font-size="9.5" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">NAK</text>
+<rect x="291.6" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="350.1" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="408.7" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="467.3" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="525.9" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="584.4" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="643.0" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="701.6" y="1805.0" width="52.6" height="18.0" rx="3" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.2"/>
+<text x="727.9" y="1817.4" font-size="9.5" fill="#1a7f37" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">HC</text>
+<rect x="701.6" y="1827.0" width="52.6" height="18.0" rx="3" fill="#ddf4ff" stroke="#0969da" stroke-width="1.2"/>
+<text x="727.9" y="1839.4" font-size="9.5" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">NAK</text>
+<rect x="760.1" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="818.7" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="877.3" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="935.9" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="994.4" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="1053.0" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="1111.6" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="1170.1" y="1805.0" width="52.6" height="18.0" rx="3" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.2"/>
+<text x="1196.4" y="1817.4" font-size="9.5" fill="#1a7f37" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">HC</text>
+<rect x="1170.1" y="1827.0" width="52.6" height="18.0" rx="3" fill="#ddf4ff" stroke="#0969da" stroke-width="1.2"/>
+<text x="1196.4" y="1839.4" font-size="9.5" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">NAK</text>
+<rect x="1228.7" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="1287.3" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="1345.9" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<rect x="1404.4" y="1805" width="52.6" height="18" rx="3" fill="#fff" stroke="#1a7f37" stroke-width="0.8" stroke-dasharray="3 3"/>
+<text x="233.0" y="1861.0" font-size="10.5" fill="#0969da" text-anchor="start" font-weight="normal" xml:space="preserve">每格 HC = 主控 DMA 读 frame[n] → 中断 QH → 发 IN；bInterval 10 按 2 的幂取 8 ms，QH 只挂在每 8 项上；NAK 只改 QH overlay，不中断 CPU</text>
+<rect x="40.0" y="1885.0" width="1420.0" height="188.0" rx="8" fill="#fff" stroke="#d0d7de" stroke-width="1"/>
+<text x="56.0" y="1909.0" font-size="13" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">要点</text>
+<text x="56.0" y="1935.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">① dwc2（Synopsys DWC OTG）的主机部分本质是“8 个可编程通道”：一个通道 = 一个端点的一次事务。它没有周期帧表，也不去内存里找下一项要做什么，所以“现在轮到谁”只能由 CPU 决定。</text>
+<text x="56.0" y="1957.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">② 通道比端点少（本项目 ch6 一个通道服务所有 HID 中断端点），于是 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.0">interrupt_rx[4]</tspan> 只能轮转分时间片：<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.0">interrupt_rx_inflight</tspan> 记录谁占着 ch6，<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.0">interrupt_rx_rotate</tspan> 是公平游标。</text>
+<text x="56.0" y="1979.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">③ “每 bInterval 毫秒问一次”也得 CPU 自己记时：NAK 后 <tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.0">mod_delayed_work(&amp;dwc2_periodic_wq, &amp;req-&gt;retry_work, …)</tspan>，workqueue 的 tick 是 10 ms，到期 work 把 pending 置回 1 再调度。</text>
+<text x="56.0" y="2001.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">④ OHCI / EHCI / xHCI 把这件事交给了硬件：驱动只把端点和传输写进规范规定格式的内存结构，主控每帧（1 ms）/每微帧（125 µs）自己 DMA 扫描、发包、处理 NAK 重试，只有完成（或出错）才中断 CPU。</text>
+<text x="56.0" y="2023.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">⑤ 所以“HCD 登记”到处都有，区别在于登记给谁看：dwc2 记给自己的软件调度器看（之后还要 CPU 写寄存器），另外三种记给主控看（写完描述符、开调度或敲门铃就结束）。</text>
+<text x="56.0" y="2045.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">⑥ 顺带：DWC2 核另有 Descriptor DMA 模式（主控读内存里的描述符列表），本项目用的是 Buffer DMA 模式，<tspan font-family="Menlo,'SF Mono',Consolas,monospace" font-size="11.0">HCDMA</tspan> 只指向数据缓冲区。</text>
+</svg>
