@@ -470,6 +470,25 @@ OHCI 的 ED/TD + HCCA 32 项中断表、EHCI 的 QH/qTD 异步环 + 1024 项帧�
 
 ![dwc2 / OHCI / EHCI / xHCI 上键盘中断 URB 的流转](images/hcd-urb-flow.svg)
 
+再把 URB 令牌图的整套热插拔（步骤 0–6）搬到 Linux 的 OHCI / EHCI / xHCI 上，看 URB 自己的字段怎么变。Linux 的 `struct urb` 没有 IDLE / SUBMITTED 字段，持有者要从几个字段看出来：
+
+* **驱动持有**：不在任何 `ep->urb_list` 上，`use_count = 0`。
+* **HCD 持有**：`usb_submit_urb` 置 `status = -EINPROGRESS`、`use_count = 1`，`usb_hcd_link_urb_to_ep` 把它挂上端点，`hcpriv` 指向 HCD 自己的结构（OHCI / xHCI 是 `urb_priv`，EHCI 是 QH）。
+* **主控**：只认识描述符（TD / qTD / TRB），不认识 URB。NAK 时主控自己重试，URB 一个字段都不变，CPU 也不参与。
+
+棋盘的三行分别是：驱动持有；HCD 持有（包括交还后排队等 BH）；主控 DMA 读写的内存、主控和总线。描述符也画成令牌，紫色虚线是 `td->urb`。和本项目 dwc2 版本相比，差别最大的是：
+
+* **Hub 的 URB**：`hub_irq` 在回调里就 `kick_hub_wq`，并马上重提交，不等 `hub_event`。
+* **按键**：`usb_kbd_irq` 在回调里直接重提交，不排工作队列。
+* **回调的上下文**：OHCI 没有 `HCD_BH`，回调在 `ohci_irq` 里直接调；EHCI / xHCI 经 BH（softirq）调。
+* **probe 和提交**：`usb_kbd_probe` 只分配 URB，`usb_kbd_open` 才提交。
+* **拔出**：键盘端点先报错（OHCI `-ETIME`，EHCI / xHCI `-EPROTO`），`usb_kbd_irq` 照样重提交，直到 `hub_event` 发现断开。
+* **kill**：`usb_kill_urb` 先置 `urb->unlinked = -ENOENT`，等主控放手：OHCI 等 SF 中断，EHCI 等 hrtimer，xHCI 发 Stop Endpoint 命令。之后照样调回调，`status = -ENOENT`，回调看到就不再提交。本项目的 `dwc2_kill_urb` 不调回调。
+
+xHCI 还画了 Command Ring 上的命令：Enable Slot、Address Device、Configure Endpoint、Stop Endpoint、Set TR Dequeue、Disable Slot。图下面有两张表：URB 各字段一生的变化，以及三种主控描述符那一侧的对照（`python3 tools/hcd_urb_token_svg.py` 生成）：
+
+![URB 令牌在 OHCI / EHCI / xHCI 上怎么变](images/hcd-urb-token.svg)
+
 `QEMU_MON_PORT=n` 换端口，`QEMU_USB_HOTPLUG=0` 恢复原来的 `-monitor none`、无 Hub 命令行
 （`tools/qemu_usbkbd_run.py` 用的就是这个，它自己挂 Hub）。
 
