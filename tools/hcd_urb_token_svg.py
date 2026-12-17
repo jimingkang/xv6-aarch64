@@ -103,7 +103,7 @@ DW, DH = 196, 32                      # descriptor tokens
 DWC = 168                             # the command TRB (sch column)
 WW = 172                              # dwc2 work tokens
 LANES = ['sys', 'hub', 'per', 'kbd', 'dl']
-LANE_NAME = {'sys': 'system_wq', 'hub': 'dwc2_hub_wq', 'per': 'dwc2_periodic_wq', 'kbd': 'usbkbd_wq', 'dl': 'delayed_head'}
+LANE_NAME = {'sys': 'system_wq ×4', 'hub': 'dwc2_hub_wq', 'per': 'dwc2_periodic_wq', 'kbd': 'usbkbd_wq', 'dl': 'delayed_head'}
 LANE_SUB = {'sys': '4 个 kworker', 'hub': '1 个 kworker', 'per': '1 个 kworker', 'kbd': '1 个 kworker', 'dl': '定时链表'}
 
 BOX = {}
@@ -302,8 +302,8 @@ for _h in LINUX:
                     'HCD 持有 · status = -EINPROGRESS · use_count 1（交还后、回调前也画在这一行）',
                     '硬件方式：内存里只放规范格式的队列结构，主控自己 DMA 读写；令牌到不了这里，到这里的是描述符')
 HC_TXT = {
-    'dwc2': ('DWC2 OTG 主控', ['8 个通道，没有周期调度器', '不读内存里的队列：只做', 'CPU 写进通道的一次事务', '寄存器：HAINT · HAINTMSK',
-                              'GINTSTS · HFNUM']),
+    'dwc2': ('DWC2 OTG 主控（8 个通道）', ['ch0 控制 · ch2/ch4 usbnet', 'ch6 中断请求轮流 · ch7 Hub', '没有周期调度器，不读内存队列',
+                                         'HAINT · HAINTMSK', 'GINTSTS · HFNUM']),
     'ohci': ('OHCI 主控', ['每 1 ms 一帧：扫', 'IntTable[FrameNo % 32]，', '再扫控制链、批量链', '寄存器：HcHCCA · HcFmNumber',
                            'HcInterruptStatus：WDH / SF']),
     'ehci': ('EHCI 主控', ['每 125 µs 一个微帧：', 'frame[FRINDEX / 8]，S-mask', '选微帧，split 交给 TT', '寄存器：PERIODICLISTBASE',
@@ -313,9 +313,9 @@ HC_TXT = {
 }
 DEV_TXT = ['总线：Hub（地址 2）', '口 3：全速键盘', '2a7a:8a47 · EP1 IN 8 B']
 DNAME = {'ohci': 'TD', 'ehci': 'qTD', 'xhci': 'TRB'}
-DLABEL = {'dwc2': {'d_h': '通道 7 · Hub EP1 IN', 'd_k': '通道 6 · 键盘 EP1 IN', 'w_hub': 'hub_interrupt_rx.work',
-                   'w_ev': 'dwc2_hub_event_work', 'w_hre': 'dwc2_hub_retry_work', 'w_k6': 'interrupt_rx[0].work',
-                   'w_kre': 'interrupt_rx[0].retry', 'w_rx': 'kbd->rx_work'},
+DLABEL = {'dwc2': {'d_h': '通道 7 · Hub EP1 IN', 'd_k': '通道 6 · 键盘 EP1 IN', 'w_hub': 'hub_interrupt_rx.work→H',
+                   'w_ev': 'dwc2_hub_event_work 全局', 'w_hre': 'dwc2_hub_retry_work 全局', 'w_k6': 'interrupt_rx[0].work→K',
+                   'w_kre': 'interrupt_rx[0].retry→K', 'w_rx': 'kbd->rx_work→K'},
           'ohci': {'d_h': 'TD · Hub EP1 IN', 'd_k': 'TD · 键盘 EP1 IN'},
           'ehci': {'d_h': 'qTD · Hub EP1 IN', 'd_k': 'qTD · 键盘 EP1 IN'},
           'xhci': {'d_h': 'Normal TRB · Hub 环', 'd_k': 'Normal TRB · 键盘环', 'd_ev': 'Transfer Event TRB',
@@ -730,16 +730,30 @@ def steps_dwc2():
            '  int active;               // 1 = HCD 正持有', '} hub_interrupt_rx;', 'static struct dwc2_interrupt_request interrupt_rx[4];',
            '  // urb · work · retry_work · pending · inflight · …'],
           ('tok', 'hub', 'hep', SUB, 'r'), ('d', 'w_hre', 'q_dl', '定时 · 26 tick 后到期', 'g', 'hub')),
-        S('时钟 tick：retry_work 到期 → queue_work(&dwc2_hub_wq) → kworker：dwc2_hub_retry_worker → dwc2_hub_interrupt_start 写通道 7',
-          'workqueue_timer_tick() 每 10 ms 扫一遍定时链表；26 tick ≈ 260 ms（Hub 的 bInterval 12 = 256 ms）。通道 7 的 5 个寄存器每次都由 CPU 重写。',
-          ['时钟中断 → workqueue_timer_tick()', '  → queue_work(&dwc2_hub_wq, &dwc2_hub_retry_work.work)', KW.format('dwc2_hub_wq'),
-           '  → dwc2_hub_retry_worker()                      dwc2.c:1183', '    → dwc2_hub_interrupt_start()                 dwc2.c:1147'],
-          ['wr(HCSPLT(7), 0);', 'wr(HCDMA(7), DWC2_DMA_BUS(urb->transfer_buffer));', 'wr(HCTSIZ(7), XFERSIZE(1) | PKTCNT(1) | PID(DATA0));',
-           'wr(HAINTMSK, rd(HAINTMSK) | (1U << 7));', 'wr(HCCHAR(7), ... | CHENA);'],
-          ('d', 'w_hre', 'q_hub', '执行中 · kworker', 'b', 'hub'), ('d', 'd_h', 'hq', 'CHENA=1 · 发 IN', 'r', 'hub'),
-          arrows=[('L_dl.r', 'L_hub.r', '~到期 → queue_work', GREEN), ch7]),
+        S('cpu0 时钟中断：workqueue_timer_tick 摘下到期的 dwc2_hub_retry_work → queue_work：挂到 dwc2_hub_wq 尾，wakeup(&dwc2_hub_wq)',
+          '时钟中断不是线程，只做两件事：把到期工单从 delayed_head 摘下，排进目标队列并 wakeup。kworker 从 SLEEPING 变 RUNNABLE，'
+          '但还没在跑，要等某个 CPU 的 scheduler 挑中它。26 tick ≈ 260 ms（Hub 的 bInterval 12 = 256 ms）。',
+          ['cpu0：时钟中断 → timerintr()          timer.c:81', '  → workqueue_timer_tick()               workqueue.c:244',
+           '    摘下 delayed_head 上到期的 retry_work', '    → queue_work(&dwc2_hub_wq, &retry_work.work)', '      挂到 wq->tail，wakeup(wq)'],
+          ['// queue_work()                       workqueue.c:94', 'acquire(&wq->lock);', 'work->pending = 1;',
+           'if(wq->tail) wq->tail->next = work;', 'else         wq->head = work;', 'wq->tail = work;',
+           'wakeup(wq);           // kworker：SLEEPING → RUNNABLE', 'release(&wq->lock);'],
+          ('d', 'w_hre', 'q_hub', '排队中 · 等 kworker', 'g', 'hub'),
+          arrows=[('L_dl.r', 'L_hub.r', '~到期 → queue_work', GREEN)]),
+        S('cpu1 的 scheduler 挑中这个 kworker（RUNNABLE → RUNNING）：从 wq->head 摘下工单 → dwc2_hub_retry_worker → dwc2_hub_interrupt_start 写通道 7',
+          'kworker 的循环：取 head、pending = 0、running = 1、放锁、调 func(work)。哪个 CPU 抢到不固定，图里只是一例。'
+          '通道 7 的寄存器每次都由 CPU 重写。',
+          ['cpu1：scheduler() → pick_next() → swtch', 'kworker(&dwc2_hub_wq)                  workqueue.c:17',
+           '  work = wq->head;  wq->head = work->next', '  → dwc2_hub_retry_worker()             dwc2.c:1183',
+           '    → dwc2_hub_interrupt_start()        dwc2.c:1147'],
+          ['// kworker 循环里：', 'while(wq->head == 0) sleep(wq, &wq->lock);', 'work = wq->head; wq->head = work->next;',
+           'work->pending = 0; work->running = 1; release(&wq->lock);', 'work->func(work);   // dwc2_hub_retry_worker',
+           '// → wr(HCSPLT(7), 0); wr(HCDMA(7), …); wr(HCTSIZ(7), …);', '//   wr(HCCHAR(7), … | CHENA);'],
+          ('d', 'w_hre', 'q_hub', '已出队 · kworker 在跑', 'b', 'hub'), ('d', 'd_h', 'hq', 'CHENA=1 · 发 IN', 'r', 'hub'),
+          arrows=[ch7]),
         S('通道 7 发 IN → Hub 回 NAK（口没变化）→ HCINT7 = NAK → IRQ 9：dwc2_irq 把 hub_interrupt_rx.work 排进 dwc2_hub_wq',
-          'NAK 也要中断 CPU。对照 OHCI / EHCI / xHCI：这一步主控自己吸收，描述符不变、不中断、CPU 什么都不知道。',
+          '上一拍的 kworker 做完 func 回到循环顶部，head 为空，又 sleep(wq)；这次 queue_work 再把它 wakeup 成 RUNNABLE。'
+          'NAK 也要中断 CPU；OHCI / EHCI / xHCI 这一步由主控自己吸收，CPU 什么都不知道。',
           ['IRQ 9 → dwc2_irq()                               dwc2.c:2008', '  HAINT bit 7 → HAINTMSK &= ~b7',
            '  → queue_work(&dwc2_hub_wq, &hub_interrupt_rx.work)'],
           ['if(channels & (1U << 7))', '  queue_work(&dwc2_hub_wq, &hub_interrupt_rx.work);'],
@@ -752,7 +766,7 @@ def steps_dwc2():
            '    → dwc2_hub_interrupt_complete(req->urb) = -2', '      → mod_delayed_work(&dwc2_hub_wq, &dwc2_hub_retry_work, 26)'],
           ['struct dwc2_hub_request *req = (void *)((char *)work -', '    offsetof(struct dwc2_hub_request, work));', 'if(intr & HCINT_NAK){',
            '  mod_delayed_work(&dwc2_hub_wq, &dwc2_hub_retry_work, 26);', '  return -2;                           // 不 giveback', '}'],
-          ('d', 'w_hub', None), ('d', 'd_h', None), ('d', 'w_hre', 'q_dl', '定时 · 26 tick', 'g', 'hub'),
+          ('d', 'w_hub', 'q_hub', '已出队 · kworker 在跑', 'b', 'hub'), ('d', 'd_h', None), ('d', 'w_hre', 'q_dl', '定时 · 26 tick', 'g', 'hub'),
           ('note', 'hep', 'active = 1 · retry 计时中'),
           arrows=[('L_hub.r', 'L_dl.r', '~mod_delayed_work(26)', GREEN)]),
     ])
@@ -776,18 +790,19 @@ def steps_dwc2():
            '    → usb_hcd_giveback_urb(urb, 0, 1)            usb.c:236', '      → dwc2_hub_urb_complete(urb)   ← 断点 ①'],
           ['urb->status = status; urb->actual_length = actual_length;', 'urb->state = URB_IDLE;   // 令牌回到驱动', 'urb->completing = 1;',
            'release(&urb->lock);', 'complete(urb);           // dwc2_hub_urb_complete'],
-          ('d', 'w_hub', 'q_hub', '执行中 · kworker', 'b', 'hub'), ('d', 'd_h', None), ('tok', 'hub', 'cb', 'IDLE·回调中', 'b'),
+          ('d', 'w_hub', 'q_hub', '已出队 · kworker 在跑', 'b', 'hub'), ('d', 'd_h', None), ('tok', 'hub', 'cb', 'IDLE·回调中', 'b'),
           ('note', 'hep', '空 · urb 已交还（active = 0）'), ('f', 0, 'dwc2_hub_urb：IDLE · completing'),
           arrows=[gb], hl=['bh']),
         S('dwc2_hub_urb_complete：changes = 08 → queue_work(&dwc2_hub_wq, &dwc2_hub_event_work)，不重新提交',
-          '对照 Linux：hub_irq 在回调里马上重提交。本项目把 Hub 的 URB 留在驱动手里（IDLE），通道 7 停止轮询，等 hub_event 处理完再交出去。',
+          'event_work 排在同一条 dwc2_hub_wq 上：要等这个 kworker 从 func 返回、回到循环顶部才取到它（单线程，天然串行）。'
+          'Linux 的 hub_irq 在回调里马上重提交；本项目把 Hub 的 URB 留在驱动手里（IDLE），等 hub_event 处理完再交出去。',
           [KW.format('dwc2_hub_wq'), '  → dwc2_hub_urb_work → usb_hcd_giveback_urb', '    → dwc2_hub_urb_complete(urb)',
            '      → queue_work(&dwc2_hub_wq, &dwc2_hub_event_work)'],
           ['for(i = 0; i < n; i++) changes |= dwc2_hub_status[i] << (i * 8);', 'if(changes != 0){',
            '  queue_work(&dwc2_hub_wq, &dwc2_hub_event_work);', '  return;              // 令牌不再交出', '}', 'usb_submit_urb(urb);   // changes == 0 才重新提交'],
           ('d', 'w_hub', None), ('d', 'w_ev', 'q_hub', '排队中 · 等 kworker', 'g', 'hub'), ('tok', 'hub', 'hdrv', IDLE, 'b'),
           ('f', 0, 'dwc2_hub_urb：IDLE · 驱动持有'),
-          arrows=[('cb.l:0.85', 'hdrv.r:0.85', '回调返回：不提交', BLUE), ('cb.b:0.7', 'L_hub.l', 'queue_work(event_work)', ORA)]),
+          arrows=[('cb.l:0.85', 'hdrv.r:0.85', '回调返回：不提交', BLUE, (530, AY + PH + 9)), ('cb.b:0.7', 'L_hub.l', 'queue_work(event_work)', ORA)]),
     ])
     st.append([
         S('kworker：dwc2_hub_event_worker → 通道 0：GET_STATUS(3) → CLEAR_FEATURE(C_PORT_CONNECTION)',
@@ -796,7 +811,7 @@ def steps_dwc2():
            '    → control(1, 0x23, CLEAR_FEATURE, C_PORT_CONNECTION, 3)'],
           ['n = dwc2_hub_urb->actual_length;          // 读令牌里的结果', 'changes = dwc2_hub_status[0];             // 0x08',
            'control(1, 0xa3, GET_STATUS, 0, 3, buf, 4);  // → 0x0101 0x0001', 'control(1, 0x23, CLEAR_FEATURE, C_PORT_CONNECTION, 3, …);'],
-          ('d', 'w_ev', 'q_hub', '执行中 · kworker', 'b', 'hub'), ('f', 2, 'Hub 口 3：已连接（变化位已清）'),
+          ('d', 'w_ev', 'q_hub', '已出队 · kworker 在跑', 'b', 'hub'), ('f', 2, 'Hub 口 3：已连接（变化位已清）'),
           arrows=[('wq.b:0.5', 'dev.b:0.5', '通道 0：GET_STATUS(3) · CLEAR_FEATURE', ORA)], hl=['wq']),
         S('位图 0b0010 → 0b1010：reprobe。dwc2_hub_monitoring = 0，cancel_delayed_work_sync(retry)，HAINTMSK = 0，注销旧设备',
           '整棵树拆掉重建：interrupt_rx[] 全清，usbnet 也会重新枚举。',
@@ -822,7 +837,7 @@ def steps_dwc2():
            'init_work(&kbd->rx_work, usbkbd_rx_work);', 'input_register_device(kbd->input);   // event0',
            'usb_fill_int_urb(kbd->irq_urb, udev, 1,', '                 kbd->report, 8, usbkbd_irq_complete, kbd, 10);'],
           ('tok', 'kbd', 'kdrv', IDLE, 'b'), ('f', 1, 'kbd->irq_urb：IDLE · usbkbd 持有'), ('f', 3, '/dev/input/event0：已注册'),
-          ('d', 'w_ev', 'q_hub', '执行中 · kworker', 'b', 'kbd'),
+          ('d', 'w_ev', 'q_hub', '已出队 · kworker 在跑', 'b', 'kbd'),
           arrows=[('wq.r:0.5', 'kdrv.b:0.3', 'usbkbd_probe → usb_alloc_urb', PUR)], hl=['wq']),
         S('usb_submit_urb：IDLE → SUBMITTED → dwc2_submit_urb 记进 interrupt_rx[0]（pending）→ schedule → rx_start 写 HCSPLT6 / HCDMA6 / HCTSIZ6 / HCCHAR6，通道 6 发 SSPLIT',
           'usbkbd 在 probe 里就提交（Linux 的 usbkbd 等 open 才提交）。usb.c 先改状态再调 ops->submit_urb；通道 6 一次只服务一个中断端点。',
@@ -861,7 +876,7 @@ def steps_dwc2():
            '      → mod_delayed_work(&dwc2_periodic_wq, &retry_work, 1)'],
           ['if(intr & HCINT_NAK){', '  dwc2_interrupt_release_locked(req);   // inflight = 0', '  mod_delayed_work(&dwc2_periodic_wq, &req->retry_work, 1);',
            '  return -2;                           // 不 giveback', '}'],
-          ('d', 'w_k6', None), ('d', 'd_k', None), ('d', 'w_kre', 'q_dl', '定时 · 1 tick', 'g', 'kbd'),
+          ('d', 'w_k6', 'q_sys', '已出队 · kworker 在跑', 'b', 'kbd'), ('d', 'd_k', None), ('d', 'w_kre', 'q_dl', '定时 · 1 tick', 'g', 'kbd'),
           ('note', 'kep', 'inflight = 0 · retry_work 计时'),
           arrows=[('L_sys.r', 'L_dl.r', '~mod_delayed_work(1)', GREEN)]),
         S('10 ms 后 tick：retry_work 进 dwc2_periodic_wq → kworker：dwc2_interrupt_retry_work → pending = 1 → schedule → 通道 6 再发 SSPLIT',
@@ -869,7 +884,7 @@ def steps_dwc2():
           ['时钟中断 → workqueue_timer_tick()', '  → queue_work(&dwc2_periodic_wq, &interrupt_rx[0].retry_work.work)', KW.format('dwc2_periodic_wq'),
            '  → dwc2_interrupt_retry_work(work)              dwc2.c:1368', '    → dwc2_interrupt_schedule_locked() → dwc2_interrupt_rx_start()'],
           ['if(req->urb && req->urb->dev && !req->inflight)', '  req->pending = 1;', 'dwc2_interrupt_schedule_locked();'],
-          ('d', 'w_kre', 'q_per', '执行中 · kworker', 'b', 'kbd'), ('d', 'd_k', 'kq', 'SSPLIT · CHENA=1', 'r', 'kbd'), ('note', 'kep', 'inflight = 1'),
+          ('d', 'w_kre', 'q_per', '已出队 · kworker 在跑', 'b', 'kbd'), ('d', 'd_k', 'kq', 'SSPLIT · CHENA=1', 'r', 'kbd'), ('note', 'kep', 'inflight = 1'),
           arrows=[('L_dl.r', 'L_per.r', '~到期 → queue_work', GREEN), ch6]),
         S('同时 Hub 的 retry 到期：dwc2_hub_retry_worker → usb_submit_urb(dwc2_hub_urb)：IDLE → SUBMITTED → hub_interrupt_rx → 通道 7',
           'dwc2_submit_hub_urb：hub_interrupt_rx.urb = urb，active = 1，立刻写通道 7。Hub 这边回到步骤 0 的循环（之后不再画）。',
@@ -877,7 +892,7 @@ def steps_dwc2():
            '      → dwc2_submit_hub_urb()                    dwc2.c:1216', '        → dwc2_hub_interrupt_start()             dwc2.c:1147'],
           ['else if(dwc2_hub_monitoring && dwc2_hub_urb != 0)', '  resubmit = 1;', 'if(resubmit && usb_submit_urb(dwc2_hub_urb) < 0)',
            '  mod_delayed_work(&dwc2_hub_wq, &dwc2_hub_retry_work, 26);'],
-          ('d', 'w_kre', None), ('d', 'w_hre', 'q_hub', '执行中 · kworker', 'b', 'hub'), ('tok', 'hub', 'hep', SUB, 'r'),
+          ('d', 'w_kre', None), ('d', 'w_hre', 'q_hub', '已出队 · kworker 在跑', 'b', 'hub'), ('tok', 'hub', 'hep', SUB, 'r'),
           ('d', 'd_h', 'hq', 'CHENA=1 · 发 IN', 'r', 'hub'), ('note', 'hep', 'active = 1'), ('f', 0, 'dwc2_hub_urb：SUBMITTED · HCD 持有'),
           arrows=[('L_dl.r', 'L_hub.r', '~到期', GREEN), ('hdrv.b:0.3', 'hep.t:0.3', 'usb_submit_urb(H)', BLUE), ch7]),
     ])
@@ -896,23 +911,23 @@ def steps_dwc2():
            '    → usb_hcd_giveback_urb(urb, 0, 8)            usb.c:236', '      → usbkbd_irq_complete(urb)                 usbkbd.c:260'],
           ['len = 8 - (rd(HCTSIZ(6)) & XFERSIZE_MASK);', 'req->data_toggle ^= 1;', 'cache_invalidate(kbd->report, 8);',
            'usb_hcd_giveback_urb(urb, 0, len);', '// → urb->state = URB_IDLE; completing = 1; complete(urb);'],
-          ('d', 'w_k6', 'q_sys', '执行中 · kworker', 'b', 'kbd'), ('d', 'd_k', None), ('tok', 'kbd', 'cb', 'IDLE·回调中', 'b'),
+          ('d', 'w_k6', 'q_sys', '已出队 · kworker 在跑', 'b', 'kbd'), ('d', 'd_k', None), ('tok', 'kbd', 'cb', 'IDLE·回调中', 'b'),
           ('note', 'kep', 'inflight = 0 · urb 已交还'), ('f', 1, 'kbd->irq_urb：IDLE · completing'),
           arrows=[gb], hl=['bh']),
         S('usbkbd_irq_complete 只做一件事：queue_work(&usbkbd_wq, &kbd->rx_work)。令牌停在 usbkbd 手里（IDLE），通道 6 不再轮询',
           '回调里不处理按键、不重新提交：慢活交给 usbkbd_wq。对照 Linux：usb_kbd_irq 在回调里上报并重提交。',
           [KW.format('system_wq') + '  #2', '  → … → usbkbd_irq_complete(urb)', '    → queue_work(&usbkbd_wq, &kbd->rx_work)'],
           ['kbd->status = urb->status;', 'kbd->actual = urb->actual_length;', 'queue_work(&usbkbd_wq, &kbd->rx_work);'],
-          ('d', 'w_k6', None), ('d', 'w_rx', 'q_kbd', '排队中 · 等 kworker', 'g', 'kbd'), ('tok', 'kbd', 'kdrv', IDLE, 'b'),
+          ('d', 'w_rx', 'q_kbd', '排队中 · 等 kworker', 'g', 'kbd'), ('tok', 'kbd', 'kdrv', IDLE, 'b'),
           ('f', 1, 'kbd->irq_urb：IDLE · usbkbd 持有'),
-          arrows=[('cb.r:0.85', 'kdrv.l:0.85', '回调返回', BLUE), ('cb.b:0.7', 'L_kbd.l', 'queue_work(&usbkbd_wq, rx_work)', ORA)]),
+          arrows=[('cb.r:0.85', 'kdrv.l:0.85', '回调返回', BLUE, (840, AY + PH + 9)), ('cb.b:0.7', 'L_kbd.l', 'queue_work(&usbkbd_wq, rx_work)', ORA)]),
         S('usbkbd_wq 的 kworker：usbkbd_rx_work → KEY_L → kbd_tty；末尾 usb_submit_urb(kbd->irq_urb) → interrupt_rx[0] → 通道 6',
           '一次按键，令牌转一圈。松开时还会再来一份全 0 报告，令牌再走一遍同样的路。',
           [KW.format('usbkbd_wq'), '  → usbkbd_rx_work(work)                         usbkbd.c:163', '    → input_report_key(kbd->input, KEY_L, 1) → kbd_tty()',
            '    → usb_submit_urb(kbd->irq_urb)               usbkbd.c:249', '      → dwc2_submit_urb → schedule → rx_start'],
           ['for(新出现的键) input_report_key(…, 1);', 'input_sync(kbd->input);', 'kbd_tty(kbd, c);   // → consoleintr(c)',
            'if(rearm && usb_submit_urb(kbd->irq_urb) < 0){ … }'],
-          ('d', 'w_rx', 'q_kbd', '执行中 · kworker', 'b', 'kbd'), ('tok', 'kbd', 'kep', SUB, 'r'), ('d', 'd_k', 'kq', 'SSPLIT · CHENA=1', 'r', 'kbd'),
+          ('d', 'w_rx', 'q_kbd', '已出队 · kworker 在跑', 'b', 'kbd'), ('tok', 'kbd', 'kep', SUB, 'r'), ('d', 'd_k', 'kq', 'SSPLIT · CHENA=1', 'r', 'kbd'),
           ('note', 'kep', 'inflight = 1'), ('f', 1, 'kbd->irq_urb：SUBMITTED · HCD 持有'), ('f', 3, '/dev/input/event0：KEY_L 按下'),
           arrows=[('kdrv.b:0.25', 'kep.t:0.65', 'rx_work：usb_submit_urb', BLUE), ch6]),
     ])
@@ -931,7 +946,7 @@ def steps_dwc2():
           [KW.format('dwc2_hub_wq'), '  → dwc2_hub_event_worker()   ← 断点 ②', '    wr(HAINTMSK, 0)', '    interrupt_rx[i].inflight = pending = 0'],
           ['acquire(&usb_lock);', 'wr(HAINTMSK, 0);', 'interrupt_rx_inflight = -1;', 'for(i…) interrupt_rx[i].inflight = interrupt_rx[i].pending = 0;',
            'release(&usb_lock);'],
-          ('d', 'w_ev', 'q_hub', '执行中 · kworker', 'b', 'hub'), ('d', 'd_k', None), ('note', 'kep', 'inflight = pending = 0（已静默）'),
+          ('d', 'w_ev', 'q_hub', '已出队 · kworker 在跑', 'b', 'hub'), ('d', 'd_k', None), ('note', 'kep', 'inflight = pending = 0（已静默）'),
           ('f', 2, 'Hub 连接位图：0b1010 → 0b0010'),
           arrows=[('wq.b:0.5', 'dev.b:0.5', '通道 0：GET_STATUS(3) = 断开', ORA)], hl=['wq']),
         S('usb_device_unregister → usbkbd_remove → usb_kill_urb → dwc2_kill_urb：halt 通道 6、cancel retry_work / work、req->urb = 0 → URB_KILLED',
@@ -958,12 +973,54 @@ def steps_dwc2():
           ('d', 'w_ev', None), ('d', 'w_hre', 'q_dl', '定时 · 26 tick', 'g', 'hub'), ('note', 'hep', '空 · 等 retry 提交'),
           arrows=[('wq.b:0.5', 'dev.b:0.5', '通道 0：重新枚举（没有键盘）', ORA), ('L_hub.r', 'L_dl.r', '~mod_delayed_work(26)', GREEN)]),
     ])
+    def run(lane, cpu, who=None):
+        return [('th', lane, who or f'kworker RUN@cpu{cpu}', 'b'), ('cpu', cpu, 'RUNNING', 'kworker ' + LANE_NAME[lane], 'b')]
+
+    def idle(cpu):
+        return [('cpu', cpu, '空闲', 'scheduler() 轮询 proc[]', 'g')]
+
+    def slp(lane):
+        return [('th', lane, '4× SLEEPING' if lane == 'sys' else 'kworker SLEEPING', 'g')]
+
+    def wake(lane):
+        return [('th', lane, '4× RUNNABLE' if lane == 'sys' else 'kworker RUNNABLE', 'o')]
+    irq = [('cpu', 0, '硬中断', 'IRQ 9 → dwc2_irq()', 'r')]
+    tick = [('cpu', 0, '时钟中断', 'workqueue_timer_tick()', 'r')]
+    sys2 = [('th', 'sys', '#1 RUN@cpu2', 'b'), ('cpu', 2, 'RUNNING', 'kworker #1 system_wq', 'b')]
+    EXTRA = [
+        ('cpu0 时钟中断', tick + wake('hub')),
+        ('cpu1 的 scheduler', idle(0) + run('hub', 1)),
+        ('通道 7 发 IN → Hub 回 NAK', slp('hub') + idle(1) + irq + wake('hub')),
+        ('kworker：dwc2_hub_urb_work → NAK', idle(0) + run('hub', 1)),
+        ('插上键盘', slp('hub') + idle(1) + [('d', 'w_hub', None)]),
+        ('260 ms 后', irq + wake('hub')),
+        ('kworker：dwc2_hub_urb_work → 返回 1', idle(0) + run('hub', 1)),
+        ('probe 返回', slp('hub') + idle(1)),
+        ('SSPLIT ACK', irq + wake('sys')),
+        ('system_wq 的 kworker：dwc2_interrupt_urb_work → NAK', idle(0) + sys2),
+        ('10 ms 后 tick', slp('sys') + idle(2) + run('per', 3) + [('d', 'w_k6', None)]),
+        ('同时 Hub 的 retry 到期', slp('per') + idle(3) + run('hub', 1)),
+        ('按下 l', slp('hub') + idle(1) + irq + wake('sys')),
+        ('system_wq 的 kworker：dwc2_interrupt_urb_work → rx_complete', idle(0) + sys2),
+        ('usbkbd_irq_complete 只做', wake('kbd')),
+        ('usbkbd_wq 的 kworker', slp('sys') + idle(2) + run('kbd', 1) + [('d', 'w_k6', None)]),
+        ('拔掉键盘', slp('kbd') + run('hub', 1)),
+        ('dwc2_init() 重新枚举', slp('hub') + idle(1)),
+    ]
+    flat = [b for bl in st for b in bl]
+    for pre, ops in EXTRA:
+        hit = [b for b in flat if b['cap'].startswith(pre)]
+        assert len(hit) == 1, pre
+        hit[0]['ops'] += ops
     return st
 
 
 INIT = {
     'dwc2': dict(f=['dwc2_hub_urb：SUBMITTED · HCD 持有', 'kbd->irq_urb：（还没分配）', 'Hub 口 3：空', '/dev/input/event0：—', 'kbd->report[8]：—'],
-                 note={'hep': 'active = 1 · 等 retry 布防', 'kep': '空（还没有键盘）'}, cover={}),
+                 note={'hep': 'active = 1 · 等 retry 布防', 'kep': '空（还没有键盘）'}, cover={},
+                 th={'sys': ['4× SLEEPING', 'g'], 'hub': ['kworker SLEEPING', 'g'], 'per': ['kworker SLEEPING', 'g'],
+                     'kbd': ['kworker SLEEPING', 'g'], 'dl': ['cpu0 时钟中断来扫', 'g']},
+                 cpu=[['空闲', 'scheduler() 轮询 proc[]', 'g'] for _ in range(4)]),
     'ohci': dict(cover={'kq': '键盘的 ED 还没建（首次 submit 时 ed_get）'}),
     'ehci': dict(cover={'kq': '键盘的 QH 还没建（首次 submit 时 qh_make）'}),
     'xhci': dict(cover={'kq': 'Slot 3 还没启用（没有 Device Context）'}),
@@ -978,7 +1035,8 @@ def run_steps(h):
     assert len(steps) == len(STEP_TITLES[h])
     ini = INIT[h]
     st = dict(tok={'hub': [None, '', 'r'], 'kbd': [None, '', 'b']}, d={}, dorder=[], note=dict(ini.get('note', {})),
-              f=list(ini.get('f', INIT_F)), cover=dict(ini.get('cover', {})))
+              f=list(ini.get('f', INIT_F)), cover=dict(ini.get('cover', {})),
+              th=json.loads(json.dumps(ini.get('th', {}))), cpu=json.loads(json.dumps(ini.get('cpu', []))))
     beats = []
     for si, bl in enumerate(steps):
         for b in bl:
@@ -999,6 +1057,10 @@ def run_steps(h):
                     st['note'][op[1]] = op[2]
                 elif k == 'f':
                     st['f'][op[1]] = op[2]
+                elif k == 'th':
+                    st['th'][op[1]] = [op[2], op[3]]
+                elif k == 'cpu':
+                    st['cpu'][op[1]] = [op[2], op[3], op[4]]
                 elif k == 'cover':
                     if op[2] is None:
                         st['cover'].pop(op[1], None)
@@ -1040,7 +1102,7 @@ def build_beats(h):
                 dd[did] = [0, 0, 0, '', 'g']
         arrows = ''.join(tethers) + ''.join(arrow_svg(a[0], a[1], '①②③④⑤'[i] + ' ' + a[2], *a[3:]) for i, a in enumerate(bb['arrows']))
         out.append(dict(s=bt['step'], cap=bb['cap'], sub=bb['sub'], stack=bb['stack'], code=bb['code'], f=st['f'],
-                        note=st['note'], cover=st['cover'], hl=bb['hl'], tok=tok, d=dd, arrows=arrows))
+                        note=st['note'], cover=st['cover'], th=st['th'], cpu=st['cpu'], hl=bb['hl'], tok=tok, d=dd, arrows=arrows))
     # a hidden token waits where it was last seen (or first appears), so it fades in place
     for key, ids in (('tok', ('hub', 'kbd')), ('d', dids)):
         for tid in ids:
@@ -1081,6 +1143,16 @@ def dyn_svg(h, beats, k):
         R(x - 2, y - 2, w + 4, hh + 4, 'none', HL, 9, 3.2, out=d)
     for key, s in b['cover'].items():
         cover_svg(h, key, s, d)
+    for i, (state, detail, c) in enumerate(b['cpu']):
+        fg, bg = DCOLS[c]
+        y = CY + 26 + i * 34
+        R(240, y, 170, 31, bg, fg, 4, 1.3 if c != 'g' else 1, out=d)
+        T(247, y + 13, f'cpu{i} · {state}', 10.8, fg, weight='bold', out=d)
+        T(247, y + 26, detail, 9.4, INK if c != 'g' else MUTED, mono=True, out=d, maxw=158)
+    for lane, (s, c) in b['th'].items():
+        x, y, _, _ = BOX['L_' + lane]
+        fg = DCOLS[c][0]
+        T(x + 6, y + 28, s, 9.4, fg, mono=True, weight='bold' if c != 'g' else 'normal', out=d, maxw=106)
     # notes
     for key, s in b['note'].items():
         x, y, w, _ = BOX[key]
@@ -1294,15 +1366,13 @@ def mem_xhci():
 
 
 def mem_dwc2():
-    coltitle('sch', '8 个通道怎么分（硬件）')
-    rows = [('ch0：控制传输（同步等）', 0), ('ch2 / ch4：usbnet 批量', 0), ('ch6：interrupt_rx[] 轮流', 1), ('ch7：hub_interrupt_rx', 1),
-            ('ch1/3/5：空', 0)]
-    for i, (r, h) in enumerate(rows):
-        cell(240, CY + 26 + i * 21, 170, 21, r, size=9.8, fill=TEAL_BG if h else '#fff')
-    T(240, CY + 144, 'CPU 自己的软件状态：', 10.3, PUR, weight='bold')
-    for i, r in enumerate(['interrupt_rx[4]', 'hub_interrupt_rx', 'usb_route[4]：地址 4', '  → Hub 2 口 3']):
-        T(244, CY + 162 + i * 15, r, 9.8, PUR, mono=True)
-    foot('sch', ['中断端点没有队列：一个', '通道一次只做一个事务'], y=CY + 240)
+    coltitle('sch', 'CPU 调度（4 核）', col=BLUE)
+    for i in range(4):
+        R(240, CY + 26 + i * 34, 170, 31, GRAY_BG, GRAY, 4, 1)
+    for i, (t_, c) in enumerate([('scheduler()：pick_next() 挑', INK), ('RUNNABLE 的线程，swtch 过去', INK),
+                                 ('sleep(wq)：队列空 → SLEEPING', GRAY), ('wakeup(wq)：→ RUNNABLE', ORA),
+                                 ('IRQ / 时钟中断打断当前 CPU，', RED), ('只排工单，不是线程', RED)]):
+        T(240, CY + 176 + i * 15, t_, 10, c, maxw=176)
     for key, n, rows, tail in (
             ('hq', 7, ['HCCHAR7：DEVADDR 2 · EP1 IN · 中断', 'HCSPLT7 = 0（高速，不 split）', 'HCTSIZ7：1 B · PKTCNT 1 · PID',
                        'HCDMA7 → dwc2_hub_status'], 'HCINT7：XFERCOMPL / NAK / CHHLTD'),
@@ -1321,7 +1391,6 @@ def mem_dwc2():
         x, y, w, h = BOX['L_' + l]
         R(x, y, w, h, BRN_BG if l != 'dl' else '#fff', BRN, 5, 1, dash=(l == 'dl'))
         T(x + 6, y + 14, LANE_NAME[l], 10, BRN, mono=True, weight='bold', maxw=106)
-        T(x + 6, y + 28, LANE_SUB[l], 9.5, MUTED, maxw=106)
         for i in range(2 if l == 'dl' else 1):
             R(1276, y + 1 + i * 36, WW, DH, 'none', '#e3c9a8', 4, 1, dash=True)
     foot('dn', ['workqueue_timer_tick() 每 10 ms 扫一次，', '到期的工单从 delayed_head 排进各自的 workqueue'], y=CY + 268)
@@ -1358,7 +1427,7 @@ RULES = {
         ('令牌规则（本项目 usb.c 有 urb->state 字段：URB_IDLE / URB_SUBMITTED / URB_KILLED）', INK, True),
         ('① IDLE：驱动持有，只有这时能 usb_fill_int_urb、改缓冲区、usb_submit_urb。', INK, False),
         ('② SUBMITTED：HCD 持有，记在 hub_interrupt_rx / interrupt_rx[] 里；没有 hcpriv，也没有 ep->urb_list。', RED, False),
-        ('③ 主控只执行通道里的一次事务：CPU 每次重写 HCCHAR / HCSPLT / HCTSIZ / HCDMA；NAK 也中断 CPU，重试靠工作队列 + 定时链表 —— 软件方式。', TEAL, False),
+        ('③ 主控只执行通道里的一次事务：CPU 每次重写 HCCHAR / HCSPLT / HCTSIZ / HCDMA；NAK 也中断 CPU，重试靠工作队列 + 定时链表 + kworker 线程 —— 软件方式。', TEAL, False),
         ('④ 交还的唯一出口是 usb_hcd_giveback_urb（在 kworker 线程里）：先 state = IDLE、completing = 1，再调 complete；', BLUE, False),
         ('   usb_kill_urb → dwc2_kill_urb：同步停通道、取消工单，state = KILLED，回调不会被调用。', BLUE, False),
     ],
@@ -1389,10 +1458,13 @@ def draw_rules_legend(hh, ly):
         R(760, ly + 33, DW, DH, RED_BG, RED, 4, 1.3)
         T(768, ly + 46, '通道 6 · 键盘 EP1 IN', 10.5, INK, mono=True, weight='bold')
         T(768, ly + 59, 'SSPLIT · CHENA=1', 10, RED, mono=True)
-        T(966, ly + 44, '通道事务 / 工单（work）：CPU 写的寄存器和排队的工作，', 11.3, INK)
-        T(966, ly + 61, '灰 = 排队等线程，蓝 = 线程正在执行；紫色虚线指向它服务的 URB', 11.3, MUTED)
-        o.append(f'<path d="M966,{ly + 74} H1010" stroke="{PUR}" stroke-width="1.4" stroke-dasharray="3 3"/>')
-        T(1016, ly + 78, 'req->urb / container_of(work)', 10.5, PUR, mono=True)
+        T(966, ly + 44, '通道事务：紫色虚线指向它正在搬数据的 URB；', 11.3, INK)
+        T(966, ly + 61, '工单名后 →H / →K = container_of 找到的 URB，“全局” = 不属于 URB', 11.3, MUTED, maxw=490)
+        T(966, ly + 78, '线程：', 11.3, INK)
+        T(1000, ly + 78, 'SLEEPING', 11, GRAY, mono=True, weight='bold')
+        T(1064, ly + 78, 'RUNNABLE', 11, ORA, mono=True, weight='bold')
+        T(1128, ly + 78, 'RUN@cpuN', 11, BLUE, mono=True, weight='bold')
+        T(1196, ly + 78, '（wakeup 只让它可运行，scheduler 挑中才跑）', 11, MUTED)
     else:
         R(760, ly + 33, DW, DH, RED_BG, RED, 4, 1.3)
         T(768, ly + 46, 'qTD · 键盘 EP1 IN', 10.5, INK, mono=True, weight='bold')

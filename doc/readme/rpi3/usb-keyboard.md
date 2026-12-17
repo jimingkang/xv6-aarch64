@@ -478,7 +478,9 @@ OHCI 的 ED/TD + HCCA 32 项中断表、EHCI 的 QH/qTD 异步环 + 1024 项帧�
 
 棋盘的三行分别是：驱动持有；HCD 持有（包括交还后排队等 BH）；第三行是 HCD 线程用到的内存结构、主控和总线。第三行按主控画成不同的样子：
 
-* **dwc2（本项目，软件方式）**：8 个通道怎么分、通道 6 / 7 的寄存器（HCCHAR / HCSPLT / HCTSIZ / HCDMA / HCINT），以及 `system_wq`、`dwc2_hub_wq`、`dwc2_periodic_wq`、`usbkbd_wq` 四条工作队列和 `delayed_head` 定时链表。工单（work）也画成令牌，在队列之间移动。
+* **dwc2（本项目，软件方式）**：4 个 CPU 各自在做什么、通道 6 / 7 的寄存器（HCCHAR / HCSPLT / HCTSIZ / HCDMA / HCINT），以及 `system_wq`、`dwc2_hub_wq`、`dwc2_periodic_wq`、`usbkbd_wq` 四条工作队列和 `delayed_head` 定时链表。
+  * 工单（work）也画成令牌，在队列之间移动。名字后的 `→H` / `→K` 是 `container_of` 找到的 URB；`dwc2_hub_event_work`、`dwc2_hub_retry_work` 是全局工单，不属于任何 URB。只有通道事务用紫色虚线连到 URB，因为通道正在搬这个 URB 的数据（`HCDMA = urb->transfer_buffer`）。
+  * 每条队列下面是 kworker 的状态：`queue_work` 把工单挂到 `wq->tail` 再 `wakeup(wq)`，线程从 SLEEPING 变 RUNNABLE；某个 CPU 的 `scheduler()` 挑中它才 RUNNING，从 `wq->head` 摘下工单、调 `func`；队列空了就 `sleep(wq)`。IRQ 9 和时钟中断（`workqueue_timer_tick` 只在 cpu0 上）只排工单，不是线程。`system_wq` 有 4 个线程，`wakeup` 把 4 个都叫醒，抢到锁的那个取走工单。
 * **OHCI**：HCCA 的 `IntTable[32]` 和 `FrameNo · DoneHead`；Hub 和键盘的 ED（HeadP → TD，TailP → dummy TD）；Done 队列，以及控制链和批量链。
 * **EHCI**：1024 项周期帧表；Hub 和键盘的 QH（S-mask / C-mask、overlay → qTD → dummy qTD）；没有 Done 队列，只有软件的 `intr_qh_list` 和 async 环。
 * **xHCI**：DCBAA 和 Command Ring；Device Context（Slot Context、EP Context 的 DCI / Interval / TR Dequeue）和 Transfer Ring（TRB、Link TRB）；Event Ring。
