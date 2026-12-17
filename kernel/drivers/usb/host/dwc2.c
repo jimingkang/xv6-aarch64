@@ -193,6 +193,9 @@ static struct dwc2_rx_request {
 static int async_rx_active = -1;
 static uchar setup_buf[64] __attribute__((aligned(64)));
 static uchar ctrl_buf[512] __attribute__((aligned(64)));
+// Data stage of a control transfer whose caller buffer the DMA engine cannot
+// reach safely; see control().
+static uchar ctrl_bounce[512] __attribute__((aligned(64)));
 // The whole configuration descriptor (configuration + interfaces + class +
 // endpoints) of the device last probed for a boot-HID interface.  Probing
 // reads it once; the HID setup path reuses it instead of asking the device
@@ -562,6 +565,19 @@ usb_req_name(uint8 type, uint8 request)
 }
 #endif
 
+// Can the DWC2 DMA engine write buf directly?  It must be in the kernel's
+// linear map below 1 GiB, where V2P() is the real physical address, and start
+// on a cache line so cache maintenance cannot touch a neighbour.  Kernel
+// stacks fail the first test: they live in the KSTACK window near MAXVA, so
+// V2P() of a local array is not its physical address at all.
+static int
+dwc2_dma_safe(const void *buf, int len)
+{
+  uint64 a = (uint64)buf;
+  return a >= KERNBASE && a + len <= KERNBASE + 0x40000000ULL &&
+         (a & 63) == 0;
+}
+
 static int
 control(int addr, uint8 type, uint8 request, uint16 value, uint16 index,
         void *data, uint16 len)
@@ -569,6 +585,25 @@ control(int addr, uint8 type, uint8 request, uint16 value, uint16 index,
   struct usb_setup *s = (struct usb_setup*)setup_buf;
   int in = (type & 0x80) != 0;
   int r;
+  void *caller_data = data;
+  int bounce = len && !dwc2_dma_safe(data, len);
+
+  // A driver may pass a buffer on its own stack (mt7601u_read32's data[4]).
+  // DMA to V2P() of a KSTACK address lands somewhere else, and the driver then
+  // reads stack garbage -- a hot-plugged MT7601U probing in the hub kworker
+  // read ASIC_VERSION and MAC_CSR0 both as 0x1b.  Stage such data here.
+  if(bounce){
+    if(len > sizeof(ctrl_bounce)){
+      printf("dwc2: control req=%d len=%d needs a DMA-safe buffer\n",
+             request, len);
+      return -1;
+    }
+    if(in)
+      memset(ctrl_bounce, 0, len);
+    else
+      memmove(ctrl_bounce, data, len);
+    data = ctrl_bounce;
+  }
 
   if(request == USB_SET_ADDRESS && type == 0x00 && value == cfg_cache_addr)
     cfg_cache_addr = -1;
@@ -596,6 +631,8 @@ control(int addr, uint8 type, uint8 request, uint16 value, uint16 index,
              request, addr, r);
       return -1;
     }
+    if(bounce && in)
+      memmove(caller_data, ctrl_bounce, len);
   }
   r = channel_xfer(0, addr, 0, !in, EPTYPE_CONTROL, mps,
                    ctrl_buf, 0, PID_DATA1, 100000);
