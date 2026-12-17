@@ -1,0 +1,212 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1730" viewBox="0 0 1500 1730" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif">
+<defs><marker id="acf222e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#cf222e"/></marker><marker id="a0969da" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0969da"/></marker><marker id="a24292f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#24292f"/></marker><marker id="a9a6700" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9a6700"/></marker><marker id="a57606a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker><marker id="abc4c00" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#bc4c00"/></marker><marker id="a1a7f37" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a7f37"/></marker><marker id="a8250df" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8250df"/></marker></defs>
+<rect width="1500" height="1730" fill="#ffffff"/>
+<text x="750.0" y="32.0" font-size="19" fill="#24292f" text-anchor="middle" font-weight="bold" xml:space="preserve">USB Wi-Fi（MT7601U）为什么读错寄存器、还会让整板重启：栈上的缓冲区被 DMA 到了 VideoCore 的内存</text>
+<text x="750.0" y="56.0" font-size="12.5" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">源码 kernel/drivers/net/wireless/mt7601u.c、kernel/drivers/usb/host/dwc2.c、kernel/memlayout.h、kernel/core/proc.c；对照 tiny210 的 ehci-hcd.c；修复提交 6276a4d</text>
+<circle cx="44" cy="95" r="13" fill="#24292f"/>
+<text x="44.0" y="100.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" xml:space="preserve">1</text>
+<text x="66.0" y="100.0" font-size="17" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">同一行 mt7601u_read32()，换一个栈就读错</text>
+<text x="66.0" y="121.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">uint8 data[4] 是局部变量，在“调用它的线程”的内核栈上；dwc2 的 control() 直接把它当 DMA 目标：HCDMA = 0xC0000000 | V2P(data)</text>
+<rect x="450.0" y="140.0" width="600.0" height="96.0" rx="6" fill="#f6f8fa" stroke="#57606a" stroke-width="1.3"/>
+<text x="462.0" y="160.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="bold" xml:space="preserve">mt7601u.c:367  两种情况跑的是同一段代码</text>
+<text x="462.0" y="180.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">uint8 data[4];                       // 栈上</text>
+<text x="462.0" y="195.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">udev-&gt;ops-&gt;control(udev, 0xc0, MT_VEND_MULTI_READ,</text>
+<text x="462.0" y="210.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">                   0, reg, data, 4); // dwc2 → control()</text>
+<text x="462.0" y="225.0" font-size="11.5" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">*value = data[0] | data[1]&lt;&lt;8 | ...;</text>
+<path d="M600.0,236.0 L600.0,250.0 L385.0,250.0 L385.0,266.0" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#a1a7f37)"/>
+<path d="M900.0,236.0 L900.0,250.0 L1115.0,250.0 L1115.0,266.0" fill="none" stroke="#cf222e" stroke-width="1.6" marker-end="url(#acf222e)"/>
+<rect x="40.0" y="270.0" width="690.0" height="106.0" rx="6" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.3"/>
+<text x="52.0" y="290.0" font-size="13" fill="#1a7f37" text-anchor="start" font-weight="bold" xml:space="preserve">情况 A：开机栈（能读对）</text>
+<text x="52.0" y="310.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">谁在调用：main() → do_initcalls() → late_initcall("mt7601u")</text>
+<text x="52.0" y="328.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">          → usb_register_driver → bind → mt7601u_probe()</text>
+<text x="52.0" y="346.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">（网卡开机前就插着；probe 里的 set_channel(1) 也在这里）</text>
+<rect x="770.0" y="270.0" width="690.0" height="106.0" rx="6" fill="#ffebe9" stroke="#cf222e" stroke-width="1.3"/>
+<text x="782.0" y="290.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve">情况 B：kworker / 进程的内核栈（读错）</text>
+<text x="782.0" y="310.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">谁在调用（任意一个）：</text>
+<text x="782.0" y="328.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">· dwc2_hub_wq 的 kworker：热插拔 reprobe → dwc2_init → probe</text>
+<text x="782.0" y="346.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">· mt7601u_wq 的 kworker：state_worker / napi → set_channel</text>
+<text x="782.0" y="364.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">· /bin/wifi 的 sys_wifi_connect → mt7601u_connect</text>
+<rect x="40.0" y="386.0" width="690.0" height="52.0" rx="6" fill="#fff" stroke="#1a7f37" stroke-width="1.1"/>
+<text x="52.0" y="407.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">data 的虚拟地址</text>
+<text x="230.0" y="407.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">stack0 + …  ≈ 0xffffff80000xxxxx</text>
+<text x="230.0" y="427.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">在内核镜像里（entry.S：ldr x0, =stack0），属于线性映射</text>
+<path d="M135.0,438.0 L135.0,444.0" fill="none" stroke="#1a7f37" stroke-width="1.3" marker-end="url(#a1a7f37)"/>
+<rect x="770.0" y="386.0" width="690.0" height="52.0" rx="6" fill="#fff" stroke="#cf222e" stroke-width="1.1"/>
+<text x="782.0" y="407.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">data 的虚拟地址</text>
+<text x="960.0" y="407.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">KSTACK(slot) + … = 0xffffffbfffffe000 − slot·0x2000</text>
+<text x="960.0" y="427.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">MAXVA − (slot+1)·8 KiB：内核栈区，不在线性映射里</text>
+<path d="M865.0,438.0 L865.0,444.0" fill="none" stroke="#cf222e" stroke-width="1.3" marker-end="url(#acf222e)"/>
+<rect x="40.0" y="444.0" width="690.0" height="52.0" rx="6" fill="#fff" stroke="#1a7f37" stroke-width="1.1"/>
+<text x="52.0" y="465.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">V2P(a) = a − KERNBASE</text>
+<text x="230.0" y="465.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">0x000xxxxx</text>
+<text x="230.0" y="485.0" font-size="12" fill="#1a7f37" text-anchor="start" font-weight="normal" xml:space="preserve">✓ 就是 data 真实所在的物理地址</text>
+<path d="M135.0,496.0 L135.0,502.0" fill="none" stroke="#1a7f37" stroke-width="1.3" marker-end="url(#a1a7f37)"/>
+<rect x="770.0" y="444.0" width="690.0" height="52.0" rx="6" fill="#fff" stroke="#cf222e" stroke-width="1.1"/>
+<text x="782.0" y="465.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">V2P(a) = a − KERNBASE</text>
+<text x="960.0" y="465.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">0x3f_ffff_e000 − slot·0x2000</text>
+<text x="960.0" y="485.0" font-size="12" fill="#cf222e" text-anchor="start" font-weight="normal" xml:space="preserve">✗ 约 256 GiB，根本不是物理地址</text>
+<path d="M865.0,496.0 L865.0,502.0" fill="none" stroke="#cf222e" stroke-width="1.3" marker-end="url(#acf222e)"/>
+<rect x="40.0" y="502.0" width="690.0" height="52.0" rx="6" fill="#fff" stroke="#1a7f37" stroke-width="1.1"/>
+<text x="52.0" y="523.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">DWC2_DMA_BUS</text>
+<text x="230.0" y="523.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">0xC0000000 | 0x000xxxxx</text>
+<text x="230.0" y="543.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">总线别名 0xC000_0000 = SDRAM 从 0 开始（不经 L2）</text>
+<path d="M135.0,554.0 L135.0,560.0" fill="none" stroke="#1a7f37" stroke-width="1.3" marker-end="url(#a1a7f37)"/>
+<rect x="770.0" y="502.0" width="690.0" height="52.0" rx="6" fill="#fff" stroke="#cf222e" stroke-width="1.1"/>
+<text x="782.0" y="523.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">DWC2_DMA_BUS</text>
+<text x="960.0" y="523.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">(uint32) 截断 → 0xFFFF_E000 | 0xC000_0000</text>
+<text x="960.0" y="543.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">高位被丢掉，低 32 位全是 1 开头</text>
+<path d="M865.0,554.0 L865.0,560.0" fill="none" stroke="#cf222e" stroke-width="1.3" marker-end="url(#acf222e)"/>
+<rect x="40.0" y="560.0" width="690.0" height="52.0" rx="6" fill="#fff" stroke="#1a7f37" stroke-width="1.1"/>
+<text x="52.0" y="581.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">设备回的 4 字节写到</text>
+<text x="230.0" y="581.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">data[] 本身</text>
+<text x="230.0" y="601.0" font-size="12" fill="#1a7f37" text-anchor="start" font-weight="normal" xml:space="preserve">✓ 读到 ASIC=76010001  MAC=76010500</text>
+<rect x="770.0" y="560.0" width="690.0" height="52.0" rx="6" fill="#fff" stroke="#cf222e" stroke-width="1.1"/>
+<text x="782.0" y="581.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">设备回的 4 字节写到</text>
+<text x="960.0" y="581.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">SDRAM 0x3FFF_E000 − slot·0x2000</text>
+<text x="960.0" y="601.0" font-size="12" fill="#cf222e" text-anchor="start" font-weight="normal" xml:space="preserve">✗ 1 GiB 顶端（VideoCore）；data[] 原封不动</text>
+<text x="40.0" y="636.0" font-size="12.5" fill="#1a7f37" text-anchor="start" font-weight="bold" xml:space="preserve">结果：probe 成功，固件上传、寄存器表、切到 ch1 都成功（日志里的 ch1 能收到 beacon）</text>
+<text x="770.0" y="636.0" font-size="12.5" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve">结果：data[] 里是栈上的旧字节（例如 0x1b），control() 仍返回 0，驱动当成真值用</text>
+<circle cx="44" cy="667" r="13" fill="#24292f"/>
+<text x="44.0" y="672.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" xml:space="preserve">2</text>
+<text x="66.0" y="672.0" font-size="17" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">地址图：页表把 KSTACK 映射到真正的栈页，V2P() 却算到了 VideoCore 的内存</text>
+<text x="66.0" y="693.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">图不按比例：内核虚拟地址空间 256 GiB，SDRAM 1 GiB；“ARM / VideoCore 分界”由 config.txt 的 gpu_mem 决定（DTB 里报告）</text>
+<text x="40.0" y="744.0" font-size="13" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">内核虚拟地址</text>
+<text x="40.0" y="762.0" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">TTBR1</text>
+<rect x="150.0" y="716.0" width="410.0" height="46.0" rx="3" fill="#ddf4ff" stroke="#0969da" stroke-width="1.3"/>
+<text x="355.0" y="735.0" font-size="12.5" fill="#0969da" text-anchor="middle" font-weight="bold" xml:space="preserve">线性映射 [KERNBASE, +1 GiB)</text>
+<text x="355.0" y="753.0" font-size="11.3" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">内核镜像（stack0、ctrl_buf、ctrl_bounce）· kalloc 的页</text>
+<rect x="560.0" y="716.0" width="610.0" height="46.0" rx="3" fill="#fff" stroke="#57606a" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="865.0" y="735.0" font-size="12.5" fill="#57606a" text-anchor="middle" font-weight="bold" xml:space="preserve">没有映射（约 255 GiB）</text>
+<rect x="1170.0" y="716.0" width="280.0" height="46.0" rx="3" fill="#fff1e5" stroke="#bc4c00" stroke-width="1.3"/>
+<text x="1310.0" y="735.0" font-size="12.5" fill="#bc4c00" text-anchor="middle" font-weight="bold" xml:space="preserve">KSTACK 区（靠近 MAXVA）</text>
+<text x="1310.0" y="753.0" font-size="11.3" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">每个 proc / kworker 的内核栈 + 保护页</text>
+<text x="150.0" y="710.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">0xffffff8000000000 = KERNBASE</text>
+<text x="1450.0" y="710.0" font-size="11" fill="#57606a" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">MAXVA = 0xffffffc000000000</text>
+<rect x="216.0" y="760.0" width="68.0" height="14.0" rx="2" fill="#1a7f37" stroke="#1a7f37" stroke-width="1.3"/>
+<text x="250.0" y="771.0" font-size="10.5" fill="#fff" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">stack0</text>
+<rect x="1270.0" y="760.0" width="120.0" height="14.0" rx="2" fill="#cf222e" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1330.0" y="771.0" font-size="10" fill="#fff" text-anchor="middle" font-weight="normal" xml:space="preserve">kworker 栈 data[4]</text>
+<text x="40.0" y="990.0" font-size="13" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">SDRAM 物理</text>
+<text x="40.0" y="1008.0" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">= DWC2 总线</text>
+<text x="40.0" y="1024.0" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">0xC000_0000+</text>
+<rect x="150.0" y="966.0" width="950.0" height="46.0" rx="3" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.3"/>
+<text x="625.0" y="985.0" font-size="12.5" fill="#1a7f37" text-anchor="middle" font-weight="bold" xml:space="preserve">ARM 内存（kalloc / 内核镜像）</text>
+<text x="625.0" y="1003.0" font-size="11.3" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">0x0000_0000 起，到 gpu_mem 分界为止</text>
+<rect x="1100.0" y="966.0" width="350.0" height="46.0" rx="3" fill="#fbefff" stroke="#8250df" stroke-width="1.3"/>
+<text x="1252.0" y="985.0" font-size="12.5" fill="#8250df" text-anchor="middle" font-weight="bold" xml:space="preserve">VideoCore 的内存（gpu_mem）</text>
+<text x="1252.0" y="1003.0" font-size="11.3" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">固件代码 / 堆 / 显存，ARM 不该碰</text>
+<text x="150.0" y="1028.0" font-size="11" fill="#57606a" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">0x0000_0000</text>
+<text x="1450.0" y="1028.0" font-size="11" fill="#57606a" text-anchor="end" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">0x3FFF_FFFF (1 GiB)</text>
+<rect x="1404.0" y="969.0" width="42.0" height="40.0" rx="2" fill="#cf222e" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1450.0" y="1044.0" font-size="11" fill="#cf222e" text-anchor="end" font-weight="bold" xml:space="preserve">红块 0x3FFE_0000–0x3FFF_FFFF：错误 DMA 的落点</text>
+<rect x="880.0" y="969.0" width="100.0" height="40.0" rx="2" fill="#fff" stroke="#bc4c00" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="930.0" y="993.0" font-size="11" fill="#bc4c00" text-anchor="middle" font-weight="normal" xml:space="preserve">真正的栈页</text>
+<path d="M250.0,774.0 L250.0,964.0" fill="none" stroke="#1a7f37" stroke-width="2" marker-end="url(#a1a7f37)"/>
+<circle cx="250.0" cy="774.0" r="3.6" fill="#1a7f37"/>
+<rect x="254.0" y="822.5" width="162.3" height="16.5" fill="#fff" opacity="0.95"/>
+<text x="258.0" y="834.0" font-size="11.5" fill="#1a7f37" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">V2P(a) = a − KERNBASE</text>
+<rect x="254.0" y="840.5" width="135.0" height="16.5" fill="#fff" opacity="0.95"/>
+<text x="258.0" y="852.0" font-size="11.5" fill="#1a7f37" text-anchor="start" font-weight="normal" xml:space="preserve">✓ = 页表给的物理地址</text>
+<rect x="254.0" y="858.5" width="109.9" height="16.5" fill="#fff" opacity="0.95"/>
+<text x="258.0" y="870.0" font-size="11.5" fill="#1a7f37" text-anchor="start" font-weight="normal" xml:space="preserve">DMA 写进 data[]</text>
+<path d="M1300.0,774.0 L1300.0,826.0 L930.0,826.0 L930.0,964.0" fill="none" stroke="#bc4c00" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#abc4c00)"/>
+<circle cx="1300.0" cy="774.0" r="3.6" fill="#bc4c00"/>
+<rect x="845.0" y="808.5" width="490.1" height="16.5" fill="#fff" opacity="0.95"/>
+<text x="1090.0" y="820.0" font-size="11.5" fill="#bc4c00" text-anchor="middle" font-weight="normal" xml:space="preserve">CPU 走页表：alloc_kstack() 映射的 kalloc 页——data[] 实际在这里，CPU 读它</text>
+<path d="M1360.0,774.0 L1360.0,876.0 L1425.0,876.0 L1425.0,964.0" fill="none" stroke="#cf222e" stroke-width="2.2" marker-end="url(#acf222e)"/>
+<circle cx="1360.0" cy="774.0" r="3.6" fill="#cf222e"/>
+<rect x="1267.2" y="858.5" width="102.8" height="16.5" fill="#fff" opacity="0.95"/>
+<text x="1370.0" y="870.0" font-size="11.5" fill="#cf222e" text-anchor="end" font-weight="normal" xml:space="preserve">DMA 用 V2P()：</text>
+<rect x="1042.2" y="884.5" width="423.6" height="16.5" fill="#fff" opacity="0.95"/>
+<text x="1254.0" y="896.0" font-size="11.5" fill="#cf222e" text-anchor="middle" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">0x3f_ffff_xxxx → (uint32) 0xFFFF_xxxx → SDRAM 0x3FFF_xxxx</text>
+<rect x="1129.7" y="902.5" width="248.6" height="16.5" fill="#fff" opacity="0.95"/>
+<text x="1254.0" y="914.0" font-size="11.5" fill="#cf222e" text-anchor="middle" font-weight="bold" xml:space="preserve">设备回的 4 字节被写进 VideoCore 的内存</text>
+<circle cx="44" cy="1077" r="13" fill="#24292f"/>
+<text x="44.0" y="1082.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" xml:space="preserve">3</text>
+<text x="66.0" y="1082.0" font-size="17" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">用户看到的三种现象，都是这一个原因</text>
+<text x="66.0" y="1103.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">每次寄存器读都是一次 ch0 控制传输（SETUP / DATA IN 4 字节 / STATUS），读错的同时也往 VideoCore 的内存写了 4 字节</text>
+<rect x="40.0" y="1126.0" width="460.0" height="178.0" rx="6" fill="#fff1e5" stroke="#bc4c00" stroke-width="1.3"/>
+<text x="52.0" y="1146.0" font-size="13" fill="#bc4c00" text-anchor="start" font-weight="bold" xml:space="preserve">① 开机后再插：probe 失败</text>
+<text x="52.0" y="1166.0" font-size="11.8" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">dwc2_hub_event_worker  （dwc2_hub_wq）</text>
+<text x="52.0" y="1184.0" font-size="11.8" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  → dwc2_init → usb_device_register</text>
+<text x="52.0" y="1202.0" font-size="11.8" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  → bind → mt7601u_probe</text>
+<text x="52.0" y="1220.0" font-size="11.8" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  → read32(ASIC_VERSION), read32(MAC_CSR0)</text>
+<text x="52.0" y="1238.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">两次都读到同一个栈位置的旧值：</text>
+<text x="52.0" y="1256.0" font-size="11.8" fill="#cf222e" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">mt7601u: ASIC mismatch asic=1b mac=1b</text>
+<text x="52.0" y="1274.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">probe 返回 -1，没有 wlan1。只读了 2 次，</text>
+<text x="52.0" y="1292.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">VideoCore 内存只被写了 8 字节，不一定会复位。</text>
+<rect x="515.0" y="1126.0" width="460.0" height="178.0" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="1.3"/>
+<text x="527.0" y="1146.0" font-size="13" fill="#9a6700" text-anchor="start" font-weight="bold" xml:space="preserve">② 开机前插着：切信道失败</text>
+<text x="527.0" y="1166.0" font-size="11.8" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">mt7601u_wq kworker / sys_wifi_connect</text>
+<text x="527.0" y="1184.0" font-size="11.8" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  → mt7601u_set_channel</text>
+<text x="527.0" y="1202.0" font-size="11.8" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  → rf_write / bbp_write</text>
+<text x="527.0" y="1220.0" font-size="11.8" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  → poll32(…_CSR_CFG, KICK/BUSY 清零)</text>
+<text x="527.0" y="1238.0" font-size="11.8" fill="#24292f" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">  → read32 × 最多 100 / 1000 次</text>
+<text x="527.0" y="1256.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">旧值里 KICK 位是 1 → 轮询全部超时：</text>
+<text x="527.0" y="1274.0" font-size="11.8" fill="#cf222e" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">mt7601u: channel switch to 3 failed</text>
+<text x="527.0" y="1292.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">只有 probe 时在开机栈上切的 ch1 是对的。</text>
+<rect x="990.0" y="1126.0" width="460.0" height="178.0" rx="6" fill="#ffebe9" stroke="#cf222e" stroke-width="1.3"/>
+<text x="1002.0" y="1146.0" font-size="13" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve">③ 不断重启（推断）</text>
+<text x="1002.0" y="1166.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">一次 set_channel = 7 次 rf_write + 3 次 bbp_write</text>
+<text x="1002.0" y="1184.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">每次前后各轮询一遍 → 最坏上千次控制读</text>
+<text x="1002.0" y="1202.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">每次读都往 SDRAM 0x3FFF_xxxx 写 4 字节</text>
+<text x="1002.0" y="1220.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">退回板载 Wi-Fi 后，状态机还在切信道：</text>
+<text x="1002.0" y="1238.0" font-size="11.8" fill="#cf222e" text-anchor="start" font-weight="normal" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">mt7601u: channel switch to 5 failed</text>
+<text x="1002.0" y="1256.0" font-size="12.5" fill="#cf222e" text-anchor="start" font-weight="normal" xml:space="preserve">VideoCore 固件的代码/数据被写坏 → 整板复位</text>
+<text x="1002.0" y="1274.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">日志在 brcmfmac 关联中途中断，没有 panic，</text>
+<text x="1002.0" y="1292.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">像硬件复位，不像内核崩溃。</text>
+<circle cx="44" cy="1329" r="13" fill="#24292f"/>
+<text x="44.0" y="1334.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold" xml:space="preserve">4</text>
+<text x="66.0" y="1334.0" font-size="17" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">修复 6276a4d：control() 先检查缓冲区，不能直接 DMA 就走 ctrl_bounce</text>
+<text x="66.0" y="1355.0" font-size="12.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">只改 dwc2.c；驱动不用改。dwc2 自己的 ctrl_buf、usbnet 的 usbnet_ctrl_buf 是对齐的静态数组，照旧直接 DMA</text>
+<rect x="40.0" y="1410.0" width="250.0" height="60.0" rx="6" fill="#f6f8fa" stroke="#57606a" stroke-width="1.3"/>
+<text x="52.0" y="1432.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">control(addr, …, data, len)</text>
+<text x="52.0" y="1454.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">data 可能在任何栈上</text>
+<polygon points="330,1440 480,1404 630,1440 480,1476" fill="#ddf4ff" stroke="#0969da" stroke-width="1.3"/>
+<text x="480.0" y="1432.0" font-size="12" fill="#0969da" text-anchor="middle" font-weight="bold" font-family="Menlo,'SF Mono',Consolas,monospace" xml:space="preserve">dwc2_dma_safe(data, len)?</text>
+<text x="480.0" y="1452.0" font-size="11.3" fill="#57606a" text-anchor="middle" font-weight="normal" xml:space="preserve">线性映射 1 GiB 内 且 64 字节对齐</text>
+<path d="M290.0,1440.0 L328.0,1440.0" fill="none" stroke="#24292f" stroke-width="1.6" marker-end="url(#a24292f)"/>
+<rect x="720.0" y="1380.0" width="330.0" height="48.0" rx="6" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.3"/>
+<text x="732.0" y="1400.0" font-size="12.5" fill="#1a7f37" text-anchor="start" font-weight="bold" xml:space="preserve">是：直接 DMA 到 data</text>
+<text x="732.0" y="1419.0" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">ctrl_buf / usbnet_ctrl_buf / 开机栈</text>
+<path d="M630.0,1440.0 L690.0,1440.0 L690.0,1404.0 L718.0,1404.0" fill="none" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#a1a7f37)"/>
+<rect x="660.1" y="1420.5" width="19.7" height="16.5" fill="#fff" opacity="0.95"/>
+<text x="670.0" y="1432.0" font-size="11.5" fill="#1a7f37" text-anchor="middle" font-weight="normal" xml:space="preserve">是</text>
+<rect x="720.0" y="1454.0" width="330.0" height="66.0" rx="6" fill="#ffebe9" stroke="#cf222e" stroke-width="1.3"/>
+<text x="732.0" y="1474.0" font-size="12.5" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve">否：DMA 到 ctrl_bounce[512]</text>
+<text x="732.0" y="1493.0" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">IN 方向传完再 memmove 回 data</text>
+<text x="732.0" y="1511.0" font-size="11.5" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">len &gt; 512 就报错返回 -1</text>
+<path d="M480.0,1476.0 L480.0,1487.0 L718.0,1487.0" fill="none" stroke="#cf222e" stroke-width="1.6" marker-end="url(#acf222e)"/>
+<rect x="516.0" y="1488.5" width="149.7" height="16.5" fill="#fff" opacity="0.95"/>
+<text x="520.0" y="1500.0" font-size="11.5" fill="#cf222e" text-anchor="start" font-weight="normal" xml:space="preserve">否（kworker / 进程栈）</text>
+<rect x="1090.0" y="1380.0" width="370.0" height="140.0" rx="6" fill="#fff" stroke="#0969da" stroke-width="1.3"/>
+<text x="1102.0" y="1402.0" font-size="13" fill="#0969da" text-anchor="start" font-weight="bold" xml:space="preserve">修好后预期（真机待验证）</text>
+<text x="1102.0" y="1426.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">热插拔 probe：ASIC=7601xxxx，开始加载固件</text>
+<text x="1102.0" y="1445.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">set_channel 的轮询读到真值，不再超时</text>
+<text x="1102.0" y="1464.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">“tuning to AP channel …” 之后进入认证/握手</text>
+<text x="1102.0" y="1483.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">不再往 0x3FFE_0000+ 写 → 不该再复位</text>
+<text x="1102.0" y="1502.0" font-size="12" fill="#57606a" text-anchor="start" font-weight="normal" xml:space="preserve">（ch0 仍无锁，热插拔时并发控制传输是旧问题）</text>
+<text x="50.0" y="1562.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve"></text>
+<text x="300.0" y="1562.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">数据阶段的 DMA 目标</text>
+<text x="660.0" y="1562.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">栈地址经 V2P() 对不对</text>
+<text x="1020.0" y="1562.0" font-size="12.5" fill="#24292f" text-anchor="start" font-weight="bold" xml:space="preserve">结果</text>
+<line x1="40" y1="1570" x2="1460" y2="1570" stroke="#57606a" stroke-width="1"/>
+<rect x="40" y="1572" width="1420" height="32" fill="#f6f8fa"/>
+<text x="50.0" y="1593.0" font-size="12" fill="#1a7f37" text-anchor="start" font-weight="bold" xml:space="preserve">tiny210（EHCI control_qh）</text>
+<text x="300.0" y="1593.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">总是先进 ctrl_buf[1024]，再 memmove</text>
+<text x="660.0" y="1593.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">对：KERNBASE = 0，kstack = kalloc 的页</text>
+<text x="1020.0" y="1593.0" font-size="12" fill="#1a7f37" text-anchor="start" font-weight="normal" xml:space="preserve">驱动同样传栈数组，从没出事</text>
+<text x="50.0" y="1625.0" font-size="12" fill="#cf222e" text-anchor="start" font-weight="bold" xml:space="preserve">rpi3 dwc2（修复前）</text>
+<text x="300.0" y="1625.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">调用者的 data，直接 DMA</text>
+<text x="660.0" y="1625.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">错：KSTACK 区不在线性映射里</text>
+<text x="1020.0" y="1625.0" font-size="12" fill="#cf222e" text-anchor="start" font-weight="normal" xml:space="preserve">ASIC mismatch / 切信道失败 / 复位</text>
+<rect x="40" y="1636" width="1420" height="32" fill="#f6f8fa"/>
+<text x="50.0" y="1657.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="bold" xml:space="preserve">rpi3 dwc2（6276a4d）</text>
+<text x="300.0" y="1657.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">不安全时走 ctrl_bounce[512]</text>
+<text x="660.0" y="1657.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">不再拿栈地址去 DMA</text>
+<text x="1020.0" y="1657.0" font-size="12" fill="#0969da" text-anchor="start" font-weight="normal" xml:space="preserve">和 tiny210 一样稳</text>
+<text x="50.0" y="1689.0" font-size="12" fill="#8250df" text-anchor="start" font-weight="bold" xml:space="preserve">Linux</text>
+<text x="300.0" y="1689.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">usb_hcd_map_urb_for_dma 拒绝栈上缓冲区</text>
+<text x="660.0" y="1689.0" font-size="12" fill="#24292f" text-anchor="start" font-weight="normal" xml:space="preserve">“transfer buffer is on stack”</text>
+<text x="1020.0" y="1689.0" font-size="12" fill="#8250df" text-anchor="start" font-weight="normal" xml:space="preserve">mt7601u 用 kmalloc 的 dev-&gt;vend_buf</text>
+</svg>

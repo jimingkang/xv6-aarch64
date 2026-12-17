@@ -494,6 +494,26 @@ python3 tools/usbmouse_hotplug_flow_svg.py   # images/usbmouse-hotplug-flow.svg
 python3 tools/usbmouse_hotplug_anim.py       # images/usbmouse-hotplug-anim.svg（顶部嵌入上面的总图）
 ```
 
+### 插 USB Wi-Fi：寄存器读错、整板重启（6276a4d 修复）
+
+3B+ 上插 MT7601U 网卡有两种现象：
+
+* 开机后再插：probe 报 `ASIC mismatch asic=1b mac=1b`；
+* 开机前插着：probe 正常，但连接时一直 `channel switch to N failed`，板子还会反复复位。
+
+两者是同一个原因：`mt7601u_read32()` 把栈上的 `uint8 data[4]` 交给 dwc2，`control()` 直接对它 DMA，地址是
+`0xC0000000 | V2P(data)`。
+
+* 开机栈 `stack0` 在线性映射里，`V2P` 正确，所以 probe 能读对。
+* kworker 和进程的内核栈在 `KSTACK` 区（MAXVA 附近），`V2P` 算出来是 `0x3f_ffff_xxxx`，截成 32 位后变成
+  SDRAM `0x3FFF_xxxx`，也就是 1 GiB 顶端 VideoCore 的内存。
+* 结果是 `data[]` 留着栈上的旧值，设备回的 4 字节却写进了 VideoCore 的内存。
+
+6276a4d 让 `control()` 遇到这种缓冲区时改走静态对齐的 `ctrl_bounce`。tiny210 的 EHCI 一直是这样中转的，所以那边从没出过问题。
+重启这一点是推断，修复后的真机效果还没验证（`python3 tools/rpi3_dwc2_stack_dma_svg.py` 生成）：
+
+![栈上缓冲区被 DMA 到 VideoCore 的内存](images/dwc2-stack-dma.svg)
+
 ## 图和动画的重新生成
 
 ```bash
