@@ -90,7 +90,7 @@ PW, PH = 290, 104
 AY, BY = TOP + 26, TOP + 172
 GAB, GBC = TOP + 143, TOP + 293
 CY = TOP + 330                       # band C: memory structures, controller, bus
-CBOT = CY + 296
+CBOT = CY + 336
 BANDC_BOT = CBOT + 10
 SLOTY = CY + 130                      # descriptor slot under the ED / QH / context / channel registers
 COLS = {'sch': (230, 190), 'hq': (432, 240), 'kq': (684, 240), 'hc': (936, 210), 'dn': (1158, 302)}
@@ -119,11 +119,13 @@ for _i, _l in enumerate(LANES):
 for _k, (_y, _h) in GUT.items():
     BOX[_k] = (GX, _y, GW, _h)
 # dwc2: workqueues on top (they drive the channels), CPUs / channels / controller / bus below
-R2 = CY + 112                         # top of the lower row
+R2 = CY + 156                         # top of the lower row (IRQ 9 strip sits between)
+IRQY = CY + 114
 LANEX = {'sys': (230, 190), 'hub': (432, 240), 'per': (684, 240), 'kbd': (936, 210), 'dl': (1158, 302)}
-D2SLOT = R2 + 108
+D2SLOT = R2 + 104
 BOXH = {'dwc2': {'sch': (230, R2, 190, CBOT - R2), 'hq': (432, R2, 240, CBOT - R2), 'kq': (684, R2, 240, CBOT - R2),
                  'hc': (936, R2, 214, CBOT - R2), 'dev': (1210, R2, 250, CBOT - R2),
+                 'irq9': (230, IRQY, 1230, 32),
                  **{'L_' + _l: (_x, CY + 24, _w, 76) for _l, (_x, _w) in LANEX.items()}}}
 BOX_BASE = dict(BOX)
 
@@ -194,10 +196,12 @@ def route(a, b):
     if ka == 'bh':                                                    # the BH runs urb->complete()
         return [(x1, y1), (214, y1), (214, GAB), (x2, GAB), (x2, y2)]
     if kb.startswith('L_') and ka.startswith('L_'):                   # lane -> lane, under the lanes
-        yb = CY + 106
+        yb = CY + 107
         return [(x1, y1), (x1, yb), (x2, yb), (x2, y2)]
     if kb.startswith('L_'):                                           # something queues a work item
         ty = GBC - 6
+        if ka == 'irq9':                                              # straight up from the IRQ strip
+            return [(x1, y1), (x2, y2)]
         if ka == 'irq':
             return [(x1, y1), (214, y1), (214, ty), (x2, ty), (x2, y2)]
         if band(ka) == 'A':
@@ -288,7 +292,7 @@ GUT_TXT = {
 }
 GUT_TXT['bh']['ohci'] = ('（OHCI 没有 BH）', ['hc_driver.flags 不含', 'HCD_BH：回调就在', 'ohci_irq 里直接调'])
 GUT_TXT['bh']['dwc2'] = ('kworker 执行工单', ['work->func(work)', 'giveback、complete()', '都在 kworker 线程里', '（可以睡眠）'])
-GUT_TXT['irq']['dwc2'] = ('IRQ 9 顶半部', ['dwc2_irq()', '读 HAINT → 排 work', 'SSPLIT ACK 时发 CSPLIT'])
+GUT_TXT['irq']['dwc2'] = ('（IRQ 9 在下面）', ['画在第三行：工作队列', '和通道寄存器之间，', '是两者的桥梁'])
 GUT_TXT['wq']['dwc2'] = ('hub 线程', ['kworker dwc2_hub_wq', 'dwc2_hub_event_worker', '枚举、probe、拔出', '都在这里'])
 
 PLACE_TXT = {
@@ -740,15 +744,22 @@ def steps_dwc2():
     KW = 'kthread_entry → kworker(&{})'
     SUB, IDLE = 'SUBMITTED', 'IDLE'
     gb = ('bh.r:0.85', 'cb.b:0.3', 'kworker：giveback → complete()', BLUE)
+    def up(label):                                # channel halts -> IRQ 9 (label left of the arrow, inside the strip)
+        return ('hc.t@1120', 'irq9.b@1120', label, RED, (1112 - tw(label, 11) / 2 - 6, IRQY + 16))
+
+    def q(lane, label):                           # IRQ 9 queues a work item into a lane
+        xx = {'sys': 400, 'hub': 640}[lane]
+        return ('irq9.t@%d' % xx, f'L_{lane}.b@{xx}', label, RED, (xx + tw(label, 11) / 2 + 12, IRQY + 16))
+
     def ch7(lane='hub'):
-        return ('L_hub.b@552', 'hq.t@552', 'kworker 写通道 7 · CHENA', BLUE, (552, CY + 106))
+        return ('L_hub.b@552', 'hq.t@552', 'kworker 写通道 7 · CHENA', BLUE, (552, CY + 107))
 
     def ch6(lane):
         if lane == 'per':
-            return ('L_per.b@804', 'kq.t@804', 'kworker 写通道 6 · CHENA', BLUE, (804, CY + 106))
+            return ('L_per.b@804', 'kq.t@804', 'kworker 写通道 6 · CHENA', BLUE, (804, CY + 107))
         if lane == 'kbd':
-            return ('L_kbd.b:0.3', 'kq.t:0.85', 'rx_start：写通道 6', BLUE, (930, CY + 106))
-        return ('L_hub.b:0.85', 'kq.t:0.3', '→ rx_start：写通道 6', BLUE, (700, CY + 106))
+            return ('L_kbd.b:0.3', 'kq.t:0.85', 'rx_start：写通道 6', BLUE, (930, CY + 107))
+        return ('L_hub.b:0.85', 'kq.t:0.3', '→ rx_start：写通道 6', BLUE, (700, CY + 107))
     st = []
     st.append([
         S('起点：dwc2_hub_urb 是 SUBMITTED，记在 HCD 的 hub_interrupt_rx 里；通道 7 空闲，dwc2_hub_retry_work 挂在定时链表上',
@@ -786,8 +797,8 @@ def steps_dwc2():
            '  → queue_work(&dwc2_hub_wq, &hub_interrupt_rx.work)'],
           ['if(channels & (1U << 7))', '  queue_work(&dwc2_hub_wq, &hub_interrupt_rx.work);'],
           ('d', 'w_hre', None), ('d', 'd_h', 'hq', 'HCINT7 = NAK', 'o', 'hub'), ('d', 'w_hub', 'q_hub', '排队中 · 等 kworker', 'g', 'hub'),
-          arrows=[('hc.r:0.4', 'dev.l:0.4', 'IN', ORA), ('dev.l:0.7', 'hc.r:0.7', 'NAK', RED), ('hc.l:0.15', 'irq.r', 'IRQ 9：HCINT7 = NAK', RED),
-                  ('irq.r:0.3', 'L_hub.t:0.3', 'queue_work(hub_interrupt_rx.work)', RED, (330, GBC - 6))], hl=['irq']),
+          arrows=[('hc.r:0.4', 'dev.l:0.4', 'IN', ORA), ('dev.l:0.7', 'hc.r:0.7', 'NAK', RED), up('IRQ 9：HCINT7 = NAK'),
+                  q('hub', 'queue_work(hub_interrupt_rx.work)')], hl=['irq9']),
         S('kworker：dwc2_hub_urb_work → NAK 不算完成，返回 -2，不 giveback；放开通道 7，mod_delayed_work(retry, 26)',
           '令牌留在 hub_interrupt_rx（仍 SUBMITTED），complete 不会被调用。空闲时就这样每 ~260 ms 一圈：定时器 → kworker → 通道 → IRQ → kworker。',
           [KW.format('dwc2_hub_wq'), '  → dwc2_hub_urb_work(work)                      dwc2.c:1284', '    req = container_of(work, …, work)',
@@ -810,8 +821,8 @@ def steps_dwc2():
            'IRQ 9 → dwc2_irq()', '  → queue_work(&dwc2_hub_wq, &hub_interrupt_rx.work)'],
           ['// HCINT7 = XFERCOMPL | CHHLTD | ACK', '// dwc2_hub_status[0] = 0x08'],
           ('d', 'w_hre', None), ('d', 'd_h', 'hq', 'XFERCOMPL · 1 B', 't', 'hub'), ('d', 'w_hub', 'q_hub', '排队中 · 等 kworker', 'g', 'hub'),
-          arrows=[('dev.l:0.7', 'hc.r:0.7', 'DATA 08', ORA), ('hc.l:0.15', 'irq.r', 'IRQ 9：XFERCOMPL', RED),
-                  ('irq.r:0.3', 'L_hub.t:0.3', 'queue_work(hub_interrupt_rx.work)', RED, (330, GBC - 6))], hl=['irq']),
+          arrows=[('dev.l:0.7', 'hc.r:0.7', 'DATA 08', ORA), up('IRQ 9：XFERCOMPL'),
+                  q('hub', 'queue_work(hub_interrupt_rx.work)')], hl=['irq9']),
         S('kworker：dwc2_hub_urb_work → 返回 1 → usb_hcd_giveback_urb：SUBMITTED → IDLE（completing = 1），同一线程里调 dwc2_hub_urb_complete',
           'giveback 是 HCD 交还令牌的唯一出口：先改状态，再调回调。dwc2 的回调在 kworker 线程里跑（Linux 在硬中断或 BH 里）。',
           [KW.format('dwc2_hub_wq'), '  → dwc2_hub_urb_work(work)                      dwc2.c:1284', '    → dwc2_hub_interrupt_complete() = 1',
@@ -896,8 +907,8 @@ def steps_dwc2():
            'if((channels & (1U << 6)) && ch6_req)', '  schedule_work(&ch6_req->work);'],
           ('d', 'd_k', 'kq', 'HCINT6 = NAK', 'o', 'kbd'), ('d', 'w_k6', 'q_sys', '排队中 · 等 kworker', 'g', 'kbd'),
           arrows=[('hc.r:0.4', 'dev.l:0.4', 'S/CSPLIT', ORA), ('dev.l:0.7', 'hc.r:0.7', 'NAK', RED),
-                  ('hc.l:0.15', 'irq.r', 'IRQ 9（ACK、NAK 各一次）', RED), ('irq.r:0.3', 'L_sys.t:0.5', 'schedule_work(interrupt_rx[0].work)', RED, (330, GBC - 6))],
-          hl=['irq']),
+                  up('IRQ 9（ACK、NAK 各一次）'), ('irq9.b@880', 'kq.t@880', '快路径：写 CSPLIT', BLUE, (880 - tw('③ 快路径：写 CSPLIT', 11) / 2 - 6, IRQY + 16)), q('sys', 'schedule_work(interrupt_rx[0].work)')],
+          hl=['irq9']),
         S('system_wq 的 kworker：dwc2_interrupt_urb_work → NAK → 放开通道 6 → mod_delayed_work(&dwc2_periodic_wq, &retry_work, 1)',
           '返回 -2，不 giveback：令牌留在 interrupt_rx[0]（仍 SUBMITTED），等 bInterval = 10 ms 后再问。',
           [KW.format('system_wq') + '  #1', '  → dwc2_interrupt_urb_work(work)                dwc2.c:1518', '    → dwc2_interrupt_rx_complete(req) = -2       dwc2.c:1393',
@@ -931,8 +942,8 @@ def steps_dwc2():
           ['// HCINT6 = XFERCOMPL | ACK · HCTSIZ6 剩余 0', '// kbd->report = 00 00 0f 00 00 00 00 00'],
           ('d', 'w_hre', None), ('d', 'd_h', None), ('d', 'd_k', 'kq', 'XFERCOMPL · 8 B', 't', 'kbd'),
           ('d', 'w_k6', 'q_sys', '排队中 · 等 kworker', 'g', 'kbd'), ('f', 4, 'kbd->report[8]：00 00 0f 00 00 00 00 00'),
-          arrows=[('dev.l:0.7', 'hc.r:0.7', 'DATA0 8 B', ORA), ('hc.l:0.15', 'irq.r', 'IRQ 9：XFERCOMPL', RED),
-                  ('irq.r:0.3', 'L_sys.t:0.5', 'schedule_work', RED, (330, GBC - 6))], hl=['irq']),
+          arrows=[('dev.l:0.7', 'hc.r:0.7', 'DATA0 8 B', ORA), up('IRQ 9：XFERCOMPL'),
+                  q('sys', 'schedule_work(interrupt_rx[0].work)')], hl=['irq9']),
         S('system_wq 的 kworker：dwc2_interrupt_urb_work → rx_complete = 8（读 HCTSIZ6、翻 DATA0/1、失效 cache）→ giveback：SUBMITTED → IDLE，调 usbkbd_irq_complete',
           '长度要 CPU 从 HCTSIZ6 的剩余量算，DATA0/1 也是 CPU 自己记、自己翻；回调和 HCD 代码在同一个 system_wq 线程里。',
           [KW.format('system_wq') + '  #2', '  → dwc2_interrupt_urb_work(work)                dwc2.c:1518', '    → dwc2_interrupt_rx_complete() = 8',
@@ -967,7 +978,7 @@ def steps_dwc2():
           ['changes = 0x08;', 'queue_work(&dwc2_hub_wq, &dwc2_hub_event_work);'],
           ('d', 'w_rx', None), ('tok', 'hub', 'hdrv', IDLE, 'b'), ('d', 'w_ev', 'q_hub', '排队中 · 等 kworker', 'g', 'hub'),
           ('note', 'hep', '空 · urb 已交还'), ('f', 0, 'dwc2_hub_urb：IDLE · 驱动持有'), ('f', 2, 'Hub 口 3：已断开，变化位待读'),
-          arrows=[('dev.l:0.7', 'hc.r:0.7', 'DATA 08', ORA), ('hc.l:0.15', 'irq.r', 'IRQ 9', RED),
+          arrows=[('dev.l:0.7', 'hc.r:0.7', 'DATA 08', ORA), up('IRQ 9'),
                   ('cb.b:0.7', 'L_hub.t:0.3', 'giveback → complete → queue_work(event)', ORA)], hl=['dev']),
         S('dwc2_hub_event_worker：GET_STATUS(3) = 没连接 → reprobe：HAINTMSK = 0，interrupt_rx[] 的 inflight / pending 清零（通道 6 静默）',
           '先让 HCD 停止产生中断，再调驱动的 remove：否则另一个 CPU 可能还在用旧 URB 走通道 6 的快路径。',
@@ -1175,8 +1186,8 @@ def dyn_svg(h, beats, k):
         cover_svg(h, key, s, d)
     for i, (state, detail, c) in enumerate(b['cpu']):
         fg, bg = DCOLS[c]
-        y = R2 + 24 + i * 31
-        R(240, y, 170, 28, bg, fg, 4, 1.3 if c != 'g' else 1, out=d)
+        y = R2 + 22 + i * 30
+        R(240, y, 170, 27, bg, fg, 4, 1.3 if c != 'g' else 1, out=d)
         T(247, y + 12, f'cpu{i} · {state}', 10.5, fg, weight='bold', out=d)
         T(247, y + 24, detail, 9.2, INK if c != 'g' else MUTED, mono=True, out=d, maxw=158)
     for lane, (s, c) in b['th'].items():
@@ -1411,11 +1422,15 @@ def mem_dwc2():
         else:
             R(x + 9, y + 38, WW, DH, 'none', '#e3c9a8', 4, 1, dash=True)
             T(x + 9 + WW / 2, y + 58, 'head →（空）', 9.6, '#c4a98a', 'middle')
+    x, y, w, h = BOX['irq9']
+    R(x, y, w, h, RED_BG, RED, 6, 1.4)
+    T(1452, y + 14, 'IRQ 9 顶半部 · dwc2_irq() · cpu0', 11.5, RED, 'end', 'bold')
+    T(1452, y + 27, '通道 → 读 HAINT、屏蔽 → 排工单；ACK 时直接写 CSPLIT', 9.6, RED, 'end')
     coltitle('sch', 'CPU 调度（4 核）', col=BLUE)
     for i in range(4):
-        R(240, R2 + 24 + i * 31, 170, 28, GRAY_BG, GRAY, 4, 1)
-    T(240, R2 + 162, 'scheduler 挑 RUNNABLE → swtch', 9.6, INK, maxw=176)
-    T(240, R2 + 177, '中断只排工单，不是线程', 9.6, RED, maxw=176)
+        R(240, R2 + 22 + i * 30, 170, 27, GRAY_BG, GRAY, 4, 1)
+    T(240, R2 + 155, 'scheduler 挑 RUNNABLE → swtch', 9.6, INK, maxw=176)
+    T(240, R2 + 170, 'kworker 可以落在任意 CPU', 9.6, MUTED, maxw=176)
     for key, n, rows, tail in (
             ('hq', 7, ['HCCHAR7：DEVADDR 2 · EP1 IN · 中断', 'HCSPLT7 = 0（高速，不 split）', 'HCTSIZ7：1 B · PKTCNT 1 · PID',
                        'HCDMA7 → dwc2_hub_status'], 'HCINT7：XFERCOMPL / NAK / CHHLTD'),
@@ -1424,11 +1439,11 @@ def mem_dwc2():
         coltitle(key, f'通道 {n} 的寄存器（' + ('Hub' if n == 7 else '键盘') + ' EP1 IN）', col=BLUE)
         bx = COLS[key][0]
         for i, r in enumerate(rows):
-            cell(bx + 10, R2 + 24 + i * 20, 220, 20, r, fill='#eef6ff', stroke=BLUE, size=9.4)
+            cell(bx + 10, R2 + 22 + i * 20, 220, 20, r, fill='#eef6ff', stroke=BLUE, size=9.4)
         R(bx + 10, D2SLOT, DW, DH, 'none', '#bfe3df', 4, 1, dash=True)
         T(bx + 10 + DW / 2, D2SLOT + 20, f'（通道 {n} 正在做的事务）', 10, '#9aa5b1', 'middle')
         cell(bx + 10, D2SLOT + 38, 220, 20, tail, fill='#eef6ff', stroke=BLUE, size=9.4)
-        T(bx + 10, D2SLOT + 72, 'CPU 每次重写再 CHENA；做完一个事务就停', 9.6, MUTED, maxw=222)
+        T(bx + 10, D2SLOT + 70, 'CPU 每次重写再 CHENA；做完一个事务就停', 9.6, MUTED, maxw=222)
 
 
 MEM = {'dwc2': mem_dwc2, 'ohci': mem_ohci, 'ehci': mem_ehci, 'xhci': mem_xhci}
@@ -1561,9 +1576,10 @@ def draw_static():
             x, y, w, h_ = BOX[key]
             col = {'bh': BLUE, 'irq': RED, 'wq': BRN}[key]
             bg = {'bh': BLUE_BG, 'irq': RED_BG, 'wq': BRN_BG}[key]
-            if key == 'bh' and hh == 'ohci':
+            moved = (key == 'bh' and hh == 'ohci') or (key == 'irq' and hh == 'dwc2')
+            if moved:
                 col, bg = GRAY, GRAY_BG
-            R(x, y, w, h_, bg, col, 8, 1.4, dash=(key == 'bh' and hh == 'ohci'))
+            R(x, y, w, h_, bg, col, 8, 1.4, dash=moved)
             T(x + 10, y + 21, title, 13, col, weight='bold', maxw=w - 14)
             for i, s in enumerate(lines):
                 T(x + 10, y + 42 + i * 17, s, 11, INK, mono=s.endswith(')') or '_' in s, maxw=w - 14)
