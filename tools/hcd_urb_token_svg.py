@@ -1712,6 +1712,179 @@ def draw_tables(y):
     return y + 54
 
 
+# ------------------------------------------------------------------ dwc2 swimlane timeline (static)
+TL_WINS = [(0.0, 0.8, '① 空闲轮询：键盘 NAK'), (5.0, 5.5, '② 同时：通道 7 问 Hub'), (10.0, 10.8, '③ 下一圈（cpu2 正忙）'),
+           (20.0, 21.4, '④ 按下 l：DATA → 交还 → 重新提交')]
+TL_X0, TL_X1, TL_GAP = 214, 1452, 40
+TL_K = (TL_X1 - TL_X0 - TL_GAP * (len(TL_WINS) - 1)) / sum(b - a for a, b, _ in TL_WINS)
+TL_LANES = [('cpu0', '中断都在这里'), ('cpu1', ''), ('cpu2', ''), ('cpu3', ''), ('通道 6', '键盘 EP1 IN'), ('通道 7', 'Hub EP1 IN'),
+            ('高速总线', '主机 ↔ Hub'), ('全速总线', 'Hub TT ↔ 键盘')]
+TL_LH = 50
+
+
+def tx(t):
+    x = TL_X0
+    for a, b, _ in TL_WINS:
+        if a - 1e-9 <= t <= b + 1e-9:
+            return x + (t - a) * TL_K
+        x += (b - a) * TL_K + TL_GAP
+    raise ValueError(t)
+
+
+def draw_timeline(y0):
+    T(40, y0 + 22, 'dwc2 泳道时间线：CPU 处理工单和通道 / 总线上的事务同时进行，只在“写寄存器”和“中断”两点交汇', 16, INK, weight='bold')
+    T(40, y0 + 42, '横轴是时间（四个窗口，中间省略的几毫秒里通道空闲、CPU 跑别的）；细竖线 = 125 µs 微帧。CPU 上各段的长短是示意，没有实测；'
+      '中断落在 cpu0 是日志里看到的（kbd7: IRQ 9 cpu0）。', 12, MUTED, maxw=1420)
+    top = y0 + 92
+    lane_y = {name: top + i * TL_LH for i, (name, _) in enumerate(TL_LANES)}
+    bot = top + len(TL_LANES) * TL_LH
+    # window headers, microframe grid, breaks
+    x = TL_X0
+    for i, (a, b, title) in enumerate(TL_WINS):
+        w = (b - a) * TL_K
+        R(x, top - 30, w, 22, '#f6f8fa', '#d0d7de', 4, 1)
+        T(x + 6, top - 15, title, 11.5, BRN, weight='bold', maxw=w - 10)
+        t = a
+        while t <= b + 1e-9:
+            gx = tx(t)
+            major = abs((t * 4) - round(t * 4)) < 1e-6
+            o.append(f'<line x1="{gx:.1f}" y1="{top}" x2="{gx:.1f}" y2="{bot}" stroke="{"#d0d7de" if major else "#eef1f4"}" stroke-width="1"/>')
+            if major:
+                T(gx, bot + 14, f'{t:g} ms', 9.5, MUTED, 'middle')
+            t += 0.125
+        x += w
+        if i < len(TL_WINS) - 1:
+            gap_ms = TL_WINS[i + 1][0] - b
+            for dx in (8, 16):
+                o.append(f'<path d="M{x + dx},{top - 4} l8,{bot - top + 8}" stroke="#afb8c1" stroke-width="1.2" fill="none"/>')
+            T(x + TL_GAP / 2, top - 34, f'…{gap_ms:g} ms…', 9.5, MUTED, 'middle')
+            x += TL_GAP
+    for i, (name, sub) in enumerate(TL_LANES):
+        ly = lane_y[name]
+        R(40, ly, 1420, TL_LH, '#fff' if i % 2 else '#fafbfc', '#eaeef2', 0, 1)
+        col = BLUE if name.startswith('cpu') else (TEAL if name.startswith('通道') else GRAY)
+        T(50, ly + 21, name, 12.5, col, weight='bold')
+        if sub:
+            T(50, ly + 37, sub, 10, MUTED)
+    # vertical lines on top of the lane backgrounds again (lanes were drawn over them)
+    x = TL_X0
+    for i, (a, b, _) in enumerate(TL_WINS):
+        t = a
+        while t <= b + 1e-9:
+            gx = tx(t)
+            major = abs((t * 4) - round(t * 4)) < 1e-6
+            o.append(f'<line x1="{gx:.1f}" y1="{top}" x2="{gx:.1f}" y2="{bot}" stroke="{"#d8dee4" if major else "#eef1f4"}" stroke-width="1"/>')
+            t += 0.125
+
+    KIND = {'irq': (RED, RED_BG), 'kw': (BLUE, BLUE_BG), 'other': (GRAY, GRAY_BG), 'ch': (TEAL, TEAL_BG),
+            'bus': (ORA, ORA_BG), 'tick': (RED, '#fff')}
+
+    def bar(lane, t1, t2, kind, label, pos='up'):
+        fg, bg = KIND[kind]
+        x1, x2 = tx(t1), tx(t2)
+        ly = lane_y[lane]
+        R(x1, ly + 18, max(x2 - x1, 4), 14, bg, fg, 3, 1.2)
+        T(x1 + 1, ly + (13 if pos == 'up' else 45), label, 9.6, fg, weight='bold' if kind != 'other' else 'normal',
+          mono=kind in ('kw', 'irq', 'tick'))
+
+    def arr(t, la, lb, kind, label=None, dt=0.0):
+        col = {'start': BLUE, 'irq': RED, 'wake': ORA}[kind]
+        x1, x2 = tx(t), tx(t + dt)
+        ya = lane_y[la] + (32 if lane_y[la] < lane_y[lb] else 18)
+        yb = lane_y[lb] + (18 if lane_y[la] < lane_y[lb] else 32)
+        dash = ' stroke-dasharray="4 3"' if kind == 'wake' else ''
+        o.append(f'<path d="M{x1:.1f},{ya} L{x2:.1f},{yb}" stroke="{col}" stroke-width="1.5" fill="none"{dash} '
+                 f'marker-end="url(#s{col[1:]})"/>')
+        if label:
+            T(x2 + 3, (ya + yb) / 2 + 3, label, 9.4, col, weight='bold')
+
+    def split_cycle(t0, cpu, lane_cpu_label, result, other_cpu=None, data=False):
+        # kworker writes channel 6 -> SSPLIT/ACK -> IRQ fast path busy-waits 2 uframes -> CSPLIT -> NAK/DATA -> IRQ -> work
+        arr(t0, cpu, '通道 6', 'start')
+        bar('通道 6', t0, t0 + 0.07, 'ch', 'SSPLIT')
+        bar('高速总线', t0 + 0.01, t0 + 0.07, 'bus', 'SSPLIT→ACK')
+        arr(t0 + 0.07, '通道 6', 'cpu0', 'irq')
+        bar('cpu0', t0 + 0.07, t0 + 0.25, 'irq', 'IRQ 快路径：忙等 2 微帧')
+        bar('全速总线', t0 + 0.09, t0 + 0.2, 'bus', 'TT 发 IN → ' + ('DATA0 8 B' if data else 'NAK'))
+        arr(t0 + 0.25, 'cpu0', '通道 6', 'start')
+        bar('通道 6', t0 + 0.25, t0 + 0.32, 'ch', 'CSPLIT', 'down')
+        bar('高速总线', t0 + 0.26, t0 + 0.32, 'bus', 'CSPLIT→' + ('DATA0' if data else 'NAK'), 'down')
+        arr(t0 + 0.32, '通道 6', 'cpu0', 'irq')
+        bar('cpu0', t0 + 0.32, t0 + 0.36, 'irq', 'IRQ：schedule_work', 'down')
+
+    # ① idle poll on channel 6
+    bar('cpu0', 0.0, 0.015, 'tick', 'tick')
+    arr(0.015, 'cpu0', 'cpu3', 'wake', None, 0.02)
+    bar('cpu3', 0.04, 0.09, 'kw', 'periodic_wq：rx_start')
+    bar('cpu1', 0.0, 0.8, 'other', 'sh / 其他进程', 'down')
+    split_cycle(0.09, 'cpu3', 'periodic_wq', 'NAK')
+    arr(0.45, 'cpu0', 'cpu2', 'wake', None, 0.03)
+    bar('cpu2', 0.5, 0.62, 'kw', 'system_wq：NAK → retry(1)', 'up')
+    # ② channel 7 asks the hub while CPUs do other things
+    bar('cpu0', 5.0, 5.015, 'tick', 'tick')
+    arr(5.015, 'cpu0', 'cpu1', 'wake', None, 0.02)
+    bar('cpu1', 5.04, 5.1, 'kw', 'hub_wq：写通道 7')
+    arr(5.1, 'cpu1', '通道 7', 'start')
+    bar('通道 7', 5.1, 5.19, 'ch', 'IN')
+    bar('高速总线', 5.11, 5.19, 'bus', 'IN→Hub NAK')
+    arr(5.19, '通道 7', 'cpu0', 'irq')
+    bar('cpu0', 5.19, 5.22, 'irq', 'IRQ：queue_work', 'down')
+    arr(5.22, 'cpu0', 'cpu1', 'wake', None, 0.03)
+    bar('cpu1', 5.27, 5.36, 'kw', 'hub_wq：NAK → retry(26)', 'down')
+    bar('cpu2', 5.0, 5.5, 'other', 'usbnet 收包 / 其他进程', 'down')
+    # ③ the next round: cpu2 busy, the system_wq kworker lands on cpu1
+    bar('cpu0', 10.0, 10.015, 'tick', 'tick')
+    arr(10.015, 'cpu0', 'cpu3', 'wake', None, 0.02)
+    bar('cpu3', 10.04, 10.09, 'kw', 'periodic_wq：rx_start')
+    bar('cpu2', 10.0, 10.8, 'other', '其他进程占着 cpu2', 'down')
+    split_cycle(10.09, 'cpu3', 'periodic_wq', 'NAK')
+    arr(10.45, 'cpu0', 'cpu1', 'wake', None, 0.03)
+    bar('cpu1', 10.5, 10.62, 'kw', 'system_wq：NAK → retry(1)', 'down')
+    # ④ key press
+    bar('cpu0', 20.0, 20.015, 'tick', 'tick')
+    arr(20.015, 'cpu0', 'cpu3', 'wake', None, 0.02)
+    bar('cpu3', 20.04, 20.09, 'kw', 'periodic_wq：rx_start')
+    split_cycle(20.09, 'cpu3', 'periodic_wq', 'DATA', data=True)
+    o.append(f'<text x="{tx(20.30):.1f}" y="{lane_y["通道 6"] + 13}" font-size="9.6" fill="{ORA}" font-weight="bold">DMA → kbd-&gt;report</text>')
+    arr(20.45, 'cpu0', 'cpu2', 'wake', None, 0.03)
+    bar('cpu2', 20.5, 20.7, 'kw', 'system_wq：giveback → irq_complete', 'down')
+    arr(20.7, 'cpu2', 'cpu1', 'wake', None, 0.04)
+    bar('cpu1', 20.76, 21.0, 'kw', 'usbkbd_wq：KEY_L · 重新提交', 'down')
+    arr(21.0, 'cpu1', '通道 6', 'start')
+    bar('通道 6', 21.0, 21.07, 'ch', 'SSPLIT')
+    bar('高速总线', 21.01, 21.07, 'bus', 'SSPLIT→ACK')
+    arr(21.07, '通道 6', 'cpu0', 'irq')
+    bar('cpu0', 21.07, 21.25, 'irq', 'IRQ 快路径…')
+    bar('全速总线', 21.09, 21.2, 'bus', 'TT 发 IN → NAK')
+    bar('cpu3', 21.08, 21.4, 'other', 'sh：read() 拿到 l', 'down')
+    # legend + takeaways
+    ly = bot + 30
+    items = [(BLUE, '— 写寄存器：CPU 启动通道（写完就走，不等结果）', False), (RED, '— 中断：通道停下 → IRQ 9（cpu0）', False),
+             (ORA, '- - queue_work + wakeup：另一个 CPU 的 scheduler 稍后才挑中 kworker', True)]
+    x = 40
+    for col, s, dash in items:
+        o.append(f'<path d="M{x},{ly - 4} h26" stroke="{col}" stroke-width="2"' + (' stroke-dasharray="4 3"' if dash else '') +
+                 f' marker-end="url(#s{col[1:]})"/>')
+        T(x + 32, ly, s.split(' ', 1)[1], 11, col, weight='bold')
+        x += 40 + tw(s, 11)
+    x = 40
+    for kind, s in (('irq', '中断上下文'), ('kw', 'kworker 执行工单'), ('other', '其他进程'), ('ch', '通道在跑（CHENA → 停）'), ('bus', '总线上的包')):
+        fg, bg = KIND[kind]
+        R(x, ly + 12, 26, 12, bg, fg, 3, 1.2)
+        T(x + 32, ly + 22, s, 11, INK)
+        x += 50 + tw(s, 11)
+    notes = [
+        '· 通道和 Hub 的 TT 在总线上跑的时候，四个 CPU 都在做别的事；两边只在“写寄存器”（蓝）和“中断”（红）两点交汇，数据靠 DMA 直接进 kbd->report。',
+        '· 中断总在 cpu0，工单由 scheduler 放到当时空闲的 CPU：③ 里 cpu2 被别的进程占着，system_wq 的 kworker 就跑在 cpu1 上。',
+        '· split 的 ACK → CSPLIT 在中断里忙等两个微帧（dwc2_wait_frame_delta，最多 500 µs），不经调度器；NAK / 完成则要排工单，晚一点才在线程里处理。'
+        '这段时间 TT 正在全速总线上问键盘。',
+        '· HAINTMSK 握手：dwc2_irq 先屏蔽通道 6，再排工单；下一次写通道（rx_start）才重新打开，所以一次事务只会产生一个工单。',
+    ]
+    for i, s in enumerate(notes):
+        T(40, ly + 48 + i * 18, s, 11.8, INK, maxw=1420)
+    return ly + 48 + len(notes) * 18 + 6
+
+
 # ------------------------------------------------------------------ JS + bake
 JS = r'''
 (function(){
@@ -1791,13 +1964,13 @@ def main():
     o.clear()
     allb = {h: build_beats(h) for h in HCS}
     bottom = draw_static()
-    H = int(draw_tables(bottom + 16) + 10)
+    H = int(draw_tables(draw_timeline(bottom + 16) + 16) + 10)
     dyns = {h: [dyn_svg(h, allb[h], k) for k in range(len(allb[h]))] for h in HCS}
     cols = {INK, MUTED, GREEN, BLUE, YEL, RED, PUR, ORA, GRAY, TEAL, BRN}
     defs = ''.join(f'<marker id="m{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
                    f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in cols) + \
         ''.join(f'<marker id="s{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" '
-                f'orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in (TEAL, PUR, GRAY, BLUE))
+                f'orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in (TEAL, PUR, GRAY, BLUE, RED, ORA))
     style = ('<style>.tk{transition:transform .75s ease, opacity .45s ease;}.btn:hover rect{stroke:#ff8c00;}'
              '.flow{stroke-dasharray:7 5;animation:flow 1s linear infinite;}@keyframes flow{to{stroke-dashoffset:-24;}}</style>')
     static = '\n'.join(o)
