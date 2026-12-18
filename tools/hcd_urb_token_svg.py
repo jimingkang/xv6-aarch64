@@ -1728,6 +1728,154 @@ def draw_tables(y):
     return y + 54
 
 
+# ------------------------------------------------------------------ dwc2 memory map: queues, work items, records, URBs
+def draw_wqmap(y0):
+    T(40, y0 + 22, '队列、工单、记录和 URB：谁指向谁（dwc2 内存快照：键盘刚收到一个按键，IRQ 9 已把工单排进 system_wq）', 16, INK, weight='bold')
+    T(40, y0 + 42, '队列只是一串工单的链表；工单嵌在“记录”结构体里，本身不存 URB；kworker 执行 func(work) 时从工单地址倒推出记录，再从记录里拿 URB。'
+      '字段名都取自 dwc2.c、usbkbd.c、workqueue.h、usb.h。', 12, MUTED, maxw=1420)
+    Y = y0 + 76
+
+    def box(x, y, w, h, title, sub, col, bg):
+        R(x, y, w, h, bg, col, 6, 1.4)
+        T(x + 10, y + 18, title, 12.5, col, weight='bold', mono=True, maxw=w - 16)
+        if sub:
+            T(x + 18 + tw(title, 12.5) * 1.05, y + 18, sub, 10, MUTED, maxw=w - 26 - tw(title, 12.5) * 1.05)
+
+    def fld(x, y, w, s, col=INK, fill='#fff', stroke='#d0d7de', h=20, size=10, bold=False):
+        R(x, y, w, h, fill, stroke, 3, 1)
+        T(x + 6, y + h / 2 + 4, s, size, col, weight='bold' if bold else 'normal', mono=True, maxw=w - 10)
+
+    def path(d, col, dash=False, w=1.5, arrow=True):
+        da = ' stroke-dasharray="5 3"' if dash else ''
+        mk = f' marker-end="url(#s{col[1:]})"' if arrow else ''
+        o.append(f'<path d="{d}" stroke="{col}" stroke-width="{w}" fill="none"{da}{mk}/>')
+
+    for x, t, col in ((40, '队列（struct workqueue）', BRN), (372, '记录（HCD / 驱动的结构体，工单嵌在里面）', BLUE), (850, 'URB（struct urb）', TEAL),
+                      (1172, '怎么读这张图', INK)):
+        T(x, Y - 8, t, 12.5, col, weight='bold')
+
+    # ---- column A: queues
+    QX, QW = 40, 270
+    q = {}
+
+    def queue(key, y, name, workers, note, col=BRN, bg=BRN_BG):
+        box(QX, y, QW, 74, name, workers, col, bg)
+        fld(QX + 10, y + 28, 120, 'head ●', col, bold=True)
+        fld(QX + 136, y + 28, 124, 'tail · lock', col)
+        T(QX + 10, y + 64, note, 10, MUTED, maxw=QW - 20)
+        q[key] = (QX + QW, y + 38)
+    queue('sys', Y, 'system_wq', 'kworker × 4', 'head → interrupt_rx[0].work → NULL')
+    queue('per', Y + 90, 'dwc2_periodic_wq', 'kworker × 1', 'head → NULL（retry 还没到期）')
+    dy = Y + 180
+    box(QX, dy, QW, 74, 'delayed_head', '全局 · workqueue.c', RED, RED_BG)
+    fld(QX + 10, dy + 28, 250, '按 expires 排序 · cpu0 每 10 ms 扫', RED, bold=True)
+    T(QX + 10, dy + 64, '到期 → queue_work(target, &dwork->work)', 10, MUTED, maxw=QW - 20)
+    q['dly'] = (QX + QW, dy + 38)
+    queue('hub', Y + 300, 'dwc2_hub_wq', 'kworker × 1', 'head → NULL（空）')
+    queue('kbd', Y + 470, 'usbkbd_wq', 'kworker × 1', 'head → NULL（giveback 后才挂 rx_work）')
+
+    # ---- column B: records
+    BX, BW = 372, 430
+    r = {}
+
+    def urbfld(y, key, label='urb ●'):
+        fld(BX + BW - 130, y + 28, 120, label, TEAL, bold=True)
+        r[key] = (BX + BW, y + 38)
+    ry = Y
+    box(BX, ry, BW, 150, 'interrupt_rx[0]', 'struct dwc2_interrupt_request · 键盘', BLUE, BLUE_BG)
+    fld(BX + 10, ry + 28, 284, 'inflight=1 · pending=0 · complete_split', INK)
+    urbfld(ry, 'k_urb')
+    fld(BX + 10, ry + 54, 410, 'work: func=dwc2_interrupt_urb_work · next=NULL · pending=1', BRN, '#fff8ec', BRN, h=24, bold=True)
+    fld(BX + 10, ry + 84, 410, 'retry_work: { work: func=dwc2_interrupt_retry_work }', RED, '#fff', RED, h=24)
+    fld(BX + 10, ry + 112, 410, '  next · target=&dwc2_periodic_wq · expires · delayed=0', RED, '#fff', '#f0b8b8', h=22)
+    k_work_y, k_hdr_y = ry + 66, ry + 18
+    ry = Y + 166
+    box(BX, ry, BW, 112, 'interrupt_rx[1]', 'struct dwc2_interrupt_request · 鼠标', BLUE, BLUE_BG)
+    fld(BX + 10, ry + 28, 284, 'inflight=0 · pending=1（等通道 6 空出来）', INK)
+    urbfld(ry, 'm_urb')
+    fld(BX + 10, ry + 54, 410, 'work: func=dwc2_interrupt_urb_work · 不在任何队列', MUTED, h=22)
+    fld(BX + 10, ry + 82, 410, 'retry_work: expires = now+1 · delayed=1 · next ●', RED, '#fff', RED, h=22, bold=True)
+    m_retry_y = ry + 93
+    ry = Y + 294
+    box(BX, ry, BW, 84, '全局工单', '不在任何记录里，也不指向 URB', GRAY, GRAY_BG)
+    fld(BX + 10, ry + 28, 410, 'dwc2_hub_event_work: func=dwc2_hub_event_worker', MUTED, h=22)
+    fld(BX + 10, ry + 54, 410, 'dwc2_hub_retry_work: target=&dwc2_hub_wq · now+26', RED, '#fff', RED, h=22, bold=True)
+    g_retry_y = ry + 65
+    ry = Y + 394
+    box(BX, ry, BW, 60, 'hub_interrupt_rx', 'struct dwc2_hub_request · Hub', BLUE, BLUE_BG)
+    fld(BX + 10, ry + 28, 284, 'active=1 · work: func=dwc2_hub_urb_work', MUTED)
+    urbfld(ry, 'h_urb')
+    ry = Y + 470
+    box(BX, ry, BW, 84, 'kbd', 'struct usbkbd_state · usbkbd 驱动', ORA, ORA_BG)
+    fld(BX + 10, ry + 28, 284, 'report[64]（DMA 写到这里）', INK)
+    urbfld(ry, 'kb_urb', 'irq_urb ●')
+    fld(BX + 10, ry + 54, 410, 'rx_work: func=usbkbd_rx_work · giveback 后才排进 usbkbd_wq', BRN, '#fff', BRN, h=22)
+    kb_rx_y, kb_y = ry + 65, ry
+
+    # ---- column C: URBs
+    CX, CW = 850, 290
+    u = {}
+
+    def urb(key, y, name, rows):
+        h = 30 + len(rows) * 24
+        box(CX, y, CW, h, name, '', TEAL, TEAL_BG)
+        for i, (t, col) in enumerate(rows):
+            fld(CX + 10, y + 28 + i * 24, CW - 20, t, col, h=20)
+        u[key] = (CX, y + 18)
+        return y + h
+    urb('K', Y, 'kbd->irq_urb  K', [('dev=键盘 · endpoint=1 IN · interval=10', INK), ('transfer_buffer ● → kbd->report', MUTED),
+                                   ('complete = usbkbd_irq_complete', ORA), ('context ● → kbd', ORA), ('state = SUBMITTED（HCD 持有）', TEAL)])
+    urb('M', Y + 166, '鼠标的 irq_urb  M', [('complete = usbmouse 的回调', ORA), ('state = SUBMITTED', TEAL)])
+    hb = urb('H', Y + 394, 'dwc2_hub_urb  H', [('transfer_buffer → dwc2_hub_status', MUTED), ('complete = dwc2_hub_urb_complete', ORA)])
+
+    # ---- arrows
+    # queue links (brown / red)
+    x1, y1 = q['sys']
+    path(f'M{x1},{y1} L{x1 + 26},{y1} L{x1 + 26},{k_work_y} L{BX + 8},{k_work_y}', BRN, w=1.8)
+    x1, y1 = q['dly']
+    path(f'M{x1},{y1} L{x1 + 26},{y1} L{x1 + 26},{m_retry_y} L{BX + 8},{m_retry_y}', RED, w=1.6)
+    xn = BX + BW
+    path(f'M{xn - 12},{m_retry_y} L{xn + 14},{m_retry_y} L{xn + 14},{g_retry_y} L{xn - 2},{g_retry_y}', RED, w=1.5)
+    T(xn + 11, Y + 290, 'next', 9.5, RED, 'end', 'bold')
+    x1, y1 = q['kbd']
+    path(f'M{x1},{y1} L{x1 + 26},{y1} L{x1 + 26},{kb_rx_y} L{BX + 8},{kb_rx_y}', BRN, dash=True, w=1.4)
+    T(x1 + 30, kb_rx_y + 16, '下一步', 9.5, BRN)
+    # offsetof: work -> its record (left side, purple)
+    path(f'M{BX + 8},{k_work_y - 8} C{BX - 24},{k_work_y - 12} {BX - 24},{k_hdr_y - 4} {BX + 4},{k_hdr_y - 8}', PUR, dash=True, w=1.5)
+    T(BX - 4, k_work_y + 22, 'offsetof 倒推回记录', 9.5, PUR, 'end', 'bold')
+    # record.urb -> URB (teal), straight right
+    for a_, b_ in (('k_urb', 'K'), ('m_urb', 'M'), ('h_urb', 'H')):
+        x1, y1 = r[a_]; x2, y2 = u[b_]
+        path(f'M{x1},{y1} L{CX - 24},{y1} L{CX - 24},{y2} L{CX - 2},{y2}', TEAL, w=1.6)
+    T(CX - 46, u['K'][1] + 34, 'HCD', 9.5, TEAL, weight='bold')
+    T(CX - 46, u['K'][1] + 46, '指着', 9.5, TEAL, weight='bold')
+    x1, y1 = r['kb_urb']
+    path(f'M{x1},{y1} L{CX - 12},{y1} L{CX - 12},{u["K"][1] + 40} L{CX - 2},{u["K"][1] + 40}', TEAL, w=1.6)
+    T(x1 + 6, y1 - 5, '驱动也指着同一个 K', 9.5, TEAL, weight='bold')
+    # K.context / transfer_buffer -> kbd (orange)
+    yo = kb_y + 70
+    path(f'M{CX + CW},{Y + 112} L{CX + CW + 14},{Y + 112} L{CX + CW + 14},{yo} L{BX + BW + 2},{yo}', ORA, dash=True, w=1.5)
+    T(CX + 4, yo + 16, 'K 的 context → kbd · transfer_buffer → kbd->report', 10, ORA, weight='bold')
+
+    # ---- column D: how to read
+    DX = 1172
+    notes = [
+        ('① 队列 = 链表', BRN, ['head / next 指向的就是嵌在记录里的', 'work_struct 本身，不拷贝、不装 URB。']),
+        ('② 工单 → 记录 → URB', PUR, ['kworker 调 func(work)；func 用 offsetof', '从工单地址倒推出记录（container_of），', '再读 record->urb。']),
+        ('③ 一个记录 ↔ 一个 URB', BLUE, ['每个记录固定 1–2 个工单（work、retry_work）；', '已在排队时再排只置 pending / rerun，', '所以一个 URB 在一条队列里最多一个工单。']),
+        ('④ 定时工单先挂 delayed_head', RED, ['retry_work 用自己的 next 串在全局链表上，', '到期才被 cpu0 的时钟搬进 target 队列。']),
+        ('⑤ 全局工单不绑 URB', GRAY, ['dwc2_hub_event_work 读 dwc2_hub_status 的', '端口位图逐口处理，和哪个 URB 无关。']),
+        ('⑥ URB 怎么连回驱动', ORA, ['giveback 调 urb->complete(urb)；', 'usbkbd_irq_complete 用 urb->context 找到 kbd，', '再 queue_work(&usbkbd_wq, &kbd->rx_work)。']),
+    ]
+    yy = Y + 6
+    for head, col, lines in notes:
+        T(DX, yy, head, 12, col, weight='bold')
+        for i, t in enumerate(lines):
+            T(DX, yy + 17 + i * 15, t, 10.5, INK, maxw=1462 - DX)
+        yy += 24 + len(lines) * 15 + 10
+    return max(Y + 560, yy) + 10
+
+
 # ------------------------------------------------------------------ dwc2 zoom figure: three real-scale levels + channel ownership
 ZX0, ZX1 = 200, 1440
 ZOWN = {'free': ('#f6f8fa', '#d0d7de'), 'cpu': (BLUE_BG, BLUE), 'hw': (TEAL_BG, TEAL), 'done': (ORA_BG, ORA),
@@ -2135,13 +2283,13 @@ def main():
     o.clear()
     allb = {h: build_beats(h) for h in HCS}
     bottom = draw_static()
-    H = int(draw_tables(draw_timeline(draw_zoom(bottom + 16) + 16) + 16) + 10)
+    H = int(draw_tables(draw_timeline(draw_zoom(draw_wqmap(bottom + 16) + 16) + 16) + 16) + 10)
     dyns = {h: [dyn_svg(h, allb[h], k) for k in range(len(allb[h]))] for h in HCS}
     cols = {INK, MUTED, GREEN, BLUE, YEL, RED, PUR, ORA, GRAY, TEAL, BRN}
     defs = ''.join(f'<marker id="m{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
                    f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in cols) + \
         ''.join(f'<marker id="s{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" '
-                f'orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in (TEAL, PUR, GRAY, BLUE, RED, ORA))
+                f'orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>' for c in (TEAL, PUR, GRAY, BLUE, RED, ORA, BRN))
     style = ('<style>.tk{transition:transform .75s ease, opacity .45s ease;}.btn:hover rect{stroke:#ff8c00;}'
              '.flow{stroke-dasharray:7 5;animation:flow 1s linear infinite;}@keyframes flow{to{stroke-dashoffset:-24;}}</style>')
     static = '\n'.join(o)

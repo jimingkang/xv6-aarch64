@@ -494,7 +494,16 @@ OHCI 的 ED/TD + HCCA 32 项中断表、EHCI 的 QH/qTD 异步环 + 1024 项帧�
 * **拔出**：键盘端点先报错（OHCI `-ETIME`，EHCI / xHCI `-EPROTO`），`usb_kbd_irq` 照样重提交，直到 `hub_event` 发现断开。
 * **kill**：`usb_kill_urb` 先置 `urb->unlinked = -ENOENT`，等主控放手：OHCI 等 SF 中断，EHCI 等 hrtimer，xHCI 发 Stop Endpoint 命令。之后照样调回调，`status = -ENOENT`，回调看到就不再提交。本项目的 `dwc2_kill_urb` 不调回调。
 
-逐拍演示一拍只是一个快照，看不出 CPU 和通道各自的节奏。图下面先是一张 dwc2 的“放大镜”，三层都按真实比例：
+逐拍演示下面先是一张 dwc2 的内存快照，画队列、工单、记录和 URB 谁指向谁（键盘刚收到一个按键、IRQ 9 已排好工单的那一刻）：
+
+* 队列（`struct workqueue`）只是一串工单的链表：`head` / `next` 指向的就是嵌在记录里的 `work_struct` 本身，不拷贝，也不装 URB。
+* 工单嵌在“记录”里：HCD 的 `interrupt_rx[i]`（`struct dwc2_interrupt_request`，含 `urb`、`work`、`retry_work`）、`hub_interrupt_rx`，驱动的 `kbd`（`struct usbkbd_state`，含 `irq_urb`、`rx_work`）。kworker 调 `func(work)`，`func` 用 `offsetof` 从工单地址倒推出记录，再读 `record->urb`。
+* 一个记录对应一个 URB 和固定的一两个工单；已在排队时再排只置 `pending` / `rerun`，所以一个 URB 在一条队列里最多一个工单。
+* 定时工单先用自己的 `next` 串在全局 `delayed_head` 上，到期才被 cpu0 的时钟搬进 `target` 队列。
+* `dwc2_hub_event_work`、`dwc2_hub_retry_work` 是全局工单，不在任何记录里，也不指向 URB。
+* 同一个 URB（键盘的 K）被两处指着：驱动的 `kbd->irq_urb` 和提交后 HCD 记录的 `urb`。URB 再经 `context` 和 `transfer_buffer` 指回 `kbd` 和 `kbd->report`，giveback 时 `usbkbd_irq_complete` 就是靠 `urb->context` 找到 `kbd`，把 `kbd->rx_work` 排进 `usbkbd_wq`。
+
+逐拍演示一拍只是一个快照，也看不出 CPU 和通道各自的节奏。所以接着是一张 dwc2 的“放大镜”，三层都按真实比例：
 
 1. 两个键盘轮询周期（20 ms）：每 10 ms 里只有约 0.3 ms 有事务，CPU 花在 USB 上约 0.19 ms（单核约 2%，大头是 cpu0 中断里的忙等），其余时间四个核都在跑别的。
 2. 放大其中一次事务（400 µs，按 125 µs 微帧画格）：kworker 写完寄存器就睡；SSPLIT 的 ACK 触发 IRQ 9，cpu0 在中断里等到微帧 n+2 发 CSPLIT；TT 同时在全速总线上问键盘；CSPLIT 的 NAK 再触发 IRQ 9 排工单，system_wq 的 kworker 来取结果、放开通道。
