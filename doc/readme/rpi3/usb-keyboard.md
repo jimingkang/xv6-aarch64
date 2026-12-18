@@ -17,6 +17,7 @@
 | [images/dwc2-channel-queues.svg](images/dwc2-channel-queues.svg) | DWC2 通道“队列”收发图（对照 tiny210 的 ehci-qh-queues）：ch0 控制、ch6 + interrupt_rx[4]、完成路径、ch7、EHCI/DWC2 对照 |
 | [videos/usbkbd-packets-3bplus.mp4](videos/usbkbd-packets-3bplus.mp4)（新版带泳道+队列定位：`-540p.mp4`，压缩版 `-small.mp4`；不带定位的旧 1080p 版为本文件） | 3B+ 真机逐包动画：每个令牌/数据/握手包和通道寄存器逐位解释 + 函数调用链，`tools/manim/rpi3_usbkbd_packets_anim.py` |
 | [videos/dwc2-channel-queues.mp4](videos/dwc2-channel-queues.mp4) | DWC2 通道队列动画，`tools/manim/rpi3_dwc2_queues_anim.py` |
+| [videos/dwc2-cpu-channel.mp4](videos/dwc2-cpu-channel.mp4)（视频不入库，按下面命令生成） | **CPU 操作队列、寄存器控制通道**：hcd-urb-token.svg 的 dwc2 结构图（工作队列 / IRQ 9 / 4 个 CPU / 通道 7、6、0 寄存器 / 总线）和泳道时间线合在一起联动：上半屏看工单进队、kworker 出队写寄存器、通道停下打 IRQ 9，下半屏同步画出时间轴；四段：空闲 NAK、通道 7 问 Hub、按下 l、控制传输轮询通道 0，`tools/manim/rpi3_dwc2_cpu_channel_anim.py` |
 | [videos/usbkbd-flow.mp4](videos/usbkbd-flow.mp4) | manim 动画（约 2 分钟），源码 `tools/manim/rpi3_usbkbd_anim.py` |
 | [logs/qemu-usbkbd-trace2.log](logs/qemu-usbkbd-trace2.log) | QEMU 全量日志（USBKBD_TRACE=2，键入 `echo Hi`） |
 | [logs/qemu-usbkbd-trace3-idle.log](logs/qemu-usbkbd-trace3-idle.log) | USBKBD_TRACE=3 下的空闲轮询（NAK）片段 |
@@ -660,6 +661,8 @@ python3 tools/rpi3_usbkbd_reg_steps.py      # images/usbkbd-reg-steps.svg + usbk
 python3 tools/rpi3_usbkbd_comm_steps_anim.py  # images/usbkbd-comm-steps-anim.svg + usbkbd-comm-steps-anim.html（顶部嵌 usbkbd-comm.svg）
 manim -qh --media_dir build/manim tools/manim/rpi3_usbkbd_comm_anim.py UsbKbdComm
 cp build/manim/videos/rpi3_usbkbd_comm_anim/1080p60/UsbKbdComm.mp4 doc/readme/rpi3/videos/usbkbd-comm.mp4
+manim -qh --media_dir build/manim tools/manim/rpi3_dwc2_cpu_channel_anim.py Dwc2CpuChannel
+cp build/manim/videos/rpi3_dwc2_cpu_channel_anim/1080p60/Dwc2CpuChannel.mp4 doc/readme/rpi3/videos/dwc2-cpu-channel.mp4
 ```
 
 SVG 里的日志行是从 `logs/qemu-usbkbd-trace2.log` 按正则抽取的，重新跑 QEMU 后再生成即可同步。
