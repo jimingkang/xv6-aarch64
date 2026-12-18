@@ -1729,11 +1729,11 @@ def draw_tables(y):
 
 
 # ------------------------------------------------------------------ dwc2 swimlane timeline (static)
-TL_WINS = [(0.0, 0.8, '① 空闲轮询：键盘 NAK'), (5.0, 5.5, '② 同时：通道 7 问 Hub'), (10.0, 10.8, '③ 下一圈（cpu2 正忙）'),
-           (20.0, 21.4, '④ 按下 l：DATA → 交还 → 重新提交')]
+TL_WINS = [(0.0, 0.8, '① 空闲轮询：键盘 NAK'), (5.0, 5.5, '② 通道 7 问 Hub'), (10.0, 10.8, '③ 下一圈（cpu2 正忙）'),
+           (20.0, 21.4, '④ 按下 l：DATA → 交还 → 重新提交'), (30.0, 31.0, '⑤ 控制传输：CPU 轮询通道 0')]
 TL_X0, TL_X1, TL_GAP = 214, 1452, 40
 TL_K = (TL_X1 - TL_X0 - TL_GAP * (len(TL_WINS) - 1)) / sum(b - a for a, b, _ in TL_WINS)
-TL_LANES = [('cpu0', '中断都在这里'), ('cpu1', ''), ('cpu2', ''), ('cpu3', ''), ('通道 6', '键盘 EP1 IN'), ('通道 7', 'Hub EP1 IN'),
+TL_LANES = [('cpu0', '中断都在这里'), ('cpu1', ''), ('cpu2', ''), ('cpu3', ''), ('通道 0', '控制 · 不开中断'), ('通道 6', '键盘 EP1 IN'), ('通道 7', 'Hub EP1 IN'),
             ('高速总线', '主机 ↔ Hub'), ('全速总线', 'Hub TT ↔ 键盘')]
 TL_LH = 50
 
@@ -1749,8 +1749,8 @@ def tx(t):
 
 def draw_timeline(y0):
     T(40, y0 + 22, 'dwc2 泳道时间线：CPU 处理工单和通道 / 总线上的事务同时进行，只在“写寄存器”和“中断”两点交汇', 16, INK, weight='bold')
-    T(40, y0 + 42, '横轴是时间（四个窗口，中间省略的几毫秒里通道空闲、CPU 跑别的）；细竖线 = 125 µs 微帧。CPU 上各段的长短是示意，没有实测；'
-      '中断落在 cpu0 是日志里看到的（kbd7: IRQ 9 cpu0）。', 12, MUTED, maxw=1420)
+    T(40, y0 + 42, '横轴是时间（五个窗口，中间省略的几毫秒里通道空闲、CPU 跑别的）；细竖线 = 125 µs 微帧。CPU 上各段的长短是示意，没有实测；'
+      '中断落在 cpu0 是日志里看到的（kbd7: IRQ 9 cpu0）。⑤ 是例外：控制传输不开中断，CPU 原地轮询通道。', 12, MUTED, maxw=1420)
     top = y0 + 92
     lane_y = {name: top + i * TL_LH for i, (name, _) in enumerate(TL_LANES)}
     bot = top + len(TL_LANES) * TL_LH
@@ -1793,7 +1793,7 @@ def draw_timeline(y0):
             t += 0.125
 
     KIND = {'irq': (RED, RED_BG), 'kw': (BLUE, BLUE_BG), 'other': (GRAY, GRAY_BG), 'ch': (TEAL, TEAL_BG),
-            'bus': (ORA, ORA_BG), 'tick': (RED, '#fff')}
+            'bus': (ORA, ORA_BG), 'tick': (RED, '#fff'), 'spin': (PUR, PUR_BG)}
 
     def bar(lane, t1, t2, kind, label, pos='up'):
         fg, bg = KIND[kind]
@@ -1801,14 +1801,14 @@ def draw_timeline(y0):
         ly = lane_y[lane]
         R(x1, ly + 18, max(x2 - x1, 4), 14, bg, fg, 3, 1.2)
         T(x1 + 1, ly + (13 if pos == 'up' else 45), label, 9.6, fg, weight='bold' if kind != 'other' else 'normal',
-          mono=kind in ('kw', 'irq', 'tick'))
+          mono=kind in ('kw', 'irq', 'tick', 'spin'))
 
     def arr(t, la, lb, kind, label=None, dt=0.0):
-        col = {'start': BLUE, 'irq': RED, 'wake': ORA}[kind]
+        col = {'start': BLUE, 'irq': RED, 'wake': ORA, 'poll': PUR}[kind]
         x1, x2 = tx(t), tx(t + dt)
         ya = lane_y[la] + (32 if lane_y[la] < lane_y[lb] else 18)
         yb = lane_y[lb] + (18 if lane_y[la] < lane_y[lb] else 32)
-        dash = ' stroke-dasharray="4 3"' if kind == 'wake' else ''
+        dash = {'wake': ' stroke-dasharray="4 3"', 'poll': ' stroke-dasharray="1.5 2.5"'}.get(kind, '')
         o.append(f'<path d="M{x1:.1f},{ya} L{x2:.1f},{yb}" stroke="{col}" stroke-width="1.5" fill="none"{dash} '
                  f'marker-end="url(#s{col[1:]})"/>')
         if label:
@@ -1873,18 +1873,36 @@ def draw_timeline(y0):
     bar('cpu0', 21.07, 21.25, 'irq', 'IRQ 快路径…')
     bar('全速总线', 21.09, 21.2, 'bus', 'TT 发 IN → NAK')
     bar('cpu3', 21.08, 21.4, 'other', 'sh：read() 拿到 l', 'down')
+    # ⑤ control transfer on channel 0: no IRQ, the hub kworker spins on HCINT; channel 6 keeps going on IRQs meanwhile
+    bar('cpu1', 30.0, 30.05, 'kw', 'hub_event_worker')
+    bar('cpu1', 30.05, 30.68, 'spin', 'GET_STATUS：一直读 HCINT，不睡', 'down')
+    for t1, t2, lab, pos in ((30.05, 30.09, 'SETUP', 'up'), (30.22, 30.26, 'IN→NAK', 'down'),
+                             (30.45, 30.49, 'IN→4 B', 'up'), (30.62, 30.66, 'OUT', 'down')):
+        arr(t1, 'cpu1', '通道 0', 'start')
+        bar('通道 0', t1, t2, 'ch', lab, pos)
+        bar('高速总线', t1 + 0.005, t2, 'bus', '')
+        arr(t2, '通道 0', 'cpu1', 'poll')
+    bar('cpu1', 30.68, 30.78, 'kw', '')
+    bar('cpu0', 30.0, 30.015, 'tick', 'tick')
+    arr(30.015, 'cpu0', 'cpu3', 'wake', None, 0.02)
+    bar('cpu3', 30.04, 30.1, 'kw', 'periodic_wq')
+    split_cycle(30.1, 'cpu3', 'periodic_wq', 'NAK')
+    arr(30.46, 'cpu0', 'cpu2', 'wake', None, 0.03)
+    bar('cpu2', 30.51, 30.63, 'kw', 'system_wq：retry(1)', 'down')
     # legend + takeaways
     ly = bot + 30
     items = [(BLUE, '— 写寄存器：CPU 启动通道（写完就走，不等结果）', False), (RED, '— 中断：通道停下 → IRQ 9（cpu0）', False),
-             (ORA, '- - queue_work + wakeup：另一个 CPU 的 scheduler 稍后才挑中 kworker', True)]
+             (ORA, '- - queue_work + wakeup：另一个 CPU 的 scheduler 稍后才挑中 kworker', True),
+             (PUR, '⋯ 轮询：CPU 自己读 HCINT（控制传输）', 'dot')]
     x = 40
     for col, s, dash in items:
-        o.append(f'<path d="M{x},{ly - 4} h26" stroke="{col}" stroke-width="2"' + (' stroke-dasharray="4 3"' if dash else '') +
+        o.append(f'<path d="M{x},{ly - 4} h26" stroke="{col}" stroke-width="2"' +
+                 (' stroke-dasharray="1.5 2.5"' if dash == 'dot' else ' stroke-dasharray="4 3"' if dash else '') +
                  f' marker-end="url(#s{col[1:]})"/>')
         T(x + 32, ly, s.split(' ', 1)[1], 11, col, weight='bold')
         x += 40 + tw(s, 11)
     x = 40
-    for kind, s in (('irq', '中断上下文'), ('kw', 'kworker 执行工单'), ('other', '其他进程'), ('ch', '通道在跑（CHENA → 停）'), ('bus', '总线上的包')):
+    for kind, s in (('irq', '中断上下文'), ('kw', 'kworker 执行工单'), ('other', '其他进程'), ('ch', '通道在跑（CHENA → 停）'), ('bus', '总线上的包'), ('spin', '空转等通道')):
         fg, bg = KIND[kind]
         R(x, ly + 12, 26, 12, bg, fg, 3, 1.2)
         T(x + 32, ly + 22, s, 11, INK)
@@ -1895,6 +1913,8 @@ def draw_timeline(y0):
         '· split 的 ACK → CSPLIT 在中断里忙等两个微帧（dwc2_wait_frame_delta，最多 500 µs），不经调度器；NAK / 完成则要排工单，晚一点才在线程里处理。'
         '这段时间 TT 正在全速总线上问键盘。',
         '· HAINTMSK 握手：dwc2_irq 先屏蔽通道 6，再排工单；下一次写通道（rx_start）才重新打开，所以一次事务只会产生一个工单。',
+        '· ⑤ 控制传输（通道 0）从不打开 HAINTMSK：Hub kworker 写完 CHENA 后在 channel_xfer() 里反复读 HCINT（紫色点线），NAK 就 udelay(100) 重发；',
+        '  SETUP、数据、状态三个阶段一路空转到底，cpu1 干不了别的。同一时间通道 6 的键盘轮询照样走中断和工单，其他 CPU 也不受影响。',
     ]
     for i, s in enumerate(notes):
         T(40, ly + 48 + i * 18, s, 11.8, INK, maxw=1420)

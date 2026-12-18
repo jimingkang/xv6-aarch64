@@ -494,11 +494,12 @@ OHCI 的 ED/TD + HCCA 32 项中断表、EHCI 的 QH/qTD 异步环 + 1024 项帧�
 * **拔出**：键盘端点先报错（OHCI `-ETIME`，EHCI / xHCI `-EPROTO`），`usb_kbd_irq` 照样重提交，直到 `hub_event` 发现断开。
 * **kill**：`usb_kill_urb` 先置 `urb->unlinked = -ENOENT`，等主控放手：OHCI 等 SF 中断，EHCI 等 hrtimer，xHCI 发 Stop Endpoint 命令。之后照样调回调，`status = -ENOENT`，回调看到就不再提交。本项目的 `dwc2_kill_urb` 不调回调。
 
-逐拍演示一拍只是一个快照，看不出 CPU 和通道在时间上重叠。所以图下面另画了一张 dwc2 的泳道时间线，纵轴是 cpu0–cpu3、通道 6 / 7、高速总线（主机 ↔ Hub）和全速总线（Hub TT ↔ 键盘），横轴取四个窗口：空闲轮询、通道 7 问 Hub、下一圈、按键。从图上能看出：
+逐拍演示一拍只是一个快照，看不出 CPU 和通道在时间上重叠。所以图下面另画了一张 dwc2 的泳道时间线，纵轴是 cpu0–cpu3、通道 0 / 6 / 7、高速总线（主机 ↔ Hub）和全速总线（Hub TT ↔ 键盘），横轴取五个窗口：空闲轮询、通道 7 问 Hub、下一圈、按键、控制传输。从图上能看出：
 
 * 通道和 TT 在总线上跑的时候，CPU 在做别的事。两边只在两点交汇：写寄存器（CPU 启动通道，写完就走）和中断（通道停下，IRQ 9 落在 cpu0）。
 * split 的 ACK → CSPLIT 在中断里忙等两个微帧（`dwc2_wait_frame_delta`），不经调度器。NAK 和完成则要排工单，由 scheduler 稍后放到空闲 CPU 的 kworker 上处理。
 * `dwc2_irq` 先屏蔽通道的 HAINTMSK 位，下一次写通道时才打开，所以一次事务只产生一个工单。
+* 例外是同步传输。控制传输（通道 0：枚举、Hub 端口 `GET_STATUS` 等）从不打开 HAINTMSK，`channel_xfer()` 写完 CHENA 后原地读 HCINT，NAK 时 `udelay(100)` 重发，SETUP、数据、状态三个阶段由调用它的线程（比如 Hub kworker）一路空转到底；第五个窗口画的就是这种情况，同一时间通道 6 的键盘轮询照样走中断。同步批量传输（`dwc2_usb_bulk`）和 usbnet 发包（`dwc2_cdc_xmit`，持着 `usb_lock`）也是这样等的。
 
 xHCI 还画了 Command Ring 上的命令：Enable Slot、Address Device、Configure Endpoint、Stop Endpoint、Set TR Dequeue、Disable Slot。图下面有两张表：URB 各字段一生的变化，以及四种主控 HCD 那一侧的对照（`python3 tools/hcd_urb_token_svg.py` 生成）：
 
