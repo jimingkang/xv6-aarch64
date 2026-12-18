@@ -1876,6 +1876,174 @@ def draw_wqmap(y0):
     return max(Y + 560, yy) + 10
 
 
+# ------------------------------------------------------------------ Linux HCDs: queues, URB, hcpriv, DMA descriptor queues
+def draw_wqmap_linux(y0):
+    T(40, y0 + 22, 'OHCI / EHCI / xHCI 的同一张图：进度记在主控读的描述符里，完成时顺着描述符里的 urb 指针找回 URB', 16, INK, weight='bold')
+    T(40, y0 + 42, '四栏和上面 dwc2 那张对应：软件队列 · URB · HCD 私有结构（urb->hcpriv）· 主控用 DMA 读写的队列。紫色虚线是“从描述符找回 URB”的那根指针；'
+      '字段名按 Linux 的 ohci / ehci / xhci 驱动和 hcd.c、hub.c。', 12, MUTED, maxw=1420)
+
+    def box(x, y, w, h, title, sub, col, bg):
+        R(x, y, w, h, bg, col, 6, 1.4)
+        T(x + 10, y + 17, title, 12, col, weight='bold', mono=True, maxw=w - 16)
+        if sub:
+            T(x + 18 + tw(title, 12) * 1.05, y + 17, sub, 9.5, MUTED, maxw=w - 26 - tw(title, 12) * 1.05)
+
+    def fld(x, y, w, s, col=INK, fill='#fff', stroke='#d0d7de', h=19, size=9.6, bold=False):
+        R(x, y, w, h, fill, stroke, 3, 1)
+        T(x + 5, y + h / 2 + 3.6, s, size, col, weight='bold' if bold else 'normal', mono=True, maxw=w - 8)
+
+    def path(d, col, dash=False, w=1.5):
+        da = ' stroke-dasharray="5 3"' if dash else ''
+        o.append(f'<path d="{d}" stroke="{col}" stroke-width="{w}" fill="none"{da} marker-end="url(#s{col[1:]})"/>')
+
+    AX, AW, BX, BW, CX, CW = 40, 240, 300, 250, 570, 300
+    y = y0 + 58
+    for x, t, col in ((AX, '软件队列', BRN), (BX, 'URB（struct urb）', TEAL), (CX, 'HCD 私有（urb->hcpriv）', BLUE), (890, '主控读写的队列（DMA 内存）', ORA)):
+        T(x, y + 10, t, 12, col, weight='bold')
+    y += 20
+
+    def common(ry, bh):
+        # column A: giveback list (or none) + hub_wq ; column B: the keyboard URB
+        if bh:
+            box(AX, ry, AW, 86, 'hcd->high_prio_bh', 'HCD_BH', BRN, BRN_BG)
+            fld(AX + 8, ry + 26, AW - 16, 'head ● → K（用 urb->urb_list 挂）', BRN, bold=True)
+            T(AX + 8, ry + 62, 'giveback 时才挂上；BH 在软中断里', 9.6, MUTED)
+            T(AX + 8, ry + 76, '取下 → usb_kbd_irq（不能睡）', 9.6, MUTED)
+        else:
+            box(AX, ry, AW, 86, '没有传输队列', '无 HCD_BH', GRAY, GRAY_BG)
+            T(AX + 8, ry + 36, 'WDH → ohci_irq（硬中断）', 9.6, INK)
+            T(AX + 8, ry + 51, '→ update_done_list → takeback_td', 9.6, INK)
+            T(AX + 8, ry + 66, '→ finish_urb → giveback', 9.6, INK)
+            T(AX + 8, ry + 81, '→ usb_kbd_irq 就在硬中断里跑', 9.6, INK)
+        box(AX, ry + 96, AW, 70, 'usb_hub_wq', 'kworker', BRN, BRN_BG)
+        fld(AX + 8, ry + 122, AW - 16, 'head → hub->events（口有变化时）', BRN)
+        T(AX + 8, ry + 158, 'work 嵌在 struct usb_hub，container_of', 9.4, MUTED)
+        box(BX, ry, BW, 140, 'urb  K', 'usbkbd 的 kbd->irq', TEAL, TEAL_BG)
+        fld(BX + 8, ry + 26, BW - 16, 'hcpriv ●', TEAL, bold=True)
+        fld(BX + 8, ry + 48, BW - 16, 'urb_list ∈ ep->urb_list' + ('，之后挂 bh' if bh else ''), INK)
+        fld(BX + 8, ry + 70, BW - 16, 'complete = usb_kbd_irq', ORA)
+        fld(BX + 8, ry + 92, BW - 16, 'context → kbd', ORA)
+        fld(BX + 8, ry + 114, BW - 16, 'transfer_buffer → kbd->new', MUTED)
+        if bh:
+            path(f'M{AX + AW},{ry + 35} L{BX - 2},{ry + 35}', BRN, dash=True)
+        return (BX + BW, ry + 35), (BX + 2, ry + 132)   # hcpriv dot, back-pointer target (bottom-left of K)
+
+    def back(x1, y1, target, ylow, label):
+        tx_, ty_ = target
+        path(f'M{x1},{y1} L{x1},{ylow} L{tx_ + 30},{ylow} L{tx_ + 30},{ty_ + 10}', PUR, dash=True, w=1.6)
+        T(tx_ + 36, ylow - 5, label, 9.6, PUR, weight='bold')
+
+    # ---------------- OHCI
+    ry = y
+    T(40, ry + 14, 'OHCI：HCCA → ED → TD，完成的 TD 由主控串进 done_head', 13, BRN, weight='bold')
+    ry += 22
+    hp, ktgt = common(ry, False)
+    box(CX, ry, CW, 92, 'urb_priv', 'K 的 hcpriv', BLUE, BLUE_BG)
+    fld(CX + 8, ry + 26, CW - 16, 'ed ● → 键盘端点的 ED', BLUE, bold=True)
+    fld(CX + 8, ry + 47, CW - 16, 'length = 1 · td_cnt', INK)
+    fld(CX + 8, ry + 68, CW - 16, 'td[0] ● → K 的 TD', BLUE, bold=True)
+    T(CX, ry + 110, 'ep->hcpriv = ED：端点第一次提交时 ed_get 才建', 9.6, MUTED)
+    path(f'M{hp[0]},{hp[1]} L{CX - 2},{ry + 17}', TEAL)
+    hx, ex, tx2 = 890, 1060, 1260
+    box(hx, ry, 150, 92, 'HCCA', '', ORA, ORA_BG)
+    fld(hx + 8, ry + 26, 134, 'int_table[32] ●', ORA, bold=True)
+    fld(hx + 8, ry + 47, 134, 'done_head ●', ORA, bold=True)
+    fld(hx + 8, ry + 68, 134, 'frame_no', INK)
+    box(ex, ry, 180, 92, 'ED', '键盘端点', ORA, ORA_BG)
+    fld(ex + 8, ry + 26, 164, 'hwHeadP ● → TD', INK)
+    fld(ex + 8, ry + 47, 164, 'hwTailP ● → dummy', INK)
+    fld(ex + 8, ry + 68, 164, 'hwNextED → 下一个 ED', MUTED)
+    box(tx2, ry, 200, 92, 'TD', 'K 的', ORA, ORA_BG)
+    fld(tx2 + 8, ry + 26, 184, 'hwCBP → kbd->new', INK)
+    fld(tx2 + 8, ry + 47, 184, 'hwNextTD → dummy', INK)
+    fld(tx2 + 8, ry + 68, 184, 'urb ● · ed', PUR, bold=True)
+    box(tx2, ry + 104, 200, 30, 'dummy TD', '队尾，主控停在这', GRAY, GRAY_BG)
+    path(f'M{CX + CW},{ry + 36} L{CX + CW + 6},{ry + 36} L{CX + CW + 6},{ry - 8} L{ex + 90},{ry - 8} L{ex + 90},{ry - 2}', BLUE)
+    path(f'M{CX + CW},{ry + 78} L{CX + CW + 12},{ry + 78} L{CX + CW + 12},{ry + 146} L{tx2 + 100},{ry + 146} L{tx2 + 100},{ry + 136}', BLUE)
+    path(f'M{hx + 142},{ry + 36} L{ex - 2},{ry + 36}', ORA)
+    path(f'M{ex + 172},{ry + 36} L{tx2 - 2},{ry + 36}', ORA)
+    path(f'M{hx + 142},{ry + 57} L{hx + 152},{ry + 57} L{hx + 152},{ry + 120} L{tx2 - 30},{ry + 120} L{tx2 - 30},{ry + 64} L{tx2 - 2},{ry + 64}', ORA, dash=True)
+    T(hx + 158, ry + 115, '完成后主控把 TD 串进 done_head', 9.6, ORA, weight='bold')
+    back(tx2 + 190, ry + 78, ktgt, ry + 176, 'td->urb：从 done_head 的 TD 找回 K')
+    y = ry + 196
+
+    # ---------------- EHCI
+    ry = y
+    T(40, ry + 14, 'EHCI：periodic[] 帧表 → QH → qTD，主控把 qTD 的 Active 位清 0', 13, BRN, weight='bold')
+    ry += 22
+    hp, ktgt = common(ry, True)
+    box(CX, ry, CW, 114, 'ehci_qh', 'K 的 hcpriv = ep->hcpriv', BLUE, BLUE_BG)
+    fld(CX + 8, ry + 26, CW - 16, 'hw ● → QH 硬件部分', BLUE, bold=True)
+    fld(CX + 8, ry + 47, CW - 16, 'qtd_list ● → K 的 qTD', BLUE, bold=True)
+    fld(CX + 8, ry + 68, CW - 16, 'intr_node ∈ ehci->intr_qh_list', INK)
+    fld(CX + 8, ry + 89, CW - 16, 'dummy ● · qh_next（影子链）', MUTED)
+    path(f'M{hp[0]},{hp[1]} L{CX - 2},{ry + 17}', TEAL)
+    px, qx, dx_ = 890, 1060, 1260
+    box(px, ry, 150, 70, 'periodic[1024]', '', ORA, ORA_BG)
+    fld(px + 8, ry + 26, 134, 'periodic[i] ● → QH', ORA, bold=True)
+    fld(px + 8, ry + 47, 134, 'pshadow[i]（软件影子）', MUTED)
+    box(qx, ry, 180, 92, 'QH（硬件部分）', '', ORA, ORA_BG)
+    fld(qx + 8, ry + 26, 164, 'hw_next → 下一个 QH', MUTED)
+    fld(qx + 8, ry + 47, 164, 'hw_qtd_next ● → qTD', INK)
+    fld(qx + 8, ry + 68, 164, 'hw_token（overlay）', INK)
+    box(dx_, ry, 200, 92, 'qTD', 'K 的', ORA, ORA_BG)
+    fld(dx_ + 8, ry + 26, 184, 'hw_token：Active=1 → 0', INK)
+    fld(dx_ + 8, ry + 47, 184, 'hw_buf[0] → kbd->new', INK)
+    fld(dx_ + 8, ry + 68, 184, 'urb ● · qtd_list', PUR, bold=True)
+    box(dx_, ry + 104, 200, 30, 'dummy qTD', '', GRAY, GRAY_BG)
+    path(f'M{CX + CW},{ry + 36} L{CX + CW + 6},{ry + 36} L{CX + CW + 6},{ry - 8} L{qx + 90},{ry - 8} L{qx + 90},{ry - 2}', BLUE)
+    path(f'M{CX + CW},{ry + 57} L{CX + CW + 12},{ry + 57} L{CX + CW + 12},{ry + 146} L{dx_ + 100},{ry + 146} L{dx_ + 100},{ry + 136}', BLUE)
+    T(CX + CW + 18, ry + 142, 'qtd_list 也串着 dummy', 9.4, BLUE)
+    path(f'M{px + 142},{ry + 36} L{qx - 2},{ry + 36}', ORA)
+    path(f'M{qx + 172},{ry + 57} L{dx_ - 2},{ry + 57}', ORA)
+    back(dx_ + 190, ry + 78, ktgt, ry + 176, 'qtd->urb：scan_intr 扫 intr_qh_list，看到 Active=0 的 qTD，找回 K')
+    y = ry + 196
+
+    # ---------------- xHCI
+    ry = y
+    T(40, ry + 14, 'xHCI：设备上下文 → 传输环（TRB），完成写进事件环，事件里是 TRB 的地址', 13, BRN, weight='bold')
+    ry += 22
+    hp, ktgt = common(ry, True)
+    box(CX, ry, CW, 92, 'urb_priv', 'K 的 hcpriv', BLUE, BLUE_BG)
+    fld(CX + 8, ry + 26, CW - 16, 'num_tds = 1', INK)
+    fld(CX + 8, ry + 47, CW - 16, 'td[0]: urb ● · td_list ∈ ring->td_list', BLUE, bold=True)
+    fld(CX + 8, ry + 68, CW - 16, 'td[0]: 首 / 尾 TRB ● → 传输环', BLUE, bold=True)
+    box(CX, ry + 100, CW, 40, 'xhci_virt_ep', '', BLUE, BLUE_BG)
+    fld(CX + 120, ry + 110, CW - 128, 'ring ● → 传输环', BLUE, bold=True)
+    path(f'M{hp[0]},{hp[1]} L{CX - 2},{ry + 17}', TEAL)
+    cx_, rx_, ex_ = 890, 1060, 1260
+    box(cx_, ry, 150, 70, 'DCBAA[slot]', '', ORA, ORA_BG)
+    fld(cx_ + 8, ry + 26, 134, '→ 设备上下文', INK)
+    fld(cx_ + 8, ry + 47, 134, 'EP 上下文 TR Deq ●', ORA, bold=True)
+    box(rx_, ry, 180, 92, '传输环', 'xhci_ring', ORA, ORA_BG)
+    fld(rx_ + 8, ry + 26, 164, 'Normal TRB → kbd->new', INK)
+    fld(rx_ + 8, ry + 47, 164, 'enqueue / dequeue', MUTED)
+    fld(rx_ + 8, ry + 68, 164, 'td_list ● → td[0]', BLUE)
+    box(ex_, ry, 200, 70, '事件环', 'interrupter 0', ORA, ORA_BG)
+    fld(ex_ + 8, ry + 26, 184, 'Transfer Event：TRB 地址 ●', INK)
+    fld(ex_ + 8, ry + 47, 184, 'ERDP（CPU 读到哪）', MUTED)
+    path(f'M{CX + CW},{ry + 78} L{rx_ - 2},{ry + 78}', BLUE)
+    path(f'M{CX + CW},{ry + 120} L{CX + CW + 30},{ry + 120} L{CX + CW + 30},{ry + 86} L{rx_ - 2},{ry + 86}', BLUE)
+    path(f'M{cx_ + 142},{ry + 57} L{rx_ - 2},{ry + 57}', ORA)
+    path(f'M{ex_ + 100},{ry + 72} L{ex_ + 100},{ry + 110} L{rx_ + 120},{ry + 110} L{rx_ + 120},{ry + 94}', ORA, dash=True)
+    T(rx_ + 126, ry + 124, '事件指回完成的 TRB', 9.6, ORA, weight='bold')
+    tx_, ty_ = ktgt
+    path(f'M{CX + CW},{ry + 56} L{CX + CW + 16},{ry + 56} L{CX + CW + 16},{ry + 176} L{tx_ + 30},{ry + 176} L{tx_ + 30},{ty_ + 10}', PUR, dash=True, w=1.6)
+    T(tx_ + 36, ry + 171, 'handle_tx_event：按事件里的 TRB 地址在 ring->td_list 里找到 td，td->urb 找回 K', 9.6, PUR, weight='bold')
+    y = ry + 196
+
+    lines = [
+        '· 和 dwc2 对比：dwc2 的进度在软件里（工单 → offsetof → 记录 → urb）；这三种主控的进度在描述符里（TD / qTD / TRB），主控用 DMA 自己沿着链表或环往下走，'
+        'CPU 完成时顺着描述符里的 urb 指针找回 URB。',
+        '· 软件队列只剩两处：giveback 的 BH 链表（EHCI / xHCI 设了 HCD_BH，URB 用自己的 urb_list 挂到 hcd->high_prio_bh），',
+        '  和 Hub 事件的 usb_hub_wq（hub->events 嵌在 struct usb_hub 里，hub_event 用 container_of 找回 hub，和 dwc2 的记录一个思路）。',
+        '· usbkbd 不排工单：usb_kbd_irq 在回调里直接上报按键、重新 usb_submit_urb（GFP_ATOMIC），新的 TD / qTD / TRB 又挂回主控的队列。',
+    ]
+    for i, s in enumerate(lines):
+        T(40, y + 12 + i * 18, s, 11.5, INK, maxw=1420)
+    return y + 12 + len(lines) * 18 + 6
+
+
 # ------------------------------------------------------------------ dwc2 zoom figure: three real-scale levels + channel ownership
 ZX0, ZX1 = 200, 1440
 ZOWN = {'free': ('#f6f8fa', '#d0d7de'), 'cpu': (BLUE_BG, BLUE), 'hw': (TEAL_BG, TEAL), 'done': (ORA_BG, ORA),
@@ -2283,7 +2451,7 @@ def main():
     o.clear()
     allb = {h: build_beats(h) for h in HCS}
     bottom = draw_static()
-    H = int(draw_tables(draw_timeline(draw_zoom(draw_wqmap(bottom + 16) + 16) + 16) + 16) + 10)
+    H = int(draw_tables(draw_timeline(draw_zoom(draw_wqmap_linux(draw_wqmap(bottom + 16) + 16) + 16) + 16) + 16) + 10)
     dyns = {h: [dyn_svg(h, allb[h], k) for k in range(len(allb[h]))] for h in HCS}
     cols = {INK, MUTED, GREEN, BLUE, YEL, RED, PUR, ORA, GRAY, TEAL, BRN}
     defs = ''.join(f'<marker id="m{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '

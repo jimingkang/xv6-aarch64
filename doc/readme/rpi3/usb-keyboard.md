@@ -503,6 +503,13 @@ OHCI 的 ED/TD + HCCA 32 项中断表、EHCI 的 QH/qTD 异步环 + 1024 项帧�
 * `dwc2_hub_event_work`、`dwc2_hub_retry_work` 是全局工单，不在任何记录里，也不指向 URB。
 * 同一个 URB（键盘的 K）被两处指着：驱动的 `kbd->irq_urb` 和提交后 HCD 记录的 `urb`。URB 再经 `context` 和 `transfer_buffer` 指回 `kbd` 和 `kbd->report`，giveback 时 `usbkbd_irq_complete` 就是靠 `urb->context` 找到 `kbd`，把 `kbd->rx_work` 排进 `usbkbd_wq`。
 
+紧接着是 OHCI / EHCI / xHCI 的同一张图，四栏是软件队列、URB、HCD 私有结构（`urb->hcpriv`）、主控用 DMA 读写的队列：
+
+* OHCI：`urb_priv` 指向端点的 ED 和 K 的 TD；主控从 HCCA 的 `int_table` 走到 ED、TD，完成后把 TD 串进 `done_head`。`ohci_irq` 收 `done_head`，用 `td->urb` 找回 K。OHCI 不设 `HCD_BH`，所以没有传输用的软件队列，`usb_kbd_irq` 就在硬中断里跑。
+* EHCI：`hcpriv` 是端点的 `ehci_qh`，它的 `qtd_list` 串着 K 的 qTD；主控从 `periodic[]` 帧表走到 QH、qTD，把 `Active` 清 0。`scan_intr` 扫 `intr_qh_list`，用 `qtd->urb` 找回 K。
+* xHCI：`urb_priv` 的 `td[0]` 记着 K 和它在传输环上的首尾 TRB，并挂在 `ring->td_list` 上；主控完成后在事件环写一条带 TRB 地址的 Transfer Event，`handle_tx_event` 按地址在 `td_list` 里找到 td，再 `td->urb` 找回 K。
+* 和 dwc2 的区别：dwc2 的进度在软件里（工单 → `offsetof` → 记录 → `urb`），这三种主控的进度在描述符里，由主控自己沿链表或环往下走。软件队列只剩 giveback 的 BH 链表（EHCI / xHCI，URB 用 `urb_list` 挂在 `hcd->high_prio_bh`）和 Hub 事件的 `usb_hub_wq`（`hub->events` 嵌在 `struct usb_hub` 里，和 dwc2 的记录一个思路）。
+
 逐拍演示一拍只是一个快照，也看不出 CPU 和通道各自的节奏。所以接着是一张 dwc2 的“放大镜”，三层都按真实比例：
 
 1. 两个键盘轮询周期（20 ms）：每 10 ms 里只有约 0.3 ms 有事务，CPU 花在 USB 上约 0.19 ms（单核约 2%，大头是 cpu0 中断里的忙等），其余时间四个核都在跑别的。
