@@ -1728,6 +1728,141 @@ def draw_tables(y):
     return y + 54
 
 
+# ------------------------------------------------------------------ dwc2 zoom figure: three real-scale levels + channel ownership
+ZX0, ZX1 = 200, 1440
+ZOWN = {'free': ('#f6f8fa', '#d0d7de'), 'cpu': (BLUE_BG, BLUE), 'hw': (TEAL_BG, TEAL), 'done': (ORA_BG, ORA),
+        'spin': (PUR_BG, PUR)}
+ZRUN = {'irq': (RED_BG, RED), 'tick': (RED, RED), 'kw': (BLUE_BG, BLUE), 'other': ('#f3f4f6', '#e5e7eb')}
+
+
+def draw_zoom(y0):
+    T(40, y0 + 22, 'dwc2 放大镜：CPU 和通道各走各的拍子，只在交接点碰一下（三层，每层都按真实比例）', 16, INK, weight='bold')
+    T(40, y0 + 42, '第 1 层是两个键盘轮询周期（20 ms），第 2 层放大其中一次事务（400 µs，细竖线 = 125 µs 微帧），第 3 层放大 kworker 写寄存器的那几微秒。'
+      '“接力棒”一行画通道 6 此刻归谁。时长按代码和 USB 规范估算，没有实测。', 12, MUTED, maxw=1420)
+
+    def panel(top, title, t0, t1, unit, ticks, rows, rh=30):
+        k = (ZX1 - ZX0) / (t1 - t0)
+        X = lambda t: ZX0 + (t - t0) * k
+        T(40, top + 14, title, 13, BRN, weight='bold')
+        ry = {}
+        y = top + 24
+        for name, sub in rows:
+            ry[name] = y
+            R(40, y, 1420, rh, '#fff', '#eaeef2', 0, 1)
+            T(48, y + (13 if sub else 19), name, 11.5, BLUE if name.startswith(('cpu', 'kworker', 'system', 'periodic')) else
+              (TEAL if '接力棒' in name else GRAY), weight='bold')
+            if sub:
+                T(48, y + 25, sub, 9.5, MUTED)
+            y += rh
+        for t in ticks:
+            t, lab = t if isinstance(t, tuple) else (t, f'{t:g} {unit}')
+            o.append(f'<line x1="{X(t):.1f}" y1="{top + 24}" x2="{X(t):.1f}" y2="{y}" stroke="#d8dee4" stroke-width="1"/>')
+            T(X(t), y + 13, lab, 9.5, MUTED, 'middle')
+        return X, ry, y + 16
+
+    def seg(X, y, a, b, kind, table, rh=30, label=None, lc=None, inside=False, lab_dx=3):
+        fill, stroke = table[kind]
+        x1, x2 = X(a), X(b)
+        R(x1, y + 7, max(x2 - x1, 2), rh - 14, fill, stroke, 2, 1)
+        if label:
+            if inside:
+                T((x1 + x2) / 2, y + rh / 2 + 4, label, 9.6, lc or stroke, 'middle', 'bold', maxw=x2 - x1 - 4)
+            else:
+                T(x2 + lab_dx, y + rh / 2 + 4, label, 9.6, lc or stroke, weight='bold')
+
+    def zoom_link(X_up, a, b, y_up, y_down):
+        xa, xb = X_up(a), X_up(b)
+        o.append(f'<path d="M{xa:.1f},{y_up} L{ZX0},{y_down} L{ZX1},{y_down} L{xb:.1f},{y_up} Z" fill="#8250df" fill-opacity="0.05" '
+                 f'stroke="#8250df" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="4 3"/>')
+        R(xa - 1, y_up - 6, max(xb - xa, 2) + 2, 6, 'none', PUR, 1, 1.2)
+
+    # ---- level 1: 20 ms, two keyboard poll periods
+    top1 = y0 + 62
+    rows1 = [('通道 6 接力棒', '此刻归谁'), ('cpu0', '时钟 + 中断'), ('cpu1', ''), ('cpu2', ''), ('cpu3', '')]
+    X1, r1, b1 = panel(top1, '① 两个轮询周期：0 – 20 ms（键盘 bInterval 10 ms = 1 jiffy）', 0, 20.5, 'ms', [0, 2.5, 5, 7.5, 10, 12.5, 15, 17.5, 20], rows1)
+    for c in ('cpu0', 'cpu1', 'cpu2', 'cpu3'):
+        seg(X1, r1[c], 0, 20.5, 'other', ZRUN)
+    seg(X1, r1['通道 6 接力棒'], 0, 20.5, 'free', ZOWN)
+    kw1 = {0: ('cpu3', 'cpu2'), 10: ('cpu1', 'cpu3'), 20: ('cpu3', 'cpu2')}
+    for p in (0, 10, 20):
+        seg(X1, r1['cpu0'], p, p + 0.003, 'tick', ZRUN)
+        seg(X1, r1['cpu0'], p + 0.14, p + 0.26, 'irq', ZRUN)
+        seg(X1, r1['cpu0'], p + 0.268, p + 0.275, 'irq', ZRUN)
+        a, b = kw1[p]
+        seg(X1, r1[a], p + 0.02, p + 0.05, 'kw', ZRUN)
+        seg(X1, r1[b], p + 0.30, p + 0.33, 'kw', ZRUN)
+        seg(X1, r1['通道 6 接力棒'], p + 0.044, p + 0.33, 'hw', ZOWN)
+    T(X1(0.45), r1['通道 6 接力棒'] + 19, '← 每 10 ms 里只有约 0.3 ms 有事务（彩色细条），其余 9.7 ms 通道空着', 10.5, TEAL, weight='bold')
+    T(X1(0.45), r1['cpu0'] + 19, '← 时钟中断 + 两次 IRQ 9（含中断里忙等约 0.12 ms）', 10.5, RED, weight='bold')
+    T(X1(0.45), r1['cpu1'] + 19, '灰色 = 跑别的进程或空闲：USB 只占几道细缝', 10.5, MUTED)
+    T(X1(10.45), r1['cpu1'] + 19, '← 这一圈 periodic_wq 的 kworker 落在 cpu1', 10.5, BLUE)
+    T(X1(10.45), r1['cpu3'] + 19, '← system_wq 的 kworker 落在 cpu3（谁空闲谁跑）', 10.5, BLUE)
+    T(X1(0.45), r1['cpu3'] + 19, '← periodic_wq 写寄存器', 10.5, BLUE)
+    T(X1(0.45), r1['cpu2'] + 19, '← system_wq 取结果、放开通道', 10.5, BLUE)
+    T(1452, top1 + 14, '每 10 ms：通道被硬件占用约 0.1 ms，CPU 花在 USB 上约 0.19 ms ≈ 单核 2%（四核合计约 0.5%）', 11, INK, 'end', 'bold')
+
+    # ---- level 2: one transaction, 0 – 400 us
+    top2 = b1 + 46
+    zoom_link(X1, 0, 0.4, b1 - 16, top2 + 22)
+    rows2 = [('高速总线', '主机 ↔ Hub'), ('全速总线', 'Hub TT ↔ 键盘'), ('通道 6 接力棒', '此刻归谁'), ('cpu0', '中断'),
+             ('periodic_wq', 'kworker（cpu3）'), ('system_wq', 'kworker（cpu2）')]
+    X2, r2, b2 = panel(top2, '② 放大一次事务：0 – 400 µs（idle 键盘：SSPLIT → ACK，TT 问键盘得 NAK，CSPLIT → NAK）', 0, 400, 'µs',
+                       [(10, '10 µs · 微帧 n 开始'), (135, '135 µs · 微帧 n+1'), (260, '260 µs · 微帧 n+2'), (385, '385 µs · n+3')], rows2)
+    seg(X2, r2['高速总线'], 136, 141, 'done', {'done': (ORA_BG, ORA)}, label='SSPLIT · ACK')
+    seg(X2, r2['高速总线'], 262, 267, 'done', {'done': (ORA_BG, ORA)}, label='CSPLIT · NAK')
+    seg(X2, r2['全速总线'], 165, 190, 'done', {'done': (ORA_BG, ORA)}, label='IN → 键盘 NAK（TT 自己去问，主机不管）')
+    own = [(0, 44, 'free', ''), (44, 47, 'cpu', ''), (47, 140, 'hw', '硬件：等微帧，发 SSPLIT'), (140, 143, 'done', ''),
+           (143, 260, 'spin', 'CPU 拿着不放：中断里等到微帧 n+2'), (260, 268, 'hw', ''), (268, 305, 'done', '已停 · 等 kworker'),
+           (305, 330, 'cpu', ''), (330, 400, 'free', '空闲')]
+    for a, b, kd, lab in own:
+        seg(X2, r2['通道 6 接力棒'], a, b, kd, ZOWN, label=lab or None, inside=bool(lab), lc=ZOWN[kd][1])
+    seg(X2, r2['cpu0'], 0, 3, 'tick', ZRUN, label='tick：retry_work 到期 → queue_work')
+    seg(X2, r2['cpu0'], 140, 260, 'irq', ZRUN, label='IRQ 9：ACK → dwc2_wait_frame_delta 忙等 → 写 CSPLIT', inside=True)
+    seg(X2, r2['cpu0'], 268, 275, 'irq', ZRUN, label='IRQ 9：NAK → 屏蔽 → schedule_work')
+    seg(X2, r2['periodic_wq'], 20, 50, 'kw', ZRUN, label='retry_work → rx_start → 睡')
+    seg(X2, r2['system_wq'], 300, 330, 'kw', ZRUN, label='urb_work：NAK → 放开 → retry 1 jiffy')
+    for t, la, lb, col in ((47, 'periodic_wq', '通道 6 接力棒', BLUE), (140, '通道 6 接力棒', 'cpu0', RED),
+                           (260, 'cpu0', '通道 6 接力棒', BLUE), (268, '通道 6 接力棒', 'cpu0', RED)):
+        ya, yb = r2[la] + (23 if r2[la] < r2[lb] else 7), r2[lb] + (7 if r2[la] < r2[lb] else 23)
+        o.append(f'<path d="M{X2(t):.1f},{ya} L{X2(t):.1f},{yb}" stroke="{col}" stroke-width="1.6" marker-end="url(#s{col[1:]})"/>')
+
+    # ---- level 3: the register writes, 44 – 50.5 us
+    top3 = b2 + 46
+    zoom_link(X2, 44, 50.5, b2 - 16, top3 + 22)
+    rows3 = [('cpu3', 'rx_start（持 usb_lock）'), ('通道 6 接力棒', '此刻归谁')]
+    X3, r3, b3 = panel(top3, '③ 放大交接：kworker 写寄存器的几微秒（每次 MMIO 约 0.3 – 0.6 µs，估算）', 44, 50.5, 'µs', [44, 45, 46, 47, 48, 49, 50], rows3, rh=34)
+    steps = [(44.0, 44.5, 'rd HCCHAR'), (44.5, 44.8, 'HCINT 清'), (44.8, 45.1, 'HCINTMSK'), (45.1, 45.4, 'HCSPLT'),
+             (45.4, 45.7, 'HCDMA'), (45.7, 46.0, 'HCTSIZ'), (46.0, 46.6, 'HAINTMSK |= 6'), (46.6, 46.9, 'CHENA'),
+             (46.9, 47.4, 'rd HFNUM')]
+    for a, b, lab in steps:
+        seg(X3, r3['cpu3'], a, b, 'kw', ZRUN, rh=34, label=lab, inside=True)
+    seg(X3, r3['cpu3'], 47.4, 50.5, 'other', ZRUN, rh=34, label='放锁、return → kworker 看队列空了就 sleep → scheduler 换别的进程', inside=True, lc=MUTED)
+    seg(X3, r3['通道 6 接力棒'], 44, 46.9, 'cpu', ZOWN, rh=34, label='CPU 拿着：可以随便写通道 6 的寄存器', inside=True)
+    seg(X3, r3['通道 6 接力棒'], 46.9, 50.5, 'hw', ZOWN, rh=34, label='硬件拿着：CPU 不再碰 HCxxx(6)，直到 CHHLTD → IRQ 9', inside=True)
+    o.append(f'<path d="M{X3(46.9):.1f},{r3["cpu3"] + 27} L{X3(46.9):.1f},{r3["通道 6 接力棒"] + 7}" stroke="{BLUE}" stroke-width="2" '
+             f'marker-end="url(#s{BLUE[1:]})"/>')
+    T(X3(46.9) + 6, r3['通道 6 接力棒'] - 1, '交棒', 10, BLUE, weight='bold')
+
+    # ---- legend + takeaways
+    ly = b3 + 14
+    x = 40
+    for kd, s in (('free', '空闲：没有事务'), ('cpu', 'CPU 拿着：写寄存器 / 取结果 / 放开'), ('hw', '硬件拿着：CHENA 之后发包、收应答'),
+                  ('done', '已停：结果在 HCINT，等 CPU 来取'), ('spin', 'CPU 拿着不放：中断里忙等下一个微帧')):
+        fill, stroke = ZOWN[kd]
+        R(x, ly, 24, 12, fill, stroke, 2, 1)
+        T(x + 30, ly + 10, s, 11, INK)
+        x += 44 + tw(s, 11)
+    notes = [
+        '· 拍子不同：通道跟着 USB 微帧走（125 µs 一格，TT 跟 1 ms 全速帧）；CPU 跟着调度器走，只有时钟到期或 IRQ 9 来了才被叫来。两边不互相等，只在交棒点碰头。',
+        '· 交棒只有三种：kworker 写 CHENA 把通道交给硬件；通道停下发 IRQ 9 把结果交回 CPU；CPU 取完结果把通道放开，留给下一个请求。',
+        '· 拿着棒的一方才能动通道 6：CPU 写完 CHENA 就不再碰它的寄存器；HAINTMSK 在 IRQ 里屏蔽、下次写通道时才打开，所以一次事务只交回一次。',
+        '· 唯一“陪着等”的地方是 split：ACK 之后要等到微帧 n+2 才能发 CSPLIT，dwc2 在 cpu0 的中断里忙等（紫色）。控制传输整段都这样，见下面泳道 ⑤。',
+    ]
+    for i, s in enumerate(notes):
+        T(40, ly + 36 + i * 18, s, 11.8, INK, maxw=1420)
+    return ly + 36 + len(notes) * 18 + 6
+
+
 # ------------------------------------------------------------------ dwc2 swimlane timeline (static)
 TL_WINS = [(0.0, 0.8, '① 空闲轮询：键盘 NAK'), (5.0, 5.5, '② 通道 7 问 Hub'), (10.0, 10.8, '③ 下一圈（cpu2 正忙）'),
            (20.0, 21.4, '④ 按下 l：DATA → 交还 → 重新提交'), (30.0, 31.0, '⑤ 控制传输：CPU 轮询通道 0')]
@@ -2000,7 +2135,7 @@ def main():
     o.clear()
     allb = {h: build_beats(h) for h in HCS}
     bottom = draw_static()
-    H = int(draw_tables(draw_timeline(bottom + 16) + 16) + 10)
+    H = int(draw_tables(draw_timeline(draw_zoom(bottom + 16) + 16) + 16) + 10)
     dyns = {h: [dyn_svg(h, allb[h], k) for k in range(len(allb[h]))] for h in HCS}
     cols = {INK, MUTED, GREEN, BLUE, YEL, RED, PUR, ORA, GRAY, TEAL, BRN}
     defs = ''.join(f'<marker id="m{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '

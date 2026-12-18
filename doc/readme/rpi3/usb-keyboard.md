@@ -494,7 +494,15 @@ OHCI 的 ED/TD + HCCA 32 项中断表、EHCI 的 QH/qTD 异步环 + 1024 项帧�
 * **拔出**：键盘端点先报错（OHCI `-ETIME`，EHCI / xHCI `-EPROTO`），`usb_kbd_irq` 照样重提交，直到 `hub_event` 发现断开。
 * **kill**：`usb_kill_urb` 先置 `urb->unlinked = -ENOENT`，等主控放手：OHCI 等 SF 中断，EHCI 等 hrtimer，xHCI 发 Stop Endpoint 命令。之后照样调回调，`status = -ENOENT`，回调看到就不再提交。本项目的 `dwc2_kill_urb` 不调回调。
 
-逐拍演示一拍只是一个快照，看不出 CPU 和通道在时间上重叠。所以图下面另画了一张 dwc2 的泳道时间线，纵轴是 cpu0–cpu3、通道 0 / 6 / 7、高速总线（主机 ↔ Hub）和全速总线（Hub TT ↔ 键盘），横轴取五个窗口：空闲轮询、通道 7 问 Hub、下一圈、按键、控制传输。从图上能看出：
+逐拍演示一拍只是一个快照，看不出 CPU 和通道各自的节奏。图下面先是一张 dwc2 的“放大镜”，三层都按真实比例：
+
+1. 两个键盘轮询周期（20 ms）：每 10 ms 里只有约 0.3 ms 有事务，CPU 花在 USB 上约 0.19 ms（单核约 2%，大头是 cpu0 中断里的忙等），其余时间四个核都在跑别的。
+2. 放大其中一次事务（400 µs，按 125 µs 微帧画格）：kworker 写完寄存器就睡；SSPLIT 的 ACK 触发 IRQ 9，cpu0 在中断里等到微帧 n+2 发 CSPLIT；TT 同时在全速总线上问键盘；CSPLIT 的 NAK 再触发 IRQ 9 排工单，system_wq 的 kworker 来取结果、放开通道。
+3. 放大交接的几微秒：`dwc2_interrupt_rx_start` 依次写 HCINT、HCINTMSK、HCSPLT、HCDMA、HCTSIZ、HAINTMSK，最后写 HCCHAR 的 CHENA，然后放锁返回。
+
+每层都有一行“接力棒”，画通道 6 此刻归谁：空闲、CPU 拿着、硬件拿着、已停等 CPU 来取、CPU 拿着不放（中断里忙等）。拿着棒的一方才能动通道：CPU 写完 CHENA 就不再碰通道 6 的寄存器，直到 CHHLTD 引发 IRQ 9。图中时长按代码和 USB 规范估算，没有实测。
+
+放大镜下面是泳道时间线。泳道时间线的纵轴是 cpu0–cpu3、通道 0 / 6 / 7、高速总线（主机 ↔ Hub）和全速总线（Hub TT ↔ 键盘），横轴取五个窗口：空闲轮询、通道 7 问 Hub、下一圈、按键、控制传输。从图上能看出：
 
 * 通道和 TT 在总线上跑的时候，CPU 在做别的事。两边只在两点交汇：写寄存器（CPU 启动通道，写完就走）和中断（通道停下，IRQ 9 落在 cpu0）。
 * split 的 ACK → CSPLIT 在中断里忙等两个微帧（`dwc2_wait_frame_delta`），不经调度器。NAK 和完成则要排工单，由 scheduler 稍后放到空闲 CPU 的 kworker 上处理。
