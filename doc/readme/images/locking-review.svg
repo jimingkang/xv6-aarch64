@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 760" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="980" height="760" fill="#ffffff"/>
+
+  <!-- ===== Panel A ===== -->
+  <text x="20" y="28" font-size="16" font-weight="bold" fill="#222">(a) rpi3-lock 的执行上下文与 IO 路径上的锁（所有 acquire() 都关本 CPU 中断）</text>
+
+  <!-- lane: hard IRQ -->
+  <rect x="20" y="44" width="300" height="330" rx="8" fill="#fdecea" stroke="#c0392b"/>
+  <text x="34" y="66" font-size="14" font-weight="bold" fill="#c0392b">cpu0 硬中断 kernelirq()/userirq()</text>
+  <text x="34" y="84" fill="#555">GPU 中断无路由配置 → 全部落在 cpu0</text>
+  <text x="34" y="108" font-weight="bold">timerintr</text>
+  <text x="44" y="124">workqueue_timer_tick: delayed_lock</text>
+  <text x="44" y="140" fill="#c0392b">→ 放锁后再 queue_work(due 链)  ⚠竞争</text>
+  <text x="44" y="156">sched_tick: p-&gt;lock；clockintr: tickslock</text>
+  <text x="44" y="172">net_udp_timeout_tick: 每个 udp port 锁</text>
+  <text x="34" y="196" font-weight="bold">dwc2_irq (IRQ 9)</text>
+  <text x="44" y="212" fill="#c0392b">pending/HAINTMSK 读改写无锁 ⚠</text>
+  <text x="44" y="228">ch6 split 快速路径: usb_lock +</text>
+  <text x="44" y="244" fill="#c0392b">dwc2_wait_frame_delta 忙等 ≤500 µs</text>
+  <text x="34" y="268" font-weight="bold">uartintr / unicam_irq / arasan_sdio_irq</text>
+  <text x="44" y="284">cons.lock, uart_tx_lock, cam.lock</text>
+  <text x="34" y="308" font-weight="bold">返回前</text>
+  <text x="44" y="324">noff==0 且 resched_pending() → yield()</text>
+  <text x="44" y="340">（开中断 ⇔ 没持 spinlock ⇒ 可内核抢占）</text>
+  <text x="44" y="360" fill="#555">缺: in_irq 计数 / might_sleep 断言</text>
+
+  <!-- lane: kworker -->
+  <rect x="340" y="44" width="300" height="330" rx="8" fill="#eaf2fb" stroke="#2e6da4"/>
+  <text x="354" y="66" font-size="14" font-weight="bold" fill="#2e6da4">kworker（进程上下文，可睡眠）</text>
+  <text x="354" y="84" fill="#555">system_wq×NCPU + 多个单 worker 有序队列</text>
+  <text x="354" y="108" font-weight="bold">dwc2_periodic_wq / system_wq</text>
+  <text x="364" y="124">dwc2_interrupt_rx_complete: usb_lock</text>
+  <text x="364" y="140" fill="#c0392b">+ udelay(250)/udelay(125) 关中断</text>
+  <text x="354" y="164" font-weight="bold">dwc2_hub_wq（热插拔/枚举）</text>
+  <text x="364" y="180" fill="#c0392b">control(): 不持锁，共享 ch0 +</text>
+  <text x="364" y="196" fill="#c0392b">静态 setup_buf/ctrl_buf ⚠</text>
+  <text x="354" y="220" font-weight="bold">mt7601u_wq（state work + NAPI）</text>
+  <text x="364" y="236">mt7601u.lock → ops-&gt;bulk()</text>
+  <text x="364" y="252" fill="#c0392b">channel_xfer 轮询 ≤1 s 关中断</text>
+  <text x="364" y="268" fill="#c0392b">control() 同样走 ch0 ⚠</text>
+  <text x="354" y="292" font-weight="bold">brcmf_wq</text>
+  <text x="364" y="308">brcmf_bus.lock(spin) → sdio_rw →</text>
+  <text x="364" y="324" fill="#c0392b">mmc_request_sync: acquiresleep ⚠</text>
+  <text x="354" y="348" fill="#555">kworker 访问 work 于 func() 返回之后；</text>
+  <text x="354" y="364" fill="#555">wakeup(wq) 唤醒全部 worker</text>
+
+  <!-- lane: syscall -->
+  <rect x="660" y="44" width="300" height="330" rx="8" fill="#eef7ee" stroke="#3a7d44"/>
+  <text x="674" y="66" font-size="14" font-weight="bold" fill="#3a7d44">系统调用进程（可睡眠）</text>
+  <text x="674" y="84" fill="#555">write()/read()/send()/printf()</text>
+  <text x="674" y="108" font-weight="bold">TCP</text>
+  <text x="684" y="124">c-&gt;lock(spin) → copyin/copyout</text>
+  <text x="684" y="140" fill="#c0392b">（缺页不能处理 → EFAULT）⚠</text>
+  <text x="684" y="156">c-&gt;lock → netdev_xmit_on →</text>
+  <text x="684" y="172" fill="#c0392b">usb_lock(≤100 ms) / mt7601u.lock(≤1 s)</text>
+  <text x="674" y="196" font-weight="bold">文件 / 块设备</text>
+  <text x="684" y="212">i_rwsem → bget: b-&gt;lock(mutex)</text>
+  <text x="684" y="228">→ blk_rw → sdsector: sdlock(spin)</text>
+  <text x="684" y="244" fill="#c0392b">每扇区 PIO 轮询，单次等待上限 1 s</text>
+  <text x="674" y="268" font-weight="bold">console</text>
+  <text x="684" y="284">printf: pr.lock(spin) 整行同步输出</text>
+  <text x="684" y="300" fill="#c0392b">115200 bps ≈ 87 µs/字节</text>
+  <text x="674" y="324" font-weight="bold">网络全局表</text>
+  <text x="684" y="340" fill="#c0392b">arp_cache/routes/ip_id 无锁 ⚠</text>
+  <text x="684" y="356" fill="#555">net_output_path 忙等 ARP ≤1 s</text>
+
+  <!-- arrows between lanes -->
+  <line x1="320" y1="212" x2="338" y2="124" stroke="#555" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="250" y="392" fill="#555">schedule_work / queue_work / napi_schedule：硬中断只屏蔽通道、记录 pending，然后交给 kworker</text>
+
+  <!-- ===== Panel B ===== -->
+  <text x="20" y="436" font-size="16" font-weight="bold" fill="#222">(b) 持 spinlock（= 关中断）期间的忙等上限，对数坐标（取自代码里的超时常量）</text>
+
+  <!-- axis: x0=280, 6 decades over 600px: 10us .. 10s -->
+  <g stroke="#ccc">
+    <line x1="280" y1="452" x2="280" y2="690"/>
+    <line x1="380" y1="452" x2="380" y2="690"/>
+    <line x1="480" y1="452" x2="480" y2="690"/>
+    <line x1="580" y1="452" x2="580" y2="690"/>
+    <line x1="680" y1="452" x2="680" y2="690"/>
+    <line x1="780" y1="452" x2="780" y2="690"/>
+    <line x1="880" y1="452" x2="880" y2="690"/>
+  </g>
+  <g fill="#666" text-anchor="middle">
+    <text x="280" y="706">10 µs</text>
+    <text x="380" y="706">100 µs</text>
+    <text x="480" y="706">1 ms</text>
+    <text x="580" y="706">10 ms</text>
+    <text x="680" y="706">100 ms</text>
+    <text x="780" y="706">1 s</text>
+    <text x="880" y="706">10 s</text>
+  </g>
+
+  <!-- Linux guideline band -->
+  <rect x="280" y="452" width="100" height="238" fill="#2e6da4" opacity="0.08"/>
+  <text x="285" y="724" fill="#2e6da4">Linux 驱动通常把关中断段控制在几十 µs 内（阴影）</text>
+
+  <g font-size="12">
+    <text x="270" y="476" text-anchor="end">rx_complete udelay(250)</text>
+    <rect x="280" y="464" width="140" height="18" fill="#e67e22"/>
+    <text x="426" y="477">250 µs（kworker，usb_lock）</text>
+
+    <text x="270" y="510" text-anchor="end">dwc2 IRQ 快速路径帧等待</text>
+    <rect x="280" y="498" width="170" height="18" fill="#e67e22"/>
+    <text x="456" y="511">≤500 µs（硬中断内）</text>
+
+    <text x="270" y="544" text-anchor="end">printf 一行 80 字符</text>
+    <rect x="280" y="532" width="284" height="18" fill="#d35400"/>
+    <text x="570" y="545">≈7 ms（pr.lock）</text>
+
+    <text x="270" y="578" text-anchor="end">dwc2_cdc_xmit channel_xfer</text>
+    <rect x="280" y="566" width="400" height="18" fill="#c0392b"/>
+    <text x="686" y="579">≤100 ms（usb_lock）</text>
+
+    <text x="270" y="612" text-anchor="end">mt7601u bulk OUT</text>
+    <rect x="280" y="600" width="500" height="18" fill="#a93226"/>
+    <text x="786" y="613">≤1 s（mt7601u.lock）</text>
+
+    <text x="270" y="646" text-anchor="end">sdsector 单扇区</text>
+    <rect x="280" y="634" width="548" height="18" fill="#922b21"/>
+    <text x="834" y="647">≤3×1 s+复位（sdlock）</text>
+
+    <text x="270" y="680" text-anchor="end">（正常情况）</text>
+    <text x="280" y="680" fill="#555">典型值远小于上限，但上限决定 cpu0 上所有设备中断的最坏延迟</text>
+  </g>
+  <text x="20" y="750" fill="#888" font-size="11">doc/readme/locking-review.md 配图 · 数据核对自 rpi3-lock (ad5de9e) 源码</text>
+</svg>
