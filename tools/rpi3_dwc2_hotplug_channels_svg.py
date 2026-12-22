@@ -1143,25 +1143,40 @@ def kbd_anim_figure():
             return ('M', B1 + 12, mem_y[key] + 57, B1 + B1W - 12)
         return ('R', AX + AW - 14, reg_y[key] + 29)
 
-    def arrow(o, a, b, c):
+    def arrow(o, a, b, c, k):
+        rec = []
+
+        def P(pts, col, sw=3):
+            rec.append(pts)
+            o.path(pts, col, sw=sw)
+
+        keep, o.o = o.o, []
         A, B = anchor(a), anchor(b)
         if A[0] == 'T' and B[0] == 'T':
             x = CX + CW - 30
             down = B[3] > A[3]
-            o.path([(x, A[3] + A[4] if down else A[3]), (x, B[3] if down else B[3] + B[4])], c, sw=3)
+            P([(x, A[3] + A[4] if down else A[3]), (x, B[3] if down else B[3] + B[4])], c, sw=3)
         elif A[0] == 'T' and B[0] == 'Q':
-            o.path([(A[1], A[2]), (CX - 20, A[2]), (CX - 20, B[2] + 8), (B[5] + 2, B[2] + 8)], c, sw=3)
+            P([(A[1], A[2]), (CX - 20, A[2]), (CX - 20, B[2] + 8), (B[5] + 2, B[2] + 8)], c, sw=3)
         elif A[0] == 'T' and B[0] == 'M':           # routed above the queue column
-            o.path([(A[1], A[2]), (CX - 8, A[2]), (CX - 8, TOP - 8), (B2 - 20, TOP - 8), (B2 - 20, B[2]),
+            P([(A[1], A[2]), (CX - 8, A[2]), (CX - 8, TOP - 8), (B2 - 20, TOP - 8), (B2 - 20, B[2]),
                     (B[3] + 2, B[2])], c, sw=3)
         elif A[0] == 'Q' and B[0] == 'M':
-            o.path([(A[1], A[2]), (B2 - 30, A[2]), (B2 - 30, B[2] + 10), (B[3] + 2, B[2] + 10)], c, sw=3)
+            P([(A[1], A[2]), (B2 - 30, A[2]), (B2 - 30, B[2] + 10), (B[3] + 2, B[2] + 10)], c, sw=3)
         elif A[0] == 'Q' and B[0] == 'Q':
-            o.path([(A[1], A[3] + A[4] - 16), (B2 + 2, A[3] + A[4] - 16), (B2 + 2, B[2]), (B[1] - 2, B[2])], c, sw=3)
+            P([(A[1], A[3] + A[4] - 16), (B2 + 2, A[3] + A[4] - 16), (B2 + 2, B[2]), (B[1] - 2, B[2])], c, sw=3)
         elif A[0] == 'M' and B[0] == 'R':
-            o.path([(A[1], A[2]), (B1 - 20, A[2]), (B1 - 20, B[2]), (B[1] + 2, B[2])], c, sw=3)
+            P([(A[1], A[2]), (B1 - 20, A[2]), (B1 - 20, B[2]), (B[1] + 2, B[2])], c, sw=3)
         elif A[0] == 'R' and B[0] == 'M':
-            o.path([(A[1], A[2]), (B1 - 20, A[2]), (B1 - 20, B[2]), (B[1] - 2, B[2])], c, sw=3)
+            P([(A[1], A[2]), (B1 - 20, A[2]), (B1 - 20, B[2]), (B[1] - 2, B[2])], c, sw=3)
+        if rec:
+            (bx, by), (nx, ny) = rec[0][-1], rec[0][-2]
+            ln = max(abs(nx - bx) + abs(ny - by), 1)
+            t = min(30, ln / 2) / ln
+            badge(o, bx + (nx - bx) * t, by + (ny - by) * t, k + 1, c)
+        part, o.o = o.o, keep
+        if part:
+            o.add(seq_group(k, part))
 
     prevq = {}
 
@@ -1276,13 +1291,13 @@ def kbd_anim_figure():
                       f'stroke="{c}" stroke-width="1.5"{"" if isrun else " stroke-dasharray=\"5 3\""}/>')
                 o.text(wx, y + h - 20, (f'#{wi} ' if nw > 1 else '') + ('RUN' if isrun else 'sleep'), 11,
                        '#ffffff' if isrun else c, weight='600', anchor='middle')
-        for a, b, c in st['arrows']:
-            arrow(o, a, b, c)
+        for k, (a, b, c) in enumerate(st['arrows']):
+            arrow(o, a, b, c, k)
         s.markers |= o.markers
         return step_group(i, N, o.o)
 
     s.o = base + [overlay(i, st) for i, st in enumerate(KSTEPS)] + stepper_controls(W, N, dot_dx=200)
-    return s.render()
+    return s.render(SEQ_CSS)
 
 
 # --------------------------------------------------------------------------- ch6 keyboard / mouse timeline
@@ -2045,10 +2060,10 @@ def comm_queue_figure():
             return
         keep, o.o = o.o, []
         o.path(pts, c, sw=2.6)
-        bx, by = pts[0]
-        nx, ny = pts[1]
+        bx, by = pts[-1]
+        nx, ny = pts[-2]
         L = max(abs(nx - bx) + abs(ny - by), 1)
-        t = min(16, L / 2) / L
+        t = min(30, L / 2) / L
         badge(o, bx + (nx - bx) * t, by + (ny - by) * t, k + 1, c)
         body, o.o = o.o, keep
         o.add(seq_group(seqk, body))

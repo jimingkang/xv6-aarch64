@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="1900" height="1150" viewBox="0 0 1900 1150" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif">
-<defs><marker id="a2e8b3e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b3e"/></marker><marker id="a8e44ad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker><marker id="aa0661a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a0661a"/></marker><marker id="ad0312d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d0312d"/></marker></defs>
+<defs><marker id="a2e8b3e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b3e"/></marker><marker id="a8e44ad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker><marker id="aa0661a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a0661a"/></marker><marker id="ad0312d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d0312d"/></marker><style>.play .seq{animation:seqin .45s ease-out both;animation-delay:calc(var(--k) * .75s)}@keyframes seqin{from{opacity:0}to{opacity:1}}</style></defs>
 <rect width="100%" height="100%" fill="#ffffff"/>
 <text x="20" y="30" font-size="21" fill="#222222" font-weight="600">USB 键盘中断传输逐步动画（3B+，罗技接收器经 LAN7515 TT）：ch6 寄存器 → 内存（记录 + 工作队列）→ 取工单的内核线程</text>
 <rect x="886.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
@@ -159,7 +159,9 @@
 <ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
 <text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1062,264 L1020,264 L1020,301 L1000,301" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<g class="seq" style="--k:0"><path d="M1062,264 L1020,264 L1020,301 L1000,301" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<circle cx="1010.0" cy="301.0" r="11" fill="#ffffff" stroke="#a0661a" stroke-width="2.2"/>
+<text x="1010.0" y="305.5" font-size="12" fill="#a0661a" font-weight="600" text-anchor="middle">1</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 1 / 12 步</text>
 </g>
 <g class="stp" data-i="1" display="none">
@@ -256,8 +258,12 @@
 <ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
 <text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1512,384.0 L1480,384.0 L1480,272 L1450,272" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
-<path d="M1062,424 L1052,424 L1052,482 L1060,482" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<g class="seq" style="--k:0"><path d="M1512,384.0 L1480,384.0 L1480,272 L1450,272" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<circle cx="1465.0" cy="272.0" r="11" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.2"/>
+<text x="1465.0" y="276.5" font-size="12" fill="#2e8b3e" font-weight="600" text-anchor="middle">1</text></g>
+<g class="seq" style="--k:1"><path d="M1062,424 L1052,424 L1052,482 L1060,482" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<circle cx="1056.0" cy="482.0" r="11" fill="#ffffff" stroke="#a0661a" stroke-width="2.2"/>
+<text x="1056.0" y="486.5" font-size="12" fill="#a0661a" font-weight="600" text-anchor="middle">2</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 2 / 12 步</text>
 </g>
 <g class="stp" data-i="2" display="none">
@@ -361,9 +367,15 @@
 <ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
 <text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1512,502.0 L1480,502.0 L1480,490 L1450,490" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
-<path d="M1062,482 L1020,482 L1020,301 L1000,301" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
-<path d="M612,291 L580,291 L580,325 L548,325" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<g class="seq" style="--k:0"><path d="M1512,502.0 L1480,502.0 L1480,490 L1450,490" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<circle cx="1465.0" cy="490.0" r="11" fill="#ffffff" stroke="#a0661a" stroke-width="2.2"/>
+<text x="1465.0" y="494.5" font-size="12" fill="#a0661a" font-weight="600" text-anchor="middle">1</text></g>
+<g class="seq" style="--k:1"><path d="M1062,482 L1020,482 L1020,301 L1000,301" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<circle cx="1010.0" cy="301.0" r="11" fill="#ffffff" stroke="#a0661a" stroke-width="2.2"/>
+<text x="1010.0" y="305.5" font-size="12" fill="#a0661a" font-weight="600" text-anchor="middle">2</text></g>
+<g class="seq" style="--k:2"><path d="M612,291 L580,291 L580,325 L548,325" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<circle cx="564.0" cy="325.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="564.0" y="329.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">3</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 3 / 12 步</text>
 </g>
 <g class="stp" data-i="3" display="none">
@@ -458,7 +470,9 @@
 <ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
 <text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M546,523 L580,523 L580,543 L610,543" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<g class="seq" style="--k:0"><path d="M546,523 L580,523 L580,543 L610,543" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<circle cx="595.0" cy="543.0" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
+<text x="595.0" y="547.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">1</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 4 / 12 步</text>
 </g>
 <g class="stp" data-i="4" display="none">
@@ -559,8 +573,12 @@
 <ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
 <text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1512,280.0 L1492,280.0 L1492,182 L1030,182 L1030,291 L1000,291" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
-<path d="M612,291 L580,291 L580,391 L548,391" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<g class="seq" style="--k:0"><path d="M1512,280.0 L1492,280.0 L1492,182 L1030,182 L1030,291 L1000,291" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<circle cx="1015.0" cy="291.0" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
+<text x="1015.0" y="295.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">1</text></g>
+<g class="seq" style="--k:1"><path d="M612,291 L580,291 L580,391 L548,391" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<circle cx="564.0" cy="391.0" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
+<text x="564.0" y="395.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">2</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 5 / 12 步</text>
 </g>
 <g class="stp" data-i="5" display="none">
@@ -654,7 +672,9 @@
 <ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
 <text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M546,655 L580,655 L580,795 L610,795" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<g class="seq" style="--k:0"><path d="M546,655 L580,655 L580,795 L610,795" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<circle cx="595.0" cy="795.0" r="11" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.2"/>
+<text x="595.0" y="799.5" font-size="12" fill="#2e8b3e" font-weight="600" text-anchor="middle">1</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 6 / 12 步</text>
 </g>
 <g class="stp" data-i="6" display="none">
@@ -756,8 +776,12 @@
 <ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
 <text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1512,280.0 L1492,280.0 L1492,182 L1030,182 L1030,543 L1000,543" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
-<path d="M1512,280.0 L1480,280.0 L1480,620 L1450,620" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<g class="seq" style="--k:0"><path d="M1512,280.0 L1492,280.0 L1492,182 L1030,182 L1030,543 L1000,543" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<circle cx="1015.0" cy="543.0" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
+<text x="1015.0" y="547.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">1</text></g>
+<g class="seq" style="--k:1"><path d="M1512,280.0 L1480,280.0 L1480,620 L1450,620" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<circle cx="1465.0" cy="620.0" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
+<text x="1465.0" y="624.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">2</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 7 / 12 步</text>
 </g>
 <g class="stp" data-i="7" display="none">
@@ -857,8 +881,12 @@
 <ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
 <text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1512,644.0 L1480,644.0 L1480,620 L1450,620" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
-<path d="M1062,612 L1020,612 L1020,553 L1000,553" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<g class="seq" style="--k:0"><path d="M1512,644.0 L1480,644.0 L1480,620 L1450,620" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<circle cx="1465.0" cy="620.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="1465.0" y="624.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">1</text></g>
+<g class="seq" style="--k:1"><path d="M1062,612 L1020,612 L1020,553 L1000,553" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<circle cx="1010.0" cy="553.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="1010.0" y="557.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">2</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 8 / 12 步</text>
 </g>
 <g class="stp" data-i="8" display="none">
@@ -958,9 +986,15 @@
 <ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
 <text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1512,644.0 L1480,644.0 L1480,620 L1450,620" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
-<path d="M1062,612 L1020,612 L1020,679 L1000,679" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
-<path d="M1512,644.0 L1480,644.0 L1480,750 L1450,750" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<g class="seq" style="--k:0"><path d="M1512,644.0 L1480,644.0 L1480,620 L1450,620" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<circle cx="1465.0" cy="620.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="1465.0" y="624.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">1</text></g>
+<g class="seq" style="--k:1"><path d="M1062,612 L1020,612 L1020,679 L1000,679" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<circle cx="1010.0" cy="679.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="1010.0" y="683.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">2</text></g>
+<g class="seq" style="--k:2"><path d="M1512,644.0 L1480,644.0 L1480,750 L1450,750" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<circle cx="1465.0" cy="750.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="1465.0" y="754.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">3</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 9 / 12 步</text>
 </g>
 <g class="stp" data-i="9" display="none">
@@ -1057,9 +1091,15 @@
 <rect x="1512" y="858" width="356" height="96" rx="8" fill="#f3f3f3" stroke="#555555" stroke-width="3.2"/>
 <text x="1524" y="882" font-size="14" fill="#555555" font-weight="600">读者进程：sh 的 read() / evdev 读者</text>
 <text x="1524" y="908" font-size="13" fill="#222222">tty 回显 e；evdev：EV_KEY 18 1、EV_SYN</text>
-<path d="M1512,786.0 L1480,786.0 L1480,750 L1450,750" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
-<path d="M1062,742 L1020,742 L1020,931 L1000,931" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
-<path d="M1850,850 L1850,858" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<g class="seq" style="--k:0"><path d="M1512,786.0 L1480,786.0 L1480,750 L1450,750" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<circle cx="1465.0" cy="750.0" r="11" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.2"/>
+<text x="1465.0" y="754.5" font-size="12" fill="#2e8b3e" font-weight="600" text-anchor="middle">1</text></g>
+<g class="seq" style="--k:1"><path d="M1062,742 L1020,742 L1020,931 L1000,931" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<circle cx="1010.0" cy="931.0" r="11" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.2"/>
+<text x="1010.0" y="935.5" font-size="12" fill="#2e8b3e" font-weight="600" text-anchor="middle">2</text></g>
+<g class="seq" style="--k:2"><path d="M1850,850 L1850,858" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<circle cx="1850.0" cy="854.0" r="11" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.2"/>
+<text x="1850.0" y="858.5" font-size="12" fill="#2e8b3e" font-weight="600" text-anchor="middle">3</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 10 / 12 步</text>
 </g>
 <g class="stp" data-i="10" display="none">
@@ -1163,9 +1203,15 @@
 <ellipse cx="1816" cy="826" rx="32" ry="15" fill="#2e8b3e" stroke="#2e8b3e" stroke-width="1.5"/>
 <text x="1816" y="830" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">RUN</text>
 <text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1512,786.0 L1480,786.0 L1480,750 L1450,750" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
-<path d="M1062,742 L1020,742 L1020,679 L1000,679" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
-<path d="M612,291 L580,291 L580,325 L548,325" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<g class="seq" style="--k:0"><path d="M1512,786.0 L1480,786.0 L1480,750 L1450,750" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<circle cx="1465.0" cy="750.0" r="11" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.2"/>
+<text x="1465.0" y="754.5" font-size="12" fill="#2e8b3e" font-weight="600" text-anchor="middle">1</text></g>
+<g class="seq" style="--k:1"><path d="M1062,742 L1020,742 L1020,679 L1000,679" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<circle cx="1010.0" cy="679.0" r="11" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.2"/>
+<text x="1010.0" y="683.5" font-size="12" fill="#2e8b3e" font-weight="600" text-anchor="middle">2</text></g>
+<g class="seq" style="--k:2"><path d="M612,291 L580,291 L580,325 L548,325" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<circle cx="564.0" cy="325.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="564.0" y="329.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">3</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 11 / 12 步</text>
 </g>
 <g class="stp" data-i="11" display="none">
@@ -1275,9 +1321,15 @@
 <ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
 <text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
 <text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1512,644.0 L1480,644.0 L1480,620 L1450,620" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
-<path d="M1062,612 L1020,612 L1020,301 L1000,301" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
-<path d="M1512,644.0 L1480,644.0 L1480,272 L1450,272" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<g class="seq" style="--k:0"><path d="M1512,644.0 L1480,644.0 L1480,620 L1450,620" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<circle cx="1465.0" cy="620.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="1465.0" y="624.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">1</text></g>
+<g class="seq" style="--k:1"><path d="M1062,612 L1020,612 L1020,301 L1000,301" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<circle cx="1010.0" cy="301.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="1010.0" y="305.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">2</text></g>
+<g class="seq" style="--k:2"><path d="M1512,644.0 L1480,644.0 L1480,272 L1450,272" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<circle cx="1465.0" cy="272.0" r="11" fill="#ffffff" stroke="#a0661a" stroke-width="2.2"/>
+<text x="1465.0" y="276.5" font-size="12" fill="#a0661a" font-weight="600" text-anchor="middle">3</text></g>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 12 / 12 步</text>
 </g>
 <rect class="st-dot" data-i="0" x="886.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
