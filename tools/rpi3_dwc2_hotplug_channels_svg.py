@@ -1668,16 +1668,45 @@ CQ_STEPS = [
          rec=dict(hub=['active = 1，dwc2_hub_urb SUBMITTED', 'dwc2_hub_status ← 端口变化位图', '口一变 → HCINT7 → hub_interrupt_rx.work']),
          chg=['hub'], arrows=[('T:tick', 'Q:dly', GREEN), ('Q:dly', 'Q:hub', ORANGE), ('T:hub', 'Q:hub', RED),
                               ('Q:hub', 'M:hub', RED), ('M:hub', 'R:HCCHAR7', RED)]),
-    dict(n='6b', t='6b 轮询 ch6：SSPLIT 发完 → IRQ 9 快速路径在中断里改发 CSPLIT，不排工单',
-         d=['HCINT6 = ACK | CHHLTD = 0x22，HAINT bit 6 → IRQ 9。dwc2_interrupt_rx_irq_fast 持 usb_lock：complete_split = 1，读 HFNUM 等满 2 个微帧，',
-            '写 HCSPLT6 |= COMPSPLT、HCCHAR6.CHENA 发 CSPLIT，返回 1：不屏蔽 HAINTMSK、不 schedule_work。时间窗只有几个微帧，交给 kworker 来不及。'],
-         src='dwc2.c:1055–1092、2023', boot=0,
-         set=dict(HCINT6=('0x22', 'ACK·CHHLTD：DWC2 发完自置（周期 SSPLIT 无握手）'), HCSPLT6=('0x8001c083', 'COMPSPLT：改发 CSPLIT'),
-                  HAINT=('0x40', 'ch6')),
-         hot=dict(HCINT6='irq', HCSPLT6='irq', HCCHAR6='irq', HFNUM='irq', HAINT='irq'),
-         th=dict(irq=('RUNNING：irq_fast 忙等 HFNUM → 写 HCSPLT6 / HCCHAR6', 1)),
-         rec=dict(r0=['complete_split = 1', 'ssplit_ack_frame = HFNUM', 'inflight = 1（还是 [0] 占着）']),
-         chg=['r0'], arrows=[('T:irq', 'M:r0', RED), ('M:r0', 'R:HCSPLT6', RED)]),
+    dict(n='6b', t='6b-1 ch6 硬件自己发 SSPLIT + IN（CPU 不参与）→ 发完自停，HCINT6 = 0x22 → IRQ 9',
+         d=['上一步（5 / 6e / 9b）写完 HCCHAR6.CHENA 就返回了，kworker 回去 sleep(wq)，CPU 去跑别的进程或 wfi。通道自己等周期时隙发 SSPLIT + IN。',
+            '周期 SSPLIT 线上没有握手：DWC2 发完自置 HCINT6 = ACK | CHHLTD = 0x22（事件位，W1C）→ & HCINTMSK6 → HAINT bit 6 → & HAINTMSK → GINTSTS.HCHINT → IRQ 9。'],
+         src='dwc2.c:932–973、2008–2023', boot=0,
+         set=dict(HCINT6=('0x22', 'ACK·CHHLTD：SSPLIT 这一相做完、通道已停'), HAINT=('0x40', 'bit 6 ← HCINT6 & HCINTMSK6'),
+                  HCSPLT6=('0x8000c083', 'SSPLIT（COMPSPLT = 0）')),
+         hot=dict(HCINT6='hw', HAINT='hw'), pkfirst=1,
+         th=dict(per=('rx_start 写完 CHENA 已返回 → sleep(wq)：发包不需要 CPU', 1),
+                 irq=('IRQ 9 进来：devintr → gic_iar = 9 → dwc2_irq', 1)),
+         rec=dict(r0=['complete_split = 0（还在 SSPLIT 相）', 'last_issue_frame = 发令时的 HFNUM', 'inflight = 1']),
+         chg=['r0'],
+         qnote=['这一帧没有工作项：', '发 SSPLIT 的是 ch6 通道硬件，不是哪个 kworker。'],
+         arrows=[('R:HAINT', 'T:irq', RED, 'HAINT & HAINTMSK → GINTSTS.HCHINT & GINTMSK → IRQ 9 → core 0')]),
+    dict(n='6b2', t='6b-2 dwc2_irq 快速路径：不排任何队列，读清 HCINT6、记下微帧，关中断自旋等 2 个微帧',
+         d=['dwc2_irq → dwc2_interrupt_rx_irq_fast 持 usb_lock：rd(HCINT6) = 0x22，complete_split == 0 且有 ACK → 是“SSPLIT 发完”，写 1 清掉 HCINT6；',
+            'complete_split = 1、ssplit_ack_frame = HFNUM；dwc2_wait_frame_delta(last_issue_frame, 2)：yield 自旋读 HFNUM（≤ 500 µs）。这期间 TT 在低速线上问键盘。'],
+         src='dwc2.c:1055–1080', boot=0,
+         set=dict(HCINT6=('0x0', '写 1 清除（W1C）'), HFNUM=('发令帧 + 2', 'irq 自旋读：等 last_issue_frame + 2 个微帧')),
+         hot=dict(HCINT6='irq', HFNUM='irq'),
+         th=dict(irq=('RUNNING：irq_fast 持 usb_lock，关中断自旋等 2 微帧', 1)),
+         rec=dict(r0=['complete_split = 0 → 1', 'ssplit_ack_frame = HFNUM', 'csplit_retries = 0']),
+         chg=['r0'],
+         qnote=['快速路径不经过任何工作队列：', 'CSPLIT 必须在 SSPLIT 后几个 125 µs 微帧内发，', '交给 kworker 会晚好几毫秒，所以留在硬中断里。'],
+         arrows=[('T:irq', 'R:HCINT6', RED, 'rd(HCINT6) = 0x22 → wr(HCINT6, 0x22) 清除'),
+                 ('T:irq', 'M:r0', RED, 'complete_split = 1；ssplit_ack_frame = HFNUM'),
+                 ('T:irq', 'R:HFNUM', RED, 'dwc2_wait_frame_delta(last_issue_frame, 2)')]),
+    dict(n='6b3', t='6b-3 还在中断里：rx_start 置 COMPSPLT 再 CHENA → ch6 发 CSPLIT + IN；返回 1，dwc2_irq 直接返回',
+         d=['dwc2_interrupt_rx_start(req)：complete_split = 1 → HCSPLT6 = 8001c083，重写 HCDMA6 / HCTSIZ6，HAINTMSK |= 0x40，HCCHAR6.CHENA。',
+            'irq_fast 返回 consumed = 1：dwc2_irq 不屏蔽 HAINTMSK、不 schedule_work，eret 回被打断的代码。CSPLIT 的结果（NAK / NYET / DATA）会再来一次 IRQ 9。'],
+         src='dwc2.c:932–973、1069–1078、2023–2026', boot=0,
+         set=dict(HCSPLT6=('0x8001c083', 'COMPSPLT = 1：改发 CSPLIT'), HAINTMSK=('0xc0', 'ch6 仍开着')),
+         hot=dict(HCSPLT6='irq', HCCHAR6='irq', HAINTMSK='irq', HCTSIZ6='irq'),
+         th=dict(irq=('RUNNING：rx_start 写 CHENA → 返回 1 → eret', 1)),
+         rec=dict(r0=['complete_split = 1：下一个中断是 CSPLIT 的结果', 'last_issue_frame = 现在的 HFNUM', 'inflight = 1']),
+         chg=['r0'],
+         qnote=['仍然没有排工单：dwc2_irq_pending 不变，', 'HAINTMSK 的 bit 6 一直开着，', '等 CSPLIT 的结果再进 IRQ 9（→ 6c 或 7）。'],
+         arrows=[('T:irq', 'M:r0', RED, 'dwc2_interrupt_rx_start(req)'),
+                 ('M:r0', 'R:HCSPLT6', RED, 'HCSPLT6 |= COMPSPLT → 8001c083'),
+                 ('M:r0', 'R:HCCHAR6', RED, 'HAINTMSK |= 0x40；HCCHAR6.CHENA')]),
     dict(n='6c', t='6c 没按键：CSPLIT 拿回 NAK → IRQ 屏蔽 ch6，把 interrupt_rx[0].work 挂进 system_wq',
          d=['HCINT6 = NAK | CHHLTD = 0x12。快速路径不管 NAK，返回 0；dwc2_irq：HAINTMSK &= ~0x40（这项只排一次）、dwc2_irq_pending |= 0x40，',
             'schedule_work(&interrupt_rx[0].work)：挂到 system_wq 的 tail，wakeup(&system_wq)。IRQ 里不读结果、不碰 URB。'],
@@ -1907,7 +1936,6 @@ CQ_ALBL = {
           'mod_delayed_work(&dwc2_hub_wq, &hub_retry_work, 26)'],
     '6a': ['workqueue_timer_tick：到期', 'queue_work(dwc2_hub_wq)', '取 head：dwc2_hub_retry_worker', 'usb_submit_urb(dwc2_hub_urb)',
            'dwc2_hub_interrupt_start：CHENA'],
-    '6b': ['dwc2_interrupt_rx_irq_fast：complete_split = 1', '等 2 微帧 → HCSPLT6 |= COMPSPLT，CHENA'],
     '6c': ['HCINT6 = 0x12（NAK）', 'schedule_work(&interrupt_rx[0].work)'],
     '6d': ['取 head：dwc2_interrupt_urb_work', 'rx_complete：NAK → release ch6', 'mod_delayed_work(&dwc2_periodic_wq, &retry_work, 1)'],
     '6e': ['workqueue_timer_tick：到期', 'queue_work(dwc2_periodic_wq)', '取 head：dwc2_interrupt_retry_work', 'pending = 1 → schedule_locked',
@@ -2009,13 +2037,13 @@ CQ_PK = {
           P_sig('hs', 'u', '（无握手）', '周期 SSPLIT 不回 ACK', 'DWC2 自置 HCINT6 = 0x22', 'Hub')],
     '6a': [P_tok('hs', 'IN', 1, 1, 'HCCHAR7.CHENA（Hub 高速，不 split）'),
            P_hs('hs', 'u', 'NAK', '口没变化 → HCINT7 = 0x12（L811）', 'Hub')],
-    '6b': [P_spl('hs', 0, 3, 'HCSPLT6 = 8000c083'),
-           P_tok('hs', 'IN', 4, 1, 'HCCHAR6.CHENA'),
-           P_sig('hs', 'u', '（无握手）', '周期 SSPLIT 不回 ACK', 'HCINT6 = 0x22 → IRQ 9', 'DWC2'),
-           P_tok('ls', 'IN', 4, 1, 'TT 在低速帧里代问', 'TT'),
-           P_hs('ls', 'u', 'NAK', '键盘没新报告 → TT 缓冲记下', '键盘'),
-           P_spl('hs', 1, 3, 'irq_fast：HCSPLT6 = 8001c083'),
-           P_tok('hs', 'IN', 4, 1, 'HCCHAR6.CHENA（等满 2 微帧后）')],
+    '6b': [P_spl('hs', 0, 3, 'HCSPLT6 = 8000c083（上一步写好）'),
+           P_tok('hs', 'IN', 4, 1, 'HCCHAR6.CHENA：通道自己发'),
+           P_sig('hs', 'u', '（无握手）', '周期 SSPLIT 不回 ACK', 'DWC2 自置 HCINT6 = 0x22', 'DWC2')],
+    '6b2': [P_tok('ls', 'IN', 4, 1, 'TT 在低速帧里代问', 'TT'),
+            P_hs('ls', 'u', 'NAK', '键盘没新报告 → TT 缓冲记下', '键盘')],
+    '6b3': [P_spl('hs', 1, 3, 'HCSPLT6 = 8001c083（irq 写）'),
+            P_tok('hs', 'IN', 4, 1, 'HCCHAR6.CHENA（满 2 微帧后）')],
     '6c': [P_hs('hs', 'u', 'NAK', 'TT 交回键盘的 NAK → HCINT6 = 0x12', 'Hub')],
     '6e': [P_spl('hs', 0, 3, 'HCSPLT6 = 8000c083（pid 8 写）'),
            P_tok('hs', 'IN', 4, 1, 'HCCHAR6.CHENA'),
@@ -2100,7 +2128,9 @@ CQ_DEV = {
     '5': dict(hub=['addr 1，Configured', '口 3 0x0303', 'TT：收下周期 SSPLIT（ET 11），排到低速帧'],
               kbd=['Configured', 'addr 4', 'SET_PROTOCOL 0（boot）· SET_IDLE 0', 'EP1 IN：DATA0，等 IN']),
     '6a': dict(hub=['addr 1：EP1 IN 状态端点被轮询', '口都没变化：回 NAK', 'TT 同上']),
-    '6b': dict(hub=['addr 1', '口 3 0x0303', 'TT：替主机问键盘，记下 NAK'], kbd=['Configured', 'addr 4', 'boot · idle 0', 'EP1：没变化 → NAK']),
+    '6b': dict(hub=['addr 1', '口 3 0x0303', 'TT：收下 SSPLIT，排进低速周期调度'], kbd=['Configured', 'addr 4', 'boot · idle 0', 'EP1：等 IN']),
+    '6b2': dict(hub=['addr 1', '口 3 0x0303', 'TT：低速线上替主机问键盘，记下 NAK'], kbd=['Configured', 'addr 4', 'boot · idle 0', 'EP1：没变化 → NAK']),
+    '6b3': dict(hub=['addr 1', '口 3 0x0303', 'TT：CSPLIT 来了 → 交出缓冲里的 NAK']),
     '6c': dict(hub=['addr 1', '口 3 0x0303', 'TT：CSPLIT 取走 NAK，缓冲清空']),
     '6e': dict(hub=['addr 1', '口 3 0x0303', 'TT：又收下一个 IN 请求']),
     '7': dict(hub=['addr 1', '口 3 0x0303', 'TT：存下 8 B → CSPLIT 交回'],
@@ -2134,7 +2164,9 @@ CQ_CHST = {
     '4': {'0': ('空闲', 'idle')},
     '5': {'6': ('在线上：SSPLIT + IN（周期）', 'poll')},
     '6a': {'7': ('在线上：IN Hub 状态端点（NAK 就再轮）', 'poll')},
-    '6b': {'6': ('在线上：CSPLIT，等 TT 交回结果', 'poll')},
+    '6b': {'6': ('已停：SSPLIT 发完自停（HCINT6 = 0x22）', 'halt')},
+    '6b2': {'6': ('已停：等 CPU 在中断里改发 CSPLIT', 'halt')},
+    '6b3': {'6': ('在线上：CSPLIT + IN，等 TT 交回结果', 'poll')},
     '6c': {'6': ('已停：NAK，等 kworker 取结果', 'halt')},
     '6d': {'6': ('空闲：已 release，等 +1 tick', 'idle')},
     '6e': {'6': ('在线上：SSPLIT + IN', 'poll')},
@@ -2172,7 +2204,8 @@ CQ_WIRE = {
     '3': [('HCSPLT0', 'HCSPLT0.SPLTENA + CHENA：先 SSPLIT 再 SETUP', 'b', 0), ('HCINT0', '结果 → HCINT0 = 0x22', 'a', -1)],
     '5': [('HCCHAR6', 'HCCHAR6.CHENA：ch6 发 SSPLIT + IN', 'b', 0), ('HCINT6', '发完即置 HCINT6 = 0x22（周期 SSPLIT 无握手）', 'a', 1)],
     '6a': [('HCCHAR7', 'HCCHAR7.CHENA：ch7 发 IN', 'b', 0), ('HCINT7', 'NAK → HCINT7 = 0x12', 'a', 1)],
-    '6b': [('HCSPLT6', 'HCSPLT6.COMPSPLT + CHENA：ch6 发 CSPLIT + IN', 'b', 4)],
+    '6b': [('HCINT6', '发完：DWC2 自置 HCINT6 = 0x22', 'a', 2)],
+    '6b3': [('HCCHAR6', 'HCCHAR6.CHENA + COMPSPLT：ch6 发 CSPLIT + IN', 'b', 0)],
     '6c': [('HCINT6', 'Hub 交回 NAK → HCINT6 = 0x12 → IRQ', 'a', -1)],
     '6e': [('HCCHAR6', 'HCCHAR6.CHENA：重发 SSPLIT + IN', 'b', 0)],
     '7': [('HCDMA6', '8 B DMA 到 HCDMA6 → HCINT6 = 0x23 → IRQ', 'a', -1)],
@@ -2331,7 +2364,7 @@ def comm_queue_figure():
         s.add(f'<line x1="{KBX + 60 + dx}" y1="{LSY + CHIP_H + 13}" x2="{KBX + 60 + dx}" y2="{DY}" stroke="#9bb8e0" '
               f'stroke-width="2"/>')
     foot = ['读法：标题下一行是图例。圆圈 ①②③ = 软件这一步的先后（箭头）；蓝方块“线” = 寄存器把事务交给 D+/D−，或线上的结果落回寄存器；P1、P2 … = 线上包的收发次序。'
-            '它们按 ① … → 线 → P … 的顺序依次淡入；收数据的帧（6c、7、9c、10a、11a）反过来：P … → 线 → ① …。',
+            '它们按 ① … → 线 → P … 的顺序依次淡入；线上先有结果的帧（6b-1、6c、7、9c、10a、11a）反过来：P … → 线 → ① …。',
             '左栏按通道分组，每组写出这一帧通道在干什么（蓝 = CPU 忙等，绿 = 在线上，红 = 已停、等 CPU 取结果，灰 = 空闲 / 停用）；彩框 = 这一步谁读写了它。'
             '中栏工作队列列出每个队列可能出现的所有项：实框 = 在队，实底 + RUN = 已被 kworker 取出正在执行，虚框 = 这一帧不在队里。',
             '0–5 在启动上下文里同步做完；从 6a 起是“中断 / 时钟排工单 → 同名 kworker 从 head 取一项”。值带 * 的按代码推算，其余来自 pi3bplus-usbkbd-bytes-trace2.log。再点一次当前圆点可重播。']
@@ -2376,6 +2409,9 @@ def comm_queue_figure():
         elif A[0] == 'T' and B[0] == 'R':
             pts = [(A[1], A[2] + 6 + d), (CX - 6 - d, A[2] + 6 + d), (CX - 6 - d, TOP - 14 - d),
                    (AX + AW + 18 + d, TOP - 14 - d), (AX + AW + 18 + d, B[2]), (B[1] + 2, B[2])]
+        elif A[0] == 'R' and B[0] == 'T':
+            pts = [(A[1] + 2, A[2]), (AX + AW + 18 + d, A[2]), (AX + AW + 18 + d, TOP - 14 - d),
+                   (CX - 6 - d, TOP - 14 - d), (CX - 6 - d, B[2] + 6 + d), (B[1], B[2] + 6 + d)]
         elif A[0] == 'Q' and B[0] == 'M':
             pts = [(A[1], A[2]), (B2 - 32, A[2]), (B2 - 32, B[2] + 10), (B[3] + 2, B[2] + 10)]
         elif A[0] == 'Q' and B[0] == 'Q':
@@ -2514,6 +2550,10 @@ def comm_queue_figure():
                     nc, tc = '#b9a88c', '#b0a594'
                 o.text(B2 + 36, iy + 18, name, 12, nc, weight='600', mono=True)
                 o.text(B2 + 36, iy + 36, note, 11, tc)
+        if st.get('qnote'):
+            ny = q_y['kbd'][0] + q_y['kbd'][1] + 14
+            o.rect(B2 + 12, ny, B2W - 24, BOT - ny - 12, '#fff1f1', RED, rx=8, sw=2, dash='6 4')
+            o.lines(B2 + 26, ny + 24, st['qnote'], 12.5, gap=20, fill=RED)
         th = st.get('th', {})
         for key, title, c, l, h, nw in CQ_T:
             y, h = t_y[key]
