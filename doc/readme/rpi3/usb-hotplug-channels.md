@@ -198,6 +198,8 @@ URB_IDLE ─────────────────────► URB_
 
 ### 5.2 键盘动画
 
+> 这张动画的内容已经合并进 5.4 节的全过程图（`usbkbd-comm-steps-queues.svg`），那里每支箭头都标了调用的函数或传输的数据。本节的图保留作参考。
+
 动画共 12 步，对应上表的 0–11，**不会自动播放**。在浏览器里直接打开 SVG 文件，用左上角的"下一步 ▶""◀ 上一步""⟲ 重来"按钮翻页，也可以点顶部的圆点直接跳到某一步，或者用键盘的 → / 空格 / ← 翻页。放在 Markdown 的 `<img>` 里时，脚本不会运行，只显示第 0 步。
 
 布局和静态图一致，从左往右分四块：
@@ -237,7 +239,7 @@ URB_IDLE ─────────────────────► URB_
 
 横轴表示事件的先后顺序，不是按比例画的时间。微帧级事件（125 µs）和线程调度延迟（未测）画在同一个刻度上，段与段之间相隔约一个 tick（10 ms）。
 
-### 5.4 用队列的视角重看 `usbkbd-comm-steps` 的步骤 0–9
+### 5.4 全过程合成一张图：步骤 0–9 + 拔出 10 + 插回 11
 
 [usbkbd-comm-steps-anim.svg](images/usbkbd-comm-steps-anim.svg) 按函数调用链和线上的包讲了键盘从上电到按键的 0–9 步。下图把这 0–9 步换成本文的视角：寄存器 → 内存里的记录和工作队列 → 从队列取项的执行上下文。图的底部加了两块：
 
@@ -249,9 +251,17 @@ URB_IDLE ─────────────────────► URB_
 
 每一步里的箭头都标了 ①②③ 的先后顺序；线上的包按 1、2、3 的收发次序编号。在浏览器里翻到某一步时，箭头和包会按这个次序依次淡入，再点一次当前的圆点可以重播。键盘接收数据的几帧（6c、7、9c）里，线上的包先出现，箭头后出现。
 
-步骤 6、8、9 动作多，拆成了 6a–6e、8a–8b、9a–9c，所以一共 17 帧。
+**每支箭头都写出它调用的函数或传输的数据。** 标题下面的一行是图例：①②③ 和箭头上的圆圈对应，比如 6d 的 ① 是“取 head：dwc2_interrupt_urb_work”，③ 是“mod_delayed_work(&dwc2_periodic_wq, &retry_work, 1)”。图例和箭头一起按顺序淡入。
 
-![步骤 0–9 的队列视角](images/usbkbd-comm-steps-queues.svg)
+键盘动画（5.2 节）和插拔动画（第 6 节）的内容也都合并进了这张图：
+
+* 记录栏多了两行：`interrupt_rx[1]`（鼠标接口；这只键盘只有一个 boot 接口，所以是空的，组合接收器会和 `[0]` 轮流占 ch6，见 5.3 节）和“ch6 归属”（`interrupt_rx_inflight` / `interrupt_rx_rotate` / `dwc2_irq_pending`）；
+* 寄存器栏多了 `HCINT7`、`HCTSIZ7`；
+* 9c 之后接上拔出（10a–10f）和插回（11a–11b）。键盘还是 trace2 里的这只低速键盘，挂在 Hub 口 3。带 `*` 的寄存器值是按代码推算的，不是日志里抄的。
+
+步骤 6、8、9、10、11 动作多，拆成 6a–6e、8a–8b、9a–9c、10a–10f、11a–11b，一共 25 帧。旧的键盘动画和插拔动画文件保留不动。
+
+![USB 键盘全过程的队列视角](images/usbkbd-comm-steps-queues.svg)
 
 | 帧 | 谁在跑（执行上下文） | 从哪个队列取了哪一项 / 往哪个队列挂了哪一项 | 读写的寄存器 | 线上的包（按顺序） |
 | --- | --- | --- | --- | --- |
@@ -272,14 +282,25 @@ URB_IDLE ─────────────────────► URB_
 | 9a 报告差分 | kworker `usbkbd_wq` | 取出 `kbd->rx_work` | 无：只读内存里的 `kbd->report`。0x0f 是新键 → `KEY_L`，`consoleintr('l')`，`input_report_key` + `input_sync` | 无 |
 | 9b 重提交 | 同一个 `usbkbd_wq` kworker（`rx_work` 末尾，`usbkbd.c:249`） | 不挂 `retry_work`，马上再轮询 | 写 `HCSPLT6` / `HCTSIZ6 = 0x40080008`（DATA1）/ `HCCHAR6`，`HAINTMSK = 0xc0` | SSPLIT + IN（无握手）；l 还按着 → 低速 IN → 键盘 NAK；CSPLIT + IN → Hub NAK，接着走 6c–6e |
 | 9c 松开 l | IRQ 9 → 又走 8a → 8b → 9a | `[0].work` → `system_wq` | `HCINT6 = 0x23`，通道 DMA 写到 `HCDMA6` 指向的地址 | 低速 IN → 键盘 DATA1 全 0 → TT 回 ACK；CSPLIT + IN → Hub 交回 DATA1 全 0；这次报告 `KEY_L` 抬起 |
+| 10a 拔出 | IRQ 9 | `hub_interrupt_rx.work` → `dwc2_hub_wq` | `HCINT7 = 0x03`，`HCTSIZ7` 剩 0，`HAINTMSK &= ~0x80` | IN addr 1 ep 1 → Hub DATA0 `08` → 主机 ACK |
+| 10b 交还 URB | kworker `dwc2_hub_wq`（pid 9） | 取出 `hub_interrupt_rx.work`；回调 `dwc2_hub_urb_complete` 把 `dwc2_hub_event_work` 挂进同一队列 | 读清 `HCINT7`，读 `HCTSIZ7` | 无 |
+| 10c 问口状态 | pid 9 | 取出 `dwc2_hub_event_work` | ch0：`HCCHAR0` / `HCINT0`，CPU 忙等 | SETUP + DATA0 `a3 00 00 00 03 00 04 00` → ACK；IN → DATA1 `00 01 01 00` → ACK；OUT 状态阶段 |
+| 10d 拆旧拓扑 | pid 9（同一项） | `cancel_delayed_work_sync(&dwc2_hub_retry_work)` | `HAINTMSK = 0`，各通道 `CHDIS`、`HCINT` 写 0x3fff | 无，只剩 SOF |
+| 10e 重建 | pid 9（同一项）：`dwc2_init` | `dwc2_hub_retry_work` → `delayed_head`（26 tick） | `GRSTCTL` / `HPRT0` …，ch0 重新枚举 Hub | SE0 复位 → Chirp → SOF → 枚举 Hub 的 SETUP |
+| 10f 只剩 ch7 | tick → pid 9 | 同 6a：取出 `dwc2_hub_retry_work` | `HCCHAR7`，`HAINTMSK = 0x80`；`HCINT7 = 0x12` | IN → Hub NAK |
+| 11a 插回 | IRQ 9 → pid 9 | `hub_interrupt_rx.work` → `dwc2_hub_event_work`，同 10a–10c | `HCINT7`、`HCTSIZ7`，ch0 `HCCHAR0` / `HCINT0` | IN → DATA1 `08` → ACK；GET_STATUS(口 3) → `01 03 01 00` |
+| 11b 重建 + 枚举键盘 | pid 9（同一项） | 末尾 `dwc2_hub_retry_work` → `delayed_head`，回到 6a | 同步骤 1、3、5：`HCSPLT0 = 8000c083`，`HCCHAR6` / `HCSPLT6`，`HAINTMSK = 0x40` | SE0 复位；SSPLIT + SETUP，TT 代发 → 键盘 ACK；SSPLIT + IN 布防 ch6 |
 
 几点从图上能直接看出来：
 
 * **0–5 全部在启动上下文里同步完成。** `do_initcalls()` 运行时调度器还没启动（`kernel/init/main.c:106`）。kworker 只是被 `kthread_create` 出来，还没被调度过；ch0 的控制传输靠 CPU 忙等。唯一挂进队列的是 `dwc2_hub_retry_work`，它要等调度器起来以后才会被执行。
 * **从 6a 起，形式统一为“中断排工单，同名 kworker 取一项”**，一直到 9 都是这样。 寄存器状态决定排进哪一项：`HCINT6` 是 NAK 还是数据、`HCINT7` 的结果，决定了下一项排进 `system_wq`、`delayed_head` 还是 `usbkbd_wq`。被取出的那一项在执行时又去读写寄存器，为下一次中断做好布防。
+* **插拔全在 pid 9 里同步做完。** 拔出和插回时，GET_STATUS、拆旧拓扑、`dwc2_init` 重建、枚举键盘都在 `dwc2_hub_event_work` 这一项里执行，开机时这些是在启动上下文的 `do_initcalls()` 里做的。所以重新枚举期间 pid 9 一直是 RUNNING，`dwc2_hub_wq` 里的下一项要等它返回。
 * **周期 SSPLIT 没有握手。** ch6 的 SSPLIT 在线上只有 SPLIT + IN 两个令牌，`HCINT6 = 0x22` 是 DWC2 发完以后自己置的。ch0 控制传输的 SSPLIT 不一样，Hub 会真回 ACK。
 
 ## 6. 插拔动画
+
+> 拔出和插回也已经合并进 5.4 节的全过程图（帧 10a–11b），那里用的是 trace2 里的低速键盘。本节的图用的是罗技接收器的日志，保留作参考。
 
 插拔动画的翻页方式和键盘动画相同：在浏览器里打开 SVG，用按钮、圆点或方向键逐步翻页，不会自动播放。共 12 步（插入 0–10，拔出 11）。每一帧包含：
 
