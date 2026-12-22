@@ -317,6 +317,17 @@ URB_IDLE ─────────────────────► URB_
 
 这张图沿用 5.4 的布局（寄存器 → 内存 → 执行者 → D+/D− 线），把同一只低速键盘、同一种按键分别放到 OHCI、EHCI、xHCI 和 DWC2 上走一遍，共 14 帧：每种控制器 4 帧（登记一次 → 空闲 NAK → 按下 l → CPU 收尾），DWC2 1 帧（详见 6f），最后 1 帧是对比表和 0–40 ms 时间线。OHCI / EHCI / xHCI 部分按规范和 Linux 驱动（ohci-hcd、ehci-hcd、xhci-hcd、usbhid）的做法画，本内核没有这些控制器。
 
+内存栏照 `hcd-urb-flow.svg` 的画法，把队列画成真实的数据结构，每一帧显示它们当时的状态，粗框表示这一步改了它：
+
+* **紫色：只有 CPU 读写的软件队列。** 包括 `struct urb`；HCD 的 BH 队列；EHCI 驱动的 `intr_qh_list`；DWC2 的 `interrupt_rx[4]` 槽位、`usb_route[128]`、定时链表和三条工作队列。
+* **蓝色：主控按规范格式 DMA 读写的结构。**
+  * OHCI：HCCA 的 `int_table[32]`（实心格指向键盘 ED）、ED 的四个字段、HeadP 到 TailP 之间的 TD 和哑 TD、Done 队列。
+  * EHCI：周期帧表、QH 的字段（S-mask / C-mask、Hub / 口）、qTD 和哑 qTD。EHCI 没有完成队列，主控只在原地把 Active 清 0。
+  * xHCI：DCBAA → Device Context（Slot、EP1 IN）、带 Enqueue / Dequeue 和 Link TRB 的传输环、事件环、命令环。
+* **绿色：8 字节的 report 缓冲。** 按下 l 以后这里出现 `0f`。
+
+DWC2 那一帧的“硬件调度表”是虚线空框：这些事全由 CPU 写通道寄存器完成。
+
 * **线上都一样。** 主机按 bInterval 发 IN，键盘没变化就回 NAK。USB 的“中断传输”在总线上永远是主机轮询。
 * **OHCI / EHCI / xHCI：轮询交给硬件。** 驱动只在内存里登记一次：OHCI 把 ED + TD 挂进 HCCA 中断表；EHCI 把 QH + qTD 挂进周期帧表，S-mask / C-mask 指明在哪个微帧发 SSPLIT、CSPLIT；xHCI 在传输环上放 TRB 再敲门铃，Interval 和 TT 信息写在 EP / Slot Context 里。之后硬件每帧自己读表、发令牌、做 split。NAK 时描述符不算完成，不产生中断，CPU 完全不知道。只有数据到了，硬件才 DMA 写缓冲、写回完成记录（DoneHead / qTD token / Transfer Event），发一次中断。
 * **DWC2：轮询的每一相都要 CPU。** DWC2 只有通道寄存器，没有周期调度表。本内核里“什么时候问”由定时链表 → `dwc2_periodic_wq`（pid 8）→ `rx_start` 写 CHENA 决定。SSPLIT 发完来一次 IRQ 9，快速路径里再写 CSPLIT；NAK 又来一次 IRQ 9，`system_wq` 读结果，把 `retry_work` 挂回定时链表。toggle 也由软件维护。空闲键盘每秒约 200 次 IRQ 9、200 次 kworker 唤醒；OHCI / EHCI / xHCI 是 0。

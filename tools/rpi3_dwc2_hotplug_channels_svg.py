@@ -2840,7 +2840,7 @@ HC_FR = [
               'ed': ['FA 4 · EN 1 · D=IN · S=低速 · MPS 8', 'HeadP = TailP：空了（H = 0）', 'C 翻转：下次 DATA1', ''],
               'hcca': ['InterruptTable[32]', '', 'FrameNumber', 'DoneHead → 这个 TD'],
               'report': ['00 00 0f 00 00 00 00 00 ← DMA', '0x0f = l']},
-         chg=['td', 'ed', 'hcca', 'report'], ctx={'hw': ('RUNNING：收数据 → DMA → TD 退休 → 写 DoneHead', 1)},
+         chg=['td', 'ed', 'hcca', 'done', 'report'], ctx={'hw': ('RUNNING：收数据 → DMA → TD 退休 → 写 DoneHead', 1)},
          pk=[P_tok('ls', 'IN', 4, 1, '硬件按 ED 发', 'OHCI'),
              P_dat('ls', 'u', 'DATA0', '00 00 0f 00 00 00 00 00', 'DMA → report', '键盘'),
              P_hs('ls', 'd', 'ACK', '主机回：键盘翻 toggle', 'OHCI')],
@@ -2848,7 +2848,7 @@ HC_FR = [
          seq=['p0', 'p1', 'a0', 'p2', 'a1', 'a2', 'a3', 'a4'],
          arrows=[('P:1', 'M:report', GREEN, 'DMA：8 B 写进 report'),
                  ('C:hw', 'M:td', BLUE, 'TD 退休：CC = NoError'),
-                 ('M:td', 'M:hcca', BLUE, '写 HccaDoneHead'),
+                 ('M:td', 'M:done', BLUE, '串进 Done 队列，写 HccaDoneHead'),
                  ('C:hw', 'R:HcInterruptStatus', BLUE, '置 WDH'),
                  ('R:HcInterruptStatus', 'C:irq', RED, 'WDH & HcInterruptEnable → IRQ')]),
     dict(hc='ohci', t='OHCI-4 CPU：ohci_irq 读 WDH、摘完成队列 → giveback → hid_irq_in 出 KEY_L → 再提交一个 TD',
@@ -2859,11 +2859,11 @@ HC_FR = [
               'td': ['新 TD：CC = 0xF', 'CBP → report', '挂在 ED 尾巴上', ''],
               'urb': ['SUBMITTED → IDLE → complete()', 'hid_irq_in 里重新提交', 'SUBMITTED'],
               'swq': ['只有 Linux 的 BH 队列：giveback 在那里调 complete', '没有 retry 队列：下一问还是硬件按表发', '']},
-         chg=['hcca', 'td', 'urb', 'swq'],
+         chg=['hcca', 'done', 'td', 'ed', 'urb', 'swq'],
          ctx={'irq': ('RUNNING：清 WDH，摘 DoneHead → finish_urb', 1), 'bh': ('giveback → complete(urb)', 1),
               'cls': ('hid_irq_in：KEY_L 按下；usb_submit_urb', 1)},
          arrows=[('C:irq', 'R:HcInterruptStatus', RED, '读 WDH，写 1 清除'),
-                 ('C:irq', 'M:hcca', RED, '读 DoneHead → dl_done_list'),
+                 ('C:irq', 'M:done', RED, '读 DoneHead → dl_done_list'),
                  ('C:irq', 'C:bh', RED, 'finish_urb → giveback'),
                  ('C:bh', 'M:urb', PURP, 'urb->complete(urb)'),
                  ('C:bh', 'C:cls', PURP, 'hid_irq_in → KEY_L'),
@@ -2929,11 +2929,11 @@ HC_FR = [
          mem={'qtd': ['新 qTD：Active · IN · 8 B · IOC', 'buffer → report', '', ''],
               'urb': ['SUBMITTED → IDLE → complete()', 'hid_irq_in 里重新提交', 'SUBMITTED'],
               'swq': ['只有 Linux 的 BH 队列：giveback 在那里调 complete', '没有 retry 队列', '']},
-         chg=['qtd', 'urb', 'swq'],
+         chg=['qtd', 'qh', 'nodone', 'urb', 'swq'],
          ctx={'irq': ('RUNNING：清 USBINT，scan_intr → qh_completions', 1), 'bh': ('giveback → complete(urb)', 1),
               'cls': ('hid_irq_in：KEY_L 按下；usb_submit_urb', 1)},
          arrows=[('C:irq', 'R:USBSTS', RED, '写 1 清 USBINT'),
-                 ('C:irq', 'M:qh', RED, 'scan_intr → qh_completions'),
+                 ('C:irq', 'M:nodone', RED, 'scan_intr → qh_completions'),
                  ('C:irq', 'C:bh', RED, 'giveback'),
                  ('C:bh', 'M:urb', PURP, 'urb->complete(urb)'),
                  ('C:bh', 'C:cls', PURP, 'hid_irq_in → KEY_L'),
@@ -3061,6 +3061,259 @@ CMP_ROWS = [
 ]
 
 
+# --------------------------------------------------------------------------- compare figure: memory drawn as real structures
+class MemCol:
+    """one memory column: panels stacked top-down, each registered as an arrow anchor"""
+
+    def __init__(self, o, box, chg, x, w, y):
+        self.o, self.box, self.chg, self.x, self.w, self.y = o, box, set(chg), x, w, y
+
+    def lit(self, *keys):
+        return any(k in self.chg for k in keys)
+
+    def panel(self, key, h, title, desc, col, bg, dash=False, alias=()):
+        y, o, x = self.y, self.o, self.x
+        on = self.lit(key, *alias)
+        o.rect(x, y, self.w, h, bg if on else '#ffffff', col, rx=5, sw=2.8 if on else 1.1, dash='6 4' if dash else None)
+        o.text(x + 10, y + 19, title, 13.5, col, weight='600')
+        o.text(x + 22 + sum(1 if ord(ch) > 255 else 0.62 for ch in title) * 13.5, y + 19, desc, 11.5, GREY)
+        if on:
+            o.text(x + self.w - 10, y + 19, '本步改了', 11, col, anchor='end', weight='600')
+        for k in (key,) + tuple(alias):
+            self.box['M:' + k] = (x, y, self.w, h, 1)
+        self.y += h + 10
+        return y
+
+    def cell(self, x, y, w, h, label, col=INK, bg='#ffffff', st=None, size=11.5, mono=False, dash=False, sub=None, bold=False):
+        o = self.o
+        o.rect(self.x + x, y, w, h, bg, st or col, rx=3, sw=1.1, dash='4 3' if dash else None)
+        cx = self.x + x + w / 2
+        if sub is None:
+            o.text(cx, y + h / 2 + size * 0.36, label, size, col, anchor='middle', mono=mono, weight='600' if bold else None)
+        else:
+            o.text(cx, y + h / 2 - 3, label, size, col, anchor='middle', weight='600')
+            o.text(cx, y + h / 2 + 12, sub, size - 1, INK, anchor='middle', mono=True)
+
+    def arr(self, pts, col=BLUE, dash=False):
+        self.o.path([(self.x + a, b) for a, b in pts], col, sw=1.4, dash='4 3' if dash else None)
+
+    def txt(self, x, y, s, size=11.5, fill=INK, **kw):
+        self.o.text(self.x + x, y, s, size, fill, **kw)
+
+    def report(self, s, note):
+        y = self.panel('report', 58, 'report 缓冲（transfer_buffer）', '8 字节报告 · 绿 = 数据', GREEN, GREEN_L)
+        vals = ['00', '00', '0f', '00', '00', '00', '00', '00'] if s >= 3 else ['00'] * 8
+        for i, v in enumerate(vals):
+            self.cell(10 + i * 34, y + 28, 30, 22, v, RED if v == '0f' else INK, '#ffffff', GREEN, 11, True)
+        self.txt(300, y + 38, note[0], 11.5)
+        self.txt(300, y + 52, note[1], 11, GREY)
+        if s >= 3:
+            self.txt(self.w - 10, y + 45, '0x0f = l', 12, RED, anchor='end', weight='600')
+
+    def urb(self, s, hcpriv):
+        y = self.panel('urb', 60, 'struct urb（hid->urbin）', '只有 CPU 读写', PURP, PURP_L)
+        st = {1: 'SUBMITTED', 2: 'SUBMITTED', 3: 'SUBMITTED（CPU 还不知道）', 4: 'IDLE → complete → SUBMITTED'}[s]
+        x = 10
+        for lab, wd in [(f'status：{st}', 250), (f'hcpriv {hcpriv}', 200), ('buffer → report', 120), ('complete = hid_irq_in', 170)]:
+            self.cell(x, y + 28, wd, 24, lab, PURP if lab.startswith('status') else INK, '#ffffff', PURP, 11)
+            x += wd + 6
+
+    def swq(self, s, extra='下一问仍是硬件按表发'):
+        y = self.panel('swq', 54, 'HCD 的软件队列', '（Linux 驱动）', PURP, PURP_L, dash=True)
+        self.cell(10, y + 26, 200, 22, 'retry / 定时队列：没有', GREY, '#ffffff', '#bbb', 11, dash=True)
+        self.cell(220, y + 26, 250, 22, 'BH：giveback_urb_bh（HCD_BH）', PURP, PURP_L if s == 4 else '#ffffff', PURP, 11)
+        self.txt(484, y + 41, extra if s != 4 else 'BH 里调 urb->complete', 11.5, INK if s == 4 else GREY)
+
+
+def mem_ohci(m, s):
+    y = m.panel('hcca', 100, 'HCCA', '256 B，HcHCCA 指向 · 主控每帧 DMA 读', BLUE, BLUE_L)
+    m.txt(10, y + 48, 'int_table', 11, GREY, mono=True)
+    for i in range(32):
+        on = i % 8 == 3
+        m.o.rect(m.x + 90 + i * 17, y + 34, 17, 20, BLUE if on else '#ffffff', BLUE, rx=1, sw=0.9)
+    for i in (0, 3, 11, 19, 27, 31):
+        m.txt(90 + i * 17 + 8.5, y + 66, str(i), 9.5, BLUE if i % 8 == 3 else GREY, anchor='middle')
+    m.txt(650, y + 44, '第 n ms 用', 11, GREY)
+    m.txt(650, y + 58, 'int_table[n % 32]', 11, GREY, mono=True)
+    m.cell(10, y + 72, 160, 22, 'HccaFrameNumber', INK, '#ffffff', BLUE, 11, True)
+    dh = {3: 'HccaDoneHead → TD', 4: 'HccaDoneHead = 0（HCD 清）'}.get(s, 'HccaDoneHead = 0')
+    m.cell(178, y + 72, 230, 22, dh, BLUE if s == 3 else INK, BLUE_L if s == 3 else '#ffffff', BLUE, 11)
+    m.txt(420, y + 88, '实心 4 格 → 键盘 ED（bInterval 10 → 8 ms）', 11.5, INK)
+    y = m.panel('ed', 78, 'ED（键盘 EP1 IN）', 'set_config 时建好，挂进中断树的 8 ms 分支', BLUE, BLUE_L)
+    head = {1: 'H 0 · C 0 → TD', 2: 'H 0 · C 0 → TD', 3: '= TailP · C 1（空）', 4: 'C 1 → 新 TD'}[s]
+    x, pos = 10, {}
+    for n, v, wd in [('hwINFO', 'FA 4·EN 1·低速·MPS 8', 230), ('hwTailP', '→ 哑 TD', 120), ('hwHeadP', head, 200),
+                     ('hwNextED', '→ 同分支下一 ED', 170)]:
+        m.cell(x, y + 28, wd, 40, n, BLUE, BLUE_L if (n == 'hwHeadP' and s >= 3) else '#ffffff', BLUE, 11.5, sub=v)
+        pos[n] = x + wd / 2
+        x += wd + 6
+    y = m.panel('td', 92, 'TD 队列', 'HeadP 到 TailP 之间 = 待做的 TD；尾部总挂一个哑 TD', BLUE, BLUE_L)
+    if s != 3:
+        m.o.rect(m.x + 10, y + 30, 480, 54, '#ffffff', BLUE, rx=3, sw=1.1)
+        m.txt(18, y + 44, 'TD（新 URB）' if s == 4 else 'TD（本 URB）', 11, BLUE, weight='600')
+        cc = {1: 'CC 0xF 未做', 2: 'CC 0xF（NAK 不改）', 4: 'CC 0xF 未做'}[s]
+        x = 16
+        for n, wd in [(cc, 150), ('CBP → report', 120), ('NextTD → 哑 TD', 120), ('BE = report+7', 70)]:
+            m.cell(x, y + 52, wd, 24, n, INK, BLUE_L, BLUE, 10.5, True)
+            x += wd + 4
+        m.arr([(492, y + 64), (508, y + 64)])
+    else:
+        m.txt(14, y + 56, 'TD 已退休：CC = 0、CBP = 0，', 12, BLUE, weight='600')
+        m.txt(14, y + 74, '主控把它从 ED 摘下，串进 Done 队列', 12, BLUE)
+    m.cell(512, y + 32, 140, 50, '哑 TD', GREY, '#ffffff', BLUE, 11.5, dash=True, sub='TailP 指这里')
+    note = {1: ('ED.TailP 后移', '新 TD 进队'), 2: ('NAK：TD 原样留着', '下个 8 ms 再问'),
+            3: ('HeadP = TailP', '队列空了'), 4: ('回调里重新提交', '新 TD 进队')}[s]
+    m.txt(668, y + 52, note[0], 12, INK if s in (2, 3) else GREY, weight='600')
+    m.txt(668, y + 70, note[1], 11.5, GREY)
+    y = m.panel('done', 62, 'Done 队列', '主控把做完的 TD 串起，帧尾写 HccaDoneHead，置 WDH', BLUE, BLUE_L, alias=())
+    m.cell(10, y + 30, 130, 24, 'HccaDoneHead', INK, BLUE_L, BLUE, 11, True)
+    if s == 3:
+        m.arr([(140, y + 42), (162, y + 42)])
+        m.cell(164, y + 30, 190, 24, 'TD：CC 0 · CBP 0', BLUE, '#ffffff', BLUE, 11, bold=True)
+        m.arr([(354, y + 42), (376, y + 42)])
+        m.cell(378, y + 30, 34, 24, '0', GREY, '#ffffff', BLUE, 11)
+        m.txt(430, y + 47, '等 CPU 来取', 11.5, INK)
+    elif s == 4:
+        m.txt(152, y + 47, '= 0：ohci_irq 读走 → dl_done_list 反转 → finish_urb', 11.5, INK)
+    else:
+        m.txt(152, y + 47, '= 0：空（NAK 不进 Done 队列）', 11.5, GREY)
+    m.urb(s, '→ urb_priv：td[0]')
+    m.report(s, ('TD.hwCBP 指向这里', '完成后主控把 hwCBP 写成 0'))
+    m.swq(s)
+
+
+def mem_ehci(m, s):
+    y = m.panel('fl', 90, '周期帧表', '1024 × 4 B，PERIODICLISTBASE 指向 · 主控每帧 DMA 读一项', BLUE, BLUE_L)
+    m.txt(10, y + 48, 'frame[]', 11, GREY, mono=True)
+    for i in range(32):
+        on = i % 8 == 0
+        m.o.rect(m.x + 90 + i * 17, y + 34, 17, 20, BLUE if on else '#ffffff', BLUE, rx=1, sw=0.9)
+    for i in (0, 8, 16, 24):
+        m.txt(90 + i * 17 + 8.5, y + 66, str(i), 9.5, BLUE, anchor='middle')
+    m.cell(640, y + 34, 26, 20, '…', GREY, '#ffffff', BLUE, 11)
+    m.cell(670, y + 34, 60, 20, '[1023]', GREY, '#ffffff', BLUE, 10.5, True)
+    m.txt(10, y + 82, 'FRINDEX / 8 选格；每第 8 格（实心）经静态树指向键盘的中断 QH', 11.5, INK)
+    y = m.panel('qh', 80, 'QH（键盘 EP1 IN）', '端点一个 · split 要的 Hub / 口和微帧都记在这里', BLUE, BLUE_L)
+    ov = {1: 'token · DT 0', 2: 'Active · 等下一轮', 3: 'Active 0 · DT 1', 4: '→ 新 qTD'}[s]
+    x = 10
+    for n, v, wd in [('link', '→ 下一 QH', 100), ('EP 特征', 'addr 4·EP1·MPS 8·LS', 190), ('EP 能力', 'S 0x01·C 0x1c·Hub 1·口 3', 220),
+                     ('cur qTD', '→ qTD', 90), ('overlay', ov, 170)]:
+        m.cell(x, y + 30, wd, 40, n, BLUE, BLUE_L if (n == 'overlay' and s >= 2) else '#ffffff', BLUE, 11.5, sub=v)
+        x += wd + 6
+    y = m.panel('qtd', 92, 'qTD 队列', '每个 URB 一个 qTD，尾部挂一个哑 qTD', BLUE, BLUE_L)
+    m.o.rect(m.x + 10, y + 30, 480, 54, '#ffffff', BLUE, rx=3, sw=1.1)
+    m.txt(18, y + 44, 'qTD（新 URB）' if s == 4 else 'qTD（本 URB）', 11, BLUE, weight='600')
+    tok = {1: 'Active · IN · 8 B · IOC', 2: 'Active（NAK 不改）', 3: 'Active 0 · 剩 0 B · DT 1', 4: 'Active · IN · 8 B · IOC'}[s]
+    x = 16
+    for n, wd in [('next → 哑', 80), (f'token：{tok}', 250), ('buf[0] → report', 130)]:
+        m.cell(x, y + 52, wd, 24, n, RED if (s == 3 and n.startswith('token')) else INK, BLUE_L, BLUE, 10.5, n.startswith('buf'))
+        x += wd + 4
+    m.arr([(492, y + 64), (508, y + 64)])
+    m.cell(512, y + 32, 140, 50, '哑 qTD', GREY, '#ffffff', BLUE, 11.5, dash=True, sub='Active = 0')
+    note = {1: ('qh_append_tds', '接到 QH 后面'), 2: ('NAK：qTD 仍 Active', '8 ms 后再问'),
+            3: ('原地写回 token', '不串任何链表'), 4: ('回调里重新提交', '新 qTD 接上')}[s]
+    m.txt(668, y + 52, note[0], 12, INK if s in (2, 3) else GREY, weight='600')
+    m.txt(668, y + 70, note[1], 11.5, GREY)
+    y = m.panel('nodone', 62, '没有完成队列', '主控只在原地把 qTD.Active 清 0；HCD 自己扫', GREY, GREY_L, dash=True)
+    m.txt(10, y + 47, 'HCD 的 intr_qh_list：', 11.5, PURP)
+    x = 160
+    for i, n in enumerate(['QH', '键盘 QH', 'QH']):
+        m.cell(x, y + 30, 80, 24, n, PURP, PURP_L if (i == 1 and s == 4) else '#ffffff', PURP, 11, bold=i == 1)
+        if i < 2:
+            m.arr([(x + 80, y + 42), (x + 98, y + 42)], PURP)
+        x += 100
+    m.txt(470, y + 47, 'scan_intr 逐个看哪个 qTD 的 Active = 0' if s == 4 else 'ehci_irq 时 scan_intr 逐个看 Active', 11.5,
+          INK if s == 4 else GREY)
+    m.urb(s, '→ QH')
+    m.report(s, ('qTD buf[0] 指向这里', '剩余字节写回 qTD token'))
+    m.swq(s)
+
+
+def mem_xhci(m, s):
+    y = m.panel('ctx', 92, 'DCBAA → Device Context', 'Configure Endpoint 时建好 · 主控读写', BLUE, BLUE_L, alias=('slot', 'epctx'))
+    m.txt(10, y + 44, 'DCBAA', 11, GREY, mono=True)
+    for i, (n, wd) in enumerate([('[0]', 34), ('[1]', 34), ('[slot]', 54)]):
+        m.cell(10 + sum([34, 34, 54][:i]) + 4 * i, y + 52, wd, 24, n, INK, '#ffffff', BLUE, 10.5, True)
+    m.arr([(144, y + 64), (168, y + 64)])
+    m.o.rect(m.x + 170, y + 28, 640, 58, '#ffffff', BLUE, rx=3, sw=1.1)
+    x = 176
+    epv = {1: 'Interval 8 ms · TR Deq', 2: '到点就调度 · TR Deq', 3: 'TR Deq 前移', 4: 'TR Deq · 已敲门铃'}[s]
+    for n, v, wd, on in [('Slot', 'route 3·低速·TT 槽·口 3', 210, 'slot' in m.chg), ('EP0', '控制', 64, False),
+                         ('EP1 OUT', '—', 76, False), ('EP1 IN · DCI 3', epv, 252, 'epctx' in m.chg)]:
+        m.cell(x, y + 34, wd, 46, n, BLUE, BLUE_L if on else '#ffffff', BLUE, 11.5, sub=v)
+        x += wd + 6
+    y = m.panel('ring', 92, 'Transfer Ring（EP1 IN）', 'Normal TRB：buffer · 8 B · IOC；C 位分新旧', BLUE, BLUE_L)
+    st = {1: (['Normal 旧', 'Normal 旧', '新 C=1', 'C=0', 'C=0', 'C=0'], 2, 3),
+          2: (['Normal 旧', 'Normal 旧', '新 C=1', 'C=0', 'C=0', 'C=0'], 2, 3),
+          3: (['Normal 旧', 'Normal 旧', '已完成', 'C=0', 'C=0', 'C=0'], 3, 3),
+          4: (['Normal 旧', 'Normal 旧', '已完成', '新 C=1', 'C=0', 'C=0'], 3, 4)}[s]
+    trbs, deq, enq = st
+    for i, n in enumerate(trbs + ['Link']):
+        x = 10 + i * 96
+        m.cell(x, y + 30, 90, 26, n, BLUE if n.startswith('新') else (INK if n != 'C=0' else GREY),
+               BLUE_L if n.startswith('新') else '#ffffff', BLUE, 11, dash=n == 'C=0', bold=n.startswith('新'))
+    m.arr([(10 + 6 * 96 + 45, y + 56), (10 + 6 * 96 + 45, y + 62), (55, y + 62), (55, y + 57)], BLUE, True)
+    m.txt(10 + enq * 96 + 45, y + 76, '↑ Enqueue（HCD 下一个写这）', 10.5, PURP, anchor='middle')
+    m.txt(10 + deq * 96 + 45, y + 89, '↑ Dequeue（主控做到这）', 10.5, GREEN, anchor='middle')
+    m.txt(700, y + 48, {2: 'NAK：TRB 不完成', 3: 'TRB 完成，Dequeue 前移'}.get(s, ''), 11.5, INK, weight='600')
+    y = m.panel('ev', 66, 'Event Ring', '主控写，HCD 读 · ERDP 记处理到哪', BLUE, BLUE_L)
+    cells = [('Cmd Cmpl（旧）', 130), ('Transfer Event C=1 · Success · 剩 0', 260) if s >= 3 else ('C=0', 70), ('C=0', 70), ('C=0', 70), ('…', 34)]
+    x, xs = 10, []
+    for i, (n, wd) in enumerate(cells):
+        xs.append(x)
+        m.cell(x, y + 28, wd, 24, n, BLUE if i == 1 and s >= 3 else (GREY if n == 'C=0' else INK),
+               BLUE_L if (i == 1 and s == 3) else '#ffffff', BLUE, 11, dash=n == 'C=0', bold=i == 1 and s == 3)
+        x += wd + 6
+    m.txt(xs[2 if s == 4 else 1] + 4, y + 64, '↑ ERDP（HCD 处理到这）', 10.5, PURP)
+    y = m.panel('cr', 54, 'Command Ring', 'HCD 写，CRCR 指向 · 键盘轮询用不到', BLUE, '#ffffff')
+    x = 10
+    for n, wd in [('Configure EP（旧）', 150), ('C=0', 70), ('…', 34)]:
+        m.cell(x, y + 26, wd, 22, n, GREY, '#ffffff', BLUE, 11, dash=n == 'C=0')
+        x += wd + 6
+    m.urb(s, '→ urb_priv：td → TRB')
+    m.report(s, ('Normal TRB 指向这里', '剩余长度写进 Transfer Event'))
+    m.swq(s)
+
+
+def mem_dwc2(m, s):
+    y = m.panel('r0', 126, 'interrupt_rx[4]', 'struct dwc2_interrupt_request · 只有 CPU 读写', PURP, PURP_L)
+    slots = [('[0] 键盘', ['urb → kbd->irq_urb', 'pending · inflight', 'complete_split · toggle', 'work · retry_work']),
+             ('[1] 鼠标（若有）', ['urb → 鼠标的 URB', '和 [0] 轮流用 ch6']),
+             ('[2]', ['urb = 0：空槽']), ('[3]', ['urb = 0：空槽'])]
+    for i, (hd, ls) in enumerate(slots):
+        x = 10 + i * 202
+        m.o.rect(m.x + x, y + 28, 196, 74, '#ffffff', PURP, rx=3, sw=1.6 if i == 0 else 1.1, dash='4 3' if i > 1 else None)
+        m.txt(x + 8, y + 42, hd, 11.5, PURP, weight='600')
+        for j, l in enumerate(ls):
+            m.txt(x + 8, y + 58 + j * 13, l, 10.5, INK if i < 2 else GREY, mono=True)
+    m.txt(10, y + 118, 'interrupt_rx_inflight：哪个槽占着 ch6（−1 = 空闲）· interrupt_rx_rotate：轮转起点', 11.5, INK)
+    y = m.panel('route', 54, 'usb_route[128]', '按设备地址查 · 只有 CPU 读', PURP, PURP_L)
+    for i, n in enumerate(['[1]', '[2]', '[3]']):
+        m.cell(10 + i * 44, y + 26, 40, 22, n, GREY, '#ffffff', PURP, 10.5, True)
+    m.cell(144, y + 26, 290, 22, '[4] 键盘：hub 1 · port 3 · low_speed', PURP, '#ffffff', PURP, 11)
+    m.txt(446, y + 42, 'rx_start 据此填 HCSPLT6（Hub / 口）', 11.5, INK)
+    y = m.panel('wq', 28 + 4 * 30 + 4, '定时链表 + 工作队列', 'CPU 靠它们排“下一步”，代替主控的调度表', PURP, PURP_L)
+    rows = [('dly', 'delayed_head', 'interrupt_rx[0].retry_work', '+1 tick 到期 → 搬进 dwc2_periodic_wq', ORANGE),
+            ('per', 'dwc2_periodic_wq', 'retry_work.work', 'pid 8：pending = 1 → rx_start', ORANGE),
+            ('sys', 'system_wq', 'interrupt_rx[0].work', 'kworker：dwc2_interrupt_urb_work', PURP),
+            ('kbdq', 'usbkbd_wq', 'kbd->rx_work', 'usbkbd_rx_work：上报、重提交（只在有数据时）', GREEN)]
+    for j, (key, q, item, run, c) in enumerate(rows):
+        yy = y + 28 + j * 30
+        on = key in m.chg
+        m.o.rect(m.x + 8, yy, m.w - 16, 26, PURP_L if on else '#ffffff', c, rx=3, sw=2.4 if on else 1.1)
+        m.txt(18, yy + 18, q, 11.5, c, mono=True, weight='600')
+        m.cell(170, yy + 4, 230, 18, item, INK, PURP_L if on else '#fbf6ff', c, 10.5, True)
+        m.arr([(402, yy + 13), (420, yy + 13)], c)
+        m.txt(426, yy + 18, run, 11.5, INK if on else GREY)
+        m.box['M:' + key] = (m.x + 8, yy, m.w - 16, 26, 1)
+    m.report(1, ('HCDMA6 = DWC2_DMA_BUS(report)', '提交时 cache clean，完成后 invalidate'))
+    y = m.panel('swq', 56, '硬件调度表：没有', 'DWC2 只有 8 个通道寄存器', GREY, GREY_L, dash=True)
+    m.txt(10, y + 44, '发 SSPLIT 还是 CSPLIT、什么时候发，每一相都由 CPU 写 HCSPLT6 / HCCHAR6 决定；NAK 也要 CPU 读 HCINT6 才知道。', 11.5, INK)
+
+
+MEM_DRAW = {'ohci': mem_ohci, 'ehci': mem_ehci, 'xhci': mem_xhci, 'dwc2': mem_dwc2}
+
+
 def hc_compare_figure():
     W = 2000
     N = len(HC_FR)
@@ -3093,26 +3346,27 @@ def hc_compare_figure():
         for name, grp in hc['regs']:
             box['R:' + name] = (AX + 14, y, AW - 28, 46, 0)
             y += 50
-        # memory
-        ym = {'M1': TOP + 40, 'M2': TOP + 40}
-        for mid, col, title, c, n in hc['mem']:
-            x, w = (M1X, M1W) if col == 'M1' else (M2X, M2W)
-            h = 30 + 17 * n + 10
-            box['M:' + mid] = (x + 12, ym[col], w - 24, h, 1 if col == 'M1' else 2)
-            ym[col] += h + 12
+        # memory: real structures, drawn aside and inserted after the column frames
+        stage = [f2 for f2 in HC_FR if f2['hc'] == fr['hc']].index(fr) + 1
+        keep, o.o = o.o, []
+        mc = MemCol(o, box, fr.get('chg', []), M1X + 12, M2X + M2W - M1X - 24, TOP + 40)
+        MEM_DRAW[fr['hc']](mc, stage)
+        mem_body, o.o = o.o, keep
+        ym = {'M1': mc.y, 'M2': mc.y}
         # contexts
         yc = TOP + 40
         ctxl = hc.get('ctx', HC_CTX_STD)
         for cid, title, c in ctxl:
-            box['C:' + cid] = (CX + 12, yc, CW - 24, 86, 3)
+            box['C:' + cid] = (CX + 12, yc, CW - 24, 86, 2)
             yc += 96
         BOT = max(y, ym['M1'], ym['M2'], yc) + 10
         # frames
         o.rect(AX, TOP, AW, BOT - TOP, '#fafafa', '#444', rx=10, sw=2)
         o.text(AX + 16, TOP + 26, f'{hc["name"]} 寄存器', 18, INK, weight='600')
         o.rect(M1X, TOP, M2X + M2W - M1X, BOT - TOP, ORANGE_L, ORANGE, rx=10, sw=2)
-        o.text(M1X + 16, TOP + 26, '内存：硬件自己读的调度结构' if fr['hc'] != 'dwc2' else '内存：软件的定时链表和工作队列', 17, ORANGE, weight='600')
-        o.text(M2X + 4, TOP + 26, '内存：软件这边', 17, ORANGE, weight='600')
+        o.text(M1X + 16, TOP + 26, '内存', 18, ORANGE, weight='600')
+        o.text(M1X + 70, TOP + 26, '紫 = 只有 CPU 读写的软件队列 · 蓝 = 主控按规范格式 DMA 读写 · 绿 = 数据缓冲；粗框 = 本步改了', 13, GREY)
+        o.o += mem_body
         o.rect(CX, TOP, CW, BOT - TOP, '#fffdf5', YEL, rx=10, sw=2)
         o.text(CX + 16, TOP + 26, '执行者：谁在跑', 18, YEL, weight='600')
         regs = {}
@@ -3120,13 +3374,6 @@ def hc_compare_figure():
             if f2['hc'] != fr['hc']:
                 continue
             regs.update(f2.get('regs', {}))
-            if f2 is fr:
-                break
-        mem = {}
-        for f2 in HC_FR:
-            if f2['hc'] != fr['hc']:
-                continue
-            mem.update(f2.get('mem', {}))
             if f2 is fr:
                 break
         hot = fr.get('hot', {})
@@ -3143,13 +3390,6 @@ def hc_compare_figure():
             o.text(x + 170, yy + 37, dec, 11, INK if lit else GREY)
             if lit:
                 o.text(x + w - 10, yy + 37, '← ' + WHO2[hot[name]][0], 10.5, c, anchor='end', weight='600')
-        for mid, col, title, c, n in hc['mem']:
-            x, yy, w, h, _ = box['M:' + mid]
-            ch = mid in fr.get('chg', [])
-            o.rect(x, yy, w, h, '#ffffff' if ch else '#fbf6ee', c if ch else '#ddd', rx=6, sw=2.4 if ch else 1,
-                   dash='5 3' if mid == 'swq' else None)
-            o.text(x + 12, yy + 21, title, 13, c if ch else GREY, weight='600')
-            o.lines(x + 12, yy + 41, [r for r in mem.get(mid, ['—'])][:n], 11.5, gap=17, fill=INK if ch else GREY)
         ctx = fr.get('ctx', {})
         for cid, title, c in ctxl:
             x, yy, w, h, _ = box['C:' + cid]
@@ -3217,7 +3457,7 @@ def hc_compare_figure():
             off = (k % 4) * 6
             wire = a.startswith('P:') or b.startswith('P:')
             if wire:
-                P, Q = (A, B) if b.startswith('P:') else (B, A)
+                P, Q = (A, B) if a.startswith('P:') else (B, A)
                 px = P[0] + P[2] / 2
                 hy = WY + 38 + off
                 if Q[4] == 0:
