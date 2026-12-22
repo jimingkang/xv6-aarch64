@@ -213,7 +213,7 @@ def hx(v):
 
 
 def static_figure():
-    W, H = 2330, 1560
+    W, H = 2960, 1560
     s = Svg(W, H)
     s.text(W / 2, 42, 'RPi3（rpi3-lock）USB 热插拔通道图：DWC2 八个通道的寄存器、各自在内存里的队列、①–⑨ 号插入流程',
            28, INK, weight='600', anchor='middle')
@@ -382,6 +382,7 @@ def static_figure():
     s.path([(600, 350), (600, M0 - 2)], BLUE, sw=2.6)
     s.text(612, M0 - 14, '⑤–⑨ hub kworker 同步：ch0 GET_STATUS → 拆旧拓扑 → dwc2_init → ch0 枚举 → probe 布防 ch6 → start_hub_monitor 布防 ch7',
            15, BLUE, weight='600')
+    thread_column(s, rows_y, RH, MX, MW)
     return s.render()
 
 # --------------------------------------------------------------------------- animation
@@ -549,7 +550,7 @@ def anim_figure():
     W, H = 1760, 1120
     N = len(STEPS)
     s = Svg(W, H)
-    s.text(W / 2, 38, 'DWC2 热插拔逐步动画：每个通道的寄存器 + 对应的内存队列（自动播放，每步 5 秒）',
+    s.text(W / 2, 38, 'DWC2 热插拔逐步动画：通道寄存器 → 内存队列 → 处理它的内核线程（自动播放，每步 5 秒）',
            24, INK, weight='600', anchor='middle')
     # step dots
     for i in range(N):
@@ -559,15 +560,17 @@ def anim_figure():
     # contexts column
     CTX = [('irq', 'cpu0 硬中断 dwc2_irq', RED, RED_L), ('hub', 'dwc2_hub_wq kworker', RED, RED_L),
            ('sys', 'system_wq / dwc2_periodic_wq', PURP, PURP_L), ('dly', '定时链表 delayed_head（cpu0 tick）', ORANGE, ORANGE_L)]
+    # columns: DWC2 registers | memory queues | kernel threads that work those queues
+    DX, DW = 20, 860
+    MX, MW = 900, 430
+    CX, CW = 1360, 380
+    s.text(CX, 216, '内核线程（谁在处理这些队列）', 18, RED, weight='600')
     ctx_y = {}
     for i, (k, title, c, l) in enumerate(CTX):
-        y = 200 + i * 150
+        y = 236 + i * 150
         ctx_y[k] = y
-        s.rect(20, y, 380, 130, '#ffffff', c, rx=8, sw=1.6)
-        s.text(36, y + 28, title, 16, c, weight='600')
-    # DWC2 + memory frames
-    DX, DW = 430, 860
-    MX, MW = 1310, 430
+        s.rect(CX, y, CW, 130, '#ffffff', c, rx=8, sw=1.6)
+        s.text(CX + 16, y + 28, title, 16, c, weight='600')
     s.rect(DX, 190, DW, 800, '#fafafa', '#444', rx=10, sw=2)
     s.text(DX + 16, 216, 'DWC2 寄存器', 18, INK, weight='600')
     s.rect(MX, 190, MW, 800, ORANGE_L, ORANGE, rx=10, sw=2)
@@ -612,10 +615,10 @@ def anim_figure():
             y = ctx_y[k]
             hot = k in st.get('hot', [])
             if hot:
-                o.rect(20, y, 380, 130, l, c, rx=8, sw=3)
-                o.text(36, y + 28, title, 16, c, weight='600')
+                o.rect(CX, y, CW, 130, l, c, rx=8, sw=3)
+                o.text(CX + 16, y + 28, title, 16, c, weight='600')
             txt = st['ctx'].get(k, '')
-            o.lines(36, y + 62, wrap(txt, 23)[:3], 15, gap=24, fill=INK if hot else GREY)
+            o.lines(CX + 16, y + 62, wrap(txt, 23)[:3], 15, gap=24, fill=INK if hot else GREY)
         # globals
         for gi, gname in enumerate(G):
             x = DX + 16 + gi * 210
@@ -670,7 +673,7 @@ def anim_figure():
             y0 = ctx_y[k] + 65
             y1 = row_y[n] + 38
             colr = {'irq': RED, 'hub': RED, 'sys': PURP, 'dly': ORANGE}[k]
-            o.path([(400, y0), (415, y0), (415, y1), (DX + 14, y1)], colr, sw=3)
+            o.path([(CX, y0), (CX - 15, y0), (CX - 15, y1), (MX + MW - 10, y1)], colr, sw=3)
         s.markers |= o.markers
         if i == 0:
             vals, kt = '1;0', f'0;{1 / N:.5f}'
@@ -693,13 +696,468 @@ def anim_figure():
     return s.render()
 
 
+# --------------------------------------------------------------------------- thread column (static)
+TX, TW = 2390, 550
+
+
+def thread_column(s, rows_y, RH, MX, MW):
+    """kernel threads to the right of the memory column: who takes each queue's work items"""
+    top, bot = 100, 1510
+    s.rect(TX, top, TW, bot - top, '#fffdf5', YEL, rx=10, sw=2)
+    s.text(TX + 18, top + 32, '内核线程：谁把内存里的工单拿去执行', 19, YEL, weight='600')
+    s.lines(TX + 18, top + 56, ['队列 = struct workqueue{lock, head, tail}；工单 = work_struct',
+                                'kworker（workqueue.c:17）：for(;;){ 队空就 sleep(wq)；取队头；',
+                                '  work->func(work) }；queue_work = 挂队尾 + wakeup(wq)'], 13, gap=18, fill=GREY)
+
+    def chip(x, y, t, c, w=None):
+        w = w or int(sum(_w(ch) for ch in t) * 12.5) + 18
+        s.rect(x, y, w, 26, '#ffffff', c, rx=13, sw=1.4)
+        s.text(x + w / 2, y + 18, t, 12, c, anchor='middle', mono=True)
+        return x + w + 8
+
+    def worker(x, y, label, c, r=26):
+        s.add(f'<ellipse cx="{x}" cy="{y}" rx="{r + 18}" ry="{r}" fill="#ffffff" stroke="{c}" '
+              f'stroke-width="1.6" stroke-dasharray="5 3"/>')
+        s.text(x, y - 3, label, 12, c, weight='600', anchor='middle')
+        s.text(x, y + 14, 'sleep(wq)', 11, GREY, anchor='middle', mono=True)
+
+    def letter(x, y, t, c):
+        s.add(f'<circle cx="{x}" cy="{y}" r="12" fill="{c}"/>')
+        s.text(x, y + 5, t, 14, '#ffffff', weight='600', anchor='middle')
+
+    boxes = {}
+    # tick + delayed_head
+    y = 204
+    s.rect(TX + 14, y, TW - 28, 74, GREEN_L, GREEN, rx=8, sw=1.6)
+    s.text(TX + 28, y + 26, '时钟 tick：cpu0 每 10 ms 调 workqueue_timer_tick()', 15, GREEN, weight='600')
+    s.text(TX + 28, y + 52, 'work_jiffies++；到期的 delayed_work 摘下 → queue_work(target)', 13, INK)
+    letter(TX + TW - 34, y + 22, 'a', GREEN)
+    y = 290
+    s.rect(TX + 14, y, TW - 28, 136, ORANGE_L, ORANGE, rx=8, sw=1.6)
+    s.text(TX + 28, y + 26, '定时链表 delayed_head（按 expires 排序，不是线程）', 15, ORANGE, weight='600')
+    s.lines(TX + 28, y + 52, [('dwc2_hub_retry_work → dwc2_hub_wq，+26 tick', INK),
+                              ('interrupt_rx[0].retry_work → dwc2_periodic_wq，+1 tick', INK),
+                              ('interrupt_rx[1].retry_work → dwc2_periodic_wq（鼠标）', INK),
+                              ('谁挂上去：mod_delayed_work()（NAK 后、看门狗）', GREY)], 13, gap=22)
+    boxes['dly'] = y
+    s.path([(TX + 60, 278), (TX + 60, 290)], GREEN, sw=2)
+
+    def wq(y, h, name, n, c, light, items, func, workers):
+        s.rect(TX + 14, y, TW - 28, h, light, c, rx=8, sw=1.8)
+        s.text(TX + 28, y + 26, name, 16, c, weight='600', mono=True)
+        s.text(TX + TW - 54, y + 26, f'{n} 个 kworker', 13, c, anchor='end')
+        s.text(TX + 28, y + 56, '队列：head →', 13, GREY)
+        x = TX + 116
+        for it in items:
+            x = chip(x, y + 38, it, c)
+        s.lines(TX + 28, y + 88, func, 13, gap=20)
+        for i, (wx, lab) in enumerate(workers):
+            worker(wx, y + h - 34, lab, c)
+        return y
+
+    boxes['hub'] = wq(436, 196, 'dwc2_hub_wq', 1, RED, RED_L,
+                      ['hub_interrupt_rx.work', 'hub_event_work'],
+                      ['urb_work：读 HCINT7 → giveback（插拔 ②–③）',
+                       'event_worker：ch0 GET_STATUS → 整树重建',
+                       'retry_worker：NAK 后到期，重新布防 ch7'],
+                      [(TX + 270, 'kworker')])
+    boxes['per'] = wq(644, 150, 'dwc2_periodic_wq', 1, ORANGE, ORANGE_L,
+                      ['interrupt_rx[0].retry_work'],
+                      ['dwc2_interrupt_retry_work：pending=1',
+                       '  → 轮转 schedule_locked → 布防 ch6（SSPLIT）'],
+                      [(TX + TW - 80, 'kworker')])
+    boxes['sys'] = wq(806, 200, 'system_wq', 4, PURP, PURP_L,
+                      ['interrupt_rx[0].work'],
+                      ['dwc2_interrupt_urb_work → rx_complete：',
+                       '  数据 → usb_hcd_giveback_urb → URB 回调',
+                       '  NAK → 放开 ch6，retry_work 挂 delayed_head'],
+                      [(TX + 70 + i * 120, f'#{i}') for i in range(4)])
+    # hand-drawn last box: usbkbd_wq
+    boxes['kbd'] = wq(1018, 130, 'usbkbd_wq · usbmouse_wq', '各 1', GREEN, GREEN_L,
+                      ['kbd->rx_work'],
+                      ['usbkbd_rx_work：报告差分 → consoleintr / evdev',
+                       '  → usb_submit_urb：同一个 URB 再进 interrupt_rx[0]'],
+                      [])
+    letter(TX + TW - 34, 644 + 22, 'b', ORANGE)
+    letter(TX + TW - 34, 806 + 22, 'f', PURP)
+    letter(TX + TW - 34, 806 + 100, 'g', PURP)
+    letter(TX + TW - 34, 1018 + 22, 'h', GREEN)
+    # keyboard data flow, real board (split through the LAN7515 TT)
+    y = 1160
+    s.rect(TX + 14, y, TW - 28, 340, '#ffffff', PURP, rx=8, sw=1.6)
+    s.text(TX + 28, y + 26, '键盘按一次键（ch6，经 TT split）', 15, PURP, weight='600')
+    s.lines(TX + 28, y + 52, [
+        'a tick 到期 → [0].retry_work 进 dwc2_periodic_wq',
+        'b periodic kworker：选中 [0]，写 ch6 发 SSPLIT',
+        'c TT 回 ACK（HCINT6=0x22）→ IRQ 9',
+        'd IRQ 快速路径：忙等 2 微帧 → 改发 CSPLIT（不排工单）',
+        'e CSPLIT 带回 8 字节（0x23）→ IRQ 9 → schedule_work',
+        'f system_wq：读 HCTSIZ6 剩 0 → 8 字节，dc ivac，放开 ch6',
+        'g URB 回调：usb_hcd_giveback_urb 持 urb->lock 置',
+        '  SUBMITTED→IDLE、status、actual、completing=1，放锁调',
+        '  urb->complete = usbkbd_irq_complete（system_wq 线程里）',
+        '  → queue_work(usbkbd_wq)；回来 completing=0、wakeup(urb)',
+        'h usbkbd_rx_work：E 键 → consoleintr / evdev → 重提交',
+        '没按键：CSPLIT 回 NAK（0x12）→ f 里挂 retry_work → 回 a'], 13, gap=20)
+
+    # arrows: memory rows -> the queue that owns their work items
+    r6 = rows_y[6] + RH / 2 - 3
+    r7 = rows_y[7] + RH / 2 - 3
+    x0 = MX + MW - 12
+    s.path([(x0, r7 + 6), (TX - 70, r7 + 6), (TX - 70, boxes['hub'] + 100), (TX + 12, boxes['hub'] + 100)],
+           RED, sw=2)
+    s.path([(x0, r6 - 8), (TX - 52, r6 - 8), (TX - 52, boxes['dly'] + 80), (TX + 12, boxes['dly'] + 80)],
+           ORANGE, sw=2, dash='6 4')
+    s.path([(x0, r6), (TX - 34, r6), (TX - 34, boxes['sys'] + 100), (TX + 12, boxes['sys'] + 100)], PURP, sw=2)
+    s.path([(x0, r6 + 8), (TX - 16, r6 + 8), (TX - 16, boxes['kbd'] + 70), (TX + 12, boxes['kbd'] + 70)],
+           GREEN, sw=2, dash='6 4')
+    # delayed_head expiry -> periodic queue / hub queue
+    s.path([(TX + TW - 20, boxes['dly'] + 120), (TX + TW - 8, boxes['dly'] + 120), (TX + TW - 8, boxes['per'] + 50),
+            (TX + TW - 16, boxes['per'] + 50)], ORANGE, sw=1.8)
+
+
+# --------------------------------------------------------------------------- keyboard animation
+KREGS = ['HCCHAR6', 'HCSPLT6', 'HCTSIZ6', 'HCINT6', 'HCINTMSK6', 'HCDMA6']
+KMEM = [('r0', 'interrupt_rx[0]：键盘接口的请求'), ('r1', 'interrupt_rx[1]：鼠标接口的请求'),
+        ('sch', 'ch6 归属：inflight · rotate · irq_pending'), ('urb', 'kbd->irq_urb（struct urb）'),
+        ('rep', 'kbd->report[8]：HCDMA6 指向它'), ('prev', 'kbd->previous[8] → 控制台 / evdev')]
+KTH = [('irq', 'cpu0 硬中断 dwc2_irq（IRQ 9）', RED, RED_L, 104),
+       ('dly', '时钟 tick → 定时链表 delayed_head', ORANGE, ORANGE_L, 104),
+       ('per', 'dwc2_periodic_wq（1 个 kworker）', ORANGE, ORANGE_L, 120),
+       ('sys', 'system_wq（4 个 kworker）', PURP, PURP_L, 140),
+       ('kbd', 'usbkbd_wq（1 个 kworker）', GREEN, GREEN_L, 120),
+       ('out', '读者：控制台 tty / evdev 进程', GREY, GREY_L, 104)]
+
+ARMED_SS = dict(HCCHAR6=0x810c8808, HCSPLT6=0x8000c083, HCTSIZ6=0x00080008, HCINT6=0, HCINTMSK6=0x7ff)
+IDLE6 = dict(HCCHAR6=0x010c8808, HCSPLT6=0, HCTSIZ6=None, HCINT6=0, HCINTMSK6=0x7ff)
+DLY_ALL = ['hub_retry +26', '[0].retry_work +1', '[1].retry_work']
+DLY_NO0 = ['hub_retry', '[1].retry_work']
+R0_WAIT = ['pending=0  inflight=0  complete_split=0', 'retry_work 挂在 delayed_head（+1 tick）',
+           'NAK 不交还 URB：URB 仍归 HCD']
+R1 = ['鼠标：retry_work 也在 delayed_head', '和键盘共用 ch6：键盘 inflight 时只能等', '']
+SCH_IDLE = ['interrupt_rx_inflight = -1（ch6 空闲）', 'interrupt_rx_rotate = 0', 'dwc2_irq_pending bit 6 = 0']
+SCH_BUSY = ['interrupt_rx_inflight = 0（[0] 占着 ch6）', 'interrupt_rx_rotate = 1', 'dwc2_irq_pending bit 6 = 0']
+URB_SUB = ['state = URB_SUBMITTED（归 HCD）', 'complete = usbkbd_irq_complete', 'transfer_buffer = kbd->report']
+REP0 = ['00 00 00 00 00 00 00 00', '重提交时 memset 0 + 清 cache', '']
+PREV0 = ['previous = 00 00 00 00 00 00 00 00', '读者睡在 read() / poll() 上', '']
+
+
+def k(**kw):
+    d = dict(regs=dict(IDLE6), g=dict(HAINTMSK=0x80, HAINT=0x00, HFNUM='—'), bus=[], seg=None,
+             mem=dict(r0=R0_WAIT, r1=R1, sch=SCH_IDLE, urb=URB_SUB, rep=REP0, prev=PREV0), chg=[],
+             th={}, arrows=[], src='')
+    for key, v in kw.items():
+        if key in ('regs', 'g', 'mem'):
+            d[key] = dict(d[key])
+            d[key].update(v)
+        else:
+            d[key] = v
+    return d
+
+
+KSTEPS = [
+    k(t='0 等 bInterval：ch6 空闲，键盘的 retry_work 挂在定时链表上',
+      d=['上一次轮询拿到 NAK（没有新按键）后，rx_complete 放开 ch6，mod_delayed_work(dwc2_periodic_wq, retry_work, 1)：',
+         'bInterval 8 ms 向上取整为 1 个 10 ms tick。此刻没有线程在跑，HAINTMSK 只开着 ch7（插拔检测）。'],
+      th=dict(dly=dict(q=DLY_ALL, w='cpu0 每 10 ms：work_jiffies++，扫到期项'),
+              per=dict(w='SLEEPING  sleep(wq)'), sys=dict(w='4 个都 SLEEPING'), kbd=dict(w='SLEEPING')),
+      bus=['ch6 空闲：线上没有键盘的事务', '（Hub 还在回 ch7 的 NAK）'],
+      arrows=[('T:dly', 'M:r0', ORANGE)], src='dwc2.c:1453–1468；trace3-idle L4'),
+    k(t='1 tick 到期：retry_work 从 delayed_head 摘下，排进 dwc2_periodic_wq',
+      d=['workqueue_timer_tick() 持 delayed_lock 摘下到期项，放锁后 queue_work(due->target, &due->work)：',
+         '挂到 dwc2_periodic_wq 队尾，wakeup(wq) 让睡在 &dwc2_periodic_wq 上的 kworker 变 RUNNABLE。'],
+      th=dict(dly=dict(q=DLY_NO0, w='到期：摘下 [0].retry_work → queue_work', hot=1),
+              per=dict(q=['[0].retry_work.work'], w='wakeup(wq)：kworker 被叫醒', hot=1)),
+      mem=dict(r0=['pending=0  inflight=0', 'retry_work：delayed_head → periodic 队列', 'URB 仍归 HCD']),
+      chg=['r0'], arrows=[('T:dly', 'T:per', ORANGE)], src='workqueue.c:244–266'),
+    k(t='2 periodic kworker：pending=1 → 轮转选中 [0] → 写 ch6 发 SSPLIT',
+      d=['dwc2_interrupt_retry_work 持 usb_lock：[0].pending=1 → schedule_locked 从 rotate 开始找到 [0]，inflight=1 →',
+         'dwc2_interrupt_rx_start：HCINT6=0x3fff、HCINTMSK6=0x7ff、HCSPLT6、HCDMA6、HCTSIZ6、HAINTMSK|=0x40，最后 HCCHAR6.CHENA。'],
+      regs=dict(ARMED_SS), g=dict(HAINTMSK=0xc0, HFNUM='issue = n'),
+      th=dict(per=dict(w='RUNNING dwc2_interrupt_retry_work', hot=1, run=1), dly=dict(q=DLY_NO0)),
+      mem=dict(r0=['pending 1→0  inflight=1  complete_split=0', 'last_issue_frame = HFNUM（n）', 'csplit_retries = 0'],
+               sch=['interrupt_rx_inflight = 0', 'interrupt_rx_rotate = 1（下次先看鼠标）', 'dwc2_irq_pending &= ~0x40']),
+      chg=['r0', 'sch'], bus=['CHENA 之后由通道自己发：高速 SSPLIT', '（Hub 1 口 3）+ IN 令牌'], seg='hs',
+      arrows=[('T:per', 'M:r0', ORANGE), ('M:r0', 'R:HCCHAR6', PURP)], src='dwc2.c:1368、996、932–970；P91'),
+    k(t='3 TT 回 ACK：SSPLIT 被接受，通道停下 → IRQ 9',
+      d=['LAN7515 的事务翻译器（TT）收下请求，回 ACK。通道置 HCINT6 = ACK | CHHLTD = 0x22，经 HAINT bit 6、',
+         'GINTSTS.HCHINT 送到 IRQ 9。键盘还没被问到：TT 要在之后的全速帧里替主机去发 IN。'],
+      regs=dict(ARMED_SS, HCCHAR6=0x010c8808, HCINT6=0x22), g=dict(HAINTMSK=0xc0, HAINT=0x40, HFNUM='n+1'),
+      th=dict(dly=dict(q=DLY_NO0), irq=dict(w='GINTSTS.HCHINT → dwc2_irq 进来', hot=1)),
+      mem=dict(sch=SCH_BUSY, r0=['pending=0  inflight=1  complete_split=0', 'last_issue_frame = n', '']),
+      bus=['高速：SSPLIT IN → TT 回 ACK', 'TT 记下请求，稍后在全速线上代办'], seg='hs',
+      arrows=[('R:HCINT6', 'M:sch', RED)], src='P20（ch0 同样的 0x22）'),
+    k(t='4 IRQ 快速路径：等满 2 个微帧，同一个通道改发 CSPLIT',
+      d=['dwc2_interrupt_rx_irq_fast 持 usb_lock：ACK 且 complete_split=0 → 置 1、记 ssplit_ack_frame；dwc2_wait_frame_delta 在',
+         'yield 循环里读 HFNUM 等到 issue+2（≤500 µs），再调 rx_start 带 COMPSPLT。返回 1：不屏蔽 HAINTMSK、不排工单。'],
+      regs=dict(ARMED_SS, HCSPLT6=0x8001c083), g=dict(HAINTMSK=0xc0, HAINT=0x00, HFNUM='n+2 → CSPLIT'),
+      th=dict(dly=dict(q=DLY_NO0), irq=dict(w='持 usb_lock 忙等 HFNUM，再写 ch6', hot=1, run=1)),
+      mem=dict(sch=SCH_BUSY, r0=['complete_split = 1（下一个是 CSPLIT）', 'ssplit_ack_frame = HFNUM', 'last_issue_frame = n+2']),
+      chg=['r0'], bus=['CPU 在中断里等 2 个微帧再发 CSPLIT', '这段时间 TT 在全速线上发 IN'], seg='fs',
+      arrows=[('T:irq', 'M:r0', RED), ('M:r0', 'R:HCSPLT6', RED)], src='dwc2.c:1055–1092、2023'),
+    k(t='5 按下 E：键盘回 8 字节，CSPLIT 把它带回，DMA 进 kbd->report',
+      d=['全速线上 TT 发 IN，键盘回 DATA0：00 00 08 00 00 00 00 00（修饰键 0，键码 0x08 = E）。CSPLIT 从 TT 取回这 8 字节，',
+         '通道按 HCDMA6 写进 kbd->report，置 HCINT6 = XFERCOMPL | CHHLTD | ACK = 0x23，HCTSIZ6 剩 0 字节。'],
+      regs=dict(ARMED_SS, HCCHAR6=0x010c8808, HCSPLT6=0x8001c083, HCTSIZ6=0x40000000, HCINT6=0x23),
+      g=dict(HAINTMSK=0xc0, HAINT=0x40, HFNUM='n+2'),
+      th=dict(dly=dict(q=DLY_NO0)),
+      mem=dict(sch=SCH_BUSY, r0=['complete_split = 1  inflight = 1', '', ''],
+               rep=['00 00 08 00 00 00 00 00 ← DMA 写入', '修饰键 00，键码 0x08 = E', 'CPU cache 里还是旧值：要 dc ivac']),
+      chg=['rep'], bus=['全速：TT → 键盘 IN，键盘回 DATA0 8 字节', '高速：CSPLIT IN → TT 交回这 8 字节'], seg='both',
+      arrows=[('R:HCDMA6', 'M:rep', GREEN)], src='P22（ch0 CSPLIT 0x23）'),
+    k(t='6 IRQ 9：这回是数据，屏蔽 ch6、排工单到 system_wq',
+      d=['快速路径只管 SSPLIT 的 ACK 和窗口内的 NYET，这里返回 0。dwc2_irq 接着 HAINTMSK &= ~0x40、dwc2_irq_pending |= 0x40，',
+         'schedule_work(&interrupt_rx[0].work)：挂进 system_wq 队尾，wakeup(wq)，4 个 kworker 里先被调度的那个来处理。'],
+      regs=dict(ARMED_SS, HCCHAR6=0x010c8808, HCSPLT6=0x8001c083, HCTSIZ6=0x40000000, HCINT6=0x23),
+      g=dict(HAINTMSK=0x80, HAINT=0x40, HFNUM='n+3'),
+      th=dict(dly=dict(q=DLY_NO0), irq=dict(w='HAINTMSK &= ~0x40；schedule_work', hot=1, run=1),
+              sys=dict(q=['interrupt_rx[0].work'], w='wakeup(wq)', hot=1)),
+      mem=dict(r0=['complete_split = 1  inflight = 1', '', ''],
+               sch=['dwc2_irq_pending |= 0x40', 'interrupt_rx_inflight = 0', 'HAINTMSK bit 6 关掉：只排一次工单'],
+               rep=['00 00 08 00 00 00 00 00', '', '']),
+      chg=['sch'], arrows=[('T:irq', 'M:sch', RED), ('T:irq', 'T:sys', RED)],
+      src='dwc2.c:2052–2061；QEMU trace2 L202'),
+    k(t='7 system_wq kworker：rx_complete 读结果、放开 ch6',
+      d=['dwc2_interrupt_urb_work → dwc2_interrupt_rx_complete 持 usb_lock：确认 ch6 归 [0] 且 pending bit 6 置着，读清 HCINT6；',
+         'HCTSIZ6 剩 0 → 收到 8 字节，dc ivac，toggle 翻成 DATA1；放开 ch6（inflight=-1、HCSPLT6=0），鼠标若 pending 就接手。'],
+      regs=dict(HCCHAR6=0x010c8808, HCSPLT6=0, HCTSIZ6=0x40000000, HCINT6=0, HCINTMSK6=0x7ff),
+      g=dict(HAINTMSK=0x80, HAINT=0x00, HFNUM='n+?'),
+      th=dict(dly=dict(q=DLY_NO0), sys=dict(w='#3 RUNNING dwc2_interrupt_urb_work', hot=1, run=1)),
+      mem=dict(r0=['inflight = 0（等驱动重提交）', '下一个 PID = DATA1', 'complete_split 下次被选中时清零'],
+               sch=['dwc2_irq_pending bit 6 清零', 'interrupt_rx_inflight = -1', '若 [1] pending：rotate 让鼠标接手 ch6'],
+               rep=['dc ivac 后 CPU 读到 00 00 08 …', '', '']),
+      chg=['r0', 'sch', 'rep'], arrows=[('T:sys', 'M:sch', PURP)],
+      src='dwc2.c:1518、1393–1515；trace2 L203'),
+    k(t='8 URB 回调：usb_hcd_giveback_urb 把 URB 交还驱动，调 usbkbd_irq_complete',
+      d=['giveback 持 urb->lock：SUBMITTED → IDLE、status=0、actual_length=8、completing=1，取出 complete 指针后放锁再调用。',
+         '回调 = usbkbd_irq_complete：kbd = urb->context，持 kbd->lock 计数、queue_work(usbkbd_wq)；返回后 completing=0、wakeup(urb)。'],
+      regs=dict(HCCHAR6=0x010c8808, HCSPLT6=0, HCTSIZ6=0x40000000, HCINT6=0, HCINTMSK6=0x7ff),
+      g=dict(HAINTMSK=0x80, HAINT=0x00, HFNUM='n+?'),
+      th=dict(dly=dict(q=DLY_NO0), sys=dict(w='#3 RUNNING giveback → complete(urb)', hot=1, run=1),
+              kbd=dict(q=['kbd->rx_work'], w='queue_work：wakeup(wq)', hot=1)),
+      mem=dict(r0=['inflight = 0', '', ''],
+               sch=['interrupt_rx_inflight = -1', '', ''],
+               urb=['state SUBMITTED → IDLE，status 0，actual 8', 'completing = 1 → 调 complete(urb) → 0',
+                    'context = kbd；wakeup(urb) 给 usb_kill_urb'],
+               rep=['00 00 08 00 00 00 00 00', '', '']),
+      chg=['urb'], arrows=[('T:sys', 'M:urb', PURP), ('T:sys', 'T:kbd', PURP)],
+      src='usb.c:236–275；usbkbd.c:260–274；trace2 L205–206'),
+    k(t='9 usbkbd_wq kworker：和上一份报告做差分 → E 按下',
+      d=['usbkbd_rx_work：报告 [0 0 8 0 0 0 0 0] 与 previous 比，0x08 是新键 → usbkbd_key → consoleintr(\'e\')（控制台回显、',
+         '唤醒 read()），input_report_key(KEY_E=18, 1) + input_sync → evdev 读者被 wakeup。然后 previous = report。'],
+      th=dict(dly=dict(q=DLY_NO0), kbd=dict(w='RUNNING usbkbd_rx_work', hot=1, run=1),
+              out=dict(w='tty 回显 e；evdev：EV_KEY 18 1、EV_SYN', hot=1)),
+      mem=dict(r0=['inflight = 0', '', ''], urb=['IDLE（归驱动）', 'status 0，actual 8', ''],
+               rep=['00 00 08 00 00 00 00 00', '', ''],
+               prev=['新键 0x08 → KEY_E(18)，consoleintr(\'e\')', 'input_report_key + input_sync', 'previous = 00 00 08 …（E 按住）']),
+      chg=['prev'], arrows=[('T:kbd', 'M:prev', GREEN), ('T:kbd', 'T:out', GREEN)],
+      src='usbkbd.c:163–247；trace2 L208–211'),
+    k(t='10 重提交：同一个 URB 立刻再进 interrupt_rx[0]，ch6 马上发下一次 SSPLIT',
+      d=['usb_submit_urb(kbd->irq_urb) → dwc2_submit_urb：memset report、pending=1 → schedule_locked 选中 [0] → SSPLIT，',
+         'PID 这次是 DATA1（HCTSIZ6 = 0x40080008）。数据之后不等 bInterval；松开 E 时下一份报告全 0，同样走 3–9。'],
+      regs=dict(ARMED_SS, HCTSIZ6=0x40080008), g=dict(HAINTMSK=0xc0, HAINT=0x00, HFNUM='issue = m'),
+      th=dict(dly=dict(q=DLY_NO0), kbd=dict(w='RUNNING：usb_submit_urb', hot=1, run=1)),
+      mem=dict(r0=['pending=1 → 立刻选中：inflight = 1', 'complete_split = 0，SSPLIT DATA1', '数据后马上再轮询，不挂 retry_work'],
+               sch=['interrupt_rx_inflight = 0', 'interrupt_rx_rotate = 1', ''],
+               urb=['IDLE → SUBMITTED', 'dwc2_submit_urb：memset report 0', ''],
+               rep=REP0, prev=['previous = 00 00 08 …（E 按住）', '', '']),
+      chg=['r0', 'urb', 'rep'], bus=['高速：SSPLIT IN（DATA1）', ''], seg='hs',
+      arrows=[('T:kbd', 'M:urb', GREEN), ('M:r0', 'R:HCCHAR6', PURP)], src='dwc2.c:1302–1350；trace2 L212–214'),
+    k(t='11 没有新按键：CSPLIT 拿回 NAK，挂 retry_work，回到第 0 步',
+      d=['键盘回 NAK，CSPLIT 带回 HCINT6 = NAK | CHHLTD = 0x12。快速路径不管 NAK → system_wq → rx_complete 走 NAK 分支：',
+         '不交还 URB，放开 ch6，mod_delayed_work(dwc2_periodic_wq, retry_work, 1 tick)。空闲键盘每 10 ms 一轮，每轮两次 IRQ。'],
+      regs=dict(ARMED_SS, HCCHAR6=0x010c8808, HCSPLT6=0x8001c083, HCINT6=0x12), g=dict(HAINTMSK=0x80, HAINT=0x40, HFNUM='—'),
+      th=dict(dly=dict(q=DLY_ALL, w='retry_work 又挂回来（+1 tick）', hot=1),
+              irq=dict(w='NAK → 屏蔽 ch6，schedule_work', hot=1),
+              sys=dict(w='#3 RUNNING：NAK → 放开 ch6', hot=1, run=1)),
+      mem=dict(r0=['NAK：complete_split=0  inflight=0', 'retry_work → delayed_head（+1 tick）', 'URB 仍归 HCD'],
+               sch=['interrupt_rx_inflight = -1', '', ''], prev=['previous = 00 00 08 …', '', '']),
+      chg=['r0', 'sch'], bus=['全速：键盘回 NAK（没有新按键）', '高速：CSPLIT 拿回 NAK'], seg='both',
+      arrows=[('T:sys', 'M:r0', PURP), ('T:sys', 'T:dly', ORANGE)], src='dwc2.c:1453–1468；trace3-idle L3–4'),
+]
+
+
+def kbd_anim_figure():
+    W, H = 1900, 1150
+    N = len(KSTEPS)
+    s = Svg(W, H)
+    s.text(W / 2, 38, 'USB 键盘中断传输逐步动画（3B+ 真机，罗技接收器经 LAN7515 TT）：ch6 寄存器 → 内存队列 → 内核线程',
+           23, INK, weight='600', anchor='middle')
+    for i in range(N):
+        s.rect(W / 2 - N * 22 + i * 44, 52, 36, 14, '#e5e5e5', '#bbb', rx=7, sw=1)
+    s.rect(20, 76, W - 40, 96, '#fffdf5', YEL, rx=8, sw=1.6)
+    AX, AW = 20, 540
+    BX, BW = 600, 500
+    CX, CW = 1140, 740
+    TOP, BOT = 190, 1000
+    s.rect(AX, TOP, AW, BOT - TOP, '#fafafa', '#444', rx=10, sw=2)
+    s.text(AX + 16, TOP + 26, 'DWC2：通道 6 的寄存器', 18, INK, weight='600')
+    s.rect(BX, TOP, BW, BOT - TOP, ORANGE_L, ORANGE, rx=10, sw=2)
+    s.text(BX + 16, TOP + 26, '内存：ch6 的队列与记录', 18, ORANGE, weight='600')
+    s.rect(CX, TOP, CW, BOT - TOP, '#fffdf5', YEL, rx=10, sw=2)
+    s.text(CX + 16, TOP + 26, '内核线程：谁在处理这些队列', 18, YEL, weight='600')
+    G = ['HAINTMSK', 'HAINT', 'HFNUM']
+    for i, gname in enumerate(G):
+        s.rect(AX + 14 + i * 174, TOP + 40, 164, 54, '#ffffff', '#bbb', rx=5, sw=1)
+        s.text(AX + 24 + i * 174, TOP + 58, gname, 13, ORANGE, weight='600', mono=True)
+    reg_y = {r: TOP + 106 + i * 66 for i, r in enumerate(KREGS)}
+    for r, y in reg_y.items():
+        s.rect(AX + 14, y, AW - 28, 58, '#ffffff', '#ccc', rx=5, sw=1)
+        s.text(AX + 26, y + 24, r, 14, GREY, weight='600', mono=True)
+    # bus sketch
+    BY = TOP + 520
+    s.rect(AX + 14, BY, AW - 28, BOT - BY - 14, '#ffffff', '#bbb', rx=6, sw=1)
+    s.text(AX + 26, BY + 24, '总线上这一步', 14, GREY, weight='600')
+    for i, (t1, t2) in enumerate([('主机 DWC2', '高速'), ('LAN7515 TT', 'Hub 1 口 3'), ('接收器 addr 4', '全速，接口 0 键盘')]):
+        x = AX + 30 + i * 176
+        s.rect(x, BY + 40, 140, 54, '#f7f7f7', '#999', rx=6, sw=1.2)
+        s.text(x + 70, BY + 62, t1, 13, INK, weight='600', anchor='middle')
+        s.text(x + 70, BY + 82, t2, 11, GREY, anchor='middle')
+    for i in range(2):
+        x = AX + 170 + i * 176
+        s.add(f'<line x1="{x}" y1="{BY + 67}" x2="{x + 36}" y2="{BY + 67}" stroke="#bbb" stroke-width="3"/>')
+    mem_y = {key: TOP + 44 + i * 124 for i, (key, _) in enumerate(KMEM)}
+    for key, title in KMEM:
+        y = mem_y[key]
+        s.rect(BX + 12, y, BW - 24, 114, '#fbf6ee', '#ddd', rx=6, sw=1)
+    th_y = {}
+    y = TOP + 40
+    for key, title, c, l, h in KTH:
+        th_y[key] = (y, h)
+        s.rect(CX + 12, y, CW - 24, h, '#ffffff', c, rx=8, sw=1.4)
+        s.text(CX + 26, y + 26, title, 16, c, weight='600')
+        y += h + 8
+    s.lines(20, BOT + 30, [
+        'QEMU 没有 TT：通道直接回 HCINT6 = 0x03（XFERCOMPL | CHHLTD），第 3–4 步不出现（qemu-usbkbd-trace2.log L202–212）。'
+        '　TT 还没结果时 CSPLIT 回 NYET（0x42）：快速路径在同一帧内最多重发 3 次（dwc2.c:1094）。',
+        '颜色：红 = 硬中断　橙 = 定时 / dwc2_periodic_wq　紫 = system_wq　绿 = usbkbd_wq / DMA　'
+        '白底内存行 = 这一步改了它；粗框线程 = 这一步在干活；寄存器值带 * 的按代码推算。'], 13, gap=24, fill=GREY)
+    base = s.o
+    s.o = []
+
+    def anchor(a):
+        kind, key = a.split(':')
+        if kind == 'T':
+            y, h = th_y[key]
+            return ('T', CX + 12, y + h / 2, y, h)
+        if kind == 'M':
+            return ('M', BX + 12, mem_y[key] + 57, BX + BW - 12)
+        return ('R', AX + AW - 14, reg_y[key] + 29)
+
+    def arrow(o, a, b, c):
+        A, B = anchor(a), anchor(b)
+        if A[0] == 'T' and B[0] == 'T':
+            x = CX + CW - 40
+            y0 = A[3] + A[4] if B[3] > A[3] else A[3]
+            y1 = B[3] if B[3] > A[3] else B[3] + B[4]
+            o.path([(x, y0), (x, y1)], c, sw=3)
+        elif A[0] == 'T' and B[0] == 'M':
+            o.path([(A[1], A[2]), (CX - 20, A[2]), (CX - 20, B[2]), (B[3] + 2, B[2])], c, sw=3)
+        elif A[0] == 'M' and B[0] == 'R':
+            o.path([(A[1], A[2]), (BX - 20, A[2]), (BX - 20, B[2]), (B[1] + 2, B[2])], c, sw=3)
+        elif A[0] == 'R' and B[0] == 'M':
+            o.path([(A[1], A[2]), (BX - 20, A[2]), (BX - 20, B[2]), (B[1] - 2, B[2])], c, sw=3)
+
+    def overlay(i, st):
+        o = Svg(W, H)
+        o.rect(W / 2 - N * 22 + i * 44, 52, 36, 14, YEL, YEL, rx=7, sw=1)
+        o.text(40, 108, st['t'], 20, INK, weight='600')
+        o.text(40, 136, st['d'][0], 14, GREY)
+        o.text(40, 160, st['d'][1], 14, GREY)
+        o.text(W - 40, 108, st['src'], 12, ORANGE, anchor='end', mono=True)
+        for gi, gname in enumerate(G):
+            v = st['g'][gname]
+            o.text(AX + 24 + gi * 174, TOP + 84, v if isinstance(v, str) else f'0x{v:02x}', 16, INK, mono=True)
+        for r in KREGS:
+            y = reg_y[r]
+            if r == 'HCDMA6':
+                v, dec = 0xc03de080, 'kbd->report 的总线地址（bytes-trace2 L741）'
+            else:
+                v = st['regs'][r]
+                dec = {'HCCHAR6': d_hcchar, 'HCSPLT6': d_hcsplt, 'HCTSIZ6': d_hctsiz,
+                       'HCINT6': d_hcint, 'HCINTMSK6': lambda x: '完成 停 NAK ACK NYET 错误'}[r](v)
+                if r == 'HCCHAR6' and v is not None and not (v >> 31) & 1:
+                    dec = d_hcchar(v) + '（CHENA=0，已停）'
+                if r == 'HCTSIZ6' and v == 0x40000000:
+                    dec = '剩 0 B：8 字节都收到了（*）'
+            hot = r in ('HCINT6',) and v not in (None, 0) or (r == 'HCSPLT6' and v == 0x8001c083)
+            if v is None:
+                o.text(AX + 160, y + 24, '—', 16, '#aaa', mono=True)
+                continue
+            o.text(AX + 160, y + 24, f'0x{v:08x}' if r != 'HCINT6' and r != 'HCINTMSK6' else f'0x{v:x}', 16,
+                   RED if hot else INK, weight='600' if hot else None, mono=True)
+            o.text(AX + 26, y + 46, dec, 12, GREY)
+        # bus
+        segc = {'hs': [0], 'fs': [1], 'both': [0, 1]}.get(st['seg'], [])
+        for sgi in segc:
+            x = AX + 170 + sgi * 176
+            o.add(f'<line x1="{x}" y1="{BY + 67}" x2="{x + 36}" y2="{BY + 67}" stroke="{PURP}" stroke-width="7"/>')
+        o.lines(AX + 30, BY + 130, st['bus'], 14, gap=24)
+        # memory
+        for key, title in KMEM:
+            y = mem_y[key]
+            ch = key in st['chg']
+            o.rect(BX + 12, y, BW - 24, 114, '#ffffff' if ch else '#fbf6ee', ORANGE if ch else '#ddd', rx=6,
+                   sw=2.4 if ch else 1)
+            o.text(BX + 24, y + 22, title, 13, ORANGE if ch else GREY, weight='600')
+            ln = st['mem'][key]
+            o.lines(BX + 24, y + 48, [x for x in ln], 13, gap=22, fill=INK if ch else GREY)
+        # threads
+        for key, title, c, l, h in KTH:
+            y, h = th_y[key]
+            t = st['th'].get(key, {})
+            hot = t.get('hot')
+            if hot:
+                o.rect(CX + 12, y, CW - 24, h, l, c, rx=8, sw=3.2)
+                o.text(CX + 26, y + 26, title, 16, c, weight='600')
+            if key in ('dly', 'per', 'sys', 'kbd'):
+                o.text(CX + 26, y + 58, '队列 head →', 13, GREY)
+                x = CX + 116
+                for it in t.get('q', DLY_NO0 if key == 'dly' else []):
+                    w = int(sum(_w(ch) for ch in it) * 12) + 18
+                    o.rect(x, y + 40, w, 26, '#ffffff', c, rx=13, sw=1.4)
+                    o.text(x + w / 2, y + 58, it, 12, c, anchor='middle', mono=True)
+                    x += w + 8
+                if key != 'dly':
+                    nw = 4 if key == 'sys' else 1
+                    for wi in range(nw):
+                        wx = CX + CW - 70 - (nw - 1 - wi) * 86
+                        run = t.get('run') and wi == nw - 1
+                        o.add(f'<ellipse cx="{wx}" cy="{y + h - 30}" rx="38" ry="20" fill="{c if run else "#ffffff"}" '
+                              f'stroke="{c}" stroke-width="1.6"{"" if run else " stroke-dasharray=\"5 3\""}/>')
+                        o.text(wx, y + h - 26, (f'#{wi} ' if nw > 1 else '') + ('RUN' if run else 'SLEEP'), 11,
+                               '#ffffff' if run else c, weight='600', anchor='middle')
+            default = {'irq': '空闲', 'dly': 'cpu0 每 10 ms：work_jiffies++，扫到期项', 'per': 'SLEEPING  sleep(wq)',
+                       'sys': 'SLEEPING  sleep(wq)', 'kbd': 'SLEEPING  sleep(wq)',
+                       'out': '睡在 read() / poll() 上'}[key]
+            wy = y + (h - 14 if key in ('per', 'sys', 'kbd') else 62 if key != 'dly' else 92)
+            o.text(CX + 26, wy, t.get('w', default), 14, INK if hot else GREY, weight='600' if hot else None)
+        for a, b, c in st['arrows']:
+            arrow(o, a, b, c)
+        s.markers |= o.markers
+        if i == 0:
+            vals, kt, init = '1;0', f'0;{1 / N:.5f}', '1'
+        elif i == N - 1:
+            vals, kt, init = '0;1', f'0;{i / N:.5f}', '0'
+        else:
+            vals, kt, init = '0;1;0', f'0;{i / N:.5f};{(i + 1) / N:.5f}', '0'
+        an = (f'<animate attributeName="opacity" calcMode="discrete" dur="{N * T:g}s" '
+              f'repeatCount="indefinite" values="{vals}" keyTimes="{kt}"/>')
+        return f'<g opacity="{init}">{an}\n' + '\n'.join(o.o) + '\n</g>'
+
+    s.o = base + [overlay(i, st) for i, st in enumerate(KSTEPS)]
+    return s.render()
+
+
 def main():
     os.makedirs(IMG, exist_ok=True)
     with open(os.path.join(IMG, 'dwc2-hotplug-channels.svg'), 'w', encoding='utf-8') as f:
         f.write(static_figure())
     with open(os.path.join(IMG, 'dwc2-hotplug-channels-anim.svg'), 'w', encoding='utf-8') as f:
         f.write(anim_figure())
-    print('wrote dwc2-hotplug-channels.svg, dwc2-hotplug-channels-anim.svg')
+    with open(os.path.join(IMG, 'dwc2-kbd-intr-anim.svg'), 'w', encoding='utf-8') as f:
+        f.write(kbd_anim_figure())
+    print('wrote dwc2-hotplug-channels.svg, dwc2-hotplug-channels-anim.svg, dwc2-kbd-intr-anim.svg')
 
 
 if __name__ == '__main__':
