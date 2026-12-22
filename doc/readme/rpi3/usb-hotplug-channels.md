@@ -253,14 +253,14 @@ URB_IDLE ─────────────────────► URB_
 * 蓝方块“线”是寄存器和线之间的连线：虚线从寄存器左侧向下进入线带，指到它发出的第一个包，或者从带结果的包指回寄存器；
 * P1、P2 … 是线上包的收发次序。
 
-播放顺序是 ① … → 线 → P …，也就是软件先写寄存器、寄存器再把事务交给线。线上先有结果的帧（6b-1、6c、7、9c、10a、11a）反过来：P … → 线 → ① …，也就是线上先来了包、结果落进寄存器，再由 IRQ / kworker 接手。每支箭头和每条“线”都写出它调用的函数或传输的数据，列在标题下面的图例里，编号一一对应。在浏览器里翻到某一步时，按这个次序依次淡入，再点一次当前的圆点可以重播。
+播放顺序是 ① … → 线 → P …，也就是软件先写寄存器、寄存器再把事务交给线。线上先有结果的帧（6b-1、6c-1、7、9c、10a、11a）反过来：P … → 线 → ① …，也就是线上先来了包、结果落进寄存器，再由 IRQ / kworker 接手。每支箭头和每条“线”都写出它调用的函数或传输的数据，列在标题下面的图例里，编号一一对应。在浏览器里翻到某一步时，按这个次序依次淡入，再点一次当前的圆点可以重播。
 
 键盘动画（5.2 节）和插拔动画（第 6 节）的内容也都合并进了这张图：
 
 * 记录栏有 `interrupt_rx[1]`（鼠标接口；这只键盘只有一个 boot 接口，所以是空的，组合接收器会和 `[0]` 轮流占 ch6，见 5.3 节）和“ch6 归属”（`interrupt_rx_inflight` / `interrupt_rx_rotate` / `dwc2_irq_pending`）两行；
 * 9c 之后接上拔出（10a–10f）和插回（11a–11b）。键盘还是 trace2 里的这只低速键盘，挂在 Hub 口 3。带 `*` 的寄存器值是按代码推算的，不是日志里抄的。
 
-步骤 6、8、9、10、11 动作多，拆成 6a–6e（其中 6b 再拆成 6b-1 到 6b-3，画出中断里的 split 快速路径）、8a–8b、9a–9c、10a–10f、11a–11b，一共 27 帧。旧的键盘动画和插拔动画文件保留不动。
+步骤 6、8、9、10、11 动作多，拆成 6a–6e（其中 6b、6c 各再拆成 3 帧，画出中断里的快速路径和 NAK 慢路径）、8a–8b、9a–9c、10a–10f、11a–11b，一共 29 帧。旧的键盘动画和插拔动画文件保留不动。
 
 ![USB 键盘全过程的队列视角](images/usbkbd-comm-steps-queues.svg)
 
@@ -276,7 +276,9 @@ URB_IDLE ─────────────────────► URB_
 | 6b-1 ch6 硬件发 SSPLIT | 没有 CPU：发令的上下文写完 `HCCHAR6.CHENA` 已返回睡觉；末尾 IRQ 9 进来 | 无 | DWC2 发完自置 `HCINT6 = 0x22`（ACK · CHHLTD）→ `HAINT` bit 6 → `GINTSTS.HCHINT` → IRQ 9 | SSPLIT + IN（无握手） |
 | 6b-2 快速路径 | IRQ 9：`dwc2_irq` → `dwc2_interrupt_rx_irq_fast`，持 `usb_lock` | 不排任何队列 | 读 `HCINT6 = 0x22` 后写 1 清除；`complete_split = 1`；自旋读 `HFNUM` 等 2 个微帧 | 同时 TT 在低速线上问键盘：IN → 键盘 NAK |
 | 6b-3 改发 CSPLIT | 还在 IRQ 9 里：`dwc2_interrupt_rx_start` | 不排队；返回 1，`dwc2_irq` 不屏蔽 ch6 | `HCSPLT6 = 8001c083`（COMPSPLT），`HAINTMSK |= 0x40`，`HCCHAR6.CHENA` | CSPLIT + IN；结果再触发一次 IRQ 9（→ 6c 或 7） |
-| 6c NAK 进 IRQ | IRQ 9 | `interrupt_rx[0].work` → `system_wq` | `HCINT6 = 0x12`，`HAINTMSK &= ~0x40` | Hub 交回 NAK |
+| 6c-1 NAK，通道自停 | 没有 CPU：DWC2 收到 NAK 自己停通道；末尾 IRQ 9 进来 | 无 | `HCCHAR6.CHENA` 被硬件清 0，`HCINT6 = 0x12`（NAK · CHHLTD）→ `HAINT` bit 6 → IRQ 9 | Hub 交回 NAK |
+| 6c-2 快速路径不接 | IRQ 9：`dwc2_interrupt_rx_irq_fast` | 无 | 读 `HCINT6 = 0x12`：不是 SSPLIT 的 ACK，也不是 CSPLIT 的 NYET → 不清、返回 0 | 无 |
+| 6c-3 慢路径排工单 | IRQ 9：`dwc2_irq` 余下部分 | `interrupt_rx[0].work` → `system_wq`，wakeup kworker | `HAINTMSK &= ~0x40` 让中断线落下；`HCINT6` 原样留给 kworker；`dwc2_irq_pending |= 0x40` | 无 |
 | 6d NAK 分支 | kworker `system_wq` | 取出 `[0].work`；把 `[0].retry_work` 挂进 `delayed_head`（+1 tick） | 读清 `HCINT6`，读 `HCTSIZ6`，`HCSPLT6 = 0` | 无（ch6 空着） |
 | 6e 10 ms 后重布防 | tick → kworker `dwc2_periodic_wq`（pid 8） | tick 把 `[0].retry_work` 移进 `dwc2_periodic_wq`；pid 8 取出它 | 写 `HCSPLT6` / `HCTSIZ6` / `HCCHAR6`，`HAINTMSK = 0xc0` | SSPLIT + IN，回到 6b |
 | 7 按下 l | IRQ 9 | `[0].work` → `system_wq` | 通道 DMA 写到 `HCDMA6` 指向的地址；`HCINT6 = 0x23`，`HAINTMSK &= ~0x40` | 低速 IN → 键盘 DATA0 `00 00 0f 00 …` → TT 回 ACK；高速 CSPLIT + IN → Hub 交回 DATA0（主机不回握手） |
@@ -300,6 +302,7 @@ URB_IDLE ─────────────────────► URB_
 * **从 6a 起，形式统一为“中断排工单，同名 kworker 取一项”**，一直到 9 都是这样。 寄存器状态决定排进哪一项：`HCINT6` 是 NAK 还是数据、`HCINT7` 的结果，决定了下一项排进 `system_wq`、`delayed_head` 还是 `usbkbd_wq`。被取出的那一项在执行时又去读写寄存器，为下一次中断做好布防。
 * **插拔全在 pid 9 里同步做完。** 拔出和插回时，GET_STATUS、拆旧拓扑、`dwc2_init` 重建、枚举键盘都在 `dwc2_hub_event_work` 这一项里执行，开机时这些是在启动上下文的 `do_initcalls()` 里做的。所以重新枚举期间 pid 9 一直是 RUNNING，`dwc2_hub_wq` 里的下一项要等它返回。
 * **6b 的 CSPLIT 是在硬中断里发的。** `HCINT6 = 0x22` 是通道的事件状态（ACK = SSPLIT 这一相做完，CHHLTD = 通道已停），不是“允许中断”的开关；它能不能变成 IRQ 9，取决于 `HCINTMSK6`、`HAINTMSK`、`GINTMSK`、`GAHBCFG` 这几道屏蔽。DWC2 在 buffer DMA 模式下不会自己把 SSPLIT 接成 CSPLIT，每相做完都停下等软件；CSPLIT 又必须在几个微帧内发，所以 `dwc2_irq` 的快速路径在中断里清掉 `HCINT6`、自旋等 2 个微帧、置 COMPSPLT 再 CHENA，整个过程不碰任何工作队列。
+* **6c 的 NAK 交给 kworker，不在中断里处理。** NAK 时通道是 DWC2 自己停的（CHENA 自动清 0），中断只有 `HCINT6 = 0x12` 这一次。`dwc2_irq` 先试快速路径，快速路径只接有微帧时限的 SSPLIT ACK 和 CSPLIT NYET，所以不接；接着关掉 `HAINTMSK` 的 bit 6，让电平中断线落下，`HCINT6` 不清，置 `dwc2_irq_pending` 的 bit 6 作交接位，再 `schedule_work`。NAK 没有时限，下一次轮询本来就要等 bInterval；读结果、放开 ch6、排 `retry_work`，和数据路径的 cache 失效、交还 URB、调类驱动回调，都放在 6d / 8a 的 kworker 里，中断就保持很短。
 * **周期 SSPLIT 没有握手。** ch6 的 SSPLIT 在线上只有 SPLIT + IN 两个令牌，`HCINT6 = 0x22` 是 DWC2 发完以后自己置的。ch0 控制传输的 SSPLIT 不一样，Hub 会真回 ACK。
 
 ## 6. 插拔动画
