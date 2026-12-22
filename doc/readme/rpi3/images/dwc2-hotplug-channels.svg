@@ -1,0 +1,264 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="2330" height="1560" viewBox="0 0 2330 1560" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif">
+<defs><marker id="a1f6fd6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6fd6"/></marker><marker id="a8e44ad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker><marker id="aa0661a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a0661a"/></marker><marker id="aaaa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#aaa"/></marker><marker id="ad0312d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d0312d"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="1165.0" y="42" font-size="28" fill="#222222" font-weight="600" text-anchor="middle">RPi3（rpi3-lock）USB 热插拔通道图：DWC2 八个通道的寄存器、各自在内存里的队列、①–⑨ 号插入流程</text>
+<text x="1165.0" y="74" font-size="15" fill="#555555" text-anchor="middle">源码 kernel/drivers/usb/host/dwc2.c；寄存器值取自 pi3bplus-hotplug-logitech.log（3B+ 实板，罗技接收器 46d:c534 插 LAN7515 口 3），带 * 的按代码计算</text>
+<rect x="30" y="100" width="760" height="250" rx="10" fill="#fdeceb" stroke="#d0312d" stroke-width="2"/>
+<text x="48" y="132" font-size="18" fill="#d0312d" font-weight="600">dwc2_hub_wq：1 个 kworker（热插拔全在这里）</text>
+<text x="48" y="162" font-size="15" fill="#222222">hub_interrupt_rx.work → dwc2_hub_urb_work：读 HCINT7 / HCTSIZ7，giveback</text>
+<text x="48" y="185" font-size="15" fill="#222222">  → dwc2_hub_urb_complete：位图非 0 → queue_work(dwc2_hub_event_work)</text>
+<text x="48" y="208" font-size="15" fill="#222222">dwc2_hub_event_worker：ch0 GET_STATUS 变化的口，位图变了就</text>
+<text x="48" y="231" font-size="15" fill="#222222">  拆旧拓扑 → dwc2_init() 整棵树重新枚举 → probe → start_hub_monitor</text>
+<text x="48" y="254" font-size="15" fill="#222222">dwc2_hub_retry_work（定时，~260 ms）：NAK 后重新布防 ch7，兼看门狗</text>
+<text x="776" y="338" font-size="13" fill="#a0661a" text-anchor="end" font-family="Menlo,Consolas,monospace">usb_lock · cancel_delayed_work_sync</text>
+<rect x="820" y="100" width="700" height="250" rx="10" fill="#f4ebf8" stroke="#8e44ad" stroke-width="2"/>
+<text x="838" y="132" font-size="18" fill="#8e44ad" font-weight="600">system_wq · dwc2_periodic_wq · usbkbd_wq（ch6）</text>
+<text x="838" y="162" font-size="15" fill="#222222">system_wq（4 线程）：dwc2_interrupt_urb_work 读 HCINT6</text>
+<text x="838" y="185" font-size="15" fill="#222222">  有数据 → usb_hcd_giveback_urb → usbkbd_irq_complete</text>
+<text x="838" y="208" font-size="15" fill="#222222">  NAK / NYET 过期 → 放开 ch6，retry_work 定时（10 ms tick）</text>
+<text x="838" y="231" font-size="15" fill="#222222">dwc2_periodic_wq（1 线程）：retry_work → pending=1 → 轮转调度</text>
+<text x="838" y="254" font-size="15" fill="#222222">usbkbd_wq / usbmouse_wq：处理报告，再 usb_submit_urb</text>
+<text x="1506" y="338" font-size="13" fill="#a0661a" text-anchor="end" font-family="Menlo,Consolas,monospace">usb_lock · kbd-&gt;lock</text>
+<rect x="1550" y="100" width="750" height="250" rx="10" fill="#f3f3f3" stroke="#555555" stroke-width="2"/>
+<text x="1568" y="132" font-size="18" fill="#555555" font-weight="600">网卡与同步批量（本次插拔没用到）</text>
+<text x="1568" y="162" font-size="15" fill="#222222">mt7601u_wq：NAPI poll → dwc2_usb_bulk_rx_complete（ch4）</text>
+<text x="1568" y="185" font-size="15" fill="#222222">  NAK → 槽改回 QUEUED，下一个 QUEUED 槽上通道 4</text>
+<text x="1568" y="208" font-size="15" fill="#222222">usbnet（CDC，QEMU usb-net）：发包 ch1、收包 ch2，网络轮询驱动</text>
+<text x="1568" y="231" font-size="15" fill="#222222">dwc2_usb_bulk：ch3（IN）/ ch5（OUT）同步忙等</text>
+<text x="1568" y="254" font-size="15" fill="#222222">插拔时 usbnet_detach()，网卡跟着整树重建</text>
+<text x="2286" y="338" font-size="13" fill="#a0661a" text-anchor="end" font-family="Menlo,Consolas,monospace">usb_lock</text>
+<rect x="30" y="460" width="500" height="300" rx="10" fill="#fdeceb" stroke="#d0312d" stroke-width="2"/>
+<text x="48" y="492" font-size="18" fill="#d0312d" font-weight="600">中断上下文 dwc2_irq（IRQ 9，cpu0）</text>
+<text x="48" y="522" font-size="15" fill="#222222">读 GINTSTS.HCHINT → HAINT &amp; HAINTMSK</text>
+<text x="48" y="545" font-size="15" fill="#222222">ch6 split：ACK → 忙等 HFNUM +2 微帧 → CSPLIT</text>
+<text x="48" y="568" font-size="15" fill="#222222">      NYET → 同一帧内重发（≤3 次）</text>
+<text x="48" y="591" font-size="15" fill="#222222">其余：HAINTMSK &amp;= ~bit、pending |= bit</text>
+<text x="48" y="614" font-size="15" fill="#222222">ch4 → mt7601u_rx_irq() → napi_schedule</text>
+<text x="48" y="637" font-size="15" fill="#222222">ch6 → schedule_work(system_wq)</text>
+<text x="48" y="660" font-size="15" fill="#222222">ch7 → queue_work(dwc2_hub_wq)</text>
+<text x="516" y="748" font-size="13" fill="#a0661a" text-anchor="end" font-family="Menlo,Consolas,monospace">usb_lock（仅 ch6 快速路径）</text>
+<rect x="560" y="440" width="1180" height="700" rx="10" fill="#fafafa" stroke="#444" stroke-width="2.4"/>
+<rect x="568" y="448" width="1164" height="684" rx="8" fill="none" stroke="#999" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="584" y="478" font-size="19" fill="#222222" font-weight="600">DWC2 主机控制器（0x3F98_0000）：8 组通道寄存器 0x500 + 0x20·n；每个通道一次只跑一个事务</text>
+<rect x="580" y="496" width="1140" height="128" rx="6" fill="#ffffff" stroke="#bbb" stroke-width="1"/>
+<text x="594" y="520" font-size="15" fill="#a0661a" font-weight="600">全局寄存器</text>
+<text x="594" y="546" font-size="14" fill="#222222">GAHBCFG = 0x00000021（DMA_EN | GLBL_INTR_EN）  GUSBCFG.FORCEHOST = 1  HCFG = 0  GRSTCTL.CSFTRST：dwc2_init 软复位</text>
+<text x="594" y="567" font-size="14" fill="#222222">GINTMSK = 0x02000000（只开 HCHINT：没有 SOF、端口中断，根口靠轮询 HPRT0）  GINTSTS.HCHINT = bit 25</text>
+<text x="594" y="588" font-size="14" fill="#222222">HAINT / HAINTMSK：bit n = 通道 n；dwc2_irq 清掉已完成的位，下次布防再置；HFNUM：帧号 + 微帧号（split 计时）</text>
+<text x="594" y="609" font-size="14" fill="#222222">HPRT0 = 0x0000100f（PWR | ENCHNG | ENA | CONNDET | CONNSTS，速度位 00 = 高速），日志 P4</text>
+<text x="584" y="652" font-size="15" fill="#555555" font-weight="600">ch</text>
+<text x="630" y="652" font-size="15" fill="#555555" font-weight="600">用途</text>
+<text x="860" y="652" font-size="15" fill="#555555" font-weight="600">HCCHAR</text>
+<text x="1050" y="652" font-size="15" fill="#555555" font-weight="600">HCSPLT</text>
+<text x="1210" y="652" font-size="15" fill="#555555" font-weight="600">HCTSIZ</text>
+<text x="1350" y="652" font-size="15" fill="#555555" font-weight="600">HCINTMSK</text>
+<text x="1490" y="652" font-size="15" fill="#555555" font-weight="600">谁用、什么情况</text>
+<rect x="580" y="664" width="1140" height="44" rx="5" fill="#e8f1fc" stroke="#1f6fd6" stroke-width="1.6"/>
+<rect x="586" y="671" width="36" height="30" rx="5" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.6"/>
+<text x="604" y="692" font-size="15" fill="#1f6fd6" font-weight="600" text-anchor="middle" font-family="Menlo,Consolas,monospace">ch0</text>
+<text x="630" y="683" font-size="14" fill="#1f6fd6" font-weight="600">EP0 控制（所有设备）</text>
+<text x="630" y="702" font-size="12" fill="#555555">调用者原地读 HCINT0（同步）</text>
+<text x="860" y="683" font-size="13" fill="#1f6fd6" font-family="Menlo,Consolas,monospace">0x01008008</text>
+<text x="860" y="702" font-size="11" fill="#555555">addr4 EP0 IN 控制 mps8</text>
+<text x="1050" y="683" font-size="13" fill="#1f6fd6" font-family="Menlo,Consolas,monospace">0x8000c083</text>
+<text x="1050" y="702" font-size="11" fill="#555555">split → hub1 口3 SSPLIT</text>
+<text x="1210" y="683" font-size="13" fill="#1f6fd6" font-family="Menlo,Consolas,monospace">0x40080008</text>
+<text x="1210" y="702" font-size="11" fill="#555555">DATA1 1 包 8 B</text>
+<text x="1350" y="683" font-size="13" fill="#1f6fd6" font-family="Menlo,Consolas,monospace">0x00000000</text>
+<text x="1350" y="702" font-size="11" fill="#555555">不开中断</text>
+<text x="1490" y="683" font-size="13" fill="#1f6fd6">枚举、Hub 口请求</text>
+<text x="1490" y="702" font-size="12" fill="#555555">插拔时 hub kworker 用它</text>
+<rect x="580" y="714" width="1140" height="44" rx="5" fill="#ffffff" stroke="#ccc" stroke-width="1"/>
+<rect x="586" y="721" width="36" height="30" rx="5" fill="#ffffff" stroke="#999" stroke-width="1.6"/>
+<text x="604" y="742" font-size="15" fill="#555555" font-weight="600" text-anchor="middle" font-family="Menlo,Consolas,monospace">ch1</text>
+<text x="630" y="733" font-size="14" fill="#555555">CDC 网卡发包 bulk OUT</text>
+<text x="630" y="752" font-size="12" fill="#555555">持 usb_lock 忙等（usbnet）</text>
+<text x="860" y="733" font-size="13" fill="#555555">按设备</text>
+<text x="1050" y="733" font-size="13" fill="#555555" font-family="Menlo,Consolas,monospace">0x00000000</text>
+<text x="1050" y="752" font-size="11" fill="#555555">不 split（高速直连）</text>
+<text x="1210" y="733" font-size="13" fill="#555555">按设备</text>
+<text x="1350" y="733" font-size="13" fill="#555555" font-family="Menlo,Consolas,monospace">0x00000000</text>
+<text x="1350" y="752" font-size="11" fill="#555555">不开中断</text>
+<text x="1490" y="733" font-size="13" fill="#555555">本次插拔未用</text>
+<text x="1490" y="752" font-size="12" fill="#555555"></text>
+<rect x="580" y="764" width="1140" height="44" rx="5" fill="#ffffff" stroke="#ccc" stroke-width="1"/>
+<rect x="586" y="771" width="36" height="30" rx="5" fill="#ffffff" stroke="#999" stroke-width="1.6"/>
+<text x="604" y="792" font-size="15" fill="#555555" font-weight="600" text-anchor="middle" font-family="Menlo,Consolas,monospace">ch2</text>
+<text x="630" y="783" font-size="14" fill="#555555">CDC 网卡收包 bulk IN</text>
+<text x="630" y="802" font-size="12" fill="#555555">IRQ 置 pending，usbnet 轮询取</text>
+<text x="860" y="783" font-size="13" fill="#555555">按设备</text>
+<text x="1050" y="783" font-size="13" fill="#555555" font-family="Menlo,Consolas,monospace">0x00000000</text>
+<text x="1050" y="802" font-size="11" fill="#555555">不 split（高速直连）</text>
+<text x="1210" y="783" font-size="13" fill="#555555">按设备</text>
+<text x="1350" y="783" font-size="13" fill="#555555" font-family="Menlo,Consolas,monospace">0x0000079f</text>
+<text x="1350" y="802" font-size="11" fill="#555555">完成 停 NAK 错误</text>
+<text x="1490" y="783" font-size="13" fill="#555555">本次插拔未用</text>
+<text x="1490" y="802" font-size="12" fill="#555555"></text>
+<rect x="580" y="814" width="1140" height="44" rx="5" fill="#ffffff" stroke="#ccc" stroke-width="1"/>
+<rect x="586" y="821" width="36" height="30" rx="5" fill="#ffffff" stroke="#999" stroke-width="1.6"/>
+<text x="604" y="842" font-size="15" fill="#555555" font-weight="600" text-anchor="middle" font-family="Menlo,Consolas,monospace">ch3</text>
+<text x="630" y="833" font-size="14" fill="#555555">通用 bulk IN（MCU 响应）</text>
+<text x="630" y="852" font-size="12" fill="#555555">调用者原地读 HCINT3（同步）</text>
+<text x="860" y="833" font-size="13" fill="#555555">按设备</text>
+<text x="1050" y="833" font-size="13" fill="#555555">按设备</text>
+<text x="1210" y="833" font-size="13" fill="#555555">按设备</text>
+<text x="1350" y="833" font-size="13" fill="#555555" font-family="Menlo,Consolas,monospace">0x00000000</text>
+<text x="1350" y="852" font-size="11" fill="#555555">不开中断</text>
+<text x="1490" y="833" font-size="13" fill="#555555">本次插拔未用</text>
+<text x="1490" y="852" font-size="12" fill="#555555"></text>
+<rect x="580" y="864" width="1140" height="44" rx="5" fill="#ffffff" stroke="#ccc" stroke-width="1"/>
+<rect x="586" y="871" width="36" height="30" rx="5" fill="#ffffff" stroke="#999" stroke-width="1.6"/>
+<text x="604" y="892" font-size="15" fill="#555555" font-weight="600" text-anchor="middle" font-family="Menlo,Consolas,monospace">ch4</text>
+<text x="630" y="883" font-size="14" fill="#555555">异步 bulk IN 收包（mt7601u）</text>
+<text x="630" y="902" font-size="12" fill="#555555">IRQ → NAPI（mt7601u_wq）</text>
+<text x="860" y="883" font-size="13" fill="#555555">按设备</text>
+<text x="1050" y="883" font-size="13" fill="#555555" font-family="Menlo,Consolas,monospace">0x00000000</text>
+<text x="1050" y="902" font-size="11" fill="#555555">不 split（高速直连）</text>
+<text x="1210" y="883" font-size="13" fill="#555555">按设备</text>
+<text x="1350" y="883" font-size="13" fill="#555555" font-family="Menlo,Consolas,monospace">0x0000079f</text>
+<text x="1350" y="902" font-size="11" fill="#555555">完成 停 NAK 错误</text>
+<text x="1490" y="883" font-size="13" fill="#555555">本次插拔未用</text>
+<text x="1490" y="902" font-size="12" fill="#555555"></text>
+<rect x="580" y="914" width="1140" height="44" rx="5" fill="#ffffff" stroke="#ccc" stroke-width="1"/>
+<rect x="586" y="921" width="36" height="30" rx="5" fill="#ffffff" stroke="#999" stroke-width="1.6"/>
+<text x="604" y="942" font-size="15" fill="#555555" font-weight="600" text-anchor="middle" font-family="Menlo,Consolas,monospace">ch5</text>
+<text x="630" y="933" font-size="14" fill="#555555">通用 bulk OUT（发包、命令）</text>
+<text x="630" y="952" font-size="12" fill="#555555">调用者原地读 HCINT5（同步）</text>
+<text x="860" y="933" font-size="13" fill="#555555">按设备</text>
+<text x="1050" y="933" font-size="13" fill="#555555">按设备</text>
+<text x="1210" y="933" font-size="13" fill="#555555">按设备</text>
+<text x="1350" y="933" font-size="13" fill="#555555" font-family="Menlo,Consolas,monospace">0x00000000</text>
+<text x="1350" y="952" font-size="11" fill="#555555">不开中断</text>
+<text x="1490" y="933" font-size="13" fill="#555555">本次插拔未用</text>
+<text x="1490" y="952" font-size="12" fill="#555555"></text>
+<rect x="580" y="964" width="1140" height="44" rx="5" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.6"/>
+<rect x="586" y="971" width="36" height="30" rx="5" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="604" y="992" font-size="15" fill="#8e44ad" font-weight="600" text-anchor="middle" font-family="Menlo,Consolas,monospace">ch6</text>
+<text x="630" y="983" font-size="14" fill="#8e44ad" font-weight="600">HID 中断 IN（键盘、鼠标轮流）</text>
+<text x="630" y="1002" font-size="12" fill="#555555">IRQ 快速路径 + system_wq</text>
+<text x="860" y="983" font-size="13" fill="#8e44ad" font-family="Menlo,Consolas,monospace">0x810c8808</text>
+<text x="860" y="1002" font-size="11" fill="#555555">addr4 EP1 IN 中断 mps8</text>
+<text x="1050" y="983" font-size="13" fill="#8e44ad" font-family="Menlo,Consolas,monospace">0x8000c083</text>
+<text x="1050" y="1002" font-size="11" fill="#555555">split → hub1 口3 SSPLIT</text>
+<text x="1210" y="983" font-size="13" fill="#8e44ad" font-family="Menlo,Consolas,monospace">0x00080008</text>
+<text x="1210" y="1002" font-size="11" fill="#555555">DATA0 1 包 8 B</text>
+<text x="1350" y="983" font-size="13" fill="#8e44ad" font-family="Menlo,Consolas,monospace">0x000007ff</text>
+<text x="1350" y="1002" font-size="11" fill="#555555">再加 ACK NYET</text>
+<text x="1490" y="983" font-size="13" fill="#8e44ad">键盘 [0]、鼠标 [1] 轮流</text>
+<text x="1490" y="1002" font-size="12" fill="#555555">同一时刻只有一个在通道上</text>
+<rect x="580" y="1014" width="1140" height="44" rx="5" fill="#fdeceb" stroke="#d0312d" stroke-width="1.6"/>
+<rect x="586" y="1021" width="36" height="30" rx="5" fill="#ffffff" stroke="#d0312d" stroke-width="1.6"/>
+<text x="604" y="1042" font-size="15" fill="#d0312d" font-weight="600" text-anchor="middle" font-family="Menlo,Consolas,monospace">ch7</text>
+<text x="630" y="1033" font-size="14" fill="#d0312d" font-weight="600">Hub 状态变化 IN（插拔检测）</text>
+<text x="630" y="1052" font-size="12" fill="#555555">IRQ → dwc2_hub_wq</text>
+<text x="860" y="1033" font-size="13" fill="#d0312d" font-family="Menlo,Consolas,monospace">0x804c8801*</text>
+<text x="860" y="1052" font-size="11" fill="#555555">addr1 EP1 IN 中断 mps1</text>
+<text x="1050" y="1033" font-size="13" fill="#d0312d" font-family="Menlo,Consolas,monospace">0x00000000</text>
+<text x="1050" y="1052" font-size="11" fill="#555555">不 split（高速直连）</text>
+<text x="1210" y="1033" font-size="13" fill="#d0312d" font-family="Menlo,Consolas,monospace">0x00080001*</text>
+<text x="1210" y="1052" font-size="11" fill="#555555">DATA0 1 包 1 B</text>
+<text x="1350" y="1033" font-size="13" fill="#d0312d" font-family="Menlo,Consolas,monospace">0x0000079f</text>
+<text x="1350" y="1052" font-size="11" fill="#555555">完成 停 NAK 错误</text>
+<text x="1490" y="1033" font-size="13" fill="#d0312d">插拔：状态端点 1 字节位图</text>
+<text x="1490" y="1052" font-size="12" fill="#555555">没变化回 NAK（HCINT 0x12）</text>
+<text x="584" y="1088" font-size="14" fill="#16808a" font-weight="600">▲ 通道是片内硬件，个数由 GHWCFG2 固定为 8；本内核给每个通道固定用途（Linux dwc2 则从 free_hc_list 按需借用）</text>
+<text x="584" y="1110" font-size="13" fill="#555555">CPU 依次写 HCINT/HCINTMSK/HCSPLT/HCDMA/HCTSIZ、HAINTMSK，最后写 HCCHAR.CHENA；通道停下置 HCINT.CHHLTD → HAINT → GINTSTS.HCHINT → IRQ 9</text>
+<rect x="1780" y="440" width="520" height="700" rx="10" fill="#fbf1e1" stroke="#a0661a" stroke-width="2"/>
+<text x="1798" y="474" font-size="19" fill="#a0661a" font-weight="600">内存 DDR：每个通道对应的软件队列</text>
+<text x="1798" y="500" font-size="13" fill="#555555">通道从不读这些结构：CPU 挑出一项，再写通道寄存器</text>
+<text x="1798" y="532" font-size="13" fill="#222222">DMA 缓冲用总线别名 0xC000_0000 | 物理地址（HCDMA）</text>
+<text x="1798" y="553" font-size="13" fill="#222222">dc cvac / ivac 维护 cache；栈上缓冲改走 ctrl_bounce</text>
+<text x="1798" y="574" font-size="13" fill="#222222">delayed_head：全局定时链表，cpu0 每 10 ms 推进</text>
+<rect x="1794" y="664" width="492" height="44" rx="5" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="1806" y="683" font-size="13" fill="#1f6fd6">无队列：setup_buf / ctrl_buf / ctrl_bounce 静态缓冲</text>
+<text x="1806" y="702" font-size="12" fill="#555555">调用者排队靠自己：hub kworker、probe 并发调 control()</text>
+<path d="M1742,686.0 L1792,686.0" fill="none" stroke="#1f6fd6" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#a1f6fd6)"/>
+<rect x="1794" y="714" width="492" height="44" rx="5" fill="#ffffff" stroke="#ccc" stroke-width="1"/>
+<text x="1806" y="733" font-size="13" fill="#555555">无队列：tx_buf[2048] 单缓冲</text>
+<text x="1806" y="752" font-size="12" fill="#555555">一次只发一包，发完才返回</text>
+<path d="M1742,736.0 L1792,736.0" fill="none" stroke="#aaa" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#aaaa)"/>
+<rect x="1794" y="764" width="492" height="44" rx="5" fill="#ffffff" stroke="#ccc" stroke-width="1"/>
+<text x="1806" y="783" font-size="13" fill="#555555">rx_buf + rx_deliver_buf，rx_armed 标志</text>
+<text x="1806" y="802" font-size="12" fill="#555555">只有一个在途请求，取走再 arm_rx()</text>
+<path d="M1742,786.0 L1792,786.0" fill="none" stroke="#aaa" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#aaaa)"/>
+<rect x="1794" y="814" width="492" height="44" rx="5" fill="#ffffff" stroke="#ccc" stroke-width="1"/>
+<text x="1806" y="833" font-size="13" fill="#555555">无队列：调用者给的缓冲（mt7601u 命令响应）</text>
+<text x="1806" y="852" font-size="12" fill="#555555">split 与否由 usb_route[addr] 决定</text>
+<path d="M1742,836.0 L1792,836.0" fill="none" stroke="#aaa" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#aaaa)"/>
+<rect x="1794" y="864" width="492" height="44" rx="5" fill="#ffffff" stroke="#ccc" stroke-width="1"/>
+<text x="1806" y="883" font-size="13" fill="#555555">async_rx[4]：FREE→QUEUED→ACTIVE→DONE</text>
+<text x="1806" y="902" font-size="12" fill="#555555">async_rx_active = 占用通道 4 的槽</text>
+<path d="M1742,886.0 L1792,886.0" fill="none" stroke="#aaa" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#aaaa)"/>
+<rect x="1794" y="914" width="492" height="44" rx="5" fill="#ffffff" stroke="#ccc" stroke-width="1"/>
+<text x="1806" y="933" font-size="13" fill="#555555">无队列：调用者给的缓冲</text>
+<text x="1806" y="952" font-size="12" fill="#555555">发包、固件下载都走这里</text>
+<path d="M1742,936.0 L1792,936.0" fill="none" stroke="#aaa" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#aaaa)"/>
+<rect x="1794" y="964" width="492" height="44" rx="5" fill="#ffffff" stroke="#8e44ad" stroke-width="1.4"/>
+<text x="1806" y="983" font-size="13" fill="#8e44ad">interrupt_rx[4]：urb·pending·inflight·work·retry_work</text>
+<text x="1806" y="1002" font-size="12" fill="#555555">rotate 游标轮转；URB → kbd-&gt;report[8]</text>
+<path d="M1742,986.0 L1792,986.0" fill="none" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#a8e44ad)"/>
+<rect x="1794" y="1014" width="492" height="44" rx="5" fill="#ffffff" stroke="#d0312d" stroke-width="1.4"/>
+<text x="1806" y="1033" font-size="13" fill="#d0312d">hub_interrupt_rx{urb, work, active} → dwc2_hub_urb</text>
+<text x="1806" y="1052" font-size="12" fill="#555555">dwc2_hub_status[1]；hub_event_work、hub_retry_work</text>
+<path d="M1742,1036.0 L1792,1036.0" fill="none" stroke="#d0312d" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ad0312d)"/>
+<rect x="560" y="1180" width="1180" height="330" rx="10" fill="#f4ebf8" stroke="#8e44ad" stroke-width="2"/>
+<text x="578" y="1212" font-size="17" fill="#8e44ad" font-weight="600">LAN7515 根 Hub：addr 1，高速，4 口；状态端点 EP1 IN，mps 1，bInterval 12（2048 微帧 ≈ 256 ms → 26 tick）</text>
+<rect x="580" y="1232" width="272" height="150" rx="8" fill="#ffffff" stroke="#bbb" stroke-width="1"/>
+<text x="594" y="1258" font-size="16" fill="#555555" font-weight="600">口 1</text>
+<text x="594" y="1286" font-size="13" fill="#222222">嵌套 Hub addr 2（高速）</text>
+<text x="594" y="1308" font-size="13" fill="#222222">其口 1：LAN7800 addr 8</text>
+<text x="594" y="1330" font-size="13" fill="#222222">只在枚举时扫一次，没有监视</text>
+<rect x="868" y="1232" width="272" height="150" rx="8" fill="#ffffff" stroke="#bbb" stroke-width="1"/>
+<text x="882" y="1258" font-size="16" fill="#555555" font-weight="600">口 2</text>
+<text x="882" y="1286" font-size="13" fill="#222222">空</text>
+<text x="882" y="1308" font-size="13" fill="#222222"></text>
+<text x="882" y="1330" font-size="13" fill="#222222"></text>
+<rect x="1156" y="1232" width="272" height="150" rx="8" fill="#ffffff" stroke="#d0312d" stroke-width="2"/>
+<text x="1170" y="1258" font-size="16" fill="#d0312d" font-weight="600">口 3</text>
+<text x="1170" y="1286" font-size="13" fill="#222222">罗技接收器 46d:c534</text>
+<text x="1170" y="1308" font-size="13" fill="#222222">全速 addr 4，经 TT split</text>
+<text x="1170" y="1330" font-size="13" fill="#222222">接口 0 键盘、接口 1 鼠标</text>
+<rect x="1444" y="1232" width="272" height="150" rx="8" fill="#ffffff" stroke="#bbb" stroke-width="1"/>
+<text x="1458" y="1258" font-size="16" fill="#555555" font-weight="600">口 4</text>
+<text x="1458" y="1286" font-size="13" fill="#222222">空</text>
+<text x="1458" y="1308" font-size="13" fill="#222222"></text>
+<text x="1458" y="1330" font-size="13" fill="#222222"></text>
+<text x="580" y="1418" font-size="14" fill="#222222">状态端点每次回 1 字节位图：bit n = 口 n 有变化（bit 0 = Hub 自己）；插入口 3 → 0x08</text>
+<text x="580" y="1442" font-size="14" fill="#222222">GET_STATUS(口 3)：01 01 01 00 = 连接 + C_CONNECTION；复位后 0x0103 = 使能、全速</text>
+<text x="580" y="1466" font-size="14" fill="#222222">低速 / 全速设备挂在高速 Hub 下：主机发 SSPLIT / CSPLIT，由 Hub 的 TT 在全速线上代办</text>
+<rect x="1780" y="1180" width="520" height="330" rx="10" fill="#f3f3f3" stroke="#555555" stroke-width="2"/>
+<text x="1798" y="1212" font-size="18" fill="#555555" font-weight="600">人</text>
+<text x="1798" y="1242" font-size="15" fill="#222222">插入 / 拔出接收器（口 3）</text>
+<text x="1798" y="1265" font-size="15" fill="#222222">插入：P1 change=8 connected=2-&gt;a</text>
+<text x="1798" y="1288" font-size="15" fill="#222222">拔出：U1 change=8 connected=a-&gt;2</text>
+<text x="1798" y="1311" font-size="15" fill="#222222">两次都整棵树重建：LAN7800 也被</text>
+<text x="1798" y="1334" font-size="15" fill="#222222">  重新枚举，网络会断</text>
+<text x="1798" y="1357" font-size="15" fill="#222222">拔出后只剩 ch7 布防，ch6 空闲</text>
+<rect x="30" y="800" width="500" height="710" rx="10" fill="#ffffff" stroke="#555555" stroke-width="2"/>
+<text x="48" y="832" font-size="18" fill="#555555" font-weight="600">插拔流程里的规则与问题</text>
+<text x="48" y="862" font-size="15" fill="#222222">检测是事件驱动：只有 ch7 收到位图才处理，</text>
+<text x="48" y="885" font-size="15" fill="#222222">  空闲时不发 GET_STATUS</text>
+<text x="48" y="908" font-size="15" fill="#222222">处理是整树重建：先 HAINTMSK=0、注销子设备、</text>
+<text x="48" y="931" font-size="15" fill="#222222">  停 8 个通道，再 dwc2_init() 从根口重来；</text>
+<text x="48" y="954" font-size="15" fill="#222222">  Linux 只对变化的口 hub_port_connect()</text>
+<text x="48" y="977" font-size="15" fill="#222222">只监视第一级 Hub；嵌套 Hub 的口插拔看不到</text>
+<text x="48" y="1000" font-size="15" fill="#222222">枚举全在 hub kworker 里同步做（ch0 忙等），</text>
+<text x="48" y="1023" font-size="15" fill="#222222">  这期间新的 hub 事件不会被处理</text>
+<text x="48" y="1046" font-size="15" fill="#222222">usb_lock 管 interrupt_rx[]、hub_interrupt_rx、</text>
+<text x="48" y="1069" font-size="15" fill="#222222">  通道布防；IRQ 与 kworker 都拿，关本 CPU 中断</text>
+<text x="48" y="1092" font-size="15" fill="#222222">问题（见 locking-review.md）：</text>
+<text x="48" y="1115" font-size="15" fill="#222222">  P0-1 dwc2_irq 改 HAINTMSK 没拿锁</text>
+<text x="48" y="1138" font-size="15" fill="#222222">  P0-2 delayed_head 与 mod_delayed_work 竞争</text>
+<text x="48" y="1161" font-size="15" fill="#222222">  P0-3 control() 没串行化（ch0 共用）</text>
+<text x="48" y="1184" font-size="15" fill="#222222">  P0-5 IRQ 里忙等 HFNUM 最多 500 µs</text>
+<path d="M1780,1396 L1292,1396 L1292,1385" fill="none" stroke="#a0661a" stroke-width="2.6" marker-end="url(#aa0661a)"/>
+<text x="1760" y="1420" font-size="16" fill="#a0661a" font-weight="600" text-anchor="end">① 插入</text>
+<path d="M1620,1180 L1620,1142" fill="none" stroke="#d0312d" stroke-width="2.6" marker-end="url(#ad0312d)"/>
+<text x="1608" y="1166" font-size="15" fill="#d0312d" font-weight="600" text-anchor="end">② ch7 IN 收到 0x08 → HCINT7 = XFERCOMPL | CHHLTD</text>
+<path d="M560,610 L532,610" fill="none" stroke="#d0312d" stroke-width="2.6" marker-end="url(#ad0312d)"/>
+<text x="545" y="600" font-size="16" fill="#d0312d" font-weight="600" text-anchor="middle">③</text>
+<path d="M120,460 L120,352" fill="none" stroke="#d0312d" stroke-width="2.6" marker-end="url(#ad0312d)"/>
+<text x="132" y="426" font-size="15" fill="#d0312d" font-weight="600">④ queue_work(dwc2_hub_wq)</text>
+<path d="M600,350 L600,438" fill="none" stroke="#1f6fd6" stroke-width="2.6" marker-end="url(#a1f6fd6)"/>
+<text x="612" y="426" font-size="15" fill="#1f6fd6" font-weight="600">⑤–⑨ hub kworker 同步：ch0 GET_STATUS → 拆旧拓扑 → dwc2_init → ch0 枚举 → probe 布防 ch6 → start_hub_monitor 布防 ch7</text>
+</svg>

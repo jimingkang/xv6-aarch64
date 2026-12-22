@@ -585,6 +585,8 @@ make qemu-gdb QEMU="sudo qemu-system-aarch64"
 2026-12-16，系统运行中把罗技 Unifying 接收器（46d:c534，全速，一个键盘接口 + 一个鼠标接口）
 插进第一级 Hub（424:2514）的口 3。串口日志 [logs/pi3bplus-hotplug-logitech.log](logs/pi3bplus-hotplug-logitech.log)：
 
+> 同一次插拔按 DWC2 的 8 个通道逐个拆开来看，包括每一步的寄存器值、每个通道在内存里对应的队列，以及逐步动画，见 [usb-hotplug-channels.md](usb-hotplug-channels.md)。
+
 | 行 | 日志 | 含义 |
 | --- | --- | --- |
 | 1 | `hub IRQ change=8 connected=2->a; reprobe` | ch7 收到 Hub 状态变化端点的报告：位图 `0x08` = bit 3 = 口 3 有变化；连接位图从 `0b0010`（只有口 1 的嵌套 Hub）变成 `0b1010`（口 1 + 口 3） |
