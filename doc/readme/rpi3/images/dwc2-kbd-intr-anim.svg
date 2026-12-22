@@ -1302,6 +1302,7 @@
   function show(n){
     i=Math.max(0,Math.min(g.length-1,n));
     g.forEach(function(e,k){e.setAttribute('display',k===i?'inline':'none');});
+    var c=g[i].classList; if(c){c.remove('play'); void g[i].getBoundingClientRect(); c.add('play');}
   }
   function on(id,f){var e=document.getElementById(id); if(e) e.addEventListener('click',f);}
   on('st-next',function(){show(i+1);});

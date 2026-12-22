@@ -5,7 +5,7 @@
 1. 每个通道的寄存器在插拔的每一步里是什么值；
 2. 每个通道在内存里对应哪个软件队列或记录，又由哪个内核线程来处理；
 3. 一次插入和一次拔出，是怎样一步步经过这些通道的；
-4. 插入之后，键盘按一次键的数据怎样经 ch6、URB 回调送到控制台和 evdev，以及键盘和鼠标怎样轮流使用 ch6（第 5 节）；从上电到按键的 0–8 步，各由谁从哪个队列取了哪一项、碰了哪些寄存器、线上走了哪些包（5.4 节）。
+4. 插入之后，键盘按一次键的数据怎样经 ch6、URB 回调送到控制台和 evdev，以及键盘和鼠标怎样轮流使用 ch6（第 5 节）；从上电到按键再松开的 0–9 步，各由谁从哪个队列取了哪一项、碰了哪些寄存器、线上走了哪些包（5.4 节）。
 
 寄存器值优先取自 3B+ 实板日志：
 * 插入：[logs/pi3bplus-hotplug-logitech.log](logs/pi3bplus-hotplug-logitech.log)，下文写作 `P<行号>`；
@@ -235,16 +235,21 @@ URB_IDLE ─────────────────────► URB_
 
 横轴表示事件的先后顺序，不是按比例画的时间。微帧级事件（125 µs）和线程调度延迟（未测）画在同一个刻度上，段与段之间相隔约一个 tick（10 ms）。
 
-### 5.4 用队列的视角重看 `usbkbd-comm-steps` 的步骤 0–8
+### 5.4 用队列的视角重看 `usbkbd-comm-steps` 的步骤 0–9
 
-[usbkbd-comm-steps-anim.svg](images/usbkbd-comm-steps-anim.svg) 按函数调用链和线上的包讲了键盘从上电到按键的 0–9 步。下图把其中 0–8 步换成本文的视角：寄存器 → 内存里的记录和工作队列 → 从队列取项的执行上下文。图的底部加了两块：
+[usbkbd-comm-steps-anim.svg](images/usbkbd-comm-steps-anim.svg) 按函数调用链和线上的包讲了键盘从上电到按键的 0–9 步。下图把这 0–9 步换成本文的视角：寄存器 → 内存里的记录和工作队列 → 从队列取项的执行上下文。图的底部加了两块：
 
 * **USB 线 D+ / D−**：这一步线上的包按收发顺序编号。高速段（DWC2 ↔ Hub，480 Mb/s）和低速段（Hub 口 3 的 TT ↔ 键盘，1.5 Mb/s）各占一行。每个包写出了 PID 和字段，CRC5 / CRC16 是算出来的。橙字说明这个包是哪个寄存器写入后发出的，或者它的结果落到了哪个寄存器。
-* **设备状态**：Hub（地址、口 3 状态、TT 缓冲）和键盘（状态、地址、配置 / 协议、EP1）这一步之后的样子。
+* **设备状态**：分成三个框。LAN7515 里的 Hub 按它对外的两条线拆成两部分：
+  * **Hub 高速部分**：地址、口 3 的状态，对应上面的高速行；
+  * **TT（事务翻译器）低速部分**：缓冲里存着什么，对应下面的低速行；
+  * **键盘**：状态、地址、配置 / 协议、EP1。
 
-步骤 6 和 8 动作多，拆成了 6a–6e 和 8a–8b，所以一共 14 帧。
+每一步里的箭头都标了 ①②③ 的先后顺序；线上的包按 1、2、3 的收发次序编号。在浏览器里翻到某一步时，箭头和包会按这个次序依次淡入，再点一次当前的圆点可以重播。键盘接收数据的几帧（6c、7、9c）里，线上的包先出现，箭头后出现。
 
-![步骤 0–8 的队列视角](images/usbkbd-comm-steps-queues.svg)
+步骤 6、8、9 动作多，拆成了 6a–6e、8a–8b、9a–9c，所以一共 17 帧。
+
+![步骤 0–9 的队列视角](images/usbkbd-comm-steps-queues.svg)
 
 | 帧 | 谁在跑（执行上下文） | 从哪个队列取了哪一项 / 往哪个队列挂了哪一项 | 读写的寄存器 | 线上的包（按顺序） |
 | --- | --- | --- | --- | --- |
@@ -261,12 +266,15 @@ URB_IDLE ─────────────────────► URB_
 | 6e 10 ms 后重布防 | tick → kworker `dwc2_periodic_wq`（pid 8） | tick 把 `[0].retry_work` 移进 `dwc2_periodic_wq`；pid 8 取出它 | 写 `HCSPLT6` / `HCTSIZ6` / `HCCHAR6`，`HAINTMSK = 0xc0` | SSPLIT + IN，回到 6b |
 | 7 按下 l | IRQ 9 | `[0].work` → `system_wq` | 通道 DMA 写到 `HCDMA6` 指向的地址；`HCINT6 = 0x23`，`HAINTMSK &= ~0x40` | 低速 IN → 键盘 DATA0 `00 00 0f 00 …` → TT 回 ACK；高速 CSPLIT + IN → Hub 交回 DATA0（主机不回握手） |
 | 8a 下半部 | kworker `system_wq` | 取出 `[0].work`：数据分支，不挂 `retry_work` | 读清 `HCINT6`，读 `HCTSIZ6`（剩 0），`dc ivac`，`HCSPLT6 = 0` | 无 |
-| 8b URB 回调 | 同一个 `system_wq` kworker（这一项还没返回） | `usbkbd_irq_complete` 把 `kbd->rx_work` 挂进 `usbkbd_wq`；步骤 9 由它的 kworker 取出 | 无 | 无 |
+| 8b URB 回调 | 同一个 `system_wq` kworker（这一项还没返回） | `usbkbd_irq_complete` 把 `kbd->rx_work` 挂进 `usbkbd_wq` | 无 | 无 |
+| 9a 报告差分 | kworker `usbkbd_wq` | 取出 `kbd->rx_work` | 无：只读内存里的 `kbd->report`。0x0f 是新键 → `KEY_L`，`consoleintr('l')`，`input_report_key` + `input_sync` | 无 |
+| 9b 重提交 | 同一个 `usbkbd_wq` kworker（`rx_work` 末尾，`usbkbd.c:249`） | 不挂 `retry_work`，马上再轮询 | 写 `HCSPLT6` / `HCTSIZ6 = 0x40080008`（DATA1）/ `HCCHAR6`，`HAINTMSK = 0xc0` | SSPLIT + IN（无握手）；l 还按着 → 低速 IN → 键盘 NAK；CSPLIT + IN → Hub NAK，接着走 6c–6e |
+| 9c 松开 l | IRQ 9 → 又走 8a → 8b → 9a | `[0].work` → `system_wq` | `HCINT6 = 0x23`，通道 DMA 写到 `HCDMA6` 指向的地址 | 低速 IN → 键盘 DATA1 全 0 → TT 回 ACK；CSPLIT + IN → Hub 交回 DATA1 全 0；这次报告 `KEY_L` 抬起 |
 
 几点从图上能直接看出来：
 
 * **0–5 全部在启动上下文里同步完成。** `do_initcalls()` 运行时调度器还没启动（`kernel/init/main.c:106`）。kworker 只是被 `kthread_create` 出来，还没被调度过；ch0 的控制传输靠 CPU 忙等。唯一挂进队列的是 `dwc2_hub_retry_work`，它要等调度器起来以后才会被执行。
-* **从 6a 起，形式统一为“中断排工单，同名 kworker 取一项”。** 寄存器状态决定排进哪一项：`HCINT6` 是 NAK 还是数据、`HCINT7` 的结果，决定了下一项排进 `system_wq`、`delayed_head` 还是 `usbkbd_wq`。被取出的那一项在执行时又去读写寄存器，为下一次中断做好布防。
+* **从 6a 起，形式统一为“中断排工单，同名 kworker 取一项”**，一直到 9 都是这样。 寄存器状态决定排进哪一项：`HCINT6` 是 NAK 还是数据、`HCINT7` 的结果，决定了下一项排进 `system_wq`、`delayed_head` 还是 `usbkbd_wq`。被取出的那一项在执行时又去读写寄存器，为下一次中断做好布防。
 * **周期 SSPLIT 没有握手。** ch6 的 SSPLIT 在线上只有 SPLIT + IN 两个令牌，`HCINT6 = 0x22` 是 DWC2 发完以后自己置的。ch0 控制传输的 SSPLIT 不一样，Hub 会真回 ACK。
 
 ## 6. 插拔动画
