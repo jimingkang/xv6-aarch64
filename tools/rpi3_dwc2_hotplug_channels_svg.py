@@ -2122,135 +2122,247 @@ CQ_DEV = {
 }
 
 
-DEVBOX = [(20, 560, '#faf5fd', PURP, 'Hub 424:2514 高速部分（addr 1，↔ 上面高速行）'),
-          (590, 560, '#fff7ec', ORANGE, 'Hub 的 TT（事务翻译器）低速部分（口 3，↔ 下面低速行）'),
-          (1160, 720, '#f1faf2', GREEN, '键盘 2a7a:8a47（USB 1.1 低速，芯片内部状态）')]
+CQ_CHAN = [('g', '全局 + 根口', ['GINTMSK', 'HPRT0', 'HFNUM', 'HAINTMSK', 'HAINT']),
+           ('0', 'ch0 · 控制传输 EP0 · 不开中断，CPU 忙等', ['HCCHAR0', 'HCSPLT0', 'HCINT0']),
+           ('6', 'ch6 · 中断 IN · 键盘 EP1（split 经 TT）', ['HCCHAR6', 'HCSPLT6', 'HCTSIZ6', 'HCINT6', 'HCDMA6']),
+           ('7', 'ch7 · 中断 IN · Hub 状态端点 EP1', ['HCCHAR7', 'HCINT7', 'HCTSIZ7'])]
+CH_C = {'busy': BLUE, 'poll': GREEN, 'halt': RED, 'idle': GREY, 'off': GREY}
+CQ_CHST = {
+    '0': {'0': ('空闲', 'idle'), '6': ('空闲：还没分配', 'idle'), '7': ('空闲：还没分配', 'idle')},
+    '2': {'0': ('控制传输：CPU 忙等 HCINT0', 'busy')},
+    '3': {'0': ('split 控制传输：经 TT 到键盘，CPU 忙等', 'busy')},
+    '4': {'0': ('空闲', 'idle')},
+    '5': {'6': ('在线上：SSPLIT + IN（周期）', 'poll')},
+    '6a': {'7': ('在线上：IN Hub 状态端点（NAK 就再轮）', 'poll')},
+    '6b': {'6': ('在线上：CSPLIT，等 TT 交回结果', 'poll')},
+    '6c': {'6': ('已停：NAK，等 kworker 取结果', 'halt')},
+    '6d': {'6': ('空闲：已 release，等 +1 tick', 'idle')},
+    '6e': {'6': ('在线上：SSPLIT + IN', 'poll')},
+    '7': {'6': ('已停：8 B 已 DMA，等 kworker', 'halt')},
+    '8a': {'6': ('空闲：已 release', 'idle')},
+    '9b': {'6': ('在线上：SSPLIT + IN（DATA1）', 'poll')},
+    '9c': {'6': ('已停：8 B 全 0 已 DMA，等 kworker', 'halt')},
+    '10a': {'6': ('在线上：键盘拔了，TT 回不来包', 'poll'), '7': ('已停：0x08 已 DMA，等 kworker', 'halt')},
+    '10b': {'7': ('空闲：URB 已交还', 'idle')},
+    '10c': {'0': ('控制传输：GET_STATUS(口 3)，CPU 忙等', 'busy')},
+    '10d': {'0': ('CHDIS：停用', 'off'), '6': ('CHDIS：停用', 'off'), '7': ('CHDIS：停用', 'off')},
+    '10e': {'0': ('控制传输：重新枚举 Hub，CPU 忙等', 'busy')},
+    '10f': {'0': ('空闲', 'idle'), '7': ('在线上：IN Hub 状态端点（NAK）', 'poll')},
+    '11a': {'0': ('控制传输：GET_STATUS(口 3)，CPU 忙等', 'busy'), '7': ('空闲：URB 已交还', 'idle')},
+    '11b': {'0': ('空闲', 'idle'), '6': ('在线上：SSPLIT + IN（回到 6b）', 'poll'), '7': ('空闲：等 hub_retry 到期', 'idle')},
+}
+# every item a queue can hold; rows stay put, only their state changes from frame to frame
+CQ_QI = {
+    'dly': [('dwc2_hub_retry_work', '+26 tick → dwc2_hub_wq：重新布防 ch7'),
+            ('interrupt_rx[0].retry_work', '键盘 NAK 后 +1 tick → dwc2_periodic_wq'),
+            ('interrupt_rx[1].retry_work', '鼠标接口的，同上（这只键盘没有）')],
+    'hub': [('hub_interrupt_rx.work', 'HCINT7 → IRQ 排的；读清 HCINT7、读 HCTSIZ7'),
+            ('dwc2_hub_event_work', '位图 ≠ 0 时排；ch0 写 HCCHAR0… 问口状态'),
+            ('dwc2_hub_retry_work.work', '写 HCCHAR7、HAINTMSK：布防 ch7')],
+    'per': [('interrupt_rx[0].retry_work.work', '写 HCSPLT6 / HCTSIZ6 / HCCHAR6、HAINTMSK'),
+            ('interrupt_rx[1].retry_work.work', 'ch6 轮到鼠标时，同上（这只键盘没有）')],
+    'sys': [('interrupt_rx[0].work', 'HCINT6 → IRQ 排的；读清 HCINT6、读 HCTSIZ6'),
+            ('interrupt_rx[1].work', 'ch6 给鼠标时，同上（这只键盘没有）')],
+    'kbd': [('kbd->rx_work', '读 kbd->report（HCDMA6 写入的 8 B），差分出按键')],
+}
+# register <-> D+/D-: (register, label, 'b' = before the packets / 'a' = after them, packet it touches)
+CQ_WIRE = {
+    '1': [('HPRT0', 'HPRT0.PRTRST：根口打出 SE0 复位', 'b', 0), ('HPRT0', '复位结束：HPRT0 读回 0x100f（高速使能）', 'a', 3)],
+    '2': [('HCCHAR0', 'HCCHAR0.CHENA：ch0 按 HCTSIZ0 发 SETUP', 'b', 0), ('HCINT0', 'DATA1 18 B → ctrl_buf，HCINT0 完成', 'a', 4)],
+    '3': [('HCSPLT0', 'HCSPLT0.SPLTENA + CHENA：先 SSPLIT 再 SETUP', 'b', 0), ('HCINT0', '结果 → HCINT0 = 0x22', 'a', -1)],
+    '5': [('HCCHAR6', 'HCCHAR6.CHENA：ch6 发 SSPLIT + IN', 'b', 0), ('HCINT6', '发完即置 HCINT6 = 0x22（周期 SSPLIT 无握手）', 'a', 1)],
+    '6a': [('HCCHAR7', 'HCCHAR7.CHENA：ch7 发 IN', 'b', 0), ('HCINT7', 'NAK → HCINT7 = 0x12', 'a', 1)],
+    '6b': [('HCSPLT6', 'HCSPLT6.COMPSPLT + CHENA：ch6 发 CSPLIT + IN', 'b', 4)],
+    '6c': [('HCINT6', 'Hub 交回 NAK → HCINT6 = 0x12 → IRQ', 'a', -1)],
+    '6e': [('HCCHAR6', 'HCCHAR6.CHENA：重发 SSPLIT + IN', 'b', 0)],
+    '7': [('HCDMA6', '8 B DMA 到 HCDMA6 → HCINT6 = 0x23 → IRQ', 'a', -1)],
+    '9b': [('HCCHAR6', 'HCCHAR6.CHENA：DATA1，发 SSPLIT + IN', 'b', 0)],
+    '9c': [('HCDMA6', '8 B 全 0 DMA 到 HCDMA6 → HCINT6 = 0x23', 'a', -1)],
+    '10a': [('HCINT7', '0x08 DMA 进 dwc2_hub_status → HCINT7 = 0x03', 'a', 1)],
+    '10c': [('HCCHAR0', 'HCCHAR0.CHENA：GET_STATUS(口 3)', 'b', 0), ('HCINT0', '00 01 01 00 → HCINT0 完成', 'a', 4)],
+    '10e': [('HPRT0', 'HPRT0.PRTRST：根口复位', 'b', 0)],
+    '10f': [('HCCHAR7', 'HCCHAR7.CHENA：ch7 发 IN', 'b', 0), ('HCINT7', 'NAK → HCINT7 = 0x12', 'a', 1)],
+    '11a': [('HCINT7', '0x08 → HCINT7 → IRQ', 'a', 1), ('HCINT0', 'GET_STATUS：01 03 01 00 → HCINT0', 'a', 7)],
+    '11b': [('HPRT0', 'HPRT0.PRTRST：根口复位', 'b', 0), ('HCCHAR6', 'HCCHAR6.CHENA：布防 ch6', 'b', 5)],
+}
+WIRE_X0 = 404
+CHIP_H = 124
+
+
+def sbadge(o, x, y, txt, c):
+    w = 14 + len(txt) * 7
+    o.rect(x - w / 2, y - 10, w, 20, c, c, rx=4, sw=1)
+    o.text(x, y + 4.5, txt, 11, '#ffffff', weight='600', anchor='middle')
+
+
+def legend_item(o, lg, W, mark, label, c):
+    wid = 46 + sum(_w(ch) for ch in label) * 14.2
+    if lg[0] + wid > W - 40:
+        lg[0], lg[1] = 40, lg[1] + 22
+    mark(lg[0] + 12, lg[1] - 5)
+    o.text(lg[0] + 28, lg[1], label, 13, c, weight='600')
+    lg[0] += wid
 
 
 def draw_wire(o, st, devstate, Y, W, k0=0):
-    """packets on D+/D- in send / receive order, each with the register that sent it or got its result"""
+    """packets on D+/D- in send / receive order (P1, P2 ...); returns the top-centre of each chip"""
     pk = CQ_PK.get(st['n'], [])
-    HSY, LSY = Y + 30, Y + 164
+    HSY, LSY = Y + 52, Y + 200
     n = max(len(pk), 1)
-    CWD = min(184, (W - 60) / n)
+    CWD = min(190, (W - 30 - WIRE_X0) / n)
+    tops = []
     for idx, (lane, d, pid, fields, reg, who) in enumerate(pk):
         keep, o.o = o.o, []
-        x = 30 + idx * CWD
+        x = WIRE_X0 + idx * CWD
         y = HSY if lane == 'hs' else LSY
+        tops.append((x + (CWD - 8) / 2, y))
         c = GREEN if d == 'u' else (PURP if pid in ('SSPLIT', 'CSPLIT') else BLUE)
         if pid.startswith('（'):
             c = GREY
-        o.rect(x, y, CWD - 8, 108, '#ffffff', c, rx=6, sw=1.8, dash='5 3' if pid.startswith('（') else None)
-        o.add(f'<circle cx="{x + 13}" cy="{y + 15}" r="10" fill="{c}"/>')
-        o.text(x + 13, y + 19, str(idx + 1), 11, '#ffffff', weight='600', anchor='middle')
-        o.text(x + 28, y + 20, ('→ ' if d == 'd' else '← ') + pid, 14, c, weight='600', mono=True)
-        o.text(x + CWD - 14, y + 20, who, 11, GREY, anchor='end')
-        rows = wrap(fields, (CWD - 18) / 12)[:3]
-        o.lines(x + 8, y + 40, rows, 11, gap=14, fill=INK, mono=True)
-        o.lines(x + 8, y + 86, wrap(reg, (CWD - 18) / 12.5)[:2], 11, gap=14, fill=ORANGE)
-        wy = y + 112
-        o.add(f'<line x1="{x + 4}" y1="{wy}" x2="{x + CWD - 12}" y2="{wy}" stroke="{c}" stroke-width="5"/>')
+        o.rect(x, y, CWD - 8, CHIP_H, '#ffffff', c, rx=6, sw=1.8, dash='5 3' if pid.startswith('（') else None)
+        sbadge(o, x + 20, y + 16, f'P{idx + 1}', c)
+        o.text(x + 40, y + 21, ('→ ' if d == 'd' else '← ') + pid, 13, c, weight='600', mono=True)
+        if who:
+            o.text(x + 8, y + 38, f'发送方：{who}', 10.5, GREY)
+        o.lines(x + 8, y + 55, wrap(fields, (CWD - 18) / 12)[:3], 11, gap=14, fill=INK, mono=True)
+        o.lines(x + 8, y + 101, wrap(reg, (CWD - 18) / 12.5)[:2], 11, gap=14, fill=ORANGE)
+        o.add(f'<line x1="{x + 4}" y1="{y + CHIP_H + 3}" x2="{x + CWD - 12}" y2="{y + CHIP_H + 3}" stroke="{c}" '
+              f'stroke-width="5"/>')
         body, o.o = o.o, keep
         o.add(seq_group(k0 + idx, body))
     if not pk:
-        o.text(40, HSY + 50, '（这一步线上没有包）', 15, GREY)
+        o.text(WIRE_X0 + 10, HSY + 60, '（这一步线上没有包）', 15, GREY)
     note = CQ_PK_NOTE.get(st['n'])
     if note:
-        o.text(W - 40, Y + 18, note, 13, ORANGE, anchor='end')
-    # device side: hub's high-speed part (upper lane), its TT (lower lane), the keyboard
-    DY = Y + 300
-    rows = [[('状态 / 地址', devstate['hub'][0]), ('口 3', devstate['hub'][1])],
-            [('TT 缓冲', devstate['hub'][2]), ('下游', '口 3 低速线：替主机发令牌、收键盘回包')],
-            [('设备状态', devstate['kbd'][0]), ('地址', devstate['kbd'][1]), ('配置 / 协议', devstate['kbd'][2]),
-             ('EP1 IN', devstate['kbd'][3])]]
-    for (bx, bw, fill, c, title), rr in zip(DEVBOX, rows):
-        two = len(rr) > 2
-        for j, (lab, v) in enumerate(rr):
-            xx = bx + 16 + ((j % 2) * 250 if two else 0)
-            yy = DY + 50 + ((j // 2) if two else j) * 24
-            if two and j == 3:
-                xx, yy = bx + 16, DY + 98
-            o.text(xx, yy, f'{lab}：', 13, c, weight='600')
-            o.text(xx + (88 if two else 92), yy, v, 12.5, INK)
+        o.text(W - 40, Y + 22, note, 12.5, ORANGE, anchor='end')
+    hub, kbd = devstate['hub'], devstate['kbd']
+    o.lines(46, HSY + 58, wrap('状态：' + hub[0], 27)[:2] + wrap('口 3：' + hub[1], 27)[:3], 12, gap=16, fill=INK)
+    o.lines(46, LSY + 58, wrap('缓冲：' + hub[2], 27)[:3] + ['下游：替主机发令牌、收键盘回包'], 12, gap=16, fill=INK)
+    KBX, DY = W - 20 - 820, Y + 360
+    for j, (lab, v) in enumerate([('设备状态', kbd[0]), ('地址', kbd[1]), ('配置 / 协议', kbd[2]), ('EP1 IN', kbd[3])]):
+        xx, yy = KBX + 16 + (j % 2) * 300, DY + 52 + (j // 2) * 26
+        if j == 3:
+            xx, yy = KBX + 16, DY + 100
+        o.text(xx, yy, f'{lab}：', 13, GREEN, weight='600')
+        o.text(xx + 92, yy, v, 12.5, INK)
+    return tops
 
 
 def comm_queue_figure():
-    W, H = 1900, 1600
+    W = 2000
     N = len(CQ_STEPS)
     DX0, DP = 480, 30
-    s = Svg(W, H)
-    s.text(20, 30, 'USB 键盘全过程：上电枚举 0–5 → 轮询与按键 6–9 → 拔出 10 → 插回 11。寄存器 → 内存（记录 + 工作队列）→ 从队列取一项处理的执行上下文',
-           21, INK, weight='600')
-    for i in range(N):
-        s.rect(DX0 + i * DP, 52, 24, 14, '#e5e5e5', '#bbb', rx=7, sw=1)
-    s.rect(20, 76, W - 40, 140, '#fffdf5', YEL, rx=8, sw=1.6)
-    s.add(f'<line x1="40" y1="172" x2="{W - 40}" y2="172" stroke="#e6d9a8" stroke-width="1"/>')
     AX, AW = 20, 500
     B1, B1W = 560, 400
     B2, B2W = 1000, 410
-    CX, CW = 1450, 430
-    TOP, BOT = 232, 1052
+    CX, CW = 1450, 530
+    TOP = 240
+    RH = 42
+    # register column grouped by channel
+    grp_y, reg_y, y = {}, {}, TOP + 38
+    for key, title, regs_ in CQ_CHAN:
+        hh = 26 if key == 'g' else 46
+        gh = hh + len(regs_) * (RH + 2) + 6
+        grp_y[key] = (y, gh)
+        for i, r in enumerate(regs_):
+            reg_y[r] = y + hh + i * (RH + 2)
+        y += gh + 8
+    BOT = y + 4
+    WY = BOT + 16
+    H = WY + 360 + 130
+    s = Svg(W, H)
+    s.text(20, 30, 'USB 键盘全过程：上电枚举 0–5 → 轮询与按键 6–9 → 拔出 10 → 插回 11。寄存器（按通道）→ 内存（记录 + 工作队列）→ 从队列取一项处理的执行上下文 → D+/D− 线',
+           21, INK, weight='600')
+    for i in range(N):
+        s.rect(DX0 + i * DP, 52, 24, 14, '#e5e5e5', '#bbb', rx=7, sw=1)
+    s.rect(20, 76, W - 40, 152, '#fffdf5', YEL, rx=8, sw=1.6)
+    s.add(f'<line x1="40" y1="172" x2="{W - 40}" y2="172" stroke="#e6d9a8" stroke-width="1"/>')
     s.rect(AX, TOP, AW, BOT - TOP, '#fafafa', '#444', rx=10, sw=2)
-    s.text(AX + 16, TOP + 26, 'DWC2 寄存器（只列这几步用到的）', 18, INK, weight='600')
+    s.text(AX + 16, TOP + 26, 'DWC2 寄存器：按它控制的通道分组', 18, INK, weight='600')
+    for key, title, regs_ in CQ_CHAN:
+        gy, gh = grp_y[key]
+        s.rect(AX + 16, gy, AW - 24, gh, '#f3f3f3' if key == 'g' else '#eef3fb', '#bbb' if key == 'g' else '#9bb8e0',
+               rx=8, sw=1.2)
+        s.text(AX + 28, gy + 18, title, 13, INK if key == 'g' else BLUE, weight='600')
+        for r in regs_:
+            ry = reg_y[r]
+            s.rect(AX + 26, ry, AW - 42, RH, '#ffffff', '#ccc', rx=5, sw=1)
+            s.text(AX + 36, ry + 18, r, 13, GREY, weight='600', mono=True)
     s.rect(B1, TOP, B2 + B2W - B1, BOT - TOP, ORANGE_L, ORANGE, rx=10, sw=2)
     s.text(B1 + 16, TOP + 26, '内存：记录', 18, ORANGE, weight='600')
-    s.text(B2 + 4, TOP + 26, '内存：工作队列（work_struct 单链表）', 18, ORANGE, weight='600')
+    s.text(B2 + 4, TOP + 26, '内存：工作队列（列出每个队列可能出现的项）', 17, ORANGE, weight='600')
     s.add(f'<line x1="{B2 - 20}" y1="{TOP + 40}" x2="{B2 - 20}" y2="{BOT - 10}" stroke="{ORANGE}" stroke-width="1" '
           f'stroke-dasharray="4 4"/>')
     s.rect(CX, TOP, CW, BOT - TOP, '#fffdf5', YEL, rx=10, sw=2)
     s.text(CX + 16, TOP + 26, '执行上下文：谁在跑，取了哪一项', 18, YEL, weight='600')
-    RH = 46
-    reg_y = {r: TOP + 38 + i * (RH + 2) for i, (r, _) in enumerate(CQ_REGS)}
-    for r, grp in CQ_REGS:
-        y = reg_y[r]
-        s.rect(AX + 14, y, AW - 28, RH, '#ffffff', '#ccc', rx=5, sw=1)
-        s.text(AX + 24, y + 19, r, 13, GREY, weight='600', mono=True)
-        s.text(AX + 24, y + 37, grp, 11, '#999')
-    rec_y = {key: TOP + 40 + i * 86 for i, (key, _) in enumerate(CQ_REC)}
-    q_y, y = {}, TOP + 40
-    for key, title, c, l, nitems in CQ_Q:
-        h = 52 + nitems * 46 + 26
+    rec_y = {key: TOP + 40 + i * 100 for i, (key, _) in enumerate(CQ_REC)}
+    q_y, qi_y, y = {}, {}, TOP + 40
+    for key, title, c, l, _n in CQ_Q:
+        items = CQ_QI[key]
+        h = 34 + len(items) * 50 + 4
         q_y[key] = (y, h)
-        y += h + 10
+        for j, (name, _) in enumerate(items):
+            qi_y[(key, name)] = y + 34 + j * 50
+        y += h + 12
     t_y, y = {}, TOP + 40
     for key, title, c, l, h, nw in CQ_T:
         t_y[key] = (y, h)
         s.rect(CX + 12, y, CW - 24, h, '#ffffff', c, rx=8, sw=1.4)
         s.text(CX + 24, y + 22, title, 14, c, weight='600')
-        y += h + 8
-    WY = BOT + 16
-    s.rect(20, WY, W - 40, 290, '#f7faff', BLUE, rx=10, sw=2)
-    s.text(36, WY + 22, 'USB 线上 D+ / D−：按收发次序编号（→ 主机发往设备，← 设备回给主机；橙字 = 哪个寄存器发出它 / 结果落到哪个寄存器）',
+        y += h + 10
+    # wire band: hub's high-speed part on the left of the upper lane, its TT on the left of the lower lane
+    HSY, LSY = WY + 52, WY + 200
+    s.rect(20, WY, W - 40, 348, '#f7faff', BLUE, rx=10, sw=2)
+    s.text(36, WY + 22, 'USB 线 D+ / D−：包按收发次序编 P1、P2 …（→ 主机发往设备，← 设备回给主机；橙字 = 哪个寄存器发出它 / 结果落到哪个寄存器）',
            15, BLUE, weight='600')
-    for yy, lab in [(WY + 146, '高速差分对 480 Mb/s：DWC2 ↔ Hub'), (WY + 280, '低速 D+/D− 1.5 Mb/s：Hub 口 3（TT）↔ 键盘')]:
-        s.add(f'<line x1="30" y1="{yy}" x2="{W - 30}" y2="{yy}" stroke="#9bb8e0" stroke-width="2"/>')
-        s.add(f'<line x1="30" y1="{yy + 5}" x2="{W - 30}" y2="{yy + 5}" stroke="#9bb8e0" stroke-width="2"/>')
-        s.text(W - 34, yy - 4, lab, 11, BLUE, anchor='end')
-    DY = WY + 300
-    for bx, bw, fill, c, title in DEVBOX:
-        s.rect(bx, DY, bw, 110, fill, c, rx=10, sw=2)
-        s.text(bx + 16, DY + 24, title, 15, c, weight='600')
-    s.lines(20, DY + 140, [
-        '读法：标题下一行是这一步每支箭头调用的函数或传输的数据，编号和箭头上的圆圈对应。右栏是执行上下文。0–5 全在启动上下文里同步做完（do_initcalls 时调度器还没起，kworker 只是建好了）；从 6a 起才是“中断/时钟排工单 → 同名 kworker 从 head 取一项”。',
-        '左栏彩框 = 这一步谁读写了它（颜色同右栏）；中栏工作队列每一项写着它因哪个寄存器状态排进来、执行时会碰哪些寄存器。值带 * 的按代码推算，其余来自 pi3bplus-usbkbd-bytes-trace2.log。',
-        '箭头上的圆圈数字 = 这一步里的先后；线上的包按 1、2、3 的收发次序。浏览器里翻到某一步时，箭头和包按这个次序依次出现（再点一次当前圆点可重播）。'], 13, gap=22, fill=GREY)
+    for yy in (HSY + CHIP_H + 8, LSY + CHIP_H + 8):
+        for dy in (0, 5):
+            s.add(f'<line x1="30" y1="{yy + dy}" x2="{W - 30}" y2="{yy + dy}" stroke="#9bb8e0" stroke-width="2"/>')
+    for by, fill, c, title, sub in [
+            (HSY, '#faf5fd', PURP, 'Hub 424:2514 高速部分（addr 1）', '↔ 高速差分对 480 Mb/s：DWC2 ↔ Hub'),
+            (LSY, '#fff7ec', ORANGE, 'Hub 的 TT（事务翻译器）· 口 3', '↔ 低速 D+/D− 1.5 Mb/s：TT ↔ 键盘')]:
+        s.rect(30, by, 360, CHIP_H, fill, c, rx=8, sw=2)
+        s.text(46, by + 20, title, 14, c, weight='600')
+        s.text(46, by + 37, sub, 11, BLUE)
+    KBX, DY = W - 20 - 820, WY + 360
+    s.rect(KBX, DY, 820, 118, '#f1faf2', GREEN, rx=10, sw=2)
+    s.text(KBX + 16, DY + 24, '键盘 2a7a:8a47（USB 1.1 低速，口 3 低速线的另一端）', 15, GREEN, weight='600')
+    for dx in (0, 5):
+        s.add(f'<line x1="{KBX + 60 + dx}" y1="{LSY + CHIP_H + 13}" x2="{KBX + 60 + dx}" y2="{DY}" stroke="#9bb8e0" '
+              f'stroke-width="2"/>')
+    foot = ['读法：标题下一行是图例。圆圈 ①②③ = 软件这一步的先后（箭头）；蓝方块“线” = 寄存器把事务交给 D+/D−，或线上的结果落回寄存器；P1、P2 … = 线上包的收发次序。'
+            '它们按 ① … → 线 → P … 的顺序依次淡入；收数据的帧（6c、7、9c、10a、11a）反过来：P … → 线 → ① …。',
+            '左栏按通道分组，每组写出这一帧通道在干什么（蓝 = CPU 忙等，绿 = 在线上，红 = 已停、等 CPU 取结果，灰 = 空闲 / 停用）；彩框 = 这一步谁读写了它。'
+            '中栏工作队列列出每个队列可能出现的所有项：实框 = 在队，实底 + RUN = 已被 kworker 取出正在执行，虚框 = 这一帧不在队里。',
+            '0–5 在启动上下文里同步做完；从 6a 起是“中断 / 时钟排工单 → 同名 kworker 从 head 取一项”。值带 * 的按代码推算，其余来自 pi3bplus-usbkbd-bytes-trace2.log。再点一次当前圆点可重播。']
+    rows = [r for f in foot for r in wrap(f, (KBX - 60) / 13)]
+    s.lines(30, DY + 16, rows, 12.5, gap=19, fill=GREY)
     base = s.o
     s.o = []
+    cur = {}
 
-    def anchor(a):
+    def anchor(a, as_src, other):
         kind, key = a.split(':')
         if kind == 'T':
             y, h = t_y[key]
             return ('T', CX + 12, y + h / 2, y, h)
         if kind == 'Q':
             y, h = q_y[key]
-            return ('Q', B2 + 12, y + 30, y, h, B2 + B2W - 12)
+            run, qq, pv = cur['run'].get(key), cur['q'][key], cur['prev'][key]
+            ok, okey = other.split(':')
+            if as_src:
+                cand = ([run] if run else []) + pv[-1:] + qq[-1:]
+            else:
+                cand = [run] if (ok == 'T' and okey == key and run) else []
+                cand += qq[-1:] + ([run] if run else []) + pv[-1:]
+            iy = next((qi_y[(key, c)] for c in cand if (key, c) in qi_y), None)
+            return ('Q', B2 + 12, (iy + 22) if iy is not None else (y + 20), y, h, B2 + B2W - 12)
         if kind == 'M':
             return ('M', B1 + 12, rec_y[key] + 40, B1 + B1W - 12)
-        return ('R', AX + AW - 14, reg_y[key] + RH / 2)
+        return ('R', AX + AW - 16, reg_y[key] + RH / 2)
 
     def arrow(o, a, b, c, k, seqk, label='', lg=None):
-        A, B = anchor(a), anchor(b)
+        A, B = anchor(a, True, b), anchor(b, False, a)
         d = (k % 3) * 8
         pts = None
         if A[0] == 'T' and B[0] == 'Q':
@@ -2285,13 +2397,28 @@ def comm_queue_figure():
         L = max(abs(nx - bx) + abs(ny - by), 1)
         t = min(30, L / 2) / L
         badge(o, bx + (nx - bx) * t, by + (ny - by) * t, k + 1, c)
-        if label and lg is not None:                       # legend under the step text, same fade-in
-            wid = 46 + sum(_w(ch) for ch in label) * 14.2
-            if lg[0] + wid > W - 40:
-                lg[0], lg[1] = 40, lg[1] + 22
-            badge(o, lg[0] + 11, lg[1] - 5, k + 1, c)
-            o.text(lg[0] + 26, lg[1], label, 13, c, weight='600')
-            lg[0] += wid
+        if label and lg is not None:
+            legend_item(o, lg, W, lambda x, y: badge(o, x, y, k + 1, c), label, c)
+        body, o.o = o.o, keep
+        o.add(seq_group(seqk, body))
+
+    def wire(o, reg, label, way, top, j, seqk, lg):
+        """register <-> the D+/D- band: down the left edge of the register column, along the top of the band"""
+        off = j * 7
+        ry = reg_y[reg] + RH / 2 + (off - 7 if way == 'a' else off)
+        vx, hy = AX + 9 - off, WY + 38 + off
+        cx, cy = top
+        pts = [(AX + 26, ry), (vx, ry), (vx, hy), (cx, hy), (cx, cy)]
+        if way == 'a':
+            pts = pts[::-1]
+        keep, o.o = o.o, []
+        o.path(pts, BLUE, sw=3, dash='9 4')
+        bx, by = pts[-1]
+        nx, ny = pts[-2]
+        L = max(abs(nx - bx) + abs(ny - by), 1)
+        t = min(34, L / 2) / L
+        sbadge(o, bx + (nx - bx) * t, by + (ny - by) * t, '线', BLUE)
+        legend_item(o, lg, W, lambda x, y: sbadge(o, x, y, '线', BLUE), label, BLUE)
         body, o.o = o.o, keep
         o.add(seq_group(seqk, body))
 
@@ -2300,57 +2427,93 @@ def comm_queue_figure():
     rec = {key: ['—', '', ''] for key, _ in CQ_REC}
     rec['r1'] = ['这只键盘只有一个 boot 接口：[1] 空着', '组合设备（如罗技接收器）的鼠标接口在这里，', '和 [0] 轮流占 ch6（见 5.3 节时序图）']
     q = {key: [] for key, *_ in CQ_Q}
+    chst = {}
     groups = []
     for i, st in enumerate(CQ_STEPS):
+        prev = {k: list(v) for k, v in q.items()}
         regs.update(st.get('set', {}))
         rec.update(st.get('rec', {}))
         if 'sch' in st:
             rec['sch'] = st['sch']
         q.update(st.get('q', {}))
         dev.update(CQ_DEV.get(st['n'], {}))
+        chnew = CQ_CHST.get(st['n'], {})
+        chst.update(chnew)
+        run = st.get('run', {})
+        cur.update(run=run, q=q, prev=prev)
         o = Svg(W, H)
-        npk = len(CQ_PK.get(st['n'], []))
+        pkl = CQ_PK.get(st['n'], [])
+        npk = len(pkl)
         nar = len(st['arrows'])
-        draw_wire(o, st, dev, WY, W, k0=0 if st.get('pkfirst') else nar)
+        wires = CQ_WIRE.get(st['n'], [])
+        wb = [w for w in wires if w[2] == 'b']
+        wa = [w for w in wires if w[2] == 'a']
+        pkfirst = bool(st.get('pkfirst'))
+        if pkfirst:
+            k_pk, k_wa, k_ar, k_wb = 0, npk, npk + len(wa), npk + len(wa) + nar
+        else:
+            k_ar, k_wb, k_pk = 0, nar, nar + len(wb)
+            k_wa = k_pk + npk
+        tops = draw_wire(o, st, dev, WY, W, k0=k_pk)
         o.rect(DX0 + i * DP, 52, 24, 14, YEL, YEL, rx=7, sw=1)
         o.text(40, 108, st['t'], 20, INK, weight='600')
         o.text(40, 136, st['d'][0], 14, GREY)
         o.text(40, 160, st['d'][1], 14, GREY)
         o.text(W - 40, 108, st['src'], 12, ORANGE, anchor='end', mono=True)
+        for key, title, regs_ in CQ_CHAN:
+            if key == 'g':
+                continue
+            gy, gh = grp_y[key]
+            txt, kind = chst.get(key, ('空闲', 'idle'))
+            c = CH_C[kind]
+            if key in chnew:
+                o.rect(AX + 16, gy, AW - 24, gh, 'none', c, rx=8, sw=2.6)
+            o.add(f'<circle cx="{AX + 34}" cy="{gy + 34}" r="5" fill="{c}"/>')
+            o.text(AX + 46, gy + 38, txt, 12.5, c, weight='600')
         hot = st.get('hot', {})
         for r, _ in CQ_REGS:
             y = reg_y[r]
             v, dec = regs[r]
             if r in hot:
                 who, c = WHO[hot[r]]
-                o.rect(AX + 14, y, AW - 28, RH, 'none', c, rx=5, sw=3)
-                o.text(AX + AW - 26, y + 20, '← ' + who, 11, c, anchor='end', weight='600')
-            o.text(AX + 120, y + 21, v, 15, INK if v != '—' else '#aaa', weight='600' if r in hot else None, mono=True)
-            o.text(AX + 120, y + 41, dec, 11, INK if r in hot else GREY)
+                o.rect(AX + 26, y, AW - 42, RH, 'none', c, rx=5, sw=3)
+                o.text(AX + AW - 26, y + 18, '← ' + who, 11, c, anchor='end', weight='600')
+            o.text(AX + 132, y + 19, v, 15, INK if v != '—' else '#aaa', weight='600' if r in hot else None, mono=True)
+            o.text(AX + 132, y + 36, dec, 11, INK if r in hot else GREY)
         for key, title in CQ_REC:
             y = rec_y[key]
             ch = key in st.get('chg', []) or (key == 'sch' and 'sch' in st)
-            o.rect(B1 + 12, y, B1W - 24, 80, '#ffffff' if ch else '#fbf6ee', ORANGE if ch else '#ddd', rx=6,
+            o.rect(B1 + 12, y, B1W - 24, 86, '#ffffff' if ch else '#fbf6ee', ORANGE if ch else '#ddd', rx=6,
                    sw=2.4 if ch else 1)
-            o.text(B1 + 24, y + 20, title, 13, ORANGE if ch else GREY, weight='600')
-            o.lines(B1 + 24, y + 39, rec[key], 12, gap=17, fill=INK if ch else GREY)
-        run = st.get('run', {})
-        for key, title, c, l, nitems in CQ_Q:
+            o.text(B1 + 24, y + 21, title, 13, ORANGE if ch else GREY, weight='600')
+            o.lines(B1 + 24, y + 42, rec[key], 12, gap=18, fill=INK if ch else GREY)
+        for key, title, c, l, _n in CQ_Q:
             y, h = q_y[key]
             items = q[key]
             lit = key in st.get('chgq', []) or key in run
             o.rect(B2 + 12, y, B2W - 24, h, '#ffffff' if lit else '#fbf6ee', c, rx=8, sw=2.6 if lit else 1.2)
             o.text(B2 + 24, y + 22, title, 13, c, weight='600', mono=key != 'dly')
-            o.text(B2 + B2W - 24, y + 22, 'head → …' if items else 'head = 0', 11, GREY, anchor='end', mono=True)
-            if st.get('boot') and key != 'dly' and key in st.get('chgq', []) and st['n'] == '0':
-                o.text(B2 + 24, y + 44, 'init_workqueue：lock、head = tail = 0、kthread_create', 11, BLUE)
-            for j, it in enumerate(items):
-                iy = y + 34 + j * 46
-                o.rect(B2 + 30, iy, B2W - 60, 40, l, c, rx=6, sw=1.2)
-                o.text(B2 + 40, iy + 17, it, 12, c, weight='600', mono=True)
-                o.text(B2 + 40, iy + 33, CQ_NOTE.get(it, ''), 11, INK)
-            if key in run:
-                o.text(B2 + 24, y + h - 10, f'已出队、running = 1：{run[key]}', 12, c, weight='600')
+            right = ('init_workqueue：head = tail = 0' if (st['n'] == '0' and key != 'dly')
+                     else (f'{len(items)} 项在队' if items else 'head = 0'))
+            o.text(B2 + B2W - 24, y + 22, right, 10.5, GREY, anchor='end', mono=True)
+            for j, (name, note) in enumerate(CQ_QI[key]):
+                iy = qi_y[(key, name)]
+                if run.get(key) == name:
+                    o.rect(B2 + 26, iy, B2W - 52, 44, l, c, rx=6, sw=2.6)
+                    o.rect(B2 + B2W - 96, iy + 6, 64, 18, c, c, rx=9, sw=1)
+                    o.text(B2 + B2W - 64, iy + 19, 'RUN', 11, '#ffffff', weight='600', anchor='middle')
+                    nc, tc = c, INK
+                elif name in items:
+                    pos = items.index(name)
+                    o.rect(B2 + 26, iy, B2W - 52, 44, '#ffffff', c, rx=6, sw=2.4)
+                    o.text(B2 + B2W - 36, iy + 18, 'head' if pos == 0 else f'#{pos + 1}', 11, c, weight='600',
+                           anchor='end')
+                    nc, tc = c, INK
+                else:
+                    o.rect(B2 + 26, iy, B2W - 52, 44, 'none', '#d8cbb5', rx=6, sw=1, dash='4 3')
+                    nc, tc = '#b9a88c', '#b0a594'
+                o.text(B2 + 36, iy + 18, name, 12, nc, weight='600', mono=True)
+                o.text(B2 + 36, iy + 36, note, 11, tc)
         th = st.get('th', {})
         for key, title, c, l, h, nw in CQ_T:
             y, h = t_y[key]
@@ -2368,11 +2531,10 @@ def comm_queue_figure():
             elif key == 'out':
                 txt = txt or '睡在 read() / poll() 上'
             elif running:
-                item = run[key]
-                txt = f'RUNNING：从 head 取出 {item}'
+                txt = f'RUNNING：从 head 取出 {run[key]}'
             elif not txt:
                 txt = 'kthread_create 完，还没被调度' if st['boot'] else 'SLEEPING：sleep(wq)，等 queue_work 唤醒'
-            o.lines(CX + 24, y + 46, wrap(txt, 30)[:1 if (running and key == 'sys' and st['n'] == '8b') else 2], 12, gap=18,
+            o.lines(CX + 24, y + 46, wrap(txt, 38)[:1 if (running and key == 'sys' and st['n'] == '8b') else 2], 12, gap=18,
                     fill=INK if (lit or running) else GREY)
             if running and key == 'sys' and st['n'] == '8b':
                 o.text(CX + 24, y + 64, '同一项还没返回：giveback → complete(urb)', 12, c, weight='600')
@@ -2384,14 +2546,30 @@ def comm_queue_figure():
                 o.text(wx, y + h - 16, 'RUN' if isrun else ('new' if st['boot'] else 'sleep'), 11,
                        '#ffffff' if isrun else c, weight='600', anchor='middle')
         lg = [40, 196]
-        o.text(40, 196 - 1, '', 13)
-        for k, ar in enumerate(st['arrows']):
-            a, b, c = ar[:3]
-            arrow(o, a, b, c, k, (npk + k) if st.get('pkfirst') else k, ar[3] if len(ar) > 3 else '', lg)
+
+        def do_arrows():
+            for k, ar in enumerate(st['arrows']):
+                a, b, c = ar[:3]
+                arrow(o, a, b, c, k, k_ar + k, ar[3] if len(ar) > 3 else '', lg)
+
+        def do_wires(ws, k0):
+            for j, (reg, label, way, pi) in enumerate(ws):
+                if tops:
+                    wire(o, reg, label, way, tops[pi], j, k0 + j, lg)
+
+        if pkfirst:
+            do_wires(wa, k_wa)
+            do_arrows()
+            do_wires(wb, k_wb)
+        else:
+            do_arrows()
+            do_wires(wb, k_wb)
+            do_wires(wa, k_wa)
         s.markers |= o.markers
         groups.append(step_group(i, N, o.o))
     s.o = base + groups + stepper_controls(W, N, dot_dx=DX0 - W / 2 + N * DP / 2, dot_pitch=DP, dot_w=24)
     return s.render(SEQ_CSS)
+
 
 
 def main():
