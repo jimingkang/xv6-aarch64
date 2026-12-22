@@ -1,26 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="1900" height="1150" viewBox="0 0 1900 1150" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif">
 <defs><marker id="a2e8b3e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b3e"/></marker><marker id="a8e44ad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker><marker id="aa0661a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a0661a"/></marker><marker id="ad0312d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d0312d"/></marker></defs>
 <rect width="100%" height="100%" fill="#ffffff"/>
-<text x="20" y="30" font-size="22" fill="#222222" font-weight="600">USB 键盘中断传输逐步动画（3B+ 真机，罗技接收器经 LAN7515 TT）：ch6 寄存器 → 内存队列 → 内核线程</text>
-<rect x="686.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
-<rect x="730.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
-<rect x="774.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
-<rect x="818.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
-<rect x="862.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
-<rect x="906.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
-<rect x="950.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
-<rect x="994.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
-<rect x="1038.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
-<rect x="1082.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
-<rect x="1126.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
-<rect x="1170.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<text x="20" y="30" font-size="21" fill="#222222" font-weight="600">USB 键盘中断传输逐步动画（3B+，罗技接收器经 LAN7515 TT）：ch6 寄存器 → 内存（记录 + 工作队列）→ 取工单的内核线程</text>
+<rect x="886.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="930.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="974.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="1018.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="1062.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="1106.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="1150.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="1194.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="1238.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="1282.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="1326.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="1370.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
 <rect x="20" y="76" width="1860" height="96" rx="8" fill="#fffdf5" stroke="#b8860b" stroke-width="1.6"/>
 <rect x="20" y="190" width="540" height="810" rx="10" fill="#fafafa" stroke="#444" stroke-width="2"/>
 <text x="36" y="216" font-size="18" fill="#222222" font-weight="600">DWC2：通道 6 的寄存器</text>
-<rect x="600" y="190" width="500" height="810" rx="10" fill="#fbf1e1" stroke="#a0661a" stroke-width="2"/>
-<text x="616" y="216" font-size="18" fill="#a0661a" font-weight="600">内存：ch6 的队列与记录</text>
-<rect x="1140" y="190" width="740" height="810" rx="10" fill="#fffdf5" stroke="#b8860b" stroke-width="2"/>
-<text x="1156" y="216" font-size="18" fill="#b8860b" font-weight="600">内核线程：谁在处理这些队列</text>
+<rect x="600" y="190" width="860" height="810" rx="10" fill="#fbf1e1" stroke="#a0661a" stroke-width="2"/>
+<text x="616" y="216" font-size="18" fill="#a0661a" font-weight="600">内存：ch6 的记录与 URB</text>
+<text x="1050" y="216" font-size="18" fill="#a0661a" font-weight="600">内存：工作队列（work_struct 单链表）</text>
+<line x1="1030" y1="230" x2="1030" y2="990" stroke="#a0661a" stroke-width="1" stroke-dasharray="4 4"/>
+<rect x="1500" y="190" width="380" height="810" rx="10" fill="#fffdf5" stroke="#b8860b" stroke-width="2"/>
+<text x="1516" y="216" font-size="18" fill="#b8860b" font-weight="600">内核线程：从队列取一项处理</text>
 <rect x="34" y="230" width="164" height="54" rx="5" fill="#ffffff" stroke="#bbb" stroke-width="1"/>
 <text x="44" y="248" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HAINTMSK</text>
 <rect x="208" y="230" width="164" height="54" rx="5" fill="#ffffff" stroke="#bbb" stroke-width="1"/>
@@ -52,28 +54,22 @@
 <text x="472" y="792" font-size="11" fill="#555555" text-anchor="middle">全速，接口 0 键盘</text>
 <line x1="190" y1="777" x2="226" y2="777" stroke="#bbb" stroke-width="3"/>
 <line x1="366" y1="777" x2="402" y2="777" stroke="#bbb" stroke-width="3"/>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<rect x="1152" y="230" width="716" height="104" rx="8" fill="#ffffff" stroke="#d0312d" stroke-width="1.4"/>
-<text x="1166" y="256" font-size="16" fill="#d0312d" font-weight="600">cpu0 硬中断 dwc2_irq（IRQ 9）</text>
-<rect x="1152" y="342" width="716" height="104" rx="8" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1166" y="368" font-size="16" fill="#a0661a" font-weight="600">时钟 tick → 定时链表 delayed_head</text>
-<rect x="1152" y="454" width="716" height="120" rx="8" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1166" y="480" font-size="16" fill="#a0661a" font-weight="600">dwc2_periodic_wq（1 个 kworker）</text>
-<rect x="1152" y="582" width="716" height="140" rx="8" fill="#ffffff" stroke="#8e44ad" stroke-width="1.4"/>
-<text x="1166" y="608" font-size="16" fill="#8e44ad" font-weight="600">system_wq（4 个 kworker）</text>
-<rect x="1152" y="730" width="716" height="120" rx="8" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.4"/>
-<text x="1166" y="756" font-size="16" fill="#2e8b3e" font-weight="600">usbkbd_wq（1 个 kworker）</text>
-<rect x="1152" y="858" width="716" height="104" rx="8" fill="#ffffff" stroke="#555555" stroke-width="1.4"/>
-<text x="1166" y="884" font-size="16" fill="#555555" font-weight="600">读者：控制台 tty / evdev 进程</text>
-<text x="20" y="1030" font-size="13" fill="#555555">QEMU 没有 TT：通道直接回 HCINT6 = 0x03（XFERCOMPL | CHHLTD），第 3–4 步不出现（qemu-usbkbd-trace2.log L202–212）。　TT 还没结果时 CSPLIT 回 NYET（0x42）：快速路径在同一帧内最多重发 3 次（dwc2.c:1094）。</text>
-<text x="20" y="1054" font-size="13" fill="#555555">颜色：红 = 硬中断　橙 = 定时 / dwc2_periodic_wq　紫 = system_wq　绿 = usbkbd_wq / DMA　白底内存行 = 这一步改了它；粗框线程 = 这一步在干活；寄存器值带 * 的按代码推算。</text>
+<rect x="1512" y="230" width="356" height="100" rx="8" fill="#ffffff" stroke="#d0312d" stroke-width="1.4"/>
+<text x="1524" y="254" font-size="14" fill="#d0312d" font-weight="600">cpu0 硬中断 dwc2_irq（IRQ 9）</text>
+<rect x="1512" y="338" width="356" height="92" rx="8" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.4"/>
+<text x="1524" y="362" font-size="14" fill="#2e8b3e" font-weight="600">cpu0 时钟 tick（中断，不是线程）</text>
+<rect x="1512" y="438" width="356" height="128" rx="8" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
+<text x="1524" y="462" font-size="14" fill="#a0661a" font-weight="600">kworker “dwc2_periodic_wq” ×1</text>
+<rect x="1512" y="574" width="356" height="140" rx="8" fill="#ffffff" stroke="#8e44ad" stroke-width="1.4"/>
+<text x="1524" y="598" font-size="14" fill="#8e44ad" font-weight="600">kworker “system_wq” ×4</text>
+<rect x="1512" y="722" width="356" height="128" rx="8" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.4"/>
+<text x="1524" y="746" font-size="14" fill="#2e8b3e" font-weight="600">kworker “usbkbd_wq” ×1</text>
+<rect x="1512" y="858" width="356" height="96" rx="8" fill="#ffffff" stroke="#555555" stroke-width="1.4"/>
+<text x="1524" y="882" font-size="14" fill="#555555" font-weight="600">读者进程：sh 的 read() / evdev 读者</text>
+<text x="20" y="1030" font-size="13" fill="#555555">读法：线程栏的 kworker 从中间工作队列的 head 取一项（取出后不在链表里，running=1），执行时读写的寄存器在左栏用同色框出；工作队列里每一项旁边写着它因哪个寄存器状态排进来、会碰哪些寄存器。</text>
+<text x="20" y="1054" font-size="13" fill="#555555">QEMU 没有 TT：通道直接回 HCINT6 = 0x03，第 3–4 步不出现（qemu-usbkbd-trace2.log L202–212）。TT 还没结果时 CSPLIT 回 NYET（0x42）：快速路径同一帧内最多重发 3 次（dwc2.c:1094）。寄存器值带 * 的按代码推算。</text>
 <g class="stp" data-i="0" display="inline">
-<rect x="686.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<rect x="886.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">0 等 bInterval：ch6 空闲，键盘的 retry_work 挂在定时链表上</text>
 <text x="40" y="136" font-size="14" fill="#555555">上一次轮询拿到 NAK（没有新按键）后，rx_complete 放开 ch6，mod_delayed_work(dwc2_periodic_wq, retry_work, 1)：</text>
 <text x="40" y="160" font-size="14" fill="#555555">bInterval 8 ms 向上取整为 1 个 10 ms tick。此刻没有线程在跑，HAINTMSK 只开着 ch7（插拔检测）。</text>
@@ -94,69 +90,80 @@
 <text x="46" y="672" font-size="12" fill="#555555">kbd-&gt;report 的总线地址（bytes-trace2 L741）</text>
 <text x="50" y="840" font-size="14" fill="#222222">ch6 空闲：线上没有键盘的事务</text>
 <text x="50" y="864" font-size="14" fill="#222222">（Hub 还在回 ch7 的 NAK）</text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
 <text x="624" y="256" font-size="13" fill="#555555" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#555555">pending=0  inflight=0  complete_split=0</text>
-<text x="624" y="304" font-size="13" fill="#555555">retry_work 挂在 delayed_head（+1 tick）</text>
-<text x="624" y="326" font-size="13" fill="#555555">NAK 不交还 URB：URB 仍归 HCD</text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="504" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#555555">interrupt_rx_inflight = -1（ch6 空闲）</text>
-<text x="624" y="552" font-size="13" fill="#555555">interrupt_rx_rotate = 0</text>
-<text x="624" y="574" font-size="13" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="628" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
-<text x="624" y="676" font-size="13" fill="#555555">complete = usbkbd_irq_complete</text>
-<text x="624" y="698" font-size="13" fill="#555555">transfer_buffer = kbd-&gt;report</text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="752" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#555555">00 00 00 00 00 00 00 00</text>
-<text x="624" y="800" font-size="13" fill="#555555">重提交时 memset 0 + 清 cache</text>
-<text x="624" y="822" font-size="13" fill="#555555"></text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="876" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
-<text x="624" y="924" font-size="13" fill="#555555">读者睡在 read() / poll() 上</text>
-<text x="624" y="946" font-size="13" fill="#555555"></text>
-<text x="1166" y="292" font-size="14" fill="#555555">空闲</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="105" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1308.5" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry +26</text>
-<rect x="1369" y="382" width="132" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1435.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[0].retry_work +1</text>
-<rect x="1509" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1565.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#555555">cpu0 每 10 ms：work_jiffies++，扫到期项</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#ffffff" stroke="#a0661a" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="548" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="560" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 SLEEP</text>
-<text x="1166" y="708" font-size="14" fill="#555555">4 个都 SLEEPING</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="824" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="836" font-size="14" fill="#555555">SLEEPING</text>
-<text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1152,394.0 L1120,394.0 L1120,291 L1090,291" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<text x="624" y="282" font-size="12" fill="#555555">pending=0  inflight=0  complete_split=0</text>
+<text x="624" y="303" font-size="12" fill="#555555">retry_work 挂在 delayed_head（+1 tick）</text>
+<text x="624" y="324" font-size="12" fill="#555555">NAK 不交还 URB：URB 仍归 HCD</text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="508" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#555555">interrupt_rx_inflight = -1（ch6 空闲）</text>
+<text x="624" y="555" font-size="12" fill="#555555">interrupt_rx_rotate = 0</text>
+<text x="624" y="576" font-size="12" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="634" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
+<text x="624" y="681" font-size="12" fill="#555555">complete = usbkbd_irq_complete</text>
+<text x="624" y="702" font-size="12" fill="#555555">transfer_buffer = kbd-&gt;report</text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="760" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#555555">00 00 00 00 00 00 00 00</text>
+<text x="624" y="807" font-size="12" fill="#555555">重提交时 memset 0 + 清 cache</text>
+<text x="624" y="828" font-size="12" fill="#555555"></text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="886" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
+<text x="624" y="933" font-size="12" fill="#555555">读者睡在 read() / poll() 上</text>
+<text x="624" y="954" font-size="12" fill="#555555"></text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry +26</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[0].retry_work +1</text>
+<text x="1090" y="356" font-size="11" fill="#222222">键盘：到期 → dwc2_periodic_wq</text>
+<rect x="1080" y="368" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="384" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="400" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#8e44ad" stroke-width="1.2"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<text x="1524" y="280" font-size="13" fill="#555555">空闲</text>
+<text x="1524" y="388" font-size="13" fill="#555555">每 10 ms：work_jiffies++，扫 delayed_head</text>
+<text x="1524" y="484" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;dwc2_periodic_wq)</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#ffffff" stroke="#a0661a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="546" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="620" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;system_wq)</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 sleep</text>
+<text x="1524" y="768" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;usbkbd_wq)</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
+<path d="M1062,264 L1020,264 L1020,301 L1000,301" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 1 / 12 步</text>
 </g>
 <g class="stp" data-i="1" display="none">
-<rect x="730.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<rect x="930.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">1 tick 到期：retry_work 从 delayed_head 摘下，排进 dwc2_periodic_wq</text>
 <text x="40" y="136" font-size="14" fill="#555555">workqueue_timer_tick() 持 delayed_lock 摘下到期项，放锁后 queue_work(due-&gt;target, &amp;due-&gt;work)：</text>
 <text x="40" y="160" font-size="14" fill="#555555">挂到 dwc2_periodic_wq 队尾，wakeup(wq) 让睡在 &amp;dwc2_periodic_wq 上的 kworker 变 RUNNABLE。</text>
@@ -175,84 +182,104 @@
 <text x="46" y="606" font-size="12" fill="#555555">完成 停 NAK ACK NYET 错误</text>
 <text x="180" y="650" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0xc03de080</text>
 <text x="46" y="672" font-size="12" fill="#555555">kbd-&gt;report 的总线地址（bytes-trace2 L741）</text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
 <text x="624" y="256" font-size="13" fill="#a0661a" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#222222">pending=0  inflight=0</text>
-<text x="624" y="304" font-size="13" fill="#222222">retry_work：delayed_head → periodic 队列</text>
-<text x="624" y="326" font-size="13" fill="#222222">URB 仍归 HCD</text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="504" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#555555">interrupt_rx_inflight = -1（ch6 空闲）</text>
-<text x="624" y="552" font-size="13" fill="#555555">interrupt_rx_rotate = 0</text>
-<text x="624" y="574" font-size="13" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="628" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
-<text x="624" y="676" font-size="13" fill="#555555">complete = usbkbd_irq_complete</text>
-<text x="624" y="698" font-size="13" fill="#555555">transfer_buffer = kbd-&gt;report</text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="752" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#555555">00 00 00 00 00 00 00 00</text>
-<text x="624" y="800" font-size="13" fill="#555555">重提交时 memset 0 + 清 cache</text>
-<text x="624" y="822" font-size="13" fill="#555555"></text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="876" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
-<text x="624" y="924" font-size="13" fill="#555555">读者睡在 read() / poll() 上</text>
-<text x="624" y="946" font-size="13" fill="#555555"></text>
-<text x="1166" y="292" font-size="14" fill="#555555">空闲</text>
-<rect x="1152" y="342" width="716" height="104" rx="8" fill="#fbf1e1" stroke="#a0661a" stroke-width="3.2"/>
-<text x="1166" y="368" font-size="16" fill="#a0661a" font-weight="600">时钟 tick → 定时链表 delayed_head</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="78" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1295.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry</text>
-<rect x="1342" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1398.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#222222" font-weight="600">到期：摘下 [0].retry_work → queue_work</text>
-<rect x="1152" y="454" width="716" height="120" rx="8" fill="#fbf1e1" stroke="#a0661a" stroke-width="3.2"/>
-<text x="1166" y="480" font-size="16" fill="#a0661a" font-weight="600">dwc2_periodic_wq（1 个 kworker）</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="494" width="145" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1328.5" y="512" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[0].retry_work.work</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#ffffff" stroke="#a0661a" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="548" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="560" font-size="14" fill="#222222" font-weight="600">wakeup(wq)：kworker 被叫醒</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 SLEEP</text>
-<text x="1166" y="708" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="824" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1840,446 L1840,454" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<text x="624" y="282" font-size="12" fill="#222222">pending=0  inflight=0</text>
+<text x="624" y="303" font-size="12" fill="#222222">retry_work：delayed_head → periodic 队列</text>
+<text x="624" y="324" font-size="12" fill="#222222">URB 仍归 HCD</text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="508" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#555555">interrupt_rx_inflight = -1（ch6 空闲）</text>
+<text x="624" y="555" font-size="12" fill="#555555">interrupt_rx_rotate = 0</text>
+<text x="624" y="576" font-size="12" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="634" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
+<text x="624" y="681" font-size="12" fill="#555555">complete = usbkbd_irq_complete</text>
+<text x="624" y="702" font-size="12" fill="#555555">transfer_buffer = kbd-&gt;report</text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="760" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#555555">00 00 00 00 00 00 00 00</text>
+<text x="624" y="807" font-size="12" fill="#555555">重提交时 memset 0 + 清 cache</text>
+<text x="624" y="828" font-size="12" fill="#555555"></text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="886" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
+<text x="624" y="933" font-size="12" fill="#555555">读者睡在 read() / poll() 上</text>
+<text x="624" y="954" font-size="12" fill="#555555"></text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#ffffff" stroke="#a0661a" stroke-width="2.6"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="356" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#ffffff" stroke="#a0661a" stroke-width="2.6"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="498" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="514" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[0].retry_work.work</text>
+<text x="1090" y="530" font-size="11" fill="#222222">写 HCSPLT6 / HCTSIZ6 / HCCHAR6、HAINTMSK</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#8e44ad" stroke-width="1.2"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<text x="1524" y="280" font-size="13" fill="#555555">空闲</text>
+<rect x="1512" y="338" width="356" height="92" rx="8" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="3.2"/>
+<text x="1524" y="362" font-size="14" fill="#2e8b3e" font-weight="600">cpu0 时钟 tick（中断，不是线程）</text>
+<text x="1524" y="388" font-size="13" fill="#222222">摘下到期的 [0].retry_work → queue_work</text>
+<rect x="1512" y="438" width="356" height="128" rx="8" fill="#fbf1e1" stroke="#a0661a" stroke-width="3.2"/>
+<text x="1524" y="462" font-size="14" fill="#a0661a" font-weight="600">kworker “dwc2_periodic_wq” ×1</text>
+<text x="1524" y="484" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;dwc2_periodic_wq)</text>
+<text x="1524" y="504" font-size="12" fill="#222222">wakeup(wq)：kworker 被叫醒</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#ffffff" stroke="#a0661a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="546" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="620" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;system_wq)</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 sleep</text>
+<text x="1524" y="768" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;usbkbd_wq)</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
+<path d="M1512,384.0 L1480,384.0 L1480,272 L1450,272" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<path d="M1062,424 L1052,424 L1052,482 L1060,482" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 2 / 12 步</text>
 </g>
 <g class="stp" data-i="2" display="none">
-<rect x="774.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<rect x="974.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">2 periodic kworker：pending=1 → 轮转选中 [0] → 写 ch6 发 SSPLIT</text>
 <text x="40" y="136" font-size="14" fill="#555555">dwc2_interrupt_retry_work 持 usb_lock：[0].pending=1 → schedule_locked 从 rotate 开始找到 [0]，inflight=1 →</text>
 <text x="40" y="160" font-size="14" fill="#555555">dwc2_interrupt_rx_start：HCINT6=0x3fff、HCINTMSK6=0x7ff、HCSPLT6、HCDMA6、HCTSIZ6、HAINTMSK|=0x40，最后 HCCHAR6.CHENA。</text>
 <text x="1860" y="108" font-size="12" fill="#a0661a" text-anchor="end" font-family="Menlo,Consolas,monospace">dwc2.c:1368、996、932–970；P91</text>
+<rect x="34" y="230" width="164" height="54" rx="5" fill="none" stroke="#a0661a" stroke-width="3"/>
 <text x="44" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0xc0</text>
 <text x="218" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x00</text>
 <text x="392" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">issue = n</text>
+<rect x="34" y="296" width="512" height="58" rx="5" fill="none" stroke="#a0661a" stroke-width="3"/>
+<text x="534" y="318" font-size="11" fill="#a0661a" font-weight="600" text-anchor="end">← kworker dwc2_periodic_wq</text>
 <text x="180" y="320" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x810c8808</text>
 <text x="46" y="342" font-size="12" fill="#555555">addr4 EP1 IN 中断 mps8</text>
+<rect x="34" y="362" width="512" height="58" rx="5" fill="none" stroke="#a0661a" stroke-width="3"/>
+<text x="534" y="384" font-size="11" fill="#a0661a" font-weight="600" text-anchor="end">← kworker dwc2_periodic_wq</text>
 <text x="180" y="386" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x8000c083</text>
 <text x="46" y="408" font-size="12" fill="#555555">split → hub1 口3 SSPLIT</text>
+<rect x="34" y="428" width="512" height="58" rx="5" fill="none" stroke="#a0661a" stroke-width="3"/>
+<text x="534" y="450" font-size="11" fill="#a0661a" font-weight="600" text-anchor="end">← kworker dwc2_periodic_wq</text>
 <text x="180" y="452" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x00080008</text>
 <text x="46" y="474" font-size="12" fill="#555555">DATA0 1 包 8 B</text>
 <text x="180" y="518" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x0</text>
@@ -264,72 +291,85 @@
 <line x1="190" y1="777" x2="226" y2="777" stroke="#8e44ad" stroke-width="7"/>
 <text x="50" y="840" font-size="14" fill="#222222">CHENA 之后由通道自己发：高速 SSPLIT</text>
 <text x="50" y="864" font-size="14" fill="#222222">（Hub 1 口 3）+ IN 令牌</text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
 <text x="624" y="256" font-size="13" fill="#a0661a" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#222222">pending 1→0  inflight=1  complete_split=0</text>
-<text x="624" y="304" font-size="13" fill="#222222">last_issue_frame = HFNUM（n）</text>
-<text x="624" y="326" font-size="13" fill="#222222">csplit_retries = 0</text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
-<text x="624" y="504" font-size="13" fill="#a0661a" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#222222">interrupt_rx_inflight = 0</text>
-<text x="624" y="552" font-size="13" fill="#222222">interrupt_rx_rotate = 1（下次先看鼠标）</text>
-<text x="624" y="574" font-size="13" fill="#222222">dwc2_irq_pending &amp;= ~0x40</text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="628" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
-<text x="624" y="676" font-size="13" fill="#555555">complete = usbkbd_irq_complete</text>
-<text x="624" y="698" font-size="13" fill="#555555">transfer_buffer = kbd-&gt;report</text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="752" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#555555">00 00 00 00 00 00 00 00</text>
-<text x="624" y="800" font-size="13" fill="#555555">重提交时 memset 0 + 清 cache</text>
-<text x="624" y="822" font-size="13" fill="#555555"></text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="876" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
-<text x="624" y="924" font-size="13" fill="#555555">读者睡在 read() / poll() 上</text>
-<text x="624" y="946" font-size="13" fill="#555555"></text>
-<text x="1166" y="292" font-size="14" fill="#555555">空闲</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="78" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1295.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry</text>
-<rect x="1342" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1398.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#555555">cpu0 每 10 ms：work_jiffies++，扫到期项</text>
-<rect x="1152" y="454" width="716" height="120" rx="8" fill="#fbf1e1" stroke="#a0661a" stroke-width="3.2"/>
-<text x="1166" y="480" font-size="16" fill="#a0661a" font-weight="600">dwc2_periodic_wq（1 个 kworker）</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#a0661a" stroke="#a0661a" stroke-width="1.6"/>
-<text x="1810" y="548" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">RUN</text>
-<text x="1166" y="560" font-size="14" fill="#222222" font-weight="600">RUNNING dwc2_interrupt_retry_work</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 SLEEP</text>
-<text x="1166" y="708" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="824" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1152,514.0 L1120,514.0 L1120,291 L1090,291" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<text x="624" y="282" font-size="12" fill="#222222">pending 1→0  inflight=1  complete_split=0</text>
+<text x="624" y="303" font-size="12" fill="#222222">last_issue_frame = HFNUM（n）</text>
+<text x="624" y="324" font-size="12" fill="#222222">csplit_retries = 0</text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<text x="624" y="508" font-size="13" fill="#a0661a" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#222222">interrupt_rx_inflight = 0</text>
+<text x="624" y="555" font-size="12" fill="#222222">interrupt_rx_rotate = 1（下次先看鼠标）</text>
+<text x="624" y="576" font-size="12" fill="#222222">dwc2_irq_pending &amp;= ~0x40</text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="634" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
+<text x="624" y="681" font-size="12" fill="#555555">complete = usbkbd_irq_complete</text>
+<text x="624" y="702" font-size="12" fill="#555555">transfer_buffer = kbd-&gt;report</text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="760" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#555555">00 00 00 00 00 00 00 00</text>
+<text x="624" y="807" font-size="12" fill="#555555">重提交时 memset 0 + 清 cache</text>
+<text x="624" y="828" font-size="12" fill="#555555"></text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="886" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
+<text x="624" y="933" font-size="12" fill="#555555">读者睡在 read() / poll() 上</text>
+<text x="624" y="954" font-size="12" fill="#555555"></text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="356" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#ffffff" stroke="#a0661a" stroke-width="2.6"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<text x="1074" y="558" font-size="12" fill="#a0661a" font-weight="600">已出队、running=1：[0].retry_work.work</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#8e44ad" stroke-width="1.2"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<text x="1524" y="280" font-size="13" fill="#555555">空闲</text>
+<text x="1524" y="388" font-size="13" fill="#555555">每 10 ms：work_jiffies++，扫 delayed_head</text>
+<rect x="1512" y="438" width="356" height="128" rx="8" fill="#fbf1e1" stroke="#a0661a" stroke-width="3.2"/>
+<text x="1524" y="462" font-size="14" fill="#a0661a" font-weight="600">kworker “dwc2_periodic_wq” ×1</text>
+<text x="1524" y="484" font-size="12" fill="#a0661a" font-weight="600">RUNNING：取出 [0].retry_work.work</text>
+<text x="1524" y="504" font-size="12" fill="#222222">RUNNING dwc2_interrupt_retry_work</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#a0661a" stroke="#a0661a" stroke-width="1.5"/>
+<text x="1816" y="546" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">RUN</text>
+<text x="1524" y="620" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;system_wq)</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 sleep</text>
+<text x="1524" y="768" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;usbkbd_wq)</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
+<path d="M1512,502.0 L1480,502.0 L1480,490 L1450,490" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<path d="M1062,482 L1020,482 L1020,301 L1000,301" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
 <path d="M612,291 L580,291 L580,325 L548,325" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 3 / 12 步</text>
 </g>
 <g class="stp" data-i="3" display="none">
-<rect x="818.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
-<text x="40" y="108" font-size="20" fill="#222222" font-weight="600">3 TT 回 ACK：SSPLIT 被接受，通道停下 → IRQ 9</text>
-<text x="40" y="136" font-size="14" fill="#555555">LAN7515 的事务翻译器（TT）收下请求，回 ACK。通道置 HCINT6 = ACK | CHHLTD = 0x22，经 HAINT bit 6、</text>
+<rect x="1018.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<text x="40" y="108" font-size="20" fill="#222222" font-weight="600">3 SSPLIT 发完：周期 split 没有握手，DWC2 自己置 ACK | CHHLTD → IRQ 9</text>
+<text x="40" y="136" font-size="14" fill="#555555">中断端点的 SSPLIT（ET = 11）在线上只有 SPLIT + IN 两个令牌，Hub 不回握手；DWC2 发完就置 HCINT6 = ACK | CHHLTD = 0x22，经 HAINT bit 6、</text>
 <text x="40" y="160" font-size="14" fill="#555555">GINTSTS.HCHINT 送到 IRQ 9。键盘还没被问到：TT 要在之后的全速帧里替主机去发 IN。</text>
 <text x="1860" y="108" font-size="12" fill="#a0661a" text-anchor="end" font-family="Menlo,Consolas,monospace">P20（ch0 同样的 0x22）</text>
 <text x="44" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0xc0</text>
@@ -348,71 +388,81 @@
 <text x="180" y="650" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0xc03de080</text>
 <text x="46" y="672" font-size="12" fill="#555555">kbd-&gt;report 的总线地址（bytes-trace2 L741）</text>
 <line x1="190" y1="777" x2="226" y2="777" stroke="#8e44ad" stroke-width="7"/>
-<text x="50" y="840" font-size="14" fill="#222222">高速：SSPLIT IN → TT 回 ACK</text>
+<text x="50" y="840" font-size="14" fill="#222222">高速：SSPLIT + IN，没有握手</text>
 <text x="50" y="864" font-size="14" fill="#222222">TT 记下请求，稍后在全速线上代办</text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
 <text x="624" y="256" font-size="13" fill="#555555" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#555555">pending=0  inflight=1  complete_split=0</text>
-<text x="624" y="304" font-size="13" fill="#555555">last_issue_frame = n</text>
-<text x="624" y="326" font-size="13" fill="#555555"></text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="504" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#555555">interrupt_rx_inflight = 0（[0] 占着 ch6）</text>
-<text x="624" y="552" font-size="13" fill="#555555">interrupt_rx_rotate = 1</text>
-<text x="624" y="574" font-size="13" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="628" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
-<text x="624" y="676" font-size="13" fill="#555555">complete = usbkbd_irq_complete</text>
-<text x="624" y="698" font-size="13" fill="#555555">transfer_buffer = kbd-&gt;report</text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="752" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#555555">00 00 00 00 00 00 00 00</text>
-<text x="624" y="800" font-size="13" fill="#555555">重提交时 memset 0 + 清 cache</text>
-<text x="624" y="822" font-size="13" fill="#555555"></text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="876" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
-<text x="624" y="924" font-size="13" fill="#555555">读者睡在 read() / poll() 上</text>
-<text x="624" y="946" font-size="13" fill="#555555"></text>
-<rect x="1152" y="230" width="716" height="104" rx="8" fill="#fdeceb" stroke="#d0312d" stroke-width="3.2"/>
-<text x="1166" y="256" font-size="16" fill="#d0312d" font-weight="600">cpu0 硬中断 dwc2_irq（IRQ 9）</text>
-<text x="1166" y="292" font-size="14" fill="#222222" font-weight="600">GINTSTS.HCHINT → dwc2_irq 进来</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="78" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1295.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry</text>
-<rect x="1342" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1398.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#555555">cpu0 每 10 ms：work_jiffies++，扫到期项</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#ffffff" stroke="#a0661a" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="548" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="560" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 SLEEP</text>
-<text x="1166" y="708" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="824" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M546,523 L580,523 L580,539 L610,539" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<text x="624" y="282" font-size="12" fill="#555555">pending=0  inflight=1  complete_split=0</text>
+<text x="624" y="303" font-size="12" fill="#555555">last_issue_frame = n</text>
+<text x="624" y="324" font-size="12" fill="#555555"></text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="508" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#555555">interrupt_rx_inflight = 0（[0] 占着 ch6）</text>
+<text x="624" y="555" font-size="12" fill="#555555">interrupt_rx_rotate = 1</text>
+<text x="624" y="576" font-size="12" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="634" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
+<text x="624" y="681" font-size="12" fill="#555555">complete = usbkbd_irq_complete</text>
+<text x="624" y="702" font-size="12" fill="#555555">transfer_buffer = kbd-&gt;report</text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="760" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#555555">00 00 00 00 00 00 00 00</text>
+<text x="624" y="807" font-size="12" fill="#555555">重提交时 memset 0 + 清 cache</text>
+<text x="624" y="828" font-size="12" fill="#555555"></text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="886" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
+<text x="624" y="933" font-size="12" fill="#555555">读者睡在 read() / poll() 上</text>
+<text x="624" y="954" font-size="12" fill="#555555"></text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="356" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#8e44ad" stroke-width="1.2"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1512" y="230" width="356" height="100" rx="8" fill="#fdeceb" stroke="#d0312d" stroke-width="3.2"/>
+<text x="1524" y="254" font-size="14" fill="#d0312d" font-weight="600">cpu0 硬中断 dwc2_irq（IRQ 9）</text>
+<text x="1524" y="280" font-size="13" fill="#222222">GINTSTS.HCHINT → dwc2_irq 进来</text>
+<text x="1524" y="388" font-size="13" fill="#555555">每 10 ms：work_jiffies++，扫 delayed_head</text>
+<text x="1524" y="484" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;dwc2_periodic_wq)</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#ffffff" stroke="#a0661a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="546" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="620" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;system_wq)</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 sleep</text>
+<text x="1524" y="768" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;usbkbd_wq)</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
+<path d="M546,523 L580,523 L580,543 L610,543" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 4 / 12 步</text>
 </g>
 <g class="stp" data-i="4" display="none">
-<rect x="862.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<rect x="1062.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">4 IRQ 快速路径：等满 2 个微帧，同一个通道改发 CSPLIT</text>
 <text x="40" y="136" font-size="14" fill="#555555">dwc2_interrupt_rx_irq_fast 持 usb_lock：ACK 且 complete_split=0 → 置 1、记 ssplit_ack_frame；dwc2_wait_frame_delta 在</text>
 <text x="40" y="160" font-size="14" fill="#555555">yield 循环里读 HFNUM 等到 issue+2（≤500 µs），再调 rx_start 带 COMPSPLT。返回 1：不屏蔽 HAINTMSK、不排工单。</text>
@@ -420,12 +470,18 @@
 <text x="44" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0xc0</text>
 <text x="218" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x00</text>
 <text x="392" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">n+2 → CSPLIT</text>
+<rect x="34" y="296" width="512" height="58" rx="5" fill="none" stroke="#d0312d" stroke-width="3"/>
+<text x="534" y="318" font-size="11" fill="#d0312d" font-weight="600" text-anchor="end">← dwc2_irq</text>
 <text x="180" y="320" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x810c8808</text>
 <text x="46" y="342" font-size="12" fill="#555555">addr4 EP1 IN 中断 mps8</text>
+<rect x="34" y="362" width="512" height="58" rx="5" fill="none" stroke="#d0312d" stroke-width="3"/>
+<text x="534" y="384" font-size="11" fill="#d0312d" font-weight="600" text-anchor="end">← dwc2_irq</text>
 <text x="180" y="386" font-size="16" fill="#d0312d" font-weight="600" font-family="Menlo,Consolas,monospace">0x8001c083</text>
 <text x="46" y="408" font-size="12" fill="#555555">split → hub1 口3 CSPLIT</text>
 <text x="180" y="452" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x00080008</text>
 <text x="46" y="474" font-size="12" fill="#555555">DATA0 1 包 8 B</text>
+<rect x="34" y="494" width="512" height="58" rx="5" fill="none" stroke="#d0312d" stroke-width="3"/>
+<text x="534" y="516" font-size="11" fill="#d0312d" font-weight="600" text-anchor="end">← dwc2_irq</text>
 <text x="180" y="518" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x0</text>
 <text x="46" y="540" font-size="12" fill="#555555">不开中断</text>
 <text x="180" y="584" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x7ff</text>
@@ -435,70 +491,80 @@
 <line x1="366" y1="777" x2="402" y2="777" stroke="#8e44ad" stroke-width="7"/>
 <text x="50" y="840" font-size="14" fill="#222222">CPU 在中断里等 2 个微帧再发 CSPLIT</text>
 <text x="50" y="864" font-size="14" fill="#222222">这段时间 TT 在全速线上发 IN</text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
 <text x="624" y="256" font-size="13" fill="#a0661a" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#222222">complete_split = 1（下一个是 CSPLIT）</text>
-<text x="624" y="304" font-size="13" fill="#222222">ssplit_ack_frame = HFNUM</text>
-<text x="624" y="326" font-size="13" fill="#222222">last_issue_frame = n+2</text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="504" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#555555">interrupt_rx_inflight = 0（[0] 占着 ch6）</text>
-<text x="624" y="552" font-size="13" fill="#555555">interrupt_rx_rotate = 1</text>
-<text x="624" y="574" font-size="13" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="628" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
-<text x="624" y="676" font-size="13" fill="#555555">complete = usbkbd_irq_complete</text>
-<text x="624" y="698" font-size="13" fill="#555555">transfer_buffer = kbd-&gt;report</text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="752" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#555555">00 00 00 00 00 00 00 00</text>
-<text x="624" y="800" font-size="13" fill="#555555">重提交时 memset 0 + 清 cache</text>
-<text x="624" y="822" font-size="13" fill="#555555"></text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="876" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
-<text x="624" y="924" font-size="13" fill="#555555">读者睡在 read() / poll() 上</text>
-<text x="624" y="946" font-size="13" fill="#555555"></text>
-<rect x="1152" y="230" width="716" height="104" rx="8" fill="#fdeceb" stroke="#d0312d" stroke-width="3.2"/>
-<text x="1166" y="256" font-size="16" fill="#d0312d" font-weight="600">cpu0 硬中断 dwc2_irq（IRQ 9）</text>
-<text x="1166" y="292" font-size="14" fill="#222222" font-weight="600">持 usb_lock 忙等 HFNUM，再写 ch6</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="78" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1295.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry</text>
-<rect x="1342" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1398.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#555555">cpu0 每 10 ms：work_jiffies++，扫到期项</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#ffffff" stroke="#a0661a" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="548" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="560" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 SLEEP</text>
-<text x="1166" y="708" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="824" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1152,282.0 L1120,282.0 L1120,291 L1090,291" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<text x="624" y="282" font-size="12" fill="#222222">complete_split = 1（下一个是 CSPLIT）</text>
+<text x="624" y="303" font-size="12" fill="#222222">ssplit_ack_frame = HFNUM</text>
+<text x="624" y="324" font-size="12" fill="#222222">last_issue_frame = n+2</text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="508" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#555555">interrupt_rx_inflight = 0（[0] 占着 ch6）</text>
+<text x="624" y="555" font-size="12" fill="#555555">interrupt_rx_rotate = 1</text>
+<text x="624" y="576" font-size="12" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="634" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
+<text x="624" y="681" font-size="12" fill="#555555">complete = usbkbd_irq_complete</text>
+<text x="624" y="702" font-size="12" fill="#555555">transfer_buffer = kbd-&gt;report</text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="760" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#555555">00 00 00 00 00 00 00 00</text>
+<text x="624" y="807" font-size="12" fill="#555555">重提交时 memset 0 + 清 cache</text>
+<text x="624" y="828" font-size="12" fill="#555555"></text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="886" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
+<text x="624" y="933" font-size="12" fill="#555555">读者睡在 read() / poll() 上</text>
+<text x="624" y="954" font-size="12" fill="#555555"></text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="356" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#8e44ad" stroke-width="1.2"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1512" y="230" width="356" height="100" rx="8" fill="#fdeceb" stroke="#d0312d" stroke-width="3.2"/>
+<text x="1524" y="254" font-size="14" fill="#d0312d" font-weight="600">cpu0 硬中断 dwc2_irq（IRQ 9）</text>
+<text x="1524" y="280" font-size="13" fill="#222222">持 usb_lock 忙等 HFNUM，再写 ch6</text>
+<text x="1524" y="388" font-size="13" fill="#555555">每 10 ms：work_jiffies++，扫 delayed_head</text>
+<text x="1524" y="484" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;dwc2_periodic_wq)</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#ffffff" stroke="#a0661a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="546" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="620" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;system_wq)</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 sleep</text>
+<text x="1524" y="768" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;usbkbd_wq)</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
+<path d="M1512,280.0 L1492,280.0 L1492,182 L1030,182 L1030,291 L1000,291" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
 <path d="M612,291 L580,291 L580,391 L548,391" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 5 / 12 步</text>
 </g>
 <g class="stp" data-i="5" display="none">
-<rect x="906.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<rect x="1106.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">5 按下 E：键盘回 8 字节，CSPLIT 把它带回，DMA 进 kbd-&gt;report</text>
 <text x="40" y="136" font-size="14" fill="#555555">全速线上 TT 发 IN，键盘回 DATA0：00 00 08 00 00 00 00 00（修饰键 0，键码 0x08 = E）。CSPLIT 从 TT 取回这 8 字节，</text>
 <text x="40" y="160" font-size="14" fill="#555555">通道按 HCDMA6 写进 kbd-&gt;report，置 HCINT6 = XFERCOMPL | CHHLTD | ACK = 0x23，HCTSIZ6 剩 0 字节。</text>
@@ -522,72 +588,84 @@
 <line x1="366" y1="777" x2="402" y2="777" stroke="#8e44ad" stroke-width="7"/>
 <text x="50" y="840" font-size="14" fill="#222222">全速：TT → 键盘 IN，键盘回 DATA0 8 字节</text>
 <text x="50" y="864" font-size="14" fill="#222222">高速：CSPLIT IN → TT 交回这 8 字节</text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
 <text x="624" y="256" font-size="13" fill="#555555" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#555555">complete_split = 1  inflight = 1</text>
-<text x="624" y="304" font-size="13" fill="#555555"></text>
-<text x="624" y="326" font-size="13" fill="#555555"></text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="504" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#555555">interrupt_rx_inflight = 0（[0] 占着 ch6）</text>
-<text x="624" y="552" font-size="13" fill="#555555">interrupt_rx_rotate = 1</text>
-<text x="624" y="574" font-size="13" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="628" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
-<text x="624" y="676" font-size="13" fill="#555555">complete = usbkbd_irq_complete</text>
-<text x="624" y="698" font-size="13" fill="#555555">transfer_buffer = kbd-&gt;report</text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
-<text x="624" y="752" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#222222">00 00 08 00 00 00 00 00 ← DMA 写入</text>
-<text x="624" y="800" font-size="13" fill="#222222">修饰键 00，键码 0x08 = E</text>
-<text x="624" y="822" font-size="13" fill="#222222">CPU cache 里还是旧值：要 dc ivac</text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="876" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
-<text x="624" y="924" font-size="13" fill="#555555">读者睡在 read() / poll() 上</text>
-<text x="624" y="946" font-size="13" fill="#555555"></text>
-<text x="1166" y="292" font-size="14" fill="#555555">空闲</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="78" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1295.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry</text>
-<rect x="1342" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1398.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#555555">cpu0 每 10 ms：work_jiffies++，扫到期项</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#ffffff" stroke="#a0661a" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="548" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="560" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 SLEEP</text>
-<text x="1166" y="708" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="824" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M546,655 L580,655 L580,787 L610,787" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<text x="624" y="282" font-size="12" fill="#555555">complete_split = 1  inflight = 1</text>
+<text x="624" y="303" font-size="12" fill="#555555"></text>
+<text x="624" y="324" font-size="12" fill="#555555"></text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="508" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#555555">interrupt_rx_inflight = 0（[0] 占着 ch6）</text>
+<text x="624" y="555" font-size="12" fill="#555555">interrupt_rx_rotate = 1</text>
+<text x="624" y="576" font-size="12" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="634" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
+<text x="624" y="681" font-size="12" fill="#555555">complete = usbkbd_irq_complete</text>
+<text x="624" y="702" font-size="12" fill="#555555">transfer_buffer = kbd-&gt;report</text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<text x="624" y="760" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#222222">00 00 08 00 00 00 00 00 ← DMA 写入</text>
+<text x="624" y="807" font-size="12" fill="#222222">修饰键 00，键码 0x08 = E</text>
+<text x="624" y="828" font-size="12" fill="#222222">CPU cache 里还是旧值：要 dc ivac</text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="886" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
+<text x="624" y="933" font-size="12" fill="#555555">读者睡在 read() / poll() 上</text>
+<text x="624" y="954" font-size="12" fill="#555555"></text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="356" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#8e44ad" stroke-width="1.2"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<text x="1524" y="280" font-size="13" fill="#555555">空闲</text>
+<text x="1524" y="388" font-size="13" fill="#555555">每 10 ms：work_jiffies++，扫 delayed_head</text>
+<text x="1524" y="484" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;dwc2_periodic_wq)</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#ffffff" stroke="#a0661a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="546" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="620" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;system_wq)</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 sleep</text>
+<text x="1524" y="768" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;usbkbd_wq)</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
+<path d="M546,655 L580,655 L580,795 L610,795" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 6 / 12 步</text>
 </g>
 <g class="stp" data-i="6" display="none">
-<rect x="950.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<rect x="1150.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">6 IRQ 9：这回是数据，屏蔽 ch6、排工单到 system_wq</text>
 <text x="40" y="136" font-size="14" fill="#555555">快速路径只管 SSPLIT 的 ACK 和窗口内的 NYET，这里返回 0。dwc2_irq 接着 HAINTMSK &amp;= ~0x40、dwc2_irq_pending |= 0x40，</text>
 <text x="40" y="160" font-size="14" fill="#555555">schedule_work(&amp;interrupt_rx[0].work)：挂进 system_wq 队尾，wakeup(wq)，4 个 kworker 里先被调度的那个来处理。</text>
 <text x="1860" y="108" font-size="12" fill="#a0661a" text-anchor="end" font-family="Menlo,Consolas,monospace">dwc2.c:2052–2061；QEMU trace2 L202</text>
+<rect x="34" y="230" width="164" height="54" rx="5" fill="none" stroke="#d0312d" stroke-width="3"/>
 <text x="44" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x80</text>
+<rect x="208" y="230" width="164" height="54" rx="5" fill="none" stroke="#d0312d" stroke-width="3"/>
 <text x="218" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x40</text>
 <text x="392" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">n+3</text>
 <text x="180" y="320" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x010c8808</text>
@@ -596,80 +674,94 @@
 <text x="46" y="408" font-size="12" fill="#555555">split → hub1 口3 CSPLIT</text>
 <text x="180" y="452" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x40000000</text>
 <text x="46" y="474" font-size="12" fill="#555555">剩 0 B：8 字节都收到了（*）</text>
+<rect x="34" y="494" width="512" height="58" rx="5" fill="none" stroke="#d0312d" stroke-width="3"/>
+<text x="534" y="516" font-size="11" fill="#d0312d" font-weight="600" text-anchor="end">← dwc2_irq</text>
 <text x="180" y="518" font-size="16" fill="#d0312d" font-weight="600" font-family="Menlo,Consolas,monospace">0x23</text>
 <text x="46" y="540" font-size="12" fill="#555555">XFERCOMPL CHHLTD ACK</text>
 <text x="180" y="584" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x7ff</text>
 <text x="46" y="606" font-size="12" fill="#555555">完成 停 NAK ACK NYET 错误</text>
 <text x="180" y="650" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0xc03de080</text>
 <text x="46" y="672" font-size="12" fill="#555555">kbd-&gt;report 的总线地址（bytes-trace2 L741）</text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
 <text x="624" y="256" font-size="13" fill="#555555" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#555555">complete_split = 1  inflight = 1</text>
-<text x="624" y="304" font-size="13" fill="#555555"></text>
-<text x="624" y="326" font-size="13" fill="#555555"></text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
-<text x="624" y="504" font-size="13" fill="#a0661a" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#222222">dwc2_irq_pending |= 0x40</text>
-<text x="624" y="552" font-size="13" fill="#222222">interrupt_rx_inflight = 0</text>
-<text x="624" y="574" font-size="13" fill="#222222">HAINTMSK bit 6 关掉：只排一次工单</text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="628" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
-<text x="624" y="676" font-size="13" fill="#555555">complete = usbkbd_irq_complete</text>
-<text x="624" y="698" font-size="13" fill="#555555">transfer_buffer = kbd-&gt;report</text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="752" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#555555">00 00 08 00 00 00 00 00</text>
-<text x="624" y="800" font-size="13" fill="#555555"></text>
-<text x="624" y="822" font-size="13" fill="#555555"></text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="876" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
-<text x="624" y="924" font-size="13" fill="#555555">读者睡在 read() / poll() 上</text>
-<text x="624" y="946" font-size="13" fill="#555555"></text>
-<rect x="1152" y="230" width="716" height="104" rx="8" fill="#fdeceb" stroke="#d0312d" stroke-width="3.2"/>
-<text x="1166" y="256" font-size="16" fill="#d0312d" font-weight="600">cpu0 硬中断 dwc2_irq（IRQ 9）</text>
-<text x="1166" y="292" font-size="14" fill="#222222" font-weight="600">HAINTMSK &amp;= ~0x40；schedule_work</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="78" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1295.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry</text>
-<rect x="1342" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1398.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#555555">cpu0 每 10 ms：work_jiffies++，扫到期项</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#ffffff" stroke="#a0661a" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="548" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="560" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<rect x="1152" y="582" width="716" height="140" rx="8" fill="#f4ebf8" stroke="#8e44ad" stroke-width="3.2"/>
-<text x="1166" y="608" font-size="16" fill="#8e44ad" font-weight="600">system_wq（4 个 kworker）</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="622" width="152" height="26" rx="13" fill="#ffffff" stroke="#8e44ad" stroke-width="1.4"/>
-<text x="1332.0" y="640" font-size="12" fill="#8e44ad" text-anchor="middle" font-family="Menlo,Consolas,monospace">interrupt_rx[0].work</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 SLEEP</text>
-<text x="1166" y="708" font-size="14" fill="#222222" font-weight="600">wakeup(wq)</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="824" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1152,282.0 L1120,282.0 L1120,539 L1090,539" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
-<path d="M1840,334 L1840,582" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<text x="624" y="282" font-size="12" fill="#555555">complete_split = 1  inflight = 1</text>
+<text x="624" y="303" font-size="12" fill="#555555"></text>
+<text x="624" y="324" font-size="12" fill="#555555"></text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<text x="624" y="508" font-size="13" fill="#a0661a" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#222222">dwc2_irq_pending |= 0x40</text>
+<text x="624" y="555" font-size="12" fill="#222222">interrupt_rx_inflight = 0</text>
+<text x="624" y="576" font-size="12" fill="#222222">HAINTMSK bit 6 关掉：只排一次工单</text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="634" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
+<text x="624" y="681" font-size="12" fill="#555555">complete = usbkbd_irq_complete</text>
+<text x="624" y="702" font-size="12" fill="#555555">transfer_buffer = kbd-&gt;report</text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="760" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#555555">00 00 08 00 00 00 00 00</text>
+<text x="624" y="807" font-size="12" fill="#555555"></text>
+<text x="624" y="828" font-size="12" fill="#555555"></text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="886" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
+<text x="624" y="933" font-size="12" fill="#555555">读者睡在 read() / poll() 上</text>
+<text x="624" y="954" font-size="12" fill="#555555"></text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="356" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#ffffff" stroke="#8e44ad" stroke-width="2.6"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="628" width="350" height="38" rx="6" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.2"/>
+<text x="1090" y="644" font-size="12" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">interrupt_rx[0].work</text>
+<text x="1090" y="660" font-size="11" fill="#222222">HCINT6 → IRQ 排进来；读清 HCINT6、读 HCTSIZ6</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1512" y="230" width="356" height="100" rx="8" fill="#fdeceb" stroke="#d0312d" stroke-width="3.2"/>
+<text x="1524" y="254" font-size="14" fill="#d0312d" font-weight="600">cpu0 硬中断 dwc2_irq（IRQ 9）</text>
+<text x="1524" y="280" font-size="13" fill="#222222">HAINTMSK &amp;= ~0x40；schedule_work</text>
+<text x="1524" y="388" font-size="13" fill="#555555">每 10 ms：work_jiffies++，扫 delayed_head</text>
+<text x="1524" y="484" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;dwc2_periodic_wq)</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#ffffff" stroke="#a0661a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="546" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">sleep</text>
+<rect x="1512" y="574" width="356" height="140" rx="8" fill="#f4ebf8" stroke="#8e44ad" stroke-width="3.2"/>
+<text x="1524" y="598" font-size="14" fill="#8e44ad" font-weight="600">kworker “system_wq” ×4</text>
+<text x="1524" y="620" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;system_wq)</text>
+<text x="1524" y="640" font-size="12" fill="#222222">wakeup(wq)</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 sleep</text>
+<text x="1524" y="768" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;usbkbd_wq)</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
+<path d="M1512,280.0 L1492,280.0 L1492,182 L1030,182 L1030,543 L1000,543" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<path d="M1512,280.0 L1480,280.0 L1480,620 L1450,620" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 7 / 12 步</text>
 </g>
 <g class="stp" data-i="7" display="none">
-<rect x="994.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<rect x="1194.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">7 system_wq kworker：rx_complete 读结果、放开 ch6</text>
 <text x="40" y="136" font-size="14" fill="#555555">dwc2_interrupt_urb_work → dwc2_interrupt_rx_complete 持 usb_lock：确认 ch6 归 [0] 且 pending bit 6 置着，读清 HCINT6；</text>
 <text x="40" y="160" font-size="14" fill="#555555">HCTSIZ6 剩 0 → 收到 8 字节，dc ivac，toggle 翻成 DATA1；放开 ch6（inflight=-1、HCSPLT6=0），鼠标若 pending 就接手。</text>
@@ -679,79 +771,98 @@
 <text x="392" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">n+?</text>
 <text x="180" y="320" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x010c8808</text>
 <text x="46" y="342" font-size="12" fill="#555555">addr4 EP1 IN 中断 mps8（CHENA=0，已停）</text>
+<rect x="34" y="362" width="512" height="58" rx="5" fill="none" stroke="#8e44ad" stroke-width="3"/>
+<text x="534" y="384" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="end">← kworker system_wq</text>
 <text x="180" y="386" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x00000000</text>
 <text x="46" y="408" font-size="12" fill="#555555">不 split（高速直连）</text>
+<rect x="34" y="428" width="512" height="58" rx="5" fill="none" stroke="#8e44ad" stroke-width="3"/>
+<text x="534" y="450" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="end">← kworker system_wq</text>
 <text x="180" y="452" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x40000000</text>
 <text x="46" y="474" font-size="12" fill="#555555">剩 0 B：8 字节都收到了（*）</text>
+<rect x="34" y="494" width="512" height="58" rx="5" fill="none" stroke="#8e44ad" stroke-width="3"/>
+<text x="534" y="516" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="end">← kworker system_wq</text>
 <text x="180" y="518" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x0</text>
 <text x="46" y="540" font-size="12" fill="#555555">不开中断</text>
 <text x="180" y="584" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x7ff</text>
 <text x="46" y="606" font-size="12" fill="#555555">完成 停 NAK ACK NYET 错误</text>
 <text x="180" y="650" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0xc03de080</text>
 <text x="46" y="672" font-size="12" fill="#555555">kbd-&gt;report 的总线地址（bytes-trace2 L741）</text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
 <text x="624" y="256" font-size="13" fill="#a0661a" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#222222">inflight = 0（等驱动重提交）</text>
-<text x="624" y="304" font-size="13" fill="#222222">下一个 PID = DATA1</text>
-<text x="624" y="326" font-size="13" fill="#222222">complete_split 下次被选中时清零</text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
-<text x="624" y="504" font-size="13" fill="#a0661a" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#222222">dwc2_irq_pending bit 6 清零</text>
-<text x="624" y="552" font-size="13" fill="#222222">interrupt_rx_inflight = -1</text>
-<text x="624" y="574" font-size="13" fill="#222222">若 [1] pending：rotate 让鼠标接手 ch6</text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="628" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
-<text x="624" y="676" font-size="13" fill="#555555">complete = usbkbd_irq_complete</text>
-<text x="624" y="698" font-size="13" fill="#555555">transfer_buffer = kbd-&gt;report</text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
-<text x="624" y="752" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#222222">dc ivac 后 CPU 读到 00 00 08 …</text>
-<text x="624" y="800" font-size="13" fill="#222222"></text>
-<text x="624" y="822" font-size="13" fill="#222222"></text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="876" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
-<text x="624" y="924" font-size="13" fill="#555555">读者睡在 read() / poll() 上</text>
-<text x="624" y="946" font-size="13" fill="#555555"></text>
-<text x="1166" y="292" font-size="14" fill="#555555">空闲</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="78" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1295.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry</text>
-<rect x="1342" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1398.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#555555">cpu0 每 10 ms：work_jiffies++，扫到期项</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#ffffff" stroke="#a0661a" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="548" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="560" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<rect x="1152" y="582" width="716" height="140" rx="8" fill="#f4ebf8" stroke="#8e44ad" stroke-width="3.2"/>
-<text x="1166" y="608" font-size="16" fill="#8e44ad" font-weight="600">system_wq（4 个 kworker）</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.6"/>
-<text x="1810" y="696" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">#3 RUN</text>
-<text x="1166" y="708" font-size="14" fill="#222222" font-weight="600">#3 RUNNING dwc2_interrupt_urb_work</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="824" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1152,652.0 L1120,652.0 L1120,539 L1090,539" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<text x="624" y="282" font-size="12" fill="#222222">inflight = 0（等驱动重提交）</text>
+<text x="624" y="303" font-size="12" fill="#222222">下一个 PID = DATA1</text>
+<text x="624" y="324" font-size="12" fill="#222222">complete_split 下次被选中时清零</text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<text x="624" y="508" font-size="13" fill="#a0661a" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#222222">dwc2_irq_pending bit 6 清零</text>
+<text x="624" y="555" font-size="12" fill="#222222">interrupt_rx_inflight = -1</text>
+<text x="624" y="576" font-size="12" fill="#222222">若 [1] pending：rotate 让鼠标接手 ch6</text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="634" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
+<text x="624" y="681" font-size="12" fill="#555555">complete = usbkbd_irq_complete</text>
+<text x="624" y="702" font-size="12" fill="#555555">transfer_buffer = kbd-&gt;report</text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<text x="624" y="760" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#222222">dc ivac 后 CPU 读到 00 00 08 …</text>
+<text x="624" y="807" font-size="12" fill="#222222"></text>
+<text x="624" y="828" font-size="12" fill="#222222"></text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="886" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
+<text x="624" y="933" font-size="12" fill="#555555">读者睡在 read() / poll() 上</text>
+<text x="624" y="954" font-size="12" fill="#555555"></text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="356" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#ffffff" stroke="#8e44ad" stroke-width="2.6"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<text x="1074" y="688" font-size="12" fill="#8e44ad" font-weight="600">已出队、running=1：interrupt_rx[0].work</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<text x="1524" y="280" font-size="13" fill="#555555">空闲</text>
+<text x="1524" y="388" font-size="13" fill="#555555">每 10 ms：work_jiffies++，扫 delayed_head</text>
+<text x="1524" y="484" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;dwc2_periodic_wq)</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#ffffff" stroke="#a0661a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="546" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">sleep</text>
+<rect x="1512" y="574" width="356" height="140" rx="8" fill="#f4ebf8" stroke="#8e44ad" stroke-width="3.2"/>
+<text x="1524" y="598" font-size="14" fill="#8e44ad" font-weight="600">kworker “system_wq” ×4</text>
+<text x="1524" y="620" font-size="12" fill="#8e44ad" font-weight="600">RUNNING：取出 interrupt_rx[0].work</text>
+<text x="1524" y="640" font-size="12" fill="#222222">#3 RUNNING dwc2_interrupt_urb_work</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.5"/>
+<text x="1816" y="694" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">#3 RUN</text>
+<text x="1524" y="768" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;usbkbd_wq)</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
+<path d="M1512,644.0 L1480,644.0 L1480,620 L1450,620" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<path d="M1062,612 L1020,612 L1020,553 L1000,553" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 8 / 12 步</text>
 </g>
 <g class="stp" data-i="8" display="none">
-<rect x="1038.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<rect x="1238.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">8 URB 回调：usb_hcd_giveback_urb 把 URB 交还驱动，调 usbkbd_irq_complete</text>
 <text x="40" y="136" font-size="14" fill="#555555">giveback 持 urb-&gt;lock：SUBMITTED → IDLE、status=0、actual_length=8、completing=1，取出 complete 指针后放锁再调用。</text>
 <text x="40" y="160" font-size="14" fill="#555555">回调 = usbkbd_irq_complete：kbd = urb-&gt;context，持 kbd-&gt;lock 计数、queue_work(usbkbd_wq)；返回后 completing=0、wakeup(urb)。</text>
@@ -771,74 +882,89 @@
 <text x="46" y="606" font-size="12" fill="#555555">完成 停 NAK ACK NYET 错误</text>
 <text x="180" y="650" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0xc03de080</text>
 <text x="46" y="672" font-size="12" fill="#555555">kbd-&gt;report 的总线地址（bytes-trace2 L741）</text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
 <text x="624" y="256" font-size="13" fill="#555555" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#555555">inflight = 0</text>
-<text x="624" y="304" font-size="13" fill="#555555"></text>
-<text x="624" y="326" font-size="13" fill="#555555"></text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="504" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#555555">interrupt_rx_inflight = -1</text>
-<text x="624" y="552" font-size="13" fill="#555555"></text>
-<text x="624" y="574" font-size="13" fill="#555555"></text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
-<text x="624" y="628" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#222222">state SUBMITTED → IDLE，status 0，actual 8</text>
-<text x="624" y="676" font-size="13" fill="#222222">completing = 1 → 调 complete(urb) → 0</text>
-<text x="624" y="698" font-size="13" fill="#222222">context = kbd；wakeup(urb) 给 usb_kill_urb</text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="752" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#555555">00 00 08 00 00 00 00 00</text>
-<text x="624" y="800" font-size="13" fill="#555555"></text>
-<text x="624" y="822" font-size="13" fill="#555555"></text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="876" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
-<text x="624" y="924" font-size="13" fill="#555555">读者睡在 read() / poll() 上</text>
-<text x="624" y="946" font-size="13" fill="#555555"></text>
-<text x="1166" y="292" font-size="14" fill="#555555">空闲</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="78" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1295.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry</text>
-<rect x="1342" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1398.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#555555">cpu0 每 10 ms：work_jiffies++，扫到期项</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#ffffff" stroke="#a0661a" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="548" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="560" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<rect x="1152" y="582" width="716" height="140" rx="8" fill="#f4ebf8" stroke="#8e44ad" stroke-width="3.2"/>
-<text x="1166" y="608" font-size="16" fill="#8e44ad" font-weight="600">system_wq（4 个 kworker）</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.6"/>
-<text x="1810" y="696" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">#3 RUN</text>
-<text x="1166" y="708" font-size="14" fill="#222222" font-weight="600">#3 RUNNING giveback → complete(urb)</text>
-<rect x="1152" y="730" width="716" height="120" rx="8" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="3.2"/>
-<text x="1166" y="756" font-size="16" fill="#2e8b3e" font-weight="600">usbkbd_wq（1 个 kworker）</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="770" width="98" height="26" rx="13" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.4"/>
-<text x="1305.0" y="788" font-size="12" fill="#2e8b3e" text-anchor="middle" font-family="Menlo,Consolas,monospace">kbd-&gt;rx_work</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="824" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="836" font-size="14" fill="#222222" font-weight="600">queue_work：wakeup(wq)</text>
-<text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1152,652.0 L1120,652.0 L1120,663 L1090,663" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
-<path d="M1840,722 L1840,730" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<text x="624" y="282" font-size="12" fill="#555555">inflight = 0</text>
+<text x="624" y="303" font-size="12" fill="#555555"></text>
+<text x="624" y="324" font-size="12" fill="#555555"></text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="508" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#555555">interrupt_rx_inflight = -1</text>
+<text x="624" y="555" font-size="12" fill="#555555"></text>
+<text x="624" y="576" font-size="12" fill="#555555"></text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<text x="624" y="634" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#222222">state SUBMITTED → IDLE，status 0，actual 8</text>
+<text x="624" y="681" font-size="12" fill="#222222">completing = 1 → 调 complete(urb) → 0</text>
+<text x="624" y="702" font-size="12" fill="#222222">context = kbd；wakeup(urb) 给 usb_kill_urb</text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="760" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#555555">00 00 08 00 00 00 00 00</text>
+<text x="624" y="807" font-size="12" fill="#555555"></text>
+<text x="624" y="828" font-size="12" fill="#555555"></text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="886" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#555555">previous = 00 00 00 00 00 00 00 00</text>
+<text x="624" y="933" font-size="12" fill="#555555">读者睡在 read() / poll() 上</text>
+<text x="624" y="954" font-size="12" fill="#555555"></text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="356" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#ffffff" stroke="#8e44ad" stroke-width="2.6"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<text x="1074" y="688" font-size="12" fill="#8e44ad" font-weight="600">已出队、running=1：interrupt_rx[0].work</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.6"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="758" width="350" height="38" rx="6" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1090" y="774" font-size="12" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">kbd-&gt;rx_work</text>
+<text x="1090" y="790" font-size="11" fill="#222222">读 kbd-&gt;report（HCDMA6 DMA 写入的 8 B）</text>
+<text x="1524" y="280" font-size="13" fill="#555555">空闲</text>
+<text x="1524" y="388" font-size="13" fill="#555555">每 10 ms：work_jiffies++，扫 delayed_head</text>
+<text x="1524" y="484" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;dwc2_periodic_wq)</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#ffffff" stroke="#a0661a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="546" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">sleep</text>
+<rect x="1512" y="574" width="356" height="140" rx="8" fill="#f4ebf8" stroke="#8e44ad" stroke-width="3.2"/>
+<text x="1524" y="598" font-size="14" fill="#8e44ad" font-weight="600">kworker “system_wq” ×4</text>
+<text x="1524" y="620" font-size="12" fill="#8e44ad" font-weight="600">RUNNING：取出 interrupt_rx[0].work</text>
+<text x="1524" y="640" font-size="12" fill="#222222">#3 RUNNING giveback → complete(urb)</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.5"/>
+<text x="1816" y="694" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">#3 RUN</text>
+<rect x="1512" y="722" width="356" height="128" rx="8" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="3.2"/>
+<text x="1524" y="746" font-size="14" fill="#2e8b3e" font-weight="600">kworker “usbkbd_wq” ×1</text>
+<text x="1524" y="768" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;usbkbd_wq)</text>
+<text x="1524" y="788" font-size="12" fill="#222222">queue_work：wakeup(wq)</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
+<path d="M1512,644.0 L1480,644.0 L1480,620 L1450,620" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<path d="M1062,612 L1020,612 L1020,679 L1000,679" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<path d="M1512,644.0 L1480,644.0 L1480,750 L1450,750" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 9 / 12 步</text>
 </g>
 <g class="stp" data-i="9" display="none">
-<rect x="1082.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<rect x="1282.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">9 usbkbd_wq kworker：和上一份报告做差分 → E 按下</text>
 <text x="40" y="136" font-size="14" fill="#555555">usbkbd_rx_work：报告 [0 0 8 0 0 0 0 0] 与 previous 比，0x08 是新键 → usbkbd_key → consoleintr('e')（控制台回显、</text>
 <text x="40" y="160" font-size="14" fill="#555555">唤醒 read()），input_report_key(KEY_E=18, 1) + input_sync → evdev 读者被 wakeup。然后 previous = report。</text>
@@ -855,85 +981,107 @@
 <text x="46" y="540" font-size="12" fill="#555555">不开中断</text>
 <text x="180" y="584" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x7ff</text>
 <text x="46" y="606" font-size="12" fill="#555555">完成 停 NAK ACK NYET 错误</text>
+<rect x="34" y="626" width="512" height="58" rx="5" fill="none" stroke="#2e8b3e" stroke-width="3"/>
+<text x="534" y="648" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="end">← kworker usbkbd_wq</text>
 <text x="180" y="650" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0xc03de080</text>
 <text x="46" y="672" font-size="12" fill="#555555">kbd-&gt;report 的总线地址（bytes-trace2 L741）</text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
 <text x="624" y="256" font-size="13" fill="#555555" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#555555">inflight = 0</text>
-<text x="624" y="304" font-size="13" fill="#555555"></text>
-<text x="624" y="326" font-size="13" fill="#555555"></text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="504" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#555555">interrupt_rx_inflight = -1（ch6 空闲）</text>
-<text x="624" y="552" font-size="13" fill="#555555">interrupt_rx_rotate = 0</text>
-<text x="624" y="574" font-size="13" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="628" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#555555">IDLE（归驱动）</text>
-<text x="624" y="676" font-size="13" fill="#555555">status 0，actual 8</text>
-<text x="624" y="698" font-size="13" fill="#555555"></text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="752" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#555555">00 00 08 00 00 00 00 00</text>
-<text x="624" y="800" font-size="13" fill="#555555"></text>
-<text x="624" y="822" font-size="13" fill="#555555"></text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
-<text x="624" y="876" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#222222">新键 0x08 → KEY_E(18)，consoleintr('e')</text>
-<text x="624" y="924" font-size="13" fill="#222222">input_report_key + input_sync</text>
-<text x="624" y="946" font-size="13" fill="#222222">previous = 00 00 08 …（E 按住）</text>
-<text x="1166" y="292" font-size="14" fill="#555555">空闲</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="78" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1295.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry</text>
-<rect x="1342" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1398.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#555555">cpu0 每 10 ms：work_jiffies++，扫到期项</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#ffffff" stroke="#a0661a" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="548" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="560" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 SLEEP</text>
-<text x="1166" y="708" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<rect x="1152" y="730" width="716" height="120" rx="8" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="3.2"/>
-<text x="1166" y="756" font-size="16" fill="#2e8b3e" font-weight="600">usbkbd_wq（1 个 kworker）</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#2e8b3e" stroke="#2e8b3e" stroke-width="1.6"/>
-<text x="1810" y="824" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">RUN</text>
-<text x="1166" y="836" font-size="14" fill="#222222" font-weight="600">RUNNING usbkbd_rx_work</text>
-<rect x="1152" y="858" width="716" height="104" rx="8" fill="#f3f3f3" stroke="#555555" stroke-width="3.2"/>
-<text x="1166" y="884" font-size="16" fill="#555555" font-weight="600">读者：控制台 tty / evdev 进程</text>
-<text x="1166" y="920" font-size="14" fill="#222222" font-weight="600">tty 回显 e；evdev：EV_KEY 18 1、EV_SYN</text>
-<path d="M1152,790.0 L1120,790.0 L1120,911 L1090,911" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
-<path d="M1840,850 L1840,858" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<text x="624" y="282" font-size="12" fill="#555555">inflight = 0</text>
+<text x="624" y="303" font-size="12" fill="#555555"></text>
+<text x="624" y="324" font-size="12" fill="#555555"></text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="508" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#555555">interrupt_rx_inflight = -1（ch6 空闲）</text>
+<text x="624" y="555" font-size="12" fill="#555555">interrupt_rx_rotate = 0</text>
+<text x="624" y="576" font-size="12" fill="#555555">dwc2_irq_pending bit 6 = 0</text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="634" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#555555">IDLE（归驱动）</text>
+<text x="624" y="681" font-size="12" fill="#555555">status 0，actual 8</text>
+<text x="624" y="702" font-size="12" fill="#555555"></text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="760" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#555555">00 00 08 00 00 00 00 00</text>
+<text x="624" y="807" font-size="12" fill="#555555"></text>
+<text x="624" y="828" font-size="12" fill="#555555"></text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<text x="624" y="886" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#222222">新键 0x08 → KEY_E(18)，consoleintr('e')</text>
+<text x="624" y="933" font-size="12" fill="#222222">input_report_key + input_sync</text>
+<text x="624" y="954" font-size="12" fill="#222222">previous = 00 00 08 …（E 按住）</text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="356" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#8e44ad" stroke-width="1.2"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.6"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<text x="1074" y="818" font-size="12" fill="#2e8b3e" font-weight="600">已出队、running=1：kbd-&gt;rx_work</text>
+<text x="1524" y="280" font-size="13" fill="#555555">空闲</text>
+<text x="1524" y="388" font-size="13" fill="#555555">每 10 ms：work_jiffies++，扫 delayed_head</text>
+<text x="1524" y="484" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;dwc2_periodic_wq)</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#ffffff" stroke="#a0661a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="546" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="620" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;system_wq)</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 sleep</text>
+<rect x="1512" y="722" width="356" height="128" rx="8" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="3.2"/>
+<text x="1524" y="746" font-size="14" fill="#2e8b3e" font-weight="600">kworker “usbkbd_wq” ×1</text>
+<text x="1524" y="768" font-size="12" fill="#2e8b3e" font-weight="600">RUNNING：取出 kbd-&gt;rx_work</text>
+<text x="1524" y="788" font-size="12" fill="#222222">RUNNING usbkbd_rx_work</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#2e8b3e" stroke="#2e8b3e" stroke-width="1.5"/>
+<text x="1816" y="830" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">RUN</text>
+<rect x="1512" y="858" width="356" height="96" rx="8" fill="#f3f3f3" stroke="#555555" stroke-width="3.2"/>
+<text x="1524" y="882" font-size="14" fill="#555555" font-weight="600">读者进程：sh 的 read() / evdev 读者</text>
+<text x="1524" y="908" font-size="13" fill="#222222">tty 回显 e；evdev：EV_KEY 18 1、EV_SYN</text>
+<path d="M1512,786.0 L1480,786.0 L1480,750 L1450,750" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<path d="M1062,742 L1020,742 L1020,931 L1000,931" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<path d="M1850,850 L1850,858" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 10 / 12 步</text>
 </g>
 <g class="stp" data-i="10" display="none">
-<rect x="1126.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<rect x="1326.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">10 重提交：同一个 URB 立刻再进 interrupt_rx[0]，ch6 马上发下一次 SSPLIT</text>
 <text x="40" y="136" font-size="14" fill="#555555">usb_submit_urb(kbd-&gt;irq_urb) → dwc2_submit_urb：memset report、pending=1 → schedule_locked 选中 [0] → SSPLIT，</text>
 <text x="40" y="160" font-size="14" fill="#555555">PID 这次是 DATA1（HCTSIZ6 = 0x40080008）。数据之后不等 bInterval；松开 E 时下一份报告全 0，同样走 3–9。</text>
 <text x="1860" y="108" font-size="12" fill="#a0661a" text-anchor="end" font-family="Menlo,Consolas,monospace">dwc2.c:1302–1350；trace2 L212–214</text>
+<rect x="34" y="230" width="164" height="54" rx="5" fill="none" stroke="#2e8b3e" stroke-width="3"/>
 <text x="44" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0xc0</text>
 <text x="218" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x00</text>
 <text x="392" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">issue = m</text>
+<rect x="34" y="296" width="512" height="58" rx="5" fill="none" stroke="#2e8b3e" stroke-width="3"/>
+<text x="534" y="318" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="end">← kworker usbkbd_wq</text>
 <text x="180" y="320" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x810c8808</text>
 <text x="46" y="342" font-size="12" fill="#555555">addr4 EP1 IN 中断 mps8</text>
+<rect x="34" y="362" width="512" height="58" rx="5" fill="none" stroke="#2e8b3e" stroke-width="3"/>
+<text x="534" y="384" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="end">← kworker usbkbd_wq</text>
 <text x="180" y="386" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x8000c083</text>
 <text x="46" y="408" font-size="12" fill="#555555">split → hub1 口3 SSPLIT</text>
+<rect x="34" y="428" width="512" height="58" rx="5" fill="none" stroke="#2e8b3e" stroke-width="3"/>
+<text x="534" y="450" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="end">← kworker usbkbd_wq</text>
 <text x="180" y="452" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x40080008</text>
 <text x="46" y="474" font-size="12" fill="#555555">DATA1 1 包 8 B</text>
 <text x="180" y="518" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x0</text>
@@ -945,83 +1093,103 @@
 <line x1="190" y1="777" x2="226" y2="777" stroke="#8e44ad" stroke-width="7"/>
 <text x="50" y="840" font-size="14" fill="#222222">高速：SSPLIT IN（DATA1）</text>
 <text x="50" y="864" font-size="14" fill="#222222"></text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
 <text x="624" y="256" font-size="13" fill="#a0661a" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#222222">pending=1 → 立刻选中：inflight = 1</text>
-<text x="624" y="304" font-size="13" fill="#222222">complete_split = 0，SSPLIT DATA1</text>
-<text x="624" y="326" font-size="13" fill="#222222">数据后马上再轮询，不挂 retry_work</text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="504" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#555555">interrupt_rx_inflight = 0</text>
-<text x="624" y="552" font-size="13" fill="#555555">interrupt_rx_rotate = 1</text>
-<text x="624" y="574" font-size="13" fill="#555555"></text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
-<text x="624" y="628" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#222222">IDLE → SUBMITTED</text>
-<text x="624" y="676" font-size="13" fill="#222222">dwc2_submit_urb：memset report 0</text>
-<text x="624" y="698" font-size="13" fill="#222222"></text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
-<text x="624" y="752" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#222222">00 00 00 00 00 00 00 00</text>
-<text x="624" y="800" font-size="13" fill="#222222">重提交时 memset 0 + 清 cache</text>
-<text x="624" y="822" font-size="13" fill="#222222"></text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="876" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#555555">previous = 00 00 08 …（E 按住）</text>
-<text x="624" y="924" font-size="13" fill="#555555"></text>
-<text x="624" y="946" font-size="13" fill="#555555"></text>
-<text x="1166" y="292" font-size="14" fill="#555555">空闲</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="78" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1295.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry</text>
-<rect x="1342" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1398.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#555555">cpu0 每 10 ms：work_jiffies++，扫到期项</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#ffffff" stroke="#a0661a" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="548" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="560" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 SLEEP</text>
-<text x="1166" y="708" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<rect x="1152" y="730" width="716" height="120" rx="8" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="3.2"/>
-<text x="1166" y="756" font-size="16" fill="#2e8b3e" font-weight="600">usbkbd_wq（1 个 kworker）</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#2e8b3e" stroke="#2e8b3e" stroke-width="1.6"/>
-<text x="1810" y="824" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">RUN</text>
-<text x="1166" y="836" font-size="14" fill="#222222" font-weight="600">RUNNING：usb_submit_urb</text>
-<text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1152,790.0 L1120,790.0 L1120,663 L1090,663" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<text x="624" y="282" font-size="12" fill="#222222">pending=1 → 立刻选中：inflight = 1</text>
+<text x="624" y="303" font-size="12" fill="#222222">complete_split = 0，SSPLIT DATA1</text>
+<text x="624" y="324" font-size="12" fill="#222222">数据后马上再轮询，不挂 retry_work</text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="508" font-size="13" fill="#555555" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#555555">interrupt_rx_inflight = 0</text>
+<text x="624" y="555" font-size="12" fill="#555555">interrupt_rx_rotate = 1</text>
+<text x="624" y="576" font-size="12" fill="#555555"></text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<text x="624" y="634" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#222222">IDLE → SUBMITTED</text>
+<text x="624" y="681" font-size="12" fill="#222222">dwc2_submit_urb：memset report 0</text>
+<text x="624" y="702" font-size="12" fill="#222222"></text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<text x="624" y="760" font-size="13" fill="#a0661a" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#222222">00 00 00 00 00 00 00 00</text>
+<text x="624" y="807" font-size="12" fill="#222222">重提交时 memset 0 + 清 cache</text>
+<text x="624" y="828" font-size="12" fill="#222222"></text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="886" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#555555">previous = 00 00 08 …（E 按住）</text>
+<text x="624" y="933" font-size="12" fill="#555555"></text>
+<text x="624" y="954" font-size="12" fill="#555555"></text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="356" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#8e44ad" stroke-width="1.2"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.6"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<text x="1074" y="818" font-size="12" fill="#2e8b3e" font-weight="600">已出队、running=1：kbd-&gt;rx_work</text>
+<text x="1524" y="280" font-size="13" fill="#555555">空闲</text>
+<text x="1524" y="388" font-size="13" fill="#555555">每 10 ms：work_jiffies++，扫 delayed_head</text>
+<text x="1524" y="484" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;dwc2_periodic_wq)</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#ffffff" stroke="#a0661a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="546" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="620" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;system_wq)</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#3 sleep</text>
+<rect x="1512" y="722" width="356" height="128" rx="8" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="3.2"/>
+<text x="1524" y="746" font-size="14" fill="#2e8b3e" font-weight="600">kworker “usbkbd_wq” ×1</text>
+<text x="1524" y="768" font-size="12" fill="#2e8b3e" font-weight="600">RUNNING：取出 kbd-&gt;rx_work</text>
+<text x="1524" y="788" font-size="12" fill="#222222">RUNNING：usb_submit_urb</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#2e8b3e" stroke="#2e8b3e" stroke-width="1.5"/>
+<text x="1816" y="830" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">RUN</text>
+<text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
+<path d="M1512,786.0 L1480,786.0 L1480,750 L1450,750" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<path d="M1062,742 L1020,742 L1020,679 L1000,679" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
 <path d="M612,291 L580,291 L580,325 L548,325" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 11 / 12 步</text>
 </g>
 <g class="stp" data-i="11" display="none">
-<rect x="1170.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<rect x="1370.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">11 没有新按键：CSPLIT 拿回 NAK，挂 retry_work，回到第 0 步</text>
 <text x="40" y="136" font-size="14" fill="#555555">键盘回 NAK，CSPLIT 带回 HCINT6 = NAK | CHHLTD = 0x12。快速路径不管 NAK → system_wq → rx_complete 走 NAK 分支：</text>
 <text x="40" y="160" font-size="14" fill="#555555">不交还 URB，放开 ch6，mod_delayed_work(dwc2_periodic_wq, retry_work, 1 tick)。空闲键盘每 10 ms 一轮，每轮两次 IRQ。</text>
 <text x="1860" y="108" font-size="12" fill="#a0661a" text-anchor="end" font-family="Menlo,Consolas,monospace">dwc2.c:1453–1468；trace3-idle L3–4</text>
+<rect x="34" y="230" width="164" height="54" rx="5" fill="none" stroke="#d0312d" stroke-width="3"/>
 <text x="44" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x80</text>
 <text x="218" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x40</text>
 <text x="392" y="274" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">—</text>
 <text x="180" y="320" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x010c8808</text>
 <text x="46" y="342" font-size="12" fill="#555555">addr4 EP1 IN 中断 mps8（CHENA=0，已停）</text>
+<rect x="34" y="362" width="512" height="58" rx="5" fill="none" stroke="#8e44ad" stroke-width="3"/>
+<text x="534" y="384" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="end">← kworker system_wq</text>
 <text x="180" y="386" font-size="16" fill="#d0312d" font-weight="600" font-family="Menlo,Consolas,monospace">0x8001c083</text>
 <text x="46" y="408" font-size="12" fill="#555555">split → hub1 口3 CSPLIT</text>
+<rect x="34" y="428" width="512" height="58" rx="5" fill="none" stroke="#8e44ad" stroke-width="3"/>
+<text x="534" y="450" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="end">← kworker system_wq</text>
 <text x="180" y="452" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x00080008</text>
 <text x="46" y="474" font-size="12" fill="#555555">DATA0 1 包 8 B</text>
+<rect x="34" y="494" width="512" height="58" rx="5" fill="none" stroke="#8e44ad" stroke-width="3"/>
+<text x="534" y="516" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="end">← kworker system_wq</text>
 <text x="180" y="518" font-size="16" fill="#d0312d" font-weight="600" font-family="Menlo,Consolas,monospace">0x12</text>
 <text x="46" y="540" font-size="12" fill="#555555">CHHLTD NAK</text>
 <text x="180" y="584" font-size="16" fill="#222222" font-family="Menlo,Consolas,monospace">0x7ff</text>
@@ -1032,86 +1200,98 @@
 <line x1="366" y1="777" x2="402" y2="777" stroke="#8e44ad" stroke-width="7"/>
 <text x="50" y="840" font-size="14" fill="#222222">全速：键盘回 NAK（没有新按键）</text>
 <text x="50" y="864" font-size="14" fill="#222222">高速：CSPLIT 拿回 NAK</text>
-<rect x="612" y="234" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<rect x="612" y="234" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
 <text x="624" y="256" font-size="13" fill="#a0661a" font-weight="600">interrupt_rx[0]：键盘接口的请求</text>
-<text x="624" y="282" font-size="13" fill="#222222">NAK：complete_split=0  inflight=0</text>
-<text x="624" y="304" font-size="13" fill="#222222">retry_work → delayed_head（+1 tick）</text>
-<text x="624" y="326" font-size="13" fill="#222222">URB 仍归 HCD</text>
-<rect x="612" y="358" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="380" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
-<text x="624" y="406" font-size="13" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
-<text x="624" y="428" font-size="13" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
-<text x="624" y="450" font-size="13" fill="#555555"></text>
-<rect x="612" y="482" width="476" height="114" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
-<text x="624" y="504" font-size="13" fill="#a0661a" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
-<text x="624" y="530" font-size="13" fill="#222222">interrupt_rx_inflight = -1</text>
-<text x="624" y="552" font-size="13" fill="#222222"></text>
-<text x="624" y="574" font-size="13" fill="#222222"></text>
-<rect x="612" y="606" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="628" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
-<text x="624" y="654" font-size="13" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
-<text x="624" y="676" font-size="13" fill="#555555">complete = usbkbd_irq_complete</text>
-<text x="624" y="698" font-size="13" fill="#555555">transfer_buffer = kbd-&gt;report</text>
-<rect x="612" y="730" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="752" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
-<text x="624" y="778" font-size="13" fill="#555555">00 00 00 00 00 00 00 00</text>
-<text x="624" y="800" font-size="13" fill="#555555">重提交时 memset 0 + 清 cache</text>
-<text x="624" y="822" font-size="13" fill="#555555"></text>
-<rect x="612" y="854" width="476" height="114" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
-<text x="624" y="876" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
-<text x="624" y="902" font-size="13" fill="#555555">previous = 00 00 08 …</text>
-<text x="624" y="924" font-size="13" fill="#555555"></text>
-<text x="624" y="946" font-size="13" fill="#555555"></text>
-<rect x="1152" y="230" width="716" height="104" rx="8" fill="#fdeceb" stroke="#d0312d" stroke-width="3.2"/>
-<text x="1166" y="256" font-size="16" fill="#d0312d" font-weight="600">cpu0 硬中断 dwc2_irq（IRQ 9）</text>
-<text x="1166" y="292" font-size="14" fill="#222222" font-weight="600">NAK → 屏蔽 ch6，schedule_work</text>
-<rect x="1152" y="342" width="716" height="104" rx="8" fill="#fbf1e1" stroke="#a0661a" stroke-width="3.2"/>
-<text x="1166" y="368" font-size="16" fill="#a0661a" font-weight="600">时钟 tick → 定时链表 delayed_head</text>
-<text x="1166" y="400" font-size="13" fill="#555555">队列 head →</text>
-<rect x="1256" y="382" width="105" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1308.5" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">hub_retry +26</text>
-<rect x="1369" y="382" width="132" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1435.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[0].retry_work +1</text>
-<rect x="1509" y="382" width="112" height="26" rx="13" fill="#ffffff" stroke="#a0661a" stroke-width="1.4"/>
-<text x="1565.0" y="400" font-size="12" fill="#a0661a" text-anchor="middle" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
-<text x="1166" y="434" font-size="14" fill="#222222" font-weight="600">retry_work 又挂回来（+1 tick）</text>
-<text x="1166" y="512" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="544" rx="38" ry="20" fill="#ffffff" stroke="#a0661a" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="548" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="560" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<rect x="1152" y="582" width="716" height="140" rx="8" fill="#f4ebf8" stroke="#8e44ad" stroke-width="3.2"/>
-<text x="1166" y="608" font-size="16" fill="#8e44ad" font-weight="600">system_wq（4 个 kworker）</text>
-<text x="1166" y="640" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1552" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1552" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 SLEEP</text>
-<ellipse cx="1638" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1638" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 SLEEP</text>
-<ellipse cx="1724" cy="692" rx="38" ry="20" fill="#ffffff" stroke="#8e44ad" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1724" y="696" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 SLEEP</text>
-<ellipse cx="1810" cy="692" rx="38" ry="20" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.6"/>
-<text x="1810" y="696" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">#3 RUN</text>
-<text x="1166" y="708" font-size="14" fill="#222222" font-weight="600">#3 RUNNING：NAK → 放开 ch6</text>
-<text x="1166" y="788" font-size="13" fill="#555555">队列 head →</text>
-<ellipse cx="1810" cy="820" rx="38" ry="20" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.6" stroke-dasharray="5 3"/>
-<text x="1810" y="824" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">SLEEP</text>
-<text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
-<text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
-<path d="M1152,652.0 L1120,652.0 L1120,291 L1090,291" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
-<path d="M1840,582 L1840,446" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<text x="624" y="282" font-size="12" fill="#222222">NAK：complete_split=0  inflight=0</text>
+<text x="624" y="303" font-size="12" fill="#222222">retry_work → delayed_head（+1 tick）</text>
+<text x="624" y="324" font-size="12" fill="#222222">URB 仍归 HCD</text>
+<rect x="612" y="360" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="382" font-size="13" fill="#555555" font-weight="600">interrupt_rx[1]：鼠标接口的请求</text>
+<text x="624" y="408" font-size="12" fill="#555555">鼠标：retry_work 也在 delayed_head</text>
+<text x="624" y="429" font-size="12" fill="#555555">和键盘共用 ch6：键盘 inflight 时只能等</text>
+<text x="624" y="450" font-size="12" fill="#555555"></text>
+<rect x="612" y="486" width="386" height="116" rx="6" fill="#ffffff" stroke="#a0661a" stroke-width="2.4"/>
+<text x="624" y="508" font-size="13" fill="#a0661a" font-weight="600">ch6 归属：inflight · rotate · irq_pending</text>
+<text x="624" y="534" font-size="12" fill="#222222">interrupt_rx_inflight = -1</text>
+<text x="624" y="555" font-size="12" fill="#222222"></text>
+<text x="624" y="576" font-size="12" fill="#222222"></text>
+<rect x="612" y="612" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="634" font-size="13" fill="#555555" font-weight="600">kbd-&gt;irq_urb（struct urb）</text>
+<text x="624" y="660" font-size="12" fill="#555555">state = URB_SUBMITTED（归 HCD）</text>
+<text x="624" y="681" font-size="12" fill="#555555">complete = usbkbd_irq_complete</text>
+<text x="624" y="702" font-size="12" fill="#555555">transfer_buffer = kbd-&gt;report</text>
+<rect x="612" y="738" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="760" font-size="13" fill="#555555" font-weight="600">kbd-&gt;report[8]：HCDMA6 指向它</text>
+<text x="624" y="786" font-size="12" fill="#555555">00 00 00 00 00 00 00 00</text>
+<text x="624" y="807" font-size="12" fill="#555555">重提交时 memset 0 + 清 cache</text>
+<text x="624" y="828" font-size="12" fill="#555555"></text>
+<rect x="612" y="864" width="386" height="116" rx="6" fill="#fbf6ee" stroke="#ddd" stroke-width="1"/>
+<text x="624" y="886" font-size="13" fill="#555555" font-weight="600">kbd-&gt;previous[8] → 控制台 / evdev</text>
+<text x="624" y="912" font-size="12" fill="#555555">previous = 00 00 08 …</text>
+<text x="624" y="933" font-size="12" fill="#555555"></text>
+<text x="624" y="954" font-size="12" fill="#555555"></text>
+<rect x="1062" y="234" width="386" height="206" rx="8" fill="#ffffff" stroke="#a0661a" stroke-width="2.6"/>
+<text x="1074" y="256" font-size="13" fill="#a0661a" font-weight="600">delayed_head（定时链表）</text>
+<text x="1074" y="274" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head →</text>
+<rect x="1080" y="280" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="296" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">hub_retry +26</text>
+<text x="1090" y="312" font-size="11" fill="#222222">→ dwc2_hub_wq：重新布防 ch7（HCCHAR7）</text>
+<rect x="1080" y="324" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="340" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[0].retry_work +1</text>
+<text x="1090" y="356" font-size="11" fill="#222222">键盘：到期 → dwc2_periodic_wq</text>
+<rect x="1080" y="368" width="350" height="38" rx="6" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1090" y="384" font-size="12" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">[1].retry_work</text>
+<text x="1090" y="400" font-size="11" fill="#222222">鼠标：到期 → dwc2_periodic_wq</text>
+<rect x="1062" y="452" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#a0661a" stroke-width="1.2"/>
+<text x="1074" y="474" font-size="13" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue dwc2_periodic_wq</text>
+<text x="1074" y="492" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1062" y="582" width="386" height="118" rx="8" fill="#ffffff" stroke="#8e44ad" stroke-width="2.6"/>
+<text x="1074" y="604" font-size="13" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue system_wq</text>
+<text x="1074" y="622" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<text x="1074" y="688" font-size="12" fill="#8e44ad" font-weight="600">已出队、running=1：interrupt_rx[0].work</text>
+<rect x="1062" y="712" width="386" height="118" rx="8" fill="#fbf6ee" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1074" y="734" font-size="13" fill="#2e8b3e" font-weight="600" font-family="Menlo,Consolas,monospace">struct workqueue usbkbd_wq</text>
+<text x="1074" y="752" font-size="11" fill="#555555" font-family="Menlo,Consolas,monospace">head = 0（空）</text>
+<rect x="1512" y="230" width="356" height="100" rx="8" fill="#fdeceb" stroke="#d0312d" stroke-width="3.2"/>
+<text x="1524" y="254" font-size="14" fill="#d0312d" font-weight="600">cpu0 硬中断 dwc2_irq（IRQ 9）</text>
+<text x="1524" y="280" font-size="13" fill="#222222">NAK → 屏蔽 ch6，schedule_work</text>
+<text x="1524" y="388" font-size="13" fill="#555555">每 10 ms：work_jiffies++，扫 delayed_head</text>
+<text x="1524" y="484" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;dwc2_periodic_wq)</text>
+<ellipse cx="1816" cy="542" rx="32" ry="15" fill="#ffffff" stroke="#a0661a" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="546" font-size="11" fill="#a0661a" font-weight="600" text-anchor="middle">sleep</text>
+<rect x="1512" y="574" width="356" height="140" rx="8" fill="#f4ebf8" stroke="#8e44ad" stroke-width="3.2"/>
+<text x="1524" y="598" font-size="14" fill="#8e44ad" font-weight="600">kworker “system_wq” ×4</text>
+<text x="1524" y="620" font-size="12" fill="#8e44ad" font-weight="600">RUNNING：取出 interrupt_rx[0].work</text>
+<text x="1524" y="640" font-size="12" fill="#222222">#3 RUNNING：NAK → 放开 ch6</text>
+<ellipse cx="1588" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1588" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#0 sleep</text>
+<ellipse cx="1664" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1664" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#1 sleep</text>
+<ellipse cx="1740" cy="690" rx="32" ry="15" fill="#ffffff" stroke="#8e44ad" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1740" y="694" font-size="11" fill="#8e44ad" font-weight="600" text-anchor="middle">#2 sleep</text>
+<ellipse cx="1816" cy="690" rx="32" ry="15" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.5"/>
+<text x="1816" y="694" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">#3 RUN</text>
+<text x="1524" y="768" font-size="12" fill="#555555">SLEEPING：sleep(chan = &amp;usbkbd_wq)</text>
+<ellipse cx="1816" cy="826" rx="32" ry="15" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1816" y="830" font-size="11" fill="#2e8b3e" font-weight="600" text-anchor="middle">sleep</text>
+<text x="1524" y="908" font-size="13" fill="#555555">睡在 read() / poll() 上</text>
+<path d="M1512,644.0 L1480,644.0 L1480,620 L1450,620" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<path d="M1062,612 L1020,612 L1020,301 L1000,301" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<path d="M1512,644.0 L1480,644.0 L1480,272 L1450,272" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
 <text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 12 / 12 步</text>
 </g>
-<rect class="st-dot" data-i="0" x="686.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
-<rect class="st-dot" data-i="1" x="730.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
-<rect class="st-dot" data-i="2" x="774.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
-<rect class="st-dot" data-i="3" x="818.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
-<rect class="st-dot" data-i="4" x="862.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
-<rect class="st-dot" data-i="5" x="906.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
-<rect class="st-dot" data-i="6" x="950.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
-<rect class="st-dot" data-i="7" x="994.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
-<rect class="st-dot" data-i="8" x="1038.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
-<rect class="st-dot" data-i="9" x="1082.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
-<rect class="st-dot" data-i="10" x="1126.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
-<rect class="st-dot" data-i="11" x="1170.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="0" x="886.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="1" x="930.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="2" x="974.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="3" x="1018.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="4" x="1062.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="5" x="1106.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="6" x="1150.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="7" x="1194.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="8" x="1238.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="9" x="1282.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="10" x="1326.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="11" x="1370.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
 <g id="st-home" style="cursor:pointer"><rect x="20" y="40" width="82" height="32" rx="7" fill="#ffffff" stroke="#b8860b" stroke-width="1.5"/><text x="61.0" y="61" font-size="15" text-anchor="middle" font-weight="600" fill="#b8860b">⟲ 重来</text></g>
 <g id="st-prev" style="cursor:pointer"><rect x="112" y="40" width="102" height="32" rx="7" fill="#ffffff" stroke="#b8860b" stroke-width="1.5"/><text x="163.0" y="61" font-size="15" text-anchor="middle" font-weight="600" fill="#b8860b">◀ 上一步</text></g>
 <g id="st-next" style="cursor:pointer"><rect x="224" y="40" width="102" height="32" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1.5"/><text x="275.0" y="61" font-size="15" text-anchor="middle" font-weight="600" fill="#ffffff">下一步 ▶</text></g>

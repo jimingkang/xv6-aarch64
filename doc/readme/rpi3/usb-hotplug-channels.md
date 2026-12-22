@@ -5,7 +5,7 @@
 1. 每个通道的寄存器在插拔的每一步里是什么值；
 2. 每个通道在内存里对应哪个软件队列或记录，又由哪个内核线程来处理；
 3. 一次插入和一次拔出，是怎样一步步经过这些通道的；
-4. 插入之后，键盘按一次键的数据怎样经 ch6、URB 回调送到控制台和 evdev，以及键盘和鼠标怎样轮流使用 ch6（第 5 节）。
+4. 插入之后，键盘按一次键的数据怎样经 ch6、URB 回调送到控制台和 evdev，以及键盘和鼠标怎样轮流使用 ch6（第 5 节）；从上电到按键的 0–8 步，各由谁从哪个队列取了哪一项、碰了哪些寄存器、线上走了哪些包（5.4 节）。
 
 寄存器值优先取自 3B+ 实板日志：
 * 插入：[logs/pi3bplus-hotplug-logitech.log](logs/pi3bplus-hotplug-logitech.log)，下文写作 `P<行号>`；
@@ -20,7 +20,8 @@
 
 * **DWC2**：上面一条是全局寄存器，下面 8 行是 8 个通道的寄存器。
 * **内存 DDR**：和通道逐行对齐，画每个通道在内存里对应的软件队列或记录。
-* **内核线程**（最右列）：谁把这些队列里的工单拿去执行。包括时钟 tick 和定时链表 `delayed_head`，以及 `dwc2_hub_wq`、`dwc2_periodic_wq`、`system_wq`（4 个 kworker）、`usbkbd_wq`。从内存行出来的彩色箭头，指向负责这一行工单的队列。最右列下方的 a–h 是键盘按一次键的顺序，详见第 5 节。
+* **内存：工作队列**（右数第二列）：工作队列本身也是内存里的数据结构。`struct workqueue{lock, head, tail}` 下挂着一串 `work_struct`，定时链表 `delayed_head` 也在这里。每个工单都写明两件事：它因为哪个寄存器的状态被排进来（例如 `HCINT6` 触发 IRQ 后才排进 `interrupt_rx[0].work`），以及执行时要读写哪些寄存器（例如 `retry_work` 会写 `HCSPLT6` / `HCTSIZ6` / `HCCHAR6`）。从通道的内存行出来的彩色箭头，指向服务这一行的队列。
+* **内核线程**（最右列）：每个队列右边对齐画着同名的 kworker（`kworker` 函数在 `workqueue.c:17`）。它从 `head` 取下一项，置 `running = 1`，再调用 `func`；队列空了就 `sleep(wq)`。时钟 tick 是中断，不是线程，它负责摘下 `delayed_head` 里到期的项，再 `queue_work` 到目标队列。下方的 a–h 是键盘按一次键时，哪个线程从哪个队列取了哪一项、碰了哪些寄存器，详见第 5 节。
 
 上方是三类上下文的说明，左边是中断上下文，下方是 Hub 和设备。①–⑨ 是一次插入的顺序。
 
@@ -155,7 +156,7 @@ QEMU 没有 TT，通道一次就回 `HCINT6 = 0x03`，下面的第 3–4 步不�
 | 0 等 bInterval | 没有线程在跑 | ch6 停着；`HAINTMSK = 0x80`（只有 ch7） | `interrupt_rx[0].retry_work` 挂在 `delayed_head`，到期时间是 +1 tick（bInterval 8 ms 向上取整到 10 ms） | `dwc2.c:1453-1468` |
 | 1 tick 到期 | cpu0 时钟中断：`workqueue_timer_tick` | — | 把 `retry_work` 从 `delayed_head` 摘下 → `queue_work(dwc2_periodic_wq)` → `wakeup(wq)` | `workqueue.c:244-266` |
 | 2 布防 SSPLIT | `dwc2_periodic_wq` 的 kworker：`dwc2_interrupt_retry_work` | `HCSPLT6 = 0x8000c083`，`HCTSIZ6 = 0x00080008`，`HCINTMSK6 = 0x7ff`，`HAINTMSK = 0xc0`，`HCCHAR6 = 0x810c8808` | 持 `usb_lock`：`[0].pending = 1` → `schedule_locked` 从 `rotate` 开始找到 [0]，`inflight = 1`，`interrupt_rx_inflight = 0`，`last_issue_frame = HFNUM` | `:1368`、`:996`、`:932-970`；P91 |
-| 3 TT 回 ACK | 硬件 | `HCINT6 = 0x22`（ACK、CHHLTD），`HAINT = 0x40` → IRQ 9 | — | P20（ch0 的值也是 0x22） |
+| 3 SSPLIT 发完 | 硬件 | 周期 SSPLIT 只有 SPLIT + IN 两个令牌、Hub 不回握手；DWC2 发完自置 `HCINT6 = 0x22`（ACK、CHHLTD），`HAINT = 0x40` → IRQ 9 | — | P20（ch0 控制 split 也是 0x22，那里 Hub 真回 ACK） |
 | 4 改发 CSPLIT | 硬中断快速路径 `dwc2_interrupt_rx_irq_fast` | `HCSPLT6 = 0x8001c083`（加 COMPSPLT），重新 CHENA | 持 `usb_lock`：`complete_split = 1`，`ssplit_ack_frame = HFNUM`；`dwc2_wait_frame_delta` 忙等到 issue + 2 个微帧。返回 1：不屏蔽 HAINTMSK，不排工单 | `:1055-1092`、`:2023` |
 | 5 数据到 | 硬件 | `HCINT6 = 0x23`（XFERCOMPL、CHHLTD、ACK），`HCTSIZ6` 剩 0 字节 | 通道把 `00 00 08 00 00 00 00 00`（E 键）DMA 进 `kbd->report`；此时 cache 里还是旧值 | P22（ch0 的值也是 0x23） |
 | 6 IRQ 排工单 | 硬中断 `dwc2_irq` | `HAINTMSK &= ~0x40` → `0x80` | `dwc2_irq_pending \|= 0x40`；`schedule_work(&interrupt_rx[0].work)` 挂进 `system_wq` | `:2052-2061`；QEMU trace2 L202 |
@@ -199,11 +200,12 @@ URB_IDLE ─────────────────────► URB_
 
 动画共 12 步，对应上表的 0–11，**不会自动播放**。在浏览器里直接打开 SVG 文件，用左上角的"下一步 ▶""◀ 上一步""⟲ 重来"按钮翻页，也可以点顶部的圆点直接跳到某一步，或者用键盘的 → / 空格 / ← 翻页。放在 Markdown 的 `<img>` 里时，脚本不会运行，只显示第 0 步。
 
-布局和静态图一致，从左往右分三栏：
+布局和静态图一致，从左往右分四块：
 
-* **ch6 寄存器**：`HAINTMSK`、`HAINT`、`HFNUM` 以及 ch6 的 6 个寄存器（带解码），下方标出总线上这一步在哪一段（高速、全速）；
-* **内存**：`interrupt_rx[0]`、`interrupt_rx[1]`、ch6 的归属、URB、`kbd->report`、`kbd->previous`，这一步改动过的行是白底；
-* **内核线程**：硬中断、tick 与 `delayed_head`、`dwc2_periodic_wq`、`system_wq`（4 个 kworker）、`usbkbd_wq`、读者。每个线程框里画出它的工单队列；正在运行的 kworker 涂实色，箭头指向它这一步改动的内存行。
+* **ch6 寄存器**：`HAINTMSK`、`HAINT`、`HFNUM` 以及 ch6 的 6 个寄存器（带解码），下方标出总线上这一步在哪一段（高速、全速）。某个线程这一步读写了哪个寄存器，就用该线程的颜色把它框出来，并在右侧写上线程名。
+* **内存：ch6 的记录与 URB**：`interrupt_rx[0]`、`interrupt_rx[1]`、ch6 的归属、URB、`kbd->report`、`kbd->previous`。这一步改动过的行是白底。
+* **内存：工作队列**：`delayed_head`、`dwc2_periodic_wq`、`system_wq`、`usbkbd_wq` 这几个 `struct workqueue`，以及挂在上面的 `work_struct`。每一项都写着它受哪个寄存器影响。kworker 取走的那一项不再挂在链表里，队列框底部会写“已出队、running = 1”。
+* **内核线程**：硬中断、时钟 tick、三个同名的 kworker，以及读者进程。正在跑的 kworker 涂实色，箭头从它出发，先指向它取项的那个队列，再指向这一项改动的内存行。
 
 ![USB 键盘中断传输逐步动画](images/dwc2-kbd-intr-anim.svg)
 
@@ -216,6 +218,8 @@ URB_IDLE ─────────────────────► URB_
 3. **tick k+2**：移动鼠标，这一次鼠标先跑。
 
 图里从上到下每一行是一个参与者：时钟和定时链表、`dwc2_periodic_wq`、ch6 当前归谁、总线上的 split 事务、IRQ 9、`system_wq`、两个驱动的工作队列，以及两个请求各自的状态（等 tick / pending / inflight / 回调 / URB 归驱动）。
+
+时序图也按 ①–⑮ 逐步播放，操作和动画一样。每一步会累积画出到这个事件为止的所有条块。黄色虚线是当前时刻，黄圈标出当前编号，下方说明里对应的那一行会被高亮。
 
 ![ch6 上键盘和鼠标轮流](images/dwc2-ch6-kbd-mouse-timeline.svg)
 
@@ -230,6 +234,40 @@ URB_IDLE ─────────────────────► URB_
 * **代价**：一个设备的报告，最多要多等对方的一对 split，大约 3 个微帧加上一次 `system_wq` 调度。Linux 的 dwc2 给每个端点一个 QH，从通道池里按帧借通道，键盘和鼠标可以在同一帧里各占一个通道，不用互相等。
 
 横轴表示事件的先后顺序，不是按比例画的时间。微帧级事件（125 µs）和线程调度延迟（未测）画在同一个刻度上，段与段之间相隔约一个 tick（10 ms）。
+
+### 5.4 用队列的视角重看 `usbkbd-comm-steps` 的步骤 0–8
+
+[usbkbd-comm-steps-anim.svg](images/usbkbd-comm-steps-anim.svg) 按函数调用链和线上的包讲了键盘从上电到按键的 0–9 步。下图把其中 0–8 步换成本文的视角：寄存器 → 内存里的记录和工作队列 → 从队列取项的执行上下文。图的底部加了两块：
+
+* **USB 线 D+ / D−**：这一步线上的包按收发顺序编号。高速段（DWC2 ↔ Hub，480 Mb/s）和低速段（Hub 口 3 的 TT ↔ 键盘，1.5 Mb/s）各占一行。每个包写出了 PID 和字段，CRC5 / CRC16 是算出来的。橙字说明这个包是哪个寄存器写入后发出的，或者它的结果落到了哪个寄存器。
+* **设备状态**：Hub（地址、口 3 状态、TT 缓冲）和键盘（状态、地址、配置 / 协议、EP1）这一步之后的样子。
+
+步骤 6 和 8 动作多，拆成了 6a–6e 和 8a–8b，所以一共 14 帧。
+
+![步骤 0–8 的队列视角](images/usbkbd-comm-steps-queues.svg)
+
+| 帧 | 谁在跑（执行上下文） | 从哪个队列取了哪一项 / 往哪个队列挂了哪一项 | 读写的寄存器 | 线上的包（按顺序） |
+| --- | --- | --- | --- | --- |
+| 0 模块加载 | 启动上下文：`main()` → `do_initcalls()` | `init_workqueue` 建好 `usbkbd_wq`、`dwc2_periodic_wq`（pid 8）、`dwc2_hub_wq`（pid 9），`head = tail = 0`；`init_work` 只填 `func`，不入队 | 无 | 无 |
+| 1 主控初始化 | 启动上下文：`dwc2_init` | 无 | 写 `GRSTCTL` / `GUSBCFG` / `GAHBCFG` / `GINTMSK = 0x02000000` / `HPRT0`，读到 `HPRT0 = 0x100f` | SE0 复位 → Hub 回 Chirp K → 主机 K J K J → 每 125 µs 一个 SOF |
+| 2 枚举 Hub | 启动上下文：`control()` → `channel_xfer(0)` 忙等 | 无：ch0 不开中断，`ctrl_buf` 就是它唯一的“槽” | `HCTSIZ0` / `HCDMA0` / `HCCHAR0.CHENA`，轮询 `HCINT0`；`HCSPLT0 = 0` | SETUP → DATA0 `80 06 00 01 00 00 08 00` → ACK；IN → DATA1 `12 01 00 02 09 00 02 40` → ACK；OUT → DATA1 0 B → ACK |
+| 3 枚举键盘 | 启动上下文 | 无 | `HCSPLT0 = 8000c083`，CSPLIT 时置 b16；`HCINT0 = 0x22`（L730） | 高速 SSPLIT + SETUP + DATA0 → Hub ACK；低速 TT 发 SETUP + DATA0 → 键盘 ACK；高速 CSPLIT + SETUP → ACK |
+| 4 match / probe | 启动上下文 | 无，只是普通函数调用 | 无 | 无 |
+| 5 提交 URB | 启动上下文：`usbkbd_probe` | `dwc2_init` 末尾把 `dwc2_hub_retry_work` 挂进 `delayed_head`（L745） | 写 `HCSPLT6` / `HCDMA6 = c03de080` / `HCTSIZ6` / `HAINTMSK = 0x40` / `HCCHAR6 = 810e8808` | SSPLIT（ET 11）+ IN addr 4 ep 1，**没有握手** |
+| 6a 调度器起来 | tick → kworker `dwc2_hub_wq`（pid 9） | tick 把 `dwc2_hub_retry_work` 移进 `dwc2_hub_wq`；pid 9 取出它 | 写 `HCCHAR7`，`HAINTMSK = 0xc0` | IN addr 1 ep 1 → Hub NAK（`HCINT7 = 0x12`，L811） |
+| 6b SSPLIT → CSPLIT | IRQ 9 快速路径 | 不排工单 | `HCINT6 = 0x22` → 读 `HFNUM` 等 2 个微帧 → `HCSPLT6 = 8001c083`、`HCCHAR6.CHENA` | SSPLIT + IN（无握手）；低速 TT 发 IN → 键盘 NAK；CSPLIT + IN |
+| 6c NAK 进 IRQ | IRQ 9 | `interrupt_rx[0].work` → `system_wq` | `HCINT6 = 0x12`，`HAINTMSK &= ~0x40` | Hub 交回 NAK |
+| 6d NAK 分支 | kworker `system_wq` | 取出 `[0].work`；把 `[0].retry_work` 挂进 `delayed_head`（+1 tick） | 读清 `HCINT6`，读 `HCTSIZ6`，`HCSPLT6 = 0` | 无（ch6 空着） |
+| 6e 10 ms 后重布防 | tick → kworker `dwc2_periodic_wq`（pid 8） | tick 把 `[0].retry_work` 移进 `dwc2_periodic_wq`；pid 8 取出它 | 写 `HCSPLT6` / `HCTSIZ6` / `HCCHAR6`，`HAINTMSK = 0xc0` | SSPLIT + IN，回到 6b |
+| 7 按下 l | IRQ 9 | `[0].work` → `system_wq` | 通道 DMA 写到 `HCDMA6` 指向的地址；`HCINT6 = 0x23`，`HAINTMSK &= ~0x40` | 低速 IN → 键盘 DATA0 `00 00 0f 00 …` → TT 回 ACK；高速 CSPLIT + IN → Hub 交回 DATA0（主机不回握手） |
+| 8a 下半部 | kworker `system_wq` | 取出 `[0].work`：数据分支，不挂 `retry_work` | 读清 `HCINT6`，读 `HCTSIZ6`（剩 0），`dc ivac`，`HCSPLT6 = 0` | 无 |
+| 8b URB 回调 | 同一个 `system_wq` kworker（这一项还没返回） | `usbkbd_irq_complete` 把 `kbd->rx_work` 挂进 `usbkbd_wq`；步骤 9 由它的 kworker 取出 | 无 | 无 |
+
+几点从图上能直接看出来：
+
+* **0–5 全部在启动上下文里同步完成。** `do_initcalls()` 运行时调度器还没启动（`kernel/init/main.c:106`）。kworker 只是被 `kthread_create` 出来，还没被调度过；ch0 的控制传输靠 CPU 忙等。唯一挂进队列的是 `dwc2_hub_retry_work`，它要等调度器起来以后才会被执行。
+* **从 6a 起，形式统一为“中断排工单，同名 kworker 取一项”。** 寄存器状态决定排进哪一项：`HCINT6` 是 NAK 还是数据、`HCINT7` 的结果，决定了下一项排进 `system_wq`、`delayed_head` 还是 `usbkbd_wq`。被取出的那一项在执行时又去读写寄存器，为下一次中断做好布防。
+* **周期 SSPLIT 没有握手。** ch6 的 SSPLIT 在线上只有 SPLIT + IN 两个令牌，`HCINT6 = 0x22` 是 DWC2 发完以后自己置的。ch0 控制传输的 SSPLIT 不一样，Hub 会真回 ACK。
 
 ## 6. 插拔动画
 
@@ -264,4 +302,12 @@ python3 tools/rpi3_dwc2_hotplug_channels_svg.py
 rsvg-convert doc/readme/rpi3/images/dwc2-hotplug-channels.svg -o doc/readme/rpi3/images/dwc2-hotplug-channels.png
 ```
 
-脚本里有四张数据表：`CHANNELS`（静态图）、`STEPS`（插拔动画）、`KSTEPS`（键盘动画）、`tl_events()` 和 `TL_NOTES`（键盘、鼠标轮流时序图），分别对应上面的第 1、3、5、5.3 节。两个动画的翻页由 `stepper_controls()` 里的一小段脚本完成。改动时，表和文档要一起改。
+脚本里的数据表和上面各节的对应关系：
+
+* `CHANNELS`、`WQS`：静态图，第 1 节；
+* `STEPS`：插拔动画，第 3 节；
+* `KSTEPS`：键盘动画，第 5 节；
+* `tl_events()`、`TL_NOTES`：键盘和鼠标轮流的时序图，5.3 节；
+* `CQ_STEPS`、`CQ_PK`、`CQ_DEV`：步骤 0–8 的队列视角，5.4 节。
+
+所有逐步播放的图，翻页都由 `stepper_controls()` 里的一小段脚本完成。改动时，表和文档要一起改。
