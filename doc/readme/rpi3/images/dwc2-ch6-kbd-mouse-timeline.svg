@@ -1,0 +1,323 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="2752" height="1024" viewBox="0 0 2752 1024" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif">
+<defs><marker id="a16808a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16808a"/></marker><marker id="a1f6fd6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6fd6"/></marker><marker id="a2e8b3e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b3e"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20" y="36" font-size="24" fill="#222222" font-weight="600">ch6 上键盘和鼠标轮流：同一个罗技接收器的两个 boot 接口共用一个通道（3B+，经 LAN7515 TT split）</text>
+<text x="20" y="64" font-size="14" fill="#555555">横轴是事件顺序，不是比例时间：一段之内，微帧级事件（125 µs）和线程调度（未测）画在同一刻度上；段与段之间约 10 ms（一个 tick）。依据 dwc2.c:996（schedule_locked）、1027（release）、1368（retry_work）、1393–1515（rx_complete）、workqueue.c:189–266</text>
+<text x="20" y="92" font-size="15" fill="#222222">规则：ch6 同时只给一个 interrupt_rx[i]。只在两个时刻交接：放开 ch6 时（rx_complete 拿到数据或 NAK）和请求变成 pending 时（retry_work 到期、usb_submit_urb），两处都调 schedule_locked，从 rotate 开始找下一个 pending。</text>
+<text x="20" y="118" font-size="14" fill="#555555">颜色：蓝 = 键盘 interrupt_rx[0]　青 = 鼠标 interrupt_rx[1]　红 = 硬中断　紫 = system_wq　橙 = dwc2_periodic_wq　绿 = 驱动队列</text>
+<rect x="20" y="172" width="2712" height="60" rx="4" fill="#ffffff" stroke="#eee" stroke-width="1"/>
+<text x="32" y="198" font-size="15" fill="#2e8b3e" font-weight="600">时钟 tick · delayed_head</text>
+<text x="32" y="218" font-size="12" fill="#555555">cpu0 每 10 ms 摘到期项</text>
+<rect x="20" y="236" width="2712" height="60" rx="4" fill="#fafafa" stroke="#eee" stroke-width="1"/>
+<text x="32" y="262" font-size="15" fill="#a0661a" font-weight="600">dwc2_periodic_wq</text>
+<text x="32" y="282" font-size="12" fill="#555555">1 个 kworker：跑 [i].retry_work</text>
+<rect x="20" y="300" width="2712" height="60" rx="4" fill="#ffffff" stroke="#eee" stroke-width="1"/>
+<text x="32" y="326" font-size="15" fill="#222222" font-weight="600">ch6 归属</text>
+<text x="32" y="346" font-size="12" fill="#555555">interrupt_rx_inflight</text>
+<rect x="20" y="364" width="2712" height="60" rx="4" fill="#fafafa" stroke="#eee" stroke-width="1"/>
+<text x="32" y="390" font-size="15" fill="#222222" font-weight="600">总线：split 事务</text>
+<text x="32" y="410" font-size="12" fill="#555555">高速 SS/CS ↔ TT ↔ 全速</text>
+<rect x="20" y="428" width="2712" height="60" rx="4" fill="#ffffff" stroke="#eee" stroke-width="1"/>
+<text x="32" y="454" font-size="15" fill="#d0312d" font-weight="600">cpu0 IRQ 9</text>
+<text x="32" y="474" font-size="12" fill="#555555">dwc2_irq（快速路径）</text>
+<rect x="20" y="492" width="2712" height="60" rx="4" fill="#fafafa" stroke="#eee" stroke-width="1"/>
+<text x="32" y="518" font-size="15" fill="#8e44ad" font-weight="600">system_wq</text>
+<text x="32" y="538" font-size="12" fill="#555555">4 个 kworker：rx_complete</text>
+<rect x="20" y="556" width="2712" height="60" rx="4" fill="#ffffff" stroke="#eee" stroke-width="1"/>
+<text x="32" y="582" font-size="15" fill="#2e8b3e" font-weight="600">usbkbd_wq</text>
+<text x="32" y="602" font-size="12" fill="#555555">usbkbd_rx_work</text>
+<rect x="20" y="620" width="2712" height="60" rx="4" fill="#fafafa" stroke="#eee" stroke-width="1"/>
+<text x="32" y="646" font-size="15" fill="#16808a" font-weight="600">usbmouse_wq</text>
+<text x="32" y="666" font-size="12" fill="#555555">usbmouse_rx_work</text>
+<rect x="20" y="684" width="2712" height="60" rx="4" fill="#ffffff" stroke="#eee" stroke-width="1"/>
+<text x="32" y="710" font-size="15" fill="#1f6fd6" font-weight="600">interrupt_rx[0] 键盘</text>
+<text x="32" y="730" font-size="12" fill="#555555">请求状态</text>
+<rect x="20" y="748" width="2712" height="60" rx="4" fill="#fafafa" stroke="#eee" stroke-width="1"/>
+<text x="32" y="774" font-size="15" fill="#16808a" font-weight="600">interrupt_rx[1] 鼠标</text>
+<text x="32" y="794" font-size="12" fill="#555555">请求状态</text>
+<rect x="294" y="136" width="650" height="678" rx="6" fill="none" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="300" y="158" font-size="15" fill="#222222" font-weight="600">tick k：两个都没有新数据（各一对 split，都 NAK）</text>
+<line x1="311.6" y1="170" x2="311.6" y2="810" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="1012" y="136" width="824" height="678" rx="6" fill="none" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="1018" y="158" font-size="15" fill="#222222" font-weight="600">tick k+1：按下 E，键盘带回数据</text>
+<line x1="1029.6" y1="170" x2="1029.6" y2="810" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="978.0" y="490.0" font-size="13" fill="#555555" text-anchor="middle">≈10 ms</text>
+<path d="M970.0,180 l16,-10 M970.0,810 l16,-10" stroke="#999" stroke-width="2"/>
+<rect x="1904" y="136" width="824" height="678" rx="6" fill="none" stroke="#bbb" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="1910" y="158" font-size="15" fill="#222222" font-weight="600">tick k+2：移动鼠标，这次鼠标先跑</text>
+<line x1="1921.6" y1="170" x2="1921.6" y2="810" stroke="#2e8b3e" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1870.0" y="490.0" font-size="13" fill="#555555" text-anchor="middle">≈10 ms</text>
+<path d="M1862.0,180 l16,-10 M1862.0,810 l16,-10" stroke="#999" stroke-width="2"/>
+<circle cx="311.6" cy="202" r="13" fill="#2e8b3e"/>
+<text x="311.6" y="207" font-size="14" fill="#ffffff" font-weight="600" text-anchor="middle">①</text>
+<text x="331.6" y="200" font-size="12" fill="#2e8b3e">两个 retry_work 到期</text>
+<text x="331.6" y="217" font-size="12" fill="#2e8b3e">→ queue_work(periodic)</text>
+<rect x="323.2" y="250" width="55.99999999999999" height="32" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.8"/>
+<text x="328.2" y="271" font-size="12" fill="#a0661a" font-weight="600">[0]</text>
+<rect x="384.1" y="250" width="47.29999999999999" height="32" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.8"/>
+<text x="389.1" y="271" font-size="12" fill="#a0661a" font-weight="600">[1]</text>
+<text x="352.2" y="246" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">②</text>
+<text x="410.2" y="246" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">③</text>
+<rect x="381.2" y="310" width="206.8" height="40" rx="6" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="1"/>
+<text x="389.2" y="335" font-size="14" fill="#ffffff" font-weight="600">键盘 [0]</text>
+<rect x="590.0" y="310" width="212.59999999999997" height="40" rx="6" fill="#16808a" stroke="#16808a" stroke-width="1"/>
+<text x="598.0" y="335" font-size="14" fill="#ffffff" font-weight="600">鼠标 [1]</text>
+<rect x="389.9" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="415.9" y="398" font-size="12" fill="#1f6fd6" text-anchor="middle">SS/ACK</text>
+<rect x="456.6" y="380" width="45" height="26" rx="13" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="479.1" y="398" font-size="12" fill="#1f6fd6" text-anchor="middle">TT:IN</text>
+<rect x="520.4" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="546.4" y="398" font-size="12" fill="#1f6fd6" text-anchor="middle">CS/NAK</text>
+<path d="M418.9,480 L418.9,436" stroke="#d0312d" stroke-width="3"/>
+<text x="422.9" y="446" font-size="11" fill="#d0312d" font-weight="600">ACK</text>
+<rect x="421.8" y="456" width="46.39999999999999" height="18" rx="3" fill="#fdeceb" stroke="#d0312d" stroke-width="1"/>
+<text x="424.8" y="469" font-size="10" fill="#d0312d">忙等 2 微帧</text>
+<path d="M546.5,480 L546.5,436" stroke="#d0312d" stroke-width="3"/>
+<text x="550.5" y="446" font-size="11" fill="#d0312d" font-weight="600">NAK</text>
+<rect x="598.7" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#16808a" stroke-width="1.4"/>
+<text x="624.7" y="398" font-size="12" fill="#16808a" text-anchor="middle">SS/ACK</text>
+<rect x="665.4" y="380" width="45" height="26" rx="13" fill="#ffffff" stroke="#16808a" stroke-width="1.4"/>
+<text x="687.9" y="398" font-size="12" fill="#16808a" text-anchor="middle">TT:IN</text>
+<rect x="729.2" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#16808a" stroke-width="1.4"/>
+<text x="755.2" y="398" font-size="12" fill="#16808a" text-anchor="middle">CS/NAK</text>
+<path d="M627.7,480 L627.7,436" stroke="#d0312d" stroke-width="3"/>
+<text x="631.7" y="446" font-size="11" fill="#d0312d" font-weight="600">ACK</text>
+<rect x="630.5999999999999" y="456" width="46.40000000000004" height="18" rx="3" fill="#fdeceb" stroke="#d0312d" stroke-width="1"/>
+<text x="633.5999999999999" y="469" font-size="10" fill="#d0312d">忙等 2 微帧</text>
+<path d="M755.3,480 L755.3,436" stroke="#d0312d" stroke-width="3"/>
+<text x="759.3" y="446" font-size="11" fill="#d0312d" font-weight="600">NAK</text>
+<rect x="552.3" y="506" width="35.70000000000002" height="32" rx="5" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="557.3" y="527" font-size="12" fill="#8e44ad" font-weight="600">#0</text>
+<text x="572.6" y="502" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">④</text>
+<rect x="761.1" y="506" width="41.49999999999995" height="32" rx="5" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="766.1" y="527" font-size="12" fill="#8e44ad" font-weight="600">#1</text>
+<text x="781.4000000000001" y="502" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">⑤</text>
+<path d="M590.0,506 L590.0,352" fill="none" stroke="#16808a" stroke-width="2.4" marker-end="url(#a16808a)"/>
+<text x="594.0" y="422" font-size="11" fill="#16808a">schedule_locked</text>
+<rect x="300" y="696" width="21.200000000000003" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<rect x="323.2" y="696" width="55.99999999999999" height="36" rx="4" fill="#fdf7e1" stroke="#b8860b" stroke-width="1.2"/>
+<rect x="381.2" y="696" width="206.8" height="36" rx="4" fill="#e8f1fc" stroke="#1f6fd6" stroke-width="1.2"/>
+<text x="387.2" y="719" font-size="12" fill="#1f6fd6">inflight</text>
+<rect x="590.0" y="696" width="346.0" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<text x="596.0" y="719" font-size="12" fill="#555555">等 tick</text>
+<rect x="300" y="760" width="82.1" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<text x="306" y="783" font-size="12" fill="#555555">等 tick</text>
+<rect x="384.1" y="760" width="203.89999999999998" height="36" rx="4" fill="#fdf7e1" stroke="#b8860b" stroke-width="1.2"/>
+<text x="390.1" y="783" font-size="12" fill="#b8860b">pending：等 ch6</text>
+<rect x="590.0" y="760" width="212.59999999999997" height="36" rx="4" fill="#e3f4f5" stroke="#16808a" stroke-width="1.2"/>
+<text x="596.0" y="783" font-size="12" fill="#16808a">inflight</text>
+<rect x="804.5999999999999" y="760" width="131.40000000000003" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<text x="810.5999999999999" y="783" font-size="12" fill="#555555">等 tick</text>
+<circle cx="1029.6" cy="202" r="13" fill="#2e8b3e"/>
+<text x="1029.6" y="207" font-size="14" fill="#ffffff" font-weight="600" text-anchor="middle">⑥</text>
+<text x="1049.6" y="200" font-size="12" fill="#2e8b3e">两个 retry_work 到期</text>
+<text x="1049.6" y="217" font-size="12" fill="#2e8b3e">→ queue_work(periodic)</text>
+<rect x="1041.2" y="250" width="55.99999999999999" height="32" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.8"/>
+<text x="1046.2" y="271" font-size="12" fill="#a0661a" font-weight="600">[0]</text>
+<rect x="1102.1" y="250" width="47.29999999999999" height="32" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.8"/>
+<text x="1107.1" y="271" font-size="12" fill="#a0661a" font-weight="600">[1]</text>
+<rect x="1099.2" y="310" width="206.8" height="40" rx="6" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="1"/>
+<text x="1107.2" y="335" font-size="14" fill="#ffffff" font-weight="600">键盘 [0]</text>
+<rect x="1308.0" y="310" width="212.59999999999997" height="40" rx="6" fill="#16808a" stroke="#16808a" stroke-width="1"/>
+<text x="1316.0" y="335" font-size="14" fill="#ffffff" font-weight="600">鼠标 [1]</text>
+<rect x="1522.6" y="310" width="212.60000000000005" height="40" rx="6" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="1"/>
+<text x="1530.6" y="335" font-size="14" fill="#ffffff" font-weight="600">键盘 [0] DATA1</text>
+<rect x="1107.9" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="1133.9" y="398" font-size="12" fill="#1f6fd6" text-anchor="middle">SS/ACK</text>
+<rect x="1174.6" y="380" width="45" height="26" rx="13" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="1197.1" y="398" font-size="12" fill="#1f6fd6" text-anchor="middle">TT:IN</text>
+<rect x="1238.4" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#d0312d" stroke-width="1.4"/>
+<text x="1264.4" y="398" font-size="12" fill="#d0312d" text-anchor="middle">CS/8 B</text>
+<path d="M1136.9,480 L1136.9,436" stroke="#d0312d" stroke-width="3"/>
+<text x="1140.9" y="446" font-size="11" fill="#d0312d" font-weight="600">ACK</text>
+<rect x="1139.8" y="456" width="46.39999999999999" height="18" rx="3" fill="#fdeceb" stroke="#d0312d" stroke-width="1"/>
+<text x="1142.8" y="469" font-size="10" fill="#d0312d">忙等 2 微帧</text>
+<path d="M1264.5,480 L1264.5,436" stroke="#d0312d" stroke-width="3"/>
+<text x="1268.5" y="446" font-size="11" fill="#d0312d" font-weight="600">8 B</text>
+<rect x="1316.7" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#16808a" stroke-width="1.4"/>
+<text x="1342.7" y="398" font-size="12" fill="#16808a" text-anchor="middle">SS/ACK</text>
+<rect x="1383.4" y="380" width="45" height="26" rx="13" fill="#ffffff" stroke="#16808a" stroke-width="1.4"/>
+<text x="1405.9" y="398" font-size="12" fill="#16808a" text-anchor="middle">TT:IN</text>
+<rect x="1447.2" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#16808a" stroke-width="1.4"/>
+<text x="1473.2" y="398" font-size="12" fill="#16808a" text-anchor="middle">CS/NAK</text>
+<path d="M1345.7,480 L1345.7,436" stroke="#d0312d" stroke-width="3"/>
+<text x="1349.7" y="446" font-size="11" fill="#d0312d" font-weight="600">ACK</text>
+<rect x="1348.6" y="456" width="46.40000000000004" height="18" rx="3" fill="#fdeceb" stroke="#d0312d" stroke-width="1"/>
+<text x="1351.6" y="469" font-size="10" fill="#d0312d">忙等 2 微帧</text>
+<path d="M1473.3,480 L1473.3,436" stroke="#d0312d" stroke-width="3"/>
+<text x="1477.3" y="446" font-size="11" fill="#d0312d" font-weight="600">NAK</text>
+<rect x="1531.3000000000002" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="1557.3000000000002" y="398" font-size="12" fill="#1f6fd6" text-anchor="middle">SS/ACK</text>
+<rect x="1598.0" y="380" width="45" height="26" rx="13" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="1620.5" y="398" font-size="12" fill="#1f6fd6" text-anchor="middle">TT:IN</text>
+<rect x="1661.8000000000002" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="1687.8000000000002" y="398" font-size="12" fill="#1f6fd6" text-anchor="middle">CS/NAK</text>
+<path d="M1560.3000000000002,480 L1560.3000000000002,436" stroke="#d0312d" stroke-width="3"/>
+<text x="1564.3000000000002" y="446" font-size="11" fill="#d0312d" font-weight="600">ACK</text>
+<rect x="1563.2" y="456" width="46.40000000000004" height="18" rx="3" fill="#fdeceb" stroke="#d0312d" stroke-width="1"/>
+<text x="1566.2" y="469" font-size="10" fill="#d0312d">忙等 2 微帧</text>
+<path d="M1687.9,480 L1687.9,436" stroke="#d0312d" stroke-width="3"/>
+<text x="1691.9" y="446" font-size="11" fill="#d0312d" font-weight="600">NAK</text>
+<rect x="1270.3" y="506" width="111.10000000000001" height="32" rx="5" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="1275.3" y="527" font-size="12" fill="#8e44ad" font-weight="600">#2 数据</text>
+<text x="1342.8" y="502" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">⑦</text>
+<rect x="1383.4" y="570" width="73.39999999999999" height="32" rx="5" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.8"/>
+<text x="1388.4" y="591" font-size="12" fill="#2e8b3e" font-weight="600">rx_work</text>
+<text x="1421.1" y="566" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">⑧</text>
+<path d="M1458.8,586 L1458.8,696" fill="none" stroke="#2e8b3e" stroke-width="2" marker-end="url(#a2e8b3e)"/>
+<text x="1462.8" y="610" font-size="11" fill="#2e8b3e">usb_submit_urb</text>
+<text x="1487.8" y="694" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">⑨</text>
+<rect x="1479.1" y="506" width="41.49999999999995" height="32" rx="5" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="1484.1" y="527" font-size="12" fill="#8e44ad" font-weight="600">#3</text>
+<text x="1499.4" y="502" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">⑩</text>
+<rect x="1693.7" y="506" width="41.5" height="32" rx="5" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="1698.7" y="527" font-size="12" fill="#8e44ad" font-weight="600">#0</text>
+<text x="1714.0" y="502" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">⑪</text>
+<path d="M1308.0,506 L1308.0,352" fill="none" stroke="#16808a" stroke-width="2.4" marker-end="url(#a16808a)"/>
+<text x="1312.0" y="422" font-size="11" fill="#16808a">schedule_locked</text>
+<path d="M1522.6,506 L1522.6,352" fill="none" stroke="#1f6fd6" stroke-width="2.4" marker-end="url(#a1f6fd6)"/>
+<text x="1526.6" y="422" font-size="11" fill="#1f6fd6">schedule_locked</text>
+<rect x="1018" y="696" width="21.200000000000003" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<rect x="1041.2" y="696" width="55.99999999999999" height="36" rx="4" fill="#fdf7e1" stroke="#b8860b" stroke-width="1.2"/>
+<rect x="1099.2" y="696" width="206.8" height="36" rx="4" fill="#e8f1fc" stroke="#1f6fd6" stroke-width="1.2"/>
+<text x="1105.2" y="719" font-size="12" fill="#1f6fd6">inflight</text>
+<rect x="1308.0" y="696" width="73.39999999999999" height="36" rx="4" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1314.0" y="719" font-size="12" fill="#2e8b3e">回调</text>
+<rect x="1383.4" y="696" width="73.39999999999999" height="36" rx="4" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="1389.4" y="719" font-size="12" fill="#2e8b3e">URB 归驱动</text>
+<rect x="1458.8" y="696" width="61.79999999999998" height="36" rx="4" fill="#fdf7e1" stroke="#b8860b" stroke-width="1.2"/>
+<text x="1464.8" y="719" font-size="12" fill="#b8860b">pending：等 ch6</text>
+<rect x="1522.6" y="696" width="212.60000000000005" height="36" rx="4" fill="#e8f1fc" stroke="#1f6fd6" stroke-width="1.2"/>
+<text x="1528.6" y="719" font-size="12" fill="#1f6fd6">inflight</text>
+<rect x="1737.2" y="696" width="90.79999999999998" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<text x="1743.2" y="719" font-size="12" fill="#555555">等 tick</text>
+<rect x="1018" y="760" width="82.1" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<text x="1024" y="783" font-size="12" fill="#555555">等 tick</text>
+<rect x="1102.1" y="760" width="203.89999999999998" height="36" rx="4" fill="#fdf7e1" stroke="#b8860b" stroke-width="1.2"/>
+<text x="1108.1" y="783" font-size="12" fill="#b8860b">pending：等 ch6</text>
+<rect x="1308.0" y="760" width="212.59999999999997" height="36" rx="4" fill="#e3f4f5" stroke="#16808a" stroke-width="1.2"/>
+<text x="1314.0" y="783" font-size="12" fill="#16808a">inflight</text>
+<rect x="1522.6" y="760" width="305.40000000000003" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<text x="1528.6" y="783" font-size="12" fill="#555555">等 tick</text>
+<circle cx="1921.6" cy="202" r="13" fill="#2e8b3e"/>
+<text x="1921.6" y="207" font-size="14" fill="#ffffff" font-weight="600" text-anchor="middle">⑫</text>
+<text x="1941.6" y="200" font-size="12" fill="#2e8b3e">两个 retry_work 到期</text>
+<text x="1941.6" y="217" font-size="12" fill="#2e8b3e">→ queue_work(periodic)</text>
+<rect x="1933.2" y="250" width="55.99999999999999" height="32" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.8"/>
+<text x="1938.2" y="271" font-size="12" fill="#a0661a" font-weight="600">[1]</text>
+<rect x="1994.1" y="250" width="47.29999999999999" height="32" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.8"/>
+<text x="1999.1" y="271" font-size="12" fill="#a0661a" font-weight="600">[0]</text>
+<rect x="1991.2" y="310" width="206.8" height="40" rx="6" fill="#16808a" stroke="#16808a" stroke-width="1"/>
+<text x="1999.2" y="335" font-size="14" fill="#ffffff" font-weight="600">鼠标 [1]</text>
+<rect x="2200.0" y="310" width="212.59999999999997" height="40" rx="6" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="1"/>
+<text x="2208.0" y="335" font-size="14" fill="#ffffff" font-weight="600">键盘 [0]</text>
+<rect x="2414.6" y="310" width="212.60000000000005" height="40" rx="6" fill="#16808a" stroke="#16808a" stroke-width="1"/>
+<text x="2422.6" y="335" font-size="14" fill="#ffffff" font-weight="600">鼠标 [1]</text>
+<rect x="1999.9" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#16808a" stroke-width="1.4"/>
+<text x="2025.9" y="398" font-size="12" fill="#16808a" text-anchor="middle">SS/ACK</text>
+<rect x="2066.6" y="380" width="45" height="26" rx="13" fill="#ffffff" stroke="#16808a" stroke-width="1.4"/>
+<text x="2089.1" y="398" font-size="12" fill="#16808a" text-anchor="middle">TT:IN</text>
+<rect x="2130.4" y="380" width="56" height="26" rx="13" fill="#ffffff" stroke="#d0312d" stroke-width="1.4"/>
+<text x="2158.4" y="398" font-size="12" fill="#d0312d" text-anchor="middle">CS/数据</text>
+<path d="M2028.9,480 L2028.9,436" stroke="#d0312d" stroke-width="3"/>
+<text x="2032.9" y="446" font-size="11" fill="#d0312d" font-weight="600">ACK</text>
+<rect x="2031.8" y="456" width="46.39999999999999" height="18" rx="3" fill="#fdeceb" stroke="#d0312d" stroke-width="1"/>
+<text x="2034.8" y="469" font-size="10" fill="#d0312d">忙等 2 微帧</text>
+<path d="M2156.5,480 L2156.5,436" stroke="#d0312d" stroke-width="3"/>
+<text x="2160.5" y="446" font-size="11" fill="#d0312d" font-weight="600">数据</text>
+<rect x="2208.7" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="2234.7" y="398" font-size="12" fill="#1f6fd6" text-anchor="middle">SS/ACK</text>
+<rect x="2275.4" y="380" width="45" height="26" rx="13" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="2297.9" y="398" font-size="12" fill="#1f6fd6" text-anchor="middle">TT:IN</text>
+<rect x="2339.2" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.4"/>
+<text x="2365.2" y="398" font-size="12" fill="#1f6fd6" text-anchor="middle">CS/NAK</text>
+<path d="M2237.7,480 L2237.7,436" stroke="#d0312d" stroke-width="3"/>
+<text x="2241.7" y="446" font-size="11" fill="#d0312d" font-weight="600">ACK</text>
+<rect x="2240.6" y="456" width="46.40000000000004" height="18" rx="3" fill="#fdeceb" stroke="#d0312d" stroke-width="1"/>
+<text x="2243.6" y="469" font-size="10" fill="#d0312d">忙等 2 微帧</text>
+<path d="M2365.3,480 L2365.3,436" stroke="#d0312d" stroke-width="3"/>
+<text x="2369.3" y="446" font-size="11" fill="#d0312d" font-weight="600">NAK</text>
+<rect x="2423.3" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#16808a" stroke-width="1.4"/>
+<text x="2449.3" y="398" font-size="12" fill="#16808a" text-anchor="middle">SS/ACK</text>
+<rect x="2490.0" y="380" width="45" height="26" rx="13" fill="#ffffff" stroke="#16808a" stroke-width="1.4"/>
+<text x="2512.5" y="398" font-size="12" fill="#16808a" text-anchor="middle">TT:IN</text>
+<rect x="2553.8" y="380" width="52" height="26" rx="13" fill="#ffffff" stroke="#16808a" stroke-width="1.4"/>
+<text x="2579.8" y="398" font-size="12" fill="#16808a" text-anchor="middle">CS/NAK</text>
+<path d="M2452.3,480 L2452.3,436" stroke="#d0312d" stroke-width="3"/>
+<text x="2456.3" y="446" font-size="11" fill="#d0312d" font-weight="600">ACK</text>
+<rect x="2455.2" y="456" width="46.40000000000004" height="18" rx="3" fill="#fdeceb" stroke="#d0312d" stroke-width="1"/>
+<text x="2458.2" y="469" font-size="10" fill="#d0312d">忙等 2 微帧</text>
+<path d="M2579.9,480 L2579.9,436" stroke="#d0312d" stroke-width="3"/>
+<text x="2583.9" y="446" font-size="11" fill="#d0312d" font-weight="600">NAK</text>
+<rect x="2162.3" y="506" width="111.10000000000001" height="32" rx="5" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="2167.3" y="527" font-size="12" fill="#8e44ad" font-weight="600">#1 数据</text>
+<text x="2234.8" y="502" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">⑬</text>
+<rect x="2275.4" y="634" width="73.39999999999999" height="32" rx="5" fill="#ffffff" stroke="#16808a" stroke-width="1.8"/>
+<text x="2280.4" y="655" font-size="12" fill="#16808a" font-weight="600">rx_work</text>
+<text x="2313.1" y="630" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">⑭</text>
+<path d="M2350.8,650 L2350.8,760" fill="none" stroke="#16808a" stroke-width="2" marker-end="url(#a16808a)"/>
+<text x="2354.8" y="674" font-size="11" fill="#16808a">usb_submit_urb</text>
+<rect x="2371.1" y="506" width="41.49999999999995" height="32" rx="5" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="2376.1" y="527" font-size="12" fill="#8e44ad" font-weight="600">#2</text>
+<text x="2391.4" y="502" font-size="15" fill="#222222" font-weight="600" text-anchor="middle">⑮</text>
+<rect x="2585.7" y="506" width="41.5" height="32" rx="5" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="2590.7" y="527" font-size="12" fill="#8e44ad" font-weight="600">#3</text>
+<path d="M2200.0,506 L2200.0,352" fill="none" stroke="#1f6fd6" stroke-width="2.4" marker-end="url(#a1f6fd6)"/>
+<text x="2204.0" y="422" font-size="11" fill="#1f6fd6">schedule_locked</text>
+<path d="M2414.6,506 L2414.6,352" fill="none" stroke="#16808a" stroke-width="2.4" marker-end="url(#a16808a)"/>
+<text x="2418.6" y="422" font-size="11" fill="#16808a">schedule_locked</text>
+<rect x="1910" y="760" width="21.200000000000003" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<rect x="1933.2" y="760" width="55.99999999999999" height="36" rx="4" fill="#fdf7e1" stroke="#b8860b" stroke-width="1.2"/>
+<rect x="1991.2" y="760" width="206.8" height="36" rx="4" fill="#e3f4f5" stroke="#16808a" stroke-width="1.2"/>
+<text x="1997.2" y="783" font-size="12" fill="#16808a">inflight</text>
+<rect x="2200.0" y="760" width="73.39999999999999" height="36" rx="4" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="2206.0" y="783" font-size="12" fill="#2e8b3e">回调</text>
+<rect x="2275.4" y="760" width="73.39999999999999" height="36" rx="4" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="2281.4" y="783" font-size="12" fill="#2e8b3e">URB 归驱动</text>
+<rect x="2350.8" y="760" width="61.79999999999998" height="36" rx="4" fill="#fdf7e1" stroke="#b8860b" stroke-width="1.2"/>
+<text x="2356.8" y="783" font-size="12" fill="#b8860b">pending：等 ch6</text>
+<rect x="2414.6" y="760" width="212.60000000000005" height="36" rx="4" fill="#e3f4f5" stroke="#16808a" stroke-width="1.2"/>
+<text x="2420.6" y="783" font-size="12" fill="#16808a">inflight</text>
+<rect x="2629.2" y="760" width="90.79999999999998" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<text x="2635.2" y="783" font-size="12" fill="#555555">等 tick</text>
+<rect x="1910" y="696" width="82.1" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<text x="1916" y="719" font-size="12" fill="#555555">等 tick</text>
+<rect x="1994.1" y="696" width="203.89999999999998" height="36" rx="4" fill="#fdf7e1" stroke="#b8860b" stroke-width="1.2"/>
+<text x="2000.1" y="719" font-size="12" fill="#b8860b">pending：等 ch6</text>
+<rect x="2200.0" y="696" width="212.59999999999997" height="36" rx="4" fill="#e8f1fc" stroke="#1f6fd6" stroke-width="1.2"/>
+<text x="2206.0" y="719" font-size="12" fill="#1f6fd6">inflight</text>
+<rect x="2414.6" y="696" width="305.40000000000003" height="36" rx="4" fill="#f0f0f0" stroke="#999" stroke-width="1.2"/>
+<text x="2420.6" y="719" font-size="12" fill="#555555">等 tick</text>
+<rect x="294" y="824" width="650" height="186" rx="6" fill="#fffdf5" stroke="#b8860b" stroke-width="1.2"/>
+<text x="306" y="850" font-size="13" fill="#222222">① 两个 retry_work 同一 tick 到期：到期相同的按挂入顺序排（workqueue.c:192），</text>
+<text x="306" y="869" font-size="13" fill="#222222">   依次进 dwc2_periodic_wq；它只有 1 个 kworker，两项按序执行</text>
+<text x="306" y="888" font-size="13" fill="#222222">② [0]：pending=1 → schedule_locked 从 rotate 找到 [0] → 写 ch6 发 SSPLIT，rotate=1</text>
+<text x="306" y="907" font-size="13" fill="#222222">③ [1]：pending=1，但 interrupt_rx_inflight ≥ 0 → 直接返回，鼠标留在 pending</text>
+<text x="306" y="926" font-size="13" fill="#222222">④ CSPLIT 回 NAK → rx_complete：放开 ch6、[0].retry_work +1 tick，</text>
+<text x="306" y="945" font-size="13" fill="#222222">   再 schedule_locked → 从 rotate=1 找到 [1]，鼠标立刻接手 ch6</text>
+<text x="306" y="964" font-size="13" fill="#222222">⑤ 鼠标也 NAK：放开 ch6、[1].retry_work +1；没人 pending，ch6 空闲</text>
+<rect x="1012" y="824" width="824" height="186" rx="6" fill="#fffdf5" stroke="#b8860b" stroke-width="1.2"/>
+<text x="1024" y="850" font-size="13" fill="#222222">⑥ [0] 的 retry_work 上一轮先挂回，这一 tick 仍是键盘先</text>
+<text x="1024" y="869" font-size="13" fill="#222222">⑦ CSPLIT 带回 8 字节：rx_complete 先放开 ch6，让 pending 的鼠标接手；</text>
+<text x="1024" y="888" font-size="13" fill="#222222">   放锁后 giveback → URB 回调 usbkbd_irq_complete → queue_work(usbkbd_wq)</text>
+<text x="1024" y="907" font-size="13" fill="#222222">⑧ usbkbd_rx_work：报告差分 → consoleintr('e')、evdev EV_KEY 18</text>
+<text x="1024" y="926" font-size="13" fill="#222222">⑨ usb_submit_urb：[0] pending=1，但鼠标正占着 ch6 → 等（不用等 tick）</text>
+<text x="1024" y="945" font-size="13" fill="#222222">⑩ 鼠标 NAK → 放开 ch6 → schedule_locked 立刻把 ch6 交给 [0]（DATA1）</text>
+<text x="1024" y="964" font-size="13" fill="#222222">⑪ E 还按着、报告没变 → NAK：[0].retry_work +1 tick（这回比鼠标晚挂）</text>
+<rect x="1904" y="824" width="824" height="186" rx="6" fill="#fffdf5" stroke="#b8860b" stroke-width="1.2"/>
+<text x="1916" y="850" font-size="13" fill="#222222">⑫ 上一轮鼠标的 retry_work 先挂回，这一 tick 鼠标先跑：rotate=2，[0] 等</text>
+<text x="1916" y="869" font-size="13" fill="#222222">⑬ 鼠标带回位移报告：放开 ch6 → [0] 接手；giveback → usbmouse_irq_complete</text>
+<text x="1916" y="888" font-size="13" fill="#222222">   → queue_work(usbmouse_wq)</text>
+<text x="1916" y="907" font-size="13" fill="#222222">⑭ usbmouse_rx_work：REL_X / REL_Y + EV_SYN；重提交时 ch6 被键盘</text>
+<text x="1916" y="926" font-size="13" fill="#222222">   占着 → pending</text>
+<text x="1916" y="945" font-size="13" fill="#222222">⑮ 键盘 NAK → 放开 ch6 → [1] 接手；鼠标 NAK → retry +1 tick</text>
+<text x="1916" y="964" font-size="13" fill="#222222">谁先跑：看上一轮谁先挂回 retry_work；同时 pending 时由 rotate 轮转</text>
+<text x="20" y="850" font-size="13" fill="#222222">对照 Linux dwc2：</text>
+<text x="20" y="872" font-size="13" fill="#555555">每个端点一个 QH，</text>
+<text x="20" y="894" font-size="13" fill="#555555">从通道池按帧借通道；</text>
+<text x="20" y="916" font-size="13" fill="#555555">键盘、鼠标可在</text>
+<text x="20" y="938" font-size="13" fill="#555555">同一帧各占一个通道，</text>
+<text x="20" y="960" font-size="13" fill="#555555">不用互相等；</text>
+<text x="20" y="982" font-size="13" fill="#555555">SOF 中断推进 split，</text>
+<text x="20" y="1004" font-size="13" fill="#555555">NAK 不唤醒线程。</text>
+</svg>

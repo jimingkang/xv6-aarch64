@@ -5,7 +5,7 @@
 1. 每个通道的寄存器在插拔的每一步里是什么值；
 2. 每个通道在内存里对应哪个软件队列或记录，又由哪个内核线程来处理；
 3. 一次插入和一次拔出，是怎样一步步经过这些通道的；
-4. 插入之后，键盘按一次键的数据怎样经 ch6、URB 回调送到控制台和 evdev（第 5 节）。
+4. 插入之后，键盘按一次键的数据怎样经 ch6、URB 回调送到控制台和 evdev，以及键盘和鼠标怎样轮流使用 ch6（第 5 节）。
 
 寄存器值优先取自 3B+ 实板日志：
 * 插入：[logs/pi3bplus-hotplug-logitech.log](logs/pi3bplus-hotplug-logitech.log)，下文写作 `P<行号>`；
@@ -193,11 +193,13 @@ URB_IDLE ─────────────────────► URB_
 
 **回调跑在哪个上下文**：本内核的回调跑在 `system_wq` 的 kworker 里，是进程上下文。Linux 的 dwc2 在硬中断里（或经 `HCD_BH` 的 tasklet）调 `usb_hcd_giveback_urb`，所以 Linux 的 URB 回调不能睡眠，通常在回调里直接 `usb_submit_urb(urb, GFP_ATOMIC)` 重新提交。本内核的 `usbkbd_irq_complete` 也遵守"回调要短"的约定，只排工单，解析和重提交都放到 `usbkbd_wq` 里做。代价是多一次线程切换：报告要经过 `system_wq` → `usbkbd_wq` 两次调度，才到达 `consoleintr`。
 
-**为什么回调和重提交之间 ch6 可以给别人用**：第 7 步已经放开了 ch6（`interrupt_rx_inflight = -1`），URB 在第 8–10 步之间处于 `URB_IDLE`，不在 `interrupt_rx[0]` 的 pending 里。如果鼠标的请求 [1] 此时 pending，`schedule_locked` 会让它先用 ch6。这就是两个接口轮流使用一个通道的方式。
+**为什么回调和重提交之间 ch6 可以给别人用**：第 7 步已经放开了 ch6（`interrupt_rx_inflight = -1`），URB 在第 8–10 步之间处于 `URB_IDLE`，不在 `interrupt_rx[0]` 的 pending 里。如果鼠标的请求 [1] 此时 pending，`schedule_locked` 会让它先用 ch6。这就是两个接口轮流使用一个通道的方式，5.3 节的时序图把它画了出来。
 
 ### 5.2 键盘动画
 
-每步 5 秒，共 12 步，对应上表的 0–11。布局和静态图一致，从左往右分三栏：
+动画共 12 步，对应上表的 0–11，**不会自动播放**。在浏览器里直接打开 SVG 文件，用左上角的"下一步 ▶""◀ 上一步""⟲ 重来"按钮翻页，也可以点顶部的圆点直接跳到某一步，或者用键盘的 → / 空格 / ← 翻页。放在 Markdown 的 `<img>` 里时，脚本不会运行，只显示第 0 步。
+
+布局和静态图一致，从左往右分三栏：
 
 * **ch6 寄存器**：`HAINTMSK`、`HAINT`、`HFNUM` 以及 ch6 的 6 个寄存器（带解码），下方标出总线上这一步在哪一段（高速、全速）；
 * **内存**：`interrupt_rx[0]`、`interrupt_rx[1]`、ch6 的归属、URB、`kbd->report`、`kbd->previous`，这一步改动过的行是白底；
@@ -205,9 +207,33 @@ URB_IDLE ─────────────────────► URB_
 
 ![USB 键盘中断传输逐步动画](images/dwc2-kbd-intr-anim.svg)
 
+### 5.3 键盘和鼠标轮流使用 ch6 的时序
+
+罗技接收器的键盘接口和鼠标接口，在本内核里分别是 `interrupt_rx[0]` 和 `interrupt_rx[1]`，两者共用 ch6。下图画了连续三个 tick：
+
+1. **tick k**：两个设备都没有新数据，各做一对 split，都拿回 NAK；
+2. **tick k+1**：按下 E，键盘带回数据；
+3. **tick k+2**：移动鼠标，这一次鼠标先跑。
+
+图里从上到下每一行是一个参与者：时钟和定时链表、`dwc2_periodic_wq`、ch6 当前归谁、总线上的 split 事务、IRQ 9、`system_wq`、两个驱动的工作队列，以及两个请求各自的状态（等 tick / pending / inflight / 回调 / URB 归驱动）。
+
+![ch6 上键盘和鼠标轮流](images/dwc2-ch6-kbd-mouse-timeline.svg)
+
+从图里能读出几条规则，都能在代码里找到出处：
+
+* **ch6 同一时刻只给一个请求。** 交接只发生在两个地方，两处都调用 `dwc2_interrupt_schedule_locked`（`dwc2.c:996`），从 `interrupt_rx_rotate` 开始找下一个 pending 的请求：
+  * ch6 被放开时：`rx_complete` 拿到数据或 NAK；
+  * 某个请求变成 pending 时：`retry_work` 到期，或者驱动调用 `usb_submit_urb`。
+* **两个请求同时 pending 时由 `rotate` 决定谁先。** 每次布防之后 `rotate = i + 1`，所以两个请求轮流使用。
+* **每个 tick 谁先跑，取决于上一轮谁先挂回 `retry_work`。** `delayed_insert_locked`（`workqueue.c:189`）把到期时间相同的工单排在已有工单的后面，到期后按这个顺序排进只有一个 kworker 的 `dwc2_periodic_wq`。图里 tick k+1 键盘先跑，tick k+2 换成鼠标先跑，原因都是这个。
+* **拿到数据后，`rx_complete` 先放开 ch6，再交还 URB。** 所以对方可以在本方的回调和报告处理期间使用 ch6（⑦、⑬）。本方重新提交时如果 ch6 被占着，就留在 pending，等对方那一对 split 结束后立刻接手，不必等下一个 tick（⑨⑩、⑭⑮）。
+* **代价**：一个设备的报告，最多要多等对方的一对 split，大约 3 个微帧加上一次 `system_wq` 调度。Linux 的 dwc2 给每个端点一个 QH，从通道池里按帧借通道，键盘和鼠标可以在同一帧里各占一个通道，不用互相等。
+
+横轴表示事件的先后顺序，不是按比例画的时间。微帧级事件（125 µs）和线程调度延迟（未测）画在同一个刻度上，段与段之间相隔约一个 tick（10 ms）。
+
 ## 6. 插拔动画
 
-插拔动画和键盘动画用同一种 SMIL 自动播放方式，每步 5 秒，共 12 步（插入 0–10，拔出 11）。每一帧包含：
+插拔动画的翻页方式和键盘动画相同：在浏览器里打开 SVG，用按钮、圆点或方向键逐步翻页，不会自动播放。共 12 步（插入 0–10，拔出 11）。每一帧包含：
 
 * 顶部：这一步的标题和两行说明，右上角是日志行号或代码行号；
 * 左栏：全局寄存器 `GINTMSK`、`HAINTMSK`、`HAINT`、`HPRT0`，以及 8 个通道的 `HCCHAR`、`HCSPLT`、`HCTSIZ`、`HCINT`、`HCINTMSK`（带解码）；
@@ -238,4 +264,4 @@ python3 tools/rpi3_dwc2_hotplug_channels_svg.py
 rsvg-convert doc/readme/rpi3/images/dwc2-hotplug-channels.svg -o doc/readme/rpi3/images/dwc2-hotplug-channels.png
 ```
 
-脚本里有三张数据表：`CHANNELS`（静态图）、`STEPS`（插拔动画）、`KSTEPS`（键盘动画），分别对应上面的第 1、3、5 节。改动时，表和文档要一起改。
+脚本里有四张数据表：`CHANNELS`（静态图）、`STEPS`（插拔动画）、`KSTEPS`（键盘动画）、`tl_events()` 和 `TL_NOTES`（键盘、鼠标轮流时序图），分别对应上面的第 1、3、5、5.3 节。两个动画的翻页由 `stepper_controls()` 里的一小段脚本完成。改动时，表和文档要一起改。

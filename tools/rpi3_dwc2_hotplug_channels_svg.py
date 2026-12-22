@@ -9,8 +9,12 @@ build never prints are computed from the register writes in kernel/drivers/usb/h
 marked with '*'.
 
     python3 tools/rpi3_dwc2_hotplug_channels_svg.py
-    -> doc/readme/rpi3/images/dwc2-hotplug-channels.svg       (static: channels + memory queues)
-       doc/readme/rpi3/images/dwc2-hotplug-channels-anim.svg  (SMIL animation, plays in <img>)
+    -> doc/readme/rpi3/images/dwc2-hotplug-channels.svg         (static: channels, memory queues, threads)
+       doc/readme/rpi3/images/dwc2-hotplug-channels-anim.svg    (click-to-step: plug / unplug)
+       doc/readme/rpi3/images/dwc2-kbd-intr-anim.svg            (click-to-step: one key press on ch6)
+       doc/readme/rpi3/images/dwc2-ch6-kbd-mouse-timeline.svg   (static: keyboard / mouse sharing ch6)
+The two animations step on button / dot / arrow-key clicks when the SVG is opened directly in a
+browser; inside a Markdown <img> no script runs and only step 0 is shown.
 """
 import os
 
@@ -385,8 +389,57 @@ def static_figure():
     thread_column(s, rows_y, RH, MX, MW)
     return s.render()
 
+# --------------------------------------------------------------------------- click-to-step player
+STEP_JS = r"""
+(function(){
+  var g=[].slice.call(document.querySelectorAll('g.stp')), i=0;
+  function show(n){
+    i=Math.max(0,Math.min(g.length-1,n));
+    g.forEach(function(e,k){e.setAttribute('display',k===i?'inline':'none');});
+  }
+  function on(id,f){var e=document.getElementById(id); if(e) e.addEventListener('click',f);}
+  on('st-next',function(){show(i+1);});
+  on('st-prev',function(){show(i-1);});
+  on('st-home',function(){show(0);});
+  [].slice.call(document.querySelectorAll('rect.st-dot')).forEach(function(e){
+    e.addEventListener('click',function(){show(+e.getAttribute('data-i'));});
+  });
+  document.addEventListener('keydown',function(ev){
+    if(ev.key==='ArrowRight'||ev.key===' '||ev.key==='PageDown'){show(i+1);ev.preventDefault();}
+    else if(ev.key==='ArrowLeft'||ev.key==='PageUp'){show(i-1);ev.preventDefault();}
+    else if(ev.key==='Home'){show(0);}
+  });
+  show(0);
+})();
+"""
+
+
+def step_group(i, n, body):
+    """one step's overlay; only step 0 is visible without script (e.g. inside a Markdown <img>)"""
+    return (f'<g class="stp" data-i="{i}" display="{"inline" if i == 0 else "none"}">\n'
+            + '\n'.join(body) + f'\n<text x="350" y="62" font-size="15" font-weight="600" fill="{YEL}">第 {i + 1} / {n} 步</text>\n</g>')
+
+
+def stepper_controls(W, n):
+    """buttons (reset / prev / next), clickable step dots, keyboard ← → / space, and the script"""
+    out = []
+    for i in range(n):
+        out.append(f'<rect class="st-dot" data-i="{i}" x="{W / 2 - n * 22 + i * 44}" y="48" width="36" height="22" '
+                   f'fill="#000" fill-opacity="0" style="cursor:pointer"/>')
+    x = 20
+    for bid, label, w in [('st-home', '⟲ 重来', 92), ('st-prev', '◀ 上一步', 112), ('st-next', '下一步 ▶', 112)]:
+        out.append(f'<g id="{bid}" style="cursor:pointer"><rect x="{x}" y="40" width="{w - 10}" height="32" rx="7" '
+                   f'fill="{"#b8860b" if bid == "st-next" else "#ffffff"}" stroke="#b8860b" stroke-width="1.5"/>'
+                   f'<text x="{x + (w - 10) / 2}" y="61" font-size="15" text-anchor="middle" font-weight="600" '
+                   f'fill="{"#ffffff" if bid == "st-next" else "#b8860b"}">{label}</text></g>')
+        x += w
+    out.append(f'<text x="{W - 20}" y="64" font-size="12" fill="{GREY}" text-anchor="end">'
+               '浏览器里直接打开本 SVG：点按钮或圆点，或按 → / 空格 / ←</text>')
+    out.append('<script type="text/javascript"><![CDATA[' + STEP_JS + ']]></script>')
+    return out
+
+
 # --------------------------------------------------------------------------- animation
-T = 5.0   # seconds per step
 
 IDLE_CH = {
     7: dict(hcchar=CH7_HCCHAR, hcsplt=0, hctsiz=CH7_HCTSIZ, hcint=0x12, mask=MASK_STD, st='armed',
@@ -550,8 +603,7 @@ def anim_figure():
     W, H = 1760, 1120
     N = len(STEPS)
     s = Svg(W, H)
-    s.text(W / 2, 38, 'DWC2 热插拔逐步动画：通道寄存器 → 内存队列 → 处理它的内核线程（自动播放，每步 5 秒）',
-           24, INK, weight='600', anchor='middle')
+    s.text(20, 30, 'DWC2 热插拔逐步动画：通道寄存器 → 内存队列 → 处理它的内核线程', 22, INK, weight='600')
     # step dots
     for i in range(N):
         s.rect(W / 2 - N * 22 + i * 44, 52, 36, 14, '#e5e5e5', '#bbb', rx=7, sw=1)
@@ -675,21 +727,10 @@ def anim_figure():
             colr = {'irq': RED, 'hub': RED, 'sys': PURP, 'dly': ORANGE}[k]
             o.path([(CX, y0), (CX - 15, y0), (CX - 15, y1), (MX + MW - 10, y1)], colr, sw=3)
         s.markers |= o.markers
-        if i == 0:
-            vals, kt = '1;0', f'0;{1 / N:.5f}'
-            init = '1'
-        elif i == N - 1:
-            vals, kt = '0;1', f'0;{i / N:.5f}'
-            init = '0'
-        else:
-            vals, kt = '0;1;0', f'0;{i / N:.5f};{(i + 1) / N:.5f}'
-            init = '0'
-        anim = (f'<animate attributeName="opacity" calcMode="discrete" dur="{N * T:g}s" '
-                f'repeatCount="indefinite" values="{vals}" keyTimes="{kt}"/>')
-        return f'<g opacity="{init}">{anim}\n' + '\n'.join(o.o) + '\n</g>'
+        return step_group(i, N, o.o)
 
     overlays = [overlay(i, st) for i, st in enumerate(STEPS)]
-    s.o = base_frames + overlays
+    s.o = base_frames + overlays + stepper_controls(W, N)
     # legend
     s.text(20, H - 6, '图例：绿 = 布防中（通道在总线上轮询）　红 = 已停等 CPU 取结果　蓝 = CPU 原地忙等（同步控制传输）　橙 = 复位　灰 = 空闲；'
            '* 值见静态图说明', 13, GREY)
@@ -981,8 +1022,8 @@ def kbd_anim_figure():
     W, H = 1900, 1150
     N = len(KSTEPS)
     s = Svg(W, H)
-    s.text(W / 2, 38, 'USB 键盘中断传输逐步动画（3B+ 真机，罗技接收器经 LAN7515 TT）：ch6 寄存器 → 内存队列 → 内核线程',
-           23, INK, weight='600', anchor='middle')
+    s.text(20, 30, 'USB 键盘中断传输逐步动画（3B+ 真机，罗技接收器经 LAN7515 TT）：ch6 寄存器 → 内存队列 → 内核线程',
+           22, INK, weight='600')
     for i in range(N):
         s.rect(W / 2 - N * 22 + i * 44, 52, 36, 14, '#e5e5e5', '#bbb', rx=7, sw=1)
     s.rect(20, 76, W - 40, 96, '#fffdf5', YEL, rx=8, sw=1.6)
@@ -1135,17 +1176,225 @@ def kbd_anim_figure():
         for a, b, c in st['arrows']:
             arrow(o, a, b, c)
         s.markers |= o.markers
-        if i == 0:
-            vals, kt, init = '1;0', f'0;{1 / N:.5f}', '1'
-        elif i == N - 1:
-            vals, kt, init = '0;1', f'0;{i / N:.5f}', '0'
-        else:
-            vals, kt, init = '0;1;0', f'0;{i / N:.5f};{(i + 1) / N:.5f}', '0'
-        an = (f'<animate attributeName="opacity" calcMode="discrete" dur="{N * T:g}s" '
-              f'repeatCount="indefinite" values="{vals}" keyTimes="{kt}"/>')
-        return f'<g opacity="{init}">{an}\n' + '\n'.join(o.o) + '\n</g>'
+        return step_group(i, N, o.o)
 
-    s.o = base + [overlay(i, st) for i, st in enumerate(KSTEPS)]
+    s.o = base + [overlay(i, st) for i, st in enumerate(KSTEPS)] + stepper_controls(W, N)
+    return s.render()
+
+
+# --------------------------------------------------------------------------- ch6 keyboard / mouse timeline
+KB, MS = BLUE, TEAL
+TL_LANES = [('tick', '时钟 tick · delayed_head', 'cpu0 每 10 ms 摘到期项'),
+            ('per', 'dwc2_periodic_wq', '1 个 kworker：跑 [i].retry_work'),
+            ('ch6', 'ch6 归属', 'interrupt_rx_inflight'),
+            ('bus', '总线：split 事务', '高速 SS/CS ↔ TT ↔ 全速'),
+            ('irq', 'cpu0 IRQ 9', 'dwc2_irq（快速路径）'),
+            ('sys', 'system_wq', '4 个 kworker：rx_complete'),
+            ('kwq', 'usbkbd_wq', 'usbkbd_rx_work'),
+            ('mwq', 'usbmouse_wq', 'usbmouse_rx_work'),
+            ('r0', 'interrupt_rx[0] 键盘', '请求状态'),
+            ('r1', 'interrupt_rx[1] 鼠标', '请求状态')]
+ST_FILL = {'wait': ('#f0f0f0', '#999', '等 tick'), 'pend': (YEL_L, YEL, 'pending：等 ch6'),
+           'fly': (None, None, 'inflight'), 'give': (GREEN_L, GREEN, '回调'),
+           'drv': ('#ffffff', GREEN, 'URB 归驱动')}
+
+
+def split_pair(seg, who, s0, result):
+    """events of one SSPLIT/CSPLIT pair starting at slot s0: returns bus chips + irq spikes"""
+    c = KB if who == 0 else MS
+    return [('chip', 'bus', seg, s0 + 0.05, 'SS/ACK', c), ('chip', 'bus', seg, s0 + 1.2, 'TT:IN', c),
+            ('chip', 'bus', seg, s0 + 2.3, f'CS/{result}', RED if result != 'NAK' else c),
+            ('spike', 'irq', seg, s0 + 0.55, 'ACK', RED), ('fast', 'irq', seg, s0 + 0.6, s0 + 1.4, '忙等 2 微帧', RED),
+            ('spike', 'irq', seg, s0 + 2.75, result, RED)]
+
+
+def tl_events():
+    E = []
+    # ---- segment 0: tick k, both idle
+    E += [('mark', 'tick', 0, 0.2, '①', GREEN),
+          ('bar', 'per', 0, 0.4, 1.4, '[0]', ORANGE), ('bar', 'per', 0, 1.45, 2.3, '[1]', ORANGE),
+          ('call', 'per', 0, 0.9, '②'), ('call', 'per', 0, 1.9, '③'),
+          ('own', 'ch6', 0, 1.4, 5.0, '键盘 [0]', KB), ('own', 'ch6', 0, 5.0, 8.7, '鼠标 [1]', MS)]
+    E += split_pair(0, 0, 1.5, 'NAK') + split_pair(0, 1, 5.1, 'NAK')
+    E += [('bar', 'sys', 0, 4.35, 5.0, '#0', PURP), ('call', 'sys', 0, 4.7, '④'),
+          ('bar', 'sys', 0, 7.95, 8.7, '#1', PURP), ('call', 'sys', 0, 8.3, '⑤'),
+          ('hand', 0, 5.0, MS), ('st', 'r0', 0, 0, 0.4, 'wait'), ('st', 'r0', 0, 0.4, 1.4, 'pend'),
+          ('st', 'r0', 0, 1.4, 5.0, 'fly'), ('st', 'r0', 0, 5.0, 11, 'wait'),
+          ('st', 'r1', 0, 0, 1.45, 'wait'), ('st', 'r1', 0, 1.45, 5.0, 'pend'), ('st', 'r1', 0, 5.0, 8.7, 'fly'),
+          ('st', 'r1', 0, 8.7, 11, 'wait')]
+    # ---- segment 1: tick k+1, keyboard has data (E pressed)
+    E += [('mark', 'tick', 1, 0.2, '⑥', GREEN),
+          ('bar', 'per', 1, 0.4, 1.4, '[0]', ORANGE), ('bar', 'per', 1, 1.45, 2.3, '[1]', ORANGE),
+          ('own', 'ch6', 1, 1.4, 5.0, '键盘 [0]', KB), ('own', 'ch6', 1, 5.0, 8.7, '鼠标 [1]', MS),
+          ('own', 'ch6', 1, 8.7, 12.4, '键盘 [0] DATA1', KB)]
+    E += split_pair(1, 0, 1.5, '8 B') + split_pair(1, 1, 5.1, 'NAK') + split_pair(1, 0, 8.8, 'NAK')
+    E += [('bar', 'sys', 1, 4.35, 6.3, '#2 数据', PURP), ('call', 'sys', 1, 5.6, '⑦'),
+          ('bar', 'kwq', 1, 6.3, 7.6, 'rx_work', GREEN), ('call', 'kwq', 1, 6.95, '⑧'),
+          ('mark2', 'kwq', 1, 7.6, 'submit', GREEN), ('call', 'r0', 1, 8.1, '⑨'),
+          ('bar', 'sys', 1, 7.95, 8.7, '#3', PURP), ('call', 'sys', 1, 8.3, '⑩'),
+          ('bar', 'sys', 1, 11.65, 12.4, '#0', PURP), ('call', 'sys', 1, 12.0, '⑪'),
+          ('hand', 1, 5.0, MS), ('hand', 1, 8.7, KB),
+          ('st', 'r0', 1, 0, 0.4, 'wait'), ('st', 'r0', 1, 0.4, 1.4, 'pend'), ('st', 'r0', 1, 1.4, 5.0, 'fly'),
+          ('st', 'r0', 1, 5.0, 6.3, 'give'), ('st', 'r0', 1, 6.3, 7.6, 'drv'), ('st', 'r0', 1, 7.6, 8.7, 'pend'),
+          ('st', 'r0', 1, 8.7, 12.4, 'fly'), ('st', 'r0', 1, 12.4, 14, 'wait'),
+          ('st', 'r1', 1, 0, 1.45, 'wait'), ('st', 'r1', 1, 1.45, 5.0, 'pend'), ('st', 'r1', 1, 5.0, 8.7, 'fly'),
+          ('st', 'r1', 1, 8.7, 14, 'wait')]
+    # ---- segment 2: tick k+2, the mouse retry_work was queued first last round, mouse has data
+    E += [('mark', 'tick', 2, 0.2, '⑫', GREEN),
+          ('bar', 'per', 2, 0.4, 1.4, '[1]', ORANGE), ('bar', 'per', 2, 1.45, 2.3, '[0]', ORANGE),
+          ('own', 'ch6', 2, 1.4, 5.0, '鼠标 [1]', MS), ('own', 'ch6', 2, 5.0, 8.7, '键盘 [0]', KB),
+          ('own', 'ch6', 2, 8.7, 12.4, '鼠标 [1]', MS)]
+    E += split_pair(2, 1, 1.5, '数据') + split_pair(2, 0, 5.1, 'NAK') + split_pair(2, 1, 8.8, 'NAK')
+    E += [('bar', 'sys', 2, 4.35, 6.3, '#1 数据', PURP), ('call', 'sys', 2, 5.6, '⑬'),
+          ('bar', 'mwq', 2, 6.3, 7.6, 'rx_work', MS), ('call', 'mwq', 2, 6.95, '⑭'),
+          ('mark2', 'mwq', 2, 7.6, 'submit', MS),
+          ('bar', 'sys', 2, 7.95, 8.7, '#2', PURP), ('call', 'sys', 2, 8.3, '⑮'),
+          ('bar', 'sys', 2, 11.65, 12.4, '#3', PURP),
+          ('hand', 2, 5.0, KB), ('hand', 2, 8.7, MS),
+          ('st', 'r1', 2, 0, 0.4, 'wait'), ('st', 'r1', 2, 0.4, 1.4, 'pend'), ('st', 'r1', 2, 1.4, 5.0, 'fly'),
+          ('st', 'r1', 2, 5.0, 6.3, 'give'), ('st', 'r1', 2, 6.3, 7.6, 'drv'), ('st', 'r1', 2, 7.6, 8.7, 'pend'),
+          ('st', 'r1', 2, 8.7, 12.4, 'fly'), ('st', 'r1', 2, 12.4, 14, 'wait'),
+          ('st', 'r0', 2, 0, 1.45, 'wait'), ('st', 'r0', 2, 1.45, 5.0, 'pend'), ('st', 'r0', 2, 5.0, 8.7, 'fly'),
+          ('st', 'r0', 2, 8.7, 14, 'wait')]
+    return E
+
+
+TL_SEGS = [('tick k：两个都没有新数据（各一对 split，都 NAK）', 11),
+           ('tick k+1：按下 E，键盘带回数据', 14),
+           ('tick k+2：移动鼠标，这次鼠标先跑', 14)]
+TL_NOTES = [
+    ['① 两个 retry_work 同一 tick 到期：到期相同的按挂入顺序排（workqueue.c:192），',
+     '   依次进 dwc2_periodic_wq；它只有 1 个 kworker，两项按序执行',
+     '② [0]：pending=1 → schedule_locked 从 rotate 找到 [0] → 写 ch6 发 SSPLIT，rotate=1',
+     '③ [1]：pending=1，但 interrupt_rx_inflight ≥ 0 → 直接返回，鼠标留在 pending',
+     '④ CSPLIT 回 NAK → rx_complete：放开 ch6、[0].retry_work +1 tick，',
+     '   再 schedule_locked → 从 rotate=1 找到 [1]，鼠标立刻接手 ch6',
+     '⑤ 鼠标也 NAK：放开 ch6、[1].retry_work +1；没人 pending，ch6 空闲'],
+    ['⑥ [0] 的 retry_work 上一轮先挂回，这一 tick 仍是键盘先',
+     '⑦ CSPLIT 带回 8 字节：rx_complete 先放开 ch6，让 pending 的鼠标接手；',
+     '   放锁后 giveback → URB 回调 usbkbd_irq_complete → queue_work(usbkbd_wq)',
+     '⑧ usbkbd_rx_work：报告差分 → consoleintr(\'e\')、evdev EV_KEY 18',
+     '⑨ usb_submit_urb：[0] pending=1，但鼠标正占着 ch6 → 等（不用等 tick）',
+     '⑩ 鼠标 NAK → 放开 ch6 → schedule_locked 立刻把 ch6 交给 [0]（DATA1）',
+     '⑪ E 还按着、报告没变 → NAK：[0].retry_work +1 tick（这回比鼠标晚挂）'],
+    ['⑫ 上一轮鼠标的 retry_work 先挂回，这一 tick 鼠标先跑：rotate=2，[0] 等',
+     '⑬ 鼠标带回位移报告：放开 ch6 → [0] 接手；giveback → usbmouse_irq_complete',
+     '   → queue_work(usbmouse_wq)',
+     '⑭ usbmouse_rx_work：REL_X / REL_Y + EV_SYN；重提交时 ch6 被键盘',
+     '   占着 → pending',
+     '⑮ 键盘 NAK → 放开 ch6 → [1] 接手；鼠标 NAK → retry +1 tick',
+     '谁先跑：看上一轮谁先挂回 retry_work；同时 pending 时由 rotate 轮转'],
+]
+
+
+def timeline_figure():
+    SW, LX, X0, GAP = 58, 20, 300, 80
+    seg_x, x = [], X0
+    for _, n in TL_SEGS:
+        seg_x.append(x)
+        x += n * SW + GAP
+    W = x - GAP + 30
+    LH, Y0 = 64, 170
+    lane_y = {k: Y0 + i * LH for i, (k, _, _) in enumerate(TL_LANES)}
+    YE = Y0 + len(TL_LANES) * LH
+    H = YE + 214
+    s = Svg(W, H)
+    s.text(LX, 36, 'ch6 上键盘和鼠标轮流：同一个罗技接收器的两个 boot 接口共用一个通道（3B+，经 LAN7515 TT split）', 24, INK,
+           weight='600')
+    s.text(LX, 64, '横轴是事件顺序，不是比例时间：一段之内，微帧级事件（125 µs）和线程调度（未测）画在同一刻度上；段与段之间约 10 ms（一个 tick）。'
+           '依据 dwc2.c:996（schedule_locked）、1027（release）、1368（retry_work）、1393–1515（rx_complete）、workqueue.c:189–266', 14, GREY)
+    s.lines(LX, 92, ['规则：ch6 同时只给一个 interrupt_rx[i]。只在两个时刻交接：放开 ch6 时（rx_complete 拿到数据或 NAK）和请求变成 pending 时'
+                     '（retry_work 到期、usb_submit_urb），两处都调 schedule_locked，从 rotate 开始找下一个 pending。'], 15)
+    s.text(LX, 118, '颜色：蓝 = 键盘 interrupt_rx[0]　青 = 鼠标 interrupt_rx[1]　红 = 硬中断　紫 = system_wq　橙 = dwc2_periodic_wq　绿 = 驱动队列', 14, GREY)
+    # lanes
+    for i, (k, name, sub) in enumerate(TL_LANES):
+        y = lane_y[k]
+        s.rect(LX, y + 2, W - 2 * LX, LH - 4, '#fafafa' if i % 2 else '#ffffff', '#eee', rx=4, sw=1)
+        col = {'r0': KB, 'r1': MS, 'irq': RED, 'sys': PURP, 'per': ORANGE, 'kwq': GREEN, 'mwq': MS,
+               'tick': GREEN}.get(k, INK)
+        s.text(LX + 12, y + 28, name, 15, col, weight='600')
+        s.text(LX + 12, y + 48, sub, 12, GREY)
+    for si, ((title, n), sx) in enumerate(zip(TL_SEGS, seg_x)):
+        s.rect(sx - 6, Y0 - 34, n * SW + 12, YE - Y0 + 38, 'none', '#bbb', rx=6, sw=1, dash='4 4')
+        s.text(sx, Y0 - 12, title, 15, INK, weight='600')
+        s.add(f'<line x1="{sx + 0.2 * SW}" y1="{Y0}" x2="{sx + 0.2 * SW}" y2="{YE}" stroke="{GREEN}" '
+              f'stroke-width="1.5" stroke-dasharray="6 4"/>')
+        if si:
+            bx = sx - GAP / 2
+            s.text(bx, Y0 + (YE - Y0) / 2, '≈10 ms', 13, GREY, anchor='middle')
+            s.add(f'<path d="M{bx - 8},{Y0 + 10} l16,-10 M{bx - 8},{YE} l16,-10" stroke="#999" stroke-width="2"/>')
+
+    def X(seg, sl):
+        return seg_x[seg] + sl * SW
+
+    for e in tl_events():
+        kind = e[0]
+        if kind == 'own':
+            _, ln, seg, a, b, lab, c = e
+            y = lane_y[ln]
+            s.rect(X(seg, a), y + 12, (b - a) * SW - 2, LH - 24, c, c, rx=6, sw=1)
+            s.text(X(seg, a) + 8, y + 37, lab, 14, '#ffffff', weight='600')
+        elif kind == 'bar':
+            _, ln, seg, a, b, lab, c = e
+            y = lane_y[ln]
+            s.rect(X(seg, a), y + 16, (b - a) * SW - 2, LH - 32, '#ffffff', c, rx=5, sw=1.8)
+            s.text(X(seg, a) + 5, y + 37, lab, 12, c, weight='600')
+        elif kind == 'st':
+            _, ln, seg, a, b, st = e
+            y = lane_y[ln]
+            fill, stroke, lab = ST_FILL[st]
+            c = KB if ln == 'r0' else MS
+            if st == 'fly':
+                fill, stroke = (BLUE_L if ln == 'r0' else TEAL_L), c
+            s.rect(X(seg, a), y + 14, (b - a) * SW - 2, LH - 28, fill, stroke, rx=4, sw=1.2)
+            if (b - a) * SW > 60:
+                s.text(X(seg, a) + 6, y + 37, lab, 12, stroke if st != 'wait' else GREY)
+        elif kind == 'chip':
+            _, ln, seg, a, lab, c = e
+            y = lane_y[ln]
+            w = int(sum(_w(ch) for ch in lab) * 12) + 12
+            s.rect(X(seg, a), y + 18, w, 26, '#ffffff', c, rx=13, sw=1.4)
+            s.text(X(seg, a) + w / 2, y + 36, lab, 12, c, anchor='middle')
+        elif kind == 'spike':
+            _, ln, seg, a, lab, c = e
+            y = lane_y[ln]
+            xx = X(seg, a)
+            s.add(f'<path d="M{xx},{y + 54} L{xx},{y + 10}" stroke="{c}" stroke-width="3"/>')
+            s.text(xx + 4, y + 20, lab, 11, c, weight='600')
+        elif kind == 'fast':
+            _, ln, seg, a, b, lab, c = e
+            y = lane_y[ln]
+            s.rect(X(seg, a), y + 30, (b - a) * SW, 18, RED_L, c, rx=3, sw=1)
+            s.text(X(seg, a) + 3, y + 43, lab, 10, c)
+        elif kind == 'mark':
+            _, ln, seg, a, lab, c = e
+            y = lane_y[ln]
+            s.add(f'<circle cx="{X(seg, a)}" cy="{y + 32}" r="13" fill="{c}"/>')
+            s.text(X(seg, a), y + 37, lab, 14, '#ffffff', weight='600', anchor='middle')
+            s.text(X(seg, a) + 20, y + 30, '两个 retry_work 到期', 12, c)
+            s.text(X(seg, a) + 20, y + 47, '→ queue_work(periodic)', 12, c)
+        elif kind == 'mark2':
+            _, ln, seg, a, lab, c = e
+            y = lane_y[ln]
+            s.path([(X(seg, a), y + 32), (X(seg, a), lane_y['r0' if ln == 'kwq' else 'r1'] + 14)], c, sw=2)
+            s.text(X(seg, a) + 4, y + 56, 'usb_submit_urb', 11, c)
+        elif kind == 'call':
+            _, ln, seg, a, lab = e
+            y = lane_y[ln]
+            s.text(X(seg, a), y + 12, lab, 15, INK, weight='600', anchor='middle')
+        elif kind == 'hand':
+            _, seg, a, c = e
+            xx = X(seg, a)
+            s.path([(xx, lane_y['sys'] + 16), (xx, lane_y['ch6'] + LH - 10)], c, sw=2.4)
+            s.text(xx + 4, lane_y['bus'] + 60, 'schedule_locked', 11, c)
+    # notes
+    for si, sx in enumerate(seg_x):
+        n = TL_SEGS[si][1]
+        s.rect(sx - 6, YE + 14, n * SW + 12, 186, '#fffdf5', YEL, rx=6, sw=1.2)
+        s.lines(sx + 6, YE + 40, TL_NOTES[si], 13, gap=19)
+    s.lines(LX, YE + 40, [('对照 Linux dwc2：', INK), '每个端点一个 QH，', '从通道池按帧借通道；',
+                          '键盘、鼠标可在', '同一帧各占一个通道，', '不用互相等；', 'SOF 中断推进 split，', 'NAK 不唤醒线程。'],
+            13, gap=22, fill=GREY)
     return s.render()
 
 
@@ -1157,7 +1406,9 @@ def main():
         f.write(anim_figure())
     with open(os.path.join(IMG, 'dwc2-kbd-intr-anim.svg'), 'w', encoding='utf-8') as f:
         f.write(kbd_anim_figure())
-    print('wrote dwc2-hotplug-channels.svg, dwc2-hotplug-channels-anim.svg, dwc2-kbd-intr-anim.svg')
+    with open(os.path.join(IMG, 'dwc2-ch6-kbd-mouse-timeline.svg'), 'w', encoding='utf-8') as f:
+        f.write(timeline_figure())
+    print('wrote dwc2-hotplug-channels.svg, dwc2-hotplug-channels-anim.svg, dwc2-kbd-intr-anim.svg, dwc2-ch6-kbd-mouse-timeline.svg')
 
 
 if __name__ == '__main__':

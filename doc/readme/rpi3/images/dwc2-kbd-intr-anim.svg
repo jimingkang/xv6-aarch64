@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="1900" height="1150" viewBox="0 0 1900 1150" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif">
 <defs><marker id="a2e8b3e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b3e"/></marker><marker id="a8e44ad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker><marker id="aa0661a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a0661a"/></marker><marker id="ad0312d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d0312d"/></marker></defs>
 <rect width="100%" height="100%" fill="#ffffff"/>
-<text x="950.0" y="38" font-size="23" fill="#222222" font-weight="600" text-anchor="middle">USB 键盘中断传输逐步动画（3B+ 真机，罗技接收器经 LAN7515 TT）：ch6 寄存器 → 内存队列 → 内核线程</text>
+<text x="20" y="30" font-size="22" fill="#222222" font-weight="600">USB 键盘中断传输逐步动画（3B+ 真机，罗技接收器经 LAN7515 TT）：ch6 寄存器 → 内存队列 → 内核线程</text>
 <rect x="686.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
 <rect x="730.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
 <rect x="774.0" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
@@ -72,7 +72,7 @@
 <text x="1166" y="884" font-size="16" fill="#555555" font-weight="600">读者：控制台 tty / evdev 进程</text>
 <text x="20" y="1030" font-size="13" fill="#555555">QEMU 没有 TT：通道直接回 HCINT6 = 0x03（XFERCOMPL | CHHLTD），第 3–4 步不出现（qemu-usbkbd-trace2.log L202–212）。　TT 还没结果时 CSPLIT 回 NYET（0x42）：快速路径在同一帧内最多重发 3 次（dwc2.c:1094）。</text>
 <text x="20" y="1054" font-size="13" fill="#555555">颜色：红 = 硬中断　橙 = 定时 / dwc2_periodic_wq　紫 = system_wq　绿 = usbkbd_wq / DMA　白底内存行 = 这一步改了它；粗框线程 = 这一步在干活；寄存器值带 * 的按代码推算。</text>
-<g opacity="1"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="1;0" keyTimes="0;0.08333"/>
+<g class="stp" data-i="0" display="inline">
 <rect x="686.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">0 等 bInterval：ch6 空闲，键盘的 retry_work 挂在定时链表上</text>
 <text x="40" y="136" font-size="14" fill="#555555">上一次轮询拿到 NAK（没有新按键）后，rx_complete 放开 ch6，mod_delayed_work(dwc2_periodic_wq, retry_work, 1)：</text>
@@ -153,8 +153,9 @@
 <text x="1166" y="836" font-size="14" fill="#555555">SLEEPING</text>
 <text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
 <path d="M1152,394.0 L1120,394.0 L1120,291 L1090,291" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 1 / 12 步</text>
 </g>
-<g opacity="0"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.08333;0.16667"/>
+<g class="stp" data-i="1" display="none">
 <rect x="730.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">1 tick 到期：retry_work 从 delayed_head 摘下，排进 dwc2_periodic_wq</text>
 <text x="40" y="136" font-size="14" fill="#555555">workqueue_timer_tick() 持 delayed_lock 摘下到期项，放锁后 queue_work(due-&gt;target, &amp;due-&gt;work)：</text>
@@ -237,8 +238,9 @@
 <text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
 <text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
 <path d="M1840,446 L1840,454" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 2 / 12 步</text>
 </g>
-<g opacity="0"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.16667;0.25000"/>
+<g class="stp" data-i="2" display="none">
 <rect x="774.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">2 periodic kworker：pending=1 → 轮转选中 [0] → 写 ch6 发 SSPLIT</text>
 <text x="40" y="136" font-size="14" fill="#555555">dwc2_interrupt_retry_work 持 usb_lock：[0].pending=1 → schedule_locked 从 rotate 开始找到 [0]，inflight=1 →</text>
@@ -322,8 +324,9 @@
 <text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
 <path d="M1152,514.0 L1120,514.0 L1120,291 L1090,291" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
 <path d="M612,291 L580,291 L580,325 L548,325" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 3 / 12 步</text>
 </g>
-<g opacity="0"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.25000;0.33333"/>
+<g class="stp" data-i="3" display="none">
 <rect x="818.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">3 TT 回 ACK：SSPLIT 被接受，通道停下 → IRQ 9</text>
 <text x="40" y="136" font-size="14" fill="#555555">LAN7515 的事务翻译器（TT）收下请求，回 ACK。通道置 HCINT6 = ACK | CHHLTD = 0x22，经 HAINT bit 6、</text>
@@ -406,8 +409,9 @@
 <text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
 <text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
 <path d="M546,523 L580,523 L580,539 L610,539" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 4 / 12 步</text>
 </g>
-<g opacity="0"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.33333;0.41667"/>
+<g class="stp" data-i="4" display="none">
 <rect x="862.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">4 IRQ 快速路径：等满 2 个微帧，同一个通道改发 CSPLIT</text>
 <text x="40" y="136" font-size="14" fill="#555555">dwc2_interrupt_rx_irq_fast 持 usb_lock：ACK 且 complete_split=0 → 置 1、记 ssplit_ack_frame；dwc2_wait_frame_delta 在</text>
@@ -491,8 +495,9 @@
 <text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
 <path d="M1152,282.0 L1120,282.0 L1120,291 L1090,291" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
 <path d="M612,291 L580,291 L580,391 L548,391" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 5 / 12 步</text>
 </g>
-<g opacity="0"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.41667;0.50000"/>
+<g class="stp" data-i="5" display="none">
 <rect x="906.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">5 按下 E：键盘回 8 字节，CSPLIT 把它带回，DMA 进 kbd-&gt;report</text>
 <text x="40" y="136" font-size="14" fill="#555555">全速线上 TT 发 IN，键盘回 DATA0：00 00 08 00 00 00 00 00（修饰键 0，键码 0x08 = E）。CSPLIT 从 TT 取回这 8 字节，</text>
@@ -574,8 +579,9 @@
 <text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
 <text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
 <path d="M546,655 L580,655 L580,787 L610,787" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 6 / 12 步</text>
 </g>
-<g opacity="0"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.50000;0.58333"/>
+<g class="stp" data-i="6" display="none">
 <rect x="950.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">6 IRQ 9：这回是数据，屏蔽 ch6、排工单到 system_wq</text>
 <text x="40" y="136" font-size="14" fill="#555555">快速路径只管 SSPLIT 的 ACK 和窗口内的 NYET，这里返回 0。dwc2_irq 接着 HAINTMSK &amp;= ~0x40、dwc2_irq_pending |= 0x40，</text>
@@ -660,8 +666,9 @@
 <text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
 <path d="M1152,282.0 L1120,282.0 L1120,539 L1090,539" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
 <path d="M1840,334 L1840,582" fill="none" stroke="#d0312d" stroke-width="3" marker-end="url(#ad0312d)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 7 / 12 步</text>
 </g>
-<g opacity="0"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.58333;0.66667"/>
+<g class="stp" data-i="7" display="none">
 <rect x="994.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">7 system_wq kworker：rx_complete 读结果、放开 ch6</text>
 <text x="40" y="136" font-size="14" fill="#555555">dwc2_interrupt_urb_work → dwc2_interrupt_rx_complete 持 usb_lock：确认 ch6 归 [0] 且 pending bit 6 置着，读清 HCINT6；</text>
@@ -741,8 +748,9 @@
 <text x="1166" y="836" font-size="14" fill="#555555">SLEEPING  sleep(wq)</text>
 <text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
 <path d="M1152,652.0 L1120,652.0 L1120,539 L1090,539" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 8 / 12 步</text>
 </g>
-<g opacity="0"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.66667;0.75000"/>
+<g class="stp" data-i="8" display="none">
 <rect x="1038.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">8 URB 回调：usb_hcd_giveback_urb 把 URB 交还驱动，调 usbkbd_irq_complete</text>
 <text x="40" y="136" font-size="14" fill="#555555">giveback 持 urb-&gt;lock：SUBMITTED → IDLE、status=0、actual_length=8、completing=1，取出 complete 指针后放锁再调用。</text>
@@ -827,8 +835,9 @@
 <text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
 <path d="M1152,652.0 L1120,652.0 L1120,663 L1090,663" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
 <path d="M1840,722 L1840,730" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 9 / 12 步</text>
 </g>
-<g opacity="0"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.75000;0.83333"/>
+<g class="stp" data-i="9" display="none">
 <rect x="1082.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">9 usbkbd_wq kworker：和上一份报告做差分 → E 按下</text>
 <text x="40" y="136" font-size="14" fill="#555555">usbkbd_rx_work：报告 [0 0 8 0 0 0 0 0] 与 previous 比，0x08 是新键 → usbkbd_key → consoleintr('e')（控制台回显、</text>
@@ -910,8 +919,9 @@
 <text x="1166" y="920" font-size="14" fill="#222222" font-weight="600">tty 回显 e；evdev：EV_KEY 18 1、EV_SYN</text>
 <path d="M1152,790.0 L1120,790.0 L1120,911 L1090,911" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
 <path d="M1840,850 L1840,858" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 10 / 12 步</text>
 </g>
-<g opacity="0"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="0;1;0" keyTimes="0;0.83333;0.91667"/>
+<g class="stp" data-i="10" display="none">
 <rect x="1126.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">10 重提交：同一个 URB 立刻再进 interrupt_rx[0]，ch6 马上发下一次 SSPLIT</text>
 <text x="40" y="136" font-size="14" fill="#555555">usb_submit_urb(kbd-&gt;irq_urb) → dwc2_submit_urb：memset report、pending=1 → schedule_locked 选中 [0] → SSPLIT，</text>
@@ -995,8 +1005,9 @@
 <text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
 <path d="M1152,790.0 L1120,790.0 L1120,663 L1090,663" fill="none" stroke="#2e8b3e" stroke-width="3" marker-end="url(#a2e8b3e)"/>
 <path d="M612,291 L580,291 L580,325 L548,325" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 11 / 12 步</text>
 </g>
-<g opacity="0"><animate attributeName="opacity" calcMode="discrete" dur="60s" repeatCount="indefinite" values="0;1" keyTimes="0;0.91667"/>
+<g class="stp" data-i="11" display="none">
 <rect x="1170.0" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">11 没有新按键：CSPLIT 拿回 NAK，挂 retry_work，回到第 0 步</text>
 <text x="40" y="136" font-size="14" fill="#555555">键盘回 NAK，CSPLIT 带回 HCINT6 = NAK | CHHLTD = 0x12。快速路径不管 NAK → system_wq → rx_complete 走 NAK 分支：</text>
@@ -1087,5 +1098,44 @@
 <text x="1166" y="920" font-size="14" fill="#555555">睡在 read() / poll() 上</text>
 <path d="M1152,652.0 L1120,652.0 L1120,291 L1090,291" fill="none" stroke="#8e44ad" stroke-width="3" marker-end="url(#a8e44ad)"/>
 <path d="M1840,582 L1840,446" fill="none" stroke="#a0661a" stroke-width="3" marker-end="url(#aa0661a)"/>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 12 / 12 步</text>
 </g>
+<rect class="st-dot" data-i="0" x="686.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="1" x="730.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="2" x="774.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="3" x="818.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="4" x="862.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="5" x="906.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="6" x="950.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="7" x="994.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="8" x="1038.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="9" x="1082.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="10" x="1126.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="11" x="1170.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<g id="st-home" style="cursor:pointer"><rect x="20" y="40" width="82" height="32" rx="7" fill="#ffffff" stroke="#b8860b" stroke-width="1.5"/><text x="61.0" y="61" font-size="15" text-anchor="middle" font-weight="600" fill="#b8860b">⟲ 重来</text></g>
+<g id="st-prev" style="cursor:pointer"><rect x="112" y="40" width="102" height="32" rx="7" fill="#ffffff" stroke="#b8860b" stroke-width="1.5"/><text x="163.0" y="61" font-size="15" text-anchor="middle" font-weight="600" fill="#b8860b">◀ 上一步</text></g>
+<g id="st-next" style="cursor:pointer"><rect x="224" y="40" width="102" height="32" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1.5"/><text x="275.0" y="61" font-size="15" text-anchor="middle" font-weight="600" fill="#ffffff">下一步 ▶</text></g>
+<text x="1880" y="64" font-size="12" fill="#555555" text-anchor="end">浏览器里直接打开本 SVG：点按钮或圆点，或按 → / 空格 / ←</text>
+<script type="text/javascript"><![CDATA[
+(function(){
+  var g=[].slice.call(document.querySelectorAll('g.stp')), i=0;
+  function show(n){
+    i=Math.max(0,Math.min(g.length-1,n));
+    g.forEach(function(e,k){e.setAttribute('display',k===i?'inline':'none');});
+  }
+  function on(id,f){var e=document.getElementById(id); if(e) e.addEventListener('click',f);}
+  on('st-next',function(){show(i+1);});
+  on('st-prev',function(){show(i-1);});
+  on('st-home',function(){show(0);});
+  [].slice.call(document.querySelectorAll('rect.st-dot')).forEach(function(e){
+    e.addEventListener('click',function(){show(+e.getAttribute('data-i'));});
+  });
+  document.addEventListener('keydown',function(ev){
+    if(ev.key==='ArrowRight'||ev.key===' '||ev.key==='PageDown'){show(i+1);ev.preventDefault();}
+    else if(ev.key==='ArrowLeft'||ev.key==='PageUp'){show(i-1);ev.preventDefault();}
+    else if(ev.key==='Home'){show(0);}
+  });
+  show(0);
+})();
+]]></script>
 </svg>
