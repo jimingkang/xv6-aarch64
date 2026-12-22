@@ -311,6 +311,17 @@ URB_IDLE ─────────────────────► URB_
 * **定时器管节拍，中断管完成（6f）。** USB 的“中断传输”其实是主机定时去问：设备不能主动发，只有收到 IN 令牌才回 NAK 或数据。中断只告诉 CPU“这一问做完了、结果是什么”；NAK 以后要是没人再发 IN，键盘就再也说不上话了。下一问什么时候发，由节拍决定：定时链表 → `dwc2_periodic_wq` 的 pid 8 → `rx_start` 写 CHENA。如果没有节拍、NAK 后立刻再问，ch6 会每 0.5 ms 左右转一圈，每圈 2 次 IRQ 9，空闲键盘每秒就有几千次中断，也违反端点描述符里的 bInterval（10 ms），还会挤占 TT 的周期带宽和组合设备另一个接口用 ch6 的机会。有数据时不等节拍：9b 由 usbkbd 在 `rx_work` 末尾立刻重新提交。
 * **周期 SSPLIT 没有握手。** ch6 的 SSPLIT 在线上只有 SPLIT + IN 两个令牌，`HCINT6 = 0x22` 是 DWC2 发完以后自己置的。ch0 控制传输的 SSPLIT 不一样，Hub 会真回 ACK。
 
+### 5.5 和 OHCI / EHCI / xHCI 对比：轮询由谁来做
+
+![USB 主机控制器对比：队列视角](images/usb-hc-compare-queues.svg)
+
+这张图沿用 5.4 的布局（寄存器 → 内存 → 执行者 → D+/D− 线），把同一只低速键盘、同一种按键分别放到 OHCI、EHCI、xHCI 和 DWC2 上走一遍，共 14 帧：每种控制器 4 帧（登记一次 → 空闲 NAK → 按下 l → CPU 收尾），DWC2 1 帧（详见 6f），最后 1 帧是对比表和 0–40 ms 时间线。OHCI / EHCI / xHCI 部分按规范和 Linux 驱动（ohci-hcd、ehci-hcd、xhci-hcd、usbhid）的做法画，本内核没有这些控制器。
+
+* **线上都一样。** 主机按 bInterval 发 IN，键盘没变化就回 NAK。USB 的“中断传输”在总线上永远是主机轮询。
+* **OHCI / EHCI / xHCI：轮询交给硬件。** 驱动只在内存里登记一次：OHCI 把 ED + TD 挂进 HCCA 中断表；EHCI 把 QH + qTD 挂进周期帧表，S-mask / C-mask 指明在哪个微帧发 SSPLIT、CSPLIT；xHCI 在传输环上放 TRB 再敲门铃，Interval 和 TT 信息写在 EP / Slot Context 里。之后硬件每帧自己读表、发令牌、做 split。NAK 时描述符不算完成，不产生中断，CPU 完全不知道。只有数据到了，硬件才 DMA 写缓冲、写回完成记录（DoneHead / qTD token / Transfer Event），发一次中断。
+* **DWC2：轮询的每一相都要 CPU。** DWC2 只有通道寄存器，没有周期调度表。本内核里“什么时候问”由定时链表 → `dwc2_periodic_wq`（pid 8）→ `rx_start` 写 CHENA 决定。SSPLIT 发完来一次 IRQ 9，快速路径里再写 CSPLIT；NAK 又来一次 IRQ 9，`system_wq` 读结果，把 `retry_work` 挂回定时链表。toggle 也由软件维护。空闲键盘每秒约 200 次 IRQ 9、200 次 kworker 唤醒；OHCI / EHCI / xHCI 是 0。
+* **`system_wq` 处理数据时，ch6 还能不能上报？** 键盘这一路不能。`dwc2_irq` 已经清掉 `HAINTMSK` bit 6，通道自己也停了（CHENA = 0）。`rx_complete` 里 `release_locked` 把 `interrupt_rx_inflight` 置为 −1；键盘的 URB 交给 usbkbd 以后，要等 `usbkbd_rx_work` 末尾（9b）重新提交，才会再次 pending。这段时间里 `schedule_locked` 只可能把 ch6 交给鼠标接口 `interrupt_rx[1]`，直到 `rx_start`（`dwc2.c:966`）重新布防时才打开 `HAINTMSK` bit 6。这期间的按键不会丢：键盘自己留着当前状态，下一次 IN 一到就回 DATA。OHCI / EHCI / xHCI 也一样：URB 回调没重新提交之前，ED / QH 上没有 TD / qTD，硬件也不会去问。
+
 ## 6. 插拔动画
 
 > 拔出和插回也已经合并进 5.4 节的全过程图（帧 10a–11b），那里用的是 trace2 里的低速键盘。本节的图用的是罗技接收器的日志，保留作参考。
@@ -352,6 +363,7 @@ rsvg-convert doc/readme/rpi3/images/dwc2-hotplug-channels.svg -o doc/readme/rpi3
 * `STEPS`：插拔动画，第 3 节；
 * `KSTEPS`：键盘动画，第 5 节；
 * `tl_events()`、`TL_NOTES`：键盘和鼠标轮流的时序图，5.3 节；
-* `CQ_STEPS`、`CQ_PK`、`CQ_DEV`：步骤 0–8 的队列视角，5.4 节。
+* `CQ_STEPS`、`CQ_PK`、`CQ_DEV`：全过程的队列视角，5.4 节；
+* `HC`、`HC_FR`、`CMP_ROWS`：OHCI / EHCI / xHCI 和 DWC2 的对比图，5.5 节。
 
 所有逐步播放的图，翻页都由 `stepper_controls()` 里的一小段脚本完成。改动时，表和文档要一起改。
