@@ -260,7 +260,7 @@ URB_IDLE ─────────────────────► URB_
 * 记录栏有 `interrupt_rx[1]`（鼠标接口；这只键盘只有一个 boot 接口，所以是空的，组合接收器会和 `[0]` 轮流占 ch6，见 5.3 节）和“ch6 归属”（`interrupt_rx_inflight` / `interrupt_rx_rotate` / `dwc2_irq_pending`）两行；
 * 9c 之后接上拔出（10a–10f）和插回（11a–11b）。键盘还是 trace2 里的这只低速键盘，挂在 Hub 口 3。带 `*` 的寄存器值是按代码推算的，不是日志里抄的。
 
-步骤 6、8、9、10、11 动作多，拆成 6a–6e（其中 6b、6c、7 各再拆成 3 帧，8a 拆成 2 帧，画出中断里的快速路径、慢路径和 kworker 的收尾）、8a–8b、9a–9c、10a–10f、11a–11b，一共 32 帧。旧的键盘动画和插拔动画文件保留不动。
+步骤 6、8、9、10、11 动作多，拆成 6a–6e（其中 6b、6c、7 各再拆成 3 帧，8a 拆成 2 帧，画出中断里的快速路径、慢路径和 kworker 的收尾；6f 把一轮空闲轮询的节拍和完成串在一帧里）、8a–8b、9a–9c、10a–10f、11a–11b，一共 33 帧。旧的键盘动画和插拔动画文件保留不动。
 
 ![USB 键盘全过程的队列视角](images/usbkbd-comm-steps-queues.svg)
 
@@ -281,6 +281,7 @@ URB_IDLE ─────────────────────► URB_
 | 6c-3 慢路径排工单 | IRQ 9：`dwc2_irq` 余下部分 | `interrupt_rx[0].work` → `system_wq`，wakeup kworker | `HAINTMSK &= ~0x40` 让中断线落下；`HCINT6` 原样留给 kworker；`dwc2_irq_pending |= 0x40` | 无 |
 | 6d NAK 分支 | kworker `system_wq` | 取出 `[0].work`；把 `[0].retry_work` 挂进 `delayed_head`（+1 tick） | 读清 `HCINT6`，读 `HCTSIZ6`，`HCSPLT6 = 0` | 无（ch6 空着） |
 | 6e 10 ms 后重布防 | tick → kworker `dwc2_periodic_wq`（pid 8） | tick 把 `[0].retry_work` 移进 `dwc2_periodic_wq`；pid 8 取出它 | 写 `HCSPLT6` / `HCTSIZ6` / `HCCHAR6`，`HAINTMSK = 0xc0` | SSPLIT + IN，回到 6b |
+| 6f 一轮的全貌 | 节拍：tick → `delayed_head` → pid 8；完成：IRQ 9 → 快速路径 / `system_wq` | `retry_work` 从定时链表到 `dwc2_periodic_wq`，NAK 后再挂回定时链表；`[0].work` 进出 `system_wq` | pid 8 写 `HCCHAR6.CHENA`（节拍）；`HCINT6` 0x22、0x12 两次完成；IRQ 写 COMPSPLT + CHENA | P1–P3 由节拍发起，P6–P8 由完成发起 |
 | 7-1 数据到，通道自停 | 没有 CPU：ch6 按 `HCDMA6` 把 8 B DMA 进 `kbd->report`（不经 cache），自停；末尾 IRQ 9 进来 | 无 | `HCTSIZ6` 剩 0、PID 翻 DATA1，`HCCHAR6.CHENA` 清 0，`HCINT6 = 0x23` → `HAINT` bit 6 → IRQ 9 | 低速 IN → 键盘 DATA0 `00 00 0f 00 …` → TT 回 ACK；高速 CSPLIT + IN → Hub 交回 DATA0（主机不回握手） |
 | 7-2 快速路径不接 | IRQ 9：`dwc2_interrupt_rx_irq_fast` | 无 | 读 `HCINT6 = 0x23`：`complete_split = 1`，ACK 位不算 SSPLIT 的 ACK，也没有 NYET → 不清、返回 0 | 无 |
 | 7-3 慢路径排工单 | IRQ 9：`dwc2_irq` 余下部分（和 6c-3 相同） | `interrupt_rx[0].work` → `system_wq`，wakeup kworker | `HAINTMSK &= ~0x40`；`HCINT6` 原样留下；`dwc2_irq_pending |= 0x40` | 无 |
@@ -307,6 +308,7 @@ URB_IDLE ─────────────────────► URB_
 * **6b 的 CSPLIT 是在硬中断里发的。** `HCINT6 = 0x22` 是通道的事件状态（ACK = SSPLIT 这一相做完，CHHLTD = 通道已停），不是“允许中断”的开关；它能不能变成 IRQ 9，取决于 `HCINTMSK6`、`HAINTMSK`、`GINTMSK`、`GAHBCFG` 这几道屏蔽。DWC2 在 buffer DMA 模式下不会自己把 SSPLIT 接成 CSPLIT，每相做完都停下等软件；CSPLIT 又必须在几个微帧内发，所以 `dwc2_irq` 的快速路径在中断里清掉 `HCINT6`、自旋等 2 个微帧、置 COMPSPLT 再 CHENA，整个过程不碰任何工作队列。
 * **6c 的 NAK 交给 kworker，不在中断里处理。** NAK 时通道是 DWC2 自己停的（CHENA 自动清 0），中断只有 `HCINT6 = 0x12` 这一次。`dwc2_irq` 先试快速路径，快速路径只接有微帧时限的 SSPLIT ACK 和 CSPLIT NYET，所以不接；接着关掉 `HAINTMSK` 的 bit 6，让电平中断线落下，`HCINT6` 不清，置 `dwc2_irq_pending` 的 bit 6 作交接位，再 `schedule_work`。NAK 没有时限，下一次轮询本来就要等 bInterval；读结果、放开 ch6、排 `retry_work`，和数据路径的 cache 失效、交还 URB、调类驱动回调，都放在 6d / 8a 的 kworker 里，中断就保持很短。
 * **`system_wq` 和 `usbkbd_wq` 的 kworker 分属两层。** `system_wq` 跑的 `interrupt_rx[0].work` 是 HCD（主机控制器驱动）的下半部：认领交接位，读清 `HCINT6`，读 `HCTSIZ6` 算出实收字节数，`dc ivac`，翻 toggle，放开 ch6 并调度下一个端点，再 `usb_hcd_giveback_urb` 交还 URB（8b）。它只认通道和 URB，不知道这 8 字节是什么意思。`usbkbd_wq` 跑的 `kbd->rx_work` 是 HID 键盘类驱动：把 `kbd->report` 和 `previous` 做差分，翻成 `KEY_L`，送 `consoleintr` 和 evdev，最后 `usb_submit_urb` 重新提交（9a–9b）。它只认报告格式，不碰 DWC2 寄存器。两层之间的接口就是 URB 的 `complete` 回调 `usbkbd_irq_complete`，它只做一件事：`queue_work(&usbkbd_wq, &kbd->rx_work)`。
+* **定时器管节拍，中断管完成（6f）。** USB 的“中断传输”其实是主机定时去问：设备不能主动发，只有收到 IN 令牌才回 NAK 或数据。中断只告诉 CPU“这一问做完了、结果是什么”；NAK 以后要是没人再发 IN，键盘就再也说不上话了。下一问什么时候发，由节拍决定：定时链表 → `dwc2_periodic_wq` 的 pid 8 → `rx_start` 写 CHENA。如果没有节拍、NAK 后立刻再问，ch6 会每 0.5 ms 左右转一圈，每圈 2 次 IRQ 9，空闲键盘每秒就有几千次中断，也违反端点描述符里的 bInterval（10 ms），还会挤占 TT 的周期带宽和组合设备另一个接口用 ch6 的机会。有数据时不等节拍：9b 由 usbkbd 在 `rx_work` 末尾立刻重新提交。
 * **周期 SSPLIT 没有握手。** ch6 的 SSPLIT 在线上只有 SPLIT + IN 两个令牌，`HCINT6 = 0x22` 是 DWC2 发完以后自己置的。ch0 控制传输的 SSPLIT 不一样，Hub 会真回 ACK。
 
 ## 6. 插拔动画

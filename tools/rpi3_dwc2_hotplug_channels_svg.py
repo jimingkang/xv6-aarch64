@@ -1766,6 +1766,33 @@ CQ_STEPS = [
          rec=dict(r0=['pending 1 → 0，inflight = 1', 'SSPLIT 又发出去', '空闲时就在 6b–6e 里转']),
          chg=['r0'], arrows=[('T:tick', 'Q:dly', GREEN), ('Q:dly', 'Q:per', ORANGE), ('T:per', 'Q:per', ORANGE),
                              ('Q:per', 'M:r0', ORANGE), ('M:r0', 'R:HCCHAR6', ORANGE)]),
+    dict(n='6f', t='6f 一轮空闲轮询的全貌：定时器管节拍（什么时候问），中断管完成（问完了没、结果是什么）',
+         d=['', ''], lg_top=1,
+         src='workqueue.c:244；dwc2.c:1370、932、2008、1518', boot=0,
+         set=dict(HCINT6=('0x22 → 0x12', '两次完成各置一次：SSPLIT 完、CSPLIT 拿回 NAK'),
+                  HAINT=('0x40', '每次完成都置 bit 6 → IRQ 9')),
+         hot=dict(HCCHAR6='per', HCSPLT6='irq', HCINT6='hw', HAINT='hw'),
+         q=dict(dly=['interrupt_rx[0].retry_work'], per=[], sys=[]), chgq=['dly', 'per', 'sys'],
+         th=dict(tick=('节拍源：每 10 ms 扫 delayed_head，到期的搬进目标队列', 1),
+                 per=('节拍执行：取 retry_work → 到点重新布防 ch6', 1),
+                 irq=('完成通知：每一相做完来一次（SSPLIT 后、CSPLIT 后）', 1),
+                 sys=('完成处理：读结果；NAK 就把下一拍挂回定时链表', 1)),
+         rec=dict(r0=['节拍：retry_work 每 bInterval（10 ms）一次', '完成：每轮 2 次 IRQ 9（SSPLIT 完、CSPLIT 完）', '有数据时不等节拍：9b 由 usbkbd 立刻重提交']),
+         chg=['r0'],
+         qnote=['绿 / 橙 = 节拍：什么时候开始问（定时器 → pid 8 → CHENA）', '红 / 紫 = 完成：问完了、结果是什么（通道 → IRQ 9）', 'NAK 后回到节拍；没有节拍，NAK 后只能立刻再问，', '每秒几千次中断，还违反 bInterval。'],
+         seq=['a0', 'a1', 'a2', 'a3', 'a4', 'w0', 'p0', 'p1', 'p2', 'w1', 'a5', 'p3', 'p4', 'a6', 'w2', 'p5', 'p6', 'p7',
+              'w3', 'a7', 'a8', 'a9', 'a10'],
+         arrows=[('T:tick', 'Q:dly:interrupt_rx[0].retry_work', GREEN, '节拍：tick 到期'),
+                 ('Q:dly:interrupt_rx[0].retry_work', 'Q:per:interrupt_rx[0].retry_work.work', GREEN, '搬进 dwc2_periodic_wq'),
+                 ('T:per', 'Q:per:interrupt_rx[0].retry_work.work', ORANGE, 'pid 8 取出 retry_work'),
+                 ('Q:per:interrupt_rx[0].retry_work.work', 'M:r0', ORANGE, 'pending = 1 → schedule_locked'),
+                 ('M:r0', 'R:HCCHAR6', ORANGE, 'rx_start：CHENA，开始这一问'),
+                 ('R:HAINT', 'T:irq', RED, '完成①：SSPLIT 发完 → IRQ 9'),
+                 ('T:irq', 'R:HCSPLT6', RED, '快速路径：等 2 微帧，COMPSPLT + CHENA'),
+                 ('R:HAINT', 'T:irq', RED, '完成②：CSPLIT 拿回 NAK → IRQ 9'),
+                 ('T:irq', 'Q:sys:interrupt_rx[0].work', RED, 'schedule_work([0].work)'),
+                 ('T:sys', 'Q:sys:interrupt_rx[0].work', PURP, 'system_wq 取出：NAK 分支'),
+                 ('Q:sys:interrupt_rx[0].work', 'Q:dly:interrupt_rx[0].retry_work', PURP, 'mod_delayed_work(+1 tick) → 回到节拍')]),
     dict(n='7', t='7-1 按下 l：CSPLIT 带回 DATA0 8 字节 → 通道 DMA 写进 kbd->report、自停，HCINT6 = 0x23 → IRQ 9',
          d=['又一轮 6b 之后，TT 交回键盘的 DATA0：00 00 0f 00 00 00 00 00（0x0f = l）。ch6 按 HCDMA6 的总线地址把 8 字节写进 DRAM 里的 kbd->report，',
             '不经 CPU、不经 cache；HCTSIZ6 剩 0、PID 翻成 DATA1；通道自停（CHENA 清 0），HCINT6 = XFERCOMPL | CHHLTD | ACK = 0x23 → 屏蔽链 → IRQ 9。'],
@@ -2118,6 +2145,14 @@ CQ_PK = {
     '6b3': [P_spl('hs', 1, 3, 'HCSPLT6 = 8001c083（irq 写）'),
             P_tok('hs', 'IN', 4, 1, 'HCCHAR6.CHENA（满 2 微帧后）')],
     '6c': [P_hs('hs', 'u', 'NAK', 'TT 交回键盘的 NAK → HCINT6 = 0x12', 'Hub')],
+    '6f': [P_spl('hs', 0, 3, '节拍：HCSPLT6 = 8000c083'),
+           P_tok('hs', 'IN', 4, 1, 'HCCHAR6.CHENA（pid 8 写）'),
+           P_sig('hs', 'u', '（无握手）', '周期 SSPLIT 不回 ACK', '完成①：HCINT6 = 0x22', 'DWC2'),
+           P_tok('ls', 'IN', 4, 1, 'TT 代问', 'TT'),
+           P_hs('ls', 'u', 'NAK', '键盘没新报告', '键盘'),
+           P_spl('hs', 1, 3, 'irq 写 HCSPLT6 = 8001c083'),
+           P_tok('hs', 'IN', 4, 1, 'HCCHAR6.CHENA（irq 写）'),
+           P_hs('hs', 'u', 'NAK', '完成②：HCINT6 = 0x12', 'Hub')],
     '6e': [P_spl('hs', 0, 3, 'HCSPLT6 = 8000c083（pid 8 写）'),
            P_tok('hs', 'IN', 4, 1, 'HCCHAR6.CHENA'),
            P_sig('hs', 'u', '（无握手）', '周期 SSPLIT 不回 ACK', 'HCINT6 = 0x22 → 回 6b', 'DWC2')],
@@ -2184,7 +2219,7 @@ CQ_PK_NOTE = {
     '3': '只画 GET_DESCRIPTOR 的 SETUP 阶段；数据阶段同样 SSPLIT → 低速 IN / DATA / ACK → CSPLIT 取回 12 01 10 01 …',
     '5': '之前的 SET_PROTOCOL / SET_IDLE 走 ch0，包和步骤 3 一样；这里是 ch6 第一次发出去的包',
     '6d': '软件：ch6 空着（CHENA = 0）；ch7 仍按 Hub 端点周期 IN → NAK', '8a': '软件：ch6 已放开，线上没有键盘的包',
-    '8b': '软件：线上没有键盘的包', '8a2': '软件：ch6 已放开，线上没有键盘的包', '9a': '软件：rx_work 只读内存里的 report，线上没有键盘的包',
+    '8b': '软件：线上没有键盘的包', '6f': 'P1–P3 由节拍发起（pid 8 写 CHENA），P6–P8 由完成发起（IRQ 快速路径写 CHENA）', '8a2': '软件：ch6 已放开，线上没有键盘的包', '9a': '软件：rx_work 只读内存里的 report，线上没有键盘的包',
     '9b': '重提交后立即发出；l 还按着时这一轮是 NAK（之后走 6c–6e，每 10 ms 一轮）',
     '9c': '只画松开后那一轮带数据的部分；它前面的 SSPLIT + IN 同 6b',
     '10b': '软件：kworker 读寄存器、交还 URB，线上没有新包', '10c': 'CLEAR_FEATURE(C_PORT_CONNECTION) 也是一次 ch0 控制传输：SETUP 23 01 10 00 03 00 00 00 + 状态阶段',
@@ -2202,6 +2237,8 @@ CQ_DEV = {
               kbd=['Configured', 'addr 4', 'SET_PROTOCOL 0（boot）· SET_IDLE 0', 'EP1 IN：DATA0，等 IN']),
     '6a': dict(hub=['addr 1：EP1 IN 状态端点被轮询', '口都没变化：回 NAK', 'TT 同上']),
     '6b': dict(hub=['addr 1', '口 3 0x0303', 'TT：收下 SSPLIT，排进低速周期调度'], kbd=['Configured', 'addr 4', 'boot · idle 0', 'EP1：等 IN']),
+    '6f': dict(hub=['addr 1', '口 3 0x0303', 'TT：收下 SSPLIT → 问键盘 → CSPLIT 交回 NAK'],
+               kbd=['Configured', 'addr 4', 'boot · idle 0', 'EP1：没变化 → NAK']),
     '6b2': dict(hub=['addr 1', '口 3 0x0303', 'TT：低速线上替主机问键盘，记下 NAK'], kbd=['Configured', 'addr 4', 'boot · idle 0', 'EP1：没变化 → NAK']),
     '6b3': dict(hub=['addr 1', '口 3 0x0303', 'TT：CSPLIT 来了 → 交出缓冲里的 NAK']),
     '6c': dict(hub=['addr 1', '口 3 0x0303', 'TT：CSPLIT 取走 NAK，缓冲清空']),
@@ -2238,6 +2275,7 @@ CQ_CHST = {
     '5': {'6': ('在线上：SSPLIT + IN（周期）', 'poll')},
     '6a': {'7': ('在线上：IN Hub 状态端点（NAK 就再轮）', 'poll')},
     '6b': {'6': ('已停：SSPLIT 发完自停（HCINT6 = 0x22）', 'halt')},
+    '6f': {'6': ('一轮：节拍开头 → 两次完成 → 回到节拍', 'poll')},
     '6b2': {'6': ('已停：等 CPU 在中断里改发 CSPLIT', 'halt')},
     '6b3': {'6': ('在线上：CSPLIT + IN，等 TT 交回结果', 'poll')},
     '6c': {'6': ('已停：CSPLIT 拿回 NAK，通道自停', 'halt')},
@@ -2281,6 +2319,8 @@ CQ_WIRE = {
     '5': [('HCCHAR6', 'HCCHAR6.CHENA：ch6 发 SSPLIT + IN', 'b', 0), ('HCINT6', '发完即置 HCINT6 = 0x22（周期 SSPLIT 无握手）', 'a', 1)],
     '6a': [('HCCHAR7', 'HCCHAR7.CHENA：ch7 发 IN', 'b', 0), ('HCINT7', 'NAK → HCINT7 = 0x12', 'a', 1)],
     '6b': [('HCINT6', '发完：DWC2 自置 HCINT6 = 0x22', 'a', 2)],
+    '6f': [('HCCHAR6', '节拍：CHENA → 通道发 SSPLIT + IN', 'b', 0), ('HCINT6', '完成①：SSPLIT 发完，0x22', 'a', 2),
+           ('HCSPLT6', '中断里：COMPSPLT + CHENA → CSPLIT + IN', 'b', 5), ('HCINT6', '完成②：NAK，0x12', 'a', 7)],
     '6b3': [('HCCHAR6', 'HCCHAR6.CHENA + COMPSPLT：ch6 发 CSPLIT + IN', 'b', 0)],
     '6c': [('HCINT6', 'Hub 交回 NAK → 通道自停，HCINT6 = 0x12', 'a', -1)],
     '6e': [('HCCHAR6', 'HCCHAR6.CHENA：重发 SSPLIT + IN', 'b', 0)],
@@ -2313,9 +2353,10 @@ def legend_item(o, lg, W, mark, label, c):
     lg[0] += wid
 
 
-def draw_wire(o, st, devstate, Y, W, k0=0):
+def draw_wire(o, st, devstate, Y, W, k0=0, kmap=None):
     """packets on D+/D- in send / receive order (P1, P2 ...); returns the top-centre of each chip"""
     pk = CQ_PK.get(st['n'], [])
+    kmap = kmap or [k0 + i for i in range(len(pk))]
     HSY, LSY = Y + 52, Y + 200
     n = max(len(pk), 1)
     CWD = min(190, (W - 30 - WIRE_X0) / n)
@@ -2338,7 +2379,7 @@ def draw_wire(o, st, devstate, Y, W, k0=0):
         o.add(f'<line x1="{x + 4}" y1="{y + CHIP_H + 3}" x2="{x + CWD - 12}" y2="{y + CHIP_H + 3}" stroke="{c}" '
               f'stroke-width="5"/>')
         body, o.o = o.o, keep
-        o.add(seq_group(k0 + idx, body))
+        o.add(seq_group(kmap[idx], body))
     if not pk:
         o.text(WIRE_X0 + 10, HSY + 60, '（这一步线上没有包）', 15, GREY)
     note = CQ_PK_NOTE.get(st['n'])
@@ -2451,14 +2492,17 @@ def comm_queue_figure():
     cur = {}
 
     def anchor(a, as_src, other):
-        kind, key = a.split(':')
+        kind, key, *item = a.split(':')
+        if kind == 'Q' and item:
+            y, h = q_y[key]
+            return ('Q', B2 + 12, qi_y[(key, item[0])] + 22, y, h, B2 + B2W - 12)
         if kind == 'T':
             y, h = t_y[key]
             return ('T', CX + 12, y + h / 2, y, h)
         if kind == 'Q':
             y, h = q_y[key]
             run, qq, pv = cur['run'].get(key), cur['q'][key], cur['prev'][key]
-            ok, okey = other.split(':')
+            ok, okey = other.split(':')[:2]
             if as_src:
                 cand = ([run] if run else []) + pv[-1:] + qq[-1:]
             else:
@@ -2516,7 +2560,7 @@ def comm_queue_figure():
 
     def wire(o, reg, label, way, top, j, seqk, lg):
         """register <-> the D+/D- band: down the left edge of the register column, along the top of the band"""
-        off = j * 7
+        off = j * 5
         ry = reg_y[reg] + RH / 2 + (off - 7 if way == 'a' else off)
         vx, hy = AX + 9 - off, WY + 38 + off
         cx, cy = top
@@ -2566,11 +2610,14 @@ def comm_queue_figure():
         else:
             k_ar, k_wb, k_pk = 0, nar, nar + len(wb)
             k_wa = k_pk + npk
-        tops = draw_wire(o, st, dev, WY, W, k0=k_pk)
+        seqpos = {t: n for n, t in enumerate(st['seq'])} if 'seq' in st else None
+        tops = draw_wire(o, st, dev, WY, W, k0=k_pk,
+                         kmap=[seqpos[f'p{n}'] for n in range(npk)] if seqpos else None)
         o.rect(DX0 + i * DP, 52, 24, 14, YEL, YEL, rx=7, sw=1)
         o.text(40, 108, st['t'], 20, INK, weight='600')
-        o.text(40, 136, st['d'][0], 14, GREY)
-        o.text(40, 160, st['d'][1], 14, GREY)
+        if not st.get('lg_top'):
+            o.text(40, 136, st['d'][0], 14, GREY)
+            o.text(40, 160, st['d'][1], 14, GREY)
         o.text(W - 40, 108, st['src'], 12, ORANGE, anchor='end', mono=True)
         for key, title, regs_ in CQ_CHAN:
             if key == 'g':
@@ -2661,7 +2708,7 @@ def comm_queue_figure():
                       f'stroke="{c}" stroke-width="1.4"{"" if isrun else " stroke-dasharray=\"5 3\""}/>')
                 o.text(wx, y + h - 16, 'RUN' if isrun else ('new' if st['boot'] else 'sleep'), 11,
                        '#ffffff' if isrun else c, weight='600', anchor='middle')
-        lg = [40, 196]
+        lg = [40, 138] if st.get('lg_top') else [40, 196]
 
         def do_arrows():
             for k, ar in enumerate(st['arrows']):
@@ -2673,7 +2720,17 @@ def comm_queue_figure():
                 if tops:
                     wire(o, reg, label, way, tops[pi], j, k0 + j, lg)
 
-        if pkfirst:
+        if seqpos:
+            for t in st['seq']:
+                if t[0] == 'a':
+                    k = int(t[1:])
+                    ar = st['arrows'][k]
+                    arrow(o, ar[0], ar[1], ar[2], k, seqpos[t], ar[3] if len(ar) > 3 else '', lg)
+                elif t[0] == 'w' and tops:
+                    jj = int(t[1:])
+                    reg, label, way, pi = wires[jj]
+                    wire(o, reg, label, way, tops[pi], jj, seqpos[t], lg)
+        elif pkfirst:
             do_wires(wa, k_wa)
             do_arrows()
             do_wires(wb, k_wb)
