@@ -315,7 +315,7 @@ URB_IDLE ─────────────────────► URB_
 
 ![USB 主机控制器对比：队列视角](images/usb-hc-compare-queues.svg)
 
-这张图沿用 5.4 的布局（寄存器 → 内存 → 执行者 → D+/D− 线），把同一只低速键盘、同一种按键分别放到 OHCI、EHCI、xHCI 和 DWC2 上走一遍，共 14 帧：每种控制器 4 帧（登记一次 → 空闲 NAK → 按下 l → CPU 收尾），DWC2 1 帧（详见 6f），最后 1 帧是对比表和 0–40 ms 时间线。OHCI / EHCI / xHCI 部分按规范和 Linux 驱动（ohci-hcd、ehci-hcd、xhci-hcd、usbhid）的做法画，本内核没有这些控制器。
+这张图沿用 5.4 的布局（寄存器 → 内存 → 执行者 → D+/D− 线），把同一只低速键盘、同一种按键分别放到 OHCI、EHCI、xHCI 和 DWC2 上走一遍，共 16 帧：每种控制器 4 帧（登记一次 → 空闲 NAK → 按下 l → CPU 收尾），EHCI 和 xHCI 后面各多一帧“通道寄存器对照”，DWC2 1 帧（详见 6f），最后 1 帧是对比表和 0–40 ms 时间线。OHCI / EHCI / xHCI 部分按规范和 Linux 驱动（ohci-hcd、ehci-hcd、xhci-hcd、usbhid）的做法画，本内核没有这些控制器。
 
 内存栏照 `hcd-urb-flow.svg` 的画法，把队列画成真实的数据结构，每一帧显示它们当时的状态，粗框表示这一步改了它：
 
@@ -331,6 +331,20 @@ DWC2 那一帧的“硬件调度表”是虚线空框：这些事全由 CPU 写�
 * **线上都一样。** 主机按 bInterval 发 IN，键盘没变化就回 NAK。USB 的“中断传输”在总线上永远是主机轮询。
 * **OHCI / EHCI / xHCI：轮询交给硬件。** 驱动只在内存里登记一次：OHCI 把 ED + TD 挂进 HCCA 中断表；EHCI 把 QH + qTD 挂进周期帧表，S-mask / C-mask 指明在哪个微帧发 SSPLIT、CSPLIT；xHCI 在传输环上放 TRB 再敲门铃，Interval 和 TT 信息写在 EP / Slot Context 里。之后硬件每帧自己读表、发令牌、做 split。NAK 时描述符不算完成，不产生中断，CPU 完全不知道。只有数据到了，硬件才 DMA 写缓冲、写回完成记录（DoneHead / qTD token / Transfer Event），发一次中断。
 * **DWC2：轮询的每一相都要 CPU。** DWC2 只有通道寄存器，没有周期调度表。本内核里“什么时候问”由定时链表 → `dwc2_periodic_wq`（pid 8）→ `rx_start` 写 CHENA 决定。SSPLIT 发完来一次 IRQ 9，快速路径里再写 CSPLIT；NAK 又来一次 IRQ 9，`system_wq` 读结果，把 `retry_work` 挂回定时链表。toggle 也由软件维护。空闲键盘每秒约 200 次 IRQ 9、200 次 kworker 唤醒；OHCI / EHCI / xHCI 是 0。
+* **没有 8 个通道，EHCI / xHCI 怎么办？（两帧对照）** DWC2 的“通道”就是一组寄存器，存着一次事务要的全部状态。EHCI 把它搬进内存：
+  * QH 对应一个端点，长期挂在帧表上，里面有地址、MPS、Hub / 口、S/C-mask，以及主控正在做的那次传输的 overlay 副本。
+  * qTD 对应一次传输，里面有字节数、PID、Active、状态位、缓冲区指针。
+  * 对照关系：`HCCHAR6` ↔ QH 端点特征，`HCSPLT6` ↔ 端点能力，`HCTSIZ6` / `HCDMA6` ↔ qTD 的 token / buffer，CHENA ↔ token.Active，`HCINT6` ↔ token 状态位，`HAINT` ↔ `USBSTS.USBINT`。
+  * 本内核用软件变量记的 `complete_split`、`toggle`，在 EHCI 里是 overlay 的 split 进度和 DT 位，由主控自己改。
+
+  xHCI 把同样的状态分到 Context、三种环和门铃：
+  * 端点是谁、经哪个 TT、多久问一次：写在 Slot / EP Context 里。Context 由命令环的 Address Device / Configure Endpoint 命令建好。
+  * 传多少、缓冲区在哪：写在 Transfer Ring 上的 Normal TRB 里。
+  * 开始：敲 `Doorbell[slot]`。
+  * 结果：Event Ring 上的 Transfer Event。
+  * DT 和 split 进度：藏在主控内部，软件看不到。
+
+  所以同一时刻总线上仍只有一个事务，主控按帧表或 Interval 一个端点接一个端点地做；“通道”的个数变成了“内存里能放多少个 QH / 多少条环”。
 * **`system_wq` 处理数据时，ch6 还能不能上报？** 键盘这一路不能。`dwc2_irq` 已经清掉 `HAINTMSK` bit 6，通道自己也停了（CHENA = 0）。`rx_complete` 里 `release_locked` 把 `interrupt_rx_inflight` 置为 −1；键盘的 URB 交给 usbkbd 以后，要等 `usbkbd_rx_work` 末尾（9b）重新提交，才会再次 pending。这段时间里 `schedule_locked` 只可能把 ch6 交给鼠标接口 `interrupt_rx[1]`，直到 `rx_start`（`dwc2.c:966`）重新布防时才打开 `HAINTMSK` bit 6。这期间的按键不会丢：键盘自己留着当前状态，下一次 IN 一到就回 DATA。OHCI / EHCI / xHCI 也一样：URB 回调没重新提交之前，ED / QH 上没有 TD / qTD，硬件也不会去问。
 
 ## 6. 插拔动画

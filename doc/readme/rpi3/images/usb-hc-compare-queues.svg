@@ -16,6 +16,8 @@
 <rect x="1124" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
 <rect x="1168" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
 <rect x="1212" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="1256" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
+<rect x="1300" y="52" width="36" height="14" rx="7" fill="#e5e5e5" stroke="#bbb" stroke-width="1"/>
 <rect x="20" y="76" width="1960" height="152" rx="8" fill="#fffdf5" stroke="#b8860b" stroke-width="1.6"/>
 <line x1="40" y1="172" x2="1960" y2="172" stroke="#e6d9a8" stroke-width="1"/>
 <text x="30" y="1356" font-size="12.5" fill="#555555">OHCI / EHCI / xHCI 部分按规范和 Linux 驱动（ohci-hcd、ehci-hcd、xhci-hcd、usbhid）的做法画，本内核没有这些控制器；DWC2 部分来自本内核 dwc2.c。圆圈 = 先后，蓝虚线 = 和线上的包相连，P1、P2 … = 线上收发次序；再点一次当前圆点可重播。</text>
@@ -251,7 +253,7 @@
 <circle cx="930.104" cy="191" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
 <text x="930.104" y="195.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">4</text>
 <text x="946.104" y="196" font-size="13" fill="#1f6fd6" font-weight="600">ED 早已挂在中断表的 8 ms 分支上</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 1 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 1 / 16 步</text>
 </g>
 <g class="stp" data-i="1" display="none">
 <rect x="684" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
@@ -510,7 +512,7 @@
 <circle cx="873.296" cy="191" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
 <text x="873.296" y="195.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">5</text>
 <text x="889.296" y="196" font-size="13" fill="#1f6fd6" font-weight="600">NAK：TD 不退休，下回再问</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 2 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 2 / 16 步</text>
 </g>
 <g class="stp" data-i="2" display="none">
 <rect x="728" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
@@ -776,7 +778,7 @@
 <circle cx="834.104" cy="191" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
 <text x="834.104" y="195.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">5</text>
 <text x="850.104" y="196" font-size="13" fill="#d0312d" font-weight="600">WDH &amp; HcInterruptEnable → IRQ</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 3 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 3 / 16 步</text>
 </g>
 <g class="stp" data-i="3" display="none">
 <rect x="772" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
@@ -1027,7 +1029,7 @@
 <circle cx="1066.9759999999999" cy="191" r="11" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.2"/>
 <text x="1066.9759999999999" y="195.5" font-size="12" fill="#2e8b3e" font-weight="600" text-anchor="middle">6</text>
 <text x="1082.9759999999999" y="196" font-size="13" fill="#2e8b3e" font-weight="600">usb_submit_urb：新 TD 挂回 ED</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 4 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 4 / 16 步</text>
 </g>
 <g class="stp" data-i="4" display="none">
 <rect x="816" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
@@ -1264,7 +1266,7 @@
 <circle cx="820.48" cy="191" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
 <text x="820.48" y="195.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">4</text>
 <text x="836.48" y="196" font-size="13" fill="#1f6fd6" font-weight="600">QH 早已每 8 项挂进帧表</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 5 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 5 / 16 步</text>
 </g>
 <g class="stp" data-i="5" display="none">
 <rect x="860" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
@@ -1575,7 +1577,7 @@
 <circle cx="1024.376" cy="191" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
 <text x="1024.376" y="195.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">6</text>
 <text x="1040.376" y="196" font-size="13" fill="#1f6fd6" font-weight="600">NAK：qTD 仍 Active</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 6 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 6 / 16 步</text>
 </g>
 <g class="stp" data-i="6" display="none">
 <rect x="904" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
@@ -1883,7 +1885,7 @@
 <circle cx="631.336" cy="191" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
 <text x="631.336" y="195.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">4</text>
 <text x="647.336" y="196" font-size="13" fill="#d0312d" font-weight="600">USBINT &amp; USBINTR → IRQ</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 7 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 7 / 16 步</text>
 </g>
 <g class="stp" data-i="7" display="none">
 <rect x="948" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
@@ -2136,10 +2138,178 @@
 <circle cx="946.56" cy="191" r="11" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.2"/>
 <text x="946.56" y="195.5" font-size="12" fill="#2e8b3e" font-weight="600" text-anchor="middle">6</text>
 <text x="962.56" y="196" font-size="13" fill="#2e8b3e" font-weight="600">usb_submit_urb：新 qTD</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 8 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 8 / 16 步</text>
 </g>
 <g class="stp" data-i="8" display="none">
 <rect x="992" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<text x="40" y="108" font-size="20" fill="#222222" font-weight="600">EHCI 没有通道：DWC2 一个通道的那组寄存器，在 EHCI 里就是这个端点的 QH + qTD</text>
+<text x="40" y="136" font-size="14" fill="#555555">QH = 一个端点（长期挂在帧表上：地址、MPS、Hub / 口、S/C-mask、overlay）；qTD = 一次传输（字节数、PID、Active、状态、缓冲区）。</text>
+<text x="40" y="160" font-size="14" fill="#555555">左边每一格，DWC2 每次轮询都要 CPU 重写或软件记；右边对应的字段登记时写一次，之后主控自己读写。圆圈按顺序点亮每一组对应。</text>
+<rect x="20" y="240" width="520" height="742" rx="10" fill="#fafafa" stroke="#444" stroke-width="2"/>
+<text x="36" y="268" font-size="17" fill="#222222" font-weight="600">DWC2 ch6：一个通道 = 一组寄存器（共 8 组）</text>
+<rect x="30" y="284" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="306" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCCHAR6</text>
+<text x="42" y="326" font-size="12" fill="#222222">DevAddr 4 · EPNum 1 · IN · 中断 · MPS 8 · LSpdDev</text>
+<rect x="30" y="346" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="368" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCSPLT6</text>
+<text x="42" y="388" font-size="12" fill="#222222">SpltEna · HubAddr 1 · PrtAddr 3 · XactPos</text>
+<rect x="30" y="408" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="430" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCTSIZ6</text>
+<text x="42" y="450" font-size="12" fill="#222222">XferSize 8 · PktCnt 1 · PID DATA0</text>
+<rect x="30" y="470" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="492" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCDMA6</text>
+<text x="42" y="512" font-size="12" fill="#222222">report 的总线地址</text>
+<rect x="30" y="532" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="554" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCCHAR6.CHENA</text>
+<text x="42" y="574" font-size="12" fill="#222222">软件写 1 开始；一相做完硬件清 0</text>
+<rect x="30" y="594" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="616" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCINT6</text>
+<text x="42" y="636" font-size="12" fill="#222222">XferCompl · ACK · NAK · NYET · ChHltd（写 1 清）</text>
+<rect x="30" y="656" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="678" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HAINT · GINTSTS.HCHINT</text>
+<text x="42" y="698" font-size="12" fill="#222222">第 6 位 → IRQ 9</text>
+<rect x="30" y="718" width="500" height="54" rx="5" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="42" y="740" font-size="13.5" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">interrupt_rx[0].complete_split</text>
+<text x="42" y="760" font-size="12" fill="#222222">软件记：下一相该发 CSPLIT</text>
+<text x="520" y="740" font-size="11" fill="#8e44ad" text-anchor="end">软件变量</text>
+<rect x="30" y="780" width="500" height="54" rx="5" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="42" y="802" font-size="13.5" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">interrupt_rx[0].toggle</text>
+<text x="42" y="822" font-size="12" fill="#222222">软件翻 DATA0 / DATA1</text>
+<text x="520" y="802" font-size="11" fill="#8e44ad" text-anchor="end">软件变量</text>
+<rect x="30" y="842" width="500" height="54" rx="5" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="42" y="864" font-size="13.5" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">interrupt_rx_inflight · 8 个通道</text>
+<text x="42" y="884" font-size="12" fill="#222222">谁占着 ch6；键盘、鼠标轮流借</text>
+<text x="520" y="864" font-size="11" fill="#8e44ad" text-anchor="end">软件变量</text>
+<rect x="30" y="904" width="500" height="54" rx="5" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="42" y="926" font-size="13.5" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">retry_work + dwc2_periodic_wq</text>
+<text x="42" y="946" font-size="12" fill="#222222">软件节拍：每 10 ms 重新布防</text>
+<text x="520" y="926" font-size="11" fill="#8e44ad" text-anchor="end">软件变量</text>
+<line x1="30" y1="712" x2="530" y2="712" stroke="#8e44ad" stroke-width="1" stroke-dasharray="5 4"/>
+<rect x="1094" y="240" width="886" height="742" rx="10" fill="#f5f9ff" stroke="#1f6fd6" stroke-width="2"/>
+<text x="1110" y="268" font-size="17" fill="#1f6fd6" font-weight="600">EHCI：通道的状态全搬进内存（每个端点一个 QH）</text>
+<rect x="1104" y="284" width="866" height="46" rx="4" fill="#e8f1fc" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1114" y="303" font-size="12.5" fill="#1f6fd6" font-weight="600">周期帧表（1024 项，PERIODICLISTBASE）</text>
+<text x="1114" y="321" font-size="11.5" fill="#222222">每 8 项指向键盘 QH：主控每帧自己读，节拍在这里</text>
+<rect x="1104" y="338" width="866" height="350" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="2"/>
+<text x="1114" y="358" font-size="13.5" fill="#1f6fd6" font-weight="600">QH（键盘 EP1 IN）· 端点一个 · 长期挂在帧表上</text>
+<rect x="1114" y="366" width="846" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1124" y="385" font-size="12.5" fill="#1f6fd6" font-weight="600">Horizontal Link</text>
+<text x="1124" y="403" font-size="11.5" fill="#222222">→ 下一个 QH：多少端点都行，只受内存限制</text>
+<rect x="1114" y="416" width="846" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1124" y="435" font-size="12.5" fill="#1f6fd6" font-weight="600">端点特征</text>
+<text x="1124" y="453" font-size="11.5" fill="#222222">DevAddr 4 · EndPt 1 · EPS 低速 · MaxPkt 8 · DTC · RL</text>
+<rect x="1114" y="466" width="846" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1124" y="485" font-size="12.5" fill="#1f6fd6" font-weight="600">端点能力</text>
+<text x="1124" y="503" font-size="11.5" fill="#222222">S-mask 0x01 · C-mask 0x1c · Hub Addr 1 · Port 3 · Mult</text>
+<text x="1114" y="520" font-size="11.5" fill="#555555">…… Current qTD 指针 ↓</text>
+<rect x="1114" y="528" width="846" height="126" rx="5" fill="#e8f1fc" stroke="#1f6fd6" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="1124" y="546" font-size="12" fill="#1f6fd6" font-weight="600">overlay：主控正在做的那个 qTD 的工作副本</text>
+<rect x="1124" y="552" width="826" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1134" y="571" font-size="12.5" fill="#1f6fd6" font-weight="600">overlay token</text>
+<text x="1134" y="589" font-size="11.5" fill="#222222">DT（主控自己翻）· 剩余字节 · CERR · 状态</text>
+<rect x="1124" y="602" width="826" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1134" y="621" font-size="12.5" fill="#1f6fd6" font-weight="600">overlay 缓冲指针里的 split 进度</text>
+<text x="1134" y="639" font-size="11.5" fill="#222222">C-prog-mask · S-bytes · FrameTag：记着该发 CSPLIT 了</text>
+<rect x="1104" y="668" width="866" height="282" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="2"/>
+<text x="1114" y="688" font-size="13.5" fill="#1f6fd6" font-weight="600">qTD · 一次传输（一个 URB）· 后面挂哑 qTD</text>
+<rect x="1114" y="696" width="846" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1124" y="715" font-size="12.5" fill="#1f6fd6" font-weight="600">token：字节数 / PID</text>
+<text x="1124" y="733" font-size="11.5" fill="#222222">Total Bytes 8 · PID IN · IOC · DT</text>
+<rect x="1114" y="746" width="846" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1124" y="765" font-size="12.5" fill="#1f6fd6" font-weight="600">token.Active</text>
+<text x="1124" y="783" font-size="11.5" fill="#222222">1 = 待做；主控做完写 0</text>
+<rect x="1114" y="796" width="846" height="44" rx="4" fill="#ffffff" stroke="#d0312d" stroke-width="1.3"/>
+<text x="1124" y="815" font-size="12.5" fill="#d0312d" font-weight="600">token 状态位</text>
+<text x="1124" y="833" font-size="11.5" fill="#222222">Halted · XactErr · Babble · Missed µframe</text>
+<rect x="1114" y="846" width="846" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1124" y="865" font-size="12.5" fill="#1f6fd6" font-weight="600">buffer[0..4]</text>
+<text x="1124" y="883" font-size="11.5" fill="#222222">→ report（8 B）</text>
+<rect x="1104" y="908" width="866" height="46" rx="4" fill="#fdeceb" stroke="#d0312d" stroke-width="1.3"/>
+<text x="1114" y="927" font-size="12.5" fill="#d0312d" font-weight="600">USBSTS.USBINT（寄存器）</text>
+<text x="1114" y="945" font-size="11.5" fill="#222222">IOC 的 qTD 完成后置位 → 中断</text>
+<g class="seq" style="--k:0"><rect x="612" y="286.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<circle cx="630" cy="303.0" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
+<text x="630" y="307.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">1</text>
+<text x="648" y="308.0" font-size="13" fill="#1f6fd6" font-weight="600">端点是谁</text>
+<text x="624" y="328.0" font-size="11.5" fill="#222222">通道每次重填 ↔ QH 固定记着自己的端点</text>
+<path d="M530,311.0 L556,311.0 L556,311.0 L612,311.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/>
+<path d="M1048,311.0 L1054,311.0 L1054,438.0 L1114,438.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/></g>
+<g class="seq" style="--k:1"><rect x="612" y="348.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<circle cx="630" cy="365.0" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
+<text x="630" y="369.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">2</text>
+<text x="648" y="370.0" font-size="13" fill="#1f6fd6" font-weight="600">split 去哪个 Hub / 口</text>
+<text x="624" y="390.0" font-size="11.5" fill="#222222">HCSPLT6 每次写 ↔ QH 端点能力 + S/C-mask</text>
+<path d="M530,373.0 L560,373.0 L560,373.0 L612,373.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/>
+<path d="M1048,373.0 L1058,373.0 L1058,488.0 L1114,488.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/></g>
+<g class="seq" style="--k:2"><rect x="612" y="410.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<circle cx="630" cy="427.0" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
+<text x="630" y="431.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">3</text>
+<text x="648" y="432.0" font-size="13" fill="#1f6fd6" font-weight="600">传多少、什么 PID</text>
+<text x="624" y="452.0" font-size="11.5" fill="#222222">HCTSIZ6 ↔ qTD token：Total Bytes · PID</text>
+<path d="M530,435.0 L564,435.0 L564,435.0 L612,435.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/>
+<path d="M1048,435.0 L1062,435.0 L1062,718.0 L1114,718.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/></g>
+<g class="seq" style="--k:3"><rect x="612" y="472.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<circle cx="630" cy="489.0" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
+<text x="630" y="493.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">4</text>
+<text x="648" y="494.0" font-size="13" fill="#1f6fd6" font-weight="600">缓冲区在哪</text>
+<text x="624" y="514.0" font-size="11.5" fill="#222222">HCDMA6 ↔ qTD buffer[0..4]（5 个 4 KB 页）</text>
+<path d="M530,497.0 L568,497.0 L568,497.0 L612,497.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/>
+<path d="M1048,497.0 L1066,497.0 L1066,868.0 L1114,868.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/></g>
+<g class="seq" style="--k:4"><rect x="612" y="534.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<circle cx="630" cy="551.0" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
+<text x="630" y="555.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">5</text>
+<text x="648" y="556.0" font-size="13" fill="#1f6fd6" font-weight="600">开始 / 做完</text>
+<text x="624" y="576.0" font-size="11.5" fill="#222222">CHENA 1 → 0 ↔ qTD token.Active 1 → 0</text>
+<path d="M530,559.0 L572,559.0 L572,559.0 L612,559.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/>
+<path d="M1048,559.0 L1070,559.0 L1070,768.0 L1114,768.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/></g>
+<g class="seq" style="--k:5"><rect x="612" y="596.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#d0312d" stroke-width="1.8"/>
+<circle cx="630" cy="613.0" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
+<text x="630" y="617.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">6</text>
+<text x="648" y="618.0" font-size="13" fill="#d0312d" font-weight="600">这一相的结果</text>
+<text x="624" y="638.0" font-size="11.5" fill="#222222">HCINT6 各位 ↔ qTD 状态位（NAK 不写，下回再问）</text>
+<path d="M530,621.0 L576,621.0 L576,621.0 L612,621.0" fill="none" stroke="#d0312d" stroke-width="2" marker-end="url(#ad0312d)"/>
+<path d="M1048,621.0 L1074,621.0 L1074,818.0 L1114,818.0" fill="none" stroke="#d0312d" stroke-width="2" marker-end="url(#ad0312d)"/></g>
+<g class="seq" style="--k:6"><rect x="612" y="658.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#d0312d" stroke-width="1.8"/>
+<circle cx="630" cy="675.0" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
+<text x="630" y="679.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">7</text>
+<text x="648" y="680.0" font-size="13" fill="#d0312d" font-weight="600">通知 CPU</text>
+<text x="624" y="700.0" font-size="11.5" fill="#222222">HAINT → GINTSTS ↔ USBSTS.USBINT（只为 IOC 的 qTD）</text>
+<path d="M530,683.0 L580,683.0 L580,683.0 L612,683.0" fill="none" stroke="#d0312d" stroke-width="2" marker-end="url(#ad0312d)"/>
+<path d="M1048,683.0 L1078,683.0 L1078,931.0 L1104,931.0" fill="none" stroke="#d0312d" stroke-width="2" marker-end="url(#ad0312d)"/></g>
+<g class="seq" style="--k:7"><rect x="612" y="720.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<circle cx="630" cy="737.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="630" y="741.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">8</text>
+<text x="648" y="742.0" font-size="13" fill="#8e44ad" font-weight="600">下一相发 CSPLIT</text>
+<text x="624" y="762.0" font-size="11.5" fill="#222222">complete_split（软件）↔ overlay split 进度（硬件）</text>
+<path d="M530,745.0 L584,745.0 L584,745.0 L612,745.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/>
+<path d="M1048,745.0 L1082,745.0 L1082,624.0 L1124,624.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/></g>
+<g class="seq" style="--k:8"><rect x="612" y="782.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<circle cx="630" cy="799.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="630" y="803.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">9</text>
+<text x="648" y="804.0" font-size="13" fill="#8e44ad" font-weight="600">DATA0 / DATA1</text>
+<text x="624" y="824.0" font-size="11.5" fill="#222222">toggle ^= 1（软件）↔ overlay DT（硬件自己翻）</text>
+<path d="M530,807.0 L588,807.0 L588,807.0 L612,807.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/>
+<path d="M1048,807.0 L1086,807.0 L1086,574.0 L1124,574.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/></g>
+<g class="seq" style="--k:9"><rect x="612" y="844.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<circle cx="630" cy="861.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="630" y="865.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">10</text>
+<text x="648" y="866.0" font-size="13" fill="#8e44ad" font-weight="600">谁占着通道</text>
+<text x="624" y="886.0" font-size="11.5" fill="#222222">8 个通道轮着借 ↔ 每个端点一个 QH，链起来</text>
+<path d="M530,869.0 L592,869.0 L592,869.0 L612,869.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/>
+<path d="M1048,869.0 L1090,869.0 L1090,388.0 L1114,388.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/></g>
+<g class="seq" style="--k:10"><rect x="612" y="906.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<circle cx="630" cy="923.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="630" y="927.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">11</text>
+<text x="648" y="928.0" font-size="13" fill="#8e44ad" font-weight="600">什么时候问</text>
+<text x="624" y="948.0" font-size="11.5" fill="#222222">retry_work + pid 8 ↔ 帧表每 8 格 + S-mask</text>
+<path d="M530,931.0 L596,931.0 L596,931.0 L612,931.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/>
+<path d="M1048,931.0 L1094,931.0 L1094,307.0 L1104,307.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/></g>
+<text x="30" y="1002" font-size="12.5" fill="#555555">橙框 = DWC2 每次布防都要 CPU 重写的寄存器；紫框 = 本内核只能用软件变量记的状态。右边的 QH 在登记时写一次，之后硬件自己更新 overlay 和 qTD。</text>
+<text x="30" y="1022" font-size="12.5" fill="#555555">所以 EHCI 不需要“通道”：同一时刻总线上只有一个事务，主控每个微帧按帧表顺着 QH 链一个个做；DWC2 的 8 个通道相当于只能同时摆 8 个 QH，还要 CPU 一相一相地摆。</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 9 / 16 步</text>
+</g>
+<g class="stp" data-i="9" display="none">
+<rect x="1036" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">xHCI-1 登记一次：在端点的传输环上放一个 Normal TRB，再敲一下门铃</text>
 <text x="40" y="136" font-size="14" fill="#555555">Configure Endpoint 时 EP Context 已写好：类型 = 中断 IN、Interval、MPS 8、TR Dequeue Pointer；Slot Context 里有 TT 的 Hub slot 和口号。</text>
 <text x="40" y="160" font-size="14" fill="#555555">这次：xhci_queue_intr_tx 在环上放 Normal TRB（buffer = report、8 B、IOC、Cycle 位），写 DB[slot] = 3（DCI）敲门铃。</text>
@@ -2354,10 +2524,10 @@
 <circle cx="830.136" cy="191" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
 <text x="830.136" y="195.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">4</text>
 <text x="846.136" y="196" font-size="13" fill="#1f6fd6" font-weight="600">硬件接手这个端点</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 9 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 10 / 16 步</text>
 </g>
-<g class="stp" data-i="9" display="none">
-<rect x="1036" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<g class="stp" data-i="10" display="none">
+<rect x="1080" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">xHCI-2 空闲：硬件按 EP Context 的 Interval 每 8 ms 调度一次；split 用 Slot Context 的 TT 信息，NAK 都在硬件里</text>
 <text x="40" y="136" font-size="14" fill="#555555">硬件自己记着每个周期端点下次该什么时候问：到点从 TR Dequeue Pointer 取 TRB，按 Slot Context 的 TT Hub / Port 发 SSPLIT、CSPLIT。</text>
 <text x="40" y="160" font-size="14" fill="#555555">拿回 NAK：TRB 不完成、不写事件、不中断；下个 Interval 再来。CPU 敲过一次门铃以后就不管了。</text>
@@ -2632,10 +2802,10 @@
 <circle cx="824.456" cy="191" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
 <text x="824.456" y="195.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">4</text>
 <text x="840.456" y="196" font-size="13" fill="#1f6fd6" font-weight="600">NAK：TRB 不完成</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 10 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 11 / 16 步</text>
 </g>
-<g class="stp" data-i="10" display="none">
-<rect x="1080" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<g class="stp" data-i="11" display="none">
+<rect x="1124" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">xHCI-3 按下 l：DATA0 → DMA 进 report；硬件在事件环写 Transfer Event，置 IMAN.IP → 中断（受 IMOD 限速）</text>
 <text x="40" y="136" font-size="14" fill="#555555">CSPLIT 带回 DATA0 00 00 0f …：硬件把 8 B 写进 TRB 的 buffer（report），toggle 记在端点里；</text>
 <text x="40" y="160" font-size="14" fill="#555555">在事件环写 Transfer Event TRB（Completion Code = Success、剩余 0 B、指向那个 TRB），置 USBSTS.EINT、IMAN.IP → MSI / IRQ。</text>
@@ -2922,10 +3092,10 @@
 <circle cx="607.48" cy="191" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
 <text x="607.48" y="195.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">4</text>
 <text x="623.48" y="196" font-size="13" fill="#d0312d" font-weight="600">IP &amp; IE，IMOD 到点 → IRQ</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 11 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 12 / 16 步</text>
 </g>
-<g class="stp" data-i="11" display="none">
-<rect x="1124" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<g class="stp" data-i="12" display="none">
+<rect x="1168" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">xHCI-4 CPU：xhci_irq 清 EINT / IP → 读事件环 → giveback → hid_irq_in → 再放一个 TRB、敲门铃</text>
 <text x="40" y="136" font-size="14" fill="#555555">xhci_irq：写 1 清 USBSTS.EINT、IMAN.IP；读事件环上 Cycle 位对得上的事件 → handle_tx_event：CC = Success、实收 8 B；更新 ERDP、清 EHB。</text>
 <text x="40" y="160" font-size="14" fill="#555555">giveback（BH）→ hid_irq_in → KEY_L；回调末尾 usb_submit_urb：新 Normal TRB 放上环，再敲 DB[slot]。</text>
@@ -3163,10 +3333,190 @@
 <circle cx="1325.408" cy="191" r="11" fill="#ffffff" stroke="#2e8b3e" stroke-width="2.2"/>
 <text x="1325.408" y="195.5" font-size="12" fill="#2e8b3e" font-weight="600" text-anchor="middle">7</text>
 <text x="1341.408" y="196" font-size="13" fill="#2e8b3e" font-weight="600">敲门铃 DB[slot] = 3</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 12 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 13 / 16 步</text>
 </g>
-<g class="stp" data-i="12" display="none">
-<rect x="1168" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<g class="stp" data-i="13" display="none">
+<rect x="1212" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<text x="40" y="108" font-size="20" fill="#222222" font-weight="600">xHCI 也没有通道：DWC2 一个通道的那组寄存器，在 xHCI 里分散到 Context、三种环和门铃</text>
+<text x="40" y="136" font-size="14" fill="#555555">Slot / EP Context = 设备和端点是谁（Configure Endpoint 时由命令环建好）；Transfer Ring 上的 TRB = 一次传输；Event Ring = 结果；Doorbell = 开始。</text>
+<text x="40" y="160" font-size="14" fill="#555555">左边每一格，DWC2 每次轮询都要 CPU 重写或软件记；右边对应的在 xHCI 里登记一次、或者干脆藏在主控内部。圆圈按顺序点亮每一组对应。</text>
+<rect x="20" y="240" width="520" height="804" rx="10" fill="#fafafa" stroke="#444" stroke-width="2"/>
+<text x="36" y="268" font-size="17" fill="#222222" font-weight="600">DWC2 ch6：一个通道 = 一组寄存器（共 8 组）</text>
+<rect x="30" y="284" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="306" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCCHAR6</text>
+<text x="42" y="326" font-size="12" fill="#222222">DevAddr 4 · EPNum 1 · IN · 中断 · MPS 8 · LSpdDev</text>
+<rect x="30" y="346" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="368" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCSPLT6</text>
+<text x="42" y="388" font-size="12" fill="#222222">SpltEna · HubAddr 1 · PrtAddr 3 · XactPos</text>
+<rect x="30" y="408" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="430" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCTSIZ6</text>
+<text x="42" y="450" font-size="12" fill="#222222">XferSize 8 · PktCnt 1 · PID DATA0</text>
+<rect x="30" y="470" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="492" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCDMA6</text>
+<text x="42" y="512" font-size="12" fill="#222222">report 的总线地址</text>
+<rect x="30" y="532" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="554" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCCHAR6.CHENA</text>
+<text x="42" y="574" font-size="12" fill="#222222">软件写 1 开始；一相做完硬件清 0</text>
+<rect x="30" y="594" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="616" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HCINT6</text>
+<text x="42" y="636" font-size="12" fill="#222222">XferCompl · ACK · NAK · NYET · ChHltd（写 1 清）</text>
+<rect x="30" y="656" width="500" height="54" rx="5" fill="#ffffff" stroke="#a0661a" stroke-width="1.6"/>
+<text x="42" y="678" font-size="13.5" fill="#a0661a" font-weight="600" font-family="Menlo,Consolas,monospace">HAINT · GINTSTS.HCHINT</text>
+<text x="42" y="698" font-size="12" fill="#222222">第 6 位 → IRQ 9</text>
+<rect x="30" y="718" width="500" height="54" rx="5" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="42" y="740" font-size="13.5" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">interrupt_rx[0].complete_split</text>
+<text x="42" y="760" font-size="12" fill="#222222">软件记：下一相该发 CSPLIT</text>
+<text x="520" y="740" font-size="11" fill="#8e44ad" text-anchor="end">软件变量</text>
+<rect x="30" y="780" width="500" height="54" rx="5" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="42" y="802" font-size="13.5" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">interrupt_rx[0].toggle</text>
+<text x="42" y="822" font-size="12" fill="#222222">软件翻 DATA0 / DATA1</text>
+<text x="520" y="802" font-size="11" fill="#8e44ad" text-anchor="end">软件变量</text>
+<rect x="30" y="842" width="500" height="54" rx="5" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="42" y="864" font-size="13.5" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">interrupt_rx_inflight · 8 个通道</text>
+<text x="42" y="884" font-size="12" fill="#222222">谁占着 ch6；键盘、鼠标轮流借</text>
+<text x="520" y="864" font-size="11" fill="#8e44ad" text-anchor="end">软件变量</text>
+<rect x="30" y="904" width="500" height="54" rx="5" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="42" y="926" font-size="13.5" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">retry_work + dwc2_periodic_wq</text>
+<text x="42" y="946" font-size="12" fill="#222222">软件节拍：每 10 ms 重新布防</text>
+<text x="520" y="926" font-size="11" fill="#8e44ad" text-anchor="end">软件变量</text>
+<rect x="30" y="966" width="500" height="54" rx="5" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.6"/>
+<text x="42" y="988" font-size="13.5" fill="#8e44ad" font-weight="600" font-family="Menlo,Consolas,monospace">usb_route[128]</text>
+<text x="42" y="1008" font-size="12" fill="#222222">软件路由表：地址 → Hub / 口 / 速度</text>
+<text x="520" y="988" font-size="11" fill="#8e44ad" text-anchor="end">软件变量</text>
+<line x1="30" y1="712" x2="530" y2="712" stroke="#8e44ad" stroke-width="1" stroke-dasharray="5 4"/>
+<rect x="1094" y="240" width="886" height="804" rx="10" fill="#f5f9ff" stroke="#1f6fd6" stroke-width="2"/>
+<text x="1110" y="268" font-size="17" fill="#1f6fd6" font-weight="600">xHCI：通道的状态在 Context 和三种环里</text>
+<rect x="1104" y="284" width="866" height="46" rx="4" fill="#e8f1fc" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1114" y="303" font-size="12.5" fill="#1f6fd6" font-weight="600">DCBAA（DCBAAP 指向）</text>
+<text x="1114" y="321" font-size="11.5" fill="#222222">[slot] → 每个设备一个 Device Context：多少设备都行，只受内存限制</text>
+<rect x="1104" y="338" width="866" height="232" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="2"/>
+<text x="1114" y="358" font-size="13.5" fill="#1f6fd6" font-weight="600">Device Context（键盘这个槽）· Configure Endpoint 时建好</text>
+<rect x="1114" y="366" width="846" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1124" y="385" font-size="12.5" fill="#1f6fd6" font-weight="600">Slot Context</text>
+<text x="1124" y="403" font-size="11.5" fill="#222222">Route String 3 · Speed 低速 · Device Address · TT Hub Slot · TT Port 3</text>
+<rect x="1114" y="416" width="846" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1124" y="435" font-size="12.5" fill="#1f6fd6" font-weight="600">EP Context（DCI 3 = EP1 IN）</text>
+<text x="1124" y="453" font-size="11.5" fill="#222222">EP Type 中断 IN · MPS 8 · TR Dequeue Pointer · DCS</text>
+<rect x="1114" y="466" width="846" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1124" y="485" font-size="12.5" fill="#1f6fd6" font-weight="600">EP Context.Interval</text>
+<text x="1124" y="503" font-size="11.5" fill="#222222">6 → 2^6 × 125 µs = 8 ms：主控按它自己调度</text>
+<rect x="1114" y="516" width="846" height="44" rx="4" fill="#f3f3f3" stroke="#555555" stroke-width="1.3"/>
+<text x="1124" y="535" font-size="12.5" fill="#555555" font-weight="600">主控私有的端点状态</text>
+<text x="1124" y="553" font-size="11.5" fill="#222222">DT · split / TT 进度 · NAK 重试：软件看不到</text>
+<rect x="1104" y="578" width="866" height="132" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="2"/>
+<text x="1114" y="598" font-size="13.5" fill="#1f6fd6" font-weight="600">Transfer Ring（每个端点一条）· HCD 生产 → 主控消费</text>
+<rect x="1114" y="606" width="846" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1124" y="625" font-size="12.5" fill="#1f6fd6" font-weight="600">Normal TRB：Data Buffer Pointer</text>
+<text x="1124" y="643" font-size="11.5" fill="#222222">→ report（8 B）</text>
+<rect x="1114" y="656" width="846" height="44" rx="4" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.3"/>
+<text x="1124" y="675" font-size="12.5" fill="#1f6fd6" font-weight="600">Normal TRB：Length · IOC · Cycle</text>
+<text x="1124" y="693" font-size="11.5" fill="#222222">Transfer Length 8 · IOC 1 · C 位标新旧；末尾 Link TRB 绕回</text>
+<rect x="1104" y="718" width="866" height="82" rx="6" fill="#ffffff" stroke="#d0312d" stroke-width="2"/>
+<text x="1114" y="738" font-size="13.5" fill="#d0312d" font-weight="600">Event Ring（每个中断器一条）· 主控生产 → HCD 消费</text>
+<rect x="1114" y="746" width="846" height="44" rx="4" fill="#ffffff" stroke="#d0312d" stroke-width="1.3"/>
+<text x="1124" y="765" font-size="12.5" fill="#d0312d" font-weight="600">Transfer Event TRB</text>
+<text x="1124" y="783" font-size="11.5" fill="#222222">Completion Code（Success / Short / Xact Err / Stall）· 剩余长度 · TRB 指针</text>
+<rect x="1104" y="808" width="866" height="82" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="2"/>
+<text x="1114" y="828" font-size="13.5" fill="#8e44ad" font-weight="600">Command Ring（整个主控一条）· HCD 生产 → 主控消费</text>
+<rect x="1114" y="836" width="846" height="44" rx="4" fill="#ffffff" stroke="#8e44ad" stroke-width="1.3"/>
+<text x="1124" y="855" font-size="12.5" fill="#8e44ad" font-weight="600">命令 TRB（敲 Doorbell[0]）</text>
+<text x="1124" y="873" font-size="11.5" fill="#222222">Enable Slot · Address Device · Configure EP · Stop / Reset EP → Command Completion Event</text>
+<rect x="1104" y="898" width="866" height="46" rx="4" fill="#fbf1e1" stroke="#a0661a" stroke-width="1.3"/>
+<text x="1114" y="917" font-size="12.5" fill="#a0661a" font-weight="600">Doorbell[slot]（寄存器）</text>
+<text x="1114" y="935" font-size="11.5" fill="#222222">写 DCI 3：EP1 IN 的环上有新 TRB</text>
+<rect x="1104" y="952" width="866" height="46" rx="4" fill="#fdeceb" stroke="#d0312d" stroke-width="1.3"/>
+<text x="1114" y="971" font-size="12.5" fill="#d0312d" font-weight="600">IMAN.IP · USBSTS.EINT · ERDP（寄存器）</text>
+<text x="1114" y="989" font-size="11.5" fill="#222222">有新事件 → 中断；HCD 处理完写 ERDP</text>
+<g class="seq" style="--k:0"><rect x="612" y="286.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<circle cx="630" cy="303.0" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
+<text x="630" y="307.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">1</text>
+<text x="648" y="308.0" font-size="13" fill="#1f6fd6" font-weight="600">端点是谁</text>
+<text x="624" y="328.0" font-size="11.5" fill="#222222">HCCHAR6 每次重填 ↔ EP Context：EP Type · MPS（Slot 里有地址）</text>
+<path d="M530,311.0 L556,311.0 L556,311.0 L612,311.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/>
+<path d="M1048,311.0 L1054,311.0 L1054,438.0 L1114,438.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/></g>
+<g class="seq" style="--k:1"><rect x="612" y="348.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<circle cx="630" cy="365.0" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
+<text x="630" y="369.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">2</text>
+<text x="648" y="370.0" font-size="13" fill="#1f6fd6" font-weight="600">split 去哪个 Hub / 口</text>
+<text x="624" y="390.0" font-size="11.5" fill="#222222">HCSPLT6 每次写 ↔ Slot Context：TT Hub Slot · TT Port</text>
+<path d="M530,373.0 L560,373.0 L560,373.0 L612,373.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/>
+<path d="M1048,373.0 L1058,373.0 L1058,388.0 L1114,388.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/></g>
+<g class="seq" style="--k:2"><rect x="612" y="410.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<circle cx="630" cy="427.0" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
+<text x="630" y="431.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">3</text>
+<text x="648" y="432.0" font-size="13" fill="#1f6fd6" font-weight="600">传多少</text>
+<text x="624" y="452.0" font-size="11.5" fill="#222222">HCTSIZ6 ↔ Normal TRB：Transfer Length 8 · IOC</text>
+<path d="M530,435.0 L564,435.0 L564,435.0 L612,435.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/>
+<path d="M1048,435.0 L1062,435.0 L1062,678.0 L1114,678.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/></g>
+<g class="seq" style="--k:3"><rect x="612" y="472.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<circle cx="630" cy="489.0" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
+<text x="630" y="493.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">4</text>
+<text x="648" y="494.0" font-size="13" fill="#1f6fd6" font-weight="600">缓冲区在哪</text>
+<text x="624" y="514.0" font-size="11.5" fill="#222222">HCDMA6 ↔ Normal TRB：Data Buffer Pointer</text>
+<path d="M530,497.0 L568,497.0 L568,497.0 L612,497.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/>
+<path d="M1048,497.0 L1066,497.0 L1066,628.0 L1114,628.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/></g>
+<g class="seq" style="--k:4"><rect x="612" y="534.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<circle cx="630" cy="551.0" r="11" fill="#ffffff" stroke="#1f6fd6" stroke-width="2.2"/>
+<text x="630" y="555.5" font-size="12" fill="#1f6fd6" font-weight="600" text-anchor="middle">5</text>
+<text x="648" y="556.0" font-size="13" fill="#1f6fd6" font-weight="600">开始</text>
+<text x="624" y="576.0" font-size="11.5" fill="#222222">CHENA ↔ TRB 的 Cycle 位翻成“新” + 敲 Doorbell[slot] = 3</text>
+<path d="M530,559.0 L572,559.0 L572,559.0 L612,559.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/>
+<path d="M1048,559.0 L1070,559.0 L1070,921.0 L1104,921.0" fill="none" stroke="#1f6fd6" stroke-width="2" marker-end="url(#a1f6fd6)"/></g>
+<g class="seq" style="--k:5"><rect x="612" y="596.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#d0312d" stroke-width="1.8"/>
+<circle cx="630" cy="613.0" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
+<text x="630" y="617.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">6</text>
+<text x="648" y="618.0" font-size="13" fill="#d0312d" font-weight="600">这一相的结果</text>
+<text x="624" y="638.0" font-size="11.5" fill="#222222">HCINT6 各位 ↔ Transfer Event 的 Completion Code（NAK 不出事件）</text>
+<path d="M530,621.0 L576,621.0 L576,621.0 L612,621.0" fill="none" stroke="#d0312d" stroke-width="2" marker-end="url(#ad0312d)"/>
+<path d="M1048,621.0 L1074,621.0 L1074,768.0 L1114,768.0" fill="none" stroke="#d0312d" stroke-width="2" marker-end="url(#ad0312d)"/></g>
+<g class="seq" style="--k:6"><rect x="612" y="658.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#d0312d" stroke-width="1.8"/>
+<circle cx="630" cy="675.0" r="11" fill="#ffffff" stroke="#d0312d" stroke-width="2.2"/>
+<text x="630" y="679.5" font-size="12" fill="#d0312d" font-weight="600" text-anchor="middle">7</text>
+<text x="648" y="680.0" font-size="13" fill="#d0312d" font-weight="600">通知 CPU</text>
+<text x="624" y="700.0" font-size="11.5" fill="#222222">HAINT → GINTSTS ↔ IMAN.IP · USBSTS.EINT（IMOD 限速）</text>
+<path d="M530,683.0 L580,683.0 L580,683.0 L612,683.0" fill="none" stroke="#d0312d" stroke-width="2" marker-end="url(#ad0312d)"/>
+<path d="M1048,683.0 L1078,683.0 L1078,975.0 L1104,975.0" fill="none" stroke="#d0312d" stroke-width="2" marker-end="url(#ad0312d)"/></g>
+<g class="seq" style="--k:7"><rect x="612" y="720.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<circle cx="630" cy="737.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="630" y="741.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">8</text>
+<text x="648" y="742.0" font-size="13" fill="#8e44ad" font-weight="600">下一相发 CSPLIT</text>
+<text x="624" y="762.0" font-size="11.5" fill="#222222">complete_split（软件）↔ 主控内部端点状态（软件看不到）</text>
+<path d="M530,745.0 L584,745.0 L584,745.0 L612,745.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/>
+<path d="M1048,745.0 L1082,745.0 L1082,538.0 L1114,538.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/></g>
+<g class="seq" style="--k:8"><rect x="612" y="782.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<circle cx="630" cy="799.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="630" y="803.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">9</text>
+<text x="648" y="804.0" font-size="13" fill="#8e44ad" font-weight="600">DATA0 / DATA1</text>
+<text x="624" y="824.0" font-size="11.5" fill="#222222">toggle ^= 1（软件）↔ 主控内部 DT（Reset EP 才清 0）</text>
+<path d="M530,807.0 L588,807.0 L588,807.0 L612,807.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/>
+<path d="M1048,807.0 L1086,807.0 L1086,546.0 L1114,546.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/></g>
+<g class="seq" style="--k:9"><rect x="612" y="844.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<circle cx="630" cy="861.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="630" y="865.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">10</text>
+<text x="648" y="866.0" font-size="13" fill="#8e44ad" font-weight="600">谁占着通道</text>
+<text x="624" y="886.0" font-size="11.5" fill="#222222">8 个通道轮着借 ↔ 每设备一个 Device Context，每端点一条环</text>
+<path d="M530,869.0 L592,869.0 L592,869.0 L612,869.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/>
+<path d="M1048,869.0 L1090,869.0 L1090,307.0 L1104,307.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/></g>
+<g class="seq" style="--k:10"><rect x="612" y="906.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<circle cx="630" cy="923.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="630" y="927.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">11</text>
+<text x="648" y="928.0" font-size="13" fill="#8e44ad" font-weight="600">什么时候问</text>
+<text x="624" y="948.0" font-size="11.5" fill="#222222">retry_work + pid 8 ↔ EP Context 的 Interval（主控调度）</text>
+<path d="M530,931.0 L596,931.0 L596,931.0 L612,931.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/>
+<path d="M1048,931.0 L1094,931.0 L1094,488.0 L1114,488.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/></g>
+<g class="seq" style="--k:11"><rect x="612" y="968.0" width="436" height="50" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<circle cx="630" cy="985.0" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
+<text x="630" y="989.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">12</text>
+<text x="648" y="990.0" font-size="13" fill="#8e44ad" font-weight="600">端点怎么建起来</text>
+<text x="624" y="1010.0" font-size="11.5" fill="#222222">usb_route 软件表 ↔ 命令环：Address Device / Configure EP</text>
+<path d="M530,993.0 L600,993.0 L600,993.0 L612,993.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/>
+<path d="M1048,993.0 L1098,993.0 L1098,858.0 L1114,858.0" fill="none" stroke="#8e44ad" stroke-width="2" marker-end="url(#a8e44ad)"/></g>
+<text x="30" y="1064" font-size="12.5" fill="#555555">三种环方向不同：Transfer Ring 和 Command Ring 由 HCD 写、主控读（HCD 记 Enqueue，主控记 Dequeue，靠 Cycle 位分新旧，敲门铃通知）；</text>
+<text x="30" y="1084" font-size="12.5" fill="#555555">Event Ring 反过来由主控写、HCD 读（HCD 读完写 ERDP 告诉主控）。xHCI 连 DT、split 进度都藏在主控内部，比 EHCI 的 overlay 更“黑盒”。</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 14 / 16 步</text>
+</g>
+<g class="stp" data-i="14" display="none">
+<rect x="1256" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">DWC2（本内核）一轮空闲轮询：没有调度表，节拍靠定时器 + pid 8，split 和 NAK 都要 CPU 在 IRQ / kworker 里做</text>
 <text x="40" y="136" font-size="14" fill="#555555">同一只低速键盘、同一个 Hub：别的控制器里“硬件按表发、NAK 吞掉”的每一步，这里都要软件做：定时器到点 → pid 8 写 CHENA → SSPLIT 后 IRQ 9</text>
 <text x="40" y="160" font-size="14" fill="#555555">→ 快速路径发 CSPLIT → NAK 再 IRQ 9 → system_wq 读结果 → retry_work 挂回定时链表。每 10 ms 一轮：2 次 IRQ、2 次 kworker 唤醒。详见 6f。</text>
@@ -3448,10 +3798,10 @@
 <circle cx="1553.152" cy="191" r="11" fill="#ffffff" stroke="#8e44ad" stroke-width="2.2"/>
 <text x="1553.152" y="195.5" font-size="12" fill="#8e44ad" font-weight="600" text-anchor="middle">10</text>
 <text x="1569.152" y="196" font-size="13" fill="#8e44ad" font-weight="600">retry_work 挂回定时链表</text></g>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 13 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 15 / 16 步</text>
 </g>
-<g class="stp" data-i="13" display="none">
-<rect x="1212" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
+<g class="stp" data-i="15" display="none">
+<rect x="1300" y="52" width="36" height="14" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1"/>
 <text x="40" y="108" font-size="20" fill="#222222" font-weight="600">对比：谁决定什么时候问、NAK 让谁知道、一次按键要几次中断</text>
 <text x="40" y="136" font-size="14" fill="#555555">线上四家一样：主机按 bInterval 轮询，键盘没变化就回 NAK。不同的是“轮询”由谁来做：OHCI / EHCI / xHCI 把它写进内存里的调度表交给硬件，</text>
 <text x="40" y="160" font-size="14" fill="#555555">CPU 只在有数据时被中断一次；DWC2 没有调度表，本内核用定时器 + pid 8 布防、每一相一次 IRQ 9，空闲键盘也要 CPU 每 10 ms 跑一轮。</text>
@@ -3646,7 +3996,7 @@
 <rect x="1544.5" y="1024" width="3" height="14" fill="#d0312d"/>
 <rect x="1549.5" y="1024" width="5" height="14" fill="#8e44ad"/>
 <text x="1940" y="982" font-size="12" fill="#d0312d" text-anchor="end">每一问都要：定时器 + pid 8 布防、2 次 IRQ 9、1 次 system_wq；数据在 30 ms 到，之后 usbkbd 立刻重提交再问一次</text>
-<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 14 / 14 步</text>
+<text x="350" y="62" font-size="15" font-weight="600" fill="#b8860b">第 16 / 16 步</text>
 </g>
 <rect class="st-dot" data-i="0" x="640.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
 <rect class="st-dot" data-i="1" x="684.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
@@ -3662,6 +4012,8 @@
 <rect class="st-dot" data-i="11" x="1124.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
 <rect class="st-dot" data-i="12" x="1168.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
 <rect class="st-dot" data-i="13" x="1212.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="14" x="1256.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
+<rect class="st-dot" data-i="15" x="1300.0" y="48" width="36" height="22" fill="#000" fill-opacity="0" style="cursor:pointer"/>
 <g id="st-home" style="cursor:pointer"><rect x="20" y="40" width="82" height="32" rx="7" fill="#ffffff" stroke="#b8860b" stroke-width="1.5"/><text x="61.0" y="61" font-size="15" text-anchor="middle" font-weight="600" fill="#b8860b">⟲ 重来</text></g>
 <g id="st-prev" style="cursor:pointer"><rect x="112" y="40" width="102" height="32" rx="7" fill="#ffffff" stroke="#b8860b" stroke-width="1.5"/><text x="163.0" y="61" font-size="15" text-anchor="middle" font-weight="600" fill="#b8860b">◀ 上一步</text></g>
 <g id="st-next" style="cursor:pointer"><rect x="224" y="40" width="102" height="32" rx="7" fill="#b8860b" stroke="#b8860b" stroke-width="1.5"/><text x="275.0" y="61" font-size="15" text-anchor="middle" font-weight="600" fill="#ffffff">下一步 ▶</text></g>

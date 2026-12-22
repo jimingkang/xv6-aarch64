@@ -2938,6 +2938,9 @@ HC_FR = [
                  ('C:bh', 'M:urb', PURP, 'urb->complete(urb)'),
                  ('C:bh', 'C:cls', PURP, 'hid_irq_in → KEY_L'),
                  ('C:cls', 'M:qtd', GREEN, 'usb_submit_urb：新 qTD')]),
+    dict(hc='map', t='EHCI 没有通道：DWC2 一个通道的那组寄存器，在 EHCI 里就是这个端点的 QH + qTD',
+         d=['QH = 一个端点（长期挂在帧表上：地址、MPS、Hub / 口、S/C-mask、overlay）；qTD = 一次传输（字节数、PID、Active、状态、缓冲区）。',
+            '左边每一格，DWC2 每次轮询都要 CPU 重写或软件记；右边对应的字段登记时写一次，之后主控自己读写。圆圈按顺序点亮每一组对应。']),
     # ------------------------------------------------------------------ xHCI
     dict(hc='xhci', t='xHCI-1 登记一次：在端点的传输环上放一个 Normal TRB，再敲一下门铃',
          d=['Configure Endpoint 时 EP Context 已写好：类型 = 中断 IN、Interval、MPS 8、TR Dequeue Pointer；Slot Context 里有 TT 的 Hub slot 和口号。',
@@ -3010,6 +3013,9 @@ HC_FR = [
                  ('C:cls', 'M:ring', GREEN, 'usb_submit_urb：新 TRB'),
                  ('M:ring', 'R:DB[slot]', GREEN, '敲门铃 DB[slot] = 3')]),
     # ------------------------------------------------------------------ DWC2
+    dict(hc='mapx', t='xHCI 也没有通道：DWC2 一个通道的那组寄存器，在 xHCI 里分散到 Context、三种环和门铃',
+         d=['Slot / EP Context = 设备和端点是谁（Configure Endpoint 时由命令环建好）；Transfer Ring 上的 TRB = 一次传输；Event Ring = 结果；Doorbell = 开始。',
+            '左边每一格，DWC2 每次轮询都要 CPU 重写或软件记；右边对应的在 xHCI 里登记一次、或者干脆藏在主控内部。圆圈按顺序点亮每一组对应。']),
     dict(hc='dwc2', t='DWC2（本内核）一轮空闲轮询：没有调度表，节拍靠定时器 + pid 8，split 和 NAK 都要 CPU 在 IRQ / kworker 里做',
          d=['同一只低速键盘、同一个 Hub：别的控制器里“硬件按表发、NAK 吞掉”的每一步，这里都要软件做：定时器到点 → pid 8 写 CHENA → SSPLIT 后 IRQ 9',
             '→ 快速路径发 CSPLIT → NAK 再 IRQ 9 → system_wq 读结果 → retry_work 挂回定时链表。每 10 ms 一轮：2 次 IRQ、2 次 kworker 唤醒。详见 6f。'],
@@ -3314,6 +3320,189 @@ def mem_dwc2(m, s):
 MEM_DRAW = {'ohci': mem_ohci, 'ehci': mem_ehci, 'xhci': mem_xhci, 'dwc2': mem_dwc2}
 
 
+# --------------------------------------------------------------------------- compare figure: DWC2 channel registers <-> EHCI QH / qTD
+MAP_L = [('HCCHAR6', 'DevAddr 4 · EPNum 1 · IN · 中断 · MPS 8 · LSpdDev', ORANGE),
+         ('HCSPLT6', 'SpltEna · HubAddr 1 · PrtAddr 3 · XactPos', ORANGE),
+         ('HCTSIZ6', 'XferSize 8 · PktCnt 1 · PID DATA0', ORANGE),
+         ('HCDMA6', 'report 的总线地址', ORANGE),
+         ('HCCHAR6.CHENA', '软件写 1 开始；一相做完硬件清 0', ORANGE),
+         ('HCINT6', 'XferCompl · ACK · NAK · NYET · ChHltd（写 1 清）', ORANGE),
+         ('HAINT · GINTSTS.HCHINT', '第 6 位 → IRQ 9', ORANGE),
+         ('interrupt_rx[0].complete_split', '软件记：下一相该发 CSPLIT', PURP),
+         ('interrupt_rx[0].toggle', '软件翻 DATA0 / DATA1', PURP),
+         ('interrupt_rx_inflight · 8 个通道', '谁占着 ch6；键盘、鼠标轮流借', PURP),
+         ('retry_work + dwc2_periodic_wq', '软件节拍：每 10 ms 重新布防', PURP)]
+# (left index, right key, colour, title, detail)
+MAP_M = [(0, 'char', BLUE, '端点是谁', '通道每次重填 ↔ QH 固定记着自己的端点'),
+         (1, 'cap', BLUE, 'split 去哪个 Hub / 口', 'HCSPLT6 每次写 ↔ QH 端点能力 + S/C-mask'),
+         (2, 'tok', BLUE, '传多少、什么 PID', 'HCTSIZ6 ↔ qTD token：Total Bytes · PID'),
+         (3, 'buf', BLUE, '缓冲区在哪', 'HCDMA6 ↔ qTD buffer[0..4]（5 个 4 KB 页）'),
+         (4, 'act', BLUE, '开始 / 做完', 'CHENA 1 → 0 ↔ qTD token.Active 1 → 0'),
+         (5, 'st', RED, '这一相的结果', 'HCINT6 各位 ↔ qTD 状态位（NAK 不写，下回再问）'),
+         (6, 'usbsts', RED, '通知 CPU', 'HAINT → GINTSTS ↔ USBSTS.USBINT（只为 IOC 的 qTD）'),
+         (7, 'split', PURP, '下一相发 CSPLIT', 'complete_split（软件）↔ overlay split 进度（硬件）'),
+         (8, 'dt', PURP, 'DATA0 / DATA1', 'toggle ^= 1（软件）↔ overlay DT（硬件自己翻）'),
+         (9, 'link', PURP, '谁占着通道', '8 个通道轮着借 ↔ 每个端点一个 QH，链起来'),
+         (10, 'fl', PURP, '什么时候问', 'retry_work + pid 8 ↔ 帧表每 8 格 + S-mask')]
+
+MAP_LX = MAP_L + [('usb_route[128]', '软件路由表：地址 → Hub / 口 / 速度', PURP)]
+MAP_MX = [(0, 'epctx', BLUE, '端点是谁', 'HCCHAR6 每次重填 ↔ EP Context：EP Type · MPS（Slot 里有地址）'),
+          (1, 'slot', BLUE, 'split 去哪个 Hub / 口', 'HCSPLT6 每次写 ↔ Slot Context：TT Hub Slot · TT Port'),
+          (2, 'trblen', BLUE, '传多少', 'HCTSIZ6 ↔ Normal TRB：Transfer Length 8 · IOC'),
+          (3, 'trb', BLUE, '缓冲区在哪', 'HCDMA6 ↔ Normal TRB：Data Buffer Pointer'),
+          (4, 'db', BLUE, '开始', 'CHENA ↔ TRB 的 Cycle 位翻成“新” + 敲 Doorbell[slot] = 3'),
+          (5, 'ev', RED, '这一相的结果', 'HCINT6 各位 ↔ Transfer Event 的 Completion Code（NAK 不出事件）'),
+          (6, 'iman', RED, '通知 CPU', 'HAINT → GINTSTS ↔ IMAN.IP · USBSTS.EINT（IMOD 限速）'),
+          (7, 'internal', PURP, '下一相发 CSPLIT', 'complete_split（软件）↔ 主控内部端点状态（软件看不到）'),
+          (8, 'internal', PURP, 'DATA0 / DATA1', 'toggle ^= 1（软件）↔ 主控内部 DT（Reset EP 才清 0）'),
+          (9, 'dcbaa', PURP, '谁占着通道', '8 个通道轮着借 ↔ 每设备一个 Device Context，每端点一条环'),
+          (10, 'interval', PURP, '什么时候问', 'retry_work + pid 8 ↔ EP Context 的 Interval（主控调度）'),
+          (11, 'cmd', PURP, '端点怎么建起来', 'usb_route 软件表 ↔ 命令环：Address Device / Configure EP')]
+
+
+def map_right_ehci(o, RX, RW, TOP, ry):
+    y = TOP + 44
+
+    def row(key, x, w, h, label, sub, c=BLUE, bg='#ffffff'):
+        o.rect(x, y, w, h, bg, c, rx=4, sw=1.3)
+        o.text(x + 10, y + 19, label, 12.5, c, weight='600')
+        o.text(x + 10, y + 37, sub, 11.5, INK)
+        ry[key] = (x, y + h / 2)
+
+    o.text(RX + 6, TOP + 28, 'EHCI：通道的状态全搬进内存（每个端点一个 QH）', 17, BLUE, weight='600')
+    row('fl', RX, RW, 46, '周期帧表（1024 项，PERIODICLISTBASE）', '每 8 项指向键盘 QH：主控每帧自己读，节拍在这里', BLUE, BLUE_L)
+    y += 54
+    o.rect(RX, y, RW, 6 * 50 + 46 + 4, '#ffffff', BLUE, rx=6, sw=2)
+    o.text(RX + 10, y + 20, 'QH（键盘 EP1 IN）· 端点一个 · 长期挂在帧表上', 13.5, BLUE, weight='600')
+    y += 28
+    for key, lab, sub in [('link', 'Horizontal Link', '→ 下一个 QH：多少端点都行，只受内存限制'),
+                          ('char', '端点特征', 'DevAddr 4 · EndPt 1 · EPS 低速 · MaxPkt 8 · DTC · RL'),
+                          ('cap', '端点能力', 'S-mask 0x01 · C-mask 0x1c · Hub Addr 1 · Port 3 · Mult')]:
+        row(key, RX + 10, RW - 20, 44, lab, sub)
+        y += 50
+    o.text(RX + 10, y + 4, '…… Current qTD 指针 ↓', 11.5, GREY)
+    y += 12
+    o.rect(RX + 10, y, RW - 20, 2 * 50 + 26, BLUE_L, BLUE, rx=5, sw=1.2, dash='5 3')
+    o.text(RX + 20, y + 18, 'overlay：主控正在做的那个 qTD 的工作副本', 12, BLUE, weight='600')
+    y += 24
+    for key, lab, sub in [('dt', 'overlay token', 'DT（主控自己翻）· 剩余字节 · CERR · 状态'),
+                          ('split', 'overlay 缓冲指针里的 split 进度', 'C-prog-mask · S-bytes · FrameTag：记着该发 CSPLIT 了')]:
+        row(key, RX + 20, RW - 40, 44, lab, sub)
+        y += 50
+    y += 16
+    o.rect(RX, y, RW, 5 * 50 + 32, '#ffffff', BLUE, rx=6, sw=2)
+    o.text(RX + 10, y + 20, 'qTD · 一次传输（一个 URB）· 后面挂哑 qTD', 13.5, BLUE, weight='600')
+    y += 28
+    for key, lab, sub, c in [('tok', 'token：字节数 / PID', 'Total Bytes 8 · PID IN · IOC · DT', BLUE),
+                             ('act', 'token.Active', '1 = 待做；主控做完写 0', BLUE),
+                             ('st', 'token 状态位', 'Halted · XactErr · Babble · Missed µframe', RED),
+                             ('buf', 'buffer[0..4]', '→ report（8 B）', BLUE)]:
+        row(key, RX + 10, RW - 20, 44, lab, sub, c)
+        y += 50
+    y += 12
+    row('usbsts', RX, RW, 46, 'USBSTS.USBINT（寄存器）', 'IOC 的 qTD 完成后置位 → 中断', RED, RED_L)
+    return y + 56
+
+
+def map_right_xhci(o, RX, RW, TOP, ry):
+    y = TOP + 44
+
+    def row(key, x, w, h, label, sub, c=BLUE, bg='#ffffff'):
+        o.rect(x, y, w, h, bg, c, rx=4, sw=1.3)
+        o.text(x + 10, y + 19, label, 12.5, c, weight='600')
+        o.text(x + 10, y + 37, sub, 11.5, INK)
+        ry[key] = (x, y + h / 2)
+
+    def box(h, title, c=BLUE):
+        o.rect(RX, y, RW, h, '#ffffff', c, rx=6, sw=2)
+        o.text(RX + 10, y + 20, title, 13.5, c, weight='600')
+
+    o.text(RX + 6, TOP + 28, 'xHCI：通道的状态在 Context 和三种环里', 17, BLUE, weight='600')
+    row('dcbaa', RX, RW, 46, 'DCBAA（DCBAAP 指向）', '[slot] → 每个设备一个 Device Context：多少设备都行，只受内存限制', BLUE, BLUE_L)
+    y += 54
+    box(4 * 50 + 32, 'Device Context（键盘这个槽）· Configure Endpoint 时建好')
+    y += 28
+    for key, lab, sub, bg in [('slot', 'Slot Context', 'Route String 3 · Speed 低速 · Device Address · TT Hub Slot · TT Port 3', '#ffffff'),
+                              ('epctx', 'EP Context（DCI 3 = EP1 IN）', 'EP Type 中断 IN · MPS 8 · TR Dequeue Pointer · DCS', '#ffffff'),
+                              ('interval', 'EP Context.Interval', '6 → 2^6 × 125 µs = 8 ms：主控按它自己调度', '#ffffff'),
+                              ('internal', '主控私有的端点状态', 'DT · split / TT 进度 · NAK 重试：软件看不到', GREY_L)]:
+        row(key, RX + 10, RW - 20, 44, lab, sub, GREY if key == 'internal' else BLUE, bg)
+        y += 50
+    y += 12
+    box(2 * 50 + 32, 'Transfer Ring（每个端点一条）· HCD 生产 → 主控消费')
+    y += 28
+    for key, lab, sub in [('trb', 'Normal TRB：Data Buffer Pointer', '→ report（8 B）'),
+                          ('trblen', 'Normal TRB：Length · IOC · Cycle', 'Transfer Length 8 · IOC 1 · C 位标新旧；末尾 Link TRB 绕回')]:
+        row(key, RX + 10, RW - 20, 44, lab, sub)
+        y += 50
+    y += 12
+    box(50 + 32, 'Event Ring（每个中断器一条）· 主控生产 → HCD 消费', RED)
+    y += 28
+    row('ev', RX + 10, RW - 20, 44, 'Transfer Event TRB', 'Completion Code（Success / Short / Xact Err / Stall）· 剩余长度 · TRB 指针', RED)
+    y += 62
+    box(50 + 32, 'Command Ring（整个主控一条）· HCD 生产 → 主控消费', PURP)
+    y += 28
+    row('cmd', RX + 10, RW - 20, 44, '命令 TRB（敲 Doorbell[0]）', 'Enable Slot · Address Device · Configure EP · Stop / Reset EP → Command Completion Event', PURP)
+    y += 62
+    row('db', RX, RW, 46, 'Doorbell[slot]（寄存器）', '写 DCI 3：EP1 IN 的环上有新 TRB', ORANGE, ORANGE_L)
+    y += 54
+    row('iman', RX, RW, 46, 'IMAN.IP · USBSTS.EINT · ERDP（寄存器）', '有新事件 → 中断；HCD 处理完写 ERDP', RED, RED_L)
+    return y + 56
+
+
+def map_body(o, W, TOP, kind='ehci'):
+    ML, MM = (MAP_L, MAP_M) if kind == 'ehci' else (MAP_LX, MAP_MX)
+    LX, LW = 30, 500
+    CX0, CWD = 612, 436
+    RX, RW = 1104, W - 30 - 1104
+    PITCH = 62
+    o.rect(LX - 10, TOP, LW + 20, len(ML) * PITCH + 60, '#fafafa', '#444', rx=10, sw=2)
+    o.text(LX + 6, TOP + 28, 'DWC2 ch6：一个通道 = 一组寄存器（共 8 组）', 17, INK, weight='600')
+    ly = {}
+    for i, (name, txt, c) in enumerate(ML):
+        y = TOP + 44 + i * PITCH
+        o.rect(LX, y, LW, PITCH - 8, '#ffffff' if c == ORANGE else PURP_L, c, rx=5, sw=1.6)
+        o.text(LX + 12, y + 22, name, 13.5, c, weight='600', mono=True)
+        o.text(LX + 12, y + 42, txt, 12, INK)
+        if c == PURP:
+            o.text(LX + LW - 10, y + 22, '软件变量', 11, PURP, anchor='end')
+        ly[i] = y + (PITCH - 8) / 2
+    if True:
+        y = TOP + 44 + 7 * PITCH - 6
+        o.add(f'<line x1="{LX}" y1="{y}" x2="{LX + LW}" y2="{y}" stroke="{PURP}" stroke-width="1" stroke-dasharray="5 4"/>')
+    ry = {}
+    keep, o.o = o.o, []
+    yb = (map_right_ehci if kind == 'ehci' else map_right_xhci)(o, RX, RW, TOP, ry)
+    right, o.o = o.o, keep
+    o.rect(RX - 10, TOP, RW + 20, max(len(ML) * PITCH + 60, yb - TOP - 40), '#f5f9ff', BLUE, rx=10, sw=2)
+    o.o += right
+    bottom = max(yb, TOP + len(ML) * PITCH + 70)
+    # middle chips + connectors, one sequence step each
+    for k, (li, rk, c, title, det) in enumerate(MM):
+        keep, o.o = o.o, []
+        cy = TOP + 44 + k * PITCH + (PITCH - 8) / 2
+        o.rect(CX0, cy - 25, CWD, 50, '#ffffff', c, rx=6, sw=1.8)
+        badge(o, CX0 + 18, cy - 8, k + 1, c)
+        o.text(CX0 + 36, cy - 3, title, 13, c, weight='600')
+        o.text(CX0 + 12, cy + 17, det, 11.5, INK)
+        lx = 556 + k * 4
+        o.path([(LX + LW, ly[li]), (lx, ly[li]), (lx, cy), (CX0, cy)], c, sw=2)
+        rxp, ryp = ry[rk]
+        if sum(1 for m in MM[:k] if m[1] == rk):
+            ryp += 8
+        gx = CX0 + CWD + 6 + k * 4
+        o.path([(CX0 + CWD, cy), (gx, cy), (gx, ryp), (rxp, ryp)], c, sw=2)
+        body, o.o = o.o, keep
+        o.add(seq_group(k, body))
+    o.lines(30, bottom + 10, (['橙框 = DWC2 每次布防都要 CPU 重写的寄存器；紫框 = 本内核只能用软件变量记的状态。右边的 QH 在登记时写一次，之后硬件自己更新 overlay 和 qTD。',
+                               '所以 EHCI 不需要“通道”：同一时刻总线上只有一个事务，主控每个微帧按帧表顺着 QH 链一个个做；DWC2 的 8 个通道相当于只能同时摆 8 个 QH，还要 CPU 一相一相地摆。']
+                              if kind == 'ehci' else
+                              ['三种环方向不同：Transfer Ring 和 Command Ring 由 HCD 写、主控读（HCD 记 Enqueue，主控记 Dequeue，靠 Cycle 位分新旧，敲门铃通知）；',
+                               'Event Ring 反过来由主控写、HCD 读（HCD 读完写 ERDP 告诉主控）。xHCI 连 DT、split 进度都藏在主控内部，比 EHCI 的 overlay 更“黑盒”。']),
+            12.5, gap=20, fill=GREY)
+    return bottom + 60
+
+
 def hc_compare_figure():
     W = 2000
     N = len(HC_FR)
@@ -3332,8 +3521,8 @@ def hc_compare_figure():
         o.text(40, 108, fr['t'], 20, INK, weight='600')
         o.text(40, 136, fr['d'][0], 14, GREY)
         o.text(40, 160, fr['d'][1], 14, GREY)
-        if fr['hc'] == 'cmp':
-            Hmax = max(Hmax, cmp_body(o, W, TOP))
+        if fr['hc'] in ('cmp', 'map', 'mapx'):
+            Hmax = max(Hmax, cmp_body(o, W, TOP) if fr['hc'] == 'cmp' else map_body(o, W, TOP, 'ehci' if fr['hc'] == 'map' else 'xhci'))
             s.markers |= o.markers
             groups.append(step_group(i, N, o.o))
             continue
