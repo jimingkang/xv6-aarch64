@@ -484,5 +484,6 @@ rsvg-convert doc/readme/rpi3/images/dwc2-hotplug-channels.svg -o doc/readme/rpi3
 * `HC['mk']`、`MK_FR`、`mem_mk()`：tiny210 键盘 + MT7601U 合并图，5.7 节。
 * `urb_compare_figure()`：EHCI 和 DWC2 的 URB 处理对比图，5.8 节。
 * `ehci_xhci_figure()`：EHCI 和 xHCI 的设计区别图（静态），5.9 节。
+* `python3 tools/rpi3_dwc2_hotplug_channels_svg.py --book`：把 `BOOK_PDFS` 里列的图转成 PDF 写进 `xv6-book/figure/`（动画图取其中一帧，去掉按钮和脚本），供书第 9 章 §9.3、§9.4 和第 5 章锁审查小节使用；然后 `cd xv6-book && tectonic -X compile main.tex`。
 
 所有逐步播放的图，翻页都由 `stepper_controls()` 里的一小段脚本完成。改动时，表和文档要一起改。

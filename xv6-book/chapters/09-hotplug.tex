@@ -271,3 +271,160 @@ error; rearming}。也就是说 full-speed 复合设备在共享 ch6、经 TT �
 interrupt-IN 的 CSPLIT 窗口错过。
 
 热插拔让设备和驱动可以在运行中来去，而 \file{.ko} 能被按需装载，前提是根文件系统上的 \file{/lib/modules} 可靠可读——上面日志里的 \code{getsb} panic 正是这一点出了问题。下一章就深入这块根文件系统背后的 ext2 驱动，看它怎样读写磁盘、怎样在断电后恢复一致。
+
+\section{按通道看 DWC2：寄存器、内存队列与内核线程}
+\label{sec:dwc2-channels}
+
+\ref{sec:usb-hotplug} 节从 URB 和工作队列讲热插拔。本节换个角度，从 DWC2 的 8 个主机通道出发，看插拔的每一步里每个通道的寄存器是什么值、在内存里对应哪个软件队列、由哪个内核线程处理。寄存器值取自 3B+ 实板日志；完整的逐步表格、动画和日志行号见 \file{doc/readme/rpi3/usb-hotplug-channels.md}。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.9\textwidth,keepaspectratio]{dwc2-hotplug-channels.pdf}
+  \caption{DWC2 热插拔按通道看：左边是全局寄存器和 8 个通道的寄存器，中间是内存里和通道逐行对齐的软件队列，右边是工作队列和对应的 kworker；①--⑨ 是一次插入的顺序}
+  \label{fig:dwc2-hotplug-channels}
+\end{sidewaysfigure}
+
+\paragraph{固定用途的通道。} DWC2 的通道是片内硬件，\code{GHWCFG2} 固定为 8 个，每个通道一组寄存器，地址 \code{0x500 + 0x20·n}。本内核给每个通道分配了固定用途，Linux 的 dwc2 则从 \code{free\_hc\_list} 里按需借用：
+
+\begin{table}[htbp]
+  \centering
+  \caption{本内核 DWC2 的 8 个通道}
+  \label{tab:dwc2-channels}
+  \small
+  \begin{tabularx}{\linewidth}{@{}l>{\hsize=0.8\hsize}X>{\hsize=1.2\hsize}X@{}}
+    \toprule
+    通道 & 用途 & 怎么等完成；内存里的队列 \\
+    \midrule
+    ch0 & 所有设备的 EP0 控制传输 & \code{control()} 原地读 \code{HCINT0}，NAK 时 \code{udelay(100)} 重发，不开中断；没有队列，只有静态缓冲 \\
+    ch1 / ch2 & CDC 网卡 bulk OUT / IN & 发包持 \code{usb\_lock} 忙等；收包单缓冲，只有一个在途请求 \\
+    ch3 / ch5 & 通用 bulk IN / OUT（mt7601u 的 MCU） & \code{dwc2\_usb\_bulk} 同步忙等；用调用者的缓冲 \\
+    ch4 & 异步 bulk IN（mt7601u 收包） & IRQ $\to$ \code{mt7601u\_rx\_irq} $\to$ NAPI；\code{async\_rx[4]} 槽位 FREE/QUEUED/ACTIVE/DONE \\
+    ch6 & HID 中断 IN（键盘、鼠标） & split 的 ACK/NYET 在硬中断快速路径里处理，其余交给 \code{system\_wq}；\code{interrupt\_rx[4]} 轮流使用 \\
+    ch7 & Hub 状态变化端点（插拔检测） & IRQ $\to$ \code{dwc2\_hub\_wq}；\code{hub\_interrupt\_rx}、\code{dwc2\_hub\_status[]} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+通道从来不读内存里的这些结构。CPU 从中挑出一项，把参数写进通道寄存器，再写 \code{HCCHAR.CHENA}；通道停下后置 \code{HCINT.CHHLTD}，经 \code{HAINT} 和 \code{GINTSTS.HCHINT} 触发 IRQ 9。所谓“有队列”，只是软件自己记账。
+
+\paragraph{一次插入。} 空闲时只有 ch7 布防，Hub 每次回 NAK。插入后 Hub 回 1 字节位图 \code{0x08}（口 3），IRQ 9 里清掉 \code{HAINTMSK} 的 bit 7，把工单挂进 \code{dwc2\_hub\_wq}；hub kworker 用 ch0 问口 3 的状态，然后\textbf{拆掉整棵树重建}：8 个通道全部 halt，\code{dwc2\_init} 重新初始化，枚举 Hub、口 1 后面的 LAN7800 和新键盘（低速/全速设备经 TT 用 SSPLIT/CSPLIT），最后 \code{usbkbd\_probe} 让 ch6 布防，ch7 重新布防。几个值得注意的地方：
+\begin{itemize}
+  \item 检测是事件驱动的，处理却是整树重建，网络会断；Linux 的 \code{hub\_event} 只处理变化的那个口。
+  \item 步骤 4--10 全在同一个 hub kworker 里同步执行，ch0 的每次控制传输都原地忙等。
+  \item ch7 的每次 NAK 也要走一圈软件：IRQ、kworker、定时 26 tick 后重新布防。
+  \item ch7 只监视第一级 Hub，嵌套 Hub 下面的插拔不会被发现。
+\end{itemize}
+
+\paragraph{键盘的一次轮询。} 罗技接收器是全速设备，挂在高速 Hub 下面，所以每次轮询都是一对 split 事务。“什么时候问”由 CPU 决定：\code{interrupt\_rx[0].retry\_work} 挂在定时链表上，\code{workqueue\_timer\_tick()} 每 10\,ms 推进一次，\code{dwc2\_interrupt\_interval\_jiffies()} 把 bInterval 按 \code{(ms + 9) / 10} 向上取整，所以键盘每 10\,ms 问一次。一轮的过程是：
+\begin{enumerate}
+  \item \code{dwc2\_periodic\_wq} 的 kworker 写 \code{HCSPLT6}/\code{HCTSIZ6}/\code{HCCHAR6}，发 SSPLIT；
+  \item SSPLIT 发完来一次 IRQ 9，硬中断快速路径 \code{dwc2\_interrupt\_rx\_irq\_fast} 盯着 \code{HFNUM} 忙等 2 个微帧，改发 CSPLIT；NYET 时同一帧内最多重发 3 次；
+  \item CSPLIT 的结果再来一次 IRQ 9，屏蔽 \code{HAINTMSK}，交给 \code{system\_wq}：NAK 就放掉 ch6，\code{mod\_delayed\_work} 等下一个 10\,ms；有数据就软件翻 toggle、invalidate cache，\code{usb\_hcd\_giveback\_urb}，\code{usbkbd} 处理完立刻重新提交。
+\end{enumerate}
+所以即使键盘没动，每 10\,ms 也有 2--3 次中断、两次工作项调度和一段最多 500\,µs 的中断内忙等。
+
+\begin{table}[htbp]
+  \centering
+  \caption{本内核 DWC2 与 Linux \file{drivers/usb/dwc2} 对照}
+  \label{tab:dwc2-vs-linux}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & 本内核 & Linux dwc2 \\
+    \midrule
+    通道分配 & 固定用途，ch0--ch7 各管一类传输 & \code{free\_hc\_list} 通道池，按 QH 借用 \\
+    控制传输 & ch0 同步忙等，不开中断 & 排进非周期调度，中断完成 \\
+    周期调度 & 没有 SOF 中断；split 在中断里忙等 \code{HFNUM}；间隔用 10\,ms tick & SOF 中断 $+$ \code{next\_active\_frame}，预留带宽 \\
+    URB 回调 & \code{system\_wq} 里调用；键盘再转 \code{usbkbd\_wq} & 硬中断或 \code{HCD\_BH} tasklet 里调用 \\
+    插拔处理 & 整树重建，在一个 kworker 里同步枚举 & \code{hub\_event} 只处理变化的口 \\
+    嵌套 Hub & 不监视 & 每个 Hub 有自己的状态 URB \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{主控对比：DWC2、OHCI、EHCI 与 xHCI}
+\label{sec:usb-hc-compare}
+
+同一只低速键盘、同一次按键，放到不同的主机控制器上，线上的包几乎一样：主机按 bInterval 发 IN，键盘没变化就回 NAK，USB 的“中断传输”在总线上永远是主机轮询。不同的是\textbf{轮询由谁来做}。
+
+\subsection{DWC2 不是标准主控接口}
+
+USB 有两层“标准”。线上协议（令牌、DATA、握手、SOF、split 事务，以及一个口既能当主机又能当设备的 OTG 补充规范）DWC2 是遵守的；但主控的编程接口，也就是寄存器布局和内存数据结构，OHCI、UHCI、EHCI、xHCI 各有规范，一个通用驱动就能驱动所有厂家的芯片，而 DWC2（Synopsys DesignWare Hi-Speed USB 2.0 OTG，也叫 DWC\_otg）\textbf{不属于其中任何一种}。它是卖给 SoC 厂商集成的 IP 核，Linux 里用专门的 \file{drivers/usb/dwc2}。
+
+它为 OTG 双角色和小面积而设计：设备模式本来就是“端点 FIFO $+$ 寄存器”，主机模式就顺着同一套硬件做成“几个通道 $+$ 共享 FIFO/DMA”，一个通道一次只做一个事务，NAK 或 split 的一相结束通道就停下，调度交给软件。它的好处是根口直接支持高速、全速和低速，不需要 EHCI 那样的伴随控制器。同类 IP 的选择并不相同：ChipIdea 的 OTG 主机部分兼容 EHCI，Synopsys 的下一代 DWC3 主机部分就是 xHCI。S5PV210 上两种方案并存：USB HOST 口是标准的 EHCI $+$ OHCI，OTG 口是 DWC2（Linux 早期的 \code{s3c-hsotg}）。
+
+\subsection{轮询交给硬件：以 EHCI 为例}
+
+OHCI、EHCI、xHCI 的驱动只在内存里登记一次，之后硬件每帧自己读表、发令牌、做 split：OHCI 把 ED $+$ TD 挂进 HCCA 的中断表；EHCI 把 QH $+$ qTD 挂进周期帧表，S-mask/C-mask 指明在哪个微帧发 SSPLIT、CSPLIT；xHCI 在传输环上放 TRB 再敲门铃。NAK 时描述符不算完成，CPU 完全不知道，只在拿到报告后来一次中断。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.9\textwidth,keepaspectratio]{usb-hc-compare-ehci3.pdf}
+  \caption{EHCI 上按下 l 键（EHCI-3）：这 1\,ms 读帧表第 24 项，链上有键盘 QH；µf0 发 SSPLIT，µf2--3 发 CSPLIT 取回 DATA0 8\,B，按 qTD 的 \code{buf[0]} DMA 进 report，写回 qTD，置 USBINT}
+  \label{fig:usb-hc-compare-ehci3}
+\end{sidewaysfigure}
+
+图~\ref{fig:usb-hc-compare-ehci3} 里有两点容易误解：
+\begin{itemize}
+  \item \textbf{周期帧表是日历，不是队列。} 1024 项里主控每 1\,ms 只读一项：第 \code{(FRINDEX >> 3) \% 1024} 项，顺着它的链表走完就结束，不会依次执行 1024 项。键盘 QH 挂在哪些项的链上，决定了多久问它一次：Linux 对 bInterval 8 每 8 项挂一次，8\,ms 问一次；tiny210 的 \file{ehci-hcd.c} 让 1024 项全指向同一个 \code{anchor\_qh}，每 1\,ms 都问。
+  \item \textbf{split 的两半就是键盘 QH 的包。} 低速键盘接在高速 Hub 后面，执行键盘 QH 就是在 µf0（S-mask）发 SSPLIT $+$ IN，请 Hub 的 TT 去低速线上问键盘，再在 µf2--4（C-mask）发 CSPLIT $+$ IN 取回结果（NYET、NAK 或 DATA0）。split 进度记在 QH 的 overlay 里，CPU 不参与。
+\end{itemize}
+
+周期帧表和异步环是两张互不相连的表，入口分别是 \code{PERIODICLISTBASE} 和 \code{ASYNCLISTADDR}。它们只按时间分：每个 125\,µs 微帧先做周期表里属于这个微帧的项，周期部分最多占 80\%，剩下的时间从上次停下的 QH 接着绕异步环。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.9\textwidth,keepaspectratio]{usb-hc-compare-dwc2.pdf}
+  \caption{同一只键盘在 DWC2（本内核）上的一轮空闲轮询：没有硬件调度表，定时链表、\code{dwc2\_periodic\_wq}、硬中断快速路径和 \code{system\_wq} 轮流推进 SSPLIT、CSPLIT 和 NAK}
+  \label{fig:usb-hc-compare-dwc2}
+\end{sidewaysfigure}
+
+DWC2 的“通道”就是一组寄存器，存着一次事务要的全部状态。EHCI 把它搬进了内存：QH 对应一个端点，长期挂在帧表上；qTD 对应一次传输。对应关系是 \code{HCCHAR6} 对 QH 的端点特征，\code{HCSPLT6} 对端点能力（S/C-mask、Hub/口），\code{HCTSIZ6}/\code{HCDMA6} 对 qTD 的 token 和 buffer，CHENA 对 token.Active，\code{HCINT6} 对 token 状态位，\code{HAINT} 对 \code{USBSTS.USBINT}。本内核用软件变量记的 \code{complete\_split} 和 toggle，在 EHCI 里是 overlay 的 split 进度和 DT 位，由主控自己改。
+
+\subsection{URB 交给主控驱动之后}
+
+类驱动一侧两边完全一样：\code{usbkbd} 调 \code{usb\_submit\_urb}，等 \code{urb->complete}，处理完再提交同一个 URB。不同的是 HCD 拿到 URB 后做什么（图~\ref{fig:usb-urb-ehci-vs-dwc2}）：
+\begin{itemize}
+  \item \textbf{EHCI（tiny210 \file{ehci-hcd.c}）：一次翻译，交给硬件。} 第一次提交时 \code{qh\_create\_intr} 建端点的 QH；之后每次 \code{qtd\_fill} 做一个 qTD（\code{buf[0]} 指向 \code{transfer\_buffer}），\code{qh\_append} 挂上，在 \code{intrs[i]} 里记下 urb/qh/qtd，只为完成时找回 urb。split、NAK、toggle 都在 overlay 里由硬件处理，qTD 写回 Active 0 时才来一次 IRQ，\code{ehci\_intr\_reap} 直接在硬中断里 giveback。
+  \item \textbf{DWC2（本内核）：只登记，每一相 CPU 推进。} \code{dwc2\_submit\_urb} 只在 \code{interrupt\_rx[i]} 里置 \code{pending = 1}，不碰硬件；后面的事就是上一节说的那一轮。
+\end{itemize}
+两边相同的是：从 giveback 到类驱动重新提交这段时间里，这个端点没人去问。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{usb-urb-ehci-vs-dwc2.pdf}
+  \caption{URB 交给主控驱动之后：上半部分是一个 URB 在 HCD 内存里变成什么，下半部分是一次按键里 CPU 进来几次}
+  \label{fig:usb-urb-ehci-vs-dwc2}
+\end{figure}
+
+\subsection{一个 EHCI 同时带键盘和 MT7601U}
+
+tiny210 上 USB 键盘和 MT7601U 无线网卡共用一个 EHCI：键盘的中断 QH 在周期帧表上，网卡的 bulk QH 在异步环上，两者共用 IRQ 55 和同一个 \code{USBSTS.USBINT} 位。图~\ref{fig:tiny210-mt7601u-usbkbd-k4} 是同一帧里两边都收到数据的时刻：µf2 的 CSPLIT 取回键盘报告，µf3 的异步时间里网卡的 EP4 收到 DHCP Offer。\code{ehci\_irq} 分不清是谁完成的，两边都看：\code{ehci\_intr\_reap} 扫 \code{intrs[4]} 交还键盘 URB（再 \code{queue\_work(usbkbd\_wq)}），\code{mt7601u\_rx\_irq} 调 \code{napi\_schedule}。
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=0.86\textheight,keepaspectratio]{tiny210-mt7601u-usbkbd-k4.pdf}
+  \caption{tiny210 一个 EHCI 同时带 USB 键盘和 MT7601U（K-4）：“两张调度表”下面的时间条把 1\,ms 分成 8 个微帧，每个微帧先做周期项，剩下的时间绕异步环；红色是这一帧里拿到数据的微帧}
+  \label{fig:tiny210-mt7601u-usbkbd-k4}
+\end{figure}
+
+\subsection{EHCI 与 xHCI 的设计区别}
+
+从 DWC2 到 EHCI 再到 xHCI，CPU 管的事越来越少。EHCI 是“软件排表、硬件照表走”；xHCI 是“软件放活、敲门铃，调度交给控制器”（图~\ref{fig:usb-ehci-vs-xhci-design}）。EHCI 的难点有五个：调度表、S-mask/C-mask 和周期带宽都要软件算；软件和控制器同时读写同一条 QH/qTD 链表，挂 qTD 要用“填旧哑 qTD、最后置 Active”的技巧，摘 QH 要按 IAA 门铃等控制器放手；完成时只有一个 USBINT 位，软件要扫 qTD；异步环开着就一直读内存；只管高速，全速/低速设备要交给伴随控制器。
+
+xHCI 一一对应地解决了它们：
+\begin{itemize}
+  \item 没有调度表。Interval 写在 Endpoint Context 里，TT 信息写在 Slot Context 里，什么时候问、split 放在哪个微帧都由控制器决定；带宽由 Configure Endpoint 命令检查。
+  \item 每个端点一条单向传输环：软件只动 Enqueue，控制器只动 Dequeue，用 Cycle bit 区分新旧 TRB，不需要哑 TRB，也不需要 IAA。
+  \item 完成写进事件环，每条事件写明哪个槽、哪个端点、剩多少字节，软件从 ERDP 往后读，不用扫描。
+  \item 不敲门铃就不读那条环；建槽、分配地址、配端点都走命令环。
+  \item 低、全、高、超速一个控制器全包；TRB 可以链接任意长的缓冲，支持 64 位地址和多个 interrupter。
+\end{itemize}
+背后的原因是 USB 3 速度高、端点多，软件排表跟不上，也不知道真实的时序。本内核没有 xHCI 驱动，图的右半边按 xHCI 1.2 规范和 Linux \file{xhci-hcd} 的做法画。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.9\textwidth,keepaspectratio]{usb-ehci-vs-xhci-design.pdf}
+  \caption{EHCI 和 xHCI 的设计区别：左边 EHCI 的两张调度表和它的 5 个难点（红），右边 xHCI 的 Device Context、传输环、事件环、命令环和门铃，以及对应的解法（绿）；底下是 8 个方面的对照表}
+  \label{fig:usb-ehci-vs-xhci-design}
+\end{sidewaysfigure}

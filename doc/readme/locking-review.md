@@ -9,6 +9,7 @@ Linux 的做法比较，最后按优先级列出值得改的地方。
 [`readme_kernel_lock.md`](readme_kernel_lock.md)（mutex、rwsem、inode 锁、`boot_owner`），
 dwc2 的队列和 URB 生命周期见 [`rpi3/usb-keyboard.md`](rpi3/usb-keyboard.md)。本文不重复这些
 内容，重点看锁之间怎么配合，以及它们放在 IO 路径上合不合适。
+书里的精简版在 `xv6-book` 第 5 章“锁设计审查：对照 Linux 的 IO 加锁”小节。
 
 ![执行上下文与锁、关中断忙等上限](images/locking-review.svg)
 

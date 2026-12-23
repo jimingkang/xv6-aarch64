@@ -962,6 +962,54 @@ initcall 早于第一个用户进程运行，\code{myproc()} 可能为空。mute
 
 对象在 \code{fork()} 之前创建，父子进程就持有相同的句柄，可以跨越独立的地址空间同步。句柄中的代数防止对象销毁、重新分配之后旧句柄误用新对象。\code{prodcons} 示例用两个信号量（空槽、满槽）加一个互斥锁实现了容量为 4 的有界缓冲区。
 
+\subsection{锁设计审查：对照 Linux 的 IO 加锁}
+\label{sec:lock-review}
+
+前面几小节讲的是锁原语本身。本小节换一个角度：这些锁放在 IO 路径上合不合适，和 Linux 的做法差在哪里。审查对象是 \code{rpi3-lock} 分支的提交 \code{ad5de9e}，没有改内核代码；完整的逐项分析和 \code{文件:行号} 见 \file{doc/readme/locking-review.md}。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{locking-review.pdf}
+  \caption{执行上下文与锁：每个 spinlock 都关本 CPU 的中断；cpu0 上最长的关中断忙等决定了所有设备中断和 10\,ms 定时器的最坏延迟}
+  \label{fig:locking-review}
+\end{figure}
+
+\paragraph{锁模型。} xv6 的 \code{acquire()} 先 \code{push\_off()}，所以\textbf{每个 spinlock 都关本 CPU 的中断}，相当于 Linux 处处用 \code{spin\_lock\_irqsave}。好处是不会出现“中断处理函数和被它打断的代码抢同一把锁”的自死锁；内核抢占的条件也很简单：中断能进来，就说明 \code{noff == 0}，没持 spinlock，相当于 Linux 的 \code{preempt\_count() == 0}。代价有两个：
+\begin{enumerate}
+  \item \textbf{中断延迟取决于全系统最长的一段 spinlock 临界区。} 驱动常在 spinlock 里轮询硬件（USB 通道、SD 卡、UART），超时上限从几百 µs 到几秒。BCM2837 的 GPU 中断按默认值全部送到 cpu0，\code{workqueue\_timer\_tick()} 也只在 cpu0 上跑，所以 cpu0 上的一段长临界区会拖慢所有设备中断和 delayed work。
+  \item \textbf{缺少断言和调试工具。} 没有 \code{in\_interrupt()}、\code{might\_sleep()}、lockdep 和原子位操作。在 spinlock 里睡眠、中断与线程上下文对同一变量做无锁读改写、锁顺序反转，这几类错误编译和运行都不报错，只在竞争或缺页时出事。
+\end{enumerate}
+
+表~\ref{tab:lock-review-top5} 是按优先级排的前 5 个问题。
+
+\begin{table}[htbp]
+  \centering
+  \caption{锁审查：优先级最高的 5 个问题}
+  \label{tab:lock-review-top5}
+  \small
+  \begin{tabularx}{\linewidth}{@{}l>{\hsize=1.15\hsize}X>{\hsize=0.85\hsize}X@{}}
+    \toprule
+    \# & 问题 & 后果 \\
+    \midrule
+    1 & \code{dwc2\_irq} 不持锁就对 \code{dwc2\_irq\_pending} 和 \code{HAINTMSK} 读改写，另一个 CPU 的 kworker 在 \code{usb\_lock} 下也在改 & 更新丢失，某个通道的完成事件丢掉、通道永远被屏蔽，键盘或 Wi-Fi 收包卡死 \\
+    2 & \code{workqueue\_timer\_tick} 放掉 \code{delayed\_lock} 后再沿 \code{dwork->next} 遍历到期链表，此时 \code{mod\_delayed\_work} 可能正用同一个 \code{next} 把它插回去 & 定时链表被截断或损坏，重试定时器丢失；\code{cancel\_delayed\_work\_sync} 不再同步 \\
+    3 & DWC2 的 \code{control()} 不加锁，却共享通道 0 和静态缓冲 \code{setup\_buf}/\code{ctrl\_buf}；hub 和 mt7601u 的 kworker 会同时调用 & 控制传输互相覆盖，枚举失败或读到错值 \\
+    4 & 在 spinlock 里调用可能睡眠或缺页的代码：\code{brcmfmac\_xmit} 持锁走到 \code{acquiresleep}；\code{net\_tcp\_write/read} 持锁做 \code{copyin/copyout} & 前者争用时 \code{panic("sched locks")}；后者在用户页未映射时返回 EFAULT \\
+    5 & 关中断的 spinlock 里长时间忙等：\code{dwc2\_cdc\_xmit}（$\le$100\,ms）、mt7601u bulk（$\le$1\,s）、\code{sdsector}（$\le$3\,s）、\code{printf}（约 7\,ms/行） & cpu0 上所有中断的最坏延迟到秒级 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{和 Linux 的规则对照。} Linux 按“会不会被谁打断、能不能睡”来选锁：只在进程上下文用的选 mutex；和软中断共享的选 \code{spin\_lock\_bh}；和硬中断共享的才用 \code{spin\_lock\_irqsave}，而且临界区里只改状态、不轮询硬件，等硬件的部分交给中断或 \code{completion}。xv6 只有一种关中断的 spinlock，所以“占用硬件”和“保护状态”常常混在同一把锁里。改进清单按这个思路排：
+\begin{itemize}
+  \item \textbf{P0（现在就可能出错）}：上表 1--4。修法都不大：\code{dwc2\_irq\_pending} 改用原子位操作，\code{HAINTMSK} 的读改写放进锁里；到期时在 \code{delayed\_lock} 内直接 \code{queue\_work}，到期链表改用独立的 \code{due\_next} 字段；先用一把 spinlock \code{dwc2\_ep0\_lock} 包住 \code{control()}（mt7601u 现在在自己的 spinlock 里调用它，所以暂时不能用 mutex）；\code{brcmf\_bus.lock} 换成 mutex，TCP 先在锁外把用户数据拷进内核暂存缓冲，再拿 \code{c->lock}。
+  \item \textbf{P1（延迟和结构）}：把“占用硬件”和“保护状态”拆成两把锁，等硬件时只持前者且开中断；DWC2 split 的“中断里忙等 \code{HFNUM}”改为一次性高精度定时器；\code{printf} 改成先写环形缓冲、再由后台输出。
+  \item \textbf{P2（工具）}：硬中断计数和 \code{might\_sleep()}、轻量 lockdep、等待队列与 \code{completion}、原子位操作 API、通用的 threaded IRQ 接口。
+  \item \textbf{P3（扩展性）}：网络全局表加锁或 RCU、per-CPU 运行队列、buf cache 的全局锁拆分。
+\end{itemize}
+
+同样的问题在 tiny210 分支上也有一例：\code{mt7601u\_net\_xmit} 持着 \code{dev->lock}（spinlock，关中断）调用 \code{ehci\_usb\_bulk}，而后者要拿睡眠锁 \code{xfer\_lock}。单核 S5PV210 上一旦争用，就是在原子上下文里睡眠。这一条只记录，没有改代码。
+
 \section{多核软实时调度}
 \label{sec:sched-rt}
 

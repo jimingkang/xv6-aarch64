@@ -17,6 +17,7 @@ The two animations step on button / dot / arrow-key clicks when the SVG is opene
 browser; inside a Markdown <img> no script runs and only step 0 is shown.
 """
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMG = os.path.join(ROOT, 'doc/readme/rpi3/images')
@@ -4725,7 +4726,46 @@ def cmp_body(o, W, TOP):
         o.text(TX + TW, yy + 20, summary, 12, RED if kind else GREY, anchor='end')
     return y + 4 * 92 + 60
 
+BOOK_FIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'xv6-book', 'figure')
+# (source SVG, step to show or None for a static figure, PDF written into xv6-book/figure)
+BOOK_PDFS = [
+    (os.path.join(IMG, '..', '..', 'images', 'locking-review.svg'), None, 'locking-review.pdf'),
+    (os.path.join(IMG, 'dwc2-hotplug-channels.svg'), None, 'dwc2-hotplug-channels.pdf'),
+    (os.path.join(IMG, 'usb-hc-compare-queues.svg'), 6, 'usb-hc-compare-ehci3.pdf'),
+    (os.path.join(IMG, 'usb-hc-compare-queues.svg'), 14, 'usb-hc-compare-dwc2.pdf'),
+    (os.path.join(IMG, 'usb-urb-ehci-vs-dwc2.svg'), None, 'usb-urb-ehci-vs-dwc2.pdf'),
+    (os.path.join(IMG, 'usb-ehci-vs-xhci-design.svg'), None, 'usb-ehci-vs-xhci-design.pdf'),
+    (os.path.join(IMG, 'tiny210-mt7601u-usbkbd-queues.svg'), 3, 'tiny210-mt7601u-usbkbd-k4.pdf'),
+]
+
+
+def book_pdfs():
+    """--book: one frame of each stepper (controls and script removed) and the static figures, as PDF for the LaTeX book"""
+    import re
+    import subprocess
+    import tempfile
+    os.makedirs(BOOK_FIG, exist_ok=True)
+    for src, step, pdf in BOOK_PDFS:
+        svg = open(src, encoding='utf-8').read()
+        if step is not None:
+            svg = re.sub(r'<g class="stp" data-i="(\d+)" display="(?:inline|none)">',
+                         lambda m: f'<g class="stp" data-i="{m.group(1)}" display="{"inline" if int(m.group(1)) == step else "none"}">', svg)
+            svg = re.sub(r'<rect class="st-dot"[^>]*/>', '', svg)
+            svg = re.sub(r'<g id="st-(?:home|prev|next)".*?</g>', '', svg)
+            svg = re.sub(r'<text[^>]*>浏览器里直接打开本 SVG[^<]*</text>', '', svg)
+            svg = re.sub(r'<text[^>]*>第 \d+ / \d+ 步</text>', '', svg)
+            svg = re.sub(r'<script.*?</script>', '', svg, flags=re.S)
+        with tempfile.NamedTemporaryFile('w', suffix='.svg', delete=False, encoding='utf-8') as t:
+            t.write(svg)
+        subprocess.run(['rsvg-convert', '-f', 'pdf', t.name, '-o', os.path.join(BOOK_FIG, pdf)], check=True)
+        os.unlink(t.name)
+        print('wrote xv6-book/figure/' + pdf)
+
+
 def main():
+    if '--book' in sys.argv:
+        book_pdfs()
+        return
     os.makedirs(IMG, exist_ok=True)
     with open(os.path.join(IMG, 'dwc2-hotplug-channels.svg'), 'w', encoding='utf-8') as f:
         f.write(static_figure())
