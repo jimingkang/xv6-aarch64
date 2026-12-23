@@ -347,6 +347,29 @@ DWC2 那一帧的“硬件调度表”是虚线空框：这些事全由 CPU 写�
   所以同一时刻总线上仍只有一个事务，主控按帧表或 Interval 一个端点接一个端点地做；“通道”的个数变成了“内存里能放多少个 QH / 多少条环”。
 * **`system_wq` 处理数据时，ch6 还能不能上报？** 键盘这一路不能。`dwc2_irq` 已经清掉 `HAINTMSK` bit 6，通道自己也停了（CHENA = 0）。`rx_complete` 里 `release_locked` 把 `interrupt_rx_inflight` 置为 −1；键盘的 URB 交给 usbkbd 以后，要等 `usbkbd_rx_work` 末尾（9b）重新提交，才会再次 pending。这段时间里 `schedule_locked` 只可能把 ch6 交给鼠标接口 `interrupt_rx[1]`，直到 `rx_start`（`dwc2.c:966`）重新布防时才打开 `HAINTMSK` bit 6。这期间的按键不会丢：键盘自己留着当前状态，下一次 IN 一到就回 DATA。OHCI / EHCI / xHCI 也一样：URB 回调没重新提交之前，ED / QH 上没有 TD / qTD，硬件也不会去问。
 
+### 5.6 另一种传输：tiny210 上 MT7601U 无线网卡的收发
+
+![tiny210 MT7601U 收发：队列视角](images/tiny210-mt7601u-queues.svg)
+
+这张图用和 5.5 一样的画法（寄存器 → 内存里的真实结构 → 执行者 → 线），画 tiny210 底板 USB-A 口上 MT7601U 的收发，共 8 帧。代码在 `tiny210` 分支（`ehci-hcd.c`、`mt7601u.c`、`net.c`），本分支没有；那边更全的说明见 `doc/readme/tiny210/wifi.md` 和 `wifi-architecture.md`。线带分两条：上面是 USB 高速线（EHCI → USB2514 Hub → 网卡，Hub 只转发，不用 split），下面是 2.4 GHz 空口（网卡 ↔ 路由器）。
+
+| 帧 | 发生了什么 | 谁在跑 |
+| --- | --- | --- |
+| MT-1 准备好 | 异步环上挂好 EP0 / EP8 / EP4 / EP5 四个 QH；EP4 预先排 4 个 16 KiB 接收 qTD；排上 `state_work` | `ehci-enum` 线程（`mt7601u_probe` 末尾） |
+| MT-2 空闲 | 主控绕环对 EP4 发 IN，网卡回 NAK；NAK reload 8 用完换下一个 QH | 只有 EHCI 硬件，CPU 不知道 |
+| MT-3 发（CPU） | DHCP Discover 342 B → 802.11 头 + LLC → 加 TXINFO / TXWI = 388 B；挂一个 EP8 OUT qTD | `dhcp` 进程在系统调用里 |
+| MT-4 发（线上） | OUT + DATA 388 B + ACK，网卡把 802.11 帧发上空口；qTD 写回 Active 0，`wait_qtd` 返回 | EHCI；`dhcp` 在 `wait_qtd` 里忙等 |
+| MT-5 收（线上） | 路由器发 DHCP Offer，网卡硬件回 ACK；下一次 EP4 IN 拿到数据，DMA 进 `mt_rx_buf[0]`，USBINT | EHCI 硬件 |
+| MT-6 上半部 | `ehci_irq` 写 1 清 `USBSTS`，`mt7601u_rx_irq` → `napi_schedule` | IRQ 55 |
+| MT-7 下半部 | `napi_poll` → `bulk_rx_complete` 摘 rx0 → `rx_parse` → 同一缓冲挂回 EP4 队尾 → `net_rx_dev` → 唤醒 `dhcp` | kworker `mt7601u_wq` |
+| MT-8 状态机 | tick 让 `state_work` 到期，推进扫描 / 认证 / 关联 / 四次握手；管理帧走同样的 EP8 / EP4 路径 | timer4 + `mt7601u_wq`；`wifi_connect` 睡着等 |
+
+和键盘对比：
+
+* **都是 EHCI，用的调度表不同。** 键盘的中断端点挂在周期帧表上，网卡的 bulk 端点在异步环上。两种调度表里，NAK 都由主控自己重试，CPU 看不到。
+* **接收缓冲一直排着。** EP4 上始终有 4 个 qTD，主控收完一个立刻能用下一个。CPU 在 NAPI 里一次摘一个，再把同一块缓冲挂回队尾。键盘只有一个 `report`，交给类驱动处理完才重新提交。
+* **发送是同步的。** `ehci_usb_bulk` 挂上 qTD 后，`wait_qtd` 原地循环读 `token.Active`，不让出 CPU。OUT qTD 也带 IOC，所以每发一帧还会来一次 IRQ 55，NAPI 看一眼没有完成的接收就结束。
+
 ## 6. 插拔动画
 
 > 拔出和插回也已经合并进 5.4 节的全过程图（帧 10a–11b），那里用的是 trace2 里的低速键盘。本节的图用的是罗技接收器的日志，保留作参考。
@@ -389,6 +412,7 @@ rsvg-convert doc/readme/rpi3/images/dwc2-hotplug-channels.svg -o doc/readme/rpi3
 * `KSTEPS`：键盘动画，第 5 节；
 * `tl_events()`、`TL_NOTES`：键盘和鼠标轮流的时序图，5.3 节；
 * `CQ_STEPS`、`CQ_PK`、`CQ_DEV`：全过程的队列视角，5.4 节；
-* `HC`、`HC_FR`、`CMP_ROWS`：OHCI / EHCI / xHCI 和 DWC2 的对比图，5.5 节。
+* `HC`、`HC_FR`、`CMP_ROWS`、`MAP_*`：OHCI / EHCI / xHCI 和 DWC2 的对比图，5.5 节；
+* `HC['mt']`、`MT_FR`、`mem_mt()`：tiny210 MT7601U 收发图，5.6 节。
 
 所有逐步播放的图，翻页都由 `stepper_controls()` 里的一小段脚本完成。改动时，表和文档要一起改。
