@@ -30,7 +30,7 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
    位操作。下面几类错误编译和运行都不报错，只在竞争或缺页时才出事：在 spinlock 里睡眠、
    中断上下文和线程上下文对同一个变量做无锁的读改写、锁顺序反转。
 
-按优先级排的前 5 条改进（详见 §6）：
+按优先级排的前 5 条改进（详见 §6；§7 续审了锁原语自身和调度、进程、内存管理，新增 P1-5、P1-6、P2-7、P2-8、P3-5）：
 
 | # | 问题 | 位置 | 风险 |
 |---|---|---|---|
@@ -523,6 +523,16 @@ xv6 把软中断换成了 workqueue，这本身没有问题（PREEMPT_RT 下软�
 
 ### P2：基础设施与可调试性
 
+#### P1-5　`wait`/`waitpid`/`threadjoin` 的 copyout 不再依赖页已在内存　【S】
+- **问题**：见 §7.4。状态地址落在没碰过的页上时返回 -1，并且漏掉回收僵尸。
+- **建议**：系统调用入口先 `fault_in_user_range(addr, sizeof(int), 1)`；或者像 Linux 那样，
+  在锁里取出退出码、摘下子进程，放锁后再 copyout。
+
+#### P1-6　空闲核用 `wfi` 代替空转扫表　【S】
+- **问题**：见 §7.3。3 个空闲核一直对所有 `p->lock` 拿放，和 `wakeup`/`sleep` 抢不公平的锁。
+- **建议**：`pick_next` 返回空、且 `need_resched == 0` 时执行 `wfi`；`resched_hint` 遇到空闲核也发
+  resched IPI。改完后用 `PROC_SCHED_TRACE` 看唤醒延迟有没有变长。
+
 #### P2-1　`in_irq` 计数与 `might_sleep()`　【S】
 - 在 `struct cpu` 里加 `int irq_depth`，`kernelirq/userirq` 进出时加减；`in_interrupt()` 就是
   `mycpu()->irq_depth > 0`。
@@ -572,6 +582,18 @@ xv6 把软中断换成了 workqueue，这本身没有问题（PREEMPT_RT 下软�
 
 ### P3：可扩展性
 
+#### P2-7　内核拷贝缺页：从“trylock 失败就 EFAULT”改为“放锁、预取、重试”　【M】
+- **问题**：见 §7.5。多线程进程里，另一个线程正好在拿 `mmap_lock` 写锁时，未预取的 copyin/copyout
+  会偶发 EFAULT。
+- **建议**：`FAULT_FLAG_KERNEL` 失败时返回“需要重试”，由不持 inode 锁的上层预取后重试（Linux
+  `fault_in_iov_iter_*` 的做法）；短期内先给 `stat`、`getdents`、socket 等路径补上 `fault_in_user_range`。
+
+#### P2-8　锁和实时调度：优先级继承与 kworker 优先级　【M～L】
+- **问题**：见 §7.2 第 2 点和 §7.3 最后一点。mutex/rwsem 没有优先级继承，kworker 都是 SCHED_OTHER。
+- **建议**：先做便宜的部分：给设备相关的有序 workqueue 一个创建参数，让它的 worker 跑在
+  SCHED_FIFO（类似 `WQ_HIGHPRI`/threaded IRQ 的 50）。优先级继承只在真的需要硬实时时再考虑，
+  范围限于一两把锁（类似 `rt_mutex`）。
+
 #### P3-1　网络全局表加锁或 RCU　【M】
 - 先给 `arp_cache/routes/netdevices` 各加一把 spinlock，`net_output_path` 改成**拷出** MAC
   （而不是返回指针）；`ip_id` 改成原子自增。
@@ -588,20 +610,109 @@ xv6 把软中断换成了 workqueue，这本身没有问题（PREEMPT_RT 下软�
 - 现在的 test-and-set 锁不公平，4 核下影响不大。可以先换成 ticket lock（`ldaxr`/`stxr` 取号，
   `wfe` 等待叫号），也为以后换 qspinlock 留出位置。
 - 同时加上 P2-2 提到的 `lk->pc` 字段。
+- 顺手去掉多余的屏障：`ldaxrb` 之后的 `__sync_synchronize()` 和 `stlr` 之前的那一次（§7.1）；
+  `locked` 字段和加锁指令的宽度统一。
+- mutex/rwsem 允许新来者抢锁，加上“等太久才交接”的标志，缓解 §7.2 的锁护航。
 
 #### P3-4　buf cache 的全局锁　【S～M】
 - `bcache.lock` 是全局的，并且是 LRU 加线性查找（`bio.c:65-91`）。可以按 (dev, blockno) 哈希分桶，
   每个桶一把锁（MIT 6.S081 lock lab 的做法）。长期方向是像 Linux 那样，让 page cache 加 RCU
   承担这部分工作。
 
+#### P3-5　用户态同步对象　【S】
+- `ksync_signal` 只唤醒一个等待者；进程退出时释放它持有的 ksync mutex（§7.6）。
+
 ---
 
-## 7. 建议的落地顺序
+## 7. 续审：锁原语本身和非 IO 子系统
+
+§2–§5 看的是锁放在 IO 路径上合不合适。本节回头看两件事：锁原语自己的实现，以及调度、进程生命周期、内存管理、文件这几块非 IO 的代码。行号仍对着 `ad5de9e`。
+
+### 7.1 spinlock 的实现
+
+`acquire`（`kernel/core/spinlock.c:21-47`）的核心是一段 LL/SC 循环：
+
+```
+sevl                 // 先给自己置一个事件，第一次 wfe 不睡
+1: wfe               // 等事件
+2: ldaxrb w0, [lk]   // 读锁字（acquire 语义），同时打上独占监视
+   cbnz   w0, 1b     // 锁被占：回去 wfe
+   stxrb  w0, 1, [lk]
+   cbnz   w0, 2b     // 独占写失败：重读
+```
+
+| 方面 | 现状 | 评价 |
+|---|---|---|
+| 等待方式 | 锁被占时 `wfe` 睡在本核，持有者 `release` 的那次写清掉等待者的独占监视，硬件因此产生事件把它叫醒 | **正确**，这是 ARMv8 推荐的写法，和 Linux arm64 以前的 ticket lock 一样。`release` 里不需要显式 `sev` |
+| 内存序 | `ldaxrb` 已有 acquire 语义，后面又加了一次 `__sync_synchronize()`（`dmb ish`，`:43`）；`release` 先 `dmb ish`（`:63`），`__sync_lock_release` 再生成一条 `stlr`（`:69`） | 正确但多余：每次加锁、放锁各多一条全屏障。Linux 只用 `ldaxr`/`stlr`（或 LSE 的 `casa`/`swpl`）。A53 上一次 `dmb ish` 通常要几十个周期，`acquire/release` 又极其频繁 |
+| 锁字宽度 | `struct spinlock` 里 `locked` 是 `uint`（`include/kernel/spinlock.h:6`），加锁用字节指令 `ldaxrb/stxrb`，放锁用 32 位的 `stlr` | 小端下低字节就是 0/1，所以能用；但混用宽度的独占访问容易让人误改，建议把字段改成 `uint8` 或统一用 32 位指令 |
+| 公平性 | test-and-set：放锁后谁先 `stxr` 成功谁拿到 | **不公平**。下面 7.3 的空闲调度循环会让 3 个空闲核不停地抢每个 `p->lock`，正在 `wakeup` 的核可能连续抢输。Linux 用 qspinlock（MCS 队列），4 核以内用 ticket lock 就够 |
+| 自旋时的中断 | `push_off` 在自旋之前，等锁期间也关着中断 | 和 Linux `spin_lock_irqsave` 一样。只是 xv6 每把锁都是这种锁，所以“等锁时间”也算进了中断延迟（§0 的代价 1） |
+| 调试字段 | 只有 `name` 和 `cpu`，`holding()` 只能回答本核是否持有 | 见 §3、P2-2 |
+
+### 7.2 mutex 和 rwsem
+
+两者结构相同：一把内部 spinlock `wait_lock`，FIFO 链表，waiter 放在等待者自己的内核栈上，放锁时**直接把所有权交给队头**（mutex `kernel/core/mutex.c:93-100`，rwsem `kernel/core/rwsem.c:29-56`）。
+
+1. **直接交接带来锁护航（lock convoy）。** 只要有人在排队，放锁者就把 `owner` 改成队头 waiter 再 `wakeup`。被唤醒的进程还要等调度器把它调上来，这段时间锁“归它”但没人在用；放锁者如果紧接着又想加锁，只能排到队尾。临界区很短、争用又多时（比如 inode 锁、`pos_lock`），吞吐量受限于一次唤醒加一次上下文切换的时间。Linux 的 mutex 默认允许“抢锁”：放锁只是把锁置空，醒来的 waiter 和新来的加锁者公平竞争；另有乐观自旋（持有者正在别的核上运行，就先自旋一会儿，不睡）。被唤醒的队头 waiter 如果又抢输了，才置 `MUTEX_FLAG_HANDOFF`，让下一次放锁直接交给它，防止饿死（rwsem 的对应机制按等待超过约 4 ms 触发）。
+2. **没有优先级继承，而调度器有实时优先级。** 本内核有 SCHED_FIFO/SCHED_RR（`proc.c:560-575`），却没有带优先级继承的锁。典型的反转：SCHED_FIFO 任务在 `write()` 里等某个 SCHED_OTHER 进程持有的 inode `i_rwsem`；持有者在同一个核上被别的实时任务压住，实时任务就被间接卡住，最长到 RT 限流放行为止（每秒 950 ms 之后，`RT_RUNTIME` `:572`）。Linux 的普通 mutex 同样没有优先级继承，但提供 `rt_mutex`，用于 PI futex，PREEMPT_RT 下所有 spinlock 和 mutex 也都换成它。
+3. **rwsem 读锁递归会死锁，而且没有检测。** `down_read`（`rwsem.c:70-92`）不记录读者是谁。同一个进程先 `down_read`，中间另一个进程 `down_write` 排了队，再 `down_read` 同一把锁：这次因为 `head != 0` 必须排队，而写者又在等第一次读锁释放，于是死锁。Linux 有同样的语义，靠 lockdep 报“recursive read”。本内核缺页路径对 `mmap_lock` 用 trylock（`mmap.c:1049-1050`），正好避开了这个坑，但别的地方若在持读锁时又可能缺页，就会撞上。
+4. **在硬中断里调用 mutex。** 硬中断里 `myproc()` 是被打断的那个进程，所以锁会被记成它的；它自己持有这把锁时会报 “recursive”，别人持有时会让被打断的进程直接睡下去。这一条已在 P2-1 记录。
+
+### 7.3 调度器和 sleep/wakeup
+
+- **空闲核不睡，一直扫进程表。** `scheduler()` 的循环是 `intr_on()` → `pick_next()` → 没找到就 `continue`（`proc.c:1813-1816`），整个内核除了关机路径（`reboot.c:59`）没有一条 `wfi`。`pick_next`（`:1779-1799`）每一轮都对**每个进程**拿一次 `p->lock`。结果是 3 个空闲核持续地拿放所有 `p->lock`：
+  - `wakeup`、`kill`、`sleep`、`sched_tick` 要拿 `p->lock` 时，经常要和空闲核抢，而 7.1 说过这个锁不公平；
+  - 这些锁所在的缓存行在核之间来回传，忙的那个核也跟着变慢；
+  - 空闲核的功耗一直是满载的。
+
+  Linux 的空闲路径是 per-CPU 运行队列为空就进 `cpuidle`（`wfi`），有任务时由唤醒方发 IPI 叫醒。本内核已经有 `kick_cpu`/`send_resched_ipi`（`:625-633`），所以最小的改动是：`pick_next` 返回空时，先确认 `need_resched == 0`，再执行一次 `wfi`。中断（时钟、设备、resched IPI）都能把它叫醒。注意 `resched_hint` 发现有空闲核就直接返回、不发 IPI（`:645-646`），因为它假定空闲核在空转、马上会扫到新任务。改成 `wfi` 后，这里要给那个空闲核发 resched IPI，否则新任务要等下一个 10 ms 时钟才被发现。
+- **`wakeup` 是 O(进程数)，并且每个进程都拿一次锁**（`:1969-1982`）。mutex/rwsem 放锁、`queue_work`、各种驱动完成都要调它。这条已在 P3-2 记录；有了上一条的空闲抢锁，它的实际开销比看上去大。
+- **`kill` 会唤醒任何睡着的进程**（`:1988-2007`），不分“可中断”与“不可中断”。所以每个 `sleep` 的调用方都必须在循环里重新检查条件。mutex、rwsem、`wait`、ksync 都是这样写的；新代码若写成只 `sleep` 一次，就会被 `kill` 提前叫醒。Linux 用 `TASK_INTERRUPTIBLE`/`TASK_UNINTERRUPTIBLE`/`TASK_KILLABLE` 区分。
+- **kworker 都是 SCHED_OTHER**（`workqueue.c:64` 用 `kthread_create`）。实时任务等设备数据时，比如等 USB 键盘输入，真正干活的 kworker 却可能被别的实时任务压住，直到 RT 限流放行。Linux 的 threaded IRQ 默认是 SCHED_FIFO 50，高优先级 workqueue 有 `WQ_HIGHPRI`。
+
+### 7.4 进程生命周期：`wait` 在自旋锁里 copyout
+
+`wait`（`proc.c:1683`）、`waitpid`（`:1739`）、`threadjoin`（`:1535`）都在持有 `wait_lock` 和子进程的 `np->lock` 时，把退出码 `copyout` 到用户地址。`copyout` 遇到不在内存的页会走 `uva2ka_fault`，而它看到 `noff > 1` 就直接放弃（`kernel/mm/vm.c:885-890`）。代码注释说“syscall 路径会预先 fault-in 缓冲区”，`sys_read/sys_write` 确实这样做了（`sysfile.c:754`、`:818` 调 `fault_in_user_range`），但 `sys_wait/sys_waitpid`（`sysproc.c:100-116`）没有。
+
+后果：状态地址落在一个还没碰过的 brk 页或 mmap 页上时，`wait` 返回 -1，**而且没有回收这个子进程**。调用方通常把 -1 当成“没有子进程了”，于是留下一个永远没人回收的僵尸。写时复制页不受影响：`copyout` 在 `vm->lock` 下直接做 `cow_break`（`vm.c:993-995`），那条路径不睡。
+
+修法很小：`sys_wait`/`sys_waitpid`/`sys_threadjoin` 进入前，对 `addr` 调一次 `fault_in_user_range(addr, sizeof(int), 1)`。更稳的做法是 Linux 的 `wait_task_zombie`：先在锁里把子进程摘下来、取出退出码，放锁以后再 `put_user`。
+
+### 7.5 内存管理：缺页时 `mmap_lock` 只能 trylock
+
+`copyin`/`copyout` 在没持 spinlock 时缺页，走 `handle_user_mm_fault(..., FAULT_FLAG_KERNEL)`，对 `mmap_lock` 只 `down_read_trylock`（`mmap.c:1049-1050`）。注释写明了原因（`:1016-1020`）：调用方可能已经持有 inode 锁，而 `munmap` 是先拿 `mmap_lock` 写锁、再回写脏页去拿 inode 锁，两边一起等就是 ABBA 死锁。
+
+问题在于 trylock 的失败条件：rwsem 有写者**正在持有或排队**（`head != 0`）就失败。所以在多线程进程里：线程 A 在一个没有预取缓冲区的系统调用里 copyout 到新页，与此同时线程 B 正好在 `mmap`/`munmap`/`sbrk`（这些都要写锁，`proc.c:1087`、`mmap.c:1262`、`:1316`），A 就会拿到 EFAULT。这是偶发的、和时序有关的失败。`read/write` 先 `fault_in_user_range` 再进文件系统，预取时用的是可睡眠的 `down_read`，所以不受影响；`stat`、`ioctl`、`getdents`、exec 参数、socket 调用等没预取的路径会受影响。
+
+Linux 的做法是：拷贝时禁止缺页（`pagefault_disable` + `copy_from_user_inatomic`），拷不进去就先放掉 inode 锁和页锁，在锁外 `fault_in_iov_iter_readable`，再重试。本内核可以照这个思路，把 `FAULT_FLAG_KERNEL` 的失败改成“返回一个需要重试的错误码”，由不持 inode 锁的那一层负责预取后重试；或者至少在 `copyin/copyout` 的入口判断调用方是否持有 inode 锁，没持有时就用可睡眠的 `down_read`。
+
+### 7.6 用户态同步对象（`kernel/core/sync.c`）
+
+| 方面 | 现状 | 和 Linux futex 比 |
+|---|---|---|
+| 唤醒 | `ksync_signal` 一律 `wakeup(o)`（`:163`），所有等待者都醒，再抢一次 `o->lock`，只有一个能拿到 | 惊群。futex 的 `FUTEX_WAKE` 可以只唤醒 1 个 |
+| 公平性 | 醒来的等待者和新来的调用者谁先拿到 `o->lock` 谁赢（`:116-128`） | 不 FIFO，也没有交接，和内核 mutex 正好相反 |
+| 优先级 | 没有优先级继承 | PI futex（`FUTEX_LOCK_PI`）基于 `rt_mutex` |
+| 持有者退出 | mutex 的 `owner` 只记 pid（`:128`），进程退出时不会释放 | 等待者会一直睡到被 kill。Linux 的 robust futex 链表会在退出时把锁标成 `FUTEX_OWNER_DIED` 并唤醒一个等待者 |
+
+这些对象是给示例程序用的，问题不急，但如果要拿它做 pthread mutex，至少要补上“只唤醒一个”和“持有者退出时释放”。
+
+### 7.7 这一轮里做得对的地方
+
+- **`fdget` 和 Linux 一样处理共享的 fd 表**（`kernel/fs/fdtable.c:165-185`）：fd 表只属于自己时直接返回指针，共享时（`CLONE_FILES`）给文件加一个引用，系统调用返回后统一释放。所以一个线程 `read(fd)` 时，另一个线程 `close(fd)` 不会造成 use-after-free。
+- **TLB 失效会广播到所有核。** `flush_tlb`（`kernel/aarch64.h:193-199`）用的是 `tlbi vmalle1is`，前后有 `dsb ish`。多个线程共享页表、跑在不同核上时，改 PTE（COW、munmap）后其他核不会留着旧映射。代价是每次都清整个 TLB；Linux 按 ASID 和地址精确失效。
+- **页缓存的锁顺序写在文件头**（`mmap.c:3-12`：`mmap_lock` → `vm->lock` → `pcache.lock`），而且守住了。`kalloc` 分配失败时会回收页缓存（`kalloc.c:304-310`），回收要拿 `pcache.lock`；本轮检查了所有持 `pcache.lock` 的区段，其中没有分配内存的调用，所以不会递归拿锁。
+- **`copyout` 在 `vm->lock` 下做“检查、写时复制、拷贝”**（`vm.c:972-1003`），另一个线程的 `fork` 没法在检查和拷贝之间把页重新变成共享页。
+
+---
+
+## 8. 建议的落地顺序
 
 1. **先加检测**：P2-1（`might_sleep`/`in_irq`）、P2-4（原子位操作）、P2-2 的自旋超时部分。
    这些改动都很小，加上后在 QEMU 和实板上跑一遍 USB 键盘、Wi-Fi 和 SD 读写，让问题自己暴露。
 2. **修正确性**：P0-1 → P0-2 → P0-3 → P0-4，按顺序做。每条都是局部改动，分别提交。
-3. **降延迟**：P1-4（trylock）和 P1-3（printf）最便宜；然后对 dwc2 做 P1-1 的 mutex 拆分（先只
+3. **降延迟**：P1-4（trylock）、P1-5（wait 预取）、P1-6（空闲 `wfi`）和 P1-3（printf）最便宜；然后对 dwc2 做 P1-1 的 mutex 拆分（先只
    移出轮询，不改等待方式）；再做 P1-2 的单次定时器。
 4. **补原语**：P2-3（等待队列/completion）完成后，再做 P2-5 和 P2-6。
 5. **最后考虑扩展性**：P3 各项。
