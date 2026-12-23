@@ -368,6 +368,12 @@ DWC2 那一帧的“硬件调度表”是虚线空框：这些事全由 CPU 写�
 
 * **异步环里的格子就是 QH 本身。** 每个 QH 是静态数组 `qhs[]` 里的一项。`ASYNCLISTADDR` 存 `head_qh` 的物理地址，每个 QH 的 `horiz` 存下一个 QH 的物理地址（低位 `| 2` 表示类型是 QH）。`qh_create` 把新 QH 插在 `head_qh` 后面，所以越晚建的越靠前：环是 `head_qh → EP4 → EP5 → EP8 → EP0（地址 2）→ …`。图上环里的 “QH EP8” 和上面那个 QH EP8 面板是同一块内存，蓝色虚线连着。
 * **QH 怎么找到它的 qTD。** QH 的 overlay 里 `next` 指向队列里第一个还没执行的 qTD；软件另外记 `head`（最老的、等着摘的那个）和 `dummy`（队尾的哑 qTD）。
+* **QH 的 overlay：拷入和写回。** QH 里 `next`、`alt`、`token`、`buf[0..4]` 这一段叫 overlay，格式和 qTD 一样，是主控干活时的工作副本。图上用橙色框画出来：
+  * MT-1：`qh_create` 时 overlay 的 `next` 指向哑 qTD；`qh_append` 把内容填进这个旧哑 qTD、置 Active，再在后面挂一个新哑 qTD，所以 QH 不用改。
+  * MT-2 ①：主控走到 EP4，看到 `next` 指的 rx0 是 Active，把 rx0 整个拷进 overlay，`cur = rx0`。之后 NAK 只改 overlay 里的计数，rx0 本身不动。
+  * MT-5 ②：数据按 overlay 的 `buf[0]`（从 rx0 拷来的 `mt_rx_buf[0]` 地址）DMA 进缓冲，overlay 的剩余字节跟着减；短包结束后，overlay 的 `token`（Active 0、剩余字节）写回 rx0。CPU 看的是 rx0，不是 overlay。
+  * MT-6 ③：主控顺着 `next` 把 rx1 拷进 overlay，`cur = rx1`，和 CPU 处理 IRQ 同时进行。
+  * MT-4：EP8 也一样，① 拷入那个 388 B 的 OUT qTD，② ACK 后写回，`wait_qtd` 读的是 qTD 的 token。
 * **qTD 怎么找到数据。** `qtd_fill` 让 `buf[0] = phys(mt_rx_buf[i])`（带页内偏移），`buf[1..4]` 是后面 4 个 4 KiB 页的地址，token 里写 16384 字节。所以 EP4 的 4 个接收 qTD 各指向 `mt_rx_buf[0..3]` 里的一块；MT-7 把 rx0 摘下、再用同一块 `mt_rx_buf[0]` 做一个新 qTD 挂回队尾。发送时 EP8 的 qTD 的 `buf[0]` 指向 `mt_tx_buf`。
 
 和键盘对比：

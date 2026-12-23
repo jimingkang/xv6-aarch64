@@ -3517,42 +3517,71 @@ HC['mt'] = dict(name='EHCI + MT7601U（tiny210）', irq='ehci_irq（IRQ 55）', 
                        ('air', 'MT7601U ↔ 路由器（空口）', '↔ 2.4 GHz 802.11：→ 网卡发出，← 网卡收到', ORANGE)])
 
 
+def mt_overlay(m, y, cells, lit):
+    """the QH's transfer overlay: same layout as a qTD, the HC's working copy"""
+    m.o.rect(m.x + 10, y, m.w - 20, 48, ORANGE_L if lit else '#fffaf2', ORANGE, rx=3, sw=2.2 if lit else 1.1)
+    m.txt(18, y + 14, 'overlay（QH 里的工作副本：next · alt · token · buf[0..4]，格式和 qTD 一样）', 10.5, ORANGE, weight='600')
+    x = 16
+    for n, wd, col in cells:
+        m.cell(x, y + 20, wd, 22, n, col, '#ffffff', ORANGE, 10.5)
+        x += wd + 4
+
+
+def mt_vlink(m, x, y0, y1, col, label, dx=6):
+    """an arrow between the overlay and a qTD, with its label beside it"""
+    m.arr([(x, y0), (x, y1)], col)
+    m.txt(x + dx, (y0 + y1) / 2 + 4, label, 10.5, col, weight='600', anchor='start' if dx > 0 else 'end')
+
+
 def mem_mt(m, s):
     """stage: 1 ready, 2 idle, 3 tx build, 4 tx on USB, 5 rx on USB, 6 IRQ, 7 NAPI, 8 state machine"""
     # ---- QH EP8 (above the ring, so the ring cell can point up to it)
-    y8 = m.panel('ep8', 142, 'QH EP8（bulk OUT）= qhs[] 里的一项', '异步环里的 “QH EP8” 格子就是它：上一个 QH 的 horiz 存着它的物理地址', BLUE, BLUE_L)
-    x = 10
+    H8 = 214
+    y8 = m.panel('ep8', H8, 'QH EP8（bulk OUT）= qhs[] 里的一项', '异步环里的 “QH EP8” 格子就是它：上一个 QH 的 horiz 存着它的物理地址', BLUE, BLUE_L)
     busy = s in (3, 4, 8)
-    for n, wd in [('horiz → QH EP0（地址 2）', 200), ('epchar：addr 2 · EP8 · 高速 · MPS 512 · RL 8', 330),
-                  ('overlay：next → ' + ('这一帧的 qTD' if busy else '哑 qTD'), 190)]:
-        m.cell(x, y8 + 28, wd, 22, n, BLUE, '#ffffff', BLUE, 10.5)
+    x = 10
+    for n, wd, col in [('horiz → QH EP0（地址 2）', 190, BLUE), ('epchar：addr 2 · EP8 · 高速 · MPS 512 · RL 8', 300, BLUE),
+                       ('cur → ' + ('这一帧' if s == 4 else '上一帧（已完成）'), 150, BLUE), ('软件：dummy → 新哑', 150, PURP)]:
+        m.cell(x, y8 + 28, wd, 22, n, col, '#ffffff', col, 10.5)
         x += wd + 6
-    q = {3: ('OUT · 388 B · IOC · Active', INK), 4: ('Active 0 · 剩 0 B：发完了', RED),
-         8: ('OUT · Auth / EAPOL · Active', INK)}.get(s)
-    if q:
-        m.o.rect(m.x + 10, y8 + 56, 480, 44, '#ffffff', BLUE, rx=3, sw=1.1)
-        m.txt(18, y8 + 69, 'qTD（这一帧）', 10.5, BLUE, weight='600')
+    if s == 4:
+        ov = [('next → 新哑', 110, INK), ('token：OUT · 388 → 0 B · Active → 0', 300, RED), ('buf[0..4] = mt_tx_buf 的页', 220, INK)]
+    else:
+        ov = [('next → ' + ('这一帧（旧哑）' if busy else '哑 qTD'), 150, INK),
+              ('token：不活跃（上一帧的结果）', 260, GREY), ('buf：上一帧的', 160, GREY)]
+    mt_overlay(m, y8 + 58, ov, s == 4)
+    yq = y8 + 132
+    if busy:
+        tok = {4: 'Active 0 · 剩 0 B：发完了', 8: 'OUT · Auth / EAPOL · Active'}.get(s, 'OUT · 388 B · IOC · Active')
+        m.o.rect(m.x + 10, yq, 480, 44, BLUE_L if s == 4 else '#ffffff', BLUE, rx=3, sw=1.1)
+        m.txt(18, yq + 13, 'qTD（旧哑 qTD，qh_append 把这一帧填进来）', 10.5, BLUE, weight='600')
         x = 16
-        for n, wd in [('next → 哑', 70), (f'token：{q[0]}', 240), ('buf[0] = phys(mt_tx_buf)', 150)]:
-            m.cell(x, y8 + 74, wd, 22, n, q[1] if n.startswith('token') else INK, BLUE_L, BLUE, 10)
+        for n, wd in [('next → 新哑', 80), (f'token：{tok}', 230), ('buf[0] = phys(mt_tx_buf)', 150)]:
+            m.cell(x, yq + 18, wd, 22, n, RED if (n.startswith('token') and s == 4) else INK, '#ffffff', BLUE, 10)
             x += wd + 4
-        m.arr([(492, y8 + 85), (508, y8 + 85)])
+        m.arr([(490, yq + 22), (508, yq + 22)])
+        if s == 4:
+            mt_vlink(m, 60, yq, y8 + 106, ORANGE, '① 拷入：next 指的 qTD 是 Active → 拷进 overlay')
+            mt_vlink(m, 330, y8 + 106, yq, RED, '② 写回：ACK 后 token 写回 qTD，wait_qtd 看到 Active 0')
+        else:
+            m.arr([(60, y8 + 100), (60, yq)], BLUE, True)
+            m.txt(68, yq - 6, 'overlay 的 next 本来就指着旧哑 qTD：QH 不用改，主控下一圈就会拷入', 10.5, BLUE)
         # buf[0] -> TX frame
-        m.arr([(408, y8 + 96), (408, y8 + 110)], GREEN)
+        m.arr([(400, yq + 40), (400, yq + 54)], GREEN)
         segs = [('TXINFO 4', 70), ('TXWI 20', 64), ('802.11 头 24', 92), ('LLC 8', 50), ('IP+UDP+BOOTP 328', 150), ('0 × 4', 50)]
         if s == 8:
             segs = [('TXINFO 4', 70), ('TXWI 20', 64), ('802.11 管理帧 / EAPOL', 220)]
         x = 120
-        m.txt(10, y8 + 128, 'mt_tx_buf', 10.5, GREEN, mono=True, weight='600')
+        m.txt(10, yq + 70, 'mt_tx_buf', 10.5, GREEN, mono=True, weight='600')
         for n, wd in segs:
-            m.cell(x, y8 + 112, wd, 22, n, INK, GREEN_L, GREEN, 10.5)
+            m.cell(x, yq + 56, wd, 20, n, INK, GREEN_L, GREEN, 10.5)
             x += wd + 2
         if s != 8:
-            m.txt(x + 8, y8 + 128, '= 388 B', 11, INK, weight='600')
+            m.txt(x + 8, yq + 70, '= 388 B', 11, INK, weight='600')
     else:
-        m.txt(14, y8 + 84, '只有哑 qTD（overlay 停在它上面）：现在没有要发的', 11.5, GREY)
-        m.txt(14, y8 + 126, 'mt_tx_buf：空着', 11, GREY)
-    m.cell(512, y8 + 56, 130, 44, '哑 qTD', GREY, '#ffffff', BLUE, 11, dash=True, sub='Active = 0')
+        m.txt(14, yq + 26, '只有哑 qTD：主控每圈来看一眼 overlay.next 指的哑 qTD，不是 Active 就走', 11, GREY)
+        m.txt(14, yq + 70, 'mt_tx_buf：空着', 11, GREY)
+    m.cell(512, yq, 130, 40, '哑 qTD', GREY, '#ffffff', BLUE, 11, dash=True, sub='Active = 0')
     # ---- the ring
     yr = m.panel('ring', 84, '异步调度环', 'ASYNCLISTADDR = phys(head_qh)；每个 QH 的 horiz = phys(下一个 QH) | 2（类型 = QH）', BLUE, BLUE_L)
     cur = {2: 'QH EP4', 4: 'QH EP8', 5: 'QH EP4', 8: 'QH EP8'}.get(s)
@@ -3569,31 +3598,57 @@ def mem_mt(m, s):
     m.arr([(10 + 6 * 114 + 50, yr + 52), (10 + 6 * 114 + 50, yr + 64), (60, yr + 64), (60, yr + 53)], BLUE, True)
     m.txt(812, yr + 79, 'qh_create 总插在 head_qh 后面：越晚建的越靠前（EP0 下发固件后建 EP8，MCU 应答建 EP5，最后 EP4）', 10, GREY, anchor='end')
     # ring cell -> the real QH
-    m.arr([(cx['QH EP8'], yr + 28), (cx['QH EP8'], y8 + 142)], BLUE, True)
+    m.arr([(cx['QH EP8'], yr + 28), (cx['QH EP8'], y8 + H8)], BLUE, True)
     m.arr([(cx['QH EP4'], yr + 52), (cx['QH EP4'], m.y)], BLUE, True)
     # ---- QH EP4 + its four receive qTDs
-    y4 = m.panel('ep4', 112, 'QH EP4（bulk IN）= qhs[] 里的一项', '环里 head_qh 的 horiz 指到它；后面一直排着 4 个 16 KiB 接收 qTD', BLUE, BLUE_L)
-    x = 10
-    for n, wd in [('horiz → QH EP5', 150), ('epchar：addr 2 · EP4 · 高速 · MPS 512 · RL 8', 330), ('软件：head → 最老的 qTD', 200)]:
-        m.cell(x, y4 + 28, wd, 22, n, BLUE if not n.startswith('软件') else PURP, '#ffffff', BLUE if not n.startswith('软件') else PURP, 10.5)
-        x += wd + 6
+    y4 = m.panel('ep4', 184, 'QH EP4（bulk IN）= qhs[] 里的一项', '环里 head_qh 的 horiz 指到它；后面一直排着 4 个 16 KiB 接收 qTD', BLUE, BLUE_L)
     order = [1, 2, 3, 0] if s >= 7 else [0, 1, 2, 3]
+    curq = {1: None, 2: 0, 3: 0, 4: 0, 5: 0}.get(s, 1)
+    head = 1 if s >= 7 else 0
+    x = 10
+    for n, wd, col in [('horiz → QH EP5', 130, BLUE), ('epchar：addr 2 · EP4 · 高速 · MPS 512 · RL 8', 300, BLUE),
+                       ('cur → ' + (f'rx{curq}' if curq is not None else '0（还没拷过）'), 140, BLUE),
+                       (f'软件：head → rx{head} · dummy → 哑', 220, PURP)]:
+        m.cell(x, y4 + 28, wd, 22, n, col, '#ffffff', col, 10.5)
+        x += wd + 6
+    if curq is None:
+        ov = [('next → rx0', 110, INK), ('token：0（不活跃，还没拷入）', 280, GREY), ('buf：空', 120, GREY)]
+    elif s == 5:
+        ov = [('next → rx1', 110, INK), ('token：IN · 16384 → 剩 16384−n B · 短包 → Active 0', 400, RED),
+              ('buf[0] = mt_rx_buf[0]（DMA 用这个）', 260, INK)]
+    else:
+        nk = ' · NAK 计数减 1' if s == 2 else ''
+        ov = [(f'next → rx{curq + 1}', 110, INK), (f'token：IN · 16384 B · Active{nk}', 300, ORANGE if s in (2, 6) else INK),
+              (f'buf[0..4] = mt_rx_buf[{curq}] 的页', 230, INK)]
+    mt_overlay(m, y4 + 58, ov, s in (2, 5, 6))
+    yq = y4 + 130
     pos = {}
     for j, i in enumerate(order):
         x = 10 + j * 164
         done = s in (5, 6) and i == 0
         new = s == 7 and i == 0
         sub = 'Active 0 · 收到一段' if done else ('Active（刚挂回队尾）' if new else 'IN 16 KiB · Active')
-        m.cell(x, y4 + 58, 150, 44, f'qTD → mt_rx_buf[{i}]', RED if done else BLUE, BLUE_L if (done or new) else '#ffffff', BLUE, 10.5, sub=sub)
-        m.arr([(x + 150, y4 + 80), (x + 162, y4 + 80)])
+        m.cell(x, yq, 150, 44, f'qTD rx{i} → mt_rx_buf[{i}]', RED if done else BLUE, BLUE_L if (done or new) else '#ffffff', BLUE, 10.5, sub=sub)
+        m.arr([(x + 150, yq + 22), (x + 162, yq + 22)])
         pos[i] = x + 75
-    m.cell(10 + 4 * 164, y4 + 58, 110, 44, '哑 qTD', GREY, '#ffffff', BLUE, 10.5, dash=True, sub='Active = 0')
+    m.cell(10 + 4 * 164, yq, 110, 44, '哑 qTD', GREY, '#ffffff', BLUE, 10.5, dash=True, sub='Active = 0')
+    ovb = y4 + 106
+    if s == 1:
+        m.arr([(60, ovb), (60, yq)], BLUE, True)
+        m.txt(68, yq - 6, 'next 指着 rx0：rx0 就是 qh_create 时的哑 qTD，qh_append 把它填好、置 Active', 10.5, BLUE)
+    elif s == 2:
+        mt_vlink(m, pos[0] - 30, yq, ovb, ORANGE, '① 拷入：rx0 是 Active → 整个拷进 overlay，cur = rx0')
+        m.txt(m.w - 14, yq - 6, 'NAK 只改 overlay，rx0 本身不动', 10.5, GREY, anchor='end')
+    elif s == 5:
+        mt_vlink(m, pos[0] + 30, ovb, yq, RED, '② 写回：overlay 的 token（Active 0、剩余字节）写回 rx0')
+    elif s == 6:
+        mt_vlink(m, pos[1] - 30, yq, ovb, ORANGE, '③ 推进：顺着 next 拷入 rx1，cur = rx1（和 IRQ 同时进行）')
     # ---- the receive buffers, linked from each qTD's buf[0]
     yb = m.panel('buf', 128, 'mt_rx_buf[4][16 KiB]（mt7601u.c 的静态数组）', '每个 qTD 的 buf[0] 指向其中一块 · 绿 = 数据', GREEN, GREEN_L)
     for j, i in enumerate(order):
         xs, xd = pos[i], 10 + i * 164 + 75
         hy = yb - 6 + j * 1.5
-        m.arr([(xs, y4 + 102), (xs, hy), (xd, hy), (xd, yb + 28)], GREEN)
+        m.arr([(xs, yq + 44), (xs, hy), (xd, hy), (xd, yb + 28)], GREEN)
     for i in range(4):
         filled = s in (5, 6) and i == 0
         m.cell(10 + i * 164, yb + 30, 150, 36, f'mt_rx_buf[{i}]', GREEN, GREEN_L if filled else '#ffffff', GREEN, 10.5,
@@ -3708,7 +3763,7 @@ MT_FR = [
     dict(hc='mt', t='MT-6 上半部：ehci_irq 只写 1 清 USBSTS、调 mt7601u_rx_irq → napi_schedule，马上返回',
          d=['IRQ 55 → VIC → ehci_irq：读 USBSTS，写 1 清；USBINT 时先 ehci_intr_reap（HID 用），再 mt7601u_rx_irq → napi_schedule：',
             'scheduled 从 0 变 1 才 queue_work，已经是 1 就只记 missed。拆帧、协议处理都要拿锁、可能还要发 USB 传输，中断里做不了。'],
-         regs={'USBSTS': ('0', '写 1 清掉了 USBINT')}, hot={'USBSTS': 'irq'}, chg=['napi', 'wq'],
+         regs={'USBSTS': ('0', '写 1 清掉了 USBINT')}, hot={'USBSTS': 'irq'}, chg=['napi', 'wq', 'ep4'],
          ctx={'irq': ('RUNNING：清 USBSTS → napi_schedule → 返回', 1)},
          kbd='EP4 还有 3 个 qTD 排着，可以接着收',
          arrows=[('C:irq', 'R:USBSTS', RED, '读 USBSTS，写 1 清'),
