@@ -3131,6 +3131,27 @@ class MemCol:
         self.txt(484, y + 41, extra if s != 4 else 'BH 里调 urb->complete', 11.5, INK if s == 4 else GREY)
 
 
+def uf_strip(m, title, desc, per, asy, hot):
+    """one 1 ms frame as 8 microframes: per[k] = (text, busy) for the periodic part, asy[k] for the async part"""
+    yu = m.panel('uf', 124, title, desc, BLUE, BLUE_L)
+    cw = (m.w - 20) / 8
+    for k in range(8):
+        x = 10 + k * cw
+        m.txt(x + cw / 2, yu + 38, f'µf{k}' + ('（S-mask）' if k == 0 else '（C-mask）' if k in (2, 3, 4) else ''), 10, GREY, anchor='middle')
+        txt, busy = per.get(k, ('（没有周期项）', False))
+        pw = (cw - 6) * (0.34 if busy else 0.06)
+        m.o.rect(m.x + x + 3, yu + 44, pw, 12, BLUE, BLUE, rx=1, sw=0.6)
+        m.o.rect(m.x + x + 3 + pw, yu + 44, cw - 6 - pw, 12, '#cfe0f7', BLUE, rx=1, sw=0.6)
+        t8 = m.x + x + 3 + (cw - 6) * 0.8
+        m.o.add(f'<line x1="{t8}" y1="{yu + 41}" x2="{t8}" y2="{yu + 59}" stroke="{RED}" stroke-width="1" stroke-dasharray="2 2"/>')
+        m.o.lines(m.x + x + 4, yu + 74, wrap(txt, (cw - 8) / 10.5)[:2], 10, gap=12,
+                  fill=RED if ('p', k) in hot else (BLUE if busy else '#999'))
+        m.o.lines(m.x + x + 4, yu + 100, wrap(asy.get(k, ''), (cw - 8) / 10.5)[:2], 10, gap=12,
+                  fill=RED if ('a', k) in hot else GREY)
+        if k:
+            m.o.add(f'<line x1="{m.x + x}" y1="{yu + 32}" x2="{m.x + x}" y2="{yu + 118}" stroke="#d5e2f2" stroke-width="1"/>')
+
+
 def mem_ohci(m, s):
     y = m.panel('hcca', 100, 'HCCA', '256 B，HcHCCA 指向 · 主控每帧 DMA 读', BLUE, BLUE_L)
     m.txt(10, y + 48, 'int_table', 11, GREY, mono=True)
@@ -3189,16 +3210,28 @@ def mem_ohci(m, s):
 
 
 def mem_ehci(m, s):
-    y = m.panel('fl', 90, '周期帧表', '1024 × 4 B，PERIODICLISTBASE 指向 · 主控每帧 DMA 读一项', BLUE, BLUE_L)
-    m.txt(10, y + 48, 'frame[]', 11, GREY, mono=True)
+    cur = {1: 5, 2: 16, 3: 24, 4: 25}[s]
+    kb = cur % 8 == 0
+    y = m.panel('fl', 112, '周期帧表 frame[1024]', 'PERIODICLISTBASE 指向 · 每 1 ms 只读一项：第 (FRINDEX >> 3) % 1024 项', BLUE, BLUE_L)
+    m.txt(10, y + 52, 'frame[]', 11, GREY, mono=True)
     for i in range(32):
-        on = i % 8 == 0
-        m.o.rect(m.x + 90 + i * 17, y + 34, 17, 20, BLUE if on else '#ffffff', BLUE, rx=1, sw=0.9)
+        on, c = i % 8 == 0, i == cur
+        m.o.rect(m.x + 90 + i * 17, y + 38, 17, 18, BLUE if on else '#ffffff', RED if c else BLUE, rx=1, sw=2.4 if c else 0.9)
     for i in (0, 8, 16, 24):
-        m.txt(90 + i * 17 + 8.5, y + 66, str(i), 9.5, BLUE, anchor='middle')
-    m.cell(640, y + 34, 26, 20, '…', GREY, '#ffffff', BLUE, 11)
-    m.cell(670, y + 34, 60, 20, '[1023]', GREY, '#ffffff', BLUE, 10.5, True)
-    m.txt(10, y + 82, 'FRINDEX / 8 选格；每第 8 格（实心）经静态树指向键盘的中断 QH', 11.5, INK)
+        m.txt(90 + i * 17 + 8.5, y + 34, str(i), 9.5, BLUE, anchor='middle')
+        m.o.add(f'<line x1="{m.x + 90 + i * 17 + 8.5}" y1="{y + 56}" x2="{m.x + 90 + i * 17 + 8.5}" y2="{y + 66}" stroke="{BLUE}" stroke-width="1.2"/>')
+    m.arr([(90 + 8.5, y + 66), (640, y + 66)])
+    m.cell(640, y + 38, 26, 18, '…', GREY, '#ffffff', BLUE, 11)
+    m.cell(670, y + 38, 60, 18, '[1023]', GREY, '#ffffff', BLUE, 10.5, True)
+    m.cell(642, y + 58, 170, 18, '静态树 → 键盘 QH', BLUE, '#ffffff', BLUE, 10.5)
+    m.txt(90 + cur * 17 + 8.5, y + 80, f'▲ 这 1 ms 读第 {cur} 项' + ('：链上有键盘 QH' if kb else '：链上没有键盘 QH'), 10.5, RED,
+          anchor='middle' if cur < 20 else 'end', weight='600')
+    m.txt(10, y + 100, '键盘 QH 只挂在第 0、8、16 … 项（实心）的链上 → 每 8 ms 问一次；读到其余 7 项的那 1 ms 不问键盘', 11, INK)
+    per = {0: ('链上没有键盘 QH：不问', False)} if not kb else \
+        {0: ('SSPLIT + IN（键盘 QH）', True), 2: ('CSPLIT + IN → NYET', True),
+         3: ('CSPLIT + IN → ' + ('DATA0 8 B' if s == 3 else 'NAK'), True), 4: ('这次已结束：不发', False)}
+    uf_strip(m, '这 1 ms 的 8 个微帧', '键盘 QH 的包就是 split 的两半：µf0 SSPLIT，µf2–4 CSPLIT · 深蓝 = 周期项，浅蓝 = 剩下给异步环',
+             per, {0: '剩下给异步环'}, {('p', 3)} if s == 3 else set())
     y = m.panel('qh', 80, 'QH（键盘 EP1 IN）', '端点一个 · split 要的 Hub / 口和微帧都记在这里', BLUE, BLUE_L)
     ov = {1: 'token · DT 0', 2: 'Active · 等下一轮', 3: 'Active 0 · DT 1', 4: '→ 新 qTD'}[s]
     x = 10
@@ -3860,8 +3893,6 @@ def mem_mk(m, s):
             m.arr([(132 + i * 96, ys + 79), (142 + i * 96, ys + 79)])
     m.txt(556, ys + 83, '↺ 回到 head_qh', 10.5, GREY)
     # ---- one 1 ms frame, 8 microframes: periodic first, the rest of each microframe for the async ring
-    yu = m.panel('uf', 124, '一个 1 ms 帧 = 8 个微帧', '深蓝 = 周期表的项（最多到红虚线 80%），浅蓝 = 剩下的时间绕异步环；两张表不相连，只按时间分',
-                 BLUE, BLUE_L)
     per = {0: 'SSPLIT + IN 键盘', 2: 'CSPLIT → NYET / NAK', 3: 'CSPLIT → NAK', 4: 'CSPLIT → NAK'}
     asy = {k: '从停下的 QH 接着绕' for k in range(1, 8)}
     asy[0] = '绕环：EP4 NAK、EP5 …'
@@ -3877,22 +3908,8 @@ def mem_mk(m, s):
     if s == 8:
         asy[1] = 'EP8：OUT + DATA 388 B'
         hot.add(('a', 1))
-    cw = (m.w - 20) / 8
-    for k in range(8):
-        x = 10 + k * cw
-        m.txt(x + cw / 2, yu + 38, f'µf{k}' + ('（S-mask）' if k == 0 else '（C-mask）' if k in (2, 3, 4) else ''), 10, GREY, anchor='middle')
-        busy = k in per and not per[k].startswith('已完成') and not per[k].startswith('键盘 qTD')
-        pw = (cw - 6) * (0.34 if busy else 0.06)
-        m.o.rect(m.x + x + 3, yu + 44, pw, 12, BLUE, BLUE, rx=1, sw=0.6)
-        m.o.rect(m.x + x + 3 + pw, yu + 44, cw - 6 - pw, 12, '#cfe0f7', BLUE, rx=1, sw=0.6)
-        t8 = m.x + x + 3 + (cw - 6) * 0.8
-        m.o.add(f'<line x1="{t8}" y1="{yu + 41}" x2="{t8}" y2="{yu + 59}" stroke="{RED}" stroke-width="1" stroke-dasharray="2 2"/>')
-        m.o.lines(m.x + x + 4, yu + 74, wrap(per.get(k, '（没有周期项）'), (cw - 8) / 10.5)[:2], 10, gap=12,
-                  fill=RED if ('p', k) in hot else (BLUE if k in per else '#999'))
-        m.o.lines(m.x + x + 4, yu + 100, wrap(asy[k], (cw - 8) / 10.5)[:2], 10, gap=12,
-                  fill=RED if ('a', k) in hot else GREY)
-        if k:
-            m.o.add(f'<line x1="{m.x + x}" y1="{yu + 32}" x2="{m.x + x}" y2="{yu + 118}" stroke="#d5e2f2" stroke-width="1"/>')
+    uf_strip(m, '一个 1 ms 帧 = 8 个微帧', '深蓝 = 周期表的项（最多到红虚线 80%），浅蓝 = 剩下的时间绕异步环；两张表不相连，只按时间分',
+             {k: (v, not v.startswith(('已完成', '键盘 qTD'))) for k, v in per.items()}, asy, hot)
     # ---- keyboard QH (periodic)
     yk = m.panel('kqh', 112, 'QH 键盘 EP1 IN = qhs[] 里的一项', '周期帧表里那个格子就是它', BLUE, BLUE_L)
     m.arr([(491, ys + 32), (491, ys + 26), (m.w + 6, ys + 26), (m.w + 6, yk + 14), (m.w, yk + 14)], BLUE, True)

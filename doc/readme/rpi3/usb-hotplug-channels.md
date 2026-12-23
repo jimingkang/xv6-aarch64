@@ -331,6 +331,8 @@ DWC2 那一帧的“硬件调度表”是虚线空框：这些事全由 CPU 写�
 * **线上都一样。** 主机按 bInterval 发 IN，键盘没变化就回 NAK。USB 的“中断传输”在总线上永远是主机轮询。
 * **OHCI / EHCI / xHCI：轮询交给硬件。** 驱动只在内存里登记一次：OHCI 把 ED + TD 挂进 HCCA 中断表；EHCI 把 QH + qTD 挂进周期帧表，S-mask / C-mask 指明在哪个微帧发 SSPLIT、CSPLIT；xHCI 在传输环上放 TRB 再敲门铃，Interval 和 TT 信息写在 EP / Slot Context 里。之后硬件每帧自己读表、发令牌、做 split。NAK 时描述符不算完成，不产生中断，CPU 完全不知道。只有数据到了，硬件才 DMA 写缓冲、写回完成记录（DoneHead / qTD token / Transfer Event），发一次中断。
 * **DWC2：轮询的每一相都要 CPU。** DWC2 只有通道寄存器，没有周期调度表。本内核里“什么时候问”由定时链表 → `dwc2_periodic_wq`（pid 8）→ `rx_start` 写 CHENA 决定。SSPLIT 发完来一次 IRQ 9，快速路径里再写 CSPLIT；NAK 又来一次 IRQ 9，`system_wq` 读结果，把 `retry_work` 挂回定时链表。toggle 也由软件维护。空闲键盘每秒约 200 次 IRQ 9、200 次 kworker 唤醒；OHCI / EHCI / xHCI 是 0。
+* **EHCI 的周期帧表是日历，不是队列。** 帧表有 1024 项，主控每 1 ms 只读其中一项：第 `(FRINDEX >> 3) % 1024` 项，顺着它的链表走完就结束，不会依次执行 1024 项。键盘 QH 挂在哪些项的链上，决定了多久问它一次。图里按 Linux 的做法每 8 项挂一次（实心格），所以 8 ms 问一次；EHCI-1 和 EHCI-4 读到的第 5、25 项上没有键盘 QH，这 1 ms 就不问。tiny210 把 1024 项全指向同一个 `anchor_qh`，所以每 1 ms 都问（5.7 节）。
+* **split 的两半就是键盘 QH 的包。** “这 1 ms 的 8 个微帧”一行里，键盘是低速设备，接在高速 Hub 后面：执行键盘 QH 就是在 µf0（S-mask）发 SSPLIT + IN，再在 µf2–4（C-mask）发 CSPLIT + IN 取回 TT 的结果，得到 NYET、NAK 或 DATA0。每个微帧先做周期项，剩下的时间给异步环。
 * **没有 8 个通道，EHCI / xHCI 怎么办？（两帧对照）** DWC2 的“通道”就是一组寄存器，存着一次事务要的全部状态。EHCI 把它搬进内存：
   * QH 对应一个端点，长期挂在帧表上，里面有地址、MPS、Hub / 口、S/C-mask，以及主控正在做的那次传输的 overlay 副本。
   * qTD 对应一次传输，里面有字节数、PID、Active、状态位、缓冲区指针。

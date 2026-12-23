@@ -912,7 +912,7 @@
 <rect x="887.25" y="434" width="5.685" height="12" rx="1" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="0.6"/>
 <rect x="892.935" y="434" width="89.065" height="12" rx="1" fill="#cfe0f7" stroke="#1f6fd6" stroke-width="0.6"/>
 <line x1="963.05" y1="431" x2="963.05" y2="449" stroke="#d0312d" stroke-width="1" stroke-dasharray="2 2"/>
-<text x="888.25" y="464" font-size="10" fill="#1f6fd6">已完成：不再发</text>
+<text x="888.25" y="464" font-size="10" fill="#999">已完成：不再发</text>
 <text x="888.25" y="490" font-size="10" fill="#555555">从停下的 QH 接着</text>
 <text x="888.25" y="502" font-size="10" fill="#555555">绕</text>
 <line x1="884.25" y1="422" x2="884.25" y2="508" stroke="#d5e2f2" stroke-width="1"/>
@@ -920,7 +920,7 @@
 <rect x="988.0" y="434" width="5.685" height="12" rx="1" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="0.6"/>
 <rect x="993.685" y="434" width="89.065" height="12" rx="1" fill="#cfe0f7" stroke="#1f6fd6" stroke-width="0.6"/>
 <line x1="1063.8" y1="431" x2="1063.8" y2="449" stroke="#d0312d" stroke-width="1" stroke-dasharray="2 2"/>
-<text x="989.0" y="464" font-size="10" fill="#1f6fd6">已完成：不再发</text>
+<text x="989.0" y="464" font-size="10" fill="#999">已完成：不再发</text>
 <text x="989.0" y="490" font-size="10" fill="#555555">从停下的 QH 接着</text>
 <text x="989.0" y="502" font-size="10" fill="#555555">绕</text>
 <line x1="985.0" y1="422" x2="985.0" y2="508" stroke="#d5e2f2" stroke-width="1"/>
@@ -1357,7 +1357,7 @@
 <rect x="887.25" y="434" width="5.685" height="12" rx="1" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="0.6"/>
 <rect x="892.935" y="434" width="89.065" height="12" rx="1" fill="#cfe0f7" stroke="#1f6fd6" stroke-width="0.6"/>
 <line x1="963.05" y1="431" x2="963.05" y2="449" stroke="#d0312d" stroke-width="1" stroke-dasharray="2 2"/>
-<text x="888.25" y="464" font-size="10" fill="#1f6fd6">已完成：不再发</text>
+<text x="888.25" y="464" font-size="10" fill="#999">已完成：不再发</text>
 <text x="888.25" y="490" font-size="10" fill="#d0312d">EP4 → DATA（</text>
 <text x="888.25" y="502" font-size="10" fill="#d0312d">Offer）</text>
 <line x1="884.25" y1="422" x2="884.25" y2="508" stroke="#d5e2f2" stroke-width="1"/>
@@ -1365,7 +1365,7 @@
 <rect x="988.0" y="434" width="5.685" height="12" rx="1" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="0.6"/>
 <rect x="993.685" y="434" width="89.065" height="12" rx="1" fill="#cfe0f7" stroke="#1f6fd6" stroke-width="0.6"/>
 <line x1="1063.8" y1="431" x2="1063.8" y2="449" stroke="#d0312d" stroke-width="1" stroke-dasharray="2 2"/>
-<text x="989.0" y="464" font-size="10" fill="#1f6fd6">已完成：不再发</text>
+<text x="989.0" y="464" font-size="10" fill="#999">已完成：不再发</text>
 <text x="989.0" y="490" font-size="10" fill="#555555">从停下的 QH 接着</text>
 <text x="989.0" y="502" font-size="10" fill="#555555">绕</text>
 <line x1="985.0" y1="422" x2="985.0" y2="508" stroke="#d5e2f2" stroke-width="1"/>
@@ -1739,8 +1739,8 @@
 <rect x="585.0" y="434" width="5.685" height="12" rx="1" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="0.6"/>
 <rect x="590.685" y="434" width="89.065" height="12" rx="1" fill="#cfe0f7" stroke="#1f6fd6" stroke-width="0.6"/>
 <line x1="660.8" y1="431" x2="660.8" y2="449" stroke="#d0312d" stroke-width="1" stroke-dasharray="2 2"/>
-<text x="586.0" y="464" font-size="10" fill="#1f6fd6">键盘 qTD 不活跃：</text>
-<text x="586.0" y="476" font-size="10" fill="#1f6fd6">跳过</text>
+<text x="586.0" y="464" font-size="10" fill="#999">键盘 qTD 不活跃：</text>
+<text x="586.0" y="476" font-size="10" fill="#999">跳过</text>
 <text x="586.0" y="490" font-size="10" fill="#555555">绕环：EP4 NAK、</text>
 <text x="586.0" y="502" font-size="10" fill="#555555">EP5 …</text>
 <text x="733.125" y="428" font-size="10" fill="#555555" text-anchor="middle">µf1</text>
@@ -2896,7 +2896,7 @@
 <rect x="887.25" y="434" width="5.685" height="12" rx="1" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="0.6"/>
 <rect x="892.935" y="434" width="89.065" height="12" rx="1" fill="#cfe0f7" stroke="#1f6fd6" stroke-width="0.6"/>
 <line x1="963.05" y1="431" x2="963.05" y2="449" stroke="#d0312d" stroke-width="1" stroke-dasharray="2 2"/>
-<text x="888.25" y="464" font-size="10" fill="#1f6fd6">已完成：不再发</text>
+<text x="888.25" y="464" font-size="10" fill="#999">已完成：不再发</text>
 <text x="888.25" y="490" font-size="10" fill="#555555">从停下的 QH 接着</text>
 <text x="888.25" y="502" font-size="10" fill="#555555">绕</text>
 <line x1="884.25" y1="422" x2="884.25" y2="508" stroke="#d5e2f2" stroke-width="1"/>
@@ -2904,7 +2904,7 @@
 <rect x="988.0" y="434" width="5.685" height="12" rx="1" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="0.6"/>
 <rect x="993.685" y="434" width="89.065" height="12" rx="1" fill="#cfe0f7" stroke="#1f6fd6" stroke-width="0.6"/>
 <line x1="1063.8" y1="431" x2="1063.8" y2="449" stroke="#d0312d" stroke-width="1" stroke-dasharray="2 2"/>
-<text x="989.0" y="464" font-size="10" fill="#1f6fd6">已完成：不再发</text>
+<text x="989.0" y="464" font-size="10" fill="#999">已完成：不再发</text>
 <text x="989.0" y="490" font-size="10" fill="#555555">从停下的 QH 接着</text>
 <text x="989.0" y="502" font-size="10" fill="#555555">绕</text>
 <line x1="985.0" y1="422" x2="985.0" y2="508" stroke="#d5e2f2" stroke-width="1"/>
