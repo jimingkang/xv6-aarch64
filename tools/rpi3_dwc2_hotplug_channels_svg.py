@@ -3814,6 +3814,274 @@ MT_FR = [
 ]
 
 
+# --------------------------------------------------------------------------- tiny210: USB keyboard + MT7601U on one EHCI
+def P_spl2(sc, port=2, et=3):
+    """split token to hub 1, port `port`, low speed (S = 1)"""
+    v = 1 | sc << 7 | port << 8 | 1 << 15 | et << 17
+    return ('hs', 'd', 'CSPLIT' if sc else 'SSPLIT', f'Hub 1 · SC {sc} · 口 {port} · S 1 · ET {et:02b} · CRC5 {crc5(v, 19):05b}',
+            '', '主机')
+
+
+HC['mk'] = dict(name='EHCI：键盘 + MT7601U（tiny210）', irq='ehci_irq（IRQ 55）', dev='键盘（地址 3）+ MT7601U（地址 2）',
+                regs=[('USBCMD', '命令'), ('USBSTS', '状态'), ('USBINTR', '中断使能'), ('FRINDEX', '微帧计数'),
+                      ('PERIODICLISTBASE', '周期帧表'), ('ASYNCLISTADDR', '异步环入口')],
+                ctx=[('enum', 'ehci-enum 线程：usbkbd_probe / mt7601u_probe', GREY),
+                     ('hw', 'EHCI 硬件：每个微帧先周期表、后异步环', BLUE),
+                     ('irq', 'CPU 硬中断：ehci_irq（IRQ 55）', RED),
+                     ('kwq', 'kworker usbkbd_wq：rx_work', PURP),
+                     ('nwq', 'kworker mt7601u_wq：NAPI 收包', PURP),
+                     ('usr', '用户进程：dhcp 的系统调用里', GREEN)],
+                lanes=[('hs', 'EHCI → USB2514 Hub（地址 1）', '高速 480 Mb/s：键盘的包外面套 SSPLIT / CSPLIT', PURP),
+                       ('ls', 'Hub 的 TT → 键盘（口 2，地址 3）', '低速 1.5 Mb/s：TT 替主机发 IN、回 ACK', PURP),
+                       ('air', 'MT7601U（口 3，地址 2）↔ 路由器', '2.4 GHz 802.11', ORANGE)])
+
+
+def mem_mk(m, s):
+    """stage: 1 ready, 2 idle frame, 3 key press, 4 NIC rx, 5 IRQ, 6 usbkbd_wq, 7 NAPI, 8 tx while key released"""
+    # ---- the two schedules
+    ys = m.panel('sched', 100, '两张调度表', '每个微帧先按 FRINDEX 走周期帧表（1024 项都指 anchor_qh：每 1 ms 都问键盘），剩下的时间绕异步环', BLUE, BLUE_L)
+    kon = s in (2, 3, 8)
+    aon = {2: 'QH EP4', 4: 'QH EP4', 8: 'QH EP8'}.get(s)
+    m.txt(10, ys + 47, '周期', 11, BLUE, weight='600')
+    for i, n in enumerate(['[0]', '[1]', '[2]', '…', '[1023]']):
+        m.cell(46 + i * 44, ys + 32, 40, 22, n, INK, '#ffffff', BLUE, 10, mono=True)
+    m.arr([(266, ys + 43), (284, ys + 43)])
+    m.cell(286, ys + 32, 110, 22, 'anchor_qh', GREY, '#ffffff', BLUE, 10.5, dash=True)
+    m.arr([(396, ys + 43), (414, ys + 43)])
+    m.cell(416, ys + 32, 150, 22, 'QH 键盘 EP1', BLUE if kon else INK, BLUE_L if kon else '#ffffff', BLUE, 10.5, bold=kon)
+    m.txt(576, ys + 47, '→ T（链尾）', 10.5, GREY)
+    m.txt(10, ys + 83, '异步', 11, BLUE, weight='600')
+    for i, n in enumerate(['head_qh', 'QH EP4', 'QH EP5', 'QH EP8', 'EP0 …']):
+        on = n == aon
+        m.cell(46 + i * 96, ys + 68, 86, 22, n, BLUE if on else INK, BLUE_L if on else '#ffffff', BLUE, 10.5, bold=on, dash=i == 0)
+        if i < 4:
+            m.arr([(132 + i * 96, ys + 79), (142 + i * 96, ys + 79)])
+    m.txt(556, ys + 83, '↺ 回到 head_qh，一圈圈绕', 10.5, GREY)
+    # ---- keyboard QH (periodic)
+    yk = m.panel('kqh', 112, 'QH 键盘 EP1 IN = qhs[] 里的一项', '周期帧表里那个格子就是它', BLUE, BLUE_L)
+    m.arr([(540, ys + 54), (540, yk)], BLUE, True)
+    x = 10
+    for n, wd, col in [('horiz → T（链尾）', 130, BLUE), ('epchar：addr 3 · EP1 · 低速 · MPS 8 · DTC 0', 300, BLUE),
+                       ('epcap：S 0x01 · C 0x1c · Hub 1 · 口 2', 250, BLUE), ('软件：dummy', 100, PURP)]:
+        m.cell(x, yk + 28, wd, 22, n, col, '#ffffff', col, 10.5)
+        x += wd + 6
+    ov = {1: [('next → 键盘 qTD', 130, INK), ('token：0（还没拷入）', 220, GREY), ('buf：空', 100, GREY)],
+          2: [('next → 哑', 100, INK), ('token：IN · 8 B · Active · split 进度 · NAK 后仍 Active', 400, ORANGE), ('buf[0] = report', 150, INK)],
+          3: [('next → 哑', 100, INK), ('token：IN · 8 → 0 B · DT 翻转 · Active → 0', 360, RED), ('buf[0] = report（DMA 用这个）', 230, INK)],
+          6: [('next → 旧哑（刚填好）', 170, INK), ('token：不活跃 · DT 留着', 220, GREY), ('buf：上一次的', 120, GREY)],
+          7: [('next → 新哑', 100, INK), ('token：IN · 8 B · Active（下一帧拷入的）', 300, INK), ('buf[0] = report', 150, INK)],
+          8: [('next → 新哑', 100, INK), ('token：IN · 8 → 0 B · Active → 0（松键）', 330, RED), ('buf[0] = report', 150, INK)]}.get(
+        s, [('next → 哑', 100, INK), ('token：不活跃（上一次的结果，DT 留着）', 300, GREY), ('buf：上一次的', 120, GREY)])
+    mt_overlay(m, yk + 56, ov, s in (2, 3, 8))
+    ovk = yk + 104
+    # ---- keyboard qTDs
+    ykq = m.panel('kq', 96, QTD_TITLE, '', BLUE, '#f7fbff')
+    cq, ly = ykq + 48, ykq + 38
+    if s == 5:
+        m.cell(10, cq, 230, 40, '键盘 qTD：qtd_free 还回池里', GREY, '#ffffff', '#bbb', 10.5, dash=True)
+    else:
+        sub = {3: 'Active 0 · 收到 8 B', 4: 'Active 0 · 收到 8 B', 8: 'Active 0 · 收到 8 B（松键）'}.get(s, 'IN 8 B · IOC · Active')
+        lab = '键盘 qTD（旧哑，重新填）' if s >= 6 else '键盘 qTD → report'
+        m.cell(10, cq, 230, 40, lab, RED if s in (3, 4, 8) else BLUE, BLUE_L if s in (3, 4, 6, 8) else '#ffffff', BLUE, 10.5, sub=sub)
+        m.arr([(240, cq + 20), (258, cq + 20)])
+    m.cell(260, cq, 120, 40, '新哑 qTD' if s >= 6 else '哑 qTD', GREY, '#ffffff', BLUE, 10.5, dash=True, sub='Active = 0')
+    if s == 1:
+        mt_vlink(m, 60, ovk, cq, BLUE, 'overlay.next → 它：qh_append 把内容填进旧哑 qTD、置 Active', ly, True)
+    elif s == 2:
+        mt_vlink(m, 60, cq, ovk, ORANGE, '① 拷入：Active → 拷进 overlay；NAK 只改 overlay，不写回', ly)
+    elif s in (3, 8):
+        mt_vlink(m, 160, ovk, cq, RED, '② 写回：Active 0、剩 0 B → qTD', ly)
+    elif s == 6:
+        mt_vlink(m, 60, ovk, cq, BLUE, 'overlay.next 本来就指着旧哑：置 Active 后，下一帧主控就拷入', ly, True)
+    m.txt(400, cq + 25, {4: '键盘 QH 现在停在哑 qTD 上：主控来问也只看到不活跃，直接走',
+                         5: '在 URB 重新提交前，主控不会再问键盘', 7: '键盘 QH 又有活了'}.get(s, ''), 10.5, GREY)
+    # ---- report buffer
+    yrp = m.panel('rep', 54, 'report 缓冲（urb->transfer_buffer，8 B）', '绿 = 数据', GREEN, GREEN_L)
+    vals = ['00', '00', '0f', '00', '00', '00', '00', '00'] if 3 <= s <= 7 else ['00'] * 8
+    for i, v in enumerate(vals):
+        m.cell(10 + i * 34, yrp + 26, 30, 22, v, RED if v == '0f' else (INK if s >= 3 else GREY), '#ffffff', GREEN, 10.5, True)
+    m.txt(300, yrp + 41, {3: '0x0f = l 键按下（HID 用法码）', 8: '全 0 = 松开'}.get(s, ''), 11, INK)
+    if s != 5:
+        m.arr([(120, cq + 40), (120, yrp + 26)], GREEN)
+    # ---- intrs[4]
+    yi = m.panel('intrs', 56, 'intrs[4]（ehci-hcd.c 的软件表，只有 CPU 看）', 'ehci_intr_reap 扫它找完成的 qTD', PURP, PURP_L)
+    s0 = '[0] 空：reap 清掉了' if s == 5 else '[0] urb = 键盘 · qh = 键盘 QH · qtd = 键盘 qTD'
+    m.cell(10, yi + 26, 360, 22, s0, PURP if s in (5, 6) else INK, '#ffffff', PURP, 10.5)
+    for i in range(1, 4):
+        m.cell(376 + (i - 1) * 140, yi + 26, 134, 22, f'[{i}] 空（鼠标可用）' if i == 1 else f'[{i}] 空', GREY, '#ffffff', PURP, 10.5)
+    # ---- MT7601U EP4, compact
+    y4 = m.panel('ep4', 56, 'QH EP4（bulk IN）= 异步环里那个格子', '细节见 tiny210-mt7601u-queues.svg', BLUE, BLUE_L)
+    m.arr([(46 + 96 + 43, ys + 90), (46 + 96 + 43, ys + 105), (-6, ys + 105), (-6, y4 + 14), (0, y4 + 14)], BLUE, True)
+    ovt = {4: 'overlay：剩余字节写回 rx0 → 推进到 rx1'}.get(s, 'overlay：rx0 的副本 · next → rx1' if s < 4 else 'overlay：rx1 的副本 · next → rx2')
+    x = 10
+    for n, wd, col in [('horiz → QH EP5', 120, BLUE), ('epchar：addr 2 · EP4 · 高速 · MPS 512', 260, BLUE), (ovt, 390, ORANGE)]:
+        m.cell(x, y4 + 26, wd, 22, n, col, ORANGE_L if col == ORANGE else '#ffffff', col, 10.5)
+        x += wd + 6
+    order = [1, 2, 3, 0] if s >= 7 else [0, 1, 2, 3]
+    yq4 = m.panel('q4', 72, QTD_TITLE, '', BLUE, '#f7fbff')
+    pos = {}
+    for j, i in enumerate(order):
+        x = 10 + j * 164
+        done = s in (4, 5, 6) and i == 0
+        m.cell(x, yq4 + 28, 150, 36, f'rx{i} → mt_rx_buf[{i}]', RED if done else BLUE, BLUE_L if done or (s == 7 and i == 0) else '#ffffff',
+               BLUE, 10.5, sub='Active 0' if done else ('Active（挂回队尾）' if s >= 7 and i == 0 else 'IN 16 KiB · Active'))
+        m.arr([(x + 150, yq4 + 46), (x + 162, yq4 + 46)])
+        pos[i] = x + 75
+    m.cell(10 + 4 * 164, yq4 + 28, 110, 36, '哑 qTD', GREY, '#ffffff', BLUE, 10.5, dash=True)
+    yb = m.panel('buf', 58, 'mt_rx_buf[4][16 KiB]', '每个 qTD 的 buf[0] 指向一块 · 绿 = 数据', GREEN, GREEN_L)
+    for j, i in enumerate(order):
+        xs, xd = pos[i], 10 + i * 164 + 75
+        hy = yb - 6 + j * 1.5
+        m.arr([(xs, yq4 + 64), (xs, hy), (xd, hy), (xd, yb + 26)], GREEN)
+    for i in range(4):
+        filled = s in (4, 5, 6) and i == 0
+        m.cell(10 + i * 164, yb + 26, 150, 24, f'mt_rx_buf[{i}]' + ('：DHCP Offer' if filled else ''), GREEN,
+               GREEN_L if filled else '#ffffff', GREEN, 10.5)
+    # ---- EP8 send path, compact
+    y8 = m.panel('ep8', 54, '发送路径 EP8', '细节见 tiny210-mt7601u-queues.svg', BLUE, BLUE_L)
+    for x, wd, n, on in [(10, 110, 'QH EP8', s == 8), (140, 250, 'qTD：OUT 388 B · ' + ('Active → 0' if s == 8 else '没有'), s == 8),
+                         (420, 140, 'mt_tx_buf', s == 8)]:
+        m.cell(x, y8 + 26, wd, 22, n, (GREEN if n == 'mt_tx_buf' else BLUE) if on else GREY, '#ffffff', GREEN if n == 'mt_tx_buf' else BLUE, 10.5)
+    m.arr([(120, y8 + 37), (138, y8 + 37)])
+    m.arr([(390, y8 + 37), (418, y8 + 37)], GREEN)
+    m.txt(574, y8 + 41, 'overlay.next → qTD，qTD.buf[0] → 缓冲', 10.5, GREY)
+    # ---- workqueues
+    yw = m.panel('wq', 28 + 3 * 30 + 4, '工作队列（各 1 个 kworker 线程）', '', PURP, PURP_L)
+    for j, (q, item, run, lit) in enumerate([
+            ('usbkbd_wq', 'rx_work', 'usbkbd_rx_work → input_report_key → usb_submit_urb', s in (5, 6)),
+            ('mt7601u_wq', 'napi work', 'mt7601u_napi_poll → service(1,0) → net_rx_dev', s in (5, 7)),
+            ('mt7601u_wq', 'state_work（delayed）', '连上之后：超时、统计', False)]):
+        yy = yw + 28 + j * 30
+        m.o.rect(m.x + 8, yy, m.w - 16, 26, PURP_L if lit else '#ffffff', PURP, rx=3, sw=2.4 if lit else 1.1)
+        m.txt(16, yy + 18, q, 10.5, PURP, mono=True, weight='600')
+        m.cell(110, yy + 4, 170, 18, item, INK, '#fbf6ff', PURP, 10.5, True)
+        m.arr([(282, yy + 13), (298, yy + 13)], PURP)
+        m.txt(304, yy + 18, run, 11.5, INK if lit else GREY)
+    # ---- consumers
+    yo = m.panel('out', 56, 'input 子系统 · wlan0 协议栈', '', PURP, PURP_L)
+    m.txt(10, yo + 44, {6: 'input_report_key(KEY_L, 1) + input_sync → kbd 处理器 / evdev → 终端读到 “l”',
+                        7: 'net_rx_dev(wlan0) → ip → udp → 唤醒 dhcp', 8: 'dhcp 系统调用里：mt7601u_net_xmit → ehci_usb_bulk'}.get(s, '等着'),
+          12, INK if s in (6, 7, 8) else GREY)
+
+
+MEM_DRAW['mk'] = mem_mk
+
+MK_REG0 = {'USBCMD': ('RS · PSE · ASE · ITC 1', '两张表都开着'), 'USBSTS': ('0', ''), 'USBINTR': ('USBINT · ERR', ''),
+           'FRINDEX': ('一直在走', '每 125 µs 加 1，8 个微帧 = 1 帧'), 'PERIODICLISTBASE': ('phys(frame_list)', '1024 项'),
+           'ASYNCLISTADDR': ('phys(head_qh)', '')}
+
+MK_FR = [
+    dict(hc='mk', t='K-1 两种设备、两张调度表：键盘的中断 QH 挂在周期帧表上，网卡的 bulk QH 在异步环上，共用一个 EHCI 和 IRQ 55',
+         d=['usbkbd_probe → usb_submit_urb → ehci_submit_urb：第一次先 qh_create_intr 建键盘 QH（插在 anchor_qh 后面），再 qtd_fill 一个 8 B IN、IOC 的 qTD，qh_append 挂上，记进 intrs[0]。',
+            '网卡和上一张图 MT-1 一样：EP4 上排好 4 个 16 KiB 接收 qTD。地址按枚举顺序分，这里假设网卡在 Hub 口 3（地址 2）、键盘在口 2（地址 3）。'],
+         regs=MK_REG0, hot={'USBCMD': 'enum'}, chg=['sched', 'kqh', 'kq', 'intrs', 'q4'],
+         ctx={'enum': ('usbkbd_probe → usb_submit_urb；mt7601u_probe → bulk_rx_arm × 4', 1)},
+         kbd='键盘等主机来问；网卡等主机来取帧',
+         arrows=[('C:enum', 'M:sched', GREY, 'qh_create_intr：插在 anchor_qh 后'),
+                 ('C:enum', 'M:kq', GREY, 'qtd_fill 8 B + qh_append'),
+                 ('C:enum', 'M:intrs', GREY, 'intrs[0] = 键盘的 urb'),
+                 ('C:enum', 'M:q4', GREY, 'bulk_rx_arm(EP4) × 4')]),
+    dict(hc='mk', t='K-2 空闲的 1 ms：微帧 0 发 SSPLIT，TT 在低速线上问键盘（NAK），微帧 2 起发 CSPLIT 取结果；剩下的时间绕异步环问 EP4（NAK）',
+         d=['键盘是低速设备，挂在高速 Hub 后面，主机不能直接用 1.5 Mb/s 和它说话：SSPLIT 把请求交给 Hub 的 TT，TT 在低速线上发 IN；CSPLIT 再去 TT 取结果（C-mask 0x1c = 微帧 2、3、4）。',
+            'split 进度记在 QH 的 overlay 里。NAK 不完成 qTD、不写回、不产生中断；周期部分做完，主控在这一帧剩下的时间里绕异步环，EP4 也是 NAK。CPU 完全不知道。'],
+         regs={'USBSTS': ('0', 'NAK 不算完成')}, hot={'USBSTS': 'hw'}, chg=['sched', 'kqh', 'ep4'],
+         ctx={'hw': ('RUNNING：周期表 → 键盘 QH（split）→ 异步环 → EP4', 1)},
+         pk=[P_spl2(0), P_tok('hs', 'IN', 3, 1, '键盘 QH，S-mask 微帧 0', 'EHCI'), P_tok('ls', 'IN', 3, 1, 'TT 替主机发', 'Hub TT'),
+             P_hs('ls', 'u', 'NAK', '没按键', '键盘'), P_spl2(1), P_tok('hs', 'IN', 3, 1, 'C-mask：微帧 2', 'EHCI'),
+             P_hs('hs', 'u', 'NAK', 'TT 转告：键盘 NAK', 'Hub'), P_tok('hs', 'IN', 2, 4, '异步环：QH EP4', 'EHCI'),
+             P_hs('hs', 'u', 'NAK', '网卡没帧', 'MT7601U')],
+         kbd='键盘没按键：回 NAK；网卡没收到帧：回 NAK',
+         seq=['a0', 'a1', 'p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'a2', 'a3', 'p7', 'p8'],
+         arrows=[('C:hw', 'M:sched', BLUE, '按 FRINDEX：帧表 → 键盘 QH'),
+                 ('M:kqh', 'P:0', BLUE, '按 overlay 发 SSPLIT + IN'),
+                 ('P:6', 'M:kqh', BLUE, 'NAK：只改 overlay'),
+                 ('M:ep4', 'P:7', BLUE, '再绕异步环：EP4 发 IN')]),
+    dict(hc='mk', t='K-3 按键：TT 在低速线上收到键盘的 8 B 报告，CSPLIT 取回 → DMA 进 report → overlay 写回键盘 qTD → USBINT',
+         d=['键盘回 DATA0 8 B（00 00 0f … = l 键），TT 替主机回 ACK、先存在自己的缓冲里；主机在 C-mask 的微帧发 CSPLIT + IN，Hub 把这 8 B 交上来。',
+            '主控按 overlay 的 buf[0] 把 8 B DMA 进 report，剩余字节 8 → 0、DT 翻转，再把 token（Active 0）写回键盘 qTD；qTD 带 IOC，置 USBSTS.USBINT。'],
+         regs={'USBSTS': ('USBINT', '键盘 qTD 完成')}, hot={'USBSTS': 'hw'}, chg=['sched', 'kqh', 'kq', 'rep'],
+         ctx={'hw': ('RUNNING：CSPLIT 取回 8 B → DMA → 写回 qTD → USBINT', 1)},
+         pk=[P_spl2(0), P_tok('hs', 'IN', 3, 1, '', 'EHCI'), P_tok('ls', 'IN', 3, 1, 'TT 替主机发', 'Hub TT'),
+             P_dat('ls', 'u', 'DATA0', '00 00 0f 00 00 00 00 00', '存进 TT 的缓冲', '键盘'), P_hs('ls', 'd', 'ACK', 'TT 替主机回', 'Hub TT'),
+             P_spl2(1), P_tok('hs', 'IN', 3, 1, '', 'EHCI'), P_dat('hs', 'u', 'DATA0', '00 00 0f 00 00 00 00 00', 'DMA → report', 'Hub')],
+         kbd='l 键按下：键盘的 EP1 交出 8 B 报告',
+         seq=['a0', 'p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'a1', 'a2', 'a3', 'a4'],
+         arrows=[('M:kqh', 'P:0', BLUE, '按 overlay 发 SSPLIT + IN'),
+                 ('P:7', 'M:rep', GREEN, 'DMA：8 B 写进 report'),
+                 ('C:hw', 'M:kq', BLUE, 'overlay 写回 qTD：Active 0'),
+                 ('C:hw', 'R:USBSTS', BLUE, 'IOC → USBINT'),
+                 ('R:USBSTS', 'C:irq', RED, 'USBINT → IRQ 55')]),
+    dict(hc='mk', t='K-4 同一帧剩下的时间：网卡也收到 DHCP Offer → EP4 IN 拿到数据 → 写回 rx0 → 还是同一个 USBINT 位',
+         d=['和 MT-5 一样：网卡在空口收帧、回 ACK；主控绕到 EP4 时拿到数据，DMA 进 mt_rx_buf[0]，overlay 写回 rx0。',
+            'USBSTS 只有一个 USBINT 位，不记是哪个 qTD 完成的。两次完成落在同一个中断阈值里（ITC = 1 微帧）就只来一次 IRQ 55，ehci_irq 只能两边都看一遍。'],
+         regs={'USBSTS': ('USBINT', '还是这一位')}, hot={'USBSTS': 'hw'}, chg=['sched', 'ep4', 'q4', 'buf'],
+         ctx={'hw': ('RUNNING：异步环 → EP4 收数据 → 写回 rx0', 1)},
+         pk=[P_sig('air', 'u', '802.11 Data', 'DHCP Offer（网卡硬件解密）', '', '路由器'), P_sig('air', 'd', 'ACK', '网卡硬件自己回', '', 'MT7601U'),
+             P_tok('hs', 'IN', 2, 4, 'QH EP4', 'EHCI'),
+             P_sig('hs', 'u', 'DATAx（短包）', '长度 4 + RXWI 28 + 802.11 帧 + 尾 4', 'DMA → mt_rx_buf[0]', 'MT7601U'),
+             P_hs('hs', 'd', 'ACK', '', 'EHCI')],
+         kbd='网卡 MAC 把收到的帧排进 EP4；键盘等下一帧',
+         seq=['p0', 'p1', 'a0', 'p2', 'p3', 'p4', 'a1', 'a2', 'a3'],
+         arrows=[('M:ep4', 'P:2', BLUE, '按 overlay 发 IN'),
+                 ('P:3', 'M:buf', GREEN, 'DMA → mt_rx_buf[0]'),
+                 ('C:hw', 'M:q4', BLUE, '写回 rx0：Active 0'),
+                 ('C:hw', 'R:USBSTS', BLUE, 'IOC → 同一个 USBINT')]),
+    dict(hc='mk', t='K-5 IRQ 55：ehci_irq 分不清是谁完成的，两边都看：ehci_intr_reap 交还键盘的 URB，mt7601u_rx_irq 排 NAPI',
+         d=['ehci_irq 读 USBSTS、写 1 清；USBINT 时先 ehci_intr_reap 扫 intrs[4]：键盘 qTD 不 Active → 清掉 intrs[0]，qtd_free，usb_hcd_giveback_urb → urb 变 IDLE → usbkbd_irq → queue_work(usbkbd_wq)。',
+            '再调 mt7601u_rx_irq → napi_schedule → queue_work(mt7601u_wq)。两件事在硬中断里都只做登记，真正的处理交给两个 kworker。'],
+         regs={'USBSTS': ('0', '写 1 清掉')}, hot={'USBSTS': 'irq'}, chg=['kq', 'intrs', 'wq'],
+         ctx={'irq': ('RUNNING：清 USBSTS → reap 键盘 URB → napi_schedule', 1)},
+         kbd='键盘 QH 停在哑 qTD 上：URB 重新提交前，主控不会再问键盘',
+         arrows=[('R:USBSTS', 'C:irq', RED, '读 USBSTS，写 1 清'),
+                 ('C:irq', 'M:intrs', RED, 'ehci_intr_reap：扫 intrs[4]'),
+                 ('C:irq', 'M:kq', RED, 'qtd_free 键盘 qTD'),
+                 ('C:irq', 'M:wq', RED, 'giveback → usbkbd_irq → queue_work'),
+                 ('C:irq', 'M:wq', RED, 'mt7601u_rx_irq → napi_schedule'),
+                 ('M:wq', 'C:kwq', PURP, '唤醒 usbkbd_wq'),
+                 ('M:wq', 'C:nwq', PURP, '唤醒 mt7601u_wq')]),
+    dict(hc='mk', t='K-6 usbkbd_wq：和上一份报告比较，报 KEY_L，再提交同一个 URB：qtd_fill + qh_append 让键盘 QH 重新有活',
+         d=['usbkbd_rx_work → usbkbd_report：和上一份报告比较，input_report_key(KEY_L, 1) + input_sync，交给 input 子系统（kbd 处理器 / evdev）。',
+            'usb_submit_urb → ehci_submit_urb：qtd_fill 一个新的 8 B IN qTD，qh_append 把它填进旧哑 qTD、再挂新哑；intrs[0] 重新记上。overlay 的 next 本来就指着旧哑，下一帧主控就拷入。'],
+         chg=['kqh', 'kq', 'intrs', 'wq', 'out'],
+         ctx={'kwq': ('RUNNING：usbkbd_rx_work → input_report_key → usb_submit_urb', 1)},
+         kbd='下一个 1 ms 帧起，键盘又会被问到',
+         arrows=[('M:wq', 'C:kwq', PURP, '取出 rx_work'),
+                 ('C:kwq', 'M:rep', PURP, '读报告，和上一份比较'),
+                 ('C:kwq', 'M:out', PURP, 'input_report_key(KEY_L) + sync'),
+                 ('C:kwq', 'M:kq', PURP, 'qtd_fill + qh_append'),
+                 ('C:kwq', 'M:intrs', PURP, 'intrs[0] = urb')]),
+    dict(hc='mk', t='K-7 mt7601u_wq：NAPI 收包。两个 kworker 各跑各的，主控也同时在问两个设备',
+         d=['mt7601u_napi_poll → service(1,0)：bulk_rx_complete 摘 rx0 → rx_parse → bulk_rx_arm 把 mt_rx_buf[0] 挂回 EP4 队尾 → net_rx_dev(wlan0) → 唤醒 dhcp。',
+            '两个 kworker 各是一个线程，由调度器轮流跑；键盘 QH 和 EP4 QH 各有各的 qTD 链，CPU 处理哪一个都不影响主控继续问另一个。'],
+         chg=['q4', 'buf', 'wq', 'out'],
+         ctx={'nwq': ('RUNNING：napi_poll → bulk_rx_complete → rx_parse → net_rx_dev', 1), 'usr': ('dhcp 被唤醒：拿到 Offer', 1)},
+         kbd='EP4 又是 4 个 qTD 排着；键盘每 1 ms 被问一次',
+         arrows=[('M:wq', 'C:nwq', PURP, '取出 napi work'),
+                 ('C:nwq', 'M:q4', PURP, 'bulk_rx_complete：摘 rx0'),
+                 ('C:nwq', 'M:buf', PURP, 'rx_parse：拆帧'),
+                 ('M:buf', 'M:q4', PURP, 'bulk_rx_arm：挂回队尾'),
+                 ('C:nwq', 'M:out', PURP, 'net_rx_dev(wlan0)'),
+                 ('M:out', 'C:usr', GREEN, '唤醒 dhcp')]),
+    dict(hc='mk', t='K-8 发包时松开键：dhcp 持 dev->lock（自旋锁，中断关着）在 wait_qtd 里忙等 EP8；主控照样问键盘，但 IRQ 55 要等放锁才进来',
+         d=['mt7601u_net_xmit 拿 dev->lock：xv6 的 acquire 会 push_off 关掉本 CPU 的中断（S5PV210 只有一个核）；ehci_usb_bulk 在锁里挂 EP8 qTD，wait_qtd 忙等 Active。',
+            '主控不受影响：周期部分照样问键盘，松键报告（全 0）照样 DMA、写回、置 USBINT（低速一侧的 SSPLIT 那半没画）。但 CPU 中断关着，IRQ 55 先挂着，release(&dev->lock) 开中断后才进 ehci_irq。'],
+         regs={'USBSTS': ('USBINT', '置上了，CPU 中断关着')}, hot={'USBSTS': 'hw'}, chg=['sched', 'kqh', 'kq', 'rep', 'ep8', 'out'],
+         ctx={'usr': ('RUNNING：持 dev->lock（中断关）→ wait_qtd 忙等 EP8', 1), 'hw': ('RUNNING：周期表问键盘，异步环发 EP8', 1),
+              'irq': ('IRQ 55 挂着：等 CPU 开中断', 1)},
+         pk=[P_tok('hs', 'OUT', 2, 8, 'QH EP8', 'EHCI'), P_sig('hs', 'd', 'DATAx 388 B', 'TXINFO + TXWI + MPDU + 0 × 4', '来自 mt_tx_buf', 'EHCI'),
+             P_hs('hs', 'u', 'ACK', '', 'MT7601U'), P_spl2(1), P_tok('hs', 'IN', 3, 1, '', 'EHCI'),
+             P_dat('hs', 'u', 'DATA1', '00 00 00 00 00 00 00 00', 'DMA → report（松键）', 'Hub')],
+         kbd='l 键松开：键盘报告变成全 0',
+         seq=['a0', 'a1', 'p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'a2', 'a3', 'a4', 'a5'],
+         arrows=[('C:usr', 'M:ep8', GREEN, 'ehci_usb_bulk：挂 EP8 qTD'),
+                 ('M:ep8', 'P:0', BLUE, '异步环：OUT + DATA'),
+                 ('P:5', 'M:rep', GREEN, 'DMA：松键报告'),
+                 ('C:hw', 'R:USBSTS', BLUE, 'USBINT 置上'),
+                 ('R:USBSTS', 'C:irq', RED, '挂着：中断关'),
+                 ('M:ep8', 'C:usr', GREEN, 'wait_qtd 返回 → 放锁 → IRQ 进来')]),
+]
+
+
 def hc_compare_figure(FR=None, fig_title=None, foot=None):
     FR = FR or HC_FR
     W = 2000
@@ -3879,7 +4147,7 @@ def hc_compare_figure(FR=None, fig_title=None, foot=None):
                 break
         hot = fr.get('hot', {})
         WHO2 = {'hw': ('硬件自己改', BLUE), 'irq': ('CPU 硬中断', RED), 'cls': ('类驱动提交时', GREEN), 'per': ('pid 8', ORANGE),
-                'usr': ('dhcp 进程', GREEN), 'enum': ('ehci-enum', GREY)}
+                'usr': ('dhcp 进程', GREEN), 'enum': ('ehci-enum', GREY), 'kwq': ('usbkbd_wq', PURP)}
         for name, grp in hc['regs']:
             x, yy, w, h, _ = box['R:' + name]
             v, dec = regs.get(name, ('—', ''))
@@ -3904,7 +4172,9 @@ def hc_compare_figure(FR=None, fig_title=None, foot=None):
             o.lines(x + 12, yy + 46, wrap(txt, 38)[:2], 12, gap=18, fill=INK if lit else GREY)
         # wire band
         WY = BOT + 16
-        o.rect(20, WY, W - 40, 348, '#f7faff', BLUE, rx=10, sw=2)
+        lanes = hc['lanes']
+        BH = 52 + 148 * max(2, len(lanes))
+        o.rect(20, WY, W - 40, BH, '#f7faff', BLUE, rx=10, sw=2)
         o.text(36, WY + 22, 'USB 线：包按收发次序编 P1、P2 …（→ 主机发往设备，← 设备回给主机；橙字 = 由谁发出 / 结果落到哪里）', 15, BLUE, weight='600')
         lanes = hc['lanes']
         lane_y = {}
@@ -3941,7 +4211,7 @@ def hc_compare_figure(FR=None, fig_title=None, foot=None):
             o.add(seq_group(sp.get(f'p{idx}', idx), body))
         if not pk:
             o.text(414, WY + 110, '（这一步线上没有包）', 15, GREY)
-        DY = WY + 360
+        DY = WY + BH + 12
         KBX = W - 20 - 820
         o.rect(KBX, DY, 820, 70, '#f1faf2', GREEN, rx=10, sw=2)
         o.text(KBX + 16, DY + 24, hc.get('dev', '键盘（USB 1.1 低速）'), 15, GREEN, weight='600')
@@ -4101,6 +4371,9 @@ def main():
         f.write(comm_queue_figure())
     with open(os.path.join(IMG, 'usb-hc-compare-queues.svg'), 'w', encoding='utf-8') as f:
         f.write(hc_compare_figure())
+    with open(os.path.join(IMG, 'tiny210-mt7601u-usbkbd-queues.svg'), 'w', encoding='utf-8') as f:
+        f.write(hc_compare_figure(MK_FR, 'tiny210 一个 EHCI 同时带 USB 键盘和 MT7601U：周期帧表 + 异步环，共用 IRQ 55，各自的 kworker',
+                                  '按 tiny210 分支的 ehci-hcd.c、usbkbd.c、mt7601u.c 画，本分支没有这些代码；键盘接 Hub 口 2、地址 3 是举例。'))
     with open(os.path.join(IMG, 'tiny210-mt7601u-queues.svg'), 'w', encoding='utf-8') as f:
         f.write(hc_compare_figure(MT_FR, 'tiny210 MT7601U 无线网卡的收发：EHCI 异步环上的 QH / qTD → IRQ 55 → NAPI → 协议栈',
                                   '按 tiny210 分支的 ehci-hcd.c、mt7601u.c、net.c 画，本分支没有这些代码。'))

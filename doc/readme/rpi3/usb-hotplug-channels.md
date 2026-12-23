@@ -383,6 +383,25 @@ DWC2 那一帧的“硬件调度表”是虚线空框：这些事全由 CPU 写�
 * **接收缓冲一直排着。** EP4 上始终有 4 个 qTD，主控收完一个立刻能用下一个。CPU 在 NAPI 里一次摘一个，再把同一块缓冲挂回队尾。键盘只有一个 `report`，交给类驱动处理完才重新提交。
 * **发送是同步的。** `ehci_usb_bulk` 挂上 qTD 后，`wait_qtd` 原地循环读 `token.Active`，不让出 CPU。OUT qTD 也带 IOC，所以每发一帧还会来一次 IRQ 55，NAPI 看一眼没有完成的接收就结束。
 
+### 5.7 同一个 EHCI 同时带键盘和网卡（tiny210）
+
+![tiny210 键盘 + MT7601U：队列视角](images/tiny210-mt7601u-usbkbd-queues.svg)
+
+这张图把 tiny210 上的 USB 键盘也放进来，和 MT7601U 共用一个 EHCI，共 8 帧（K-1 … K-8）。代码同样来自 `tiny210` 分支（`ehci-hcd.c`、`usbkbd.c`、`mt7601u.c`）。两个设备都接在 USB2514 Hub 后面，图上假设网卡接口 3（地址 2）、键盘接口 2（地址 3），实际地址按枚举顺序分配。线带有三条：高速线（EHCI → Hub）、Hub 的 TT → 键盘的低速线、空口。
+
+| 帧 | 发生了什么 |
+| --- | --- |
+| K-1 | 两张调度表都开着：键盘的中断 QH 由 `qh_create_intr` 插在 `anchor_qh` 后面，挂在周期帧表上；网卡的 bulk QH 在异步环上。键盘 URB 的 qTD 记进 `intrs[0]` |
+| K-2 | 空闲的 1 ms：微帧 0 发 SSPLIT，TT 在低速线上问键盘（NAK），微帧 2 起发 CSPLIT 取结果；周期部分做完，剩下的时间绕异步环，EP4 也是 NAK。split 进度和 NAK 只改 QH 的 overlay |
+| K-3 | 按 l 键：TT 收到 8 B 报告，CSPLIT 取回；按 overlay 的 `buf[0]` DMA 进 report，写回键盘 qTD，置 USBINT |
+| K-4 | 同一帧里网卡也收到 DHCP Offer，写回 rx0，置的还是同一个 USBINT 位 |
+| K-5 | `ehci_irq` 分不清是谁完成的，两边都看：`ehci_intr_reap` 扫 `intrs[4]`，交还键盘 URB（`usbkbd_irq` → `queue_work(usbkbd_wq)`）；`mt7601u_rx_irq` → `napi_schedule`。键盘 QH 停在哑 qTD 上，URB 重新提交前主控不会再问键盘 |
+| K-6 | `usbkbd_wq`：报 `KEY_L`，`usb_submit_urb` → `qtd_fill` + `qh_append` 让键盘 QH 重新有活 |
+| K-7 | `mt7601u_wq`：NAPI 收包；两个 kworker 各跑各的 |
+| K-8 | 发包时松开键：`mt7601u_net_xmit` 持 `dev->lock`。这是自旋锁，xv6 的 `acquire` 会关本 CPU 的中断，S5PV210 又只有一个核。在锁里 `wait_qtd` 忙等 EP8 期间，主控照样问键盘、写回、置 USBINT，但 IRQ 55 要等放锁开中断后才进来 |
+
+和 rpi3 的 DWC2 对比：EHCI 上键盘的 split 由主控按 S-mask / C-mask 自己发，CPU 只在报告到手后处理一次中断；DWC2 上每一相都要 CPU 参与（5.5 节）。两者相同的是，URB 交还到重新提交之间，这个端点都没人去问。
+
 ## 6. 插拔动画
 
 > 拔出和插回也已经合并进 5.4 节的全过程图（帧 10a–11b），那里用的是 trace2 里的低速键盘。本节的图用的是罗技接收器的日志，保留作参考。
@@ -427,5 +446,6 @@ rsvg-convert doc/readme/rpi3/images/dwc2-hotplug-channels.svg -o doc/readme/rpi3
 * `CQ_STEPS`、`CQ_PK`、`CQ_DEV`：全过程的队列视角，5.4 节；
 * `HC`、`HC_FR`、`CMP_ROWS`、`MAP_*`：OHCI / EHCI / xHCI 和 DWC2 的对比图，5.5 节；
 * `HC['mt']`、`MT_FR`、`mem_mt()`：tiny210 MT7601U 收发图，5.6 节。
+* `HC['mk']`、`MK_FR`、`mem_mk()`：tiny210 键盘 + MT7601U 合并图，5.7 节。
 
 所有逐步播放的图，翻页都由 `stepper_controls()` 里的一小段脚本完成。改动时，表和文档要一起改。
