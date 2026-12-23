@@ -4282,6 +4282,174 @@ def urb_compare_figure():
     return s.render()
 
 
+# --------------------------------------------------------------------------- EHCI vs xHCI: why the design differs
+def xd_cell(o, x, y, w, h, label, col=INK, bg='#ffffff', st=None, size=11.5, dash=False, mono=False, bold=False):
+    o.rect(x, y, w, h, bg, st or col, rx=3, sw=1.1, dash='4 3' if dash else None)
+    o.text(x + w / 2, y + h / 2 + size * 0.36, label, size, col, anchor='middle', mono=mono, weight='600' if bold else None)
+
+
+def xd_tag(o, x, y, label, col, up=True):
+    """a pointer marker under (or over) a ring cell"""
+    o.path([(x, y + (14 if up else -14)), (x, y)], col, 1.6)
+    o.text(x, y + (28 if up else -18), label, 11, col, anchor='middle', weight='600')
+
+
+def ehci_xhci_figure():
+    W = 2000
+    s = Svg(W, 10)
+    s.text(20, 34, 'EHCI 和 xHCI 的设计区别：EHCI 是“软件排表、硬件照表走”，xHCI 是“软件放活、敲门铃，调度交给控制器”', 21, INK, weight='600')
+    s.text(20, 60, '紫 = 软件写的指针 / 字段 · 蓝 = 控制器写的 · 绿 = 软件敲的门铃 · 红圈 = 设计上的难点，绿圈 = xHCI 的对应解法', 13.5, GREY)
+    # ---------------- row A: who does the scheduling
+    y = 84
+    s.text(20, y + 14, 'CPU 管的事越来越少 →', 13, GREY, weight='600')
+    bw = (W - 40 - 2 * 50) / 3
+    for k, (name, col, rows) in enumerate([
+            ('DWC2（rpi3）', RED, ['8 个通道寄存器，CPU 每一相写一遍', '每个 ACK / NYET / NAK 都进中断', '调度、split、toggle 全在软件']),
+            ('EHCI（tiny210）', BLUE, ['软件在内存里建调度表：帧表 + 异步环', 'split 的微帧（S/C-mask）、带宽由软件算', '只管高速；全 / 低速根口靠 OHCI / UHCI']),
+            ('xHCI', GREEN, ['软件只交代端点类型和 Interval', '往环上放 TRB、敲门铃；何时问、split、带宽由控制器定', '低 / 全 / 高 / 超速一个控制器全包'])]):
+        x = 20 + k * (bw + 50)
+        s.rect(x, y + 24, bw, 104, '#ffffff', col, rx=8, sw=2)
+        s.text(x + 14, y + 48, name, 16, col, weight='600')
+        s.lines(x + 14, y + 72, ['· ' + r for r in rows], 12.5, gap=19)
+        if k < 2:
+            s.path([(x + bw + 6, y + 76), (x + bw + 44, y + 76)], GREY, 2.4)
+    # ---------------- row B: the data structures
+    TOP = y + 150
+    PH = 530
+    HALF = (W - 60) / 2
+    s.rect(20, TOP, HALF, PH, '#fcfdff', BLUE, rx=10, sw=2)
+    s.text(36, TOP + 28, 'EHCI：内存里两张调度表，软件和控制器共用链表', 16, BLUE, weight='600')
+    s.rect(40 + HALF, TOP, HALF, PH, '#fbfefb', GREEN, rx=10, sw=2)
+    s.text(56 + HALF, TOP + 28, 'xHCI：每个端点一条环，外加命令环、事件环；没有调度表', 16, GREEN, weight='600')
+    # EHCI side
+    x0 = 36
+    for i, n in enumerate(['PERIODICLISTBASE', 'FRINDEX', 'ASYNCLISTADDR', 'USBSTS.USBINT']):
+        xd_cell(s, x0 + i * 230, TOP + 44, 220, 24, n, BLUE, BLUE_L, size=11, mono=True)
+    yy = TOP + 96
+    s.text(x0, yy + 16, '周期', 12, BLUE, weight='600')
+    for i, n in enumerate(['[0]', '[1]', '…', '[1023]']):
+        xd_cell(s, x0 + 40 + i * 52, yy, 46, 24, n, INK, mono=True, size=10.5)
+    s.path([(x0 + 248, yy + 12), (x0 + 270, yy + 12)], BLUE, 1.4)
+    xd_cell(s, x0 + 272, yy, 250, 24, 'QH 中断端点（S-mask / C-mask）', BLUE, '#ffffff', size=11)
+    s.path([(x0 + 522, yy + 12), (x0 + 544, yy + 12)], BLUE, 1.4)
+    xd_cell(s, x0 + 546, yy, 110, 24, 'qTD', BLUE, size=11)
+    s.path([(x0 + 656, yy + 12), (x0 + 678, yy + 12)], BLUE, 1.4)
+    xd_cell(s, x0 + 680, yy, 100, 24, '哑 qTD', GREY, dash=True, size=11)
+    s.text(x0 + 272, yy + 44, '软件决定挂在哪些帧项上、哪个微帧发 SSPLIT / CSPLIT', 11.5, PURP)
+    yy += 72
+    s.text(x0, yy + 16, '异步', 12, BLUE, weight='600')
+    for i, n in enumerate(['head_qh', 'QH EP4', 'QH EP8', 'QH EP0 …']):
+        xd_cell(s, x0 + 40 + i * 140, yy, 124, 24, n, BLUE, dash=i == 0, size=11)
+        if i < 3:
+            s.path([(x0 + 164 + i * 140, yy + 12), (x0 + 178 + i * 140, yy + 12)], BLUE, 1.4)
+    s.path([(x0 + 40 + 3 * 140 + 62, yy + 24), (x0 + 40 + 3 * 140 + 62, yy + 36), (x0 + 102, yy + 36), (x0 + 102, yy + 26)], BLUE, 1.2, '4 3')
+    xd_cell(s, x0 + 650, yy, 130, 24, 'qTD → qTD → 哑', BLUE, size=11)
+    s.path([(x0 + 320, yy), (x0 + 320, yy - 10), (x0 + 715, yy - 10), (x0 + 715, yy)], BLUE, 1.2)
+    s.text(x0 + 40, yy + 58, 'ASE = 1 时控制器一圈圈绕环读 QH，哪怕所有端点都没活', 11.5, GREY)
+    issues = [
+        ('调度表由软件建：帧表 1024 项挂哪些、S-mask / C-mask、周期带宽都要 HCD 自己算。'),
+        ('软件和控制器同时读写同一条链表：挂 qTD 要用“填旧哑 qTD、最后置 Active”的技巧；摘 QH 要按 IAA 门铃，等控制器放手才能释放。'),
+        ('完成时只有一个 USBINT 位：软件要扫 qTD，找 Active 变成 0 的那个（tiny210 扫 intrs[4]，Linux 扫整个周期调度）。'),
+        ('异步环开着就一直读内存；空闲时只能关 ASE 来省电。'),
+        ('只管高速：全 / 低速设备插根口要交给伴随的 OHCI / UHCI，PORT_OWNER 来回切；qTD 最多 5 页（20 KB）。')]
+    ly = TOP + 296
+    for i, t in enumerate(issues):
+        sbadge(s, x0 + 10, ly - 4, str(i + 1), RED)
+        rows = wrap(t, 70)
+        s.lines(x0 + 26, ly, rows, 12.5, gap=18)
+        ly += len(rows) * 18 + 10
+    # xHCI side
+    x0 = 56 + HALF
+    for i, n in enumerate(['DCBAAP', 'CRCR（命令环）', 'ERSTBA / ERDP', 'Doorbell[0..255]']):
+        xd_cell(s, x0 + i * 230, TOP + 44, 220, 24, n, BLUE, BLUE_L, size=11, mono=True)
+    yy = TOP + 88
+    s.text(x0, yy + 16, 'DCBAA', 12, BLUE, weight='600', mono=True)
+    xd_cell(s, x0 + 60, yy, 70, 24, '[slot]', INK, mono=True, size=10.5)
+    s.path([(x0 + 130, yy + 12), (x0 + 150, yy + 12)], BLUE, 1.4)
+    s.rect(x0 + 152, yy - 6, 720, 60, '#ffffff', BLUE, rx=4, sw=1.2)
+    s.text(x0 + 162, yy + 9, 'Device Context（控制器维护，软件经命令修改）', 11, BLUE, weight='600')
+    xd_cell(s, x0 + 162, yy + 18, 330, 26, 'Slot：速度 · TT 的 Hub 槽 / 口 · 地址（控制器分）', INK, size=10.5)
+    xd_cell(s, x0 + 500, yy + 18, 362, 26, 'EP1 IN：类型 中断 · Interval · MPS · TR Dequeue', INK, size=10.5)
+    s.text(x0 + 162, yy + 74, '软件只写 Interval 和 TT 信息：什么时候问、split 在哪个微帧，都由控制器排', 11.5, PURP)
+    # transfer ring
+    yy = TOP + 182
+    s.text(x0, yy + 16, '传输环', 12, BLUE, weight='600')
+    s.text(x0, yy + 32, '（EP1 IN）', 10.5, GREY)
+    trb = [('已完成', GREY, 0), ('已完成', GREY, 0), ('Normal 8 B', BLUE, 1), ('Normal 8 B', BLUE, 1), ('空', '#999', 0), ('空', '#999', 0), ('Link → 环头', INK, 0)]
+    for i, (n, c, cy) in enumerate(trb):
+        xd_cell(s, x0 + 70 + i * 116, yy + 4, 108, 28, n + (' · C=1' if cy else ''), c, BLUE_L if cy else '#ffffff', BLUE, 10.5)
+    s.path([(x0 + 70 + 6 * 116 + 54, yy + 4), (x0 + 70 + 6 * 116 + 54, yy - 6), (x0 + 124, yy - 6), (x0 + 124, yy + 3)], INK, 1.2, '4 3')
+    xd_tag(s, x0 + 70 + 2 * 116 + 54, yy + 32, 'Dequeue（控制器）', BLUE)
+    xd_tag(s, x0 + 70 + 4 * 116 + 54, yy + 32, 'Enqueue（软件）', PURP)
+    s.path([(x0 + 905, TOP + 68), (x0 + 905, yy + 18), (x0 + 884, yy + 18)], GREEN, 1.6)
+    s.text(x0 + 895, TOP + 152, '敲 Doorbell[slot]：', 11, GREEN, weight='600', anchor='end')
+    s.text(x0 + 895, TOP + 166, '“EP1 的环上有新 TRB”', 11, GREEN, anchor='end')
+    # event ring
+    yy = TOP + 262
+    s.text(x0, yy + 16, '事件环', 12, BLUE, weight='600')
+    ev = [('已读', GREY), ('Transfer Event：EP1 · 成功 · 剩 0', BLUE), ('Port Status Change', BLUE), ('空', '#999')]
+    xs = x0 + 70
+    for n, c in ev:
+        wd = 250 if n.startswith('Transfer') else (150 if n.startswith('Port') else 80)
+        xd_cell(s, xs, yy + 4, wd, 28, n, c, BLUE_L if c == BLUE else '#ffffff', BLUE, 10.5)
+        if n.startswith('Transfer'):
+            xd_tag(s, xs + 40, yy + 32, 'ERDP（软件读到这）', PURP)
+        if n == '空':
+            xd_tag(s, xs + 40, yy + 32, '控制器往这写', BLUE)
+        xs += wd + 8
+    s.text(xs + 10, yy + 22, '按完成顺序报告，不用扫描', 11.5, GREY)
+    # command ring
+    yy = TOP + 334
+    s.text(x0, yy + 16, '命令环', 12, BLUE, weight='600')
+    xs = x0 + 70
+    for n in ['Enable Slot', 'Address Device（控制器分配地址）', 'Configure Endpoint（检查带宽）']:
+        wd = 110 if n == 'Enable Slot' else 250
+        xd_cell(s, xs, yy + 4, wd, 28, n, INK, '#ffffff', BLUE, 10.5)
+        xs += wd + 8
+    s.text(x0 + 70, yy + 50, '软件敲 Doorbell[0]；控制器做完在事件环里写 Command Completion Event', 11.5, GREY)
+    fixes = [
+        ('没有调度表：Interval 写进 EP Context，控制器自己决定哪一帧、哪个微帧去问，split 也由它根据 Slot Context 的 TT 信息做。'),
+        ('单向环：软件只动 Enqueue，控制器只动 Dequeue，用 Cycle bit 区分新旧 TRB；不需要哑 TRB，也不需要 IAA。'),
+        ('事件环：每个完成都是一条事件，写明哪个槽、哪个端点、剩多少字节；软件从 ERDP 往后读，读完写回 ERDP。'),
+        ('门铃：没敲就不读那条环，空闲时不碰内存；周期端点由控制器按 Interval 自己去问。'),
+        ('所有速度一个控制器，没有伴随控制器；TRB 可以用 Chain / Link 接任意长的缓冲，64 位地址，多个 interrupter / MSI-X。')]
+    ly = TOP + 412
+    for i, t in enumerate(fixes):
+        sbadge(s, x0 + 10, ly - 4, str(i + 1), GREEN)
+        rows = wrap(t, 70)
+        s.lines(x0 + 26, ly, rows, 12.5, gap=18)
+        ly += len(rows) * 18 + 8
+    # ---------------- row C: side-by-side table
+    ty = TOP + PH + 24
+    cols = [('方面', 170), ('EHCI', 560), ('xHCI', 620), ('为什么这样改', 570)]
+    rows = [
+        ('调度', '软件建帧表 + 异步环，硬件照表走', '没有调度表：每个端点一条环，Interval 写在 EP Context，控制器排', 'USB 3 速度高、端点多，软件排表跟不上，也不知道真实时序'),
+        ('低 / 全速 split', '软件算 S-mask / C-mask 写进 QH', '控制器按 Slot Context 的 TT 信息自己做', '微帧级的时序交给硬件更准'),
+        ('带宽', 'HCD 自己记账', 'Configure Endpoint 命令由控制器检查，不够就报错', '只有控制器知道真实占用'),
+        ('交给硬件', '改共享链表：哑 qTD、摘 QH 要 IAA', '单向环 + Cycle bit：软件动 Enqueue，硬件动 Dequeue', '去掉软硬件同时改链表的竞争'),
+        ('空闲时', 'ASE 开着就一直绕异步环读内存', '不敲门铃就不读', '省电、省内存带宽'),
+        ('完成', '一个 USBINT 位，软件扫 qTD', '事件环按顺序写 Transfer Event，软件从 ERDP 读', '不用扫描；可多个 interrupter / MSI-X'),
+        ('设备管理', '软件发 SET_ADDRESS、自己记设备状态', '命令环：Enable Slot、Address Device（控制器分配地址）', '设备状态在控制器里，便于电源管理、虚拟化'),
+        ('速度 / 缓冲', '只有高速；qTD 最多 5 页（20 KB）', '低 / 全 / 高 / 超速；TRB 可链接任意长，64 位', '一个驱动、一套结构；大数据量、UAS 的 Streams')]
+    x = 20
+    for n, wd in cols:
+        s.rect(x, ty, wd, 30, BLUE_L if n == 'EHCI' else (GREEN_L if n == 'xHCI' else '#f3f3f3'), '#bbb', rx=0, sw=1)
+        s.text(x + 10, ty + 20, n, 13.5, BLUE if n == 'EHCI' else (GREEN if n == 'xHCI' else INK), weight='600')
+        x += wd
+    yy = ty + 30
+    for r in rows:
+        x = 20
+        for (n, wd), v in zip(cols, r):
+            s.rect(x, yy, wd, 30, '#ffffff', '#ddd', rx=0, sw=1)
+            s.text(x + 10, yy + 20, v, 12.5, INK, weight='600' if n == '方面' else None)
+            x += wd
+        yy += 30
+    s.lines(30, yy + 30, ['EHCI 部分按 EHCI 1.0 规范和 tiny210 分支的 ehci-hcd.c 画；xHCI 部分按 xHCI 1.2 规范和 Linux xhci-hcd 的做法画，本内核没有 xHCI 驱动。'],
+            12.5, fill=GREY)
+    s.h = int(yy + 60)
+    return s.render()
+
+
 def hc_compare_figure(FR=None, fig_title=None, foot=None):
     FR = FR or HC_FR
     W = 2000
@@ -4571,6 +4739,8 @@ def main():
         f.write(comm_queue_figure())
     with open(os.path.join(IMG, 'usb-hc-compare-queues.svg'), 'w', encoding='utf-8') as f:
         f.write(hc_compare_figure())
+    with open(os.path.join(IMG, 'usb-ehci-vs-xhci-design.svg'), 'w', encoding='utf-8') as f:
+        f.write(ehci_xhci_figure())
     with open(os.path.join(IMG, 'usb-urb-ehci-vs-dwc2.svg'), 'w', encoding='utf-8') as f:
         f.write(urb_compare_figure())
     with open(os.path.join(IMG, 'tiny210-mt7601u-usbkbd-queues.svg'), 'w', encoding='utf-8') as f:

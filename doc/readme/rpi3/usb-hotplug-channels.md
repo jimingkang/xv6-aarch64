@@ -426,6 +426,17 @@ DWC2 那一帧的“硬件调度表”是虚线空框：这些事全由 CPU 写�
 
 两边相同的是：从 giveback 到类驱动重新提交这段时间里，这个端点没人去问。
 
+### 5.9 EHCI 和 xHCI 的设计区别：调度从软件交给控制器
+
+![EHCI vs xHCI 的设计区别](images/usb-ehci-vs-xhci-design.svg)
+
+* **最上面一行：CPU 管的事越来越少。** DWC2 里 CPU 每一相都写通道寄存器；EHCI 里软件在内存里排好帧表和异步环，硬件照着执行；xHCI 里软件只交代端点类型和 Interval，在环上放 TRB、敲门铃，什么时候问、split 和带宽都由控制器决定。
+* **左边 EHCI，红圈 1–5 是它的难点：** 调度表、S-mask / C-mask、带宽都要软件算；软件和控制器同时读写同一条 QH / qTD 链表，所以要用哑 qTD，摘 QH 还要等 IAA；完成时只有一个 USBINT 位，要扫 qTD；异步环开着就一直读内存；只管高速，全速 / 低速设备要交给伴随控制器。
+* **右边 xHCI，绿圈 1–5 是对应的做法：** 没有调度表，Interval 写在 Endpoint Context 里，Slot Context 写 TT 信息；每个端点一条单向传输环，软件只动 Enqueue，控制器只动 Dequeue，用 Cycle bit 区分新旧 TRB；完成写进事件环，软件从 ERDP 往后读；不敲门铃就不读那条环；建槽、分配地址、配端点（检查带宽）走命令环。
+* **底下的表**把 8 个方面并排列出，最后一列写为什么要这样改：USB 3 速度高、端点多，软件排表跟不上；去掉软硬件同时改链表的竞争；省电、不用扫描、适合多核和虚拟化。
+
+本内核没有 xHCI 驱动，右半边按 xHCI 1.2 规范和 Linux `xhci-hcd` 的做法画。
+
 ## 6. 插拔动画
 
 > 拔出和插回也已经合并进 5.4 节的全过程图（帧 10a–11b），那里用的是 trace2 里的低速键盘。本节的图用的是罗技接收器的日志，保留作参考。
@@ -472,5 +483,6 @@ rsvg-convert doc/readme/rpi3/images/dwc2-hotplug-channels.svg -o doc/readme/rpi3
 * `HC['mt']`、`MT_FR`、`mem_mt()`：tiny210 MT7601U 收发图，5.6 节。
 * `HC['mk']`、`MK_FR`、`mem_mk()`：tiny210 键盘 + MT7601U 合并图，5.7 节。
 * `urb_compare_figure()`：EHCI 和 DWC2 的 URB 处理对比图，5.8 节。
+* `ehci_xhci_figure()`：EHCI 和 xHCI 的设计区别图（静态），5.9 节。
 
 所有逐步播放的图，翻页都由 `stepper_controls()` 里的一小段脚本完成。改动时，表和文档要一起改。
