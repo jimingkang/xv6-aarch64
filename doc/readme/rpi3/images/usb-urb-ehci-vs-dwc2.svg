@@ -1,0 +1,281 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="2000" height="2000" viewBox="0 0 2000 2000" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Helvetica Neue',Arial,sans-serif">
+<defs><marker id="a1f6fd6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6fd6"/></marker><marker id="a2e8b3e" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b3e"/></marker><marker id="a555555" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555555"/></marker><marker id="a8e44ad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker><marker id="ad0312d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d0312d"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20" y="34" font-size="21" fill="#222222" font-weight="600">URB 交给主控驱动之后：EHCI（tiny210）一次翻译成描述符交给硬件，DWC2（rpi3）只登记成软件请求、每一相由 CPU 推进</text>
+<text x="20" y="60" font-size="13.5" fill="#555555">同一只低速键盘（接在 Hub 后面，要 split）、同一个 usbkbd 驱动：类驱动一侧完全一样，区别全在 HCD。紫 = 只有 CPU 读写 · 蓝 = 主控读写（EHCI 在内存里，DWC2 是 MMIO 寄存器）· 绿 = 数据</text>
+<rect x="20.0" y="80" width="970.0" height="480" rx="10" fill="#fcfcfd" stroke="#1f6fd6" stroke-width="2"/>
+<text x="36.0" y="108" font-size="16" fill="#1f6fd6" font-weight="600">EHCI（tiny210 ehci-hcd.c）：URB → qTD 挂在 QH 上</text>
+<rect x="1010.0" y="80" width="970.0" height="480" rx="10" fill="#fcfcfd" stroke="#d0312d" stroke-width="2"/>
+<text x="1026.0" y="108" font-size="16" fill="#d0312d" font-weight="600">DWC2（rpi3 dwc2.c）：URB → interrupt_rx[i]，等着轮到通道 6</text>
+<rect x="36" y="126" width="300" height="132" rx="6" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="46" y="146" font-size="13.5" fill="#8e44ad" font-weight="600">struct urb</text>
+<text x="326" y="146" font-size="11" fill="#555555" text-anchor="end">类驱动的</text>
+<rect x="44" y="156" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="52" y="170.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">dev = 键盘 · endpoint = 1 · IN</text>
+<rect x="44" y="180" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="52" y="194.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">transfer_buffer → report（8 B）</text>
+<rect x="44" y="204" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="52" y="218.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">complete = usbkbd_irq</text>
+<rect x="44" y="228" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="52" y="242.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">state = SUBMITTED</text>
+<rect x="36" y="268" width="300" height="108" rx="6" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="46" y="288" font-size="13.5" fill="#8e44ad" font-weight="600">intrs[i]</text>
+<text x="326" y="288" font-size="11" fill="#555555" text-anchor="end">只用来在完成时找回 urb</text>
+<rect x="44" y="298" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="52" y="312.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">urb → 上面这个 urb</text>
+<rect x="44" y="322" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="52" y="336.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">qh  → 键盘 QH</text>
+<rect x="44" y="346" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="52" y="360.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">qtd → 键盘 qTD</text>
+<path d="M336,308 L360,308 L360,166 L338,166" fill="none" stroke="#8e44ad" stroke-width="1.4" marker-end="url(#a8e44ad)"/>
+<text x="440" y="142" font-size="11.5" fill="#1f6fd6" font-family="Menlo,Consolas,monospace">周期帧表 [n] → anchor_qh →</text>
+<rect x="440" y="152" width="520" height="108" rx="6" fill="#e8f1fc" stroke="#1f6fd6" stroke-width="1.8"/>
+<text x="450" y="172" font-size="13.5" fill="#1f6fd6" font-weight="600">QH 键盘 EP1（qhs[] 里的一项）</text>
+<text x="950" y="172" font-size="11" fill="#555555" text-anchor="end">第一次提交时 qh_create_intr 建</text>
+<rect x="448" y="182" width="504" height="20" rx="3" fill="#ffffff" stroke="#1f6fd6" stroke-width="0.9"/>
+<text x="456" y="196.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">epchar：addr 3 · EP1 · 低速 · MPS 8</text>
+<rect x="448" y="206" width="504" height="20" rx="3" fill="#ffffff" stroke="#1f6fd6" stroke-width="0.9"/>
+<text x="456" y="220.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">epcap：S 0x01 · C 0x1c · Hub 1 · 口 2</text>
+<rect x="448" y="230" width="504" height="20" rx="3" fill="#ffffff" stroke="#1f6fd6" stroke-width="0.9"/>
+<text x="456" y="244.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">overlay：next → qTD · DT · split 进度</text>
+<rect x="440" y="280" width="520" height="108" rx="6" fill="#e8f1fc" stroke="#1f6fd6" stroke-width="1.8"/>
+<text x="450" y="300" font-size="13.5" fill="#1f6fd6" font-weight="600">qTD（qtds[] 池里单独分配）</text>
+<text x="950" y="300" font-size="11" fill="#555555" text-anchor="end">qtd_fill + qh_append</text>
+<rect x="448" y="310" width="504" height="20" rx="3" fill="#ffffff" stroke="#1f6fd6" stroke-width="0.9"/>
+<text x="456" y="324.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">next → 哑 qTD</text>
+<rect x="448" y="334" width="504" height="20" rx="3" fill="#ffffff" stroke="#1f6fd6" stroke-width="0.9"/>
+<text x="456" y="348.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">token：IN · 8 B · IOC · Active</text>
+<rect x="448" y="358" width="504" height="20" rx="3" fill="#ffffff" stroke="#1f6fd6" stroke-width="0.9"/>
+<text x="456" y="372.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">buf[0] = phys(transfer_buffer)</text>
+<path d="M700,260 L700,280" fill="none" stroke="#1f6fd6" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#a1f6fd6)"/>
+<text x="708" y="274" font-size="10.5" fill="#1f6fd6">overlay.next</text>
+<path d="M360,332 L400,332 L400,192 L440,192" fill="none" stroke="#8e44ad" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#a8e44ad)"/>
+<path d="M336,356 L415,356 L415,344 L440,344" fill="none" stroke="#8e44ad" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#a8e44ad)"/>
+<rect x="440" y="408" width="520" height="40" rx="6" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="1.6"/>
+<text x="450" y="433" font-size="12" fill="#2e8b3e" font-weight="600">report 缓冲（transfer_buffer，8 B）：主控 DMA 直接写进来</text>
+<path d="M910,368 L980,368 L980,428 L962,428" fill="none" stroke="#2e8b3e" stroke-width="1.6" marker-end="url(#a2e8b3e)"/>
+<path d="M336,190 L380,190 L380,438 L440,438" fill="none" stroke="#2e8b3e" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#a2e8b3e)"/>
+<text x="36" y="492" font-size="12.5" fill="#222222">提交时一次性把 URB 翻译成主控认识的格式（qTD 挂在 QH 上），之后硬件自己按周期帧表每 1 ms 去问。</text>
+<text x="36" y="512" font-size="12.5" fill="#222222">NAK、split 进度、toggle 都在 QH 的 overlay 里，CPU 不管；只有 qTD 写回 Active 0 才来一次中断。</text>
+<text x="36" y="532" font-size="12.5" fill="#222222">每个端点一个 QH：键盘、鼠标、网卡的 URB 同时挂在硬件上，互不排队。</text>
+<rect x="1026.0" y="126" width="300" height="132" rx="6" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="1036.0" y="146" font-size="13.5" fill="#8e44ad" font-weight="600">struct urb</text>
+<text x="1316.0" y="146" font-size="11" fill="#555555" text-anchor="end">类驱动的</text>
+<rect x="1034.0" y="156" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1042.0" y="170.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">dev = 键盘 · endpoint = 1 · IN</text>
+<rect x="1034.0" y="180" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1042.0" y="194.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">transfer_buffer → report（8 B）</text>
+<rect x="1034.0" y="204" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1042.0" y="218.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">complete = usbkbd_irq</text>
+<rect x="1034.0" y="228" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1042.0" y="242.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">state = SUBMITTED</text>
+<rect x="1026.0" y="268" width="300" height="180" rx="6" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="1036.0" y="288" font-size="13.5" fill="#8e44ad" font-weight="600">interrupt_rx[i]（4 个槽）</text>
+<text x="1316.0" y="288" font-size="11" fill="#555555" text-anchor="end">dwc2_submit_urb 填</text>
+<rect x="1034.0" y="298" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1042.0" y="312.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">urb → 上面这个 urb</text>
+<rect x="1034.0" y="322" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1042.0" y="336.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">pending = 1（等通道 6）</text>
+<rect x="1034.0" y="346" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1042.0" y="360.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">inflight · complete_split</text>
+<rect x="1034.0" y="370" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1042.0" y="384.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">csplit_retries · last_issue_frame</text>
+<rect x="1034.0" y="394" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1042.0" y="408.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">retry_work（dwc2_periodic_wq）</text>
+<rect x="1034.0" y="418" width="284" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1042.0" y="432.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">work（system_wq）</text>
+<path d="M1326.0,308 L1350.0,308 L1350.0,166 L1328.0,166" fill="none" stroke="#8e44ad" stroke-width="1.4" marker-end="url(#a8e44ad)"/>
+<rect x="1430.0" y="126" width="520" height="84" rx="6" fill="#f4ebf8" stroke="#8e44ad" stroke-width="1.8"/>
+<text x="1440.0" y="146" font-size="13.5" fill="#8e44ad" font-weight="600">其他软件状态</text>
+<rect x="1438.0" y="156" width="504" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1446.0" y="170.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">interrupt_rx_inflight = i（谁占着通道 6）</text>
+<rect x="1438.0" y="180" width="504" height="20" rx="3" fill="#ffffff" stroke="#8e44ad" stroke-width="0.9"/>
+<text x="1446.0" y="194.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">udev-&gt;interrupt_in_toggle（软件记 DATA0/1）</text>
+<rect x="1430.0" y="230" width="520" height="156" rx="6" fill="#e8f1fc" stroke="#1f6fd6" stroke-width="1.8"/>
+<text x="1440.0" y="250" font-size="13.5" fill="#1f6fd6" font-weight="600">通道 6 寄存器（MMIO，8 个通道里的一个）</text>
+<text x="1940.0" y="250" font-size="11" fill="#555555" text-anchor="end">每一相 CPU 写一遍</text>
+<rect x="1438.0" y="260" width="504" height="20" rx="3" fill="#ffffff" stroke="#1f6fd6" stroke-width="0.9"/>
+<text x="1446.0" y="274.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">HCCHAR6：addr 3 · EP1 · 低速 · 中断 · CHENA</text>
+<rect x="1438.0" y="284" width="504" height="20" rx="3" fill="#ffffff" stroke="#1f6fd6" stroke-width="0.9"/>
+<text x="1446.0" y="298.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">HCSPLT6：Hub 1 · 口 2 · COMPSPLT 0/1</text>
+<rect x="1438.0" y="308" width="504" height="20" rx="3" fill="#ffffff" stroke="#1f6fd6" stroke-width="0.9"/>
+<text x="1446.0" y="322.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">HCTSIZ6：8 B · 1 包 · DATA0/1</text>
+<rect x="1438.0" y="332" width="504" height="20" rx="3" fill="#ffffff" stroke="#1f6fd6" stroke-width="0.9"/>
+<text x="1446.0" y="346.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">HCDMA6 = transfer_buffer</text>
+<rect x="1438.0" y="356" width="504" height="20" rx="3" fill="#ffffff" stroke="#1f6fd6" stroke-width="0.9"/>
+<text x="1446.0" y="370.5" font-size="11" fill="#222222" font-family="Menlo,Consolas,monospace">HCINT6：ACK / NYET / NAK / XFERCOMPL</text>
+<path d="M1326.0,356 L1390.0,356 L1390.0,270 L1430.0,270" fill="none" stroke="#d0312d" stroke-width="1.6" marker-end="url(#ad0312d)"/>
+<text x="1386.0" y="311.0" font-size="11" fill="#d0312d" font-weight="600" text-anchor="end">rx_start</text>
+<text x="1386.0" y="325.0" font-size="10.5" fill="#d0312d" text-anchor="end">CPU 抄</text>
+<rect x="1430.0" y="406" width="520" height="40" rx="6" fill="#e9f6eb" stroke="#2e8b3e" stroke-width="1.6"/>
+<text x="1440.0" y="431" font-size="12" fill="#2e8b3e" font-weight="600">report 缓冲：提交时 cache clean，完成后 invalidate</text>
+<path d="M1900.0,342 L1970.0,342 L1970.0,426 L1952.0,426" fill="none" stroke="#2e8b3e" stroke-width="1.6" marker-end="url(#a2e8b3e)"/>
+<text x="1026.0" y="492" font-size="12.5" fill="#222222">提交时只登记成软件请求，硬件什么都不知道；主控只认通道寄存器，每一相（SSPLIT、CSPLIT、重试）都要 CPU 从 interrupt_rx 抄过去。</text>
+<text x="1026.0" y="512" font-size="12.5" fill="#222222">split 进度、toggle、重试次数都在软件里。NAK、NYET、ACK 每一个都进中断。</text>
+<text x="1026.0" y="532" font-size="12.5" fill="#222222">中断传输只有通道 6：几个 URB 轮流用它（interrupt_rx_rotate），一次只有一个在途。</text>
+<rect x="20" y="580" width="1960" height="660" rx="10" fill="#ffffff" stroke="#1f6fd6" stroke-width="2"/>
+<text x="36" y="606" font-size="16" fill="#1f6fd6" font-weight="600">EHCI：一次按键，CPU 只进来 3 次（提交、1 次中断、1 次 work）；没按键时一次都不进来</text>
+<rect x="30" y="624" width="190" height="108" rx="6" fill="#fafafa" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="40" y="650" font-size="13" fill="#2e8b3e">类驱动 usbkbd</text>
+<line x1="240" y1="736" x2="1970" y2="736" stroke="#eee" stroke-width="1"/>
+<rect x="30" y="740" width="190" height="108" rx="6" fill="#fafafa" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="40" y="766" font-size="13" fill="#2e8b3e">HCD 提交（调用者上下</text>
+<text x="40" y="784" font-size="13" fill="#2e8b3e">文）</text>
+<line x1="240" y1="852" x2="1970" y2="852" stroke="#eee" stroke-width="1"/>
+<rect x="30" y="856" width="190" height="108" rx="6" fill="#fafafa" stroke="#8e44ad" stroke-width="1.2"/>
+<text x="40" y="882" font-size="13" fill="#8e44ad">工作队列 / 定时器</text>
+<line x1="240" y1="968" x2="1970" y2="968" stroke="#eee" stroke-width="1"/>
+<rect x="30" y="972" width="190" height="108" rx="6" fill="#fafafa" stroke="#1f6fd6" stroke-width="1.2"/>
+<text x="40" y="998" font-size="13" fill="#1f6fd6">主控硬件</text>
+<line x1="240" y1="1084" x2="1970" y2="1084" stroke="#eee" stroke-width="1"/>
+<rect x="30" y="1088" width="190" height="108" rx="6" fill="#fafafa" stroke="#d0312d" stroke-width="1.2"/>
+<text x="40" y="1114" font-size="13" fill="#d0312d">CPU 硬中断</text>
+<line x1="240" y1="1200" x2="1970" y2="1200" stroke="#eee" stroke-width="1"/>
+<rect x="244.0" y="626" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.8"/>
+<rect x="247.5" y="630" width="21" height="20" rx="4" fill="#2e8b3e" stroke="#2e8b3e" stroke-width="1"/>
+<text x="258.0" y="644.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">1</text>
+<text x="272.0" y="645" font-size="11.5" fill="#222222">usb_submit_urb(urb)</text>
+<rect x="402.1818181818182" y="742" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.8"/>
+<rect x="405.6818181818182" y="746" width="21" height="20" rx="4" fill="#2e8b3e" stroke="#2e8b3e" stroke-width="1"/>
+<text x="416.1818181818182" y="760.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">2</text>
+<text x="430.1818181818182" y="761" font-size="11.5" fill="#222222">ehci_submit_urb</text>
+<text x="430.1818181818182" y="777" font-size="11.5" fill="#222222">：qtd_fill +</text>
+<text x="430.1818181818182" y="793" font-size="11.5" fill="#222222">qh_append，</text>
+<text x="430.1818181818182" y="809" font-size="11.5" fill="#222222">intrs[i] 记下</text>
+<path d="M394.1818181818182,678.0 L398.1818181818182,678.0 L398.1818181818182,794.0 L402.1818181818182,794.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="560.3636363636364" y="974" width="782.909090909091" height="104" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<rect x="563.8636363636364" y="978" width="21" height="20" rx="4" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="1"/>
+<text x="574.3636363636364" y="992.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">3</text>
+<text x="588.3636363636364" y="993" font-size="11.5" fill="#222222">每 1 ms 按帧表：SSPLIT + IN（微帧 0）→ CSPLIT + IN（微帧 2–4）→ NAK。NAK 只改 overlay，不写回、不中断，CPU 完全</text>
+<text x="588.3636363636364" y="1009" font-size="11.5" fill="#222222">不知道 …… × N</text>
+<path d="M552.3636363636364,794.0 L556.3636363636364,794.0 L556.3636363636364,1026.0 L560.3636363636364,1026.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="1351.2727272727273" y="974" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<rect x="1354.7727272727273" y="978" width="21" height="20" rx="4" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="1"/>
+<text x="1365.2727272727273" y="992.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">4</text>
+<text x="1379.2727272727273" y="993" font-size="11.5" fill="#222222">按键：CSPLIT 拿到</text>
+<text x="1379.2727272727273" y="1009" font-size="11.5" fill="#222222">8 B → DMA → 写回</text>
+<text x="1379.2727272727273" y="1025" font-size="11.5" fill="#222222">qTD → 置 USBINT</text>
+<path d="M1343.2727272727275,1026.0 L1347.2727272727275,1026.0 L1347.2727272727275,1026.0 L1351.2727272727273,1026.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="1509.4545454545455" y="1090" width="308.3636363636364" height="104" rx="6" fill="#ffffff" stroke="#d0312d" stroke-width="1.8"/>
+<rect x="1512.9545454545455" y="1094" width="21" height="20" rx="4" fill="#d0312d" stroke="#d0312d" stroke-width="1"/>
+<text x="1523.4545454545455" y="1108.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">5</text>
+<text x="1537.4545454545455" y="1109" font-size="11.5" fill="#222222">ehci_irq → ehci_intr_reap 扫 intrs →</text>
+<text x="1537.4545454545455" y="1125" font-size="11.5" fill="#222222">giveback（就在硬中断里）→ usbkbd_irq →</text>
+<text x="1537.4545454545455" y="1141" font-size="11.5" fill="#222222">queue_work</text>
+<path d="M1501.4545454545455,1026.0 L1505.4545454545455,1026.0 L1505.4545454545455,1142.0 L1509.4545454545455,1142.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="1825.818181818182" y="626" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.8"/>
+<rect x="1829.318181818182" y="630" width="21" height="20" rx="4" fill="#2e8b3e" stroke="#2e8b3e" stroke-width="1"/>
+<text x="1839.818181818182" y="644.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">6</text>
+<text x="1853.818181818182" y="645" font-size="11.5" fill="#222222">usbkbd_wq：</text>
+<text x="1853.818181818182" y="661" font-size="11.5" fill="#222222">rx_work →</text>
+<text x="1853.818181818182" y="677" font-size="11.5" fill="#222222">input_report_key</text>
+<text x="1853.818181818182" y="693" font-size="11.5" fill="#222222">→ usb_submit_urb</text>
+<text x="1853.818181818182" y="709" font-size="11.5" fill="#222222">（回到 1）</text>
+<path d="M1817.818181818182,1142.0 L1821.818181818182,1142.0 L1821.818181818182,678.0 L1825.818181818182,678.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<text x="36" y="1226" font-size="13.5" fill="#1f6fd6" font-weight="600">空闲时每次轮询的 CPU 开销：0。硬件自己按帧表问，NAK 不产生中断。</text>
+<rect x="20" y="1260" width="1960" height="660" rx="10" fill="#ffffff" stroke="#d0312d" stroke-width="2"/>
+<text x="36" y="1286" font-size="16" fill="#d0312d" font-weight="600">DWC2：一次按键，CPU 每一相都要进来；没按键时每次轮询也要 1 次 retry_work + 2–4 次硬中断 + 1 次 system_wq</text>
+<rect x="30" y="1304" width="190" height="108" rx="6" fill="#fafafa" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="40" y="1330" font-size="13" fill="#2e8b3e">类驱动 usbkbd</text>
+<line x1="240" y1="1416" x2="1970" y2="1416" stroke="#eee" stroke-width="1"/>
+<rect x="30" y="1420" width="190" height="108" rx="6" fill="#fafafa" stroke="#2e8b3e" stroke-width="1.2"/>
+<text x="40" y="1446" font-size="13" fill="#2e8b3e">HCD 提交（调用者上下</text>
+<text x="40" y="1464" font-size="13" fill="#2e8b3e">文）</text>
+<line x1="240" y1="1532" x2="1970" y2="1532" stroke="#eee" stroke-width="1"/>
+<rect x="30" y="1536" width="190" height="108" rx="6" fill="#fafafa" stroke="#8e44ad" stroke-width="1.2"/>
+<text x="40" y="1562" font-size="13" fill="#8e44ad">工作队列 / 定时器</text>
+<line x1="240" y1="1648" x2="1970" y2="1648" stroke="#eee" stroke-width="1"/>
+<rect x="30" y="1652" width="190" height="108" rx="6" fill="#fafafa" stroke="#1f6fd6" stroke-width="1.2"/>
+<text x="40" y="1678" font-size="13" fill="#1f6fd6">主控硬件</text>
+<line x1="240" y1="1764" x2="1970" y2="1764" stroke="#eee" stroke-width="1"/>
+<rect x="30" y="1768" width="190" height="108" rx="6" fill="#fafafa" stroke="#d0312d" stroke-width="1.2"/>
+<text x="40" y="1794" font-size="13" fill="#d0312d">CPU 硬中断</text>
+<line x1="240" y1="1880" x2="1970" y2="1880" stroke="#eee" stroke-width="1"/>
+<rect x="244.0" y="1306" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.8"/>
+<rect x="247.5" y="1310" width="21" height="20" rx="4" fill="#2e8b3e" stroke="#2e8b3e" stroke-width="1"/>
+<text x="258.0" y="1324.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">1</text>
+<text x="272.0" y="1325" font-size="11.5" fill="#222222">usb_submit_urb(urb)</text>
+<rect x="402.1818181818182" y="1422" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.8"/>
+<rect x="405.6818181818182" y="1426" width="21" height="20" rx="4" fill="#2e8b3e" stroke="#2e8b3e" stroke-width="1"/>
+<text x="416.1818181818182" y="1440.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">2</text>
+<text x="430.1818181818182" y="1441" font-size="11.5" fill="#222222">dwc2_submit_urb</text>
+<text x="430.1818181818182" y="1457" font-size="11.5" fill="#222222">：占一个</text>
+<text x="430.1818181818182" y="1473" font-size="11.5" fill="#222222">interrupt_rx 槽</text>
+<text x="430.1818181818182" y="1489" font-size="11.5" fill="#222222">，pending = 1，</text>
+<text x="430.1818181818182" y="1505" font-size="11.5" fill="#222222">cache clean；不</text>
+<text x="430.1818181818182" y="1521" font-size="11.5" fill="#222222">碰硬件</text>
+<path d="M394.1818181818182,1358.0 L398.1818181818182,1358.0 L398.1818181818182,1474.0 L402.1818181818182,1474.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="560.3636363636364" y="1538" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<rect x="563.8636363636364" y="1542" width="21" height="20" rx="4" fill="#8e44ad" stroke="#8e44ad" stroke-width="1"/>
+<text x="574.3636363636364" y="1556.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">3</text>
+<text x="588.3636363636364" y="1557" font-size="11.5" fill="#222222">dwc2_periodic_wq</text>
+<text x="588.3636363636364" y="1573" font-size="11.5" fill="#222222">：retry_work 到</text>
+<text x="588.3636363636364" y="1589" font-size="11.5" fill="#222222">期 → 通道 6 空 →</text>
+<text x="588.3636363636364" y="1605" font-size="11.5" fill="#222222">rx_start 写寄存器</text>
+<text x="588.3636363636364" y="1621" font-size="11.5" fill="#222222">：SSPLIT</text>
+<path d="M552.3636363636364,1474.0 L556.3636363636364,1474.0 L556.3636363636364,1590.0 L560.3636363636364,1590.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="718.5454545454545" y="1654" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<rect x="722.0454545454545" y="1658" width="21" height="20" rx="4" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="1"/>
+<text x="732.5454545454545" y="1672.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">4</text>
+<text x="746.5454545454545" y="1673" font-size="11.5" fill="#222222">SSPLIT + IN →</text>
+<text x="746.5454545454545" y="1689" font-size="11.5" fill="#222222">Hub 回 ACK</text>
+<path d="M710.5454545454545,1590.0 L714.5454545454545,1590.0 L714.5454545454545,1706.0 L718.5454545454545,1706.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="876.7272727272727" y="1770" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#d0312d" stroke-width="1.8"/>
+<rect x="880.2272727272727" y="1774" width="21" height="20" rx="4" fill="#d0312d" stroke="#d0312d" stroke-width="1"/>
+<text x="890.7272727272727" y="1788.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">5</text>
+<text x="904.7272727272727" y="1789" font-size="11.5" fill="#222222">快路径：</text>
+<text x="904.7272727272727" y="1805" font-size="11.5" fill="#222222">complete_split =</text>
+<text x="904.7272727272727" y="1821" font-size="11.5" fill="#222222">1，等 2 个微帧，</text>
+<text x="904.7272727272727" y="1837" font-size="11.5" fill="#222222">rx_start：CSPLIT</text>
+<path d="M868.7272727272727,1706.0 L872.7272727272727,1706.0 L872.7272727272727,1822.0 L876.7272727272727,1822.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="1034.909090909091" y="1654" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<rect x="1038.409090909091" y="1658" width="21" height="20" rx="4" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="1"/>
+<text x="1048.909090909091" y="1672.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">6</text>
+<text x="1062.909090909091" y="1673" font-size="11.5" fill="#222222">CSPLIT + IN →</text>
+<text x="1062.909090909091" y="1689" font-size="11.5" fill="#222222">NYET（TT 还没结果</text>
+<text x="1062.909090909091" y="1705" font-size="11.5" fill="#222222">）</text>
+<path d="M1026.909090909091,1822.0 L1030.909090909091,1822.0 L1030.909090909091,1706.0 L1034.909090909091,1706.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="1193.090909090909" y="1770" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#d0312d" stroke-width="1.8"/>
+<rect x="1196.590909090909" y="1774" width="21" height="20" rx="4" fill="#d0312d" stroke="#d0312d" stroke-width="1"/>
+<text x="1207.090909090909" y="1788.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">7</text>
+<text x="1221.090909090909" y="1789" font-size="11.5" fill="#222222">快路径：同一帧内再</text>
+<text x="1221.090909090909" y="1805" font-size="11.5" fill="#222222">发 CSPLIT（最多 3</text>
+<text x="1221.090909090909" y="1821" font-size="11.5" fill="#222222">次）</text>
+<path d="M1185.0909090909092,1706.0 L1189.0909090909092,1706.0 L1189.0909090909092,1822.0 L1193.090909090909,1822.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="1351.2727272727273" y="1654" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#1f6fd6" stroke-width="1.8"/>
+<rect x="1354.7727272727273" y="1658" width="21" height="20" rx="4" fill="#1f6fd6" stroke="#1f6fd6" stroke-width="1"/>
+<text x="1365.2727272727273" y="1672.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">8</text>
+<text x="1379.2727272727273" y="1673" font-size="11.5" fill="#222222">CSPLIT → NAK（没</text>
+<text x="1379.2727272727273" y="1689" font-size="11.5" fill="#222222">按键）或 DATA 8 B</text>
+<text x="1379.2727272727273" y="1705" font-size="11.5" fill="#222222">（按键）</text>
+<path d="M1343.2727272727273,1822.0 L1347.2727272727273,1822.0 L1347.2727272727273,1706.0 L1351.2727272727273,1706.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="1509.4545454545455" y="1770" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#d0312d" stroke-width="1.8"/>
+<rect x="1512.9545454545455" y="1774" width="21" height="20" rx="4" fill="#d0312d" stroke="#d0312d" stroke-width="1"/>
+<text x="1523.4545454545455" y="1788.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">9</text>
+<text x="1537.4545454545455" y="1789" font-size="11.5" fill="#222222">屏蔽 HAINTMSK →</text>
+<text x="1537.4545454545455" y="1805" font-size="11.5" fill="#222222">schedule_work 交</text>
+<text x="1537.4545454545455" y="1821" font-size="11.5" fill="#222222">给 system_wq</text>
+<path d="M1501.4545454545455,1706.0 L1505.4545454545455,1706.0 L1505.4545454545455,1822.0 L1509.4545454545455,1822.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="1667.6363636363637" y="1538" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#8e44ad" stroke-width="1.8"/>
+<rect x="1667.6363636363637" y="1542" width="28" height="20" rx="4" fill="#8e44ad" stroke="#8e44ad" stroke-width="1"/>
+<text x="1681.6363636363637" y="1556.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">10</text>
+<text x="1701.6363636363637" y="1557" font-size="11.5" fill="#222222">system_wq：</text>
+<text x="1701.6363636363637" y="1573" font-size="11.5" fill="#222222">rx_complete。</text>
+<text x="1701.6363636363637" y="1589" font-size="11.5" fill="#222222">NAK → 放通道，等</text>
+<text x="1701.6363636363637" y="1605" font-size="11.5" fill="#222222">下个 bInterval（</text>
+<text x="1701.6363636363637" y="1621" font-size="11.5" fill="#222222">回 3）；数据 →</text>
+<text x="1701.6363636363637" y="1637" font-size="11.5" fill="#222222">toggle →</text>
+<path d="M1659.6363636363637,1822.0 L1663.6363636363637,1822.0 L1663.6363636363637,1590.0 L1667.6363636363637,1590.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<rect x="1825.818181818182" y="1306" width="150.1818181818182" height="104" rx="6" fill="#ffffff" stroke="#2e8b3e" stroke-width="1.8"/>
+<rect x="1825.818181818182" y="1310" width="28" height="20" rx="4" fill="#2e8b3e" stroke="#2e8b3e" stroke-width="1"/>
+<text x="1839.818181818182" y="1324.5" font-size="11" fill="#ffffff" font-weight="600" text-anchor="middle">11</text>
+<text x="1859.818181818182" y="1325" font-size="11.5" fill="#222222">usbkbd_wq：</text>
+<text x="1859.818181818182" y="1341" font-size="11.5" fill="#222222">rx_work → input</text>
+<text x="1859.818181818182" y="1357" font-size="11.5" fill="#222222">→</text>
+<text x="1859.818181818182" y="1373" font-size="11.5" fill="#222222">usb_submit_urb</text>
+<text x="1859.818181818182" y="1389" font-size="11.5" fill="#222222">（回到 1）</text>
+<path d="M1817.818181818182,1590.0 L1821.818181818182,1590.0 L1821.818181818182,1358.0 L1825.818181818182,1358.0" fill="none" stroke="#555555" stroke-width="1.4" marker-end="url(#a555555)"/>
+<text x="36" y="1906" font-size="13.5" fill="#d0312d" font-weight="600">空闲时每次轮询的 CPU 开销：定时器 work 1 次 + 硬中断 2–4 次 + system_wq 1 次（rpi3 上按 bInterval 换算成 10 ms 的 tick）。</text>
+<text x="30" y="1950" font-size="12.5" fill="#555555">两边相同的是：giveback 到类驱动重新提交之间，这个端点没人去问。EHCI 是 QH 停在不活跃的哑 qTD 上，DWC2 是通道已释放、请求不再 pending。</text>
+<text x="30" y="1970" font-size="12.5" fill="#555555">EHCI 部分按 tiny210 分支的 ehci-hcd.c（ehci_submit_urb、ehci_intr_reap、ehci_irq）画；DWC2 部分按本分支 dwc2.c（dwc2_submit_urb、dwc2_interrupt_rx_irq_fast、dwc2_interrupt_rx_complete）画。</text>
+</svg>

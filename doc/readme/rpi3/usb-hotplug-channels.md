@@ -402,6 +402,26 @@ DWC2 那一帧的“硬件调度表”是虚线空框：这些事全由 CPU 写�
 
 和 rpi3 的 DWC2 对比：EHCI 上键盘的 split 由主控按 S-mask / C-mask 自己发，CPU 只在报告到手后处理一次中断；DWC2 上每一相都要 CPU 参与（5.5 节）。两者相同的是，URB 交还到重新提交之间，这个端点都没人去问。
 
+### 5.8 URB 交给主控驱动之后：EHCI 和 DWC2 的处理
+
+![URB 处理：EHCI vs DWC2](images/usb-urb-ehci-vs-dwc2.svg)
+
+类驱动一侧两边完全一样：`usbkbd` 调 `usb_submit_urb`，等 `urb->complete`（`usbkbd_irq`），处理完再提交同一个 URB。图的上半部分画一个 URB 进到 HCD 后在内存里变成什么；下半部分用泳道画一次按键里 CPU 进来几次。
+
+* **EHCI（tiny210 `ehci-hcd.c`）：一次翻译，交给硬件。**
+  * `ehci_submit_urb` 第一次先 `qh_create_intr` 建这个端点的 QH。
+  * 然后 `qtd_fill` 做一个 qTD（`buf[0]` 指向 `transfer_buffer`），`qh_append` 挂上，在 `intrs[i]` 里记下 urb / qh / qtd（只用来完成时找回 urb）。
+  * 之后 split、NAK、toggle 都在 QH 的 overlay 里，由硬件处理。只有 qTD 写回 Active 0 时来一次 IRQ。`ehci_intr_reap` 直接在硬中断里 giveback。
+  * 空闲轮询时 CPU 开销为 0。
+* **DWC2（本分支 `dwc2.c`）：只登记，每一相 CPU 推进。**
+  * `dwc2_submit_urb` 只在 `interrupt_rx[i]` 里置 `pending = 1`，不碰硬件。
+  * `dwc2_periodic_wq` 的 `retry_work` 到期后，`rx_start` 把请求抄进通道 6 的寄存器，发 SSPLIT。
+  * Hub 回 ACK、窗口内回 NYET 时，在硬中断快路径 `dwc2_interrupt_rx_irq_fast` 里直接发下一次 CSPLIT。
+  * NAK 或数据到了，先屏蔽 `HAINTMSK`，交给 `system_wq` 的 `dwc2_interrupt_rx_complete`：NAK 就放掉通道、等下一个 bInterval；有数据就算长度、翻 toggle、invalidate cache，然后 giveback。
+  * 中断传输只有通道 6，几个 URB 轮流用。
+
+两边相同的是：从 giveback 到类驱动重新提交这段时间里，这个端点没人去问。
+
 ## 6. 插拔动画
 
 > 拔出和插回也已经合并进 5.4 节的全过程图（帧 10a–11b），那里用的是 trace2 里的低速键盘。本节的图用的是罗技接收器的日志，保留作参考。
@@ -447,5 +467,6 @@ rsvg-convert doc/readme/rpi3/images/dwc2-hotplug-channels.svg -o doc/readme/rpi3
 * `HC`、`HC_FR`、`CMP_ROWS`、`MAP_*`：OHCI / EHCI / xHCI 和 DWC2 的对比图，5.5 节；
 * `HC['mt']`、`MT_FR`、`mem_mt()`：tiny210 MT7601U 收发图，5.6 节。
 * `HC['mk']`、`MK_FR`、`mem_mk()`：tiny210 键盘 + MT7601U 合并图，5.7 节。
+* `urb_compare_figure()`：EHCI 和 DWC2 的 URB 处理对比图，5.8 节。
 
 所有逐步播放的图，翻页都由 `stepper_controls()` 里的一小段脚本完成。改动时，表和文档要一起改。

@@ -4082,6 +4082,153 @@ MK_FR = [
 ]
 
 
+# --------------------------------------------------------------------------- URB handling: EHCI (tiny210) vs DWC2 (rpi3)
+def urb_cells(o, x, y, w, rows, col, bg, title, sub=''):
+    """a struct drawn as a titled box of field rows; returns the y of each row's centre"""
+    h = 30 + len(rows) * 24 + 6
+    o.rect(x, y, w, h, bg, col, rx=6, sw=1.8)
+    o.text(x + 10, y + 20, title, 13.5, col, weight='600')
+    if sub:
+        o.text(x + w - 10, y + 20, sub, 11, GREY, anchor='end')
+    ys = []
+    for i, r in enumerate(rows):
+        yy = y + 30 + i * 24
+        o.rect(x + 8, yy, w - 16, 20, '#ffffff', col, rx=3, sw=0.9)
+        o.text(x + 16, yy + 14.5, r, 11, INK, mono=True)
+        ys.append(yy + 10)
+    return h, ys
+
+
+def urb_compare_figure():
+    W = 2000
+    s = Svg(W, 10)
+    s.text(20, 34, 'URB 交给主控驱动之后：EHCI（tiny210）一次翻译成描述符交给硬件，DWC2（rpi3）只登记成软件请求、每一相由 CPU 推进', 21, INK, weight='600')
+    s.text(20, 60, '同一只低速键盘（接在 Hub 后面，要 split）、同一个 usbkbd 驱动：类驱动一侧完全一样，区别全在 HCD。'
+                   '紫 = 只有 CPU 读写 · 蓝 = 主控读写（EHCI 在内存里，DWC2 是 MMIO 寄存器）· 绿 = 数据', 13.5, GREY)
+    # ---------------- memory: what the HCD makes from one URB
+    TOP = 80
+    HALF = (W - 60) / 2
+    for k, (name, col) in enumerate([('EHCI（tiny210 ehci-hcd.c）：URB → qTD 挂在 QH 上', BLUE), ('DWC2（rpi3 dwc2.c）：URB → interrupt_rx[i]，等着轮到通道 6', RED)]):
+        x0 = 20 + k * (HALF + 20)
+        s.rect(x0, TOP, HALF, 480, '#fcfcfd', col, rx=10, sw=2)
+        s.text(x0 + 16, TOP + 28, name, 16, col, weight='600')
+    URB_ROWS = ['dev = 键盘 · endpoint = 1 · IN', 'transfer_buffer → report（8 B）', 'complete = usbkbd_irq', 'state = SUBMITTED']
+    # EHCI side
+    x0 = 20
+    hu, yu = urb_cells(s, x0 + 16, TOP + 46, 300, URB_ROWS, PURP, PURP_L, 'struct urb', '类驱动的')
+    hi, yi = urb_cells(s, x0 + 16, TOP + 56 + hu, 300, ['urb → 上面这个 urb', 'qh  → 键盘 QH', 'qtd → 键盘 qTD'], PURP, PURP_L,
+                       'intrs[i]', '只用来在完成时找回 urb')
+    s.path([(x0 + 316, TOP + 56 + hu + 40), (x0 + 340, TOP + 56 + hu + 40), (x0 + 340, TOP + 46 + 40), (x0 + 318, TOP + 46 + 40)], PURP, 1.4)
+    qx = x0 + 420
+    s.text(qx, TOP + 62, '周期帧表 [n] → anchor_qh →', 11.5, BLUE, mono=True)
+    hq, yq = urb_cells(s, qx, TOP + 72, 520, ['epchar：addr 3 · EP1 · 低速 · MPS 8', 'epcap：S 0x01 · C 0x1c · Hub 1 · 口 2',
+                                              'overlay：next → qTD · DT · split 进度'], BLUE, BLUE_L, 'QH 键盘 EP1（qhs[] 里的一项）',
+                       '第一次提交时 qh_create_intr 建')
+    hd, yd = urb_cells(s, qx, TOP + 92 + hq, 520, ['next → 哑 qTD', 'token：IN · 8 B · IOC · Active', 'buf[0] = phys(transfer_buffer)'],
+                       BLUE, BLUE_L, 'qTD（qtds[] 池里单独分配）', 'qtd_fill + qh_append')
+    s.path([(qx + 260, TOP + 72 + hq), (qx + 260, TOP + 92 + hq)], BLUE, 1.6, '5 3')
+    s.text(qx + 268, TOP + 86 + hq, 'overlay.next', 10.5, BLUE)
+    s.path([(x0 + 340, yi[1]), (x0 + 380, yi[1]), (x0 + 380, yq[0]), (qx, yq[0])], PURP, 1.2, '4 3')
+    s.path([(x0 + 316, yi[2]), (x0 + 395, yi[2]), (x0 + 395, yd[1]), (qx, yd[1])], PURP, 1.2, '4 3')
+    by = TOP + 112 + hq + hd
+    s.rect(qx, by, 520, 40, GREEN_L, GREEN, rx=6, sw=1.6)
+    s.text(qx + 10, by + 25, 'report 缓冲（transfer_buffer，8 B）：主控 DMA 直接写进来', 12, GREEN, weight='600')
+    s.path([(qx + 470, yd[2]), (qx + 540, yd[2]), (qx + 540, by + 20), (qx + 522, by + 20)], GREEN, 1.6)
+    s.path([(x0 + 316, yu[1]), (x0 + 360, yu[1]), (x0 + 360, by + 30), (qx, by + 30)], GREEN, 1.2, '4 3')
+    s.lines(x0 + 16, TOP + 412, ['提交时一次性把 URB 翻译成主控认识的格式（qTD 挂在 QH 上），之后硬件自己按周期帧表每 1 ms 去问。',
+                                 'NAK、split 进度、toggle 都在 QH 的 overlay 里，CPU 不管；只有 qTD 写回 Active 0 才来一次中断。',
+                                 '每个端点一个 QH：键盘、鼠标、网卡的 URB 同时挂在硬件上，互不排队。'], 12.5, gap=20)
+    # DWC2 side
+    x0 = 40 + HALF
+    hu, yu = urb_cells(s, x0 + 16, TOP + 46, 300, URB_ROWS, PURP, PURP_L, 'struct urb', '类驱动的')
+    hr, yr = urb_cells(s, x0 + 16, TOP + 56 + hu, 300, ['urb → 上面这个 urb', 'pending = 1（等通道 6）', 'inflight · complete_split',
+                                                         'csplit_retries · last_issue_frame', 'retry_work（dwc2_periodic_wq）',
+                                                         'work（system_wq）'], PURP, PURP_L, 'interrupt_rx[i]（4 个槽）', 'dwc2_submit_urb 填')
+    s.path([(x0 + 316, yr[0]), (x0 + 340, yr[0]), (x0 + 340, TOP + 46 + 40), (x0 + 318, TOP + 46 + 40)], PURP, 1.4)
+    cx = x0 + 420
+    hs_, ys_ = urb_cells(s, cx, TOP + 46, 520, ['interrupt_rx_inflight = i（谁占着通道 6）', 'udev->interrupt_in_toggle（软件记 DATA0/1）'],
+                         PURP, PURP_L, '其他软件状态', '')
+    hc, yc = urb_cells(s, cx, TOP + 66 + hs_, 520, ['HCCHAR6：addr 3 · EP1 · 低速 · 中断 · CHENA', 'HCSPLT6：Hub 1 · 口 2 · COMPSPLT 0/1',
+                                                    'HCTSIZ6：8 B · 1 包 · DATA0/1', 'HCDMA6 = transfer_buffer', 'HCINT6：ACK / NYET / NAK / XFERCOMPL'],
+                       BLUE, BLUE_L, '通道 6 寄存器（MMIO，8 个通道里的一个）', '每一相 CPU 写一遍')
+    s.path([(x0 + 316, yr[2]), (x0 + 380, yr[2]), (x0 + 380, yc[0]), (cx, yc[0])], RED, 1.6)
+    s.text(x0 + 376, (yr[2] + yc[0]) / 2 - 2, 'rx_start', 11, RED, weight='600', anchor='end')
+    s.text(x0 + 376, (yr[2] + yc[0]) / 2 + 12, 'CPU 抄', 10.5, RED, anchor='end')
+    by = TOP + 86 + hs_ + hc
+    s.rect(cx, by, 520, 40, GREEN_L, GREEN, rx=6, sw=1.6)
+    s.text(cx + 10, by + 25, 'report 缓冲：提交时 cache clean，完成后 invalidate', 12, GREEN, weight='600')
+    s.path([(cx + 470, yc[3]), (cx + 540, yc[3]), (cx + 540, by + 20), (cx + 522, by + 20)], GREEN, 1.6)
+    s.lines(x0 + 16, TOP + 412, ['提交时只登记成软件请求，硬件什么都不知道；主控只认通道寄存器，每一相（SSPLIT、CSPLIT、重试）都要 CPU 从 interrupt_rx 抄过去。',
+                                 'split 进度、toggle、重试次数都在软件里。NAK、NYET、ACK 每一个都进中断。',
+                                 '中断传输只有通道 6：几个 URB 轮流用它（interrupt_rx_rotate），一次只有一个在途。'], 12.5, gap=20)
+    # ---------------- two swim-lane timelines for one key press
+    LANES = [('cls', '类驱动 usbkbd', GREEN), ('hcd', 'HCD 提交（调用者上下文）', GREEN), ('wq', '工作队列 / 定时器', PURP),
+             ('hw', '主控硬件', BLUE), ('irq', 'CPU 硬中断', RED)]
+    LX, LW, CX0 = 20, 200, 240
+    COLW = (W - 20 - CX0) / 11
+
+    def timeline(y, title, col, evs, tally):
+        LH = 116
+        H = 40 + len(LANES) * LH + 40
+        s.rect(20, y, W - 40, H, '#ffffff', col, rx=10, sw=2)
+        s.text(36, y + 26, title, 16, col, weight='600')
+        ly = {}
+        for i, (k, name, c) in enumerate(LANES):
+            yy = y + 40 + i * LH
+            ly[k] = yy
+            s.rect(LX + 10, yy + 4, LW - 10, LH - 8, '#fafafa', c, rx=6, sw=1.2)
+            s.lines(LX + 20, yy + 30, wrap(name, 11), 13, gap=18, fill=c)
+            s.add(f'<line x1="{CX0}" y1="{yy + LH}" x2="{W - 30}" y2="{yy + LH}" stroke="#eee" stroke-width="1"/>')
+        prev = None
+        for n, (lane, c0, span, txt) in enumerate(evs):
+            c = dict((k, cc) for k, _, cc in LANES)[lane]
+            x = CX0 + c0 * COLW + 4
+            w = span * COLW - 8
+            yy = ly[lane] + 6
+            s.rect(x, yy, w, LH - 12, '#ffffff', c, rx=6, sw=1.8)
+            sbadge(s, x + 14, yy + 14, str(n + 1), c)
+            tx = x + (34 if n >= 9 else 28)
+            s.lines(tx, yy + 19, wrap(txt, (x + w - tx - 8) / 12.5)[:6], 11.5, gap=16, fill=INK)
+            if prev:
+                px, pyy, pw = prev
+                a = (px + pw, pyy + (LH - 12) / 2)
+                b = (x, yy + (LH - 12) / 2)
+                mx = (a[0] + b[0]) / 2 if b[0] > a[0] + 8 else a[0] + 4
+                s.path([a, (mx, a[1]), (mx, b[1]), b], GREY, 1.4)
+            prev = (x, yy, w)
+        s.text(36, y + H - 14, tally, 13.5, col, weight='600')
+        return H
+
+    ty = TOP + 500
+    E = [('cls', 0, 1, 'usb_submit_urb(urb)'),
+         ('hcd', 1, 1, 'ehci_submit_urb：qtd_fill + qh_append，intrs[i] 记下'),
+         ('hw', 2, 5, '每 1 ms 按帧表：SSPLIT + IN（微帧 0）→ CSPLIT + IN（微帧 2–4）→ NAK。NAK 只改 overlay，不写回、不中断，CPU 完全不知道 …… × N'),
+         ('hw', 7, 1, '按键：CSPLIT 拿到 8 B → DMA → 写回 qTD → 置 USBINT'),
+         ('irq', 8, 2, 'ehci_irq → ehci_intr_reap 扫 intrs → giveback（就在硬中断里）→ usbkbd_irq → queue_work'),
+         ('cls', 10, 1, 'usbkbd_wq：rx_work → input_report_key → usb_submit_urb（回到 1）')]
+    h1 = timeline(ty, 'EHCI：一次按键，CPU 只进来 3 次（提交、1 次中断、1 次 work）；没按键时一次都不进来', BLUE, E,
+                  '空闲时每次轮询的 CPU 开销：0。硬件自己按帧表问，NAK 不产生中断。')
+    D = [('cls', 0, 1, 'usb_submit_urb(urb)'),
+         ('hcd', 1, 1, 'dwc2_submit_urb：占一个 interrupt_rx 槽，pending = 1，cache clean；不碰硬件'),
+         ('wq', 2, 1, 'dwc2_periodic_wq：retry_work 到期 → 通道 6 空 → rx_start 写寄存器：SSPLIT'),
+         ('hw', 3, 1, 'SSPLIT + IN → Hub 回 ACK'),
+         ('irq', 4, 1, '快路径：complete_split = 1，等 2 个微帧，rx_start：CSPLIT'),
+         ('hw', 5, 1, 'CSPLIT + IN → NYET（TT 还没结果）'),
+         ('irq', 6, 1, '快路径：同一帧内再发 CSPLIT（最多 3 次）'),
+         ('hw', 7, 1, 'CSPLIT → NAK（没按键）或 DATA 8 B（按键）'),
+         ('irq', 8, 1, '屏蔽 HAINTMSK → schedule_work 交给 system_wq'),
+         ('wq', 9, 1, 'system_wq：rx_complete。NAK → 放通道，等下个 bInterval（回 3）；数据 → toggle → giveback'),
+         ('cls', 10, 1, 'usbkbd_wq：rx_work → input → usb_submit_urb（回到 1）')]
+    h2 = timeline(ty + h1 + 20, 'DWC2：一次按键，CPU 每一相都要进来；没按键时每次轮询也要 1 次 retry_work + 2–4 次硬中断 + 1 次 system_wq', RED, D,
+                  '空闲时每次轮询的 CPU 开销：定时器 work 1 次 + 硬中断 2–4 次 + system_wq 1 次（rpi3 上按 bInterval 换算成 10 ms 的 tick）。')
+    y = ty + h1 + 20 + h2 + 20
+    s.lines(30, y + 10, ['两边相同的是：giveback 到类驱动重新提交之间，这个端点没人去问。EHCI 是 QH 停在不活跃的哑 qTD 上，DWC2 是通道已释放、请求不再 pending。',
+                         'EHCI 部分按 tiny210 分支的 ehci-hcd.c（ehci_submit_urb、ehci_intr_reap、ehci_irq）画；DWC2 部分按本分支 dwc2.c（dwc2_submit_urb、dwc2_interrupt_rx_irq_fast、dwc2_interrupt_rx_complete）画。'],
+            12.5, gap=20, fill=GREY)
+    s.h = int(y + 60)
+    return s.render()
+
+
 def hc_compare_figure(FR=None, fig_title=None, foot=None):
     FR = FR or HC_FR
     W = 2000
@@ -4371,6 +4518,8 @@ def main():
         f.write(comm_queue_figure())
     with open(os.path.join(IMG, 'usb-hc-compare-queues.svg'), 'w', encoding='utf-8') as f:
         f.write(hc_compare_figure())
+    with open(os.path.join(IMG, 'usb-urb-ehci-vs-dwc2.svg'), 'w', encoding='utf-8') as f:
+        f.write(urb_compare_figure())
     with open(os.path.join(IMG, 'tiny210-mt7601u-usbkbd-queues.svg'), 'w', encoding='utf-8') as f:
         f.write(hc_compare_figure(MK_FR, 'tiny210 一个 EHCI 同时带 USB 键盘和 MT7601U：周期帧表 + 异步环，共用 IRQ 55，各自的 kworker',
                                   '按 tiny210 分支的 ehci-hcd.c、usbkbd.c、mt7601u.c 画，本分支没有这些代码；键盘接 Hub 口 2、地址 3 是举例。'))
