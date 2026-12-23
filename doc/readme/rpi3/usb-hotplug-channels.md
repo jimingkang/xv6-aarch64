@@ -366,7 +366,8 @@ DWC2 那一帧的“硬件调度表”是虚线空框：这些事全由 CPU 写�
 
 内存栏里的指针怎么连起来（`ehci-hcd.c` 的 `qh_create`、`qtd_fill`）：
 
-* **异步环里的格子就是 QH 本身。** 每个 QH 是静态数组 `qhs[]` 里的一项。`ASYNCLISTADDR` 存 `head_qh` 的物理地址，每个 QH 的 `horiz` 存下一个 QH 的物理地址（低位 `| 2` 表示类型是 QH）。`qh_create` 把新 QH 插在 `head_qh` 后面，所以越晚建的越靠前：环是 `head_qh → EP4 → EP5 → EP8 → EP0（地址 2）→ …`。图上环里的 “QH EP8” 和上面那个 QH EP8 面板是同一块内存，蓝色虚线连着。
+* **异步环里的格子就是 QH 本身。** 每个 QH 是静态数组 `qhs[]` 里的一项。`ASYNCLISTADDR` 存 `head_qh` 的物理地址，每个 QH 的 `horiz` 存下一个 QH 的物理地址（低位 `| 2` 表示类型是 QH）。`qh_create` 把新 QH 插在 `head_qh` 后面，所以越晚建的越靠前：环是 `head_qh → EP4 → EP5 → EP8 → EP0（地址 2）→ …`。图上环里的 “QH EP8” 和下面那个 QH EP8 面板是同一块内存，蓝色虚线连着（QH EP4 的虚线绕左边走）。
+* **qTD 不在 QH 里。** qTD 是 `qtds[96]` 池里 `qtd_alloc` 单独分配的内存块，图上每个 QH 下面单独一个 “qTD 链” 面板；QH 只通过 overlay 的 `next` 指过去，qTD 之间再用各自的 `next` 串起来。
 * **QH 怎么找到它的 qTD。** QH 的 overlay 里 `next` 指向队列里第一个还没执行的 qTD；软件另外记 `head`（最老的、等着摘的那个）和 `dummy`（队尾的哑 qTD）。
 * **QH 的 overlay：拷入和写回。** QH 里 `next`、`alt`、`token`、`buf[0..4]` 这一段叫 overlay，格式和 qTD 一样，是主控干活时的工作副本。图上用橙色框画出来：
   * MT-1：`qh_create` 时 overlay 的 `next` 指向哑 qTD；`qh_append` 把内容填进这个旧哑 qTD、置 Active，再在后面挂一个新哑 qTD，所以 QH 不用改。
