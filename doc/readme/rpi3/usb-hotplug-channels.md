@@ -364,6 +364,12 @@ DWC2 那一帧的“硬件调度表”是虚线空框：这些事全由 CPU 写�
 | MT-7 下半部 | `napi_poll` → `bulk_rx_complete` 摘 rx0 → `rx_parse` → 同一缓冲挂回 EP4 队尾 → `net_rx_dev` → 唤醒 `dhcp` | kworker `mt7601u_wq` |
 | MT-8 状态机 | tick 让 `state_work` 到期，推进扫描 / 认证 / 关联 / 四次握手；管理帧走同样的 EP8 / EP4 路径 | timer4 + `mt7601u_wq`；`wifi_connect` 睡着等 |
 
+内存栏里的指针怎么连起来（`ehci-hcd.c` 的 `qh_create`、`qtd_fill`）：
+
+* **异步环里的格子就是 QH 本身。** 每个 QH 是静态数组 `qhs[]` 里的一项。`ASYNCLISTADDR` 存 `head_qh` 的物理地址，每个 QH 的 `horiz` 存下一个 QH 的物理地址（低位 `| 2` 表示类型是 QH）。`qh_create` 把新 QH 插在 `head_qh` 后面，所以越晚建的越靠前：环是 `head_qh → EP4 → EP5 → EP8 → EP0（地址 2）→ …`。图上环里的 “QH EP8” 和上面那个 QH EP8 面板是同一块内存，蓝色虚线连着。
+* **QH 怎么找到它的 qTD。** QH 的 overlay 里 `next` 指向队列里第一个还没执行的 qTD；软件另外记 `head`（最老的、等着摘的那个）和 `dummy`（队尾的哑 qTD）。
+* **qTD 怎么找到数据。** `qtd_fill` 让 `buf[0] = phys(mt_rx_buf[i])`（带页内偏移），`buf[1..4]` 是后面 4 个 4 KiB 页的地址，token 里写 16384 字节。所以 EP4 的 4 个接收 qTD 各指向 `mt_rx_buf[0..3]` 里的一块；MT-7 把 rx0 摘下、再用同一块 `mt_rx_buf[0]` 做一个新 qTD 挂回队尾。发送时 EP8 的 qTD 的 `buf[0]` 指向 `mt_tx_buf`。
+
 和键盘对比：
 
 * **都是 EHCI，用的调度表不同。** 键盘的中断端点挂在周期帧表上，网卡的 bulk 端点在异步环上。两种调度表里，NAK 都由主控自己重试，CPU 看不到。

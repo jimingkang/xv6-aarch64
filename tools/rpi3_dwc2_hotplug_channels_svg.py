@@ -3519,90 +3519,114 @@ HC['mt'] = dict(name='EHCI + MT7601U（tiny210）', irq='ehci_irq（IRQ 55）', 
 
 def mem_mt(m, s):
     """stage: 1 ready, 2 idle, 3 tx build, 4 tx on USB, 5 rx on USB, 6 IRQ, 7 NAPI, 8 state machine"""
-    y = m.panel('ring', 66, '异步调度环', 'ASYNCLISTADDR → head_qh · 主控一圈圈绕 · NAK 计数 8 用完换下一个 QH', BLUE, BLUE_L)
-    cur = {2: 'QH EP4', 4: 'QH EP8', 5: 'QH EP4', 8: 'QH EP8'}.get(s)
+    # ---- QH EP8 (above the ring, so the ring cell can point up to it)
+    y8 = m.panel('ep8', 142, 'QH EP8（bulk OUT）= qhs[] 里的一项', '异步环里的 “QH EP8” 格子就是它：上一个 QH 的 horiz 存着它的物理地址', BLUE, BLUE_L)
     x = 10
-    for i, n in enumerate(['head_qh', 'QH EP0', 'QH EP8', 'QH EP4', 'QH EP5']):
-        on = n == cur
-        m.cell(x, y + 28, 120, 24, n, BLUE if on else INK, BLUE_L if on else '#ffffff', BLUE, 11.5, bold=on, dash=i == 0)
-        if i < 4:
-            m.arr([(x + 120, y + 40), (x + 138, y + 40)])
-        x += 140
-    m.arr([(630, y + 52), (630, y + 60), (70, y + 60), (70, y + 53)], BLUE, True)
-    m.txt(710, y + 45, '← 主控现在在这' if cur else 'EP0 / EP5：probe 时用', 11.5, BLUE if cur else GREY, weight='600' if cur else None)
-    # EP8
-    y = m.panel('ep8', 92, 'QH EP8（bulk OUT）', 'addr 2 · EP8 · 高速 · MPS 512 · 每发一帧挂一个 qTD', BLUE, BLUE_L)
+    busy = s in (3, 4, 8)
+    for n, wd in [('horiz → QH EP0（地址 2）', 200), ('epchar：addr 2 · EP8 · 高速 · MPS 512 · RL 8', 330),
+                  ('overlay：next → ' + ('这一帧的 qTD' if busy else '哑 qTD'), 190)]:
+        m.cell(x, y8 + 28, wd, 22, n, BLUE, '#ffffff', BLUE, 10.5)
+        x += wd + 6
     q = {3: ('OUT · 388 B · IOC · Active', INK), 4: ('Active 0 · 剩 0 B：发完了', RED),
          8: ('OUT · Auth / EAPOL · Active', INK)}.get(s)
     if q:
-        m.o.rect(m.x + 10, y + 30, 480, 52, '#ffffff', BLUE, rx=3, sw=1.1)
-        m.txt(18, y + 44, 'qTD（这一帧）', 11, BLUE, weight='600')
+        m.o.rect(m.x + 10, y8 + 56, 480, 44, '#ffffff', BLUE, rx=3, sw=1.1)
+        m.txt(18, y8 + 69, 'qTD（这一帧）', 10.5, BLUE, weight='600')
         x = 16
-        for n, wd in [('next → 哑', 80), (f'token：{q[0]}', 250), ('buf → TX 帧', 130)]:
-            m.cell(x, y + 52, wd, 24, n, q[1] if n.startswith('token') else INK, BLUE_L, BLUE, 10.5)
+        for n, wd in [('next → 哑', 70), (f'token：{q[0]}', 240), ('buf[0] = phys(mt_tx_buf)', 150)]:
+            m.cell(x, y8 + 74, wd, 22, n, q[1] if n.startswith('token') else INK, BLUE_L, BLUE, 10)
             x += wd + 4
-        m.arr([(492, y + 64), (508, y + 64)])
-    else:
-        m.txt(14, y + 62, '只有哑 qTD：现在没有要发的', 12, GREY)
-    m.cell(512, y + 32, 140, 50, '哑 qTD', GREY, '#ffffff', BLUE, 11.5, dash=True, sub='Active = 0')
-    m.txt(668, y + 52, {3: 'qh_append 挂上', 4: 'ACK 后写回 token', 8: '管理帧同样走 EP8'}.get(s, ''), 12, INK, weight='600')
-    m.txt(668, y + 70, {3: 'CPU 接着 wait_qtd', 4: 'wait_qtd 返回'}.get(s, ''), 11.5, GREY)
-    # EP4
-    y = m.panel('ep4', 100, 'QH EP4（bulk IN）', '一直排着 4 个 16 KiB 接收 qTD（IOC），qh->head = 最老的', BLUE, BLUE_L)
-    order = [1, 2, 3, 0] if s >= 7 else [0, 1, 2, 3]
-    m.txt(12, y + 40, '↓ head', 11, PURP, weight='600')
-    x = 10
-    for j, i in enumerate(order):
-        done = s in (5, 6) and i == 0
-        new = s == 7 and i == 0
-        sub = 'Active 0 · 收到一段' if done else ('IN 16 KiB（刚挂回）' if new else 'IN 16 KiB · Active')
-        m.cell(x, y + 46, 150, 44, f'rx{i} → buf[{i}]', RED if done else BLUE, BLUE_L if (done or new) else '#ffffff', BLUE, 11, sub=sub)
-        m.arr([(x + 150, y + 68), (x + 162, y + 68)])
-        x += 164
-    m.cell(x, y + 46, 110, 44, '哑 qTD', GREY, '#ffffff', BLUE, 11, dash=True, sub='Active = 0')
-    # buffers
-    y = m.panel('buf', 90, '数据缓冲：mt_rx_buf[4][16 KiB] + TX 帧', '绿 = 数据', GREEN, GREEN_L)
-    m.txt(10, y + 44, 'RX', 11.5, GREEN, weight='600')
-    if s in (5, 6):
-        x = 40
-        for n, wd in [('DMA 长度 4', 90), ('RXWI 28', 80), ('802.11 帧：DHCP Offer', 220), ('尾 4', 50)]:
-            m.cell(x, y + 28, wd, 24, n, INK, GREEN_L, GREEN, 11)
-            x += wd + 2
-        m.txt(x + 10, y + 44, 'buf[0]：可能聚合好几段', 11.5, GREY)
-    else:
-        m.txt(40, y + 44, {7: 'buf[0]：rx_parse 拆完、转成以太帧，同一块挂回 EP4'}.get(s, '4 块接收缓冲：空着等 DMA'), 11.5,
-              INK if s == 7 else GREY)
-    m.txt(10, y + 76, 'TX', 11.5, GREEN, weight='600')
-    if s in (3, 4, 8):
-        x = 40
-        segs = [('TXINFO 4', 80), ('TXWI 20', 70), ('802.11 头 24', 100), ('LLC 8', 56), ('IP+UDP+BOOTP 328', 170), ('0 × 4', 56)]
+        m.arr([(492, y8 + 85), (508, y8 + 85)])
+        # buf[0] -> TX frame
+        m.arr([(408, y8 + 96), (408, y8 + 110)], GREEN)
+        segs = [('TXINFO 4', 70), ('TXWI 20', 64), ('802.11 头 24', 92), ('LLC 8', 50), ('IP+UDP+BOOTP 328', 150), ('0 × 4', 50)]
         if s == 8:
-            segs = [('TXINFO 4', 80), ('TXWI 20', 70), ('802.11 管理帧 / EAPOL', 230)]
+            segs = [('TXINFO 4', 70), ('TXWI 20', 64), ('802.11 管理帧 / EAPOL', 220)]
+        x = 120
+        m.txt(10, y8 + 128, 'mt_tx_buf', 10.5, GREEN, mono=True, weight='600')
         for n, wd in segs:
-            m.cell(x, y + 60, wd, 24, n, INK, GREEN_L, GREEN, 11)
+            m.cell(x, y8 + 112, wd, 22, n, INK, GREEN_L, GREEN, 10.5)
             x += wd + 2
         if s != 8:
-            m.txt(x + 10, y + 76, '= 388 B', 11.5, INK, weight='600')
+            m.txt(x + 8, y8 + 128, '= 388 B', 11, INK, weight='600')
     else:
-        m.txt(40, y + 76, '没有要发的帧', 11.5, GREY)
-    # napi
+        m.txt(14, y8 + 84, '只有哑 qTD（overlay 停在它上面）：现在没有要发的', 11.5, GREY)
+        m.txt(14, y8 + 126, 'mt_tx_buf：空着', 11, GREY)
+    m.cell(512, y8 + 56, 130, 44, '哑 qTD', GREY, '#ffffff', BLUE, 11, dash=True, sub='Active = 0')
+    # ---- the ring
+    yr = m.panel('ring', 84, '异步调度环', 'ASYNCLISTADDR = phys(head_qh)；每个 QH 的 horiz = phys(下一个 QH) | 2（类型 = QH）', BLUE, BLUE_L)
+    cur = {2: 'QH EP4', 4: 'QH EP8', 5: 'QH EP4', 8: 'QH EP8'}.get(s)
+    names = ['head_qh', 'QH EP4', 'QH EP5', 'QH EP8', 'EP0 · 地址 2', '地址 0 的 QH', 'EP0 · Hub …']
+    cx = {}
+    for i, n in enumerate(names):
+        x = 10 + i * 114
+        on = n == cur
+        m.cell(x, yr + 28, 100, 24, n, BLUE if on else (INK if i < 5 else GREY), BLUE_L if on else '#ffffff', BLUE, 10.5,
+               bold=on, dash=i in (0, 5))
+        cx[n] = x + 50
+        if i < len(names) - 1:
+            m.arr([(x + 100, yr + 40), (x + 112, yr + 40)])
+    m.arr([(10 + 6 * 114 + 50, yr + 52), (10 + 6 * 114 + 50, yr + 64), (60, yr + 64), (60, yr + 53)], BLUE, True)
+    m.txt(812, yr + 79, 'qh_create 总插在 head_qh 后面：越晚建的越靠前（EP0 下发固件后建 EP8，MCU 应答建 EP5，最后 EP4）', 10, GREY, anchor='end')
+    # ring cell -> the real QH
+    m.arr([(cx['QH EP8'], yr + 28), (cx['QH EP8'], y8 + 142)], BLUE, True)
+    m.arr([(cx['QH EP4'], yr + 52), (cx['QH EP4'], m.y)], BLUE, True)
+    # ---- QH EP4 + its four receive qTDs
+    y4 = m.panel('ep4', 112, 'QH EP4（bulk IN）= qhs[] 里的一项', '环里 head_qh 的 horiz 指到它；后面一直排着 4 个 16 KiB 接收 qTD', BLUE, BLUE_L)
+    x = 10
+    for n, wd in [('horiz → QH EP5', 150), ('epchar：addr 2 · EP4 · 高速 · MPS 512 · RL 8', 330), ('软件：head → 最老的 qTD', 200)]:
+        m.cell(x, y4 + 28, wd, 22, n, BLUE if not n.startswith('软件') else PURP, '#ffffff', BLUE if not n.startswith('软件') else PURP, 10.5)
+        x += wd + 6
+    order = [1, 2, 3, 0] if s >= 7 else [0, 1, 2, 3]
+    pos = {}
+    for j, i in enumerate(order):
+        x = 10 + j * 164
+        done = s in (5, 6) and i == 0
+        new = s == 7 and i == 0
+        sub = 'Active 0 · 收到一段' if done else ('Active（刚挂回队尾）' if new else 'IN 16 KiB · Active')
+        m.cell(x, y4 + 58, 150, 44, f'qTD → mt_rx_buf[{i}]', RED if done else BLUE, BLUE_L if (done or new) else '#ffffff', BLUE, 10.5, sub=sub)
+        m.arr([(x + 150, y4 + 80), (x + 162, y4 + 80)])
+        pos[i] = x + 75
+    m.cell(10 + 4 * 164, y4 + 58, 110, 44, '哑 qTD', GREY, '#ffffff', BLUE, 10.5, dash=True, sub='Active = 0')
+    # ---- the receive buffers, linked from each qTD's buf[0]
+    yb = m.panel('buf', 128, 'mt_rx_buf[4][16 KiB]（mt7601u.c 的静态数组）', '每个 qTD 的 buf[0] 指向其中一块 · 绿 = 数据', GREEN, GREEN_L)
+    for j, i in enumerate(order):
+        xs, xd = pos[i], 10 + i * 164 + 75
+        hy = yb - 6 + j * 1.5
+        m.arr([(xs, y4 + 102), (xs, hy), (xd, hy), (xd, yb + 28)], GREEN)
+    for i in range(4):
+        filled = s in (5, 6) and i == 0
+        m.cell(10 + i * 164, yb + 30, 150, 36, f'mt_rx_buf[{i}]', GREEN, GREEN_L if filled else '#ffffff', GREEN, 10.5,
+               sub='收到一段' if filled else '16 KiB')
+    if s in (5, 6):
+        x = 10
+        m.txt(10, yb + 84, 'mt_rx_buf[0] 里：', 10.5, GREEN, weight='600')
+        x = 120
+        for n, wd in [('DMA 长度 4', 86), ('RXWI 28', 76), ('802.11 帧：DHCP Offer', 200), ('尾 4', 46)]:
+            m.cell(x, yb + 72, wd, 20, n, INK, GREEN_L, GREEN, 10.5)
+            x += wd + 2
+        m.txt(x + 8, yb + 86, '可能聚合好几段', 10.5, GREY)
+    elif s == 7:
+        m.txt(10, yb + 86, 'mt_rx_buf[0]：rx_parse 拆完、转成以太帧；bulk_rx_arm(同一块) 再做一个 qTD 挂回 EP4 队尾', 11, INK)
+    else:
+        m.txt(10, yb + 86, '空着等主控 DMA', 11, GREY)
+    m.txt(10, yb + 112, 'qtd_fill：buf[0] = phys(mt_rx_buf[i])（含页内偏移），buf[1..4] = 后面 4 个 4 KiB 页的地址；token 写 16384 字节', 10.5, INK)
+    # ---- napi, workqueue, net
     y = m.panel('napi', 56, 'mt7601u.napi', 'scheduled 防重复排队 · missed 记住 poll 期间来的中断 · weight 4', PURP, PURP_L)
     sch = {6: '1（刚排上）', 7: '1 → 0（napi_complete_done）'}.get(s, '0')
     x = 10
     for n, wd in [(f'scheduled = {sch}', 260), ('missed = 0', 120), ('weight = 4（4 个接收缓冲）', 220)]:
         m.cell(x, y + 26, wd, 22, n, PURP if n.startswith('scheduled') and s in (6, 7) else INK, '#ffffff', PURP, 11)
         x += wd + 6
-    # workqueue
     y = m.panel('wq', 28 + 2 * 30 + 4, 'mt7601u_wq（1 个 kworker）+ 定时链表', '收包和状态机共用一个线程', PURP, PURP_L)
-    for j, (key, item, run, lit) in enumerate([
-            ('napiw', 'napi work', 'napi_workfn → mt7601u_napi_poll → service(1,0)', s in (6, 7)),
-            ('statew', 'state_work（delayed）', 'mt7601u_state_worker → service(0,1)；mod_delayed_work 再排', s in (1, 8))]):
+    for j, (item, run, lit) in enumerate([
+            ('napi work', 'napi_workfn → mt7601u_napi_poll → service(1,0)', s in (6, 7)),
+            ('state_work（delayed）', 'mt7601u_state_worker → service(0,1)；mod_delayed_work 再排', s in (1, 8))]):
         yy = y + 28 + j * 30
         m.o.rect(m.x + 8, yy, m.w - 16, 26, PURP_L if lit else '#ffffff', PURP, rx=3, sw=2.4 if lit else 1.1)
         m.cell(10, yy + 4, 200, 18, item, INK, '#fbf6ff', PURP, 10.5, True)
         m.arr([(212, yy + 13), (230, yy + 13)], PURP)
         m.txt(236, yy + 18, run, 11.5, INK if lit else GREY)
-    # net
     y = m.panel('net', 56, 'wlan0 · net.c 协议栈 · 等着的进程', '', PURP, PURP_L)
     m.txt(10, y + 44, {1: '还没连上：握手完成后才注册 wlan0', 2: '没有帧：dhcp / ping 睡着等回包（或者没人在等）',
                        3: 'dhcp 系统调用：udp → ip → netdev_xmit_on(wlan0) → mt7601u_net_xmit（持 dev->lock）',
@@ -3615,14 +3639,14 @@ MEM_DRAW['mt'] = mem_mt
 
 MT_FR = [
     dict(hc='mt', t='MT-1 准备好：probe 末尾，异步环上挂好 EP0 / EP8 / EP4 / EP5 四个 QH，EP4 上预先排 4 个接收 qTD',
-         d=['ehci-enum 线程里枚举完 Hub（地址 1）和网卡（地址 2），mt7601u_probe 下载固件、初始化射频，最后 bulk_rx_arm(EP4) × 4：',
-            '每次一个 16 KiB、IN、IOC 的 qTD 挂到 EP4 的 QH 后面，不等。再排上 state_work，开始扫描。'],
+         d=['ehci-enum 线程里枚举完 Hub（地址 1）和网卡（地址 2）；每个 QH 由 qh_create 插在 head_qh 后面，所以建得越晚越靠前：EP8（下固件）→ EP5（MCU 应答）→ EP4。',
+            'mt7601u_probe 最后 bulk_rx_arm(EP4) × 4：每次 qtd_fill 让 qTD 的 buf[0] 指向一块 mt_rx_buf[i]，挂到 EP4 的 QH 后面，不等。再排上 state_work，开始扫描。'],
          regs={'USBCMD': ('RS · ASE', '异步环开着'), 'USBSTS': ('0', ''), 'USBINTR': ('USBINT · ERR · PCD', ''),
                'ASYNCLISTADDR': ('head_qh 的物理地址', ''), 'PORTSC[1]': ('CCS · PE · 高速', 'USB2514 Hub 接在这里')},
          hot={'USBCMD': 'enum'}, chg=['ring', 'ep4', 'wq'],
          ctx={'enum': ('RUNNING：qh_create × 4 → bulk_rx_arm × 4 → 排 state_work', 1)},
          kbd='固件已经跑起来：MCU 等主机的帧和命令',
-         arrows=[('C:enum', 'M:ring', GREY, 'qh_create：4 个 QH 挂进异步环'),
+         arrows=[('C:enum', 'M:ring', GREY, 'qh_create：每个新 QH 插在 head_qh 后面'),
                  ('C:enum', 'M:ep4', GREY, 'bulk_rx_arm(EP4) × 4：16 KiB IN qTD'),
                  ('C:enum', 'R:USBCMD', GREY, 'ASE = 1：异步调度开着'),
                  ('C:enum', 'M:wq', GREY, 'queue_delayed_work(state_work)')]),
@@ -3640,11 +3664,11 @@ MT_FR = [
     dict(hc='mt', t='MT-3 发（CPU 这边）：dhcp 系统调用里组帧，加 802.11 头、TXINFO、TXWI，挂一个 EP8 OUT qTD',
          d=['DHCP Discover：以太帧 342 B → mt7601u_send_llc 换成 802.11 头 24 B + LLC/SNAP 8 B → mt7601u_tx_raw 前面加 TXINFO 4 + TXWI 20、尾补 4 个 0 = 388 B。',
             'ehci_usb_bulk(EP8) 拿睡眠锁 xfer_lock，做一个 OUT · 388 B · IOC 的 qTD，qh_append 挂上；然后 wait_qtd 在原地循环读 token.Active。'],
-         chg=['ep8', 'buf', 'net'],
+         chg=['ep8', 'net'],
          ctx={'usr': ('RUNNING：dhcp → sys → net_xmit → tx_raw → ehci_usb_bulk', 1)},
          kbd='还没收到：主控还没绕到 EP8',
          arrows=[('C:usr', 'M:net', GREEN, 'udp → ip → netdev_xmit_on(wlan0)'),
-                 ('C:usr', 'M:buf', GREEN, 'send_llc + tx_raw：组 388 B'),
+                 ('C:usr', 'M:ep8', GREEN, 'send_llc + tx_raw：在 mt_tx_buf 组 388 B'),
                  ('C:usr', 'M:ep8', GREEN, 'ehci_usb_bulk：OUT qTD，qh_append'),
                  ('M:ep8', 'C:usr', GREEN, 'wait_qtd：忙等 Active，不让出 CPU')]),
     dict(hc='mt', t='MT-4 发（线上）：主控绕到 EP8，OUT + DATA 388 B + ACK；网卡把 802.11 帧发上空口；qTD 写回 Active 0',
@@ -3707,7 +3731,7 @@ MT_FR = [
     dict(hc='mt', t='MT-8 连接状态机：100 Hz tick 让 state_work 到期，mt7601u_wq 推进扫描 / 认证 / 关联 / WPA2 四次握手',
          d=['wifi_connect 只设目标、睡在 &ticks 上；推进连接的是 state_work：发 Probe / Auth / Assoc / EAPOL 2/4、4/4 都走同一条 EP8 发送路径，',
             '路由器的回应（Beacon、Auth、Assoc Resp、EAPOL 1/4、3/4）走 MT-5 到 MT-7 的接收路径交给状态机；超时由 mod_delayed_work 重新排期。'],
-         chg=['wq', 'ep8', 'buf', 'net'],
+         chg=['wq', 'ep8', 'net'],
          ctx={'tick': ('workqueue_timer_tick：到期的 delayed work 入队', 1), 'nwq': ('RUNNING：state_worker → service(0,1)', 1),
               'usr': ('wifi_connect 睡着等 handshake_done', 1)},
          pk=[P_sig('air', 'd', 'Auth / Assoc Req / EAPOL 2/4', 'state_work 组帧，经 EP8 发出', '', 'MT7601U'),
