@@ -19,7 +19,7 @@
 | `create_postmaster_database()` | [`src/backend/storage/ipc/ipci.c`](https://github.com/postgres/postgres/blob/master/src/backend/storage/ipc/ipci.c) 的 `CreateSharedMemoryAndSemaphores()` | 计算并初始化主共享区 |
 | `pgwire_listener_loop()`、`pgwire_connection()` | [`src/backend/libpq/pqcomm.c`](https://github.com/postgres/postgres/blob/master/src/backend/libpq/pqcomm.c) | listen/accept、消息 framing、frontend/backend I/O |
 | `pg_execute_query()` | [`src/backend/tcop/postgres.c`](https://github.com/postgres/postgres/blob/master/src/backend/tcop/postgres.c) | traffic-cop 主循环和事务状态 |
-| `write_wal()`、`recover_locked()` | [`src/backend/access/transam/xlog.c`](https://github.com/postgres/postgres/blob/master/src/backend/access/transam/xlog.c) | WAL insert/flush 与 startup REDO 的最小版本 |
+| `append_wal()`、`redo_wal_locked()`、`checkpoint_locked()` | [`src/backend/access/transam/xlog.c`](https://github.com/postgres/postgres/blob/master/src/backend/access/transam/xlog.c) | WAL 追加/flush、checkpoint 与 startup REDO 的最小版本 |
 | `shm_state.rows/index` | [`src/backend/storage/buffer`](https://github.com/postgres/postgres/tree/master/src/backend/storage/buffer)、[`src/backend/access/hash`](https://github.com/postgres/postgres/tree/master/src/backend/access/hash) | 共享 buffer 与可重建索引 |
 
 PostgreSQL 官方注释特别强调：postmaster 创建共享内存和 semaphore，但通常不参与 lock manager 或共享数据操作；收到连接后立即 fork，由子进程认证并成为 backend。mygres 也让 postmaster 只负责创建/监督，数据库操作由本地 worker 或远程连接 backend 执行。后台持久化职责可继续参考 [`checkpointer.c`](https://github.com/postgres/postgres/blob/master/src/backend/postmaster/checkpointer.c)。
@@ -56,9 +56,9 @@ PostgreSQL 官方注释特别强调：postmaster 创建共享内存和 semaphore
 | 文件 | 作用 |
 |---|---|
 | `main.db` | 4 KiB 数据库头以及 1024 个固定长度 heap row |
-| `main.wal` | 一页 4 KiB 的已提交事务 REDO 记录 |
+| `main.wal` | 只追加的 REDO 记录流，每个已提交事务一条；checkpoint 后截断为空 |
 
-磁盘 heap 是权威状态；匿名共享区是可重建 cache。postmaster 启动时先回放 WAL，再扫描 heap 重建 buffer 和 2048-bucket 哈希索引。
+权威状态是 **heap 加上 `checkpoint_lsn` 之后的 WAL**：提交只写 WAL，heap 可以落后。匿名共享区是可重建 cache。postmaster 启动时先把 heap 读入 buffer，再在其上回放 WAL，校验后重建 2048-bucket 哈希索引，最后做一次 checkpoint。
 
 ## 启动和本地客户端
 
@@ -71,6 +71,7 @@ PostgreSQL 官方注释特别强调：postmaster 创建共享内存和 semaphore
 /bin/mygres scan
 /bin/mygres check
 /bin/mygres stats
+/bin/mygres checkpoint
 ```
 
 交互事务仍在客户端私有内存中暂存操作；COMMIT 时把整个修改集交给一个 backend：
@@ -87,26 +88,61 @@ mygres=# QUIT
 
 ## WAL 提交和恢复
 
+### 记录格式和 LSN
+
+每个事务是一条变长记录：48 字节头（magic、长度、LSN、txid、提交后行数、操作数、校验和），后接每个操作 80 字节的最终 row image。单行提交占 128 字节，最多 32 个操作。
+
+LSN 是记录在“无限长逻辑日志”中的字节位置，只增不减；checkpoint 截断文件后 LSN 继续增长。每条记录的 LSN 必须等于上一条的 `lsn + length`，因此缺失或错位的记录能被发现。数据库头里的 `checkpoint_lsn` 表示：LSN 小于它的记录都已写进 heap。
+
+### 提交
+
 ```text
 backend 获取匿名共享区中的提交锁
         │
-        ├─ 生成最终 row image 与新 txid
-        ├─ write main.wal
+        ├─ 生成最终 row image、新 txid 和 LSN
+        ├─ pwrite 到 main.wal 末尾
         ├─ fsync(main.wal)                 ← durable commit point
-        ├─ pwrite heap rows + database header
-        ├─ fsync(main.db)
-        ├─ 更新共享 buffer/index
-        └─ truncate + fsync(main.wal)
+        ├─ 更新共享 buffer/index，标记脏页
+        └─ WAL 达到 64 KiB（WAL_CHECKPOINT_BYTES）时执行 checkpoint
 ```
 
-完整 WAL 保存最终 row image，因此 REDO 是幂等的。`prepare` 只把 WAL 持久化，故意不写数据库页，用于模拟提交点后的断电：
+追加失败时把文件截回原长度，保证“返回失败”的事务不会在下次 REDO 时出现。如果截断也失败，或文件长度与内存记录不符，日志状态就不可知，服务器拒绝后续提交，直到 `mygres recover` 或重启成功恢复。
+
+### checkpoint
+
+```text
+1. pwrite 脏 heap 页，fsync(main.db)      断电：旧 checkpoint_lsn 仍会回放全部日志
+2. pwrite 数据库头，fsync(main.db)        有效字段在一个扇区内，原子；此后日志已多余
+3. truncate + fsync(main.wal)             断电：REDO 跳过 checkpoint_lsn 之前的记录
+```
+
+checkpoint 由触发阈值的 backend 在提交锁内同步执行，也可用 `mygres checkpoint` 手动执行。checkpoint 失败不影响已完成的提交，日志会保留。
+
+### 恢复
+
+记录保存最终 row image，所以 REDO 是幂等的，恢复途中再次断电只需重来。各种情况的处理：
+
+| 情况 | 处理 |
+|---|---|
+| 末尾有不完整的记录 | 未提交的追加，丢弃 |
+| 校验失败的位置之后还有超过一条记录的数据 | 日志中部损坏，拒绝启动，保留文件 |
+| 读取时发生 I/O 错误 | 拒绝启动，保留文件；不会当成日志结尾 |
+| LSN 不连续 | 拒绝启动，保留文件 |
+
+`prepare` 是一次普通提交，但保证不触发 checkpoint，用来模拟提交点之后、heap 落盘之前的断电：
 
 ```sh
 /bin/mygres prepare 7 700
-# 重启 mygresd；postmaster 在开放客户端前执行 REDO
-/bin/mygres recover
+# 断电重启；postmaster 在开放客户端前执行 REDO
+/bin/mygresd 4 &
 /bin/mygres get 7
 ```
+
+`recover` 在运行中重新从磁盘加载 heap 并回放 WAL。
+
+### 从版本 1 升级
+
+旧版的 WAL 是一页反复覆盖的记录。`mygresd` 打开版本 1 的数据库时，如果 WAL 为空会自动升级；如果有未处理的 WAL，则拒绝启动，需要先用旧版 `mygresd` 启动一次完成恢复。升级后旧版程序无法再打开。
 
 ## PostgreSQL 客户端协议
 
@@ -139,15 +175,17 @@ SELECT version();
 /bin/mygres stress 8 100
 ```
 
-测试进程并发领取 IPC 槽，固定 backend 在匿名共享区上串行提交 WAL，最后检查磁盘 header、heap row 数和共享索引是否一致。
+测试进程并发领取 IPC 槽，固定 backend 在匿名共享区上串行提交 WAL，最后检查共享 row 的校验和与行数，并确认所有非脏页与磁盘 heap 完全一致。
 
 ## 当前边界和后续后台进程
 
 - 数据模型只有 `uint32 key -> uint64 value`。
-- WAL 同时只容纳一个事务，提交由共享锁串行化。
+- 提交由共享锁串行化，每个事务各做一次 `fsync`，没有组提交。
+- WAL 是单个文件，没有分段、归档或流复制。
+- 没有 `postmaster.pid` 之类的互斥，不要同时启动两个 `mygresd`，也不要在其运行时执行 `init`。
 - 事务隔离是简化的 read-committed，没有 MVCC、snapshot、VACUUM 和死锁检测。
 - 索引只是共享内存哈希表，重启时重建，不是磁盘 B-tree。
-- 当前每次提交都同步 WAL 和数据文件，优先验证持久化顺序。
+- checkpoint 在提交锁内同步执行，触发它的那次提交会明显变慢。
 - IPC 槽不具备 PostgreSQL 完整的 backend crash 清理；客户端持槽时被强杀可能需要重启 postmaster。
 
-下一步最有价值的是拆出 `WAL writer` 和 `checkpointer`：backend 只保证 WAL 到达提交点，后台进程批量刷新 heap；之后再增加 autovacuum、磁盘 B-tree 和 MVCC。
+下一步最有价值的是拆出独立的 `checkpointer` 进程并实现组提交：前者消除提交路径上的停顿，后者让并发事务共用一次 `fsync`；之后再增加 autovacuum、磁盘 B-tree 和 MVCC。
