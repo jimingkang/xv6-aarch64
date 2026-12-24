@@ -232,6 +232,7 @@ int             xj_ready(void);
 uint32          xj_space(void);
 void            xj_begin(void);
 int             xj_active(void);
+int             xj_failed(void);
 int             xj_write(uint32, const void*);
 int             xj_read(uint32, void*);
 int             xj_contains(uint32);

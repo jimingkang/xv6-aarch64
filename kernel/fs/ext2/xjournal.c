@@ -21,6 +21,12 @@
 // present, any unreadable or inconsistent descriptor/payload is fatal: the
 // protected filesystem must not be mounted on top of an unrecovered commit.
 //
+// The log holds one transaction, so its descriptor and payload may only be
+// overwritten once the commit record is known to be gone.  When a card error
+// prevents that, xj.pending remembers what is left to do.  Every xj_begin()
+// retries it, and until it succeeds the new transaction fails without writing
+// anything: neither the log nor file data that a later replay could overwrite.
+//
 // The caller serializes transactions (ext2 holds its sleeplock).
 
 #include <kernel/types.h>
@@ -39,9 +45,19 @@
 #define XJ_DMAGIC 0x31444a58U                // "XJD1"
 #define XJ_CMAGIC 0x31434a58U                // "XJC1"
 
+enum {
+  XJ_NONE,        // the commit record is clear
+  XJ_CHECKPOINT,  // committed: write it home, then clear the record
+  XJ_RETIRE,      // commit reported as failed, but its record may be on disk
+};
+
+#define XJ_TRIES 3
+
 static struct {
   int ready;
   int active;
+  int pending;         // XJ_*: unfinished work of the previous transaction
+  int failed;          // the running transaction must not write anything
   struct blkdev *bd;   // partition holding the log (the xv6 partition)
   struct blkdev *home; // ext2 partition protected by this log
   uint32 start;        // first log sector, relative to bd
@@ -186,6 +202,22 @@ write_home(uint32 count)
   return sdflush();
 }
 
+// Finish the previous transaction, so that the log can be reused.  While a
+// checkpoint is pending, lba[] and the payload pages still hold it.
+static int
+settle(void)
+{
+  for(int i = 0; i < XJ_TRIES && xj.pending != XJ_NONE; i++){
+    if(xj.pending == XJ_CHECKPOINT && write_home(xj.count) < 0)
+      continue;
+    if(clear_commit() < 0)
+      continue;
+    xj.pending = XJ_NONE;
+    xj.count = 0;
+  }
+  return xj.pending == XJ_NONE ? 0 : -1;
+}
+
 // Replay a committed but not yet checkpointed transaction.  A missing commit
 // is normal.  An invalid commit sector can be retired, but after a valid
 // commit record has been observed every replay error is fatal and the record
@@ -276,7 +308,7 @@ xj_shutdown(struct blkdev *home)
     return 0;
   if(home == 0 || xj.home != home || xj.active)
     return -1;
-  if(recover() < 0 || sdflush() < 0)
+  if(settle() < 0 || recover() < 0 || sdflush() < 0)
     return -1;
   free_pages();
   memset(&xj, 0, sizeof(xj));
@@ -303,7 +335,16 @@ xj_begin(void)
   if(xj.active)
     panic("xj_begin: nested transaction");
   xj.active = 1;
-  xj.count = 0;
+  xj.failed = settle() < 0;
+  if(!xj.failed)
+    xj.count = 0;
+}
+
+// The running transaction cannot write: the log is still occupied.
+int
+xj_failed(void)
+{
+  return xj_active() && xj.failed;
 }
 
 int
@@ -326,7 +367,7 @@ find(uint32 lba)
 int
 xj_write(uint32 lba, const void *buf)
 {
-  if(!xj_active())
+  if(!xj_active() || xj.failed)
     return -1;
   int i = find(lba);
   if(i < 0){
@@ -341,11 +382,12 @@ xj_write(uint32 lba, const void *buf)
   return 0;
 }
 
-// Returns 1 and fills buf when lba has an uncommitted copy.
+// Returns 1 and fills buf when lba has a copy that is not home yet: written by
+// the running transaction, or committed with its checkpoint still pending.
 int
 xj_read(uint32 lba, void *buf)
 {
-  if(!xj_active())
+  if(!xj_active() && !(xj.ready && xj.pending == XJ_CHECKPOINT))
     return 0;
   int i = find(lba);
   if(i < 0)
@@ -363,7 +405,9 @@ xj_contains(uint32 lba)
 void
 xj_abort(void)
 {
-  xj.count = 0;
+  if(!xj.failed)
+    xj.count = 0;              // otherwise it still describes the pending one
+  xj.failed = 0;
   xj.active = 0;
 }
 
@@ -373,6 +417,10 @@ xj_commit(void)
   uint32 count = xj.count;
   if(!xj_active())
     return 0;
+  if(xj.failed){
+    xj_abort();
+    return -1;
+  }
   xj.active = 0;
   xj.count = 0;
   if(count == 0)
@@ -398,14 +446,25 @@ xj_commit(void)
     goto fail;
   // 2. commit record: the transaction is durable once this sector is.
   make_commit(seq, count, sum);
-  if(log_rw(XJ_DESC + XJ_CAP, xj.commit, 1) < 0 || sdflush() < 0)
+  if(log_rw(XJ_DESC + XJ_CAP, xj.commit, 1) < 0 || sdflush() < 0){
+    // The record may have reached the card even so.  Remove it, or a crash
+    // would replay a transaction whose caller was told that it failed.
+    xj.pending = XJ_RETIRE;
+    if(settle() < 0)
+      printf("xjournal: commit of seq=%d has an unknown result; "
+             "writes are blocked until its record can be cleared\n", seq);
     goto fail;
-  // 3./4. checkpoint and retire.  A failure here is repaired at next boot.
-  if(write_home(count) < 0 || clear_commit() < 0)
-    printf("xjournal: checkpoint of seq=%d incomplete; replay at boot\n", seq);
+  }
+  // 3./4. checkpoint and retire.  The transaction is durable whatever happens
+  // here; unfinished work is retried by xj_begin(), or replayed at next boot.
+  xj.pending = XJ_CHECKPOINT;
+  xj.count = count;
+  if(settle() < 0)
+    printf("xjournal: checkpoint of seq=%d incomplete; "
+           "writes are blocked until it succeeds\n", seq);
   return 0;
 
 fail:
-  printf("xjournal: commit of seq=%d failed before commit point\n", seq);
+  printf("xjournal: commit of seq=%d failed\n", seq);
   return -1;
 }

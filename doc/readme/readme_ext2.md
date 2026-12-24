@@ -215,6 +215,13 @@ p2: [ xv6 根文件系统 32 MiB | 描述符 9 | 载荷 ≤1024 扇区 | 提交�
 - `ext2init()` 现在只注册 `ext2` 文件系统类型；真正的 `setup_ext2()`、外置日志初始化和
   回放都在 `ext2_fill_super(dev)` 挂载实例时进行，分区范围来自
   `blkdev_get(dev)->start/nsect`；
+- 日志区只放得下一个事务，所以**提交记录清除之前不能写下一个事务**，否则断电后提交记录与
+  描述符对不上，`recover()` 会拒绝挂载。写卡出错时 `xj.pending` 记住没做完的事：
+  已提交但没写回（`XJ_CHECKPOINT`），或提交记录写入报错、可能已落盘（`XJ_RETIRE`）。
+  `settle()` 当场重试 3 次，以后每次 `xj_begin()` 再试；成功之前新的写操作一律返回 -1，
+  文件数据也不会绕过日志写出去，读操作则从日志副本读到已提交的内容。
+- 一次写多个块时，如果后面的块写失败，就放弃整个事务，再用新事务只写前面成功的部分，
+  返回已写长度。直接提交会把失败那一块在位图里的占位也提交掉，成为没有文件指向的块；
 - 挂载时检查提交记录，校验通过就重放（`xjournal: replayed seq=N (K sectors)`）。没有 commit
   属于正常情况；无效且未提交的 commit sector 可清除，但一旦发现有效 commit，描述符、载荷、
   checksum、home checkpoint 或 flush 任一步失败都会保留记录并使挂载失败，绝不暴露未恢复的
@@ -300,6 +307,18 @@ waltest recover
 
 `prepare` 只持久化已校验的 WAL，不写 `data.db`；重启后 `recover` 必须输出
 `REDO ... value=123`，随后清空并再次 fsync WAL。
+
+扇区级断电测试在开发机上运行，不需要 QEMU：
+
+```bash
+tools/powercut/run.sh            # 全部 9 种组合，约 6 分钟
+tools/powercut/run.sh fs none    # 只跑一种
+```
+
+它编译真实的 `ext2.c`、`xjournal.c`、`bio.c` 和 mygres 引擎，SD 卡换成记录每次扇区写入的模拟卡。
+每个写入点都重建断电后的卡（写入全部落盘；或上次 `sdflush()` 之后的写入随机丢失一部分），重新
+挂载，跑 `e2fsck -fn`，再核对目录树或数据库是否等于最后一次已确认的状态，恢复过程本身也会再断一次电。
+`err`/`rooterr` 另外注入写卡错误。模拟卡假设单个扇区的写入是原子的，`sdflush()` 之后的数据不会丢。
 
 外置日志的断电测试：运行 `waltest jstress`，在任意时刻断电并重启。若断电恰好落在“已提交、
 未写回”的窗口，启动日志会出现 `xjournal: replayed ...`。之后在开发机执行
