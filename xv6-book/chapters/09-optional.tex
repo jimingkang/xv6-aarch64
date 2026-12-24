@@ -11,9 +11,10 @@
   \item 源码组织与编译，用 WAL 程序和随机断电做测试
   \item 在 MBR 卡上用 \code{fdisk} 分出 ext2 分区，用 \code{mke2fs} 格式化
   \item 安装到真机，以及一次“旧内核”问题的调试
+  \item mygres 数据库：WAL、检查点，以及它们与 xjournal 的关系
 \end{introduction}
 
-第 2～8 章是系统的主线：没有它们，内核就启动不了、跑不了程序、用不了网络。本章收录的是主线之外的工作。它们不决定系统能否启动，但能把某个子系统做得更完整，也适合作为读者自己动手的练习。第一项是 ext2 移植：让 xv6 能可靠地读写一块 Linux 也认识的分区（第~\ref{chap:fs} 章讲了它怎样成为根文件系统，本章讲它怎样读写磁盘），并在断电后保持一致；从驱动原理、编译测试，一直到给真卡分区、格式化和上机调试。代码在 \file{kernel/fs/ext2/ext2.c}、\file{kernel/fs/ext2/xjournal.c} 和 \file{user/waltest.c}，说明文档是 \file{doc/readme/readme\_ext2.md}。
+第 2～8 章是系统的主线：没有它们，内核就启动不了、跑不了程序、用不了网络。本章收录的是主线之外的工作。它们不决定系统能否启动，但能把某个子系统做得更完整，也适合作为读者自己动手的练习。第一项是 ext2 移植：让 xv6 能可靠地读写一块 Linux 也认识的分区（第~\ref{chap:fs} 章讲了它怎样成为根文件系统，本章讲它怎样读写磁盘），并在断电后保持一致；从驱动原理、编译测试，一直到给真卡分区、格式化和上机调试。第二项是运行在 ext2 上的数据库 mygres，它说明应用自己的日志和文件系统的日志怎样配合（第~\ref{sec:mygres} 节）。ext2 的代码在 \file{kernel/fs/ext2/ext2.c}、\file{kernel/fs/ext2/xjournal.c} 和 \file{user/waltest.c}，说明文档是 \file{doc/readme/readme\_ext2.md}。
 
 \section{ext2 移植}
 \label{sec:ext2}
@@ -668,3 +669,5 @@ waltest semantics
 \end{itemize}
 
 这些都是不错的后续练习。其中最有价值的大概是磁盘孤儿链表和 \code{umount}：前者只需要在 superblock 的 \code{s\_last\_orphan} 和 inode 的 \code{dtime} 字段里串一条链，在同一个事务里维护；后者让 \code{VALID\_FS} 能在干净卸载时置回去，开发机就不必每次都做完整检查。
+
+\input{chapters/09-mygres}
