@@ -208,6 +208,10 @@ diskbytes_write(struct ext2_fs *fs, uint64 byte, const void *src, uint32 n)
   const uchar *p = src;
   if(byte + n < byte || byte + n > (uint64)fs->part_sectors * SECTOR)
     return -1;
+  // The journal still holds an earlier transaction that a crash would replay:
+  // file data must not go around it either.
+  if(fs->journal && xj_failed())
+    return -1;
   while(n){
     uint32 bsize = blkdev_bsize(fs->dev);
     if(bsize < SECTOR)
@@ -1662,6 +1666,19 @@ static int
 write_common(struct ext2_fs *fs, struct einode *ip, uint64 off, int user_src, uint64 src, int n)
 {
   int r = write_locked(fs, ip, off, user_src, src, n);
+  if(fs->journal && r > 0 && r < n){
+    // The block that failed may already be marked in the bitmap or attached to
+    // the inode, so this transaction must not commit.  Write the completed
+    // prefix again in a new one.
+    uint32 ino = ip->ino;
+    n = r;
+    tx_end(fs, 0);
+    tx_begin(fs);
+    r = -1;
+    if(readinode(fs, ino, ip) == 0 &&
+       write_locked(fs, ip, off, user_src, src, n) == n)
+      r = n;
+  }
   if(tx_end(fs, r > 0) < 0)
     return -1;
   return r;

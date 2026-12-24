@@ -125,6 +125,7 @@ bwrite(struct buf *b)
     if((int)b->dev == rootdev_dev())
       panic("bwrite: root device write failed");
     b->error = 1;
+    b->valid = 0;                   // the disk may not hold this: read it again
   }
 }
 
