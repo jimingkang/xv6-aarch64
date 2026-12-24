@@ -71,7 +71,7 @@
   \item \textbf{第 7 章 驱动架构}：设备模型与上下半部；控制台、UART 与 TTY；USB 与输入子系统；I2C；网络协议栈；SDIO 与 USB 两种无线网卡；CSI-2 摄像头。
   \item \textbf{第 8 章 用户进程、线程与 libc}：系统调用桩、\code{init} 与 shell、用户线程、libc 与 POSIX 兼容层、一个能在 xv6 里运行的小型 C 编译器，以及最大的用户程序 \code{sshd}。
   \item \textbf{第 9 章 热插拔与驱动自动装载}：Hub 中断驱动的 USB 热插拔，拔出时拆除整棵设备子树；匹配不到驱动时由 MODALIAS 经 \code{request\_module()} 从 \file{/lib/modules} 装载 \file{.ko}，并用一份复合 HID 接收器的真机日志串起全过程。
-  \item \textbf{第 10 章 可选工作}：ext2 驱动本身的实现细节：可读写的 ext2、\code{sdflush()} 写屏障和外置事务日志 xjournal，以及用 WAL 程序做的断电测试。第 6 章讲 ext2 怎样成为根文件系统，这一章讲它怎样读写磁盘。
+  \item \textbf{第 10 章 可选工作}：ext2 驱动本身的实现细节：可读写的 ext2、\code{sdflush()} 写屏障和外置事务日志 xjournal，以及用 WAL 程序做的断电测试；再以 mygres 数据库为例，说明 WAL、检查点与文件系统日志怎样配合。第 6 章讲 ext2 怎样成为根文件系统，这一章讲它怎样读写磁盘。
 \end{itemize}
 
 第 2 章之后的各章大体按启动顺序排列：第 3、4 章是 \code{main()} 之前和刚进入 \code{main()} 时的事，第 5 章造出第一个进程，第 6 章在第一个进程里挂上根文件系统，第 7 章是挂在各条总线上的设备，第 8 章回到用户态。第 9、10 章是在前面基础上的专题，可以按需选读。

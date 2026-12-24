@@ -11,9 +11,10 @@
   \item 源码组织与编译，用 WAL 程序和随机断电做测试
   \item 在 MBR 卡上用 \code{fdisk} 分出 ext2 分区，用 \code{mke2fs} 格式化
   \item 安装到真机，以及一次“旧内核”问题的调试
+  \item mygres 数据库：WAL、检查点，以及它们与 xjournal 的关系
 \end{introduction}
 
-第 2～8 章是系统的主线：没有它们，内核就启动不了、跑不了程序、用不了网络。本章收录的是主线之外的工作。它们不决定系统能否启动，但能把某个子系统做得更完整，也适合作为读者自己动手的练习。第一项是 ext2 移植：让 xv6 能可靠地读写一块 Linux 也认识的分区（第~\ref{chap:fs} 章讲了它怎样成为根文件系统，本章讲它怎样读写磁盘），并在断电后保持一致；从驱动原理、编译测试，一直到给真卡分区、格式化和上机调试。代码在 \file{kernel/fs/ext2/ext2.c}、\file{kernel/fs/ext2/xjournal.c} 和 \file{user/waltest.c}，说明文档是 \file{doc/readme/readme\_ext2.md}。
+第 2～8 章是系统的主线：没有它们，内核就启动不了、跑不了程序、用不了网络。本章收录的是主线之外的工作。它们不决定系统能否启动，但能把某个子系统做得更完整，也适合作为读者自己动手的练习。第一项是 ext2 移植：让 xv6 能可靠地读写一块 Linux 也认识的分区（第~\ref{chap:fs} 章讲了它怎样成为根文件系统，本章讲它怎样读写磁盘），并在断电后保持一致；从驱动原理、编译测试，一直到给真卡分区、格式化和上机调试。第二项是运行在 ext2 上的数据库 mygres，它说明应用自己的日志和文件系统的日志怎样配合（第~\ref{sec:mygres} 节）。ext2 的代码在 \file{kernel/fs/ext2/ext2.c}、\file{kernel/fs/ext2/xjournal.c} 和 \file{user/waltest.c}，说明文档是 \file{doc/readme/readme\_ext2.md}。
 
 \section{ext2 移植}
 \label{sec:ext2}
@@ -336,19 +337,25 @@ int xj_commit(void) {                                       // kernel/fs/ext2/xj
   if(sdflush() < 0) goto fail;
   // 2. 提交记录：这个扇区落盘的那一刻，事务就生效了
   make_commit(seq, count, sum);
-  if(sdsector(xj.start + XJ_DESC + XJ_CAP, xj.commit, 1) < 0 || sdflush() < 0)
+  if(sdsector(xj.start + XJ_DESC + XJ_CAP, xj.commit, 1) < 0 || sdflush() < 0){
+    xj.pending = XJ_RETIRE;                                // 报错了，但记录可能已经落盘：
+    settle();                                              // 必须清掉，否则重启会重放它
     goto fail;
-  // 3./4. 写回原位并清除提交记录；失败也没关系，下次启动会重放
-  if(write_home(count) < 0 || clear_commit() < 0)
-    printf("xjournal: checkpoint of seq=%d incomplete; replay at boot\n", seq);
+  }
+  // 3./4. 写回原位并清除提交记录；没做完就记在 pending 里，以后重试
+  xj.pending = XJ_CHECKPOINT;
+  xj.count = count;
+  settle();
   return 0;
 fail:
-  printf("xjournal: commit of seq=%d failed before commit point\n", seq);
+  printf("xjournal: commit of seq=%d failed\n", seq);
   return -1;
 }
 \end{ccode}
 
 提交点是一个扇区的写入。SD 卡保证单个扇区的写要么完成、要么不生效吗？并不完全保证，所以提交记录自带一个校验和：写坏的提交记录校验不过，等同于没有。
+
+\paragraph{写卡出错.} 日志区只放得下一个事务，所以\emph{提交记录清除之前不能写下一个事务}：如果写回原位时卡报错，又直接用新事务覆盖描述符和载荷，断电后提交记录就与它们对不上，\code{recover()} 会拒绝挂载。\code{xj.pending} 因此记住上一个事务还剩什么没做：\code{XJ\_CHECKPOINT} 表示已提交、还没写回；\code{XJ\_RETIRE} 表示提交记录写入报错，但可能已经落盘。\code{settle()} 当场重试 3 次，以后每次 \code{xj\_begin()} 再试。成功之前，新的写操作一律返回 $-1$，文件数据也不会绕过日志写出去；读操作则从日志缓冲读到已提交的内容。
 
 \paragraph{崩溃恢复.} \code{recover()} 在 \code{xj\_init()} 里执行，顺序是：读提交记录并校验它自身；读描述符，确认魔数、序号和扇区数与提交记录一致；读载荷，重算整个事务的校验和并与提交记录比较；全部通过才把载荷写回原位、清除提交记录。任何一步不符都丢弃——描述符或载荷写到一半时断电，校验和必然对不上。表~\ref{tab:xj-crash} 列出了各个断电时刻的结局。
 
@@ -475,6 +482,8 @@ xjournal: ready lba=198656 capacity=1024 sectors
 ext2: p2 has no ext superblock
 ext2: p3 ready rw start=215040 sectors=309248 block=4096 groups=2
 \end{txtcode}
+
+随机断电很难覆盖每一个时刻，\file{tools/powercut/run.sh} 则在开发机上逐个扇区地测。它编译真实的 \file{ext2.c}、\file{xjournal.c}、\file{bio.c} 和 mygres 引擎，SD 卡换成记录每次扇区写入的模拟卡，在每个写入点重建断电后的卡，重新挂载并运行 \code{e2fsck -fn}，再核对目录树或数据库是否等于最后一次已确认的状态。恢复过程本身也会再断一次电，还可以注入写卡错误。
 
 （QEMU 镜像的 p2 起点是 133120，所以日志起点是 $133120 + 65536 = 198656$；真机上的数字见第~\ref{sec:ext2-install} 节。）
 
@@ -668,3 +677,5 @@ waltest semantics
 \end{itemize}
 
 这些都是不错的后续练习。其中最有价值的大概是磁盘孤儿链表和 \code{umount}：前者只需要在 superblock 的 \code{s\_last\_orphan} 和 inode 的 \code{dtime} 字段里串一条链，在同一个事务里维护；后者让 \code{VALID\_FS} 能在干净卸载时置回去，开发机就不必每次都做完整检查。
+
+\input{chapters/09-mygres}

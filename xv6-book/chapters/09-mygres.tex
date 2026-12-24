@@ -1,0 +1,281 @@
+\section{mygres：数据库的 WAL 与文件系统日志}
+\label{sec:mygres}
+
+mygres 是 xv6 上一个 PostgreSQL 风格的教学数据库，数据模型只有“整数 key → 整数 value”。它的数据和日志都放在 ext2 分区上，所以一次 SQL 提交会依次经过两层日志：数据库自己的 WAL（write-ahead log），以及第~\ref{sec:ext2} 节的 xjournal。本节用一个具体事务，从 SQL 一直跟到 SD 卡上的扇区，说明这两层各管什么、断电在任意时刻发生会怎样，以及检查点做了哪些工作。
+
+\begin{note}
+  mygres 的源码 \file{user/mygres/main.c} 和说明 \file{doc/mygres.md} 在 \code{rpi3-java} 分支。文中的扇区号、校验和与写入次数来自开发机上的断电测试：用真实的 \file{ext2.c}、\file{xjournal.c}、\file{bio.c} 和 mygres 引擎，SD 卡换成记录每次扇区写入的模拟卡，不是真机上的测量。为了便于阅读，本节把数据库目录写成 \file{/db}，默认安装在 \file{/var/lib/mygres}。
+\end{note}
+
+\subsection{例子与磁盘布局}
+
+全节使用同一个事务（事务 3）。执行之前 \code{key0 = 10}，没有 \code{key3}：
+
+\begin{txtcode}
+BEGIN;
+INSERT INTO kv (key, value) VALUES (3, 40);
+UPDATE kv SET value = 11 WHERE key = 0;
+COMMIT;
+\end{txtcode}
+
+测试用的 ext2 分区从扇区 4096 开始，共 1024 个块，每块 4\,KiB，即 8 个扇区。表~\ref{tab:mygres-layout} 是与这个事务有关的块。
+
+\begin{table}[htbp]
+  \centering
+  \caption{例子中的磁盘布局}
+  \label{tab:mygres-layout}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    块 & 扇区 & 内容 \\
+    \midrule
+    —— & 0--1033 & xjournal：描述符 0--8，内容从 9 开始，提交记录在 1033 \\
+    0、1 & 4098、4104 & 超级块、组描述符，各存一份空闲块数 \\
+    2 & 4112--4119 & 块位图，记录每个数据块是否占用 \\
+    3 & 4120 & inode 位图，记录每个 inode 是否占用 \\
+    4--67 & 4128 起 & inode 表，存放 inode 本身；ino 16--18 在扇区 4135、4136 \\
+    78 & 4720 & \file{main.db} 的文件头，存检查点 LSN \\
+    79 & 4728 & 当前 WAL 段 \file{main.wal.1}（ino 18）的数据 \\
+    80 & 4736 & \file{main.db} 的数据页，存 \code{key0} 等各行 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+数据库有三个文件：\file{main.db}（ino 16）存数据，\file{main.wal}（ino 17）和 \file{main.wal.1}（ino 18）是两个轮流使用的 WAL 段。共享内存里与之对应的是数据块缓存 \code{rows[]}、WAL 缓存 \code{wal\_buf[]} 和脏页标记 \code{dirty[]}。
+
+\subsection{COMMIT 之前：改动只在会话内存里}
+
+执行 \code{INSERT} 和 \code{UPDATE} 时，mygres 只把操作记在\emph{当前会话私有}的 \code{tx->ops[]} 里（\code{tx\_stage()}）。没有 \code{COMMIT}，WAL 里就没有这些改动，更没有提交标志，xjournal 也不会因此写任何东西，见表~\ref{tab:mygres-uncommitted}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{事务执行过程中各处的内容}
+  \label{tab:mygres-uncommitted}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXXX@{}}
+    \toprule
+    执行到 & \code{tx->ops[]}（私有） & 共享内存 \code{rows[]} & WAL \\
+    \midrule
+    \code{BEGIN} & 空 & \code{key0 = 10} & 不变 \\
+    \code{INSERT} & \code{key3 = 40} & \code{key0 = 10}，没有 \code{key3} & 不变 \\
+    \code{UPDATE} & \code{key3 = 40}，\code{key0 = 11} & 仍是 \code{key0 = 10} & 不变 \\
+    \code{COMMIT} & 合成一条 WAL 记录 & \code{key0 = 11}，\code{key3 = 40} & 追加 208 字节并落盘 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+因此断电、会话退出或 \code{ROLLBACK} 都只需丢掉 \code{ops[]}，磁盘上没有东西要清理，别的会话也从来看不到未提交的值。代价是事务大小有限：一个事务最多改 32 个不同的 key，同一个 key 改多次只保留最后的值。
+
+PostgreSQL 的做法不同。它执行每条语句时就生成 WAL 记录、修改共享缓冲区，这些改动可能在提交前已经落盘；但\emph{提交记录}要到 \code{COMMIT} 才写。断电后改动会被重放，由于找不到提交记录，这个事务按中止处理，查询看不到它，留下的旧行以后由 \code{VACUUM} 清理。
+
+\subsection{COMMIT：两层日志，两种提交}
+\label{sec:mygres-commit}
+
+“提交”在这里有两个意思，不要混淆（表~\ref{tab:two-commits}）。
+
+\begin{table}[htbp]
+  \centering
+  \caption{数据库的提交与文件系统的提交}
+  \label{tab:two-commits}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & mygres 的 WAL & xjournal \\
+    \midrule
+    谁在提交 & 数据库事务 & ext2 的一次文件操作 \\
+    触发 & SQL 的 \code{COMMIT} & 会修改元数据的 \code{pwrite()}、\code{ftruncate()} 等 \\
+    记录什么 & 行的新值，如 \code{key0 = 11} & 元数据扇区的完整新内容，如 ino 18 的长度 \\
+    提交的标志 & 整条记录落盘且校验和正确，没有单独的提交记录 & 扇区 1033 的提交记录落盘 \\
+    断电后谁重做 & \code{recover\_database()} & \code{recover()}，挂载时执行 \\
+    保证什么 & 已提交的数据不丢 & 文件系统的结构不会只改一半 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+xjournal 不知道什么是 SQL 事务，它只看到有人在写文件。但 WAL 本身也是文件，追加之后长度从 128 变成 336，这个长度是 inode 里的元数据，要经过 xjournal。所以 xjournal 的提交是 SQL 提交过程中的一步：
+
+\begin{txtcode}
+tx_commit()                      合成 WAL 记录，更新 rows[]
+  flush_group()
+    append_wal()
+      pwrite(main.wal.1)
+        writeblock_data()        记录内容直接写进块 79，不进 xjournal
+        xj_commit()              ino 18 的长度 128 -> 336
+          写描述符和内容，sdflush()
+          写提交记录，sdflush()    <- 从这一刻起，断电也能恢复
+          写回 ino 18 原位，sdflush()，清除提交记录，sdflush()
+      fsync(main.wal.1)
+回复客户端 COMMIT 成功
+\end{txtcode}
+
+整个提交写 28 个扇区，刷盘 5 次。此时 \file{main.db} 还是旧值，它要等检查点才更新。
+
+\paragraph{为什么不直接改 \file{main.db}.} SD 卡只能以扇区为单位写，修改一行也要写它所在的整个数据页。一个事务改了几个不同的页，直接写就要落盘好几处，断电可能只完成一部分。WAL 把这些改动合成一条记录，追加在文件末尾：一次提交只需落盘这一处；多个会话同时提交时还能合成一组，共用一次 \code{fsync}。数据页可以留在内存里，由检查点合并后再写。恢复时也有据可查：记录不完整就当事务没发生，记录完整就重做。
+
+\subsection{断电发生在提交途中}
+
+表~\ref{tab:mygres-cut} 按先后列出断电时刻、卡上的状态和重启后的结果。分界点是 xjournal 的提交记录：在它之前，文件长度仍是 128，恢复程序读不到后面的 208 字节，即使那些字节已经在块 79 里。
+
+\begin{table}[htbp]
+  \centering
+  \caption{断电时刻与重启后的结果}
+  \label{tab:mygres-cut}
+  \small
+  \begin{tabularx}{\linewidth}{@{}p{38mm}Xp{50mm}@{}}
+    \toprule
+    断电发生在 & 卡上的状态 & 重启后 \\
+    \midrule
+    只改了内存 & 什么都没变 & 事务 3 消失，\code{key0 = 10} \\
+    记录写进块 79 & 字节在，但 ino 18 的长度还是 128 & 读不到记录，\code{key0 = 10} \\
+    xj 内容写完，没有提交记录 & 长度仍是 128 & xj 日志作废，\code{key0 = 10} \\
+    \textbf{xj 提交记录落盘} & 长度的新值在 xj 日志里 & xj 恢复长度，WAL 重放，\code{key0 = 11} \\
+    客户端已收到成功 & 长度 336，\file{main.db} 是旧值 & WAL 重放，\code{key0 = 11} \\
+    检查点写了数据页 & 块 80 是新值，LSN 还是 288 & 重放一遍，结果相同 \\
+    检查点写了文件头 & LSN 是 624 & 旧 WAL 记录全部跳过 \\
+    截断写到一半 & 位图和 inode 可能不一致 & xj 把截断做完 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+前三种情况事务消失，但这不算丢失已提交的数据，因为客户端还没有收到 \code{COMMIT} 成功。客户端看到成功的前提是 WAL 已经落盘。介于两者之间的情况，也就是 WAL 已经落盘、回复还没发出时断电，客户端无法知道结果，需要重新连接后查询。
+
+PostgreSQL 默认（\code{synchronous\_commit = on}）遵守同样的规则。设成 \code{off} 时，它不等 WAL 落盘就回复成功，断电可能丢掉最近一小段时间内已经回复的事务，但数据库仍然一致。mygres 没有这个选项。
+
+重启时的顺序是\textbf{先由 xjournal 修好文件系统，再由 WAL 恢复数据库}。顺序不能反：WAL 要通过文件系统才能读到，文件长度不对，记录就读不全。
+
+\subsection{检查点}
+\label{sec:mygres-ckpt}
+
+检查点把脏页写进 \file{main.db}，然后清空不再需要的 WAL。它由独立的 checkpointer 进程执行，\code{COMMIT} 不等它。触发条件是当前 WAL 段达到 64\,KiB，或者有会话执行 \code{CHECKPOINT}。图~\ref{fig:mygres-ckpt} 是它的五个动作，图~\ref{fig:mygres-ckpt-panel} 是前两个动作刚完成时的状态。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm, font=\scriptsize,
+      st/.style={box, font=\scriptsize, minimum height=13mm, text width=23mm, align=center}]
+    \node[st] (s1) at (13,20) {\textbf{1} 拍快照\\拷贝脏页\\记下 LSN 624};
+    \node[st] (s2) at (43,20) {\textbf{2} 切换 WAL 段\\新事务改写\\\file{main.wal}};
+    \node[st] (s3) at (73,20) {\textbf{3} 写数据页\\块 80\\\code{fsync}};
+    \node[st, fill=red!15] (s4) at (103,20) {\textbf{4} 写文件头\\LSN 288→624\\\code{fsync}};
+    \node[st] (s5) at (133,20) {\textbf{5} 截断旧段\\\file{main.wal.1}\\336→0};
+    \foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5} \draw[arr] (\a) -- (\b);
+    \draw[decorate, decoration={brace, amplitude=3pt, mirror}] (1,11) -- node[lab, below=3pt, align=center]{此处断电：LSN 还是 288\\→ 重启时重放 WAL} (90,11);
+    \draw[decorate, decoration={brace, amplitude=3pt, mirror}] (92,11) -- node[lab, below=3pt, align=center]{此处断电：LSN 已是 624\\→ 跳过旧记录，再截断} (145,11);
+  \end{tikzpicture}
+  \caption{检查点的五个动作。文件头落盘之前和之后断电，重启时的处理不同，但结果相同}
+  \label{fig:mygres-ckpt}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.56\linewidth]{figure/mygres-ckpt-panel.pdf}
+  \caption{拍完快照、切换 WAL 段之后，检查点的状态。\code{checkpoint\_lsn} 仍是 288，因为 \file{main.db} 还没有写}
+  \label{fig:mygres-ckpt-panel}
+\end{figure}
+
+这个顺序的每一步都有原因：
+
+\begin{itemize}
+  \item \textbf{先切换段，再写 \file{main.db}.} 写数据页比较慢，这段时间别的会话还要提交。切换后新记录进 \file{main.wal}，旧记录留在 \file{main.wal.1}，两者不混在一起，最后才能把旧段整个清空。数据页从快照写，所以别的会话可以同时修改 \code{rows[]}。
+  \item \textbf{先写数据页，再改 LSN.} 文件头里的 LSN 表示“它之前的记录都已进入 \file{main.db}”。先改 LSN 再写数据页，中间断电，恢复程序就会跳过还没写进去的记录。
+  \item \textbf{最后才截断.} 数据没进 \file{main.db} 之前，WAL 是新值在卡上唯一的一份。先截断就会丢数据。
+\end{itemize}
+
+两个段轮流使用：这次切到 \file{main.wal}、截断 \file{main.wal.1}，下一次反过来。截断失败也不影响数据，下一次检查点会先重试，在旧段清空之前不切换。重启恢复完成后两个段都会截断，并固定从 \file{main.wal} 重新开始写。
+
+\paragraph{怎样知道一个段已经清空.} 没有专门的标志，只看长度：运行时看共享内存里的 \code{seg\_size[]}，断电后看 inode 里的文件长度。“没有用了”和“已清空”是两回事：前者由检查点 LSN 判断，所以即使旧段还没截断，恢复时也会跳过其中的旧记录。
+
+\paragraph{一直没有检查点会怎样.} 已提交的数据不会丢，查询也正常，只是 WAL 不断变长，恢复变慢。64\,KiB 是请求检查点的界限，不是 WAL 的上限；检查点失败后仍接受提交，下次提交再请求。空间用完时，WAL 追加失败，这次提交返回失败，mygres 从卡上重新恢复，恢复会写 \file{main.db} 并清空 WAL；如果恢复也失败，数据库停止服务，文件留着供检查。
+
+表~\ref{tab:mygres-pg-ckpt} 比较了 PostgreSQL 的做法。最大的区别在旧 WAL：PostgreSQL 通常不截断，而是把旧文件改名留给以后覆盖使用，省去反复释放和分配块。重用的文件里会有旧内容，它靠页头里的 LSN 位置和每条记录的 CRC 来识别，读到第一条对不上的记录就认为 WAL 到此结束。
+
+\begin{table}[htbp]
+  \centering
+  \caption{检查点：mygres 与 PostgreSQL}
+  \label{tab:mygres-pg-ckpt}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & mygres & PostgreSQL \\
+    \midrule
+    WAL 文件 & 固定两个段，轮流使用 & 许多个，默认每个 16\,MiB，编号递增 \\
+    何时换文件 & 检查点开始时 & 写满一个就换，与检查点无关 \\
+    检查点位置 & \file{main.db} 的文件头 & 检查点 WAL 记录和 \file{pg\_control} \\
+    旧 WAL & 截断成 0 & 改名重用或删除 \\
+    默认触发 & 段满 64\,KiB，或主动请求 & 每 5 分钟、WAL 量接近 \code{max\_wal\_size}，或主动请求 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{截断 WAL：为什么有 11 份日志}
+\label{sec:mygres-trunc}
+
+检查点的第 5 步只是一次 \code{ftruncate(fd, 0)}，在 ext2 里却要改四个不同的块。调用链如下，右边是记进 xjournal 的扇区数：
+
+\par\bigskip
+\noindent\begin{minipage}{\linewidth}
+\begin{txtcode}
+run_checkpoint()
+  truncate_wal(1, 0)
+    ftruncate(fd, 0)                       系统调用
+      sys_ftruncate() -> filetruncate() -> e2_truncate()
+        ext2truncino()                     tx_begin()
+          truncate_inode()
+            free_block(79)
+              writeblock()                 块位图      8
+              writegd()                    组描述符    1
+              adjust_super_count()         超级块      1
+            writeinode()                   ino 18      1
+          tx_end() -> xj_commit()          共 11 个扇区
+\end{txtcode}
+\end{minipage}
+
+\begin{table}[htbp]
+  \centering
+  \caption{截断 \file{main.wal.1} 时记进日志的 11 个扇区}
+  \label{tab:mygres-11}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXlr@{}}
+    \toprule
+    位置 & 改动 & 扇区 & 份数 \\
+    \midrule
+    块位图（块 2） & 第 9 字节 \code{ff}→\code{7f}，块 79 变为空闲 & 4112--4119 & 8 \\
+    组描述符（块 1） & 空闲块数 943→944 & 4104 & 1 \\
+    超级块（块 0） & 空闲块数 943→944 & 4098 & 1 \\
+    inode 表（块 5） & ino 18 的长度 336→0，指针 79→0 & 4136 & 1 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+块位图只改了 1 个位，却占 8 份。原因在 \code{free\_block()}：它读出整个 4\,KiB 位图块，改一个位，再整块写回；\code{xj\_write()} 按扇区记录，不比较内容有没有变。真正变化的只有扇区 4112。这个文件系统只有 1024 个块，位图的前 128 字节就够用，其余都是填充的 \code{ff}，表示“已占用”，免得不存在的块被分配出去。
+
+inode 位图（块 3）不在其中。它记录哪些 inode 被占用，只有创建或删除文件才会变；截断之后 \file{main.wal.1} 这个文件还在，只是变空了。块 79 里的旧 WAL 字节也没有擦除，但已经没有文件指向它，以后分给别的文件时会被覆盖。
+
+\paragraph{日志写完以后，缓存才更新.} \code{xj\_write()} 把新内容只放在 xj 缓冲里，\code{xj\_commit()} 写完日志和提交记录时，块缓存 bcache 和卡上的原位都还是旧值（图~\ref{fig:mygres-xj-bcache}）。随后 \code{write\_home()} 逐块更新，每一块都是先改缓存、再写卡，顺序是块 2、1、0、5。提前更新缓存是不行的：缓存块一旦写回，未提交的元数据就到了卡上，断电时没有日志可以修复。
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=0.88\textheight,keepaspectratio]{figure/mygres-xj-bcache.pdf}
+  \caption{截断 \file{main.wal.1} 时，xjournal 的提交记录刚落盘。日志里已经是新值，块缓存里黄色的四块等待更新，卡上的原位也还是旧值。绿、蓝、黄、紫、粉色格子依次是行的状态、key、value、事务号和校验和}
+  \label{fig:mygres-xj-bcache}
+\end{figure}
+
+\subsection{没有 xjournal 会怎样}
+
+追加 WAL 只改 ino 18 所在的一个扇区，即使没有 xjournal，在单扇区写入原子的前提下也能恢复。截断则不同，它要改四个块。测试中关掉 xjournal，在位图写回之后、ino 18 写回之前断电，卡上就成了这样：
+
+\begin{itemize}
+  \item 块位图说块 79 空闲，ino 18 却仍指向块 79；
+  \item 挂载时没有日志可以重放，不一致留了下来；
+  \item mygres 启动时再次截断这个段，\code{free\_block()} 发现块 79 已经空闲，返回错误，\code{ftruncate()} 返回 -1，\textbf{数据库无法启动}。
+\end{itemize}
+
+这时 \file{main.db} 里的数据其实是完整的，mygres 的 WAL 也没有做错任何事，问题出在它下面的文件系统。所以数据库的 WAL 不能代替文件系统日志：WAL 保护行数据，前提是能通过文件系统正确地读到它。
+
+\subsection{交互图}
+
+本节的过程另有两张可以操作的图，用浏览器打开即可，数据来自同一组测试：
+
+\begin{itemize}
+  \item \file{doc/svg/mygres\_powercut.svg}：把事务 3 从 \code{COMMIT} 到截断分成 12 步，每一步都可以断电，再逐个动作地观察重启恢复；可以切换有无 xjournal；
+  \item \file{doc/svg/mygres\_zoom.svg}：把 SD 卡逐级放大，从分区到超级块、位图、inode 表、目录项，直到一行数据的二进制。
+\end{itemize}
