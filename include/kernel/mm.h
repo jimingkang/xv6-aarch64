@@ -17,7 +17,8 @@
 // how the page is produced:
 //
 //   anonymous private      zero-filled private page
-//   file      private      private page filled from the file (MAP_PRIVATE)
+//   file      private      read: the page-cache page, read-only (+PTE_COW);
+//                          write: a private copy (MAP_PRIVATE)
 //   anonymous shared       page in the shared page cache, zero-filled
 //   file      shared       page in the shared page cache keyed by inode,
 //                          written back by munmap()/msync()/exit

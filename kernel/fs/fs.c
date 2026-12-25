@@ -621,6 +621,10 @@ iput(struct inode *ip)
 
     release(&itable.lock);
 
+    // An unlinked file is about to be freed and its (dev, inum) reused:
+    // drop its cached pages (nothing maps it: a VMA holds a reference).
+    if(ip->nlink == 0)
+      pcache_truncate(ip, 0);
     ip->iop->evict(ip);
     ip->valid = 0;
 
@@ -1193,6 +1197,7 @@ fs_umount(char *target)
   memset(m, 0, sizeof(*m));
   release(&mtab.lock);
   fs_super_unregister(dev);
+  pcache_purge_dev(dev);
   iput(mp);
   VFSTRACE("umount: target=%s dev=%d complete\n", target, dev);
   return 0;

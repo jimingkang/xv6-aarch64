@@ -963,6 +963,8 @@ sys_open(void)
       end_op();
       return -1;
     }
+    if(omode & O_TRUNC)
+      pcache_truncate(ip, 0);
   }
 
   if((f = filealloc()) == 0){

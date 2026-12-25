@@ -97,9 +97,10 @@ Cortex-A53 没有硬件脏位（DBM 是 ARMv8.1）。共享文件页第一次装
 
 ## 5. 已知限制
 
-- 没有 COW：fork 复制所有已触碰的私有页。
-- pcache 只在页被映射期间存在，不是统一的 page cache：`write()` 不会更新已映射的共享页，mmap 里的修改要 `msync`/`munmap` 后 `read()` 才看得到。
-- 没有 `mprotect`、`mremap`、`madvise`；没有页回收。
+- 没有 `mprotect`、`mremap`、`madvise`；只回收空闲的文件缓存页，不回收匿名页。
 - `/dev/mem` 和 `/dev/fb0` 不支持 read/write，只支持 mmap。
 - `kernel/drivers/media/` 在 `.gitignore` 里（`media/`），所以 unicam.c 的改动不会进 git。
+- `read()`/`write()`、文件 `mmap` 和 `exec` 共用一份页缓存（`kernel/mm/mmap.c`）。`read()` 命中时不再经过文件系统；
+  `write()` 仍直接写到文件系统，再刷新受影响的缓存页，写失败时也会刷新。截断、删除和卸载会清掉旧页，内存不足时回收空闲页。
+  统计见 `/proc/meminfo` 的 `Pcache*`，测试是 `/bin/pcachetest`。
 - 书里“实验分支：引用计数、写时复制与页缓存”一节描述的是 `wip-cow-mmap-ldso` 分支的另一套设计，尚未合入。

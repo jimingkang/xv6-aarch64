@@ -302,9 +302,13 @@ __alloc_pages(int order, void *who)
     // Free pages may be parked on other CPUs' lists, and pages there
     // cannot merge into larger blocks: drain and try once more.
     drain_all_pages();
-    if((pg = rmqueue(order, &from)) == 0){
-      MMTRACE("page: alloc order %d FAILED <- %p\n", order, who);
-      return 0;
+    // Then drop idle page-cache pages (clean copies of file data).
+    while((pg = rmqueue(order, &from)) == 0){
+      if(pcache_reclaim(64 << order) == 0){
+        MMTRACE("page: alloc order %d FAILED <- %p\n", order, who);
+        return 0;
+      }
+      drain_all_pages();
     }
   }
   pg->refcount = 1;
