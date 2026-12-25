@@ -1,252 +1,203 @@
-# mygres：PostgreSQL 风格共享内存、WAL、索引与远程协议
+# mygres：按 PostgreSQL 架构写的小型数据库
 
-`mygres` 是 xv6 上的 PostgreSQL 架构教学实现。它不是完整 PostgreSQL，也不承诺 SQL/catalog 兼容；目标是用当前 VFS、`mmap`、fork、semaphore 和 TCP 栈展示 PostgreSQL 的关键分层：postmaster、backend、匿名主共享区、事务、WAL、共享索引和 frontend/backend wire protocol。
+`mygres` 是 xv6 上的教学数据库。它有多张表、SQL 解析器、共享内存、行锁、快照、磁盘 B-tree、WAL 和组提交，用 PostgreSQL 的网络协议，`psql` 之类的客户端可以直接连。它不是完整的 PostgreSQL，做不到的写法会报错，不会猜着执行。
 
-源代码全部位于 `user/mygres/`：
+## 代码结构
 
-| 文件 | 作用 |
-|---|---|
-| `main.c` | 存储引擎、WAL、共享索引、postmaster、IPC 客户端和 pgwire |
-| `mygresd.c` | `/bin/mygresd` 入口，exec `/bin/mygres server` |
+目录和 PostgreSQL 的 `src/backend` 一一对应，都在 `user/mygres/` 下：
 
-## 与 PostgreSQL 官方源码的对应关系
+| 目录 | 文件 | 作用 | PostgreSQL 中的对应 |
+|---|---|---|---|
+| `postmaster/` | `postmaster.c` | 启动、监视、重启所有服务进程 | `postmaster/postmaster.c` |
+| | `checkpointer.c` | 检查点进程、定时器进程 | `postmaster/checkpointer.c` |
+| | `listener.c` | 监听 TCP 5432，每个连接 fork 一个 backend | `postmaster.c` 的 `ServerLoop` |
+| `libpq/` | `pqcomm.c` | 消息收发和缓冲 | `libpq/pqcomm.c` |
+| | `auth.c` | SCRAM-SHA-256 登录 | `libpq/auth-scram.c` |
+| `tcop/` | `postgres.c` | 收查询，调解析器和执行器，管事务状态 | `tcop/postgres.c` |
+| `parser/` | `scan.c` | 词法：文本 → 记号 | `parser/scan.l` |
+| | `gram.c` | 语法：记号 → 语句 | `parser/gram.y` |
+| | `analyze.c` | 语义：找到表、列、函数，定类型 | `parser/analyze.c` |
+| `executor/` | `executor.c` | 执行 SELECT、INSERT、UPDATE、DELETE | `executor/` |
+| | `expr.c` | 表达式求值 | `executor/execExpr*.c` |
+| `catalog/` | `catalog.c` | 系统表 `pg_class`、`pg_attribute` | `catalog/` |
+| `access/` | `heap.c` | 按快照读行、锁行、改行 | `access/heap/` |
+| | `nbtree.c` | B-tree 索引 | `access/nbtree/` |
+| | `xact.c` | 事务开始、提交、放弃 | `access/transam/xact.c` |
+| | `xlog.c` | WAL、组提交、检查点、恢复 | `access/transam/xlog.c` |
+| | `upgrade.c` | 转换旧版数据库 | `pg_upgrade` |
+| | `kv.c` | 命令行对 `kv` 表的读写 | 无 |
+| `storage/` | `shmem.c` | 建共享内存 | `storage/ipc/ipci.c` |
+| | `procarray.c` | 快照和旧版本 | `storage/ipc/procarray.c` |
+| | `lock.c` | 行锁、死锁检测 | `storage/lmgr/` |
+| | `ipc.c` | 本机命令行和服务之间的通道 | 无（PostgreSQL 用 Unix 套接字） |
+| `utils/` | `error.c`、`memory.c`、`value.c` | 错误、语句内存、列值 | `utils/` |
+| `bin/` | `mygres.c`、`mygresd.c` | 命令行、服务入口 | `src/bin` |
 
-本实现按 PostgreSQL `src/` 的职责边界取舍，而不是逐函数移植：
+`mygres.h` 放磁盘和共享内存里的结构，`nodes.h` 放解析器和执行器用的结构。
 
-| mygres 代码 | PostgreSQL 对应目录/入口 | 当前承担的职责 |
+### 与 mini_pg 的关系
+
+分层、多列的表、系统表和行锁表参考了 [mini_pg](https://github.com/jimingkang/mini_pg)。主要差别：
+
+| | mini_pg | mygres |
 |---|---|---|
-| `run_postmaster()` | [`src/backend/postmaster/postmaster.c`](https://github.com/postgres/postgres/blob/master/src/backend/postmaster/postmaster.c) | 建共享区、派生 backend、管理 listener |
-| `create_postmaster_database()` | [`src/backend/storage/ipc/ipci.c`](https://github.com/postgres/postgres/blob/master/src/backend/storage/ipc/ipci.c) 的 `CreateSharedMemoryAndSemaphores()` | 计算并初始化主共享区 |
-| `pgwire_listener_loop()`、`pgwire_connection()` | [`src/backend/libpq/pqcomm.c`](https://github.com/postgres/postgres/blob/master/src/backend/libpq/pqcomm.c) | listen/accept、消息 framing、frontend/backend I/O |
-| `pg_execute_query()` | [`src/backend/tcop/postgres.c`](https://github.com/postgres/postgres/blob/master/src/backend/tcop/postgres.c) | traffic-cop 主循环和事务状态 |
-| `flush_group()`、`redo_wal()`、`run_checkpoint()` | [`src/backend/access/transam/xlog.c`](https://github.com/postgres/postgres/blob/master/src/backend/access/transam/xlog.c) | 组提交、checkpoint 与 startup REDO 的最小版本 |
-| `shm_state.rows/index` | [`src/backend/storage/buffer`](https://github.com/postgres/postgres/tree/master/src/backend/storage/buffer)、[`src/backend/access/hash`](https://github.com/postgres/postgres/tree/master/src/backend/access/hash) | 共享 buffer 与可重建索引 |
+| 数据、锁、事务状态 | 在单个进程的私有内存里 | 全部在共享内存里，所有 backend 看到同一份 |
+| 解析器 | 返回写死的结果，不看 SQL 内容 | 真正解析，错误带位置 |
+| 旧版本 | 每行带 `xmin`/`xmax`，旧行留在表里 | 每行带 `xmin`，旧行移到共享内存的 undo 环 |
+| 类型 | INT4、FLOAT、BOOL、TEXT、DATE | integer、bigint、boolean、text |
 
-PostgreSQL 官方注释特别强调：postmaster 创建共享内存和 semaphore，但通常不参与 lock manager 或共享数据操作；收到连接后立即 fork，由子进程认证并成为 backend。mygres 也让 postmaster 只负责创建/监督，数据库操作由本地 worker 或远程连接 backend 执行。`checkpointer_loop()` 对应 [`checkpointer.c`](https://github.com/postgres/postgres/blob/master/src/backend/postmaster/checkpointer.c)。
-
-## 进程与共享内存模型
+## 进程和共享内存
 
 ```text
 /bin/mygresd 4
-        │ exec /bin/mygres server 4
-        ▼
-┌──────────────────── postmaster ────────────────────┐
-│ mmap(MAP_SHARED | MAP_ANONYMOUS)                  │
-│   └─ shm_state: buffer rows + hash index + lock   │
-│                                                   │
-│ fork backend 0 ── wait(request_sem[0])            │
-│ fork backend 1 ── wait(request_sem[1])            │
-│ fork backend 2 ── wait(request_sem[2])            │
-│ fork backend 3 ── wait(request_sem[3])            │
-│ fork checkpointer ── 独占 main.db 的写入         │
-│ fork pgwire listener ── TCP :5432                 │
-│       └─ accept + fork monitor ── fork backend    │
-│ fork reaper ── postmaster 死亡时清理其余进程     │
-└───────────────────────────────────────────────────┘
+   │ exec /bin/mygres server 4
+   ▼
+postmaster ── mmap(MAP_SHARED | MAP_ANONYMOUS)，然后 fork：
+   ├─ worker 0..3     执行本机命令行的请求
+   ├─ checkpointer    唯一写 main.db 和索引文件的进程
+   ├─ timer           每 300 秒请求一次检查点
+   ├─ listener        accept，每个连接 fork 一个 monitor，monitor 再 fork backend
+   └─ reaper          postmaster 被杀时清理其余进程
 ```
 
-主共享区没有文件名，也不会被独立启动的客户端映射。它由 postmaster 在 fork 前创建，backend 继承相同的共享物理页。这与 PostgreSQL 在常见 Unix 平台上的主共享区模型一致。
+共享内存约 7 MB：全部的行、B-tree 页、WAL 缓冲、每个 backend 未提交的改动（同时就是行锁）、undo 环、系统表缓存。它没有文件名，只由 fork 继承。一把自旋锁保护它，持锁时不做文件读写。
 
-当前 xv6 尚无 Unix-domain socket，因此 `/var/run/mygres.ipc` 是一个一页大小的命名 rendezvous 区：它仅保存请求槽、响应槽和内核 semaphore handle，不保存数据库 buffer 或索引。客户端原子领取空闲槽，提交请求后睡在 response semaphore；backend 睡在 request semaphore，不进行轮询。
+**自动重启**：任何一个服务进程意外死亡，共享内存都可能停在改了一半的状态。postmaster 会停掉其余进程，丢弃这块内存，从磁盘恢复，再重新启动。已提交的数据不丢，客户端的连接会断开。连续 5 次在 5 秒内又死掉（例如端口被占用），或者恢复失败，就放弃并退出。
 
-旧版 `/var/lib/mygres/main.shm` 已取消，`mygres init` 会清理该迁移遗留文件。
-
-## 持久文件
-
-默认数据库目录是 `/var/lib/mygres`：
-
-| 文件 | 作用 |
-|---|---|
-| `main.db` | 4 KiB 数据库头以及 1024 个固定长度 heap row |
-| `main.wal`、`main.wal.1` | 只追加的 REDO 记录流，每个已提交事务一条；两个段在 checkpoint 时轮换 |
-
-权威状态是 **heap 加上 `checkpoint_lsn` 之后的 WAL**：提交只写 WAL，heap 可以落后。匿名共享区是可重建 cache。postmaster 启动时先把 heap 读入 buffer，再在其上回放 WAL，校验后重建 2048-bucket 哈希索引，最后做一次 checkpoint。
-
-## 启动和本地客户端
+## 使用
 
 ```sh
-/bin/mygres init
+/bin/mygres init          # 清空并新建数据库
 /bin/mygresd 4 &
 /bin/mygres status
-/bin/mygres put 10 1000
+/bin/mygres put 10 -1000  # 表 kv 的快捷命令：有则改、无则加
 /bin/mygres get 10
-/bin/mygres scan
-/bin/mygres check
-/bin/mygres stats
-/bin/mygres checkpoint
+/bin/mygres shell
+/bin/mygres check         # 检查内存、索引和磁盘是否一致
+/bin/mygres passwd root   # 设置密码，从标准输入读
 ```
-
-交互事务仍在客户端私有内存中暂存操作；COMMIT 时把整个修改集交给一个 backend：
-
-```text
-$ /bin/mygres shell
-mygres=# BEGIN
-mygres=*# PUT 1 100
-mygres=*# PUT 2 200
-mygres=*# GET 1
-mygres=*# COMMIT
-mygres=# QUIT
-```
-
-## WAL 提交和恢复
-
-### 记录格式和 LSN
-
-每个事务是一条变长记录：48 字节头（magic、长度、LSN、txid、提交后行数、操作数、校验和），后接每个操作 80 字节的最终 row image。单行提交占 128 字节，最多 32 个操作。
-
-LSN 是记录在“无限长逻辑日志”中的字节位置，只增不减；checkpoint 截断文件后 LSN 继续增长。每条记录的 LSN 必须等于上一条的 `lsn + length`，因此缺失或错位的记录能被发现。数据库头里的 `checkpoint_lsn` 表示：LSN 小于它的记录都已写进 heap。
-
-### 组提交
-
-```text
-backend（持共享锁）                        leader（不持锁）
-  生成 row image、txid、LSN
-  记录放进共享 WAL buffer
-  更新共享 rows/index，标记脏页
-  没有人在写盘？── 是 ──► 自己当 leader ──► pwrite 整个 buffer
-        │ 否                                 fsync   ← 整组的 durable commit point
-        ▼                                    推进 durable_txid，唤醒整组
-  睡在自己的 semaphore 上，等落盘后才回复客户端
-```
-
-leader 写盘时，新来的提交进入另一个 buffer，组成下一组。一次 `fsync` 覆盖多少事务取决于并发度；没有并发时每组就是一个事务。`mygres stats` 中 `commits / wal-flushes` 就是平均组大小。
-
-共享 rows 在落盘前就已更新，所以读操作会检查该行的 txid（key 不存在时检查最近一次删除的 txid），尚未持久化就先等待。这样客户端不会读到断电后又消失的值。
-
-写入失败时，整组都返回失败，日志截回原长度，由 checkpointer 从磁盘重新加载共享内存，期间拒绝请求。如果截断也失败，或文件长度与内存记录不符，日志状态就不可知，数据库停止服务，直到 `mygres recover` 或重启成功恢复。
-
-### checkpointer 进程
-
-运行期间只有 checkpointer 写 `main.db`。当前段达到 64 KiB（`WAL_CHECKPOINT_BYTES`）或执行 `mygres checkpoint` 时：
-
-```text
-1. 持锁瞬间：复制脏页，记下 checkpoint LSN，新记录改写另一个段
-2. 把旧段中剩余的记录落盘                先写日志，再写数据页
-3. pwrite 脏页，fsync(main.db)           断电：旧 checkpoint_lsn 仍会回放两个段
-4. pwrite 数据库头，fsync(main.db)       有效字段在一个扇区内，原子；旧段已多余
-5. truncate + fsync(旧段)                断电：REDO 跳过旧段
-```
-
-第 3 步起提交照常进行。checkpoint 失败不影响已完成的提交：旧段保留，脏页重新标记，下次重试。`check` 和 `recover` 也由 checkpointer 执行，因此它们看到的磁盘文件不会同时被改动。
-
-### 断电或进程死亡时会丢什么
-
-| 当时的状态 | 客户端 | 重启后 |
-|---|---|---|
-| WAL 和脏页都未落盘 | 没有收到成功 | 整个事务消失，数据库仍一致 |
-| WAL 已落盘，脏页未落盘 | 可能已收到成功 | REDO 恢复 |
-| checkpoint 写到一半 | 可能已收到成功 | REDO 恢复 |
-
-没有收到回复的提交结果是未知的：WAL 可能刚好已经落盘。
-
-任何服务进程异常退出，都可能让共享内存停在改了一半的状态，所以整个服务停止，脏页直接丢弃，下次启动时从日志恢复。远程连接的 backend 不是 postmaster 的子进程，由各自的 monitor 监视。postmaster 自己被杀时，reaper 从管道读到 EOF，清理其余进程，避免孤儿进程占用 5432 端口或继续写文件。
-
-### 恢复
-
-记录保存最终 row image，所以 REDO 是幂等的，恢复途中再次断电只需重来。各种情况的处理：
-
-| 情况 | 处理 |
-|---|---|
-| 末尾有不完整的记录 | 未完成的追加，丢弃 |
-| 校验失败的位置之后还有有效记录 | 日志中部损坏，拒绝启动，保留文件 |
-| 读取时发生 I/O 错误 | 拒绝启动，保留文件；不会当成日志结尾 |
-| LSN 不连续 | 拒绝启动，保留文件 |
-
-`prepare` 是一次普通提交，但自己不请求 checkpoint，用来模拟提交点之后、heap 落盘之前的断电：
-
-```sh
-/bin/mygres prepare 7 700
-# 断电重启；postmaster 在开放客户端前执行 REDO
-/bin/mygresd 4 &
-/bin/mygres get 7
-```
-
-`recover` 在运行中重新从磁盘加载 heap 并回放 WAL。
-
-### 从旧版本升级
-
-当前格式是版本 3。版本 2（单个追加段）会自动升级，未回放的 WAL 也能处理。版本 1 的 WAL 是一页反复覆盖的记录。`mygresd` 打开版本 1 的数据库时，如果 WAL 为空会自动升级；如果有未处理的 WAL，则拒绝启动，需要先用旧版 `mygresd` 启动一次完成恢复。升级后旧版程序无法再打开。
-
-## PostgreSQL 客户端协议
-
-pgwire listener 监听 TCP 5432，支持 PostgreSQL protocol 3.0 的 StartupMessage、SSL/GSS 明文回退、trust authentication、ParameterStatus、BackendKeyData、ReadyForQuery、Simple Query，以及 Parse/Bind/Describe/Execute/Close/Flush/Sync 扩展查询流程。结果消息包括 RowDescription、DataRow、CommandComplete、ErrorResponse 和 Terminate。每个远程连接 fork 独立 backend，继承 postmaster 的匿名主共享区。
 
 ```sh
 psql "host=<rpi-ip> port=5432 user=root dbname=mygres sslmode=disable"
 ```
 
-当前 SQL 子集：
+### 登录
+
+`mygres passwd 用户名` 之后，所有 SQL 连接都要登录；一个用户都没有时不需要登录。`mygres dropuser 用户名` 删除用户。改动对新连接马上生效，不用重启。
+
+登录用 SCRAM-SHA-256：密码不经过网络，`pg_auth` 里也只有盐和派生的密钥。用户不存在和密码错误的回复相同（`28P01`）。文件读不出来时拒绝所有人。连接本身没有加密（没有 TLS），本机命令行不需要密码。
+
+## SQL
 
 ```sql
-CREATE TABLE kv (key integer primary key, value bigint);
-INSERT INTO kv (key, value) VALUES (1, 100);
-SELECT key, value FROM kv;
-SELECT key, value FROM kv WHERE key = 1;
-UPDATE kv SET value = 200 WHERE key = 1;
-DELETE FROM kv WHERE key = 1;
-BEGIN;
-COMMIT;
-ROLLBACK;
-SELECT version();
+CREATE TABLE users (id integer PRIMARY KEY, name text NOT NULL, age int, ok boolean);
+INSERT INTO users VALUES (1, 'ann', 30, true), (2, 'bob', NULL, false);
+SELECT name, age + 1 AS next FROM users WHERE name LIKE 'a%' OR age IS NULL ORDER BY age DESC LIMIT 10;
+SELECT count(*), sum(age), min(name) FROM users WHERE id BETWEEN 1 AND 100;
+UPDATE users SET age = age + 1 WHERE id IN (1, 2);
+SELECT * FROM users WHERE id = 1 FOR UPDATE;
+DROP TABLE users;
 ```
 
-扩展查询当前支持一条活动 prepared statement/portal、最多 16 个参数、文本结果，以及 `int2/int4/int8` 的文本或二进制输入参数。这足以让常见客户端完成基本参数化 CRUD，但不是完整 PostgreSQL：prepared-statement cache、多 portal、二进制结果、TLS、SCRAM、系统 catalog 和完整 SQL parser 尚未实现；遇到这些能力时客户端应回退到文本/Simple Query。
+| | 支持 |
+|---|---|
+| 类型 | `integer`、`bigint`、`boolean`、`text`（也接受 `varchar`，不带长度） |
+| 约束 | `NOT NULL`；`PRIMARY KEY`，只能是一个整数列 |
+| 运算 | `+ - * / %`、比较、`AND OR NOT`、`IS NULL`、`IN`、`BETWEEN`、`LIKE`、`\|\|`、`::类型`、`CAST` |
+| 函数 | `count sum min max`、`length lower upper`、`version current_database current_schema pg_backend_pid set_config` |
+| 语句 | 上面这些，加上 `BEGIN COMMIT ROLLBACK SET SHOW` |
+| 协议 | 简单查询（一次可发多条）、扩展查询、命名的预备语句、文本和二进制的参数与结果 |
 
-## 事务隔离级别
+- 整数运算溢出、除以零、类型不符都报错，SQLSTATE 和 PostgreSQL 一致。`NULL` 按三值逻辑处理。
+- 主键条件（`=`、`<`、`BETWEEN`、`IN` 等）变成 B-tree 上的一段范围，只读这一段；其他条件逐行检查。
+- 不支持：JOIN、GROUP BY、子查询、DISTINCT、小数和日期、DEFAULT、UNIQUE、外键、ALTER TABLE、CREATE INDEX、RETURNING、SAVEPOINT。用到时报 `0A000`。
+- `CREATE TABLE` 和 `DROP TABLE` 单独提交，不能放在 `BEGIN` 里。
 
-隔离级别决定一个事务能看到别的会话的哪些改动。SQL 客户端可以按事务选择：
+事务中任何一条语句出错，改动和锁立即放弃，之后的语句都返回 `25P02`，直到 `ROLLBACK`；这时 `COMMIT` 也只会回滚。
 
-```sql
-BEGIN ISOLATION LEVEL READ UNCOMMITTED;      -- 也可以写 START TRANSACTION ...
-SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;   -- 只能在事务的第一条查询之前
-SET default_transaction_isolation = 'repeatable read';   -- 本会话以后的事务
-SHOW transaction_isolation;
+## 事务
+
+### 行锁
+
+`UPDATE`、`DELETE`、`INSERT` 和 `SELECT ... FOR UPDATE` 会锁住涉及的主键，直到事务结束。后来的写者睡眠等待；读者从不等待。
+
+等到锁以后，用最新的行重新检查 `WHERE`，再计算新值，所以几个会话同时 `value = value + 1` 不会丢更新。互相等待形成环时，最后加入的那个收到 `40P01`，其他的继续。
+
+锁就是共享内存里 `staged[]` 的一条记录，记录同时保存改后的行。它不写 WAL，断电后自然消失。
+
+### 快照和旧版本
+
+提交改掉一行时，旧的行放进 undo 环。快照只是一个事务号：看当前行时，如果它比快照新，就到 undo 环里找旧版本。不需要复制整张表。环里最多 4096 个旧版本；太旧的快照读不到时报 `72000`，不会给出错误的结果。
+
+| 隔离级别 | 读到什么 | 遇到别人已提交的改动 |
+|---|---|---|
+| `READ UNCOMMITTED` | 最新的行，加上所有会话未提交的改动 | 用最新的行继续 |
+| `READ COMMITTED`（默认） | 每条语句开始时已提交的行 | 用最新的行继续 |
+| `REPEATABLE READ` | 第一条查询时的快照 | 要改的行变过：`40001` |
+| `SERIALIZABLE` | 同上 | 再加上提交时检查读过的范围：`40001` |
+
+收到 `40001` 后，客户端应从 `BEGIN` 重做整个事务。`SERIALIZABLE` 最多分别记 32 段读过的范围，再多就把任何改动都当作冲突。
+
+和 PostgreSQL 不同：这里的 `READ UNCOMMITTED` 真的能读到未提交的数据，PostgreSQL 会按 `READ COMMITTED` 处理。写语句除外，它们总是等已提交的行。
+
+## 存储
+
+数据目录是 `/var/lib/mygres/base`：
+
+| 文件 | 内容 |
+|---|---|
+| `main.db` | 一页文件头，加上 32768 个 128 字节的行，所有表共用 |
+| `main.idx.0`、`main.idx.1` | B-tree 的两份副本，轮流写 |
+| `main.wal`、`main.wal.1` | 只追加的日志，两段轮流用 |
+| `pg_auth` | 登录用户 |
+
+索引的键是（表号，主键）。没有主键的表用内部行号。每个检查点写另一份索引副本，写完后文件头记下它对应的 LSN；启动时只用和 `main.db` 文件头一致的那份，都不一致就从行重建。写副本前先把它的旧文件头作废，否则断电后会出现“旧头加新页”的混合。
+
+### 提交
+
+```text
+backend（持共享锁）                      leader（不持锁）
+  生成日志记录，分配事务号和 LSN
+  放进共享 WAL 缓冲，更新内存中的行和索引
+  没有人在写盘？── 是 ─► 自己当 leader ─► pwrite 整个缓冲，fsync   ← 提交点
+        │ 否                            唤醒整组
+        ▼
+  睡眠，落盘后才回复客户端
 ```
 
-| 级别 | 读到什么 | COMMIT 时检查 | 仍可能出现 |
-| --- | --- | --- | --- |
-| `READ UNCOMMITTED` | 共享内存里的最新行，加上所有会话未提交的改动 | 无 | 脏读、不可重复读、丢失更新 |
-| `READ COMMITTED`（默认） | 每条语句开始时已提交、已落盘的行 | 无 | 不可重复读、丢失更新 |
-| `REPEATABLE READ` | 事务第一条语句时的快照 | 要写的行是否已被改过 | 写偏斜 |
-| `SERIALIZABLE` | 同一个快照 | 要写的行和读过的行是否已被改过 | 无 |
+一次 `fsync` 可以覆盖多个事务。结果依赖还没落盘的事务时，要等它落盘才回复，所以客户端不会读到断电后又消失的值。
 
-任何级别都能看到自己未提交的改动。
+写日志失败时整组返回失败，内存从磁盘重新加载；加载前开始的事务收到 `40001`。
 
-- **读未提交**：会话每执行一条 `INSERT`/`UPDATE`/`DELETE`，除了记在自己的 `tx->ops[]`，还在共享内存的 `staged[]` 里登记一份，只有这个级别会去读。几个会话同时改同一个 key 时，看到最后改的那个。`COMMIT`、`ROLLBACK` 或断开连接时清除。`staged[]` 从不写进 WAL，所以断电后不会留下未提交的数据。
-- **快照**：没有保存行的多个版本，而是把 1024 行（64 KiB）整个复制到会话的私有内存。表小，这样最简单。
-- **冲突**：先提交的成功，后提交的收到 SQLSTATE `40001`，它的改动全部放弃，客户端应从 `BEGIN` 重做整个事务。事务之间没有行锁，不会互相等待，也就没有死锁。
-- **可串行化**：提交时如果读过的内容都没变，这个事务就等于在提交那一刻一口气执行完。最多单独记录 32 个读过的 key，超过后或读过整张表后，表里任何改动都算冲突。只读事务不会冲突。
-- `COMMIT` 失败后事务总是结束，不能再次 `COMMIT`。
+### 检查点
 
-与 PostgreSQL 的差别：PostgreSQL 的 `READ UNCOMMITTED` 实际按 `READ COMMITTED` 执行，不会脏读；它在 `UPDATE` 时就检查冲突并等待行锁，mygres 到 `COMMIT` 才检查。
+日志段达到 64 KiB，或者距上次 300 秒且有改动，或者执行 `mygres checkpoint` 时：
 
-`mygres shell` 只有 `READ COMMITTED`，它暂存的改动在客户端进程里，其他会话在任何级别下都看不到。
+1. 持锁复制脏页，记下 LSN，新记录改写另一段。
+2. 旧段剩余的记录落盘。
+3. 写脏的行页，fsync；写索引副本，fsync。
+4. 写 `main.db` 文件头，fsync。它在一个扇区内，是原子的。
+5. 清空旧日志段。
 
-测试（从客户端一侧按 PostgreSQL 协议检查）：
+任何一步之间断电，都从旧的 LSN 重放日志。重放写入的是最终的行，重复做也没关系。日志末尾不完整的记录丢弃；中间损坏、LSN 不连续或读出错时拒绝启动，保留文件。
+
+### 从旧版本升级
+
+首次启动时，如果没有新数据库而有旧的 `/var/lib/mygres/main.db`（版本 1 到 3），会自动转换到 `base/`，包括日志里还没写回的提交。旧文件只读不改，确认无误后可以手工删除。键现在是有符号整数，大于 2147483647 的旧键不能转换，会报错并停下。
+
+## 测试
 
 ```sh
-tools/mygres/run.sh                       # 在开发机上编译引擎并测试
-tools/mygres/isolation.py <rpi-ip> 5432   # 测试 xv6 上的 mygresd，会改写 key 1-9 和 100-139
+tools/mygres/run.sh                    # 开发机：隔离、锁、SQL、杀进程、登录
+tools/mygres/test.py <rpi-ip> 5432     # 连到 xv6，只跑 SQL 部分，会改写 kv 表
+tools/powercut/run.sh                  # 在每次扇区写入处断电，再检查文件系统和数据库
 ```
 
-## 并发压力测试
+## 限制
 
-```sh
-/bin/mygres stress 8 100
-```
-
-测试进程并发领取 IPC 槽，固定 backend 在匿名共享区上串行提交 WAL，最后检查共享 row 的校验和与行数，并确认所有非脏页与磁盘 heap 完全一致。
-
-## 当前边界和后续后台进程
-
-- 数据模型只有 `uint32 key -> uint64 value`。
-- 最多 4 个本地 worker 和 12 个远程连接，这也是组提交的上限。
-- WAL 只有两个轮换的段，没有归档或流复制。
-- checkpoint 只按日志大小触发，没有定时触发。
-- 没有 `postmaster.pid` 之类的互斥，不要同时启动两个 `mygresd`，也不要在其运行时执行 `init`。
-- 没有 MVCC 行版本、行锁和 VACUUM；快照是整表复制。
-- 索引只是共享内存哈希表，重启时重建，不是磁盘 B-tree。
-- 服务进程死亡后不会自动重启，需要重新执行 `mygresd`。
-- IPC 槽不具备 PostgreSQL 完整的 backend crash 清理；客户端持槽时被强杀可能需要重启 postmaster。
-
-下一步可以增加 autovacuum、磁盘 B-tree 和 MVCC。
+- 所有表合计 32768 行，每行的列最多 96 字节，最多 32 张表、每表 16 列。
+- 一个事务最多改或锁 64 行，超过报 `54000`。所以大表要分批 `DELETE`；`DROP TABLE` 不受限制。
+- 最多 12 个 SQL 连接。
+- 正在被别的事务改的表也能 `DROP`；那个事务提交时会报错。
+- 每次提交至少一次 `fsync`，速度由存储卡决定。
+- 不要同时启动两个 `mygresd`，也不要在运行时执行 `init`。

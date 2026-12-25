@@ -644,12 +644,16 @@ $U/_camserver: $U/camserver.o $U/camproc.o $U/jpeg.o $(ULIB) $(USER_LINK_STAMP)
 
 # PostgreSQL-style teaching database.  Keep the complete implementation in
 # user/mygres while installing the familiar flat /bin names in rootfs.
-$U/_mygres: $U/mygres/main.o $(ULIB) $(USER_LINK_STAMP)
+MYGRES_OBJS = $(patsubst %.c,%.o,$(filter-out $U/mygres/bin/mygresd.c,\
+	$(wildcard $U/mygres/*/*.c)))
+$(MYGRES_OBJS): $U/mygres/mygres.h $U/mygres/nodes.h $U/mygres/libpq/libpq.h
+$U/_mygres: $(MYGRES_OBJS) $(ULIB) $(USER_LINK_STAMP)
 	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e main -o $@ $(filter-out $(USER_LINK_STAMP),$^)
-	$(OBJDUMP) -S $@ > $U/mygres/main.asm
-	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/mygres/main.sym
+	$(OBJDUMP) -S $@ > $U/mygres/mygres.asm
+	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/mygres/mygres.sym
+	$(OBJCOPY) --strip-debug $@	# fs.img holds files up to 268 KiB
 
-$U/_mygresd: $U/mygres/mygresd.o $(ULIB) $(USER_LINK_STAMP)
+$U/_mygresd: $U/mygres/bin/mygresd.o $(ULIB) $(USER_LINK_STAMP)
 	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e main -o $@ $(filter-out $(USER_LINK_STAMP),$^)
 	$(OBJDUMP) -S $@ > $U/mygres/mygresd.asm
 	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/mygres/mygresd.sym

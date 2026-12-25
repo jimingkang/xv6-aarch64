@@ -1,60 +1,14 @@
-#!/usr/bin/env python3
-"""What each mygres isolation level may and may not see, tested over the
-PostgreSQL protocol.  isolation.py HOST PORT | isolation.py --local DIR"""
-import os, random, shutil, signal, socket, struct, subprocess, sys, threading, time
+"""What each mygres isolation level may and may not see, and how writers wait for
+each other.  Run by test.py."""
+import random, threading, time
+import pg
+from pg import check
 
 RU, RC, RR, SER = "read uncommitted", "read committed", "repeatable read", "serializable"
-where = None
-failures = 0
 
 
-class Session:
-    def __init__(self):
-        for _ in range(100):
-            try:
-                self.s = socket.create_connection(where, 30)
-                self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                body = struct.pack("!I", 196608) + b"user\0test\0\0"
-                self.s.sendall(struct.pack("!I", len(body) + 4) + body)
-                self.buf = b""
-                self.reply()
-                return
-            except OSError:
-                time.sleep(0.1)
-        raise SystemExit("cannot connect to %s:%d" % where)
-
-    def take(self, n):
-        while len(self.buf) < n:
-            d = self.s.recv(65536)
-            if not d:
-                raise OSError("server closed the connection")
-            self.buf += d
-        r, self.buf = self.buf[:n], self.buf[n:]
-        return r
-
-    def reply(self):
-        rows, error = [], None
-        while True:
-            t = self.take(1)
-            b = self.take(struct.unpack("!I", self.take(4))[0] - 4)
-            if t == b"D":
-                p, row = 2, []
-                for _ in range(struct.unpack("!H", b[:2])[0]):
-                    n = struct.unpack("!i", b[p:p + 4])[0]
-                    row.append(b[p + 4:p + 4 + n].decode())
-                    p += 4 + n
-                rows.append(row)
-            elif t == b"E":
-                error = next(f[1:].decode() for f in b.split(b"\0") if f[:1] == b"C")
-            elif t == b"Z":
-                self.in_tx = b == b"T"
-                return error or rows
-
-    def q(self, sql):
-        """The rows, or the SQLSTATE of the error."""
-        self.s.sendall(b"Q" + struct.pack("!I", len(sql) + 5) + sql.encode() + b"\0")
-        return self.reply()
-
+class Session(pg.Session):
+    """With helpers for the table kv."""
     def begin(self, level):
         return self.q("BEGIN ISOLATION LEVEL " + level.upper())
 
@@ -63,27 +17,24 @@ class Session:
         return r if isinstance(r, str) else int(r[0][1]) if r else None
 
     def scan(self, lo=1, hi=9):
-        r = self.q("SELECT key, value FROM kv")
-        return r if isinstance(r, str) else {int(k): int(v) for k, v in r if lo <= int(k) <= hi}
+        r = self.q("SELECT key, value FROM kv WHERE key BETWEEN %d AND %d" % (lo, hi))
+        return r if isinstance(r, str) else {int(k): int(v) for k, v in r}
 
     def put(self, key, value):
-        return self.q("UPDATE kv SET value = %d WHERE key = %d" % (value, key))
+        r = self.q("UPDATE kv SET value = %d WHERE key = %d" % (value, key))
+        return r if r or self.tag == "UPDATE 1" else self.insert(key, value)
+
+    def insert(self, key, value):
+        return self.q("INSERT INTO kv (key, value) VALUES (%d, %d)" % (key, value))
+
+    def add(self, key, n):
+        return self.q("UPDATE kv SET value = value + %d WHERE key = %d" % (n, key))
 
     def delete(self, key):
         return self.q("DELETE FROM kv WHERE key = %d" % key)
 
-    def close(self):
-        self.s.close()
 
-
-def check(what, got, want):
-    global failures
-    if got != want:
-        failures += 1
-        print("FAIL %s: got %r, expected %r" % (what, got, want))
-
-
-def reset(s, **_):
+def reset(s):
     for k in range(1, 10):
         s.delete(k)
     s.put(1, 10)
@@ -105,22 +56,17 @@ def dirty_reads(a, b):
         a.q("ROLLBACK")
         check(level + ": after rollback", b.scan(), {1: 10, 2: 20})
         check(level + ": commit", b.q("COMMIT"), [])
-    # Two uncommitted changes of one key: the newest is the visible one.
     c = Session()
-    a.begin(RC); b.begin(RC)
-    a.put(1, 50); b.put(1, 60); a.put(2, 70)
+    a.begin(RC)
+    a.put(1, 50); a.put(2, 70)
     c.q("SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ UNCOMMITTED")
-    check("newest uncommitted change", c.get(1), 60)
-    a.put(1, 51)
-    check("newest uncommitted change, again", c.scan(), {1: 51, 2: 70})
+    check("uncommitted change", c.scan(), {1: 50, 2: 70})
     a.close()                                   # a lost connection rolls back
     for _ in range(100):
-        if c.scan() == {1: 60, 2: 20}:
+        if c.scan() == {1: 10, 2: 20}:
             break
         time.sleep(0.05)
-    check("lost connection", c.scan(), {1: 60, 2: 20})
-    b.q("ROLLBACK")
-    check("rolled back", c.scan(), {1: 10, 2: 20})
+    check("lost connection", c.scan(), {1: 10, 2: 20})
     c.close()
 
 
@@ -160,11 +106,11 @@ def lost_updates(a, b):
         b.begin(level)
         b.get(1)
         a.put(1, 12)
-        b.put(1, 13); b.put(4, 40)
-        check(level + ": lost update", b.q("COMMIT"), result)
-        check(level + ": transaction is over", b.in_tx, False)
+        b.put(4, 40)
+        check(level + ": lost update", b.put(1, 13), result)
+        check(level + ": end", b.tagged("COMMIT"), "ROLLBACK" if result else "COMMIT")
         check(level + ": value", a.get(1), value)
-        check(level + ": all or nothing", a.get(4), 40 if result == [] else None)
+        check(level + ": all or nothing", a.get(4), None if result else 40)
         b.begin(level)                          # the retry succeeds
         b.put(1, b.get(1) + 1)
         check(level + ": retry", b.q("COMMIT"), [])
@@ -173,14 +119,10 @@ def lost_updates(a, b):
         for change in (lambda: a.delete(1), lambda: (a.delete(1), a.put(1, 10))):
             reset(a)
             b.begin(level)
-            b.put(1, 13)
+            b.get(2)
             change()
-            check(level + ": row deleted or replaced", b.q("COMMIT"), "40001")
-        reset(a)
-        b.begin(level)
-        b.put(5, 1)
-        a.put(5, 2)
-        check(level + ": both insert", b.q("COMMIT"), "40001")
+            check(level + ": row deleted or replaced", b.put(1, 13), "40001")
+            b.q("ROLLBACK")
 
 
 def write_skew(a, b):
@@ -228,20 +170,146 @@ def syntax(a, b):
     check("session default again", show(b), RC)
 
 
+def waiting(a, b):
+    """The second writer of a row waits for the first."""
+    for level in (RU, RC, RR, SER):
+        for end in ("COMMIT", "ROLLBACK"):
+            what = "%s, %s: " % (level, end)
+            done = end == "COMMIT"
+            conflict = done and level in (RR, SER)
+            for change, sql, commit, rollback in (
+                    ("UPDATE kv SET value = 11 WHERE key = 1", "UPDATE kv SET value = value + 5 WHERE key = 1",
+                     "UPDATE 1", "UPDATE 1"),
+                    ("UPDATE kv SET value = 11 WHERE key = 1", "UPDATE kv SET value = 0 WHERE value = 10",
+                     "UPDATE 0", "UPDATE 1"),
+                    ("DELETE FROM kv WHERE key = 1", "DELETE FROM kv WHERE key = 1", "DELETE 0", "DELETE 1"),
+                    ("DELETE FROM kv WHERE key = 1", "SELECT * FROM kv WHERE key = 1 FOR UPDATE",
+                     "SELECT 0", "SELECT 1"),
+                    ("INSERT INTO kv VALUES (5, 5)", "INSERT INTO kv VALUES (5, 6)", "23505", "INSERT 0 1"),
+                    ("SELECT * FROM kv WHERE key = 1 FOR UPDATE", "UPDATE kv SET value = 3 WHERE key = 1",
+                     "UPDATE 1", "UPDATE 1")):
+                reset(a)
+                a.begin(RC); b.begin(level); b.get(9)
+                a.q(change)
+                b.start(sql)
+                check(what + sql + " waits", b.waits(0.1), True)
+                a.q(end)
+                r = b.reply()
+                want = commit if done else rollback
+                if conflict and "FOR UPDATE" not in change:
+                    want = "40001"
+                check(what + sql, r if isinstance(r, str) else b.tag, want)
+                b.q("COMMIT")
+            check(what + "readers", (a.begin(RC), a.put(2, 1), b.get(2), a.q("ROLLBACK"))[2], 20)
+    # Whoever closes the circle gets the error.
+    c = Session()
+    reset(a); a.put(3, 30)
+    [s.begin(RC) for s in (a, b, c)]
+    a.put(1, 1); b.put(2, 2); c.put(3, 3)
+    a.start("UPDATE kv SET value = 1 WHERE key = 2")
+    b.start("UPDATE kv SET value = 2 WHERE key = 3")
+    check("no deadlock yet", (a.waits(), b.waits()), (True, True))
+    check("deadlock", c.put(1, 3), "40P01")
+    check("second goes on", b.reply(), [])
+    check("first still waits", a.waits(0.1), True)
+    b.q("COMMIT")
+    check("first goes on", a.reply(), [])
+    a.q("COMMIT"); c.q("ROLLBACK")
+    check("result", b.scan(), {1: 1, 2: 1, 3: 2})
+    # A session that disappears lets go of its locks.
+    a.begin(RC); a.put(1, 5)
+    b.start("UPDATE kv SET value = 6 WHERE key = 1")
+    check("waits for a lost session", b.waits(0.1), True)
+    a.close()
+    check("lost session", (b.reply(), c.get(1)), ([], 6))
+    c.close()
+
+
+def failed_transactions(a, b):
+    reset(a)
+    b.q("SET default_transaction_isolation = 'read uncommitted'")
+    for end, tag in (("COMMIT", "ROLLBACK"), ("END", "ROLLBACK"), ("ROLLBACK", "ROLLBACK"), ("ABORT", "ROLLBACK")):
+        a.q("BEGIN")
+        a.put(1, 11)
+        check("dirty before the error", b.get(1), 11)
+        check("the error", a.insert(2, 5), "23505")
+        check("state", a.state, "E")
+        check("changes and locks are gone at once", (b.get(1), b.put(1, 10)), (10, []))
+        check("refused", a.tagged("UPDATE kv SET value = 3 WHERE key = 1"), "25P02")
+        check("BEGIN refused", a.tagged("BEGIN"), "25P02")
+        check("refused, extended", a.extended("UPDATE kv SET value = $1 WHERE key = $2", 3, 1), "25P02")
+        check(end, a.tagged(end), tag)
+        check("state after " + end, a.state, "I")
+        check("nothing committed", b.scan(), {1: 10, 2: 20})
+    a.q("BEGIN")
+    a.put(1, 12)
+    check("error through the extended protocol",
+          a.extended("INSERT INTO kv (key, value) VALUES ($1, $2)", 2, 5), "23505")
+    check("COMMIT after it", a.tagged("COMMIT"), "ROLLBACK")
+    check("an error outside a transaction", a.insert(2, 5), "23505")
+    check("does not stick", (a.state, a.put(1, 13), b.get(1)), ("I", [], 13))
+    a.q("BEGIN")
+    for k in range(100, 164):
+        a.insert(k, k)
+    check("65 rows", a.insert(164, 1), "54000")
+    check("65 rows, COMMIT", a.tagged("COMMIT"), "ROLLBACK")
+    check("65 rows, nothing", b.scan(100, 170), {})
+
+
+def increments(a, b):
+    """value = value + 1 from several sessions; none may be lost."""
+    a.delete(6); a.insert(6, 0)
+
+    gate = threading.Barrier(4)
+
+    def run(i):
+        s = Session()
+        gate.wait()
+        for n in range(200):
+            if i % 2 and n % 2:
+                s.q("BEGIN"); s.add(6, 1); check("commit", s.q("COMMIT"), [])
+            else:
+                check("increment", s.add(6, 1), [])
+        s.close()
+    t = [threading.Thread(target=run, args=(i,)) for i in range(4)]
+    [x.start() for x in t]
+    [x.join() for x in t]
+    check("sum of increments", a.get(6), 800)
+
+
+def index(a, b):
+    """Keys come and go; every lookup must agree with a model."""
+    r, model = random.Random(1), {}
+    for k in range(200, 260):
+        a.delete(k)
+    for _ in range(400):
+        k = r.randrange(200, 260)
+        if r.random() < 0.5:
+            check("insert %d" % k, a.insert(k, k), "23505" if k in model else [])
+            model[k] = k
+        else:
+            check("delete %d" % k, a.delete(k) or a.tag, "DELETE %d" % (k in model))
+            model.pop(k, None)
+    check("index", {k: v for k in range(200, 260) for v in [b.get(k)] if v}, model)
+    for k in model:
+        a.delete(k)
+
+
 def transfers(a, b):
     """Move money between two accounts, always computed from what was read."""
     for level in (RR, SER):
-        a.put(6, 5000); a.put(7, 5000)      # never negative: values are unsigned
-        retries = []
+        a.put(6, 5000); a.put(7, 5000)
+        retries, gate = [], threading.Barrier(4)
 
         def run(seed):
             r, s = random.Random(seed), Session()
-            for _ in range(25):
+            gate.wait()
+            for _ in range(100):
                 while True:
                     s.begin(level)
                     x, y, n = s.get(6), s.get(7), r.randrange(20)
-                    s.put(6, x - n); s.put(7, y + n)
-                    e = s.q("COMMIT")
+                    e = s.put(6, x - n) or s.put(7, y + n)
+                    e = (s.q("ROLLBACK"), e)[1] if e else s.q("COMMIT")
                     if e == []:
                         break
                     if e != "40001":
@@ -253,48 +321,8 @@ def transfers(a, b):
         [x.start() for x in t]
         [x.join() for x in t]
         check(level + ": sum after transfers", a.get(6) + a.get(7), 10000)
-        print("%s: 100 transfers, %d retries" % (level, len(retries)))
+        print("%s: 400 transfers, %d retries" % (level, len(retries)))
 
 
-def main():
-    global where
-    server = None
-    local = sys.argv[1] == "--local"
-    if local:
-        os.chdir(sys.argv[2])
-        shutil.rmtree("db", ignore_errors=True)
-        where = ("127.0.0.1", 20000 + os.getpid() % 20000)
-        subprocess.check_call(["./server", "init"])
-
-    def start():
-        return subprocess.Popen(["./server", str(where[1])], start_new_session=True)
-    if local:
-        server = start()
-    else:
-        where = (sys.argv[1], int(sys.argv[2]))
-    try:
-        for test in (dirty_reads, own_changes, snapshots, lost_updates, write_skew, syntax, transfers):
-            a, b = Session(), Session()
-            before = failures
-            test(a, b)
-            print("%-13s %s" % (test.__name__, "ok" if failures == before else "FAILED"))
-            a.close(); b.close()
-        if local:                               # uncommitted data dies in a crash
-            a, b = Session(), Session()
-            reset(a)
-            a.begin(RU); a.put(1, 99)
-            b.begin(RU)
-            check("before the crash", b.get(1), 99)
-            os.killpg(server.pid, signal.SIGKILL)
-            server.wait()
-            server = start()
-            check("after the crash", Session().scan(), {1: 10, 2: 20})
-            print("crash         done")
-    finally:
-        if server:
-            os.killpg(server.pid, signal.SIGKILL)
-    print("FAILURES=%d" % failures)
-    return failures != 0
-
-
-sys.exit(main())
+TESTS = (dirty_reads, own_changes, snapshots, lost_updates, write_skew, waiting, syntax,
+         failed_transactions, increments, index, transfers)

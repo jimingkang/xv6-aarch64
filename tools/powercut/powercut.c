@@ -19,6 +19,7 @@
 #undef open
 #undef close
 #undef unlink
+#undef rename
 #undef mkdir
 #undef fsync
 #undef ftruncate
@@ -106,8 +107,11 @@ void card_panic(const char *m) { if(verbose) fprintf(stderr, "panic: %s\n", m); 
 
 // ---- file calls of the engine ----
 
+static char lastprint[200];         // why the database does not start
+void host_print(const char *m) { size_t n = strlen(lastprint); snprintf(lastprint + n, sizeof(lastprint) - n, "%s", m); if(verbose) fputs(m, stderr); }
+
 static struct { int used; uint64 h; } fds[64];
-int x_open(const char *p, int flags)
+int x_open(const char *p, int flags, ...)
 {
   uint64 h;
   if(ext2open((char*)p, &h) < 0)
@@ -141,6 +145,8 @@ long x_pwrite(int fd, const void *b, long n, uint64 off)
 int x_fsync(int fd) { (void)fd; return ext2fsync(DEV); }
 int x_ftruncate(int fd, uint64 n) { return ext2truncino(DEV, fds[fd].h, n); }
 int x_unlink(const char *p) { return ext2unlink((char*)p); }
+int x_rename(const char *a, const char *b) { return ext2rename((char*)a, (char*)b); }
+int getrandom(void *p, int n) { arc4random_buf(p, n); return n; }
 int x_mkdir(const char *p) { return ext2mkdir((char*)p); }
 
 static int pipes[256][2];
@@ -158,23 +164,23 @@ static struct database D;
 static int big;
 enum { NKEYS = 3 };
 
-static int db_boot(void) { return create_postmaster_database(&D, 0) < 0 ? -1 : create_semaphores(D.shm); }
+static int db_boot(void) { return start_database(&D, 0) < 0 ? -1 : create_semaphores(D.shm); }
 
 static int
 db_put(int key, uint64 v, int n)
 {
-  struct transaction t;
-  memset(&t, 0, sizeof(t));
-  t.active = 1;
-  for(int i = 0; i < n; i++) tx_stage(&t, OP_PUT, key + i, v);
-  return tx_commit(&D, &t, 0);
+  static struct ipc_op ops[64];
+  for(int i = 0; i < n; i++) ops[i] = (struct ipc_op){ OP_PUT, key + i, v };
+  return kv_commit(&D, ops, n, 0);
 }
 
 static int
 db_get_key(int key, uint64 *v)
 {
-  *v = 0;
-  return db_get(&D, key, v, 0);
+  int64 n = 0;
+  int r = kv_get(&D, key, &n, 0);
+  *v = n;
+  return r ? -1 : 0;
 }
 
 static void
@@ -209,7 +215,8 @@ check_db(uint64 lo, uint64 hi)
   static char msg[200];
   uint64 v[NKEYS];
   int nkeys = NKEYS;
-  if(db_boot() < 0) return "database does not start";
+  lastprint[0] = 0;
+  if(db_boot() < 0){ snprintf(msg, sizeof(msg), "database does not start: %.150s", lastprint); return msg; }
   for(int i = 0; i < nkeys; i++)
     if(db_get_key(i, &v[i]) < 0) v[i] = 0;
   if(v[0] != v[1] || v[0] != v[2]) return "half a transaction";

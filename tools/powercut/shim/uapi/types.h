@@ -1,4 +1,4 @@
-// Host replacement for xv6's <uapi/types.h>, used to build user/mygres/main.c.
+// Host replacement for xv6's <uapi/types.h>, used to build user/mygres.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
