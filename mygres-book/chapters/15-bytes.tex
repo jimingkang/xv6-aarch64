@@ -506,7 +506,7 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
 第 9 步之后，文件头已经声明“720 之前的都在这里”，旧日志全部跳过。数据页不用再写，剩下的工作是写另一份索引、文件头，再清空日志。
 
 \begin{note}
-  仓库里有两张可以在浏览器中操作的图，本章的内容由此而来。\file{doc/svg/mygres_powercut.svg} 可以在 12 步中的任意一步断电，再逐步观察恢复；\file{doc/svg/mygres_zoom.svg} 逐级放大存储卡，并演示截断的八个瞬间。它们用的是较早的版本，行的格式不同，块号和数值与本章不同，过程相同。
+  仓库里有两张可以在浏览器中操作的图，本章的内容由此而来。\file{doc/svg/mygres_powercut.svg} 可以在 12 步中的任意一步断电，再逐步观察恢复；\file{doc/svg/mygres_zoom.svg} 逐级放大存储卡，并演示截断的八个瞬间。前几章的图~\ref{fig:pc-caches}、\ref{fig:pc-wal} 和 \ref{fig:pc-redo} 就取自第一张图。它们用的是较早的版本，行的格式不同，块号和数值与本章不同，过程相同。
 \end{note}
 
 \begin{problemset}

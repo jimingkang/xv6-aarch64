@@ -191,6 +191,27 @@ UPDATE users ...           lsn 608，112 字节
 
 为什么 \code{pwrite()} 之后还要 \code{fsync()}？\code{pwrite()} 只把数据交给操作系统，它可能还在页缓存或存储卡的缓冲里。只有 \code{fsync()} 承诺数据已经写到断电也不会丢的地方。
 
+图~\ref{fig:pc-wal} 对比了提交点前后的两个时刻，只画出图~\ref{fig:pc-caches} 的下半部分，每行的格式见那里的说明。事务 3 插入 \code{key} 3，并把 \code{key} 0 从 10 改成 11。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}{.86\linewidth}
+    {\small\textbf{提交点之前：}\code{wal_queue()} 刚返回}\\[1mm]
+    \includegraphics[width=\linewidth]{figure/powercut-wal-1.pdf}\\[3mm]
+    {\small\textbf{提交点之后：}日志已落盘，客户端收到成功}\\[1mm]
+    \includegraphics[width=\linewidth]{figure/powercut-wal-2.pdf}
+  \end{minipage}
+  \caption{提交只把日志写到卡上，数据页留在内存里}
+  \label{fig:pc-wal}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{之前}：记录在 WAL 缓存里，新的行在数据页缓存里，都在内存。卡上的 \file{main.wal.1} 只到事务 2 为止。这时断电，事务 3 完全消失，数据库停在事务 2 的结果。
+  \item \textbf{之后}：WAL 缓存里的 208 字节搬到了块 79，缓存清空。数据页缓存一点没变，块 80 也\textbf{一点没变}。
+\end{itemize}
+
+比较上下两图的左半边，提交改动的只有日志那一块。日志里的行和内存里的行，五个格子的字节完全相同，校验和也一样。所以断电之后，把日志里的行原样放回去，就得到了丢失的内存（图~\ref{fig:pc-redo}）。
+
 谁来执行这次写入、什么时候回复客户端、失败了怎么办，见第~\ref{ch:walmodes} 章。
 
 \begin{problemset}
