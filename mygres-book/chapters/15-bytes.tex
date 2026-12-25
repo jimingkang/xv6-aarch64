@@ -18,6 +18,66 @@ UPDATE users SET age = age + 1 WHERE id = 1;    -- 30 变成 31
 
 然后做一次检查点。本章所有数字都从运行中的程序导出。前两节的字节取自同一时刻：检查点已经写完 \file{main.db} 的文件头，还没有截断日志。
 
+\section{先看全程}
+\label{sec:overall}
+
+这一章从存储卡的第一个扇区走到一行里的一个字节，再看它怎样变化。表~\ref{tab:cardlayers} 是路线图：每一层只回答一个问题，并指出下一层在哪里。
+
+\begin{table}[htbp]
+  \centering
+  \caption{从大到小的七层}
+  \label{tab:cardlayers}
+  \small
+  \begin{tabularx}{\linewidth}{@{}rlXl@{}}
+    \toprule
+     & 层 & 里面有什么，怎样找到下一层 & 谁来解释 \\
+    \midrule
+    1 & 整张卡 & 扇区 0--1033 是 xjournal 日志，4096 起是 ext2 分区 & 内核 \\
+    2 & ext2 分区 & 1024 块：超级块、位图、inode 表，然后是目录和文件 & 内核 \\
+    3 & 目录 & 名字到编号：\file{main.db} 是 ino 17，\file{main.wal} 是 ino 18 & 内核 \\
+    4 & inode & 长度和块号：ino 17 用块 81、83，ino 18 用块 82 & 内核 \\
+    \midrule
+    5 & \file{main.db} & 块 81 是文件头，块 83 是第 0 页 & mygres \\
+    6 & 第 0 页 & 页头、7 个槽、7 行；槽 5 指向偏移 3744 & mygres \\
+    7 & 一行 & 行头 28 字节，数据 15 字节；\code{age} 是其中的 4 字节 & mygres \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+中间的横线是分界。内核只知道“块 83 属于 ino 17”，不知道里面是行；mygres 只知道“第 0 页在文件的 4096 字节处”，不知道它在块 83。两边各管一半，所以也\textbf{各有一套日志}：xjournal 保护第 2--4 层的结构，WAL 保护第 5--7 层的数据。
+
+\subsection{怎样变化：缓存和 WAL}
+
+读写卡很慢，所以两边都在内存里留了副本。区别在于什么时候写回：
+
+\begin{itemize}
+  \item 内核的块缓存是\textbf{直写}的，\code{pwrite()} 返回之前已经交给卡。
+  \item mygres 的 \code{pages[]} 会\textbf{攒着}，改完只把 \code{dirty[0]} 设为 1，留给检查点去写。同一页改几百次，只写一次。
+\end{itemize}
+
+攒着就有丢失的危险，WAL 正是为它准备的。一次修改分成两个阶段：
+
+\begin{table}[htbp]
+  \centering
+  \caption{先写日志，后写数据}
+  \label{tab:twophases}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & 提交 & 检查点 \\
+    \midrule
+    什么时候 & 每个事务 & 隔一段时间，或日志够长 \\
+    写哪一块 & 块 82，追加 112 字节 & 块 83，然后块 81 \\
+    写完之后 & 回复客户端成功 & 清空日志 \\
+    不能颠倒的顺序 & 日志落盘，才能回复 & 数据页落盘，才能改文件头；文件头落盘，才能清空日志 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+任何时刻断电，已提交的数据至少在块 82 或块 83 中的一处是完整的。重启时从 \code{checkpoint_lsn} 开始重做日志，就能补齐。第~\ref{sec:steps} 节把这两个阶段拆成 12 步，逐步断电验证。
+
+下面从最大的一层开始放大。
+
 \section{从整张卡到一行数据}
 
 测试用的卡有 6 MB。图~\ref{fig:zoom} 从整张卡开始，每次放大其中一小段，直到 \code{ann} 那一行。
@@ -506,7 +566,7 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
 第 9 步之后，文件头已经声明“720 之前的都在这里”，旧日志全部跳过。数据页不用再写，剩下的工作是写另一份索引、文件头，再清空日志。
 
 \begin{note}
-  仓库里有两张可以在浏览器中操作的图，本章的内容由此而来。\file{doc/svg/mygres_powercut.svg} 可以在 12 步中的任意一步断电，再逐步观察恢复；\file{doc/svg/mygres_zoom.svg} 逐级放大存储卡，并演示截断的八个瞬间。前几章的图~\ref{fig:pc-caches}、\ref{fig:pc-wal} 和 \ref{fig:pc-redo} 就取自第一张图。它们用的是较早的版本，行的格式不同，块号和数值与本章不同，过程相同。
+  仓库里有三张可以在浏览器中操作的图，本章的内容由此而来。\file{doc/svg/mygres_powercut.svg} 可以在 12 步中的任意一步断电，再逐步观察恢复；\file{doc/svg/mygres_zoom.svg} 逐级放大存储卡，并演示截断的八个瞬间。前几章的图~\ref{fig:pc-caches}、\ref{fig:pc-wal} 和 \ref{fig:pc-redo} 就取自第一张图。这两张用的是较早的版本，行的格式不同，块号和数值与本章不同，过程相同。\file{doc/svg/mygres_page_lsn.svg} 用的是现在的版本，分 6 步显示 LSN、日志记录和数据页怎样对应，图~\ref{fig:lsnpage}、\ref{fig:lsnrow} 和 \ref{fig:lsnrecord} 取自这里。
 \end{note}
 
 \begin{problemset}

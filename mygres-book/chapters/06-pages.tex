@@ -42,6 +42,14 @@
 
 “第几页的第几个槽”叫作 \textbf{tid}（tuple identifier），是一行的地址。索引里存的就是它。mygres 把两个数压进 26 位：页号乘 128，加上槽号。
 
+所以槽有三个作用：
+
+\begin{itemize}
+  \item \textbf{找到长短不一的行}，它写着偏移和长度。
+  \item \textbf{给行一个稳定的地址。}行在页内换了位置，只要改槽里的偏移；tid 没有变，索引就不用改。
+  \item \textbf{标记空位。}删除一行时，把槽里的偏移清成 0。这个槽和那段空间以后可以给新的行用。
+\end{itemize}
+
 \subsection{真实的一页}
 
 建立 \code{users} 表、插入两行、更新一行，再做一次检查点，\file{main.db} 第 0 页的开头是：
@@ -52,21 +60,14 @@ d0 0f 2c 00  90 0f 3b 00  50 0f 3d 00  10 0f 3c 00   槽 0-3
 d0 0e 3b 00  a0 0e 2b 00  78 0e 27 00  00 00 ...     槽 4-6
 \end{txtcode}
 
-\begin{center}
-\small
-\begin{tabularx}{\linewidth}{@{}llX@{}}
-  \toprule
-  成员 & 值 & 含义 \\
-  \midrule
-  \code{lsn} & 608 & 最后改这一页的日志记录的位置 \\
-  \code{free_start} & \code{0x2c} = 44 & $16+7\times4$，槽到这里为止 \\
-  \code{free_end} & \code{0xe78} = 3704 & 最靠前的一行从这里开始 \\
-  \code{slot_count} & 7 & 1 行 \code{pg_class}、4 行 \code{pg_attribute}、2 行 \code{users} \\
-  \code{tuple_count} & 7 & 槽里有行的个数 \\
-  槽 5 & \code{0xea0} = 3744，\code{0x2b} = 43 & \code{ann} 那一行 \\
-  \bottomrule
-\end{tabularx}
-\end{center}
+图~\ref{fig:lsnpage} 按地址从上到下画出整页。把每个槽和它指向的行连起来，能看到两头往中间长的样子。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=.94\linewidth]{figure/lsn-page.pdf}
+  \caption{\file{main.db} 第 0 页的全部内容。左边的数字是页内偏移}
+  \label{fig:lsnpage}
+\end{figure}
 
 \subsection{目录不超过一个扇区}
 
@@ -77,40 +78,16 @@ d0 0e 3b 00  a0 0e 2b 00  78 0e 27 00  00 00 ...     槽 4-6
 
 \src{db_row}
 
-行头 28 字节，后面是各列的数据。下面是 \code{(1, 'ann', 31, true)} 的真实内容，从页内偏移 3744 开始：
+行头 28 字节，后面是各列的数据。图~\ref{fig:lsnrow} 是 \code{(1, 'ann', 31, true)} 的真实内容，每个字节一格。\code{key} 的最高位翻转过，原因见第~\ref{sec:keys} 节。
 
-\begin{txtcode}
-03 00 00 00 00 00 00 00  01 00 00 00 00 00 00 80
-11 00 00 00  9e c3 0c 28  0f 00  00 00
-00 00  01 00 00 00  03 61 6e 6e  1f 00 00 00  01
-\end{txtcode}
-
-\begin{table}[htbp]
+\begin{figure}[!htb]
   \centering
-  \caption{逐段解释这一行}
-  \label{tab:rowbytes}
-  \small
-  \begin{tabularx}{\linewidth}{@{}llX@{}}
-    \toprule
-    字节 & 成员 & 含义 \\
-    \midrule
-    \code{03 00 00 00 00 00 00 00} & \code{xmin} & 由 3 号事务写入 \\
-    \code{01 00 00 00 00 00 00 80} & \code{key} & 主键 1，最高位翻转过，原因见第~\ref{sec:keys} 节 \\
-    \code{11 00 00 00} & \code{table} & 17 号表，即 \code{users} \\
-    \code{9e c3 0c 28} & \code{checksum} & 整行的校验和 \\
-    \code{0f 00} & \code{length} & 下面的数据有 15 字节 \\
-    \code{00 00} & & 保留 \\
-    \midrule
-    \code{00 00} & NULL 位图 & 没有列为 NULL \\
-    \code{01 00 00 00} & \code{id} & 1 \\
-    \code{03 61 6e 6e} & \code{name} & 长度 3，内容 \code{ann} \\
-    \code{1f 00 00 00} & \code{age} & 31 \\
-    \code{01} & \code{ok} & 真 \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
+  \includegraphics[width=.96\linewidth]{figure/lsn-row.pdf}
+  \caption{一行数据，从页内偏移 3744 开始}
+  \label{fig:lsnrow}
+\end{figure}
 
-第二行 \code{(2, 'bob', NULL, false)} 的位图是 \code{04 00}，第 2 位（从 0 数）为 1，表示 \code{age} 是 NULL，后面的数据里就没有它，总长只有 11 字节。
+NULL 位图里每列一位。\code{bob} 的 \code{age} 是 NULL，它的位图就不是 0，第~\ref{sec:wholefile} 节会看到。
 
 \Needspace{14\baselineskip}
 \subsection{列怎样编码}
@@ -122,6 +99,167 @@ d0 0e 3b 00  a0 0e 2b 00  78 0e 27 00  00 00 ...     槽 4-6
 PostgreSQL 还会按类型\textbf{对齐}：8 字节的整数从 8 的倍数开始，前面可能空出几个字节，换来更快的读取。mygres 用 \code{memmove()} 逐列取出，不需要对齐。
 
 数据结束后面的列当作 NULL。这使得给系统表加列很容易：从旧版本升级来的 \code{pg_attribute} 行没有 \code{atttypmod}，读出来就是 NULL，即没有限制。
+
+\Needspace{14\baselineskip}
+\section{把 main.db 从头读到尾}
+\label{sec:wholefile}
+
+有了页、槽和行的格式，就能用眼睛读懂整个数据文件。仍是刚才的 \file{main.db}：4\,198\,400 字节，有内容的只有文件头的前 44 字节和第 0 页的几百字节，其余全是 0。
+
+\subsection{文件头}
+
+文件的前 4096 字节是文件头，只用了开头的 48 字节：
+
+\begin{center}
+\small
+\begin{tabular}{@{}rll@{}}
+  \toprule
+  偏移 & 字节 & 含义 \\
+  \midrule
+  0 & \hb{hk}{42 44 59 4d} \hb{hk}{05 00 00 00} & 标志 \code{MYDB}，格式版本 5 \\
+  8 & \hb{hk}{00 10 00 00} \hb{hk}{00 04 00 00} & 每页 4096 字节，共 1024 页 \\
+  16 & \hb{hv}{03 00 00 00 00 00 00 00} & 最新的事务是 3 号 \\
+  24 & \hb{hk}{07 00 00 00 00 00 00 00} & 共 7 行 \\
+  32 & \hb{hg}{d0 02 00 00 00 00 00 00} & \code{checkpoint_lsn} = 720 \\
+  40 & \hb{hr}{9a d2 0e b6} \hb{hk}{00 00 00 00} & 文件头的校验和，保留 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+标志按整数存放，低位字节在前，所以在文件里看到的是倒过来的 \code{BDYM}。
+
+不要把文件头和页头弄混，它们是两个不同的结构：
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+  \toprule
+   & 文件头 \code{db_header} & 页头 \code{page_header} \\
+  \midrule
+  有几个 & 整个文件 1 个 & 每页 1 个 \\
+  在哪里 & 文件的第 0 字节 & 每页的第 0 字节 \\
+  管什么 & 整个数据库 & 只管这一页 \\
+  里面的 LSN & 720，之前的改动都已写进 \file{main.db} & 608，最后改这一页的记录 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{从 tid 算出文件位置}
+
+第 0 页紧跟在文件头后面，所以
+
+\begin{center}
+  文件中的位置 = $4096\times(\text{页号}+1)$ + 槽里的偏移
+\end{center}
+
+\code{ann} 的 tid 是 5，即第 0 页、槽 5。槽里写着 3744，它就在 $4096+3744=7840$（下面省略了 \code{xxd} 左边的地址和右边的字符）：
+
+\begin{txtcode}
+$ xxd -g1 -s 7840 -l 43 main.db
+03 00 00 00 00 00 00 00 01 00 00 00 00 00 00 80
+11 00 00 00 9e c3 0c 28 0f 00 00 00 00 00 01 00
+00 00 03 61 6e 6e 1f 00 00 00 01
+\end{txtcode}
+
+\subsection{七行都在这里}
+
+\begin{table}[H]
+  \centering
+  \caption{\file{main.db} 中的全部 7 行，按槽的顺序}
+  \label{tab:sevenrows}
+  \small
+  \begin{tabular}{@{}rrrrlll@{}}
+    \toprule
+    槽 & 页内偏移 & 长度 & \code{xmin} & \code{key} & \code{table} & 内容 \\
+    \midrule
+    0 & 4048 & 44 & 1 & \code{0x11} & 1 \code{pg_class} & 表 \code{users}，编号 17 \\
+    1 & 3984 & 59 & 1 & \code{0x221} & 2 \code{pg_attribute} & 第 1 列 \code{id} \\
+    2 & 3920 & 61 & 1 & \code{0x222} & 2 \code{pg_attribute} & 第 2 列 \code{name} \\
+    3 & 3856 & 60 & 1 & \code{0x223} & 2 \code{pg_attribute} & 第 3 列 \code{age} \\
+    4 & 3792 & 59 & 1 & \code{0x224} & 2 \code{pg_attribute} & 第 4 列 \code{ok} \\
+    5 & 3744 & 43 & 3 & \code{0x80}\ldots\code{01} & 17 \code{users} & \code{(1, 'ann', 31, true)} \\
+    6 & 3704 & 39 & 2 & \code{0x80}\ldots\code{02} & 17 \code{users} & \code{(2, 'bob', NULL, false)} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+从表~\ref{tab:sevenrows} 能看出几件事：
+
+\begin{itemize}
+  \item \textbf{行从页尾往前放。}槽号越大，偏移越小。
+  \item \textbf{每行从 8 的倍数开始。}长 59 的行占 64 字节，后面填 5 个 0，所以 $3792+64=3856$ 正好是下一行。
+  \item \textbf{\code{xmin} 记着是谁写的。}\code{CREATE TABLE} 是事务 1，\code{INSERT} 是事务 2。\code{ann} 被事务 3 更新过，所以是 3，而位置没有变。
+  \item \textbf{表的定义也是行。}\code{users} 有哪些列，就写在它自己的数据旁边，格式完全一样。
+\end{itemize}
+
+系统表的 \code{key} 不翻转最高位，因为它们没有负数。\code{pg_class} 用表的编号，\code{0x11} 就是 17；\code{pg_attribute} 用“表的编号乘 32，加上列号”，$17\times32+2=546=$ \code{0x222}。同一张表的列因此在索引里挨在一起。
+
+\subsection{一行系统表}
+
+行头都一样，只看数据部分。槽 0 是 \code{pg_class} 的行，两列：
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+  \toprule
+  字节 & 列 & 含义 \\
+  \midrule
+  \hb{hk}{00 00} & NULL 位图 & 没有 NULL \\
+  \hb{hy}{11 00 00 00 00 00 00 00} & \code{oid} & 17，\code{bigint} 占 8 字节 \\
+  \hb{hy}{05 75 73 65 72 73} & \code{relname} & 长度 5，\code{users} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+槽 2 描述 \code{name} 这一列，七列：
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+  \toprule
+  字节 & 列 & 含义 \\
+  \midrule
+  \hb{hk}{00 00} & NULL 位图 & 没有 NULL \\
+  \hb{hy}{11 00 00 00 00 00 00 00} & \code{attrelid} & 属于 17 号表 \\
+  \hb{hy}{04 6e 61 6d 65} & \code{attname} & 长度 4，\code{name} \\
+  \hb{hy}{19 00 00 00 00 00 00 00} & \code{atttypid} & 25，即 \code{text} \\
+  \hb{hy}{02 00 00 00} & \code{attnum} & 第 2 列 \\
+  \hb{hy}{01} & \code{attnotnull} & 不允许为 NULL \\
+  \hb{hy}{00} & \code{indisprimary} & 不是主键 \\
+  \hb{hy}{ff ff ff ff} & \code{atttypmod} & $-1$，没有长度限制 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+其他三列的行只差名字、类型、列号和两个标志：\code{id} 和 \code{age} 的类型是 \code{17 00}\ldots，即 23（\code{integer}）；\code{ok} 是 \code{10 00}\ldots，即 16（\code{boolean}）。这些编号和 PostgreSQL 相同。
+
+\subsection{NULL 怎样存}
+
+最后是槽 6 的 \code{bob}，文件位置 $4096+3704=7800$，共 39 字节：
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+  \toprule
+  字节 & 成员 & 含义 \\
+  \midrule
+  \hb{hv}{02 00 00 00 00 00 00 00} & \code{xmin} & 由 2 号事务写入 \\
+  \hb{hu}{02 00 00 00 00 00 00 80} & \code{key} & 主键 2，最高位翻转 \\
+  \hb{hk}{11 00 00 00} \hb{hr}{e3 e6 43 1f} & \code{table}，\code{checksum} & 17 号表，整行的校验和 \\
+  \hb{hk}{0b 00} \hb{hk}{00 00} & \code{length} & 数据只有 11 字节，保留 \\
+  \midrule
+  \hb{hv}{04 00} & NULL 位图 & 二进制 \code{0100}，从 0 数的第 2 位为 1 \\
+  \hb{hy}{02 00 00 00} & \code{id} & 2 \\
+  \hb{hy}{03 62 6f 62} & \code{name} & 长度 3，\code{bob} \\
+   & \code{age} & NULL，\textbf{一个字节也没有} \\
+  \hb{hy}{00} & \code{ok} & 假 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\code{bob} 比 \code{ann} 短 4 个字节，正是省掉的 \code{age}。读这一行时，看到位图的第 2 位是 1，就跳过 \code{age}，把 \code{03 62 6f 62} 后面的那个字节当作 \code{ok}。
+
+注意，光看这 11 字节的数据，看不出哪里是哪一列。必须先从 \code{pg_attribute} 知道列的顺序和类型，才能解释后面的字节。所以系统表坏了，数据即使完好也读不出来。
 
 \section{新行放在哪里}
 
