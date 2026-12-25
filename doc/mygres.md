@@ -192,6 +192,43 @@ SELECT version();
 
 扩展查询当前支持一条活动 prepared statement/portal、最多 16 个参数、文本结果，以及 `int2/int4/int8` 的文本或二进制输入参数。这足以让常见客户端完成基本参数化 CRUD，但不是完整 PostgreSQL：prepared-statement cache、多 portal、二进制结果、TLS、SCRAM、系统 catalog 和完整 SQL parser 尚未实现；遇到这些能力时客户端应回退到文本/Simple Query。
 
+## 事务隔离级别
+
+隔离级别决定一个事务能看到别的会话的哪些改动。SQL 客户端可以按事务选择：
+
+```sql
+BEGIN ISOLATION LEVEL READ UNCOMMITTED;      -- 也可以写 START TRANSACTION ...
+SET TRANSACTION ISOLATION LEVEL SERIALIZABLE;   -- 只能在事务的第一条查询之前
+SET default_transaction_isolation = 'repeatable read';   -- 本会话以后的事务
+SHOW transaction_isolation;
+```
+
+| 级别 | 读到什么 | COMMIT 时检查 | 仍可能出现 |
+| --- | --- | --- | --- |
+| `READ UNCOMMITTED` | 共享内存里的最新行，加上所有会话未提交的改动 | 无 | 脏读、不可重复读、丢失更新 |
+| `READ COMMITTED`（默认） | 每条语句开始时已提交、已落盘的行 | 无 | 不可重复读、丢失更新 |
+| `REPEATABLE READ` | 事务第一条语句时的快照 | 要写的行是否已被改过 | 写偏斜 |
+| `SERIALIZABLE` | 同一个快照 | 要写的行和读过的行是否已被改过 | 无 |
+
+任何级别都能看到自己未提交的改动。
+
+- **读未提交**：会话每执行一条 `INSERT`/`UPDATE`/`DELETE`，除了记在自己的 `tx->ops[]`，还在共享内存的 `staged[]` 里登记一份，只有这个级别会去读。几个会话同时改同一个 key 时，看到最后改的那个。`COMMIT`、`ROLLBACK` 或断开连接时清除。`staged[]` 从不写进 WAL，所以断电后不会留下未提交的数据。
+- **快照**：没有保存行的多个版本，而是把 1024 行（64 KiB）整个复制到会话的私有内存。表小，这样最简单。
+- **冲突**：先提交的成功，后提交的收到 SQLSTATE `40001`，它的改动全部放弃，客户端应从 `BEGIN` 重做整个事务。事务之间没有行锁，不会互相等待，也就没有死锁。
+- **可串行化**：提交时如果读过的内容都没变，这个事务就等于在提交那一刻一口气执行完。最多单独记录 32 个读过的 key，超过后或读过整张表后，表里任何改动都算冲突。只读事务不会冲突。
+- `COMMIT` 失败后事务总是结束，不能再次 `COMMIT`。
+
+与 PostgreSQL 的差别：PostgreSQL 的 `READ UNCOMMITTED` 实际按 `READ COMMITTED` 执行，不会脏读；它在 `UPDATE` 时就检查冲突并等待行锁，mygres 到 `COMMIT` 才检查。
+
+`mygres shell` 只有 `READ COMMITTED`，它暂存的改动在客户端进程里，其他会话在任何级别下都看不到。
+
+测试（从客户端一侧按 PostgreSQL 协议检查）：
+
+```sh
+tools/mygres/run.sh                       # 在开发机上编译引擎并测试
+tools/mygres/isolation.py <rpi-ip> 5432   # 测试 xv6 上的 mygresd，会改写 key 1-9 和 100-139
+```
+
 ## 并发压力测试
 
 ```sh
@@ -207,7 +244,7 @@ SELECT version();
 - WAL 只有两个轮换的段，没有归档或流复制。
 - checkpoint 只按日志大小触发，没有定时触发。
 - 没有 `postmaster.pid` 之类的互斥，不要同时启动两个 `mygresd`，也不要在其运行时执行 `init`。
-- 事务隔离是简化的 read-committed，没有 MVCC、snapshot、VACUUM 和死锁检测。
+- 没有 MVCC 行版本、行锁和 VACUUM；快照是整表复制。
 - 索引只是共享内存哈希表，重启时重建，不是磁盘 B-tree。
 - 服务进程死亡后不会自动重启，需要重新执行 `mygresd`。
 - IPC 槽不具备 PostgreSQL 完整的 backend crash 清理；客户端持槽时被强杀可能需要重启 postmaster。

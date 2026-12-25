@@ -21,8 +21,9 @@
 //
 // Concurrency is intentionally simple: one process-shared spin lock protects
 // the shared area, and it is never held during file I/O.  Transactions stage
-// changes privately, which gives atomic durable commits and read-committed
-// visibility without pretending to implement MVCC.
+// changes privately, which gives atomic durable commits.  There is no MVCC:
+// SQL sessions choose what they see with an isolation level (see tx_read()),
+// and the two snapshot levels copy the table instead of keeping row versions.
 //
 // COMMIT puts its record into a shared WAL buffer and waits until the record is
 // durable.  The first waiter becomes the leader and writes everything queued so
@@ -71,6 +72,15 @@
 #define IPC_RECOVER    7U
 #define IPC_PREPARE    8U
 #define IPC_CHECKPOINT 9U
+
+// Isolation levels.  Zero is the default of a cleared struct transaction.
+#define ISO_READ_COMMITTED   0U
+#define ISO_READ_UNCOMMITTED 1U
+#define ISO_REPEATABLE_READ  2U
+#define ISO_SERIALIZABLE     3U
+
+#define TX_CONFLICT  (-2)         /* tx_commit(): another commit got in first */
+#define MAX_TX_READS 32U          /* keys tracked by a serializable transaction */
 
 #define ROW_FREE     0U
 #define ROW_USED     1U
@@ -157,6 +167,22 @@ struct waiter {
   uint32 reserved;
 };
 
+// Uncommitted changes of one SQL session, for read-uncommitted readers only.
+// They never reach the log, so a crash or a rollback simply drops them.
+struct staged_op {
+  uint32 type;
+  uint32 key;
+  uint64 value;
+  uint32 seq;                     // the newest change of a key wins
+  uint32 reserved;
+};
+
+struct staged_tx {
+  uint32 nops;
+  uint32 reserved;
+  struct staged_op ops[MAX_TX_OPS];
+};
+
 // Shared memory is a cache, not authoritative storage: main.db plus the log
 // above checkpoint_lsn can always rebuild it.
 struct shm_state {
@@ -194,6 +220,9 @@ struct shm_state {
   int reaper_pid;
   volatile int conn_pid[MAX_CONNS]; // 0 free, 1 being forked
   struct waiter waiters[MAX_BACKENDS];
+  uint32 staged_seq;
+  uint32 reserved;
+  struct staged_tx staged[MAX_CONNS]; // indexed by database.self - MAX_WORKERS
   uchar dirty[HEAP_PAGES];        // heap pages newer than main.db
   uint32 index[INDEX_SIZE];       // row slot + 1; zero means empty
   struct db_row rows[MAX_ROWS];
@@ -215,7 +244,13 @@ struct tx_op {
 struct transaction {
   int active;
   uint nops;
-  uint64 start_txid;
+  int queried;                    // too late for SET TRANSACTION
+  uint32 isolation;
+  uint32 nreads;                  // serializable: keys read from the snapshot
+  int read_all;                   // serializable: the whole table was read
+  uint64 snapshot_txid;           // newest transaction in the snapshot
+  struct db_row *snapshot;        // rows[] as of the first statement, or 0
+  uint32 reads[MAX_TX_READS];
   struct tx_op ops[MAX_TX_OPS];
 };
 
@@ -1068,6 +1103,7 @@ allocate_row_slot(struct shm_state *s, struct wal_record *pending)
   return tomb;
 }
 
+// Returns the index of the operation in tx->ops, or -1.
 static int
 tx_stage(struct transaction *tx, uint32 type, uint32 key, uint64 value)
 {
@@ -1078,18 +1114,128 @@ tx_stage(struct transaction *tx, uint32 type, uint32 key, uint64 value)
     if(tx->ops[i].key == key){
       tx->ops[i].type = type;
       tx->ops[i].value = value;
-      return 0;
+      return i;
     }
   if(tx->nops >= MAX_TX_OPS)
     return -1;
   tx->ops[tx->nops].type = type;
   tx->ops[tx->nops].key = key;
   tx->ops[tx->nops].value = value;
-  tx->nops++;
+  return tx->nops++;
+}
+
+// This SQL session's entry in staged[], or 0 for the other processes.
+static struct staged_tx *
+my_staged(struct database *db)
+{
+  return db->self >= MAX_WORKERS && db->self < MAX_BACKENDS ?
+         &db->shm->staged[db->self - MAX_WORKERS] : 0;
+}
+
+// Show operation i of the transaction to read-uncommitted sessions.
+static void
+tx_publish(struct database *db, struct transaction *tx, int i)
+{
+  struct shm_state *s = db->shm;
+  struct staged_tx *staged = my_staged(db);
+  if(staged == 0)
+    return;
+  shared_lock(&s->lock);
+  staged->ops[i].type = tx->ops[i].type;
+  staged->ops[i].key = tx->ops[i].key;
+  staged->ops[i].value = tx->ops[i].value;
+  staged->ops[i].seq = ++s->staged_seq;
+  staged->nops = tx->nops;
+  shared_unlock(&s->lock);
+}
+
+// Forget a transaction, committed or not.
+static void
+tx_end(struct database *db, struct transaction *tx)
+{
+  struct staged_tx *staged = my_staged(db);
+  if(staged){
+    shared_lock(&db->shm->lock);
+    staged->nops = 0;
+    shared_unlock(&db->shm->lock);
+  }
+  if(tx->snapshot)
+    free(tx->snapshot);
+  memset(tx, 0, sizeof(*tx));
+}
+
+static int
+tx_uses_snapshot(struct transaction *tx)
+{
+  return tx->active && (tx->isolation == ISO_REPEATABLE_READ ||
+                        tx->isolation == ISO_SERIALIZABLE);
+}
+
+// Copy the table at the first statement of a snapshot transaction.  Everything
+// in the copy is durable before it is used, so no crash can take it back.
+static int
+tx_take_snapshot(struct database *db, struct transaction *tx)
+{
+  struct shm_state *s = db->shm;
+  if(!tx_uses_snapshot(tx) || tx->snapshot)
+    return 0;
+  struct db_row *rows = malloc(sizeof(s->rows));
+  if(rows == 0)
+    return -1;
+  shared_lock(&s->lock);
+  memmove(rows, s->rows, sizeof(s->rows));
+  uint64 txid = s->db_txid;
+  if(wait_durable(db, txid) < 0){
+    free(rows);
+    return -1;
+  }
+  tx->snapshot = rows;
+  tx->snapshot_txid = txid;
   return 0;
 }
 
-// Returns 0 once the transaction is durable in the log.  wal_only does not ask
+static struct db_row *
+snapshot_lookup(struct transaction *tx, uint32 key)
+{
+  for(uint i = 0; i < MAX_ROWS; i++)
+    if(tx->snapshot[i].state == ROW_USED && tx->snapshot[i].key == key)
+      return &tx->snapshot[i];
+  return 0;
+}
+
+// Has another commit changed this key since the snapshot?  Lock held.
+static int
+key_changed(struct shm_state *s, struct transaction *tx, uint32 key)
+{
+  struct db_row *old = snapshot_lookup(tx, key);
+  int slot = index_lookup(s, key, 0);
+  if(old == 0 || slot < 0)
+    return old != 0 || slot >= 0;
+  return old->txid != s->rows[slot].txid;
+}
+
+// First committer wins.  Repeatable read checks the keys it writes, which
+// prevents lost updates but allows write skew.  Serializable also checks what
+// it read: if nothing changed, the transaction could just as well have run
+// entirely at its commit.  One that only reads belongs at its snapshot.
+static int
+tx_conflicts(struct shm_state *s, struct transaction *tx)
+{
+  if(tx->snapshot == 0 || tx->nops == 0)
+    return 0;
+  if(tx->read_all && s->db_txid != tx->snapshot_txid)
+    return 1;
+  for(uint i = 0; i < tx->nops; i++)
+    if(key_changed(s, tx, tx->ops[i].key))
+      return 1;
+  for(uint i = 0; i < tx->nreads; i++)
+    if(key_changed(s, tx, tx->reads[i]))
+      return 1;
+  return 0;
+}
+
+// Returns 0 once the transaction is durable in the log, TX_CONFLICT if its
+// snapshot is out of date, -1 on any other failure.  wal_only does not ask
 // for a checkpoint, to keep the change out of main.db for a crash test.
 static int
 tx_commit(struct database *db, struct transaction *tx, int wal_only)
@@ -1102,6 +1248,10 @@ tx_commit(struct database *db, struct transaction *tx, int wal_only)
     shared_unlock(&s->lock);
     printf("mygres: database is not accepting commits\n");
     return -1;
+  }
+  if(tx_conflicts(s, tx)){
+    shared_unlock(&s->lock);
+    return TX_CONFLICT;
   }
 
   memset(&wal_buffer, 0, sizeof(wal_buffer));
@@ -1156,6 +1306,8 @@ tx_commit(struct database *db, struct transaction *tx, int wal_only)
   s->next_lsn += wal_buffer.length;
   apply_wal_to_shared(s, &wal_buffer);
   rebuild_index(s);
+  if(my_staged(db))
+    my_staged(db)->nops = 0;      // now in rows[]
   if(wait_durable(db, wal_buffer.txid) < 0)
     return -1;
   tx->active = 0;
@@ -1198,6 +1350,99 @@ db_get(struct database *db, uint32 key, uint64 *value, uint64 *txid)
   if(wait_durable(db, needed) < 0)
     return -1;
   return slot >= 0 ? 0 : 1;
+}
+
+#define TX_READ_ROWS (MAX_ROWS + (MAX_CONNS + 1) * MAX_TX_OPS)
+
+// Lay one uncommitted change over the rows collected so far.  seq is kept in
+// row->reserved, so an older change of the same key does not replace a newer.
+static uint
+overlay_op(struct db_row *out, uint count, uint32 type, uint32 key,
+           uint64 value, uint32 seq)
+{
+  uint i = 0;
+  while(i < count && out[i].key != key)
+    i++;
+  if(i == count){
+    memset(&out[i], 0, sizeof(out[i]));
+    out[i].key = key;
+    count++;
+  } else if(seq < out[i].reserved)
+    return count;
+  out[i].state = type == OP_PUT ? ROW_USED : ROW_TOMB;
+  out[i].value = value;
+  out[i].reserved = seq;
+  return count;
+}
+
+// Collect the rows that a statement may see: one key, or the whole table when
+// key is 0.  out has room for TX_READ_ROWS.  Returns their number or -1.
+//
+//   read uncommitted   shared rows plus the staged changes of every session
+//   read committed     shared rows, once the log has them on disk
+//   repeatable read    the copy made by the first statement
+//   serializable       the same, and remember what was read
+//
+// A transaction always sees its own changes on top.
+static int
+tx_read(struct database *db, struct transaction *tx, uint32 *key,
+        struct db_row *out)
+{
+  struct shm_state *s = db->shm;
+  uint count = 0;
+
+  if(tx_uses_snapshot(tx)){
+    if(tx_take_snapshot(db, tx) < 0)
+      return -1;
+    for(uint i = 0; i < MAX_ROWS; i++)
+      if(tx->snapshot[i].state == ROW_USED &&
+         (key == 0 || tx->snapshot[i].key == *key))
+        out[count++] = tx->snapshot[i];
+    if(tx->isolation == ISO_SERIALIZABLE){
+      if(key && tx->nreads < MAX_TX_READS)
+        tx->reads[tx->nreads++] = *key;
+      else
+        tx->read_all = 1;
+    }
+  } else {
+    uint64 needed;
+    shared_lock(&s->lock);
+    if(key){
+      int slot = index_lookup(s, *key, 1);
+      needed = s->last_delete_txid;
+      if(slot >= 0){
+        out[count++] = s->rows[slot];
+        needed = s->rows[slot].txid;
+      }
+    } else {
+      needed = s->db_txid;
+      for(uint i = 0; i < MAX_ROWS; i++)
+        if(s->rows[i].state == ROW_USED)
+          out[count++] = s->rows[i];
+    }
+    if(tx->isolation == ISO_READ_UNCOMMITTED){
+      for(uint c = 0; c < MAX_CONNS; c++)
+        for(uint i = 0; i < s->staged[c].nops; i++){
+          struct staged_op *op = &s->staged[c].ops[i];
+          if(key == 0 || op->key == *key)
+            count = overlay_op(out, count, op->type, op->key, op->value,
+                               op->seq);
+        }
+      needed = 0;                 // not even durable: a crash may undo it
+    }
+    if(wait_durable(db, needed) < 0)
+      return -1;
+  }
+
+  for(uint i = 0; tx->active && i < tx->nops; i++)
+    if(key == 0 || tx->ops[i].key == *key)
+      count = overlay_op(out, count, tx->ops[i].type, tx->ops[i].key,
+                         tx->ops[i].value, 0xffffffffU);
+  uint live = 0;
+  for(uint i = 0; i < count; i++)
+    if(out[i].state == ROW_USED)
+      out[live++] = out[i];
+  return live;
 }
 
 static int
@@ -2151,9 +2396,10 @@ pg_send_kv_result(int fd, struct db_row *rows, uint count, int describe)
 }
 
 static int
-pg_execute_select(int fd, struct database *db, char *sql, int describe)
+pg_execute_select(int fd, struct database *db, struct transaction *tx,
+                  char *sql, int describe)
 {
-  uint64 number[4], value, txid;
+  uint64 number[4];
   int n = pg_numbers(sql, number, 4);
   if(pg_contains(sql, "version()"))
     return pg_send_text_result(fd, "version",
@@ -2165,53 +2411,67 @@ pg_execute_select(int fd, struct database *db, char *sql, int describe)
     pg_u64toa(n ? number[0] : 1, value_buffer);
     return pg_send_text_result(fd, "?column?", value_buffer, "SELECT 1", describe);
   }
-  if(pg_contains(sql, "where")){
-    struct db_row row;
-    memset(&row, 0, sizeof(row));
-    if(n == 0 || number[n - 1] > 0xffffffffU)
-      return pg_send_error(fd, "22P02", "invalid key");
-    int found = db_get(db, number[n - 1], &value, &txid);
-    if(found == 0){
-      row.state = ROW_USED;
-      row.key = number[n - 1];
-      row.value = value;
-      return pg_send_kv_result(fd, &row, 1, describe);
-    }
-    if(found < 0)
-      return pg_send_error(fd, "57P03", "database is not ready");
-    return pg_send_kv_result(fd, &row, 0, describe);
-  }
-
-  struct db_row *snapshot = malloc(MAX_ROWS * sizeof(struct db_row));
-  if(snapshot == 0)
+  tx->queried = 1;
+  int one = pg_contains(sql, "where");
+  if(one && (n == 0 || number[n - 1] > 0xffffffffU))
+    return pg_send_error(fd, "22P02", "invalid key");
+  uint32 key = one ? number[n - 1] : 0;
+  struct db_row *rows = malloc(TX_READ_ROWS * sizeof(struct db_row));
+  if(rows == 0)
     return pg_send_error(fd, "53200", "out of memory");
-  uint count = 0;
-  shared_lock(&db->shm->lock);
-  for(uint i = 0; db->shm->ready && i < MAX_ROWS; i++)
-    if(db->shm->rows[i].state == ROW_USED)
-      snapshot[count++] = db->shm->rows[i];
-  int ready = wait_durable(db, db->shm->db_txid) == 0;
-  int result = !ready ?
+  int count = tx_read(db, tx, one ? &key : 0, rows);
+  int result = count < 0 ?
     pg_send_error(fd, "57P03", "database is not ready") :
-    pg_send_kv_result(fd, snapshot, count, describe);
-  free(snapshot);
+    pg_send_kv_result(fd, rows, count, describe);
+  free(rows);
   return result;
 }
 
+// Stage a change in the open transaction, or commit it at once.
 static int
-pg_auto_change(struct database *db, uint type, uint32 key, uint64 value)
+pg_change(struct database *db, struct transaction *tx, uint type, uint32 key,
+          uint64 value)
 {
+  struct transaction one;
+  if(tx->active){
+    tx->queried = 1;
+    if(tx_take_snapshot(db, tx) < 0)
+      return -1;
+    int i = tx_stage(tx, type, key, value);
+    if(i < 0)
+      return -1;
+    tx_publish(db, tx, i);
+    return 0;
+  }
+  memset(&one, 0, sizeof(one));
+  one.active = 1;
+  return tx_stage(&one, type, key, value) < 0 ? -1 : tx_commit(db, &one, 0);
+}
+
+struct pg_session {
   struct transaction tx;
-  memset(&tx, 0, sizeof(tx));
-  tx.active = 1;
-  return tx_stage(&tx, type, key, value) < 0 ? -1 :
-         tx_commit(db, &tx, 0);
+  uint32 isolation;               // of transactions that do not name one
+};
+
+static char *isolation_name[] = {
+  "read committed", "read uncommitted", "repeatable read", "serializable"
+};
+
+// The isolation level named in a statement, or -1.
+static int
+pg_isolation(char *sql)
+{
+  for(uint i = 0; i < 4; i++)
+    if(pg_contains(sql, isolation_name[i]))
+      return i;
+  return -1;
 }
 
 static int
-pg_execute_query(int fd, struct database *db, struct transaction *tx,
+pg_execute_query(int fd, struct database *db, struct pg_session *session,
                  char *sql, int describe)
 {
+  struct transaction *tx = &session->tx;
   uint64 number[4];
   int n;
   sql = pg_skip_space(sql);
@@ -2220,42 +2480,72 @@ pg_execute_query(int fd, struct database *db, struct transaction *tx,
   if(pg_starts_with(sql, "begin") || pg_starts_with(sql, "start transaction")){
     if(tx->active)
       return pg_send_error(fd, "25001", "transaction already active");
-    memset(tx, 0, sizeof(*tx));
+    int isolation = session->isolation;
+    if(pg_contains(sql, "isolation") && (isolation = pg_isolation(sql)) < 0)
+      return pg_send_error(fd, "42601", "unknown isolation level");
+    tx_end(db, tx);
     tx->active = 1;
+    tx->isolation = isolation;
     return pg_send_command(fd, "BEGIN");
   }
   if(pg_starts_with(sql, "commit")){
     int status = tx->active ? tx_commit(db, tx, 0) : 0;
+    tx_end(db, tx);               // a failed COMMIT ends the transaction too
+    if(status == TX_CONFLICT)
+      return pg_send_error(fd, "40001", "could not serialize access due to "
+                                        "concurrent update; retry the transaction");
     return status < 0 ? pg_send_error(fd, "XX000", "commit failed") :
                         pg_send_command(fd, "COMMIT");
   }
   if(pg_starts_with(sql, "rollback")){
-    memset(tx, 0, sizeof(*tx));
+    tx_end(db, tx);
     return pg_send_command(fd, "ROLLBACK");
   }
-  if(pg_starts_with(sql, "select"))
-    return pg_execute_select(fd, db, sql, describe);
+  if(pg_starts_with(sql, "select")){
+    // Outside a transaction every statement is one of its own.
+    if(!tx->active)
+      tx->isolation = session->isolation;
+    return pg_execute_select(fd, db, tx, sql, describe);
+  }
+  if(pg_starts_with(sql, "show") && pg_contains(sql, "isolation"))
+    return pg_send_text_result(fd, "transaction_isolation",
+      isolation_name[tx->active && !pg_contains(sql, "default") ?
+                     tx->isolation : session->isolation], "SHOW", describe);
   if(pg_starts_with(sql, "show"))
     return pg_send_text_result(fd, "setting", "on", "SHOW", describe);
+  if(pg_starts_with(sql, "set ") && pg_contains(sql, "isolation")){
+    int isolation = pg_isolation(sql);
+    if(isolation < 0)
+      return pg_send_error(fd, "42601", "unknown isolation level");
+    // SET SESSION CHARACTERISTICS ... and SET default_transaction_isolation
+    // apply to later transactions, SET TRANSACTION to the current one.
+    if(pg_contains(sql, "characteristics") || pg_contains(sql, "default_"))
+      session->isolation = isolation;
+    else if(!tx->active)
+      return pg_send_error(fd, "25P01", "SET TRANSACTION needs a transaction");
+    else if(tx->queried)
+      return pg_send_error(fd, "25001",
+        "SET TRANSACTION ISOLATION LEVEL must be called before any query");
+    else
+      tx->isolation = isolation;
+    return pg_send_command(fd, "SET");
+  }
   if(pg_starts_with(sql, "set ") || pg_starts_with(sql, "reset "))
     return pg_send_command(fd, pg_starts_with(sql, "set ") ? "SET" : "RESET");
 
   n = pg_numbers(sql, number, 4);
   if(pg_starts_with(sql, "insert") && n >= 2 && number[0] <= 0xffffffffU){
-    int status = tx->active ? tx_stage(tx, OP_PUT, number[0], number[1]) :
-                              pg_auto_change(db, OP_PUT, number[0], number[1]);
+    int status = pg_change(db, tx, OP_PUT, number[0], number[1]);
     return status < 0 ? pg_send_error(fd, "XX000", "insert failed") :
                         pg_send_command(fd, "INSERT 0 1");
   }
   if(pg_starts_with(sql, "update") && n >= 2 && number[1] <= 0xffffffffU){
-    int status = tx->active ? tx_stage(tx, OP_PUT, number[1], number[0]) :
-                              pg_auto_change(db, OP_PUT, number[1], number[0]);
+    int status = pg_change(db, tx, OP_PUT, number[1], number[0]);
     return status < 0 ? pg_send_error(fd, "XX000", "update failed") :
                         pg_send_command(fd, "UPDATE 1");
   }
   if(pg_starts_with(sql, "delete") && n >= 1 && number[n - 1] <= 0xffffffffU){
-    int status = tx->active ? tx_stage(tx, OP_DELETE, number[n - 1], 0) :
-                              pg_auto_change(db, OP_DELETE, number[n - 1], 0);
+    int status = pg_change(db, tx, OP_DELETE, number[n - 1], 0);
     return status < 0 ? pg_send_error(fd, "XX000", "delete failed") :
                         pg_send_command(fd, "DELETE 1");
   }
@@ -2498,12 +2788,10 @@ pg_describe_message(int fd, uchar *message, uint length,
 }
 
 static void
-pgwire_connection(int fd, struct database *db)
+pgwire_messages(int fd, struct database *db, struct pg_session *session)
 {
   uchar message[PG_MAX_MESSAGE];
-  struct transaction tx;
   struct pg_extended_state extended;
-  memset(&tx, 0, sizeof(tx));
   memset(&extended, 0, sizeof(extended));
   if(pg_startup(fd) < 0)
     return;
@@ -2522,7 +2810,7 @@ pgwire_connection(int fd, struct database *db)
       return;
     if(type == 'S'){
       extended.failed = 0;
-      if(pg_send_ready(fd, tx.active) < 0)
+      if(pg_send_ready(fd, session->tx.active) < 0)
         return;
       continue;
     }
@@ -2530,9 +2818,9 @@ pgwire_connection(int fd, struct database *db)
       continue;                              // discard until Sync
     int status = 0;
     if(type == 'Q'){
-      status = pg_execute_query(fd, db, &tx, (char *)message, 1);
+      status = pg_execute_query(fd, db, session, (char *)message, 1);
       if(status >= 0)
-        status = pg_send_ready(fd, tx.active);
+        status = pg_send_ready(fd, session->tx.active);
     } else if(type == 'P')
       status = pg_parse_message(fd, message, length - 4, &extended);
     else if(type == 'B')
@@ -2543,7 +2831,7 @@ pgwire_connection(int fd, struct database *db)
       if(!extended.portal_valid)
         status = pg_send_error(fd, "26000", "portal does not exist");
       else
-        status = pg_execute_query(fd, db, &tx, extended.portal, 0);
+        status = pg_execute_query(fd, db, session, extended.portal, 0);
     } else if(type == 'C'){
       extended.statement_valid = extended.portal_valid = 0;
       status = pg_send(fd, '3', 0, 0);       // CloseComplete
@@ -2556,6 +2844,15 @@ pgwire_connection(int fd, struct database *db)
     if(type != 'Q' && status > 0)
       extended.failed = 1;
   }
+}
+
+static void
+pgwire_connection(int fd, struct database *db)
+{
+  struct pg_session session;
+  memset(&session, 0, sizeof(session));
+  pgwire_messages(fd, db, &session);
+  tx_end(db, &session.tx);        // a lost connection rolls back
 }
 
 // One monitor per connection.  The postmaster cannot wait for a process that
@@ -2713,7 +3010,8 @@ run_shell(struct ipc_client *client)
   char *word[4];
   struct transaction tx;
   memset(&tx, 0, sizeof(tx));
-  printf("mygres shell: PostgreSQL-style read-committed transactions\n");
+  printf("mygres shell: read-committed transactions "
+         "(SQL clients on port 5432 can choose the level)\n");
   shell_help();
 
   for(;;){
@@ -2726,6 +3024,8 @@ run_shell(struct ipc_client *client)
     if(strcmp(word[0], "BEGIN") == 0 || strcmp(word[0], "begin") == 0){
       if(tx.active)
         printf("ERROR: transaction already active\n");
+      else if(n > 1)
+        printf("ERROR: this shell only has read committed; use a SQL client\n");
       else {
         memset(&tx, 0, sizeof(tx));
         tx.active = 1;
