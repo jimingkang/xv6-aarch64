@@ -1,0 +1,907 @@
+#include "user/mygres/mygres.h"
+
+// The write-ahead log: buffer, group commit, REDO and checkpoints.
+
+static struct db_header disk_header;
+static struct wal_record wal_buffer;
+static union page disk_page;
+static struct bt_page disk_index_page;
+
+// The checkpointer copies pages here under the lock and writes them without it.
+static union page *copy_heap;
+static struct bt_page *copy_index;
+
+static int
+allocate_copies(void)
+{
+  if(copy_heap == 0)
+    copy_heap = malloc(HEAP_PAGES * PAGE_SIZE);
+  if(copy_index == 0)
+    copy_index = malloc(BT_PAGES * sizeof(*copy_index));
+  return copy_heap && copy_index ? 0 : -1;
+}
+
+static void
+seal_wal(struct wal_record *w)
+{
+  w->magic = WAL_MAGIC;
+  w->checksum = 0;
+  w->checksum = hash_bytes(w, w->length);
+}
+
+static int
+valid_wal_header(struct wal_record *w)
+{
+  return w->magic == WAL_MAGIC && w->nops > 0 && w->nops <= MAX_TX_OPS &&
+         w->length > WAL_HEADER_SIZE && w->length <= sizeof(*w) &&
+         w->length % 16 == 0;
+}
+
+static int
+valid_tid(uint tid)
+{
+  return TID_PAGE(tid) < HEAP_PAGES && TID_SLOT(tid) < MAX_SLOTS;
+}
+
+static int
+valid_op(struct wal_op *op)
+{
+  if(op->old != NO_TID && !valid_tid(op->old))
+    return 0;
+  if(op->type == OP_DELETE)
+    return op->old != NO_TID;
+  return op->type == OP_PUT && valid_tid(op->tid) && op->offset % 8 == 0 &&
+         op->offset >= sizeof(struct page_header) &&
+         op->offset + ROW_SIZE(&op->row) <= PAGE_SIZE;
+}
+
+static int
+valid_wal(struct wal_record *w)
+{
+  uint32 saved = w->checksum;
+  w->checksum = 0;
+  uint32 got = hash_bytes(w, w->length);
+  w->checksum = saved;
+  if(saved != got)
+    return 0;
+  uint used = 0, size = w->length - WAL_HEADER_SIZE;
+  for(uint i = 0; i < w->nops; i++){
+    struct wal_op *op = (struct wal_op *)&w->ops[used];
+    if(size - used < sizeof(*op) || !valid_row(&op->row, size - used - 16) ||
+       !valid_op(op))
+      return 0;
+    used += WAL_OP_SIZE(op);
+  }
+  return used == size;
+}
+
+char *
+wal_path(uint seg)
+{
+  return seg == 0 ? WAL_PATH : WAL_PATH1;
+}
+
+// Cut a segment back to `size` bytes, durably.
+static int
+truncate_wal(uint seg, uint64 size)
+{
+  int fd = open(wal_path(seg), O_RDWR);
+  if(fd < 0)
+    return -1;
+  int ok = ftruncate(fd, size) == 0 && fsync(fd) == 0;
+  close(fd);
+  return ok ? 0 : -1;
+}
+
+// Append a group of sealed records and make it durable: the commit point of
+// every transaction in it.  -1 means the segment is back to its old length, so
+// commits reported as failed cannot reappear at the next REDO.  -2 means that
+// nobody knows what it holds.
+static int
+append_wal(uint seg, uint64 off, void *data, uint length)
+{
+  struct stat st;
+  int fd = open(wal_path(seg), O_RDWR);
+  if(fd < 0)
+    return -1;
+  // Appending at a stale offset would leave a hole that ends REDO early.
+  if(fstat(fd, &st) < 0 || st.size != off){
+    close(fd);
+    printf("mygres: WAL changed behind the server\n");
+    return -2;
+  }
+  int ok = pwrite(fd, data, length, off) == (int)length && fsync(fd) == 0;
+  close(fd);
+  if(ok)
+    return 0;
+  return truncate_wal(seg, off) < 0 ? -2 : -1;
+}
+
+// Read the record at a file offset.  1: complete record, 0: the bytes there
+// are not one, -1: I/O error.  An I/O error must never look like the end of
+// the log, or recovery would throw committed transactions away.
+static int
+read_wal_record(int fd, uint64 off, uint64 size, struct wal_record *w)
+{
+  if(size - off < WAL_HEADER_SIZE)
+    return 0;
+  if(pread(fd, w, WAL_HEADER_SIZE, off) != WAL_HEADER_SIZE)
+    return -1;
+  if(!valid_wal_header(w) || size - off < w->length)
+    return 0;
+  int body = w->length - WAL_HEADER_SIZE;
+  if(pread(fd, w->ops, body, off + WAL_HEADER_SIZE) != body)
+    return -1;
+  return valid_wal(w);
+}
+
+static void
+change_page(struct shm_state *s, uint tid, uint offset, struct db_row *row,
+            uint64 lsn)
+{
+  union page *p = &s->pages[TID_PAGE(tid)];
+  page_set_slot(s, tid, offset, row ? ROW_SIZE(row) : 0);
+  if(row)
+    memmove(&p->bytes[offset], row, ROW_SIZE(row));
+  p->header.lsn = lsn;
+}
+
+// Install the rows of a record, at COMMIT and during REDO.  REDO goes by the tids
+// in the record and in the index, not by what is in a page.
+static void
+apply_record(struct shm_state *s, struct wal_record *w)
+{
+  int catalog = 0;
+  uint used = 0;
+  for(uint i = 0; i < w->nops; i++){
+    struct wal_op *op = (struct wal_op *)&w->ops[used];
+    struct db_row *new = &op->row;
+    struct bt_key key = { new->table, 0, new->key, 0 };
+    used += WAL_OP_SIZE(op);
+    if(s->ready){
+      struct table_def *t = catalog_by_id(s, new->table);
+      struct db_row *old = op->old == NO_TID ? 0 : row_at(s, op->old);
+      if(old)
+        undo_push(s, old, w->txid);
+      if(t){
+        index_change(s, t, old, op->type == OP_PUT ? new : 0);
+        t->last_txid = w->txid;
+      }
+    }
+    if(op->old != NO_TID && (op->type == OP_DELETE || op->old != op->tid))
+      change_page(s, op->old, 0, 0, w->lsn);
+    if(op->type == OP_PUT){
+      change_page(s, op->tid, op->offset, new, w->lsn);
+      btree_put(s, &key, op->tid);
+    } else {
+      btree_remove(s, &key);
+      s->last_delete_txid = w->txid;
+      if(new->table == PG_CLASS)
+        catalog_drop_rows(s, new->key, w);
+      if(new->table == PG_INDEX)
+        index_drop(s, new->key >> 5, (new->key & 31) - 1);
+    }
+    catalog |= new->table == PG_CLASS || new->table == PG_ATTRIBUTE ||
+               new->table == PG_INDEX;
+  }
+  s->db_txid = w->txid;
+  s->nrows = w->target_count;
+  if(catalog && s->ready)
+    catalog_load(s);
+}
+
+// Give a record its place in the log and apply it.  Lock held.
+void
+wal_queue(struct shm_state *s, struct wal_record *w)
+{
+  uint buf = s->active_buf;
+  w->lsn = s->next_lsn;
+  seal_wal(w);
+  memmove(s->wal_buf[buf] + s->buf_used[buf], w, w->length);
+  s->buf_used[buf] += w->length;
+  s->next_lsn += w->length;
+  apply_record(s, w);
+}
+
+// Wake every backend waiting for the log.  Those covered by durable_txid are
+// done; the others look for a new leader.  After a failure all of them lose.
+static void
+wake_flush_waiters(struct database *db, int failed)
+{
+  struct shm_state *s = db->shm;
+  for(uint i = 0; i < MAX_BACKENDS; i++){
+    struct waiter *w = &s->waiters[i];
+    if(w->state != WAIT_PENDING || w->kind != WAIT_FLUSH)
+      continue;
+    if(failed)
+      w->state = WAIT_FAILED;
+    else if(w->txid <= s->durable_txid)
+      w->state = WAIT_DONE;
+    if(i != db->self)
+      sync_signal(w->sem, 1);
+  }
+}
+
+// Write all queued records with one fsync.  Called and returns with the lock
+// held and flushing owned by the caller, but drops the lock around the I/O so
+// that the next group can queue up in the other buffer.  With switch_seg,
+// records queued from now on go to the other (empty) segment.
+static int
+flush_group(struct database *db, int switch_seg)
+{
+  struct shm_state *s = db->shm;
+  uint buf = s->active_buf, seg = s->cur_seg, length = s->buf_used[buf];
+  uint64 off = s->seg_size[seg], txid = s->db_txid;
+
+  s->active_buf = !buf;
+  if(switch_seg){
+    s->cur_seg = !seg;
+    s->seg_start[!seg] = s->next_lsn;
+  }
+  if(length == 0)
+    return 0;
+  shared_unlock(&s->lock);
+  int r = append_wal(seg, off, s->wal_buf[buf], length);
+  shared_lock(&s->lock);
+  s->buf_used[buf] = 0;
+  if(r == 0){
+    s->seg_size[seg] = off + length;
+    s->durable_txid = txid;
+    s->wal_flushes++;
+    wake_flush_waiters(db, 0);
+    return 0;
+  }
+
+  // Shared rows already contain the failed transactions, and later ones may
+  // build on them.  Nobody may see them: reload memory from disk.
+  printf("mygres: WAL write failed; %s\n", r == -1 ?
+         "reloading shared memory" :
+         "database stopped until 'mygres recover' succeeds");
+  s->ready = 0;
+  s->wal_failed = r == -1 ? WAL_RETRY : WAL_UNKNOWN;
+  s->buf_used[0] = s->buf_used[1] = 0;
+  wake_flush_waiters(db, 1);
+  sync_signal(s->ckpt_sem, 1);
+  return -1;
+}
+
+// Give up WAL file I/O.  The checkpointer goes first if it is waiting.
+static void
+release_flush(struct database *db)
+{
+  db->shm->flushing = 0;
+  if(db->shm->ckpt_waiting)
+    sync_signal(db->shm->ckpt_sem, 1);
+  else
+    wake_flush_waiters(db, 0);
+}
+
+// Wait until txid is durable, flushing the log ourselves if nobody else is.
+// Called with the lock held, returns with it released.
+int
+wait_durable(struct database *db, uint64 txid)
+{
+  struct shm_state *s = db->shm;
+  struct waiter *w = &s->waiters[db->self];
+  int ok = s->ready;
+
+  if(ok && txid > s->durable_txid){
+    w->kind = WAIT_FLUSH;
+    w->txid = txid;
+    w->state = WAIT_PENDING;
+    while(w->state == WAIT_PENDING){
+      if(!s->flushing && !s->ckpt_waiting){
+        s->flushing = 1;
+        flush_group(db, 0);
+        release_flush(db);
+        continue;
+      }
+      shared_unlock(&s->lock);
+      int r = sync_wait(w->sem);
+      shared_lock(&s->lock);
+      if(r < 0)
+        w->state = WAIT_FAILED;
+    }
+    ok = w->state == WAIT_DONE;
+    w->state = WAIT_IDLE;
+  }
+  shared_unlock(&s->lock);
+  return ok ? 0 : -1;
+}
+
+static void
+seal_header(struct db_header *h)
+{
+  h->checksum = 0;
+  h->checksum = hash_bytes(h, sizeof(*h));
+}
+
+int
+read_db_header(char *path, struct db_header *h)
+{
+  int fd = open(path, O_RDONLY);
+  if(fd < 0)
+    return -1;
+  int ok = pread(fd, h, sizeof(*h), 0) == sizeof(*h) && h->magic == DB_MAGIC;
+  close(fd);
+  if(!ok)
+    return -1;
+  uint32 saved = h->checksum;
+  seal_header(h);
+  return h->checksum == saved ? 0 : -1;
+}
+
+static int
+usable_header(struct db_header *h)
+{
+  return h->version == DB_VERSION && h->page_size == PAGE_SIZE &&
+         h->heap_pages == HEAP_PAGES;
+}
+
+static uint64
+heap_page_offset(uint page)
+{
+  return PAGE_SIZE + (uint64)page * PAGE_SIZE;
+}
+
+// Write the selected heap and index pages, then a header saying that main.db
+// contains everything below lsn.  The caller guarantees that the log up to lsn is
+// durable.  The header is one sector and therefore atomic; until it is on disk
+// the old checkpoint_lsn still replays the whole log.
+int
+write_checkpoint(union page *heap, uchar *selected, struct bt_meta *index,
+                 struct bt_page *index_pages, uchar *index_selected,
+                 uint index_file, uint64 lsn, uint64 txid, uint64 nrows)
+{
+  int wrote = 0;
+  int fd = open(DB_PATH, O_RDWR);
+  if(fd < 0)
+    return -1;
+  for(uint i = 0; i < HEAP_PAGES; i++){
+    if(!selected[i])
+      continue;
+    if(pwrite(fd, &heap[i], PAGE_SIZE,
+              heap_page_offset(i)) != PAGE_SIZE)
+      goto fail;
+    wrote = 1;
+  }
+  if(wrote && fsync(fd) < 0)
+    goto fail;
+  if(btree_write(index_file, index, index_pages, index_selected, lsn) < 0)
+    goto fail;
+
+  memset(&disk_header, 0, sizeof(disk_header));
+  disk_header.magic = DB_MAGIC;
+  disk_header.version = DB_VERSION;
+  disk_header.page_size = PAGE_SIZE;
+  disk_header.heap_pages = HEAP_PAGES;
+  disk_header.txid = txid;
+  disk_header.nrows = nrows;
+  disk_header.checkpoint_lsn = lsn;
+  seal_header(&disk_header);
+  if(pwrite(fd, &disk_header, sizeof(disk_header), 0) !=
+       sizeof(disk_header) || fsync(fd) < 0)
+    goto fail;
+  close(fd);
+  return 0;
+
+fail:
+  close(fd);
+  return -1;
+}
+
+struct redo_state {
+  int fd[2];
+  uint64 size[2];
+  int first[2];                   // read_wal_record() of the first record
+  uint64 first_lsn[2];
+  int started;
+  uint64 lsn;                     // expected LSN once started
+  uint64 replayed;
+};
+
+// Replay one segment.  Only the last one may end in an unfinished append, and
+// nothing valid may follow such a tail: that would be committed data behind a
+// damaged record.
+static int
+redo_segment(struct shm_state *s, struct redo_state *r, uint seg, int last,
+             int verbose)
+{
+  uint64 off = 0;
+  while(off < r->size[seg]){
+    int status = read_wal_record(r->fd[seg], off, r->size[seg], &wal_buffer);
+    if(status < 0){
+      printf("mygres: WAL read error in segment %d offset=%l\n", seg, off);
+      return -1;
+    }
+    if(status == 0)
+      break;
+    // The first record may predate the checkpoint, but must not follow a gap;
+    // later ones must continue exactly where the previous one ended.
+    if(r->started ? wal_buffer.lsn != r->lsn :
+                    wal_buffer.lsn > s->checkpoint_lsn){
+      printf("mygres: WAL gap at lsn=%l\n", wal_buffer.lsn);
+      return -1;
+    }
+    r->started = 1;
+    r->lsn = wal_buffer.lsn + wal_buffer.length;
+    off += wal_buffer.length;
+    if(wal_buffer.lsn >= s->checkpoint_lsn){
+      apply_record(s, &wal_buffer);
+      r->replayed++;
+    }
+  }
+  if(off == r->size[seg])
+    return 0;
+  int damaged = !last;
+  for(uint64 p = off + 16; !damaged && p < r->size[seg]; p += 16){
+    int status = read_wal_record(r->fd[seg], p, r->size[seg], &wal_buffer);
+    if(status < 0)
+      return -1;
+    damaged = status;
+  }
+  if(damaged){
+    printf("mygres: WAL segment %d is corrupt at offset=%l\n", seg, off);
+    return -1;
+  }
+  if(verbose)
+    printf("mygres: discard incomplete WAL tail, %l bytes\n",
+           r->size[seg] - off);
+  return 0;
+}
+
+// Replay every record at or above checkpoint_lsn into shared memory.
+static int
+redo_wal(struct shm_state *s, uint64 *replayed, int verbose)
+{
+  struct redo_state r;
+  struct stat st;
+  int result = -1;
+
+  memset(&r, 0, sizeof(r));
+  r.fd[0] = open(WAL_PATH, O_RDONLY);
+  r.fd[1] = open(WAL_PATH1, O_RDONLY);
+  for(uint i = 0; i < 2; i++){
+    if(r.fd[i] < 0 || fstat(r.fd[i], &st) < 0){
+      printf("mygres: cannot open %s\n", wal_path(i));
+      goto out;
+    }
+    r.size[i] = st.size;
+    r.first[i] = read_wal_record(r.fd[i], 0, st.size, &wal_buffer);
+    if(r.first[i] < 0){
+      printf("mygres: WAL read error in segment %d\n", i);
+      goto out;
+    }
+    r.first_lsn[i] = wal_buffer.lsn;
+  }
+
+  // Records go to one segment until a checkpoint switches to the other, so
+  // the lower LSN is older.  A segment without any complete record can only
+  // hold the append that was interrupted, which makes it the newer one.
+  uint older = 0;
+  if(r.first[1] && (!r.first[0] || r.first_lsn[1] < r.first_lsn[0]))
+    older = 1;
+  uint newer = !older;
+  // A finished checkpoint that did not get to empty the older segment.
+  int skip = r.first[newer] && r.first_lsn[newer] <= s->checkpoint_lsn;
+  if(!skip && redo_segment(s, &r, older, r.size[newer] == 0, verbose) < 0)
+    goto out;
+  if(redo_segment(s, &r, newer, 1, verbose) < 0)
+    goto out;
+
+  if(r.lsn > s->next_lsn)
+    s->next_lsn = r.lsn;
+  s->seg_size[0] = r.size[0];
+  s->seg_size[1] = r.size[1];
+  s->cur_seg = newer;
+  if(r.replayed){
+    s->recoveries++;
+    if(verbose)
+      printf("mygres: WAL REDO records=%l lsn=%l..%l tx=%l\n", r.replayed,
+             s->checkpoint_lsn, s->next_lsn, s->db_txid);
+  }
+  *replayed = r.replayed;
+  result = 0;
+out:
+  for(uint i = 0; i < 2; i++)
+    if(r.fd[i] >= 0)
+      close(r.fd[i]);
+  return result;
+}
+
+static int
+load_heap(struct shm_state *s)
+{
+  int fd = open(DB_PATH, O_RDONLY);
+  if(fd < 0)
+    return -1;
+  uint page = 0;
+  while(page < HEAP_PAGES &&
+        pread(fd, &s->pages[page], PAGE_SIZE,
+              heap_page_offset(page)) == PAGE_SIZE)
+    page++;
+  close(fd);
+  for(uint i = 0; i < page; i++)
+    if(!page_usable(&s->pages[i])){
+      printf("mygres: heap page %d is corrupt\n", i);
+      return -1;
+    }
+  return page == HEAP_PAGES ? 0 : -1;
+}
+
+// Load main.db and its index, replay the log on top, write the result back and
+// start with an empty log.  Nothing on disk changes before the result has been
+// validated, and a crash in here just repeats the work.  The caller has exclusive
+// use of the files; ready == 0 keeps every other process away from shared rows.
+int
+recover_database(struct database *db, int verbose)
+{
+  struct shm_state *s = db->shm;
+  s->ready = 0;
+  s->wal_failed = WAL_UNKNOWN;
+  if(read_db_header(DB_PATH, &disk_header) < 0 || !usable_header(&disk_header) ||
+     load_heap(s) < 0){
+    printf("mygres: cannot read %s\n", DB_PATH);
+    return -1;
+  }
+  memset(s->dirty, 0, sizeof(s->dirty));
+  s->db_txid = disk_header.txid;
+  s->nrows = disk_header.nrows;
+  s->checkpoint_lsn = s->next_lsn = disk_header.checkpoint_lsn;
+  int loaded = btree_load(s, s->checkpoint_lsn) == 0;
+  if(!loaded){
+    if(verbose && s->nrows)
+      printf("mygres: rebuilding the index\n");
+    s->index_file = 1;            // the next copy goes to file 0
+    btree_rebuild(s);
+  }
+  uint64 replayed, count;
+  if(redo_wal(s, &replayed, verbose) < 0)
+    return -1;
+
+  // Checked after REDO: rows torn by a checkpoint have been replaced by now.
+  if(heap_verify(s, &count) < 0)
+    return -1;
+  if(count != s->nrows || count != s->index.nitems){
+    printf("mygres: expected rows=%l but found=%l, in the index=%l\n",
+           s->nrows, count, s->index.nitems);
+    return -1;
+  }
+  catalog_load(s);
+  if(replayed || !loaded)
+    index_rebuild(s);
+
+  if(s->seg_size[0] > 0 || s->seg_size[1] > 0){
+    // Older segment first: the newer one alone is still a valid log.
+    if(write_checkpoint(s->pages, s->dirty, &s->index, s->index_pages,
+                        s->index_dirty[!s->index_file], !s->index_file,
+                        s->next_lsn, s->db_txid, s->nrows) < 0 ||
+       truncate_wal(!s->cur_seg, 0) < 0 || truncate_wal(s->cur_seg, 0) < 0){
+      printf("mygres: cannot write the recovered database\n");
+      return -1;
+    }
+    s->index_file = !s->index_file;
+    memset(s->index_dirty[s->index_file], 0, BT_PAGES);
+    memset(s->dirty, 0, sizeof(s->dirty));
+    s->checkpoint_lsn = s->next_lsn;
+    s->checkpoints++;
+  }
+  s->cur_seg = 0;
+  s->seg_size[0] = s->seg_size[1] = 0;
+  s->seg_start[0] = s->next_lsn;
+  s->active_buf = 0;
+  s->buf_used[0] = s->buf_used[1] = 0;
+  s->durable_txid = s->db_txid;
+  s->last_delete_txid = 0;
+  // Old versions may come from commits that are lost now.
+  s->undo_tail = s->undo_head;
+  s->undo_lost = s->db_txid;
+  s->ckpt_requested = 0;
+  s->header_unsure = 0;
+  s->epoch++;
+  s->wal_failed = WAL_OK;
+  __sync_synchronize();
+  s->ready = 1;
+  return 0;
+}
+
+static void
+make_directories(void)
+{
+  // mkdir returns -1 for an existing directory; both cases are fine.
+  mkdir("/var");
+  mkdir("/var/lib");
+  mkdir("/var/run");
+  mkdir(DB_ROOT);
+  mkdir(DB_DIR);
+}
+
+// Without users there is no login.  An empty pg_auth says so; that it cannot be
+// opened never does.
+static int
+create_auth_file(void)
+{
+  int fd = open(AUTH_PATH, O_CREATE | O_RDWR, 0600);
+  if(fd < 0)
+    return -1;
+  close(fd);
+  return 0;
+}
+
+// Empty files without a valid header.  Order matters: main.db goes first and its
+// header is written last, by write_checkpoint().  A crash leaves the old database
+// or none, never a new one that would replay the old log.
+int
+create_files(void)
+{
+  char *others[] = { WAL_PATH, WAL_PATH1, IDX_PATH0, IDX_PATH1 };
+  make_directories();
+  int fd = open(DB_PATH, O_CREATE | O_RDWR | O_TRUNC);
+  if(fd < 0)
+    return -1;
+  int ok = ftruncate(fd, heap_page_offset(HEAP_PAGES)) == 0 && fsync(fd) == 0;
+  close(fd);
+  for(uint i = 0; i < 4; i++){
+    fd = open(others[i], O_CREATE | O_RDWR | O_TRUNC);
+    ok = ok && fd >= 0 && fsync(fd) == 0;
+    if(fd >= 0)
+      close(fd);
+  }
+  return ok ? create_auth_file() : -1;
+}
+
+int
+initialize_database(void)
+{
+  static uchar no_pages[HEAP_PAGES];
+  static struct bt_page root[2];
+  uchar selected[2] = { 0, 1 };
+  struct bt_meta index;
+  memset(&index, 0, sizeof(index));
+  index.root = 1;
+  index.npages = 2;
+  root[1].leaf = 1;
+  if(create_files() < 0 ||
+     write_checkpoint(0, no_pages, &index, root, selected, 0, 0, 0, 0) < 0)
+    return -1;
+  printf("mygres: initialized %s, %d KiB for rows\n", DB_PATH,
+         HEAP_PAGES * PAGE_SIZE / 1024);
+  return 0;
+}
+
+// Build the shared area from the files.
+int
+start_database(struct database *db, int verbose)
+{
+  int have = read_db_header(DB_PATH, &disk_header) == 0;
+  if(create_shared_memory(db) < 0)
+    return -1;
+  if(!have && (have = upgrade_database(db->shm) == 0) == 0)
+    printf("mygres: database is not initialized; run 'mygres init'\n");
+  if(have && recover_database(db, verbose) == 0){
+    if(create_auth_file() == 0)
+      return 0;
+    printf("mygres: cannot open %s\n", AUTH_PATH);
+  } else if(have)
+    printf("mygres: recovery failed; database files left for inspection\n");
+  destroy_shared_memory(db);
+  return -1;
+}
+
+// Validate the shared rows and index, and the files against them.  Dirty pages
+// may lag behind on disk; every clean page must match exactly.  Runs in the
+// checkpointer, so the files cannot change underneath.
+int
+check_database(struct database *db)
+{
+  struct shm_state *s = db->shm;
+  static uchar dirty[HEAP_PAGES], index_dirty[BT_PAGES];
+  struct bt_meta meta;
+  uint64 count = 0;
+  uint ndirty = 0;
+  int bad = 0;
+
+  if(allocate_copies() < 0)
+    return -1;
+  shared_lock(&s->lock);
+  int ready = s->ready;
+  uint64 nrows = s->nrows, txid = s->db_txid, lsn = s->next_lsn;
+  uint64 checkpoint_lsn = s->checkpoint_lsn, nitems = s->index.nitems;
+  uint64 nsecondary = s->index.nsecondary, secondary = 0;
+  uint npages = s->index.npages, file = s->index_file;
+  int header_unsure = s->header_unsure;
+  memmove(copy_heap, s->pages, sizeof(s->pages));
+  memmove(copy_index, s->index_pages, npages * sizeof(*copy_index));
+  memmove(dirty, s->dirty, sizeof(dirty));
+  memmove(index_dirty, s->index_dirty[file], sizeof(index_dirty));
+  if(ready && heap_verify(s, &count) < 0)
+    bad++;
+  for(uint i = 0; ready && !bad && i < HEAP_PAGES; i++)
+    for(uint j = 0; !bad && j < s->pages[i].header.slot_count; j++){
+      if(s->pages[i].slots[j].offset == 0)
+        continue;
+      int n = index_check(s, row_at(s, TID(i, j)));
+      if(n < 0){
+        printf("mygres: heap page %d: a row is missing in an index\n", i);
+        bad++;
+      } else
+        secondary += n;
+    }
+  shared_unlock(&s->lock);
+
+  if(!bad && (count != nrows || count != nitems || secondary != nsecondary)){
+    printf("mygres: expected rows=%l found=%l in the index=%l; "
+           "other index entries=%l found=%l\n",
+           nrows, count, nitems, nsecondary, secondary);
+    bad++;
+  }
+  if(read_db_header(DB_PATH, &disk_header) < 0 ||
+     (disk_header.checkpoint_lsn != checkpoint_lsn && !header_unsure)){
+    printf("mygres: database header does not match shared memory\n");
+    bad++;
+  }
+  int fd = open(DB_PATH, O_RDONLY);
+  for(uint i = 0; ready && i < HEAP_PAGES; i++){
+    if(dirty[i]){
+      ndirty++;
+      continue;
+    }
+    if(pread(fd, &disk_page, PAGE_SIZE, heap_page_offset(i)) != PAGE_SIZE ||
+       memcmp(&disk_page, &copy_heap[i], PAGE_SIZE) != 0){
+      printf("mygres: heap page %d differs from shared memory\n", i);
+      bad++;
+    }
+  }
+  if(fd >= 0)
+    close(fd);
+  // The index file is optional; it only has to be right if it claims to be.
+  fd = open(file == 0 ? IDX_PATH0 : IDX_PATH1, O_RDONLY);
+  int have = fd >= 0 && pread(fd, &meta, sizeof(meta), 0) == sizeof(meta) &&
+             meta.magic == IDX_MAGIC && meta.lsn == checkpoint_lsn;
+  for(uint i = 1; ready && have && i < npages; i++){
+    if(index_dirty[i])
+      continue;
+    int got = pread(fd, &disk_index_page, PAGE_SIZE, (uint64)i * PAGE_SIZE);
+    disk_index_page.checksum = copy_index[i].checksum = 0;
+    if(got != PAGE_SIZE ||
+       memcmp(&disk_index_page, &copy_index[i], PAGE_SIZE) != 0){
+      printf("mygres: index page %d differs from shared memory\n", i);
+      bad++;
+    }
+  }
+  if(fd >= 0)
+    close(fd);
+  int ok = ready && !bad;
+  printf("mygres: CHECK %s txid=%l rows=%l dirty-pages=%d index-pages=%d "
+         "wal-lsn=%l checkpoint-lsn=%l\n", ok ? "PASS" : "FAIL",
+         txid, count, ndirty, npages, lsn, checkpoint_lsn);
+  return ok ? 0 : -1;
+}
+
+// Checkpointer only: become the owner of WAL file I/O.  Lock held.  While
+// ckpt_waiting is set no backend starts another flush, so this cannot starve.
+static int
+acquire_flush(struct shm_state *s)
+{
+  s->ckpt_waiting = 1;
+  while(s->flushing){
+    shared_unlock(&s->lock);
+    int r = sync_wait(s->ckpt_sem);
+    shared_lock(&s->lock);
+    if(r < 0)
+      return -1;
+  }
+  s->ckpt_waiting = 0;
+  s->flushing = 1;
+  return 0;
+}
+
+// Copy the dirty pages at one instant, make the log durable up to it, and then
+// write main.db and the older index copy while commits continue in the other
+// log segment.
+int
+run_checkpoint(struct database *db)
+{
+  struct shm_state *s = db->shm;
+  static uchar pages[HEAP_PAGES], index_pages[BT_PAGES];
+  int r = -1;
+
+  if(allocate_copies() < 0)
+    return -1;
+  shared_lock(&s->lock);
+  if(!s->ready || acquire_flush(s) < 0){
+    shared_unlock(&s->lock);
+    return -1;
+  }
+  uint other = !s->cur_seg;
+  if(!s->ready || s->next_lsn == s->checkpoint_lsn){
+    r = s->ready ? 0 : -1;
+    release_flush(db);
+    shared_unlock(&s->lock);
+    return r;
+  }
+  // The last checkpoint finished but could not empty its segment.
+  if(s->seg_size[other] && s->checkpoint_lsn >= s->seg_start[s->cur_seg]){
+    shared_unlock(&s->lock);
+    r = truncate_wal(other, 0);
+    shared_lock(&s->lock);
+    if(r < 0){
+      release_flush(db);
+      shared_unlock(&s->lock);
+      return -1;
+    }
+    s->seg_size[other] = 0;
+  }
+
+  uint64 lsn = s->next_lsn, txid = s->db_txid, nrows = s->nrows;
+  struct bt_meta index = s->index;
+  uint file = !s->index_file;
+  memmove(pages, s->dirty, sizeof(pages));
+  memset(s->dirty, 0, sizeof(s->dirty));
+  for(uint i = 0; i < HEAP_PAGES; i++)
+    if(pages[i])
+      copy_heap[i] = s->pages[i];
+  memmove(index_pages, s->index_dirty[file], sizeof(index_pages));
+  memset(s->index_dirty[file], 0, BT_PAGES);
+  for(uint i = 1; i < index.npages; i++)
+    if(index_pages[i])
+      memmove(&copy_index[i], &s->index_pages[i], PAGE_SIZE);
+  // If an earlier checkpoint failed, the other segment is still needed; stay
+  // in this one until main.db has caught up.
+  r = flush_group(db, s->seg_size[other] == 0);
+  release_flush(db);
+  shared_unlock(&s->lock);
+  if(r < 0)
+    return -1;                    // recovery rebuilds the dirty maps
+
+  if(write_checkpoint(copy_heap, pages, &index, copy_index, index_pages, file,
+                      lsn, txid, nrows) < 0){
+    shared_lock(&s->lock);
+    for(uint i = 0; i < HEAP_PAGES; i++)
+      s->dirty[i] |= pages[i];
+    for(uint i = 0; i < BT_PAGES; i++)
+      s->index_dirty[file][i] |= index_pages[i];
+    s->header_unsure = 1;         // REDO works from either header
+    shared_unlock(&s->lock);
+    return -1;
+  }
+  shared_lock(&s->lock);
+  s->checkpoint_lsn = lsn;
+  s->index_file = file;
+  s->header_unsure = 0;
+  s->checkpoints++;
+  other = !s->cur_seg;
+  shared_unlock(&s->lock);
+
+  // If this fails, REDO skips the segment and the next checkpoint retries.
+  if(truncate_wal(other, 0) == 0){
+    shared_lock(&s->lock);
+    s->seg_size[other] = 0;
+    shared_unlock(&s->lock);
+  }
+  return 0;
+}
+
+// Throw shared memory away and rebuild it from disk.
+int
+run_recovery(struct database *db)
+{
+  struct shm_state *s = db->shm;
+  shared_lock(&s->lock);
+  if(acquire_flush(s) < 0){
+    shared_unlock(&s->lock);
+    return -1;
+  }
+  // Commits may queue up while the lock is dropped for a flush.
+  while(s->ready && s->buf_used[s->active_buf])
+    flush_group(db, 0);
+  s->ready = 0;
+  shared_unlock(&s->lock);
+  int r = recover_database(db, 1);
+  shared_lock(&s->lock);
+  release_flush(db);
+  shared_unlock(&s->lock);
+  if(r < 0)
+    printf("mygres: recovery failed; database files left for inspection\n");
+  return r;
+}

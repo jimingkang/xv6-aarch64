@@ -1,0 +1,256 @@
+#include "user/mygres/mygres.h"
+
+// Transactions.  Changes are staged in shared memory, where they are also the row
+// locks; COMMIT turns them into one log record.
+
+static struct wal_record commit_record;
+
+void
+tx_begin(struct database *db, struct transaction *tx, uint32 isolation)
+{
+  memset(tx, 0, sizeof(*tx));
+  tx->active = 1;
+  tx->isolation = isolation;
+  tx->epoch = db->shm->epoch;
+}
+
+// Forget a transaction, committed or not.
+void
+tx_end(struct database *db, struct transaction *tx)
+{
+  struct shm_state *s = db->shm;
+  shared_lock(&s->lock);
+  lock_release_all(db);
+  s->snapshots[db->self] = 0;
+  shared_unlock(&s->lock);
+  memset(tx, 0, sizeof(*tx));
+}
+
+// After an error: drop the changes and locks now, but stay in the transaction
+// until the client ends it.  Nothing of it can be committed any more.
+void
+tx_fail(struct database *db, struct transaction *tx)
+{
+  tx_end(db, tx);
+  tx->active = tx->block = tx->failed = 1;
+}
+
+int
+tx_uses_snapshot(struct transaction *tx)
+{
+  return tx->isolation == ISO_REPEATABLE_READ ||
+         tx->isolation == ISO_SERIALIZABLE;
+}
+
+// Is the shared area usable, and still the one the transaction started with?
+// Lock held.
+int
+tx_check(struct shm_state *s, struct transaction *tx)
+{
+  if(!s->ready)
+    return fail("57P03", "the database is not ready");
+  if(tx->epoch != s->epoch)
+    return fail("40001", "the database was reloaded from disk; "
+                         "retry the transaction");
+  return 0;
+}
+
+// Choose what the next statement sees.
+int
+tx_statement_start(struct database *db, struct transaction *tx)
+{
+  int r = 0;
+  tx->queried = 1;
+  if(tx->isolation == ISO_READ_UNCOMMITTED || (tx_uses_snapshot(tx) && tx->snapshot)){
+    shared_lock(&db->shm->lock);
+    r = tx_check(db->shm, tx);
+    shared_unlock(&db->shm->lock);
+    return r;
+  }
+  snapshot_release(db, tx);
+  return snapshot_take(db, tx);
+}
+
+// changed: number of rows changed.  A statement may have looked at commits that
+// are not durable yet.  Its answer must not come out before they are, unless it
+// waits for its own commit anyway.
+int
+tx_statement_end(struct database *db, struct transaction *tx, uint changed)
+{
+  if(!tx_uses_snapshot(tx))
+    snapshot_release(db, tx);
+  uint64 needs = tx->needs;
+  tx->needs = 0;
+  if(needs == 0 || (changed && !tx->block))
+    return 0;
+  shared_lock(&db->shm->lock);
+  return wait_durable(db, needs) == 0 ? 0 :
+         fail("58030", "could not write the log");
+}
+
+// Serializable: if nothing that the transaction read has changed since its
+// snapshot, it could just as well have run entirely now.  One that only reads
+// belongs at its snapshot.  Lock held.
+static int
+reads_changed(struct shm_state *s, struct transaction *tx)
+{
+  if(tx->isolation != ISO_SERIALIZABLE || tx->snapshot == 0)
+    return 0;
+  if(tx->read_all && s->db_txid > tx->snapshot - 1)
+    return 1;
+  for(uint i = 0; i < tx->nreads; i++)
+    if(range_changed(s, &tx->reads[i], tx->snapshot - 1))
+      return 1;
+  return 0;
+}
+
+// A new row in pg_index: fill the index.  It is not used before the commit is
+// applied.  Lock held.
+static int
+build_new_index(struct shm_state *s, struct db_row *row)
+{
+  static struct table_def t;
+  uint column = (row->key & 31) - 1;
+  struct table_def *old = catalog_by_id(s, row->key >> 5);
+  if(old == 0)
+    return 0;                     // the table is new too
+  t = *old;
+  catalog_read_index(row, &t.columns[column]);
+  return index_build(s, &t, column, t.columns[column].index == INDEX_UNIQUE);
+}
+
+// Give a new row its tid and offset.  It stays where it is if it is not longer
+// than before.  Lock held.
+static int
+place_row(struct shm_state *s, struct table_def *t, uint length, int old,
+          uint *offset)
+{
+  if(s->index.nitems + s->index.nsecondary +
+     (commit_record.nops + 1) * (1 + t->ncolumns) > BT_LIMIT)
+    return fail("53100", "there is no space left for indexes");
+  if(old >= 0){
+    struct slot *slot = &s->pages[TID_PAGE(old)].slots[TID_SLOT(old)];
+    *offset = slot->offset;
+    if(ROUND8(slot->length) >= length)
+      return old;
+  }
+  int tid = page_allocate(s, length, offset);
+  return tid < 0 ? fail("53100", "the database is full") : tid;
+}
+
+// Turn the staged changes into a log record.  Lock held.
+static int
+build_record(struct database *db, struct transaction *tx)
+{
+  struct shm_state *s = db->shm;
+  struct staged_tx *mine = &s->staged[db->self];
+  struct db_row *new_index = 0;
+  struct wal_op *wo;
+  uint used = 0;
+  uint64 needs = 0;
+
+  memset(&commit_record, 0, WAL_HEADER_SIZE);
+  commit_record.txid = s->db_txid + 1;
+  commit_record.target_count = s->nrows;
+  for(uint i = 0; i < mine->nops; i++){
+    struct staged_op *op = &mine->ops[i];
+    if(op->type == OP_LOCK)
+      continue;
+    struct table_def *t = catalog_by_id(s, op->table);
+    if(t == 0){
+      fail("42P01", "a table changed by the transaction was dropped");
+      goto failed;
+    }
+    int old = btree_lookup(s, op->table, op->key);
+    wo = (struct wal_op *)&commit_record.ops[used];
+    memset(wo, 0, sizeof(*wo));
+    if(op->type == OP_DELETE){
+      if(old < 0)
+        continue;                 // inserted and deleted again
+      commit_record.target_count--;
+      if(op->table == PG_CLASS)
+        commit_record.target_count -= catalog_drop_rows(s, op->key, 0);
+      wo->row.table = op->table;
+      wo->row.key = op->key;
+    } else {
+      struct db_row *row = staged_row(mine, op);
+      if(index_conflict(s, db->self, t, row, &needs) < 0)
+        goto failed;
+      uint offset;
+      int tid = place_row(s, t, ROW_SIZE(row), old, &offset);
+      if(tid < 0)
+        goto failed;
+      if(old < 0)
+        commit_record.target_count++;
+      wo->tid = tid;
+      wo->offset = offset;
+      memmove(&wo->row, row, ROW_SIZE(row));
+      if(op->table == PG_INDEX)
+        new_index = &wo->row;
+    }
+    wo->type = op->type;
+    wo->old = old < 0 ? NO_TID : old;
+    wo->row.xmin = commit_record.txid;
+    seal_row(&wo->row);
+    uint end = 16 + ROW_SIZE(&wo->row);
+    memset((uchar *)wo + end, 0, WAL_OP_SIZE(wo) - end);
+    used += WAL_OP_SIZE(wo);
+    commit_record.nops++;
+  }
+  commit_record.length = WAL_HEADER_SIZE + used;
+  if(commit_record.nops && reads_changed(s, tx)){
+    fail("40001", "could not serialize access due to read/write "
+                  "dependencies among transactions; retry the transaction");
+    goto failed;
+  }
+  // Nothing can fail any more after this.
+  if(new_index == 0 || build_new_index(s, new_index) == 0)
+    return 0;
+failed:
+  wo = (struct wal_op *)commit_record.ops;
+  for(uint i = 0; i < commit_record.nops; i++){
+    if(wo->type == OP_PUT && wo->old != wo->tid)
+      page_set_slot(s, wo->tid, 0, 0);
+    wo = (struct wal_op *)((uchar *)wo + WAL_OP_SIZE(wo));
+  }
+  return -1;
+}
+
+// Returns 0 once the transaction is durable in the log, or -1 if nothing was
+// changed.  The caller ends the transaction either way.  wal_only does not ask
+// for a checkpoint, to keep the change out of main.db for a crash test.
+int
+tx_commit(struct database *db, struct transaction *tx, int wal_only)
+{
+  struct shm_state *s = db->shm;
+  shared_lock(&s->lock);
+  if(tx_check(s, tx) < 0 || build_record(db, tx) < 0){
+    shared_unlock(&s->lock);
+    return -1;
+  }
+  if(commit_record.nops == 0){
+    shared_unlock(&s->lock);
+    return 0;
+  }
+  // Later transactions may build on these rows right away.  They follow in the
+  // log, so they cannot become durable without this one.  Readers do not see
+  // them before that.
+  wal_queue(s, &commit_record);
+  lock_release_all(db);
+  if(wait_durable(db, commit_record.txid) < 0)
+    return fail("58030", "could not write the log");
+
+  shared_lock(&s->lock);
+  s->commits++;
+  int request = !wal_only && !s->ckpt_requested &&
+                s->seg_size[s->cur_seg] >= WAL_CHECKPOINT_BYTES;
+  if(request)
+    s->ckpt_requested = 1;
+  shared_unlock(&s->lock);
+  if(request)
+    sync_signal(s->ckpt_sem, 1);
+  if(wal_only)
+    printf("mygres: WAL durable tx=%l lsn=%l operations=%d; "
+           "DB pages not written\n", commit_record.txid, commit_record.lsn, commit_record.nops);
+  return 0;
+}

@@ -31,9 +31,11 @@ for f in ext2/ext2 ext2/xjournal bio; do
   objs="$objs $OUT/$b.o"
 done
 $CC $K -c $here/kstubs.c -o "$OUT/kstubs.o"
-sed -e 's#"/var/lib/mygres#"/db#' -e 's#"/var/run/mygres.ipc#"/db/ipc#' user/mygres/main.c > "$OUT/engine.c"
-$CC -w -g -O1 -DE2FSCK="\"$E2/e2fsck\"" -I$here/shim -I$here -I"$OUT" -idirafter "$KSRC/include" \
-  $here/powercut.c $objs "$OUT/kstubs.o" -o "$OUT/powercut"
+. tools/mygres/engine.sh
+engine "$OUT/engine.c" /db
+# The simulated partition has 4 MiB, so the database is smaller here.
+$CC -w -g -O1 -DHEAP_PAGES=32 -DE2FSCK="\"$E2/e2fsck\"" -I$here/shim -I$here -I"$OUT" -I. -idirafter "$KSRC/include" \
+  $here/powercut.c user/ssh_crypto.c user/tweetnacl.c $objs "$OUT/kstubs.o" -o "$OUT/powercut"
 
 rm -f "$OUT/base.img"
 dd if=/dev/zero of="$OUT/base.img" bs=4096 count=1024 2>/dev/null
@@ -46,5 +48,5 @@ one() {
 }
 if [ $# -ge 2 ]; then one "$1" "$2"; exit; fi
 rc=0
-for w in fs db dbbig; do for f in none err rooterr; do one $w $f || rc=1; done; done
+for w in fs db dbbig dbrow; do for f in none err rooterr; do one $w $f || rc=1; done; done
 exit $rc
