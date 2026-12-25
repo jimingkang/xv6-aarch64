@@ -149,7 +149,33 @@ main.wal.1  0 字节
 
 清空两个段的顺序也有讲究：\textbf{先清旧的，再清新的}。只剩新段时，它仍是一份有效的日志；反过来，只剩旧段时，LSN 就会出现断档。
 
-\section{和 PostgreSQL 的对比}
+\section{和 PostgreSQL、Oracle 的对比}
+
+断电时 T1 已经提交，T2 还没有。三种数据库的终点相同，都是只留下 T1，走的路却不同：
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      s/.style={box,font=\footnotesize,minimum height=12mm,text width=30mm},
+      n/.style={font=\footnotesize\bfseries,anchor=east,align=right}]
+    \foreach \x/\t in {18/断电后卡上有什么,58/重做,98/去掉 T2,134/结果} \node[lab] at (\x,49) {\t};
+    \foreach \y/\t in {38/mygres,20/PostgreSQL,2/Oracle} \node[n] at (-1,\y) {\t};
+    \node[s] (a1) at (18,38) {日志：只有 T1};
+    \node[s] (a2) at (58,38) {重做 T1};
+    \node[s,draw=gray!60,fill=gray!6] (a3) at (98,38) {不需要};
+    \node[s] (b1) at (18,20) {日志：T1、T2，\\T1 有提交记录};
+    \node[s] (b2) at (58,20) {重做 T1 和 T2};
+    \node[s] (b3) at (98,20) {T2 按中止处理，\\查询看不到它};
+    \node[s] (c1) at (18,2) {redo：T1、T2；\\undo：T2 的旧值};
+    \node[s] (c2) at (58,2) {重做 T1 和 T2};
+    \node[s] (c3) at (98,2) {用 undo 把 T2\\改回旧值};
+    \foreach \r in {a,b,c} {\draw[arr] (\r1)--(\r2); \draw[arr] (\r2)--(\r3);}
+    \node[hbox,minimum height=48mm,text width=12mm,font=\footnotesize] (e) at (134,20) {只有\\T1};
+    \foreach \r/\y in {a/38,b/20,c/2} \draw[arr] (\r3.east) -- (e.west |- 0,\y);
+  \end{tikzpicture}
+  \caption{同一次断电，三种恢复办法}
+  \label{fig:threedb}
+\end{figure}
 
 PostgreSQL 的恢复原理相同\cite{pgdoc}，源自 ARIES\cite{aries} 的“重复历史”思想：不管事务最终是否提交，先把所有改动重做一遍。因为它的日志里有未提交事务的改动，恢复之后要靠事务状态（\file{pg_xact}）判断哪些行版本有效。ARIES 和 Oracle 还有一个撤销阶段，把没有提交的改动逐条退回。
 

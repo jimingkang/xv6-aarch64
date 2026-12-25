@@ -62,10 +62,45 @@ mygres 参考了 mini\_pg\cite{minipg} 的分层、系统表和行锁表。两�
   \item \textbf{预先分配日志段。}第~\ref{ch:fs} 章分析过，每次提交从 28 个扇区减到 8 个，刷盘从 5 次减到 1 次。改动集中在 \file{xlog.c}，断电测试已经准备好了。
   \item \textbf{GROUP BY 和 DISTINCT。}排序和聚合都有了，只需组合起来。
   \item \textbf{拆分共享锁。}先把日志缓冲和行数据分开，再测量多核上的提升。
-  \item \textbf{二级索引。}需要允许重复的键，并在更新时维护多棵树。
+  \item \textbf{二级索引。}需要允许重复的键，并在更新时维护多个条目。设计见第~\ref{sec:pgbtree} 节。
+  \item \textbf{变长的行。}按 64 字节的格子分配，设计见第~\ref{sec:varrow} 节。
   \item \textbf{两表连接。}从嵌套循环开始，再加上利用索引的版本。这时第一次需要选择计划。
   \item \textbf{缓冲管理。}让数据库可以大于内存。这是最大的一步，会牵动本书后半部分的几乎每一章。
 \end{enumerate}
+
+\section{对照阅读}
+\label{sec:reading}
+
+有两本书专门讲 PostgreSQL 的内部实现，都可以在线免费阅读：
+
+\begin{itemize}
+  \item 铃木启修（Hironobu Suzuki）的 \emph{The Internals of PostgreSQL}\cite{suzuki}：图多，按编号一步步讲，适合先读。有中文版。
+  \item Egor Rogov 的 \emph{PostgreSQL 14 Internals}\cite{rogov}：更深入，用大量可以重复的 SQL 实验说明结论。也有中文版。
+\end{itemize}
+
+本书借用了它们的两个习惯：先演示没有某个机制时会出什么问题，再介绍这个机制；先做实验看到结果，再解释原因。
+
+\begin{table}[H]
+  \centering
+  \caption{本书各章对应的内容}
+  \label{tab:reading}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    本书 & Suzuki & Rogov \\
+    \midrule
+    第~\ref{ch:process} 章，进程 & 第 2 章，进程和内存 & -- \\
+    第~\ref{ch:parser}、\ref{ch:executor} 章，查询 & 第 3 章，查询处理 & 第四部分，查询执行 \\
+    第~\ref{ch:storage} 章，行和页 & 第 1 章，堆表文件 & Pages and Tuples \\
+    第~\ref{ch:btree} 章，索引 & 第 7 章，HOT 和仅索引扫描 & 第五部分，B-Tree \\
+    第~\ref{ch:mvcc} 章，事务 & 第 5 章，并发控制 & 第一部分，隔离和 MVCC \\
+    第~\ref{ch:locks} 章，锁 & -- & 第三部分，锁 \\
+    第~\ref{ch:wal}--\ref{ch:recovery} 章，日志 & 第 9 章，WAL & 第二部分，缓冲和 WAL \\
+    \midrule
+    本书没有的 & VACUUM、缓冲管理、流复制 & 冻结、统计信息、连接方法、GIN 等索引 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \section{结语}
 

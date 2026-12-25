@@ -156,6 +156,82 @@ SELECT * FROM pg_attribute;
 
 断电后重放日志，执行的是同一个函数，结果也相同。这是日志的另一种记法：不记每一行的结果，而是记“要做什么”。它省空间，但要求重做时的起点和当时完全一致，否则结果会不同。这里能成立，是因为日志总是从检查点开始、严格按顺序重放。
 
+\section{和 PostgreSQL 的变长行比较}
+\label{sec:varrow}
+
+\subsection{固定长度浪费多少}
+
+\code{ann} 这一行的行头有 32 字节，数据 15 字节，一共用了 47 字节，剩下 81 字节是空的。PostgreSQL 按实际长度存放：
+
+\begin{table}[H]
+  \centering
+  \caption{同样的两行占多少空间（PostgreSQL 一列按它的格式计算）}
+  \label{tab:rowspace}
+  \small
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+     & mygres & PostgreSQL \\
+    \midrule
+    页内的行指针 & 0 & 4 \\
+    行头（对齐后） & 32 & 24 \\
+    \code{(1, 'ann', 30, true)} 的数据 & 15 & 13 \\
+    \code{(2, 'bob', NULL, false)} 的数据 & 11 & 9 \\
+    每行实际占用 & \textbf{128} & \textbf{44} \\
+    每 4 KiB 大约能放 & 32 行 & 92 行 \\
+    一行的上限 & 96 字节数据 & 一页，更长的字段另存 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{PostgreSQL 的页}
+
+一页 8 KiB，行从页尾往前放，行指针从页头往后放，中间是空闲空间：
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      c/.style={draw=structurecolor!70!black,fill=structurecolor!8,font=\footnotesize,align=center,
+        minimum height=12mm,inner sep=1pt,anchor=west}]
+    \node[c,minimum width=20mm] at (0,10) {页头\\24 字节};
+    \node[c,minimum width=9mm] (p1) at (20,10) {1}; \node[c,minimum width=9mm] (p2) at (29,10) {2}; \node[c,minimum width=9mm] (p3) at (38,10) {3};
+    \node[c,minimum width=44mm,fill=white] at (47,10) {空闲};
+    \node[c,minimum width=14mm] (r3) at (91,10) {行 3};
+    \node[c,minimum width=26mm] (r2) at (105,10) {行 2};
+    \node[c,minimum width=15mm] (r1) at (131,10) {行 1};
+    \draw[arr] (p1.south)-- ++(0,-9) -| (r1.south);
+    \draw[arr] (p2.south)-- ++(0,-6) -| (r2.south);
+    \draw[arr] (p3.south)-- ++(0,-3) -| (r3.south);
+    \node[lab] at (33,20) {行指针，每个 4 字节，记录偏移和长度};
+  \end{tikzpicture}
+  \caption{带行指针的页。索引指向“第几页、第几个指针”，行在页内移动时不用改索引}
+  \label{fig:slotted}
+\end{figure}
+
+行太长时（约 2 KB 以上），PostgreSQL 先尝试压缩，还不够就把长字段切成小块，存进一张专门的 TOAST 表，原来的行里只留一个指针。
+
+\subsection{固定长度换来了什么}
+
+浪费空间不是白白浪费的，它省掉了好几个机制：
+
+\begin{itemize}
+  \item \textbf{更新永远可以原地进行。}PostgreSQL 的每次更新都写一个新版本，旧版本以后由 VACUUM 清理。mygres 的表不会因为更新而膨胀。
+  \item \textbf{撕裂页不成问题。}行不跨扇区，不需要把整页写进日志（第~\ref{ch:checkpoint} 章）。
+  \item \textbf{不用管理空闲空间。}任何一个空槽都放得下任何一行。
+\end{itemize}
+
+\subsection{可以怎样改进}
+
+直接照搬 PostgreSQL 的页，上面三点要全部重做：需要整页日志、页内整理和空闲空间表。一个小得多的改动是\textbf{按格子分配}，这里只给出设计，还没有实现：
+
+\begin{enumerate}
+  \item 把页切成 64 字节的格子，一行占\textbf{连续的几格}，不跨页。\code{ann} 这样的短行只占一格，空间减半；长行最多可以占满一页。
+  \item 日志仍然记录完整的行，但只写实际长度。一条单行的 \code{UPDATE} 从 192 字节减到大约 111 字节。
+  \item 更新后格子够用就原地覆盖；变长了放不下，就在同一条日志记录里写新位置、释放旧位置，并让索引指向新的格子。
+  \item 一行可能跨扇区，断电会写坏一半。但是日志里有完整的行，重做时整行覆盖，照样能恢复。所以\textbf{仍然不需要整页日志}。
+\end{enumerate}
+
+代价在分配：要找连续的空格，页里会出现碎片。校验时也不能再假设每 128 字节一行，要从每行的第一格读出它占几格。
+
 \begin{problemset}
   \item 手工写出 \code{(-1, '', NULL, NULL)} 的数据区字节，再用 \code{xxd} 查看 \file{main.db} 验证。
   \item 所有表共用一个数组，某张表的行会分散在各处。这对全表扫描有什么影响？在数据全部在内存中的前提下，影响大吗？

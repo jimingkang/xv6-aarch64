@@ -81,6 +81,11 @@
   lab/.style={font=\footnotesize, text=gray!70!black},
 }
 
+% 带颜色的字节：\hb{颜色}{字节}
+\colorlet{hg}{green!20}\colorlet{hu}{blue!13}\colorlet{hy}{yellow!45}
+\colorlet{hv}{violet!20}\colorlet{hr}{red!16}\colorlet{hk}{gray!16}
+\newcommand{\hb}[2]{{\setlength{\fboxsep}{1.2pt}\colorbox{#1}{\texttt{\footnotesize\strut #2}}}}
+
 \begin{document}
 \maketitle
 \frontmatter
@@ -104,9 +109,10 @@
 \include{chapters/11-checkpoint}
 \include{chapters/12-recovery}
 \include{chapters/13-filesystem}
+\include{chapters/14-bytes}
 \part{验证与展望}
-\include{chapters/14-testing}
-\include{chapters/15-postgres}
+\include{chapters/15-testing}
+\include{chapters/16-postgres}
 \appendix
 \include{chapters/a-reference}
 \nocite{*}

@@ -8,6 +8,7 @@ Each line of snippets.txt is
                                    one containing `last`; `func>first` searches
                                    from that function on, `func>` starts with it,
                                    and `last +2` adds two lines
+Files are relative to user/mygres, or to the repository if they start with /.
 Writes code/<id>.tex, which \\src{id} includes.  Fails if anything is missing."""
 import os, re, sys
 
@@ -50,7 +51,10 @@ def main():
             continue
         part = [p.strip() for p in entry.split(" | ", 2)]
         name, path = part[0], part[1]
-        lines = open(os.path.join(root, path)).read().split("\n")
+        base = root
+        if path.startswith("/"):                            # from the repository
+            base, path = os.path.join(here, ".."), path[1:]
+        lines = open(os.path.join(base, path)).read().split("\n")
         if len(part) == 3 and " >> " in part[2]:
             first, last = part[2].split(" >> ")
             start = more = 0

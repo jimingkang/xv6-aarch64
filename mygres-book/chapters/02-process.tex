@@ -131,6 +131,75 @@ sync_signal(w->sem, 1);
 
 循环也必不可少。信号量里可能残留一次多余的唤醒，所以醒来后必须在持锁状态下重新看 \code{state}，它才是真正的条件，信号量只负责“叫醒去看一眼”。
 
+\section{这些锁在用户态还是内核}
+\label{sec:whoselock}
+
+两样都用到了，分界线是\textbf{要不要睡眠}。锁的状态放在共享内存里，由用户态代码直接读写；要让出处理器时才请内核帮忙，因为只有内核能让一个进程睡下，再把它叫醒。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      b/.style={box,font=\footnotesize,minimum height=12mm,text width=32mm},
+      l/.style={font=\footnotesize\bfseries,anchor=west}]
+    \begin{scope}[on background layer]
+      \fill[structurecolor!5] (0,28) rectangle (146,56);
+      \fill[gray!9] (0,0) rectangle (146,22);
+    \end{scope}
+    \node[l] at (1,52) {用户态：mygres 的代码和共享内存};
+    \node[l] at (1,18) {内核};
+    \node[b] (sp) at (20,38) {共享锁 \code{lock}\\\code{ldaxr} 和 \code{stxr}};
+    \node[b] (rl) at (73,38) {行锁\\\code{staged[]} 中的一项};
+    \node[b] (wt) at (126,38) {等待登记\\\code{waiters[]}};
+    \node[gbox,font=\footnotesize,minimum height=10mm,text width=32mm] (y) at (20,7) {调度器\\换别的进程运行};
+    \node[gbox,font=\footnotesize,minimum height=10mm,text width=32mm] (s) at (126,7) {信号量 \code{synctable}\\计数、睡眠、唤醒};
+    \draw[arr] (sp)--node[lab,right,pos=.55]{抢不到：\code{sched_yield()}}(y);
+    \draw[arr] (rl)--node[lab,above]{有人占用}(wt);
+    \draw[arr] (wt)--node[lab,left,pos=.55]{\code{sync_wait()}、\code{sync_signal()}}(s);
+  \end{tikzpicture}
+  \caption{锁的状态在用户态，睡眠和唤醒在内核}
+  \label{fig:whoselock}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{一条 SQL 会碰到的锁}
+  \label{tab:whoselock}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lllX@{}}
+    \toprule
+    锁 & 状态在哪里 & 谁实现 & 等待时 \\
+    \midrule
+    共享锁 & 共享内存的第一个字 & 用户态，原子指令 & 让出处理器，稍后再试 \\
+    行锁 & 共享内存的 \code{staged[]} & 用户态，普通读写 & 在信号量上睡眠 \\
+    等落盘、等检查点 & 共享内存的 \code{waiters[]} & 用户态，普通读写 & 在信号量上睡眠 \\
+    信号量 & 内核的 \code{synctable} & 内核，系统调用 & 进程状态变成睡眠 \\
+    \midrule
+    文件系统、块缓存的锁 & 内核内存 & 内核 & 数据库看不见，读写文件时由内核自己使用 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+行锁和 \code{waiters[]} 用普通读写就够，因为访问它们之前已经拿到了共享锁。
+
+\subsection{为什么不全用内核的锁}
+
+因为系统调用比几条指令贵得多。没有竞争时，拿一次共享锁只要一条 \code{ldaxr} 和一条 \code{stxr}，\textbf{完全不进内核}。一条 SQL 要拿放很多次共享锁，每次都进内核就太慢了。
+
+\subsection{为什么不全用用户态的锁}
+
+因为用户程序不能让自己睡眠并等人叫醒，只能反复检查。等一次 \code{fsync()} 要几毫秒，一直检查就白白占着处理器。
+
+\subsection{和内核自旋锁的区别}
+
+内核里也有自旋锁，名字叫 \code{acquire()}，同样基于 \code{ldaxrb} 和 \code{stxrb}，但有两处不同：
+
+\begin{itemize}
+  \item 内核拿锁时先\textbf{关中断}，持锁期间不会被切换走。用户态不能关中断，所以持有共享锁的 backend 可能正好被切换出去。别人抢不到锁，因此要让出处理器，等它回来放锁。
+  \item 内核的锁不会因为进程被杀而留下。用户态的锁会：进程死在持锁期间，锁就永远是 1。所以有 backend 异常退出时，postmaster 丢弃整块共享内存，重新恢复，这正是下面要讲的内容。
+\end{itemize}
+
+PostgreSQL 的分工相同：自旋锁和轻量锁（LWLock）的状态都在共享内存里，用原子指令操作；轻量锁等不到时，才在操作系统的信号量上睡眠。它比 mygres 多的是\textbf{层次}：轻量锁分共享和排他两种模式，不同的数据用不同的锁，还有一张专门管理表锁等锁的锁表。
+
 \section{本机命令的通道}
 
 \code{mygres put 1 5} 是一个单独启动的程序，附加不上匿名共享内存。xv6 没有 Unix 域套接字，所以它们通过一个小文件 \file{/var/run/mygres.ipc} 通信。这个文件只有一页，双方都映射它。页里有四个槽位，每个 worker 一个，客户端按下面的顺序使用：

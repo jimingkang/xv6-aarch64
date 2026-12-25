@@ -79,3 +79,4 @@ redo_segment | access/xlog.c
 redo_wal_order | access/xlog.c | redo_wal>uint older >> goto out
 db_header | mygres.h
 bt_meta | mygres.h
+xj_commit | /kernel/fs/ext2/xjournal.c

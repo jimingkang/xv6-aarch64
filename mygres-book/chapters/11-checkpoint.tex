@@ -132,9 +132,37 @@ mygres: recovery failed; database files left for inspection
 
 需要两次断电，而且第二次必须落在很小的窗口里，靠思考很难想到。修复只有几行：先让旧文件头失效，再动后面的页。教训是：\textbf{在改动一块数据之前，先撤销所有为它担保的东西}。
 
+\section{几个常见的疑问}
+
+\textbf{怎样知道旧段已经清空？}没有专门的标志，只看长度：运行时看共享内存里的 \code{seg_size[]}，重启后看文件的长度。“不再需要”和“已经清空”是两回事。前者由 \code{checkpoint_lsn} 判断，所以旧段即使还没截断，恢复时也会跳过它。
+
+\textbf{截断删掉了什么？}只是把长度变成 0，并把数据块还给文件系统。文件还在，里面的旧字节也没有擦除，只是不再属于任何文件。第~\ref{sec:truncate} 节会看到它在存储卡上的全过程。
+
+\textbf{提交之后一直没有检查点会怎样？}已提交的数据不会丢，查询结果也正确，因为日志和内存都是全的。代价是日志越来越长，重启越来越慢。64 KiB 只是请求检查点的界限，不是日志的上限：检查点失败后仍然接受提交，下一次提交会再请求。直到空间用完，追加失败，才按第~\ref{sec:walfail} 节的办法处理。
+
+\textbf{PostgreSQL 也这样做吗？}顺序相同，对旧日志的处理不同，见表~\ref{tab:pgckpt}。它通常不截断，而是把旧文件改名，留给以后覆盖，省去反复释放和分配块。这样文件里会留有旧内容，它靠页头中的位置和每条记录的校验和识别日志在哪里结束。
+
+\begin{table}[H]
+  \centering
+  \caption{检查点：mygres 与 PostgreSQL}
+  \label{tab:pgckpt}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & mygres & PostgreSQL \\
+    \midrule
+    日志文件 & 固定两段，轮流使用 & 许多个，默认每个 16 MiB，编号递增 \\
+    何时换文件 & 检查点开始时 & 写满就换，与检查点无关 \\
+    检查点位置 & \file{main.db} 的文件头 & 检查点日志记录和 \file{pg_control} \\
+    旧日志 & 截断成 0 & 改名重用或删除 \\
+    默认触发 & 段满 64 KiB、每 300 秒、主动请求 & 每 5 分钟、日志量接近 \code{max_wal_size}、主动请求 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
 \begin{problemset}
   \item 把 \code{write_checkpoint()} 里写数据页之后的 \code{fsync()} 去掉，运行 \file{tools/powercut/run.sh db none}。测试报告了什么？再试着去掉其他几处 \code{fsync()}。
-  \item 如果系统一直没有做成检查点，已提交的数据会不会丢？查询结果还对吗？最终会出什么问题？
+  \item 让检查点总是失败（例如在 \code{write_checkpoint()} 开头直接返回 $-1$），持续提交，观察日志长度和重启时间的变化。
   \item 检查点一次写出所有脏页，会让磁盘在一段时间内很忙。PostgreSQL 把写入分散在两次检查点间隔的大部分时间里（\code{checkpoint_completion_target}）。在 mygres 中怎样实现？
   \item 能否不要两份索引，而把索引的改动也写进日志？比较两种做法的写入量和恢复时间。
 \end{problemset}

@@ -34,6 +34,8 @@ mygres 的锁规则很简单：
 
 PostgreSQL 把行锁直接写在行的 \code{xmax} 里，所以可以锁任意多的行而不占内存，但\code{SELECT FOR UPDATE} 因此也要写磁盘。
 
+行锁是用户态的数据，内核并不知道它的存在。只有等锁的人睡眠和醒来时，才用到内核的信号量，分工见第~\ref{sec:whoselock} 节。
+
 \Needspace{14\baselineskip}
 \section{加锁}
 
