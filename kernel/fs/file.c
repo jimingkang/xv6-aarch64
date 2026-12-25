@@ -209,8 +209,9 @@ file_write_at(struct file *f, int user_src, uint64 addr, uint64 off, int n)
     begin_op();
     ilock(ip);
     int r = f->f_op->write_at(f, user_src, addr + i, off + i, n1);
-    if(r > 0)
-      pcache_write_refresh(f, off + i, r, user_src, addr + i);
+    // The whole range, not just r bytes: a failed write may still have changed
+    // the disk, and the cache must not go on serving the old bytes.
+    pcache_write_refresh(f, off + i, n1, user_src, addr + i);
     iunlock(ip);
     end_op();
     if(r <= 0)
