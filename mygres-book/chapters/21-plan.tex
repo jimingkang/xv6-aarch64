@@ -6,6 +6,7 @@
   \item PostgreSQL 靠统计信息估算
   \item 没有统计信息时怎样选
   \item 用 EXPLAIN 看结果
+  \item 语法树怎样影响计划
 \end{introduction}
 
 \section{为什么要选择}
@@ -88,9 +89,61 @@ EXPLAIN UPDATE users SET ok = false WHERE age > 60 AND id = 3;
 
 格式和 PostgreSQL 的第一行相同，但没有代价和行数，因为没有估算过。
 
+\section{解析怎样影响计划}
+\label{sec:parseplan}
+
+解析和计划是两个阶段，但关系很紧：\textbf{计划的输入就是解析得到的树}。解析回答“要什么”，计划回答“怎么拿”。
+
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \node[lab] at (-6,0) {PostgreSQL};
+  \node[box,text width=19mm] (a) at (18,0) {语法树\\\file{gram.y}};
+  \node[box,text width=19mm] (b) at (46,0) {\code{Query}\\语义、重写};
+  \node[box,text width=22mm] (c) at (74,0) {计划树\\优化器};
+  \node[hbox,text width=19mm] (d) at (102,0) {执行};
+  \draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d);
+  \node[lab] at (-6,-17) {mygres};
+  \node[box,text width=19mm] (e) at (18,-17) {\code{statement}\\\file{gram.c}};
+  \node[box,text width=19mm] (f) at (46,-17) {填好列和类型\\\file{analyze.c}};
+  \node[box,text width=22mm] (g) at (74,-17) {一段范围\\\code{plan_range()}};
+  \node[hbox,text width=19mm] (h) at (102,-17) {执行};
+  \draw[arr] (e)--(f); \draw[arr] (f)--(g); \draw[arr] (g)--(h);
+\end{tikzpicture}
+\end{center}
+
+PostgreSQL 的优化器会生成一棵新的\textbf{计划树}，节点是“索引扫描”“排序”“连接”这样的动作。mygres 只有一张表，计划就是一段范围 \code{struct key_range}，执行器仍然直接使用语法树来计算条件。
+
+所以树的形状不同，计划就可能不同，即使两条 SQL 的意思一样。\code{id} 是主键，\code{age} 有索引时：
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+  \toprule
+  条件 & 树 & 计划 \\
+  \midrule
+  \code{id = 1} & 列单独在一边 & 主键，$[1,1]$ \\
+  \code{id = 1 + 0} & 右边没有列，先算出来 & 主键，$[1,1]$ \\
+  \code{id + 0 = 1} & 列在加法里面 & 全表扫描 \\
+  \code{id = '1'} & 语义分析把 \code{'1'} 变成整数 & 主键，$[1,1]$ \\
+  \code{id = 1.5} & 语义分析给 \code{id} 套上转换 & 全表扫描 \\
+  \code{age BETWEEN 20 AND 40} & 已改写成 \code{>=} 和 \code{<=} & \code{age} 的索引，$[20,40]$ \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+解析的三个环节都影响了计划：
+
+\begin{itemize}
+  \item \textbf{语法}决定树的形状。\code{age = 20 OR age = 30 AND id = 1} 里 \code{AND} 结合得更紧，所以 \code{id = 1} 只约束后一半，计划是 \code{age} 的索引 $[20,30]$。加上括号，写成 \code{(age = 20 OR age = 30) AND id = 1}，\code{id = 1} 约束全部，计划就变成主键 $[1,1]$。当然，这两条 SQL 的意思也不同。
+  \item \textbf{改写}让计划更简单。\code{column_range()} 里没有 \code{BETWEEN}，照样能算出它的范围。
+  \item \textbf{语义}决定类型。\code{id = 1.5} 要按 \code{numeric} 比较，于是 \code{id} 外面多了一层转换，不再是单独的列。索引是按整数排的，也就用不上了。
+\end{itemize}
+
+反过来，计划不影响解析。语法或语义有错，根本走不到计划这一步；加一个索引，语法树一点不变，只是计划可能换了。\code{EXPLAIN} 也是先完整地解析，再停在执行之前。
+
 \begin{problemset}
   \item \code{column_range()} 没有处理 \code{NOT}。\code{NOT id < 5} 目前会扫描全表。加上它，并说明为什么 \code{NOT (id = 5)} 不能变成一个范围。
   \item 让 \code{id IN (1, 1000)} 只读两行。提示：范围可以变成范围的列表。
-  \item \code{name LIKE 'an\%'} 可以变成索引上的一段。范围的两端是什么？
+  \item \code{name LIKE 'an}\pcode{'} 可以变成索引上的一段。范围的两端是什么？
   \item 给每张表记一个行数，给每个索引记一个“不同的值有几个”。怎样在提交时维护？用它们改进 \code{plan_range()}。
 \end{problemset}

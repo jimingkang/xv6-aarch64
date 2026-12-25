@@ -65,6 +65,7 @@
 
 % 行内代码，下划线等不用转义。
 \DeclareRobustCommand{\code}[1]{\texttt{\detokenize{#1}}}
+\DeclareRobustCommand{\pcode}[1]{\texttt{\%\detokenize{#1}}}   % code that starts with a percent sign
 \DeclareRobustCommand{\file}[1]{\texttt{\color{structurecolor!80!black}\detokenize{#1}}}
 \pdfstringdefDisableCommands{\let\code\relax\let\file\relax}
 \setlength{\emergencystretch}{3em}

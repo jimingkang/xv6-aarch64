@@ -91,3 +91,5 @@ redo_wal_order | access/xlog.c | redo_wal>uint older >> goto out
 db_header | mygres.h
 bt_meta | mygres.h
 xj_commit | /kernel/fs/ext2/xjournal.c
+bison_precedence | /mygres-book/example/update.y | %token UPDATE >> '*' '/'
+bison_rules | /mygres-book/example/update.y | UpdateStmt: >> '(' a_expr ')' +1
