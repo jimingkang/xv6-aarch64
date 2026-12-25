@@ -1,0 +1,186 @@
+\chapter{与客户端通信}
+\label{ch:protocol}
+
+\begin{introduction}
+  \item 消息的格式
+  \item 简单查询与扩展查询
+  \item 出错之后的规则
+  \item 密码登录 SCRAM-SHA-256
+\end{introduction}
+
+实现 PostgreSQL 的网络协议而不是自己设计一套，好处很直接：\code{psql} 和各种语言的驱动都可以直接使用。这一章对应 \file{libpq/} 和 \file{tcop/postgres.c}。
+
+\section{消息的格式}
+
+除了连接后的第一条，每条消息都是：
+
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \node[hbox,minimum width=20mm] (a) at (0,0) {类型 1 字节};
+  \node[box,minimum width=34mm,right=0mm of a] (b) {长度 4 字节，大端};
+  \node[gbox,minimum width=60mm,right=0mm of b] (c) {内容};
+\end{tikzpicture}
+\end{center}
+
+长度包含它自己的 4 个字节，但不包含类型。下面是一次真实的交互。客户端发出：
+
+\begin{txtcode}
+51 00 00 00 2c 53 45 4c 45 43 54 20 69 64 2c 20  Q...,SELECT id, 
+6e 61 6d 65 20 46 52 4f 4d 20 75 73 65 72 73 20  name FROM users 
+57 48 45 52 45 20 69 64 20 3d 20 31 00           WHERE id = 1.
+\end{txtcode}
+
+\code{51} 是字符 \code{Q}，表示查询；长度 \code{0x2c} 即 44，减去 4 就是 40 字节的 SQL，以零结尾。服务器的回复是四条消息：
+
+\begin{txtcode}
+54 00 00 00 32 00 02  "id" ... 00 00 00 17 ...  "name" ... 00 00 00 19 ...
+44 00 00 00 12 00 02  00 00 00 01 31  00 00 00 03 61 6e 6e
+43 00 00 00 0d        "SELECT 1"
+5a 00 00 00 05 49
+\end{txtcode}
+
+\begin{description}
+  \item[\code{T}] 结果有哪些列：两列，\code{id} 的类型编号是 \code{0x17}（23，即 integer），\code{name} 是 \code{0x19}（25，即 text）。
+  \item[\code{D}] 一行数据。每个值先写长度再写内容：1 字节的 \code{"1"}，3 字节的 \code{"ann"}。NULL 的长度写成 $-1$，没有内容。
+  \item[\code{C}] 语句执行完，带一个标签。\code{psql} 显示的 \code{SELECT 1} 就是它。
+  \item[\code{Z}] 可以发下一条了。最后一个字节是事务状态：\code{I} 不在事务中，\code{T} 在事务中，\code{E} 事务已出错。
+\end{description}
+
+\section{收发缓冲}
+
+TCP 是字节流，不保留消息边界：一次 \code{read()} 可能只拿到半条消息，也可能拿到两条。所以读取必须循环到够数为止：
+
+\src{read_all}
+
+发送时，一条消息的长度要等内容写完才知道。\code{pq_begin()} 先占住 4 个字节的位置，\code{pq_end()} 再回头填上：
+
+\src{pq_begin}
+\src{pq_end}
+
+发送的内容先攒在缓冲里，超过 8 KiB 才真正写到网络。一个返回一千行的查询只需要几次系统调用，不是一千次。
+
+错误处理也值得留意。连接断开时，几十个 \code{pq_put_...()} 调用都不检查返回值，只在内部记下 \code{broken}，之后的写入全部忽略，直到 \code{pq_flush()} 返回失败。这样生成回复的代码保持简洁，不必每行都判断。
+
+\section{简单查询}
+
+主循环收一条消息，处理一条：
+
+\src{postgres_main}
+
+\code{Q} 消息里可以有多条用分号隔开的语句，协议规定它们是\textbf{一个}事务，要么全部成功，要么全部不算：
+
+\src{simple_query}
+
+每条语句开始前，\code{start_scanner()} 会释放上一条语句用过的全部内存。最后一行提交整个隐式事务；如果用户显式执行过 \code{BEGIN}，\code{tx.block} 为真，就留给用户自己提交。
+
+\section{扩展查询}
+
+把用户输入直接拼进 SQL 字符串，既有注入的危险，又要反复转义。扩展查询协议把 SQL 和参数分开传：
+
+\begin{txtcode}
+P  解析：SELECT id FROM users WHERE name = $1
+D  询问：参数和结果各是什么类型
+B  绑定：$1 = 'ann'
+E  执行
+S  同步：到此为止，提交并告诉我状态
+\end{txtcode}
+
+参数作为值传递，永远不会被当成 SQL 解析，所以注入无从谈起。
+
+PostgreSQL 会缓存解析好的计划。mygres 只保存 SQL 文本，每次使用时重新解析。这看起来浪费，但省掉了一个麻烦的问题：两次执行之间表可能被删掉重建，缓存的语法树里列的编号就错了。mygres 的语句很短，重新解析的代价很小。
+
+\section{出错之后}
+
+\subsection{一批消息中间出错}
+
+客户端为了少等几次网络往返，会把 \code{P B E S} 一口气发出。如果 \code{P} 就失败了，后面的 \code{B} 和 \code{E} 已经在路上，执行它们没有意义。协议规定：出错后忽略所有消息，直到 \code{S}。主循环里的 \code{session.skip} 就是这个作用。
+
+\subsection{事务中间出错}
+
+在 \code{BEGIN} 之后有一条语句失败，前面的改动怎么办？PostgreSQL 的规则是整个事务作废，之后的语句一律拒绝，直到客户端结束它。为什么不能只当这一条没执行过？因为客户端是按“每一步都成功”来编写后续语句的，悄悄跳过一步再提交，可能得到谁也没想要的结果。
+
+\src{tx_fail}
+\src{report_error}
+
+\code{tx_fail()} 立刻丢掉改动、释放行锁，不让其他会话白等；但保留“事务已失败”的标记。之后除了 \code{COMMIT} 和 \code{ROLLBACK}，都返回错误 \code{25P02}。此时的 \code{COMMIT} 实际执行的是回滚，回复的标签也是 \code{ROLLBACK}：
+
+\begin{sqlcode}
+BEGIN;
+UPDATE users SET age = 0 WHERE id = 1;      -- 成功
+INSERT INTO users VALUES (1, 'x');          -- 23505 主键重复
+SELECT 1;                                   -- 25P02 事务已中止
+COMMIT;                                     -- 回复 ROLLBACK，age 没有变
+\end{sqlcode}
+
+\code{report_error()} 里还有一句 \code{tx_statement_end()}，它的作用要等第~\ref{sec:needs} 节才能解释清楚。
+
+\section{密码登录}
+
+\subsection{几种不好的办法}
+
+直接发送密码，网络上的人就能看到。发送密码的哈希，看到的人虽然不知道密码，但可以把哈希原样再发一次，照样登录。让服务器给一个随机数，客户端返回“随机数和密码的哈希”，能防重放，但服务器必须保存密码或等价的东西，文件泄露就等于密码泄露。
+
+SCRAM\cite{rfc5802,rfc7677} 同时解决这三点：网络上看不到密码，截获的内容不能重放，服务器文件泄露也不能直接用来登录。
+
+\subsection{保存什么}
+
+执行 \code{mygres passwd ann} 之后，\file{pg_auth} 里多出一行：
+
+\begin{txtcode}
+ann SCRAM-SHA-256$4096:hff3mnbiC+ixqWn6Dd0qYQ==
+    $JSv/Jm0Qkl1BXw7Ru6AmXhBQEtfwqAu0FvMivdseI+Q=
+    :y+SLNOX6W+Sj5pFZaeh950+NQv/eTnA9LebOayg8sjc=
+\end{txtcode}
+
+（原文是一行，这里折开。）三段依次是盐、StoredKey、ServerKey，计算过程是：
+
+\begin{txtcode}
+SaltedPassword = PBKDF2(密码, 盐, 4096 次)
+ClientKey      = HMAC(SaltedPassword, "Client Key")
+StoredKey      = SHA256(ClientKey)
+ServerKey      = HMAC(SaltedPassword, "Server Key")
+\end{txtcode}
+
+盐是随机的，两个用户密码相同，文件里的内容也不同。4096 次迭代是故意放慢，让拿到文件的人每猜一个密码都要付出代价。关键在 StoredKey：它是 ClientKey 的哈希，由它算不回 ClientKey，而登录需要的正是 ClientKey。
+
+\subsection{一次登录}
+
+以下是实际报文，\code{C} 是客户端，\code{S} 是服务器：
+
+\begin{txtcode}
+S  支持的方法：SCRAM-SHA-256
+C  n,,n=,r=SsYMnjFwRkycDnmHBNco+sMY
+S  r=SsYMnjFwRkycDnmHBNco+sMY1qjvH43TPbeWX0GWeElmRI3l,
+   s=hff3mnbiC+ixqWn6Dd0qYQ==,i=4096
+C  c=biws,r=SsYM...RI3l,p=M/JGoD7Vf+g8hGM7SU19hAqaSe766LHNZCTdsKfD0NU=
+S  v=D3sdeUyI01EqClNQHZpLf479TSAnl583QIMG1CZTwxY=
+S  登录成功
+\end{txtcode}
+
+双方各出一个随机数，拼成 \code{r}，每次登录都不同，所以旧的报文不能重放。客户端用这几条消息的全文算出签名，再把 ClientKey 和它异或，得到证明 \code{p}。服务器的检查是：
+
+\src{scram_check}
+
+服务器有 StoredKey，可以算出同样的签名，和 \code{p} 异或就还原出 ClientKey，再哈希一次，看是否等于 StoredKey。最后服务器也用 ServerKey 签名发回去（\code{v=}），让客户端确认对方真的是知道这个密码的服务器，不是冒充的。
+
+代码里有两处细节：
+
+\begin{itemize}
+  \item 比较时没有遇到不同就立刻返回，而是把 32 个字节都比完。否则攻击者可以通过响应时间，猜出前几个字节是否正确。
+  \item 用户不存在时，也假装有这个用户，用一个固定算出来的盐走完全部流程，最后返回同样的错误 \code{28P01}。这样外人无法探测哪些用户名存在。
+\end{itemize}
+
+\Needspace{14\baselineskip}
+\subsection{读不到文件时怎么办}
+
+\src{authenticate}
+
+文件是空的，表示没有设置过用户，任何人都可以连接。文件\textbf{读不出来}则拒绝所有人。如果把“读失败”也当作“没有用户”，一次磁盘错误就会让数据库对所有人敞开。凡是安全检查，拿不准时都应该拒绝。
+
+SCRAM 只保护密码。登录之后的 SQL 和数据仍以明文传输，因为 mygres 没有实现 TLS。不要把它放在不可信的网络上。
+
+\begin{problemset}
+  \item 用抓包工具或一个几十行的 Python 脚本，向服务器发送 \code{Q} 消息并打印回复。可以参考 \file{tools/mygres/pg.py}。
+  \item mygres 忽略 \code{E} 消息里的行数限制，总是一次返回全部行。实现它：只返回前 $n$ 行，回复 \code{s}（PortalSuspended），下次从断开处继续。需要保存哪些状态？
+  \item 假设攻击者拿到了 \file{pg_auth}，但不知道密码。说明他为什么不能登录 mygres，又为什么可以冒充 mygres 骗过客户端。
+\end{problemset}

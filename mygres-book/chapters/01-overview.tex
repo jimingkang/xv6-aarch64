@@ -1,0 +1,146 @@
+\chapter{一条 SQL 的旅程}
+
+\begin{introduction}
+  \item 数据库要解决哪几个问题
+  \item 运行第一个例子
+  \item 一条 UPDATE 经过哪些代码
+  \item 目录结构
+\end{introduction}
+
+\section{为什么不直接写文件}
+
+先不要数据库，假设程序自己把账户余额存进一个文件，每次转账就改两个数字。它很快会遇到四个问题：
+
+\begin{enumerate}
+  \item \textbf{只改了一半。}减了甲的钱，还没给乙加上，就断电了。
+  \item \textbf{互相覆盖。}两个程序同时读到 100，各自加 10，写回 110，丢了一次。
+  \item \textbf{找得慢。}要找一个账户，只能从头扫到尾。
+  \item \textbf{格式写死在程序里。}多加一列，所有程序都要改。
+\end{enumerate}
+
+数据库就是把这四件事一次做好，让每个程序不用重复做。它们分别对应本书后面的内容：日志和恢复（第~\ref{ch:wal}--\ref{ch:recovery} 章）、快照和锁（第~\ref{ch:mvcc}、\ref{ch:locks} 章）、索引（第~\ref{ch:btree} 章）、SQL 和系统表（第~\ref{ch:parser}--\ref{ch:storage} 章）。
+
+前两个问题的答案就是\textbf{事务}：一组操作要么全部生效，要么全部不生效；同时进行的事务看不到彼此的中间状态；一旦告诉客户端“成功”，断电也不会丢。
+
+\section{运行它}
+
+在 xv6 里，先建库，再启动服务：
+
+\begin{shcode}
+/bin/mygres init          # 清空并新建数据库
+/bin/mygresd 4 &          # 启动，4 个本机 worker
+/bin/mygres status
+\end{shcode}
+
+然后在另一台机器上用 \code{psql} 连接：
+
+\begin{shcode}
+psql "host=<板子的 IP> port=5432 user=root dbname=mygres sslmode=disable"
+\end{shcode}
+
+没有开发板也可以。开发机上跑一次测试脚本，会留下一个可以直接运行的服务程序：
+
+\begin{shcode}
+tools/mygres/run.sh                # 编译并测试，约十几秒
+cd tools/mygres/out && rm -rf db
+./server init && ./server 5433     # 参数是端口
+psql "host=127.0.0.1 port=5433 user=me sslmode=disable"
+\end{shcode}
+
+全书会反复用到下面这张表：
+
+\begin{sqlcode}
+CREATE TABLE users (id integer PRIMARY KEY, name text NOT NULL, age int, ok boolean);
+INSERT INTO users VALUES (1, 'ann', 30, true), (2, 'bob', NULL, false);
+UPDATE users SET age = age + 1 WHERE id = 1;
+SELECT * FROM users;
+\end{sqlcode}
+
+\section{一条 UPDATE 经过哪些代码}
+\label{sec:journey}
+
+看第三条语句 \code{UPDATE users SET age = age + 1 WHERE id = 1}。图~\ref{fig:journey} 是它从到达到回复的完整路径。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    \tikzset{s/.style={box,text width=44mm,minimum height=9mm},t/.style={lab,anchor=west,text width=72mm}}
+    \node[gbox,text width=44mm] (c) at (0,0) {客户端发来 SQL 文本};
+    \node[s] (a) at (0,-14) {\textbf{1} \file{libpq/} 收消息};
+    \node[s] (b) at (0,-28) {\textbf{2} \file{parser/} 文本变成语句};
+    \node[s] (d) at (0,-42) {\textbf{3} \file{executor/} 找到要改的行};
+    \node[s] (e) at (0,-56) {\textbf{4} \file{storage/lock.c} 锁行};
+    \node[s] (f) at (0,-70) {\textbf{5} \file{access/heap.c} 暂存新行};
+    \node[s] (g) at (0,-84) {\textbf{6} \file{access/xact.c} 提交};
+    \node[hbox,text width=44mm,minimum height=9mm] (h) at (0,-98) {\textbf{7} \file{access/xlog.c} 日志落盘};
+    \node[gbox,text width=44mm] (i) at (0,-112) {回复 \code{UPDATE 1}};
+    \foreach \x/\y in {c/a,a/b,b/d,d/e,e/f,f/g,g/h,h/i} \draw[arr] (\x) -- (\y);
+    \node[t] at (27,-14) {读出一条类型为 \code{Q} 的消息};
+    \node[t] at (27,-28) {切成记号，组成语法树，查出 \code{age} 是第 2 列、类型是 integer};
+    \node[t] at (27,-42) {条件 \code{id = 1} 变成 B-tree 上的一小段，读出一行};
+    \node[t] at (27,-56) {别人正在改这一行就等待，等到后重新检查条件};
+    \node[t] at (27,-70) {算出 \code{31}，新行放在共享内存的暂存区，别人还看不到};
+    \node[t] at (27,-84) {暂存的行变成一条日志记录，内存里的行换成新的};
+    \node[t] at (27,-98) {\code{pwrite()} 加 \code{fsync()}。从这一刻起，断电也不会丢};
+  \end{tikzpicture}
+  \caption{一条 UPDATE 的旅程}
+  \label{fig:journey}
+\end{figure}
+
+有两点容易误解。
+
+\textbf{回复客户端时，数据文件还没有改。}第 7 步写的是日志 \file{main.wal}，不是数据文件 \file{main.db}。数据文件由另一个进程以后再写，第~\ref{ch:checkpoint} 章解释原因。
+
+\textbf{没有 \code{BEGIN} 也有事务。}单独一条语句会自动成为一个事务，语句结束就提交。
+
+驱动这一切的是 \code{run_query()}。图中的步骤都能在里面找到：\code{analyze()} 是语义分析，\code{execute()} 是第 3 到第 5 步，\code{commit()} 是第 6、7 步：
+
+\src{run_query}
+
+函数的返回值规则在整个项目里是统一的：0 或正数表示成功，$-1$ 表示失败，失败的原因已经由 \code{fail()} 记进全局变量 \code{last_error}，最外层把它发给客户端。
+
+\src{fail}
+
+第一个参数是 PostgreSQL 的五位错误码（SQLSTATE），例如 \code{23505} 表示主键重复。客户端程序靠它判断该重试还是该报错，所以 mygres 的错误码和 PostgreSQL 保持一致。
+
+\section{目录结构}
+
+代码按 PostgreSQL 的 \file{src/backend} 划分（表~\ref{tab:dirs}）。知道某个功能在 mygres 的哪个文件，也就大致知道该去 PostgreSQL 的哪里找。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\file{user/mygres/} 的目录}
+  \label{tab:dirs}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llXl@{}}
+    \toprule
+    目录 & 文件 & 作用 & 本书 \\
+    \midrule
+    \file{postmaster/} & \file{postmaster.c} & 启动、监视、重启所有进程 & \ref{ch:process} \\
+     & \file{listener.c} & 接受 TCP 连接，每个连接一个进程 & \ref{ch:process} \\
+     & \file{checkpointer.c} & 检查点进程和定时器 & \ref{ch:checkpoint} \\
+    \file{libpq/} & \file{pqcomm.c}、\file{auth.c} & 消息收发、密码登录 & \ref{ch:protocol} \\
+    \file{tcop/} & \file{postgres.c} & 查询主循环，管理事务状态 & \ref{ch:protocol} \\
+    \file{parser/} & \file{scan.c}、\file{gram.c}、\file{analyze.c} & 词法、语法、语义 & \ref{ch:parser} \\
+    \file{executor/} & \file{executor.c}、\file{expr.c} & 执行语句、计算表达式 & \ref{ch:executor} \\
+    \file{catalog/} & \file{catalog.c} & 系统表：有哪些表、哪些列 & \ref{ch:storage} \\
+    \file{access/} & \file{heap.c} & 读行、锁行、改行 & \ref{ch:storage}--\ref{ch:locks} \\
+     & \file{nbtree.c} & B-tree 索引 & \ref{ch:btree} \\
+     & \file{xact.c} & 事务的开始和提交 & \ref{ch:mvcc} \\
+     & \file{xlog.c} & 日志、检查点、恢复 & \ref{ch:wal}--\ref{ch:recovery} \\
+    \file{storage/} & \file{shmem.c}、\file{ipc.c} & 共享内存、本机通道 & \ref{ch:process} \\
+     & \file{procarray.c}、\file{lock.c} & 快照、行锁 & \ref{ch:mvcc}、\ref{ch:locks} \\
+    \file{utils/} & \file{value.c} 等 & 列值、内存、错误 & \ref{ch:storage} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+还有两个头文件。\file{mygres.h} 放磁盘和共享内存里的结构，改它就等于改文件格式；\file{nodes.h} 放解析器和执行器用的结构，只存在于一个进程的私有内存里，可以随意改。
+
+分层、多列的表、系统表和行锁表参考了 mini\_pg\cite{minipg}。mini\_pg 把数据和锁放在单个进程的私有内存里，多个连接之间无法共享；mygres 把它们全部放进共享内存，这是两者最大的区别，也是下一章的主题。
+
+\begin{problemset}
+  \item 在开发机上启动服务，打开两个 \code{psql}。一个执行 \code{BEGIN} 和 \code{UPDATE} 但不提交，另一个查询同一行。看到的是旧值还是新值？
+  \item 故意写错几条 SQL：拼错关键字、拼错列名、把数字和布尔值相加。分别得到什么错误码？对照图~\ref{fig:journey}，它们是在哪一步被发现的？
+  \item 执行一次提交，然后用 \code{ls -l} 看 \file{db/base/} 下各个文件的大小。哪个文件变长了？
+\end{problemset}

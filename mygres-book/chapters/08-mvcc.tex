@@ -1,0 +1,193 @@
+\chapter{事务与快照}
+\label{ch:mvcc}
+
+\begin{introduction}
+  \item 未提交的改动放在哪里
+  \item 快照就是一个事务号
+  \item 旧版本与 undo 环
+  \item 四种隔离级别
+\end{introduction}
+
+\section{未提交的改动}
+
+事务执行期间，改动不能让别人看到，也要能随时撤销。mygres 的做法是：\textbf{提交之前，不碰 \code{rows[]}}。改动先放进共享内存的暂存区 \code{staged[]}，每个 backend 一份：
+
+\src{staged_op}
+
+\src{heap_change}
+
+提交时，暂存的行变成一条日志记录，并一次性放进 \code{rows[]}。回滚时，只要把 \code{nops} 清零。客户端断线、进程被杀、断电，效果都和回滚一样，磁盘上没有任何东西需要撤销。
+
+暂存区放在\textbf{共享}内存而不是私有内存，有两个原因：它同时充当行锁，别的进程必须看得到（第~\ref{ch:locks} 章）；\code{READ UNCOMMITTED} 级别要读到别人未提交的改动。
+
+代价是事务大小有限，最多 64 行。PostgreSQL 直接改共享缓冲区里的页，未提交的行也可以写到磁盘，靠事务状态来判断是否有效，所以事务大小没有这个限制。
+
+\section{读和写不应该互相等}
+
+假设一个报表要扫描整张表，期间有人不断更新。让更新等报表读完，或者让报表等更新，都不好。更糟的是边读边改：转账把钱从还没读到的行移到已经读过的行，总数就对不上了。
+
+解决办法是让读者看到\textbf{某一时刻}的数据，之后的改动与它无关。这要求旧的数据还能找到，也就是同一行同时存在多个版本，称为多版本并发控制（MVCC）。
+
+\section{快照}
+
+提交在共享锁保护下一个接一个地进行，事务号依次递增。因此“某一时刻的数据库”可以用一个数字表示：
+
+\src{snapshot_take}
+
+快照 $S$ 包含事务 $1$ 到 $S$ 的全部改动，不包含之后的。判断一个行版本是否可见，只需比较数字：
+
+\[ \text{写入它的事务} \le S < \text{替换它的事务} \]
+
+PostgreSQL 的快照复杂一些，还要记录“当时有哪些事务正在进行”。因为它在事务\textbf{开始}修改时就分配事务号，5 号事务可能比 6 号更晚提交。mygres 在\textbf{提交}时才分配，编号的顺序就是提交的顺序，一个数字就足够。
+
+（代码中保存的是 $S+1$，让 0 可以表示“没有快照”。）
+
+\section{旧版本放在哪里}
+
+\code{rows[]} 只保存最新的版本。提交要覆盖一行时，先把旧的行移到 \code{undo[]}：
+
+\src{undo_push}
+
+\code{undo[]} 是一个环形数组，有 4096 项。每项是一个旧的行，加上 \code{xmax}，即替换它的事务号。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    \draw[arr] (0,0) -- (132,0) node[lab,right]{事务号};
+    \foreach \x/\n in {10/3,45/7,85/12} {\draw (\x,-1.5) -- (\x,1.5); \node[lab,below] at (\x,-1.5) {\n};}
+    \draw[red!70!black,thick,dashed] (62,-5) -- (62,34); \node[red!70!black,font=\footnotesize,above] at (62,34) {快照 $S=9$};
+    \node[gbox,minimum width=35mm,anchor=west] at (10,8) {\code{age=30}：3 到 7};
+    \node[hbox,minimum width=40mm,anchor=west] at (45,17) {\code{age=31}：7 到 12};
+    \node[box,minimum width=45mm,anchor=west] at (85,26) {\code{age=32}：12 起};
+    \node[lab,anchor=east] at (8,8) {undo}; \node[lab,anchor=east] at (43,17) {undo};
+    \node[lab,anchor=east] at (83,26) {rows};
+  \end{tikzpicture}
+  \caption{同一行的三个版本。快照 9 看到的是中间那个}
+  \label{fig:versions}
+\end{figure}
+
+图~\ref{fig:versions} 中，最新的行由 12 号事务写入，$12>9$，快照看不到它；于是到 undo 中寻找满足 $7\le9<12$ 的版本。
+
+\src{undo_visible}
+
+\subsection{什么时候可以丢掉旧版本}
+
+\code{snapshots[]} 记录了每个 backend 正在使用的快照。如果一个旧版本在\textbf{最老的}快照之前就已经被替换，就没有人再需要它，可以从环的尾部移走。
+
+如果有一个事务一直不结束，环会被填满。这时必须丢掉还有人需要的版本。mygres 记下 \code{undo_lost}，那个老事务下次读取时会得到错误 \code{72000}（snapshot too old），而不是一个悄悄缺了几行的结果。\textbf{可以失败，但不能给出错误的答案。}
+
+\subsection{另一种选择：旧版本留在表里}
+
+PostgreSQL 把旧版本留在表文件中，更新就是插入一个新版本，再给旧的标上 \code{xmax}。回滚极快，也没有“快照太旧”的问题；但表会膨胀，需要 \code{VACUUM} 定期清理。Oracle 把旧版本放在单独的 undo 段，表保持紧凑，但长查询可能遇到著名的 ORA-01555 错误。mygres 属于后一种。
+
+mygres 的 undo 只在内存中，不写磁盘。因为没有哪个快照能活过一次重启，重启后也就没有人需要旧版本。
+
+\section{扫描}
+
+把前面的几部分合起来，就是 \code{heap_scan()} 的四步：
+
+\src{heap_scan}
+
+\begin{enumerate}
+  \item 沿索引读出范围内 \code{txid} 不超过快照的当前行；
+  \item 如果这张表在快照之后有过改动，到 undo 中补上可见的旧版本；
+  \item 两部分合并，按键排序；
+  \item 叠加上自己未提交的改动。自己总是看得到自己刚写的东西。
+\end{enumerate}
+
+共享锁每 128 行放开一次，不让一个大查询阻塞所有人。放开期间数据可能变化，但快照不变：第 1 步中途被替换的行会出现在 undo 里，由第 2 步找回来。一行可能在两边都出现，合并时会去重。\textbf{快照使得分段加锁仍然得到一致的结果}。
+
+\code{last_txid} 是一个重要的优化：表在快照之后没有改动时（绝大多数情况），第 2 步整个跳过。
+
+\section{隔离级别}
+\label{sec:isolation}
+
+快照应该维持多久？越久越一致，和别人的冲突也越多。SQL 标准让用户选择：
+
+\begin{table}[htbp]
+  \centering
+  \caption{隔离级别}
+  \label{tab:isolation}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    级别 & 读到什么 & 要改的行已被别人改过 \\
+    \midrule
+    \code{READ UNCOMMITTED} & 最新的行，加上所有人未提交的改动 & 用最新的行继续 \\
+    \code{READ COMMITTED} & 每条语句开始时取一个新快照 & 用最新的行继续 \\
+    \code{REPEATABLE READ} & 整个事务用同一个快照 & 报错 \code{40001} \\
+    \code{SERIALIZABLE} & 同上 & 同上，提交时还检查读过的范围 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+默认是 \code{READ COMMITTED}，和 PostgreSQL 一样。选择快照的代码只有几行：
+
+\src{tx_statement_start}
+
+\subsection{先提交者获胜}
+
+\code{REPEATABLE READ} 的事务读到余额 100，计算出新值 110；这时别人已经把它改成 50 并提交。如果照写 110，别人的修改就丢了；如果改用最新的 50 重新计算，又违背了“整个事务看到同一时刻”的承诺。两者都不行，只能报错 \code{40001}，让客户端从 \code{BEGIN} 重新开始。检查就在 \code{heap_lock()} 里，拿到锁之后：
+
+\src{heap_lock_conflict}
+
+\subsection{写偏斜}
+
+光有快照还不够。医院规定至少一名医生值班，现在甲、乙都在值班，两人同时申请下班：
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}XX@{}}
+  \toprule
+  甲的事务 & 乙的事务 \\
+  \midrule
+  读到值班人数是 2 & 读到值班人数是 2 \\
+  2 > 1，可以下班 & 2 > 1，可以下班 \\
+  把\textbf{甲}改成下班 & 把\textbf{乙}改成下班 \\
+  提交 & 提交 \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+结果没有人值班。两个事务改的是不同的行，没有写冲突，\code{REPEATABLE READ} 发现不了。但无论谁先谁后，依次执行都不会得到这个结果。这叫写偏斜\cite{critique}。
+
+\code{SERIALIZABLE} 记下事务读过的范围，提交时检查它们在快照之后有没有变化：
+
+\src{reads_changed}
+
+如果读过的东西都没有变，就可以认为整个事务是在提交的这一瞬间完成的，所以等价于依次执行。这个思路来自乐观并发控制\cite{occ}。乙提交时会发现甲的那一行变了，得到 \code{40001}。
+
+记录的是\textbf{范围}而不是读到的行，因为“当时没有的行”后来出现了也算变化（幻读）。最多记 32 段，再多就把任何改动都当作冲突：可能误报，但不会漏报。
+
+只读的事务不需要检查，它等价于在快照那一刻执行。
+
+PostgreSQL 用的是可串行化快照隔离（SSI）\cite{ssi}，它跟踪事务之间的读写依赖，只有出现危险的结构才报错，误报更少，也复杂得多。
+
+\subsection{和 PostgreSQL 的一处不同}
+
+PostgreSQL 接受 \code{READ UNCOMMITTED}，但按 \code{READ COMMITTED} 处理，读不到未提交的数据。mygres 真的能读到，方便观察这种现象。不过\textbf{写}语句除外：\code{UPDATE} 总是等已提交的行，否则就可能基于一个后来被撤销的值去计算。
+
+\section{读到了还没有落盘的数据}
+\label{sec:needs}
+
+提交分两步：先更新内存、放进日志缓冲，再等日志落盘。两步之间有几毫秒，这时别人能看到新数据吗？
+
+如果能，就可能发生这样的事：B 读到 A 的新值并返回给用户，随后断电，日志没有落盘，A 的事务消失了。用户看到过一个从未存在的值。
+
+对普通查询，办法是让快照只到 \code{durable_txid}，即\textbf{已经落盘}的最新事务，见前面的 \code{snapshot_take()}。读者看到的稍旧一点，但不需要等待。
+
+写者却必须基于最新的行，即使它还没有落盘。所以 \code{heap_lock()} 记下“我的结果依赖几号事务”，语句结束时等它落盘再回复：
+
+\src{tx_statement_end}
+
+如果语句本身有改动并且马上要提交，就不用单独等。自己的提交排在依赖的事务之后，等自己落盘时，前面的一定也落盘了。
+
+错误信息也是一种结果。“主键重复”这句话说明那一行存在，如果断电后那一行消失了，这句话就是错的。所以第~\ref{ch:protocol} 章的 \code{report_error()} 在报错之前，也要先等依赖的事务落盘。
+
+\begin{problemset}
+  \item 打开两个会话，都用 \code{REPEATABLE READ}，重现写偏斜；再换成 \code{SERIALIZABLE}。
+  \item 证明：如果快照取 \code{db_txid} 而不是 \code{durable_txid}，并且读者不等待，存在一个先读到、断电后又消失的值。
+  \item \code{READ UNCOMMITTED} 的查询可能读到最终被回滚的值。它还可能读到\textbf{已经提交但没有落盘}的值吗？从 \code{heap_scan()} 中找到依据。
+  \item 把 \code{UNDO_ROWS} 改成 16，构造一个得到 \code{72000} 的例子。
+  \item 32 段范围的上限会造成误报。设计一种方法，把相邻的范围合并，而不是直接放弃。
+\end{problemset}

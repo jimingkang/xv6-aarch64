@@ -1,0 +1,124 @@
+\chapter{B-tree 索引}
+\label{ch:btree}
+
+\begin{introduction}
+  \item 页、扇出和树的高度
+  \item 查找、插入与分裂
+  \item 为什么一棵树管所有的表
+  \item 索引可以丢掉重建
+\end{introduction}
+
+\section{为什么是 B-tree}
+
+排好序的数组可以二分查找，但插入时要移动后面所有的元素。平衡二叉树插入快，但一次比较只能排除一半，一万行要走十几层；如果节点在磁盘上，每层都是一次读取。
+
+B-tree\cite{comer} 的节点是一整页，里面有几百个键。mygres 的一页放 255 个条目：
+
+\src{bt_page}
+
+每个条目 16 字节，加上 16 字节的页头，正好 4096 字节。两层的树可以容纳 $255\times255=65025$ 个条目，超过 32768 行的上限，所以 mygres 的树通常只有两层：根加一层叶子。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    \node[hbox,minimum width=56mm] (r) at (60,26) {根：\quad 1 $\to$ 页1 \quad 128 $\to$ 页2 \quad 255 $\to$ 页4};
+    \node[box,minimum width=36mm] (a) at (18,8) {页 1：1, 2, …, 127};
+    \node[box,minimum width=36mm] (b) at (60,8) {页 2：128, 129, …, 254};
+    \node[box,minimum width=36mm] (c) at (102,8) {页 4：255, 256, …};
+    \draw[arr] (r) -- (a); \draw[arr] (r) -- (b); \draw[arr] (r) -- (c);
+    \node[gbox,minimum width=120mm] (h) at (60,-10) {\code{rows[]}：槽位 0, 1, 2, …（顺序任意）};
+    \foreach \n in {a,b,c} \draw[darr] (\n) -- (\n |- h.north);
+  \end{tikzpicture}
+  \caption{B-tree 的结构（示意）。内部页的条目指向子页，叶子的条目指向行的槽位}
+  \label{fig:btree}
+\end{figure}
+
+内部页里，每个条目的键是对应子页中所有键的下界。
+
+\Needspace{14\baselineskip}
+\section{查找}
+
+\src{bt_descend}
+
+从根开始，在页内二分查找，进入可能包含目标的子页，直到叶子。路径上每一层的页号和位置都记在 \code{path} 里，插入和删除时要沿着它往回走。
+
+\code{upper} 记录叶子右边的分隔键。范围扫描读完一页后要继续读右边的页，很多实现用指针把叶子串成链表。mygres 没有链表，而是用这个分隔键从根再找一次：
+
+\src{btree_next}
+
+多走一层的代价很小，却省去了分裂和删除页时维护链表的麻烦。
+
+更重要的是，\code{btree_next()} 每次都从根开始，\textbf{两次调用之间不记任何位置}，调用者只记得上次的键。所以扫描途中可以放开共享锁，让别人插入、分裂、删除，然后接着用键继续，不会因为位置失效而读错。
+
+\section{插入与分裂}
+
+叶子有空位就直接插入。满了就分成两页，并在上一层增加一个条目。上一层也满了，就继续往上分裂。根分裂时，树长高一层。
+
+\src{bt_insert}
+
+\subsection{分裂的位置}
+
+通常从中间分开，两边各留一半空间。但主键往往是递增的：总是在最右边插入。对半分的话，左边的页永远不会再有新键，一直空着一半。所以在最右端插入时，左页保持全满，新键单独放到新页。实测的结果是：
+
+\begin{table}[htbp]
+  \centering
+  \caption{插入 $n$ 个键之后的页数（不含索引文件头）}
+  \label{tab:btpages}
+  \small
+  \begin{tabular}{@{}rrrc@{}}
+    \toprule
+    $n$ & 递增插入 & 随机插入 & 层数 \\
+    \midrule
+    255 & 1 & 1 & 1 \\
+    256 & 3 & 3 & 2 \\
+    1000 & 5 & 7 & 2 \\
+    32768 & 130 & 187 & 2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+递增插入 32768 个键用 129 个叶子，每页几乎全满。随机插入用 186 个叶子，平均填充 69\%，接近理论上对半分裂的平均值 $\ln 2\approx 69\%$。
+
+\subsection{先检查，再动手}
+
+函数开头检查剩余的页是否够用：最坏情况下，每一层都分裂一次，再加一个新根。如果做到一半才发现没有空页，树就处于不完整的状态，要撤销很困难。\textbf{把所有可能失败的检查放在第一次修改之前}，是这个项目里反复使用的做法。
+
+页不够时，说明之前的大量删除留下了许多很空的页。\code{btree_put()} 会从行数据重建整棵树，让它重新紧凑起来。预留的 528 页足够：即使每页只有一半满，32768 行也只需要 259 个叶子。
+
+\Needspace{14\baselineskip}
+\section{删除}
+
+\src{btree_remove}
+
+教科书上的 B-tree 在页少于半满时要和邻居合并。mygres 只在页\textbf{完全变空}时回收它。这样代码少很多，代价是大量随机删除之后会有较空的页。PostgreSQL 也是这样选择的，因为实际使用中，删掉的空间往往很快又被用上。
+
+\section{一棵树管所有的表}
+
+条目的键是（表号，主键）两部分，先比较表号。所以所有表共用一棵树，同一张表的条目自然连在一起：
+
+\begin{txtcode}
+(1, 17)                      pg_class 中 17 号表的定义
+(2, 0x221) ... (2, 0x224)    pg_attribute 中它的四列
+(17, 1)  (17, 2)             users 的两行
+\end{txtcode}
+
+这正是第~\ref{ch:storage} 章的例子中索引页的真实内容。扫描一张表，就是扫描 $[(17,0),(17,\infty)]$ 这段范围。建表和删表都不需要创建或删除索引文件。
+
+系统表的键也经过设计：\code{pg_attribute} 的键是“表号 $\times 32$ 加列号”，所以同一张表的列也连在一起，而且按列的顺序排列。
+
+\section{索引不是数据}
+
+索引里的所有信息都能从行推算出来。这一点决定了它的可靠性要求和行不同：\textbf{索引坏了可以重建，行坏了就真的丢了}。
+
+\src{btree_rebuild}
+
+所以启动时，只要索引文件有一点不对（校验和、版本、对应的检查点），就不去修补，直接从行重建。索引文件存在的唯一理由是启动更快。
+
+尽管如此，恢复完成后还是要核对一遍：每一行都能通过索引找到，而且两者数量相等。第~\ref{sec:twoheaders} 节会讲一个由这项检查暴露出来的 bug。
+
+\begin{problemset}
+  \item 手工画出按顺序插入 1 到 6 的过程，假设每页最多 3 个条目。再画出按 3、6、1、5、2、4 的顺序插入的过程。
+  \item 把 \code{BT_FANOUT} 改成 4，跑一遍测试。这是发现 B-tree 错误的好办法，为什么？还需要改 \code{BT_PAGES} 和 \code{BT_DEPTH} 吗？
+  \item 实现 \code{CREATE INDEX}，在非主键列上建索引。同一个值可以有多行，键应该怎样设计？更新一行时，索引要做什么？
+  \item \code{btree_next()} 每次从根开始。改成记住叶子位置，在页没有变化时直接取下一个。怎样判断“没有变化”？
+\end{problemset}

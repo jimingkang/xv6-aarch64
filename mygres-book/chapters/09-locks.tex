@@ -1,0 +1,108 @@
+\chapter{行锁与死锁}
+\label{ch:locks}
+
+\begin{introduction}
+  \item 暂存的改动就是锁
+  \item 等待与唤醒
+  \item 怎样发现死锁
+  \item 什么时候放锁
+\end{introduction}
+
+\section{快照不能代替锁}
+
+快照解决了读和写的冲突，写和写之间仍然需要排队。两个会话同时执行 \code{value = value + 1}，必须一个做完另一个再做。
+
+mygres 的锁规则很简单：
+
+\begin{itemize}
+  \item \code{INSERT}、\code{UPDATE}、\code{DELETE} 和 \code{SELECT ... FOR UPDATE} 锁住涉及的键；
+  \item 锁一直持有到事务结束；
+  \item 普通的 \code{SELECT} 不加锁，也不等锁。
+\end{itemize}
+
+为什么不在改完一行后马上放锁？因为事务可能回滚。如果别人已经基于我改过的值继续计算，我一回滚，他的结果就没有依据了。
+
+\section{锁在哪里}
+
+很多系统有一张专门的锁表，要考虑它的大小、哈希冲突和清理。mygres 观察到：\textbf{被锁住的行，正好就是暂存区里的行}。所以不需要另外的结构，在 \code{staged[]} 里有一项就等于持有这个键的锁：
+
+\src{staged_find}
+
+\code{SELECT ... FOR UPDATE} 只锁不改，用一种特殊的项 \code{OP_LOCK} 表示，提交时跳过，不写日志。
+
+锁只存在于内存。断电后没有锁，也不需要锁，因为所有事务都已经结束了。
+
+PostgreSQL 把行锁直接写在行的 \code{xmax} 里，所以可以锁任意多的行而不占内存，但\code{SELECT FOR UPDATE} 因此也要写磁盘。
+
+\Needspace{14\baselineskip}
+\section{加锁}
+
+\src{lock_acquire}
+
+逐个检查其他 backend 是否持有这个键。最多 16 个 backend，每个最多 64 项，都是内存比较。
+
+发现有人持有就等待，醒来后\textbf{从头再查}。因为等待期间放开过共享锁，可能有第三个会话先拿到了行锁。函数返回时仍然持有共享锁，调用者立刻在暂存区添加一项，从“没人持有”到“我持有”之间没有空隙。
+
+\Needspace{14\baselineskip}
+\section{等待}
+
+\src{lock_wait}
+
+\code{lock_owner} 记录“我在等谁”，以加 1 的方式存储，0 表示没有在等。事务结束时，\code{lock_release_all()} 唤醒所有等它的人：
+
+\src{lock_release_all}
+
+被唤醒的人要重新检查行，可能要重新排队，也可能发现行已经不存在了。第~\ref{sec:recheck} 节讲过后续的处理。
+
+\section{死锁}
+
+A 锁住行 1，B 锁住行 2；接着 A 要行 2，B 要行 1。两人都在等对方，永远不会结束。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    \node[box,minimum width=22mm] (a) at (0,0) {会话 A};
+    \node[box,minimum width=22mm] (b) at (45,16) {会话 B};
+    \node[rbox,minimum width=22mm] (c) at (90,0) {会话 C};
+    \draw[arr] (a) -- node[lab,above,sloped]{等行 2} (b);
+    \draw[arr] (b) -- node[lab,above,sloped]{等行 3} (c);
+    \draw[arr,draw=red!70!black,dashed] (c) -- node[lab,below]{想等行 1：形成环，拒绝} (a);
+  \end{tikzpicture}
+  \caption{三个会话的死锁。谁的等待会使环闭合，谁就收到错误}
+  \label{fig:deadlock}
+\end{figure}
+
+每个 backend 同一时刻最多等一个人，所以“等待关系”就是一条链。\code{lock_wait()} 开头的循环在睡下之前沿着链走：我要等的人在等谁，那个人又在等谁……如果走回自己，就说明一旦睡下，环就闭合了。这时不等，直接报错 \code{40P01}。
+
+检查和“登记我在等谁”都在持有共享锁时完成，所以两个会话不可能同时各走一遍、都没发现环、然后都睡下。
+
+出错的会话整个事务失败，锁随之释放，环上的其他人得以继续。客户端应该重试。
+
+PostgreSQL 的做法不同：先直接睡下，等一秒还没拿到锁，才去检查死锁。因为它的锁分布在很多分区里，完整检查要锁住所有分区，代价较高，而死锁很少发生，值得先赌一把。mygres 的检查只是走一条很短的链，每次都做也无所谓。
+
+应用程序可以避免死锁：所有事务\textbf{按相同的顺序}加锁，例如转账时总是先锁编号小的账户，环就不可能形成。
+
+\section{放锁的时机}
+\label{sec:earlyrelease}
+
+提交时，锁什么时候放？直觉上应该等日志落盘以后，因为在那之前提交还可能失败。但落盘要几毫秒，热门的行在这段时间里谁也改不了。
+
+\src{tx_commit}
+
+mygres 在日志记录\textbf{进入缓冲}之后就放锁，不等落盘。这样做是否安全，要看两件事：
+
+\begin{itemize}
+  \item \textbf{后面的人会不会先落盘？}不会。日志是顺序的，后来的事务排在后面。如果它落盘了，前面的也一定落盘了；如果前面的没落盘，后面的也一起消失。
+  \item \textbf{后面的人会不会提前告诉用户？}不会，见第~\ref{sec:needs} 节，它要等依赖的事务落盘才回复。
+\end{itemize}
+
+万一写日志失败，这一组全部失败，内存从磁盘重新加载。所有基于它们的事务都会发现 \code{epoch} 变了，得到 \code{40001}。
+
+提前放锁还带来一个好处：多个会话连续更新同一行时，它们可以进入同一批日志，共用一次 \code{fsync()}。这就是下一章的组提交。
+
+\begin{problemset}
+  \item 用两个会话制造死锁，观察谁收到错误，另一个会怎样。
+  \item 实现 \code{SELECT ... FOR UPDATE NOWAIT}：锁被占用时立即返回错误 \code{55P03}。再实现 \code{SKIP LOCKED}，它适合做什么？
+  \item 实现共享锁 \code{FOR SHARE}：多个会话可以同时持有，但和写锁冲突。等待关系还是一条链吗？死锁检查要怎样改？
+  \item 正在等锁的人没有先后顺序，醒来后谁先抢到算谁的。构造一个会话一直抢不到的情形，并设计公平的排队方法。
+\end{problemset}

@@ -1,0 +1,164 @@
+\chapter{行、页与系统表}
+\label{ch:storage}
+
+\begin{introduction}
+  \item 一行数据的 128 个字节
+  \item 主键怎样编码
+  \item 堆文件的布局
+  \item 用普通的表描述表
+\end{introduction}
+
+\Needspace{14\baselineskip}
+\section{一行有 128 字节}
+
+\src{db_row}
+
+所有表的行大小相同，都是 128 字节，放在同一个数组里，用 \code{table} 区分属于哪张表。固定大小浪费一些空间，但换来极大的简化：第 $n$ 行的位置就是 $n\times128$，更新一行永远可以原地覆盖，也不会产生碎片。
+
+下面是插入 \code{(1, 'ann', 30, true)} 之后真实的字节：
+
+\begin{txtcode}
+01 00 00 00  11 00 00 00  01 00 00 00 00 00 00 80
+02 00 00 00 00 00 00 00  43 5d a2 7e  0f 00 00 00
+00 00  01 00 00 00  03 61 6e 6e  1e 00 00 00  01  00 ...
+\end{txtcode}
+
+\begin{table}[htbp]
+  \centering
+  \caption{逐段解释这一行}
+  \label{tab:rowbytes}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    字节 & 成员 & 含义 \\
+    \midrule
+    \code{01 00 00 00} & \code{state} & 1，正在使用。0 是空闲，2 是删除后留下的墓碑 \\
+    \code{11 00 00 00} & \code{table} & 17 号表，即 \code{users} \\
+    \code{01 00 00 00 00 00 00 80} & \code{key} & 主键 1，最高位翻转过 \\
+    \code{02 00 00 00 00 00 00 00} & \code{txid} & 由 2 号事务写入 \\
+    \code{43 5d a2 7e} & \code{checksum} & 整行的校验和 \\
+    \code{0f 00 00 00} & \code{length} & 下面的数据有 15 字节 \\
+    \midrule
+    \code{00 00} & NULL 位图 & 没有列为 NULL \\
+    \code{01 00 00 00} & \code{id} & 1 \\
+    \code{03 61 6e 6e} & \code{name} & 长度 3，内容 \code{ann} \\
+    \code{1e 00 00 00} & \code{age} & 30 \\
+    \code{01} & \code{ok} & 真 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+第二行 \code{(2, 'bob', NULL, false)} 的位图是 \code{04 00}，第 2 位（从 0 数）为 1，表示 \code{age} 是 NULL，后面的数据里就没有它，总长只有 11 字节。
+
+\src{row_encode}
+
+数据区只有 96 字节，超过就报错。PostgreSQL 会把长文本压缩，或者切开存到另一张表（TOAST），mygres 没有这个功能。
+
+\section{让整数可以直接比较}
+
+索引要给主键排序。索引把键当作\textbf{无符号}数比较，但主键可以是负数，而 $-1$ 的二进制全是 1，当作无符号数反而最大。解决办法是翻转最高位：
+
+\src{order_key}
+
+\begin{center}
+\small
+\begin{tabular}{@{}rll@{}}
+  \toprule
+  主键 & 原来的二进制（十六进制） & 翻转之后 \\
+  \midrule
+  最小值 & \code{8000000000000000} & \code{0000000000000000} \\
+  $-1$ & \code{ffffffffffffffff} & \code{7fffffffffffffff} \\
+  $0$ & \code{0000000000000000} & \code{8000000000000000} \\
+  $1$ & \code{0000000000000001} & \code{8000000000000001} \\
+  最大值 & \code{7fffffffffffffff} & \code{ffffffffffffffff} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+翻转后，无符号的顺序就是原来有符号的顺序。这样索引代码只需要一种比较，不必知道键原来是什么类型。很多数据库都用类似的办法，把各种类型编码成可以直接比较的字节。
+
+\section{堆文件}
+
+\file{main.db} 的布局很简单：第 0 页是文件头，后面 1024 页存放行，每页 4 KiB，正好 32 行。
+
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \node[hbox,minimum width=26mm] (h) at (0,0) {文件头};
+  \node[box,minimum width=26mm,right=0mm of h] (a) {页 0：行 0--31};
+  \node[box,minimum width=26mm,right=0mm of a] (b) {页 1：行 32--63};
+  \node[box,minimum width=14mm,right=0mm of b] (c) {……};
+  \node[box,minimum width=38mm,right=0mm of c] (d) {页 1023：行 32736--32767};
+  \node[lab,below=1mm of h] {4 KiB};
+\end{tikzpicture}
+\end{center}
+
+这种不按顺序存放行的文件叫\textbf{堆}。新行放进第一个空位，和主键大小无关；要按主键查找，就依靠索引。共享内存里的 \code{rows[]} 和文件的内容一一对应，行在数组里的下标叫\textbf{槽位}。
+
+\src{heap_allocate}
+
+从头找空位在快满时会很慢，所以提交时从 \code{free_hint} 开始找，它保证“在此之前没有空位”。删除行时，如果槽位更靠前，就把它往前移。
+
+\subsection{校验和}
+
+每一行、每个索引页、每条日志记录和两种文件头都有校验和，算法是 FNV-1a：
+
+\src{hash_bytes}
+
+它只能发现意外的损坏，防不了故意篡改。校验和存在的意义在于\textbf{发现错误并停下来}：如果一行的内容变了却没人知道，错误的数据就会随着查询和更新继续扩散。
+
+\code{valid_row()} 把全零的行当作“从未使用”，也是合法的。这使得建库时只需用 \code{ftruncate()} 把文件拉长，不必真的写 4 MiB 的零。
+
+\section{系统表}
+
+\subsection{表的定义也存在表里}
+
+服务器怎么知道 \code{users} 有哪几列？如果另外设计一个文件，就要为它再写一遍原子更新和断电恢复。更好的办法是把定义存成普通的行：
+
+\begin{txtcode}
+SELECT * FROM pg_class;
+ oid | relname
+-----+---------
+  17 | users
+
+SELECT * FROM pg_attribute;
+ attrelid | attname | atttypid | attnum | attnotnull | indisprimary
+----------+---------+----------+--------+------------+--------------
+       17 | id      |       23 |      1 | t          | t
+       17 | name    |       25 |      2 | t          | f
+       17 | age     |       23 |      3 | f          | f
+       17 | ok      |       16 |      4 | f          | f
+\end{txtcode}
+
+\code{pg_class} 每张表一行，\code{pg_attribute} 每列一行，名字沿用 PostgreSQL。于是 \code{CREATE TABLE} 只是在一个事务里插入五行，自动获得原子性：断电之后，表要么完整地存在，要么完全不存在。
+
+但是，要读 \code{pg_class}，得先知道 \code{pg_class} 有哪些列。这个循环用写在代码里的内建定义打破：
+
+\src{builtin}
+
+\Needspace{14\baselineskip}
+\subsection{表号从哪里来}
+
+\src{catalog_create}
+
+表号是“16 加上建表的事务号”。事务号从不重复，所以表号也不重复，即使旧表已经删除。如果表号会重用，旧表残留的东西可能被误认为属于新表。
+
+\code{heap_lock(db, tx, PG_CLASS, 0, ...)} 锁住一个不存在的键，作用是让同时进行的 \code{CREATE TABLE} 排队，这样“检查重名”和“插入”之间不会有别人插进来。
+
+\subsection{缓存}
+
+每条语句都扫描系统表太慢。\code{tables[]} 在共享内存中缓存了全部定义。系统表有改动时，\code{apply_record()} 调用 \code{catalog_load()} 重新读一遍，而且是在持锁状态下完成的，所以别的进程看到的要么是旧定义，要么是新定义。
+
+\subsection{DROP TABLE}
+
+一个事务最多改 64 行，但表里可能有上万行，怎样删除？答案是日志里只记一件事：“\code{pg_class} 中的这一行被删除了”。执行这条记录时，顺便清掉该表的所有行和列定义：
+
+\src{catalog_drop_rows}
+
+断电后重放日志，执行的是同一个函数，结果也相同。这是日志的另一种记法：不记每一行的结果，而是记“要做什么”。它省空间，但要求重做时的起点和当时完全一致，否则结果会不同。这里能成立，是因为日志总是从检查点开始、严格按顺序重放。
+
+\begin{problemset}
+  \item 手工写出 \code{(-1, '', NULL, NULL)} 的数据区字节，再用 \code{xxd} 查看 \file{main.db} 验证。
+  \item 所有表共用一个数组，某张表的行会分散在各处。这对全表扫描有什么影响？在数据全部在内存中的前提下，影响大吗？
+  \item 增加类型 \code{smallint}（2 字节）。列出要改的地方。
+  \item 实现 \code{ALTER TABLE ... ADD COLUMN}。提示：\code{row_decode()} 遇到数据提前结束时，把后面的列当作什么？旧的行需要改写吗？注意它判断的是哪个长度。
+\end{problemset}

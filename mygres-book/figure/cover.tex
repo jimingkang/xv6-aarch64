@@ -1,0 +1,26 @@
+% 封面：B-tree、日志和存储卡
+\documentclass[tikz,border=0pt]{standalone}
+\usetikzlibrary{calc}
+\definecolor{a}{RGB}{12,52,70}\definecolor{b}{RGB}{23,96,120}
+\definecolor{c}{RGB}{110,185,200}\definecolor{d}{RGB}{245,190,90}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \clip (0,0) rectangle (21,16.4);
+  \shade[top color=a,bottom color=b] (0,0) rectangle (21,16.4);
+  \tikzset{pg/.style={draw=c,line width=0.8pt,fill=a!80!b,rounded corners=1.5pt},ln/.style={draw=c!70,line width=0.8pt}}
+  \newcommand{\page}[3]{\draw[pg] (#1,#2) rectangle ++(2.4,0.8);\foreach \k in {0,...,3} \fill[#3] ($(#1,#2)+(0.2+\k*0.54,0.2)$) rectangle ++(0.38,0.4);}
+  \foreach \x in {3.0,8.1,13.2} \draw[ln] (10.5,13.3) -- ($(\x,11.3)+(1.2,0)$);
+  \foreach \p/\l in {3.0/1.2,3.0/4.2,8.1/7.2,8.1/10.2,13.2/13.2,13.2/16.2} \draw[ln] ($(\p,10.5)+(1.2,0)$) -- ($(\l,8.7)+(1.2,0)$);
+  \page{9.3}{13.3}{c}
+  \page{3.0}{10.5}{c!80}\page{8.1}{10.5}{d}\page{13.2}{10.5}{c!80}
+  \foreach \l in {1.2,4.2,7.2,13.2,16.2} {\page{\l}{7.9}{c!55}}
+  \page{10.2}{7.9}{d}
+  % log
+  \foreach \i in {0,...,17} {\pgfmathsetmacro{\o}{\i>13?0:1}\ifdim\o pt>0pt\fill[c!45!b] (1.2+\i*1.04,4.6) rectangle ++(0.9,1.1);\else\draw[c!50,dashed] (1.2+\i*1.04,4.6) rectangle ++(0.9,1.1);\fi}
+  \fill[d] (1.2+13*1.04,4.6) rectangle ++(0.9,1.1);
+  \draw[d,line width=1.4pt,->] (11.4,7.7) .. controls (11.6,6.7) and (15,7) .. (15.15,5.9);
+  \draw[c,line width=1pt,->] (1.2,4.1) -- (19.8,4.1);
+  % sectors
+  \foreach \y in {0,...,2} \foreach \i in {0,...,36} {\pgfmathtruncatemacro{\m}{mod(\i*7+\y*5,11)}\ifnum\m<3\fill[c!60] (1.2+\i*0.505,1.2+\y*0.7) rectangle ++(0.4,0.5);\else\fill[c!22!b] (1.2+\i*0.505,1.2+\y*0.7) rectangle ++(0.4,0.5);\fi}
+\end{tikzpicture}
+\end{document}

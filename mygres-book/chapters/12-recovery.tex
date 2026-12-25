@@ -1,0 +1,163 @@
+\chapter{崩溃恢复}
+\label{ch:recovery}
+
+\begin{introduction}
+  \item 恢复的步骤
+  \item 怎样判断日志在哪里结束
+  \item 残缺和损坏的区别
+  \item 一次真实的恢复
+\end{introduction}
+
+\section{恢复就是正常启动}
+
+mygres 没有“上次是否正常关闭”的标志。每次启动都执行同样的恢复过程；日志为空时，它自然什么也不用做。这样，恢复代码每次启动都会运行，不会成为一段多年无人验证、出事时才第一次执行的代码。
+
+进程崩溃后的重启、写日志失败后的重新加载、\code{mygres recover} 命令，走的也都是同一个函数：
+
+\src{recover_database}
+
+步骤是：
+
+\begin{enumerate}
+  \item 读 \file{main.db} 的文件头和全部的行；
+  \item 读入匹配的索引副本，没有就重建；
+  \item 从 \code{checkpoint_lsn} 开始重做日志；
+  \item 核对每一行、每个索引条目和总行数；
+  \item 做一次检查点，清空日志；
+  \item 把 \code{ready} 设为 1，开放使用。
+\end{enumerate}
+
+前四步\textbf{只读文件}。直到证明内存中的结果是正确的，才开始写。如果核对失败，磁盘上的文件和崩溃时一模一样，留给人检查。
+
+\section{重做为什么正确}
+
+重做按顺序执行每条记录，和当初提交时调用的是同一个 \code{apply_record()}：
+
+\src{apply_record}
+
+有两个问题要想清楚。
+
+\textbf{有些页已经是新的，再重做一遍会不会出错？}例如检查点写了一半数据页，文件头还没更新。这时日志要从头重做，而有些行已经是最终的样子。因为记录的内容是“这个槽位变成这一行”，重复执行没有影响。中途内容可能暂时倒退回较旧的版本，但日志重做到末尾时，每一行都会是最新的。
+
+\textbf{为什么索引看操作的类型，而不看槽位里原来的内容？}同样因为行可能已经是新的。假设日志中第 5 条删除了某行，第 8 条在同一槽位插入另一行，而数据页已经是第 8 条之后的样子。重做第 5 条时，如果从槽位里的旧行去推断该删哪个键，就会删错。记录里直接写明了要删除的键，就没有这个问题。
+
+\section{日志在哪里结束}
+
+日志没有结束标志。恢复程序顺着记录往下读，直到读到的不是一条完整的记录为止：
+
+\src{redo_segment}
+
+麻烦的是：读到坏的内容时，它是什么？有三种可能，处理方式完全不同。
+
+\begin{table}[htbp]
+  \centering
+  \caption{遇到读不通的地方}
+  \label{tab:tail}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXl@{}}
+    \toprule
+    情况 & 怎样判断 & 处理 \\
+    \midrule
+    读取出错 & \code{pread()} 失败 & 拒绝启动 \\
+    最后一次追加没写完 & 后面再没有完整的记录 & 丢弃，正常启动 \\
+    中间损坏 & 后面还有完整的记录 & 拒绝启动 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\textbf{没写完的尾巴}可以放心丢弃。\code{fsync()} 没有成功，客户端就没有收到成功的回复，这个事务按约定可以不存在。
+
+\textbf{中间损坏}则说明已经提交的数据坏了。如果悄悄停在坏处，它后面那些完好的、已提交的事务也会一起丢掉，而用户毫不知情。所以在丢弃之前，要把后面每个可能的位置都检查一遍，看有没有完整的记录。
+
+\textbf{读取出错}绝不能当成“日志到此结束”。最早的版本犯过这个错误：一次临时的读失败，就让已提交的事务消失了。
+
+下面是三次实验的结果。先提交三个事务，日志是 576 字节，三条记录各 192 字节，最后的值是 2。杀掉服务，改动日志，再启动：
+
+\begin{txtcode}
+去掉最后 100 字节：
+  mygres: discard incomplete WAL tail, 92 bytes
+  mygres: WAL REDO records=2 lsn=290640..291024 tx=1512
+  值是 1，即前两个事务的结果
+
+翻转最后一条记录中的一个位：
+  mygres: discard incomplete WAL tail, 192 bytes
+  mygres: WAL REDO records=2 lsn=290640..291024 tx=1512
+  值是 1
+
+翻转第二条记录中的一个位：
+  mygres: WAL segment 0 is corrupt at offset=192
+  mygres: recovery failed; database files left for inspection
+\end{txtcode}
+
+第二个实验说明了这种判断的局限。最后一条记录其实已经提交，是后来损坏的，但从文件内容看，它和“没写完”没有区别。没有办法只凭日志本身分辨这两种情况，PostgreSQL 也一样。能做的只是保证设备在 \code{fsync()} 之后不丢数据。
+
+\section{两个日志段}
+
+重做之前要确定两个段的先后，因为文件名不说明问题，它们是轮流使用的：
+
+\src{redo_wal_order}
+
+规则是：
+
+\begin{itemize}
+  \item 第一条记录 LSN 较小的段较旧，先重做；
+  \item 一个段有内容，却连一条完整的记录都没有，它只可能是刚切换过来、第一次追加就中断了，所以是较新的；
+  \item 较新的段若从 \code{checkpoint_lsn} 或更早处开始，说明检查点已经完成，只是没来得及清空旧段，跳过旧段。
+\end{itemize}
+
+LSN 还有一个作用。重做时，每条记录的 LSN 必须正好等于上一条的结尾。不连续就说明中间缺了记录，拒绝继续。
+
+\section{一次真实的恢复}
+
+执行第~\ref{ch:wal} 章的三条语句，再开始一个事务但不提交，然后杀掉所有进程：
+
+\begin{sqlcode}
+BEGIN;
+UPDATE users SET age = 99 WHERE id = 1;     -- 不提交
+\end{sqlcode}
+
+此时磁盘上的状态是：
+
+\begin{txtcode}
+main.db     文件头：事务 0，0 行，checkpoint_lsn 0      （所有的行都是空的）
+main.idx.0  LSN 0，空的树
+main.wal    1296 字节，3 条记录
+main.wal.1  0 字节
+\end{txtcode}
+
+已经提交的数据，在 \file{main.db} 里一行都没有，全在日志中。没有提交的 \code{age = 99} 在哪里都找不到。重新启动：
+
+\begin{txtcode}
+mygres: WAL REDO records=3 lsn=0..1296 tx=3
+\end{txtcode}
+
+\begin{txtcode}
+main.db     文件头：事务 3，7 行，checkpoint_lsn 1296
+            槽位 0     pg_class 的 1 行
+            槽位 1-4   pg_attribute 的 4 行
+            槽位 5-6   users 的 2 行：(1, ann, 31, t)  (2, bob, NULL, f)
+main.idx.1  LSN 1296，1 个叶子，7 个条目
+main.wal    0 字节
+main.wal.1  0 字节
+\end{txtcode}
+
+\code{age} 是 31，未提交的 99 没有出现。注意，索引写进了 \file{main.idx.1}，旧的 \file{main.idx.0} 仍是 LSN 0，已经和文件头不符，以后不会被使用。
+
+\section{恢复途中再次断电}
+
+恢复要写数据页、索引和文件头，这期间也可能断电。但在文件头写完之前，\code{checkpoint_lsn} 仍是旧值，日志原封不动，再次启动会把同样的事情重做一遍。文件头写完之后断电，日志虽然还在，内容却都在 LSN 之前，会被跳过。
+
+清空两个段的顺序也有讲究：\textbf{先清旧的，再清新的}。只剩新段时，它仍是一份有效的日志；反过来，只剩旧段时，LSN 就会出现断档。
+
+\section{和 PostgreSQL 的对比}
+
+PostgreSQL 的恢复原理相同\cite{pgdoc}，源自 ARIES\cite{aries} 的“重复历史”思想：不管事务最终是否提交，先把所有改动重做一遍。因为它的日志里有未提交事务的改动，恢复之后要靠事务状态（\file{pg_xact}）判断哪些行版本有效。ARIES 和 Oracle 还有一个撤销阶段，把没有提交的改动逐条退回。
+
+mygres 两者都不需要，因为未提交的改动从来没有写到磁盘。这种设计叫 no-steal：不允许脏的、未提交的页提前写出。代价就是事务必须能放进内存。
+
+\begin{problemset}
+  \item 恢复开始时如果 \file{main.idx.0} 和 \file{main.idx.1} 都被删除，会怎样？试一试。
+  \item 在哪些情况下，恢复会重做已经写进 \file{main.db} 的记录？为什么不能简单地根据每一行的 \code{txid} 判断并跳过？
+  \item 构造一个例子，说明“遇到读不通的地方就停下并当作日志结尾”会丢失已提交的数据。
+  \item 恢复要读全部 4 MiB 的行并逐行计算校验和。如果数据库有 4 TiB，这种做法就不可行。PostgreSQL 在什么时候检查页的校验和？
+\end{problemset}
