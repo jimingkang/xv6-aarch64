@@ -177,6 +177,25 @@ UPDATE users ...           lsn 608，112 字节
 
 每条记录的 LSN 加长度，正好是下一条的 LSN。恢复时靠它检查有没有缺记录；检查点也用一个 LSN 表示“在此之前的都已写进数据文件”。
 
+同一个 LSN 还会写进数据页的页头。图~\ref{fig:lsnrecord} 是 \code{UPDATE} 刚执行完提交的第一步、日志还没有写到卡上时，共享内存里的样子。记录和页有三处对应：
+
+\begin{enumerate}
+  \item 记录的 LSN 608 写进页头，表示“最后改这一页的是它”；
+  \item 记录里的 tid 5 就是页 0 的槽 5，槽里写着偏移 3744；
+  \item 记录里的整行 43 字节，原样放到偏移 3744 处。
+\end{enumerate}
+
+所以，只要知道页头的 LSN，就知道写出这一页之前，日志至少要落盘到哪里。
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=.62\linewidth]{figure/lsn-record.pdf}
+  \caption{WAL 缓存里的记录，和它改过的数据页。橙框是刚改变的字节}
+  \label{fig:lsnrecord}
+\end{figure}
+
+恢复时，mygres 只看文件头里的 \code{checkpoint_lsn}，页头的 LSN 不参与判断。PostgreSQL 还会逐页比较：页头的 LSN 不早于这条记录，说明这一页已经包含它，就跳过。
+
 \section{提交的过程}
 
 \code{tx_commit()} 已经在第~\ref{sec:earlyrelease} 节见过。它生成记录，然后调用 \code{wal_queue()}：
