@@ -210,7 +210,7 @@ UPDATE users ...           lsn 608，112 字节
 
 为什么 \code{pwrite()} 之后还要 \code{fsync()}？\code{pwrite()} 只把数据交给操作系统，它可能还在页缓存或存储卡的缓冲里。只有 \code{fsync()} 承诺数据已经写到断电也不会丢的地方。
 
-图~\ref{fig:pc-wal} 对比了提交点前后的两个时刻，只画出图~\ref{fig:pc-caches} 的下半部分，每行的格式见那里的说明。事务 3 插入 \code{key} 3，并把 \code{key} 0 从 10 改成 11。
+图~\ref{fig:pc-wal} 对比了提交点前后的两个时刻，只画出图~\ref{fig:pc-caches} 的下半部分，每行的格式见那里的说明。事务 3 把 ann 的 \code{age} 从 30 改成 31。
 
 \begin{figure}[htbp]
   \centering
@@ -225,14 +225,15 @@ UPDATE users ...           lsn 608，112 字节
 \end{figure}
 
 \begin{itemize}
-  \item \textbf{之前}：记录在 WAL 缓存里，新的行在数据页缓存里，都在内存。卡上的 \file{main.wal.1} 只到事务 2 为止。这时断电，事务 3 完全消失，数据库停在事务 2 的结果。
-  \item \textbf{之后}：WAL 缓存里的 208 字节搬到了块 79，缓存清空。数据页缓存一点没变，块 80 也\textbf{一点没变}。
+  \item \textbf{之前}：记录在 WAL 缓存里，新的行在页缓存里，都在内存。卡上的 \file{main.wal} 只到事务 2 为止，那里的 ann 还是 30 岁（\code{1e000000}）。这时断电，事务 3 完全消失，数据库停在事务 2 的结果。
+  \item \textbf{之后}：WAL 缓存里的 112 字节写到了块 82 的偏移 608 处，缓存清空。页缓存一点没变，块 83 也\textbf{一点没变}，仍然全是 0。
 \end{itemize}
 
-比较上下两图的左半边，提交改动的只有日志那一块。日志里的行和内存里的行，五个格子的字节完全相同，校验和也一样。所以断电之后，把日志里的行原样放回去，就得到了丢失的内存（图~\ref{fig:pc-redo}）。
+比较上下两图的左半边，提交改动的只有日志那一块。日志里的行和内存里的行，两排格子的字节完全相同，校验和也一样，都是 \code{9ec30c28}。所以断电之后，把日志里的行原样放回去，就得到了丢失的内存（图~\ref{fig:pc-redo}）。
 
 谁来执行这次写入、什么时候回复客户端、失败了怎么办，见第~\ref{ch:walmodes} 章。
 
+\FloatBarrier
 \begin{problemset}
   \item 解释为什么“日志先落盘”这条规则只约束顺序，不约束快慢。
   \item 用 \code{xxd main.wal} 查看你自己的一次提交，指出事务号、tid 和新值的位置。
