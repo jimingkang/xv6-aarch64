@@ -159,5 +159,6 @@ make                                # 编译内核和用户程序，mygres 在 /
 tools/mygres/run.sh                 # 开发机上的功能、并发和崩溃测试
 tools/mygres/test.py <板子的 IP> 5432  # 对运行中的 xv6 执行 SQL 部分，会改写表 kv
 tools/powercut/run.sh               # 扇区级断电测试，需要 e2fsprogs
+make qemu-gdb                       # 等待 gdb 连接，配合 tools/mygres/gdb.py 使用
 cd mygres-book && make              # 编译本书，需要 python3 和 tectonic
 \end{shcode}

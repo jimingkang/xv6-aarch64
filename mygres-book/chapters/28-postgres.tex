@@ -4,6 +4,7 @@
 \begin{introduction}
   \item 逐项对比
   \item 简化换来了什么
+  \item 同一次提交，对照两边的源码
   \item 下一步可以做什么
 \end{introduction}
 
@@ -45,6 +46,65 @@ mygres 的许多简单之处都来自同一个假设：\textbf{全部数据装�
 由此，未提交的改动不需要写到磁盘，日志只记录已提交的事务，恢复没有撤销阶段；查询从不等待磁盘读取，可以拿着自旋锁读行；检查点可以一次复制所有脏页。
 
 一旦放弃这个假设，这些会接连失效。大事务必须允许脏页提前写出，于是恢复时要能区分未提交的改动；读一行可能要等磁盘，就不能再用自旋锁，每个页要有自己的锁和引用计数；淘汰一个脏页之前，要确认它的日志已经落盘，这时页头里的 LSN 才真正派上用场。沿着这条路走下去，就会逐步得到 PostgreSQL 的样子。它的复杂不是多余的。
+
+\section{同一次提交，两份源码}
+\label{sec:pgcommit}
+
+第~\ref{sec:gdb} 节在调试器里走过了 mygres 的提交。现在用同样的顺序看 PostgreSQL 14 的源码\cite{pgsrc}。对应 \code{tx_commit()} 的是 \file{src/backend/access/transam/xact.c} 里的 \code{CommitTransaction()}，其中写日志的部分是 \code{RecordTransactionCommit()}。
+
+\begin{txtcode}
+CommitTransaction()
+  RecordTransactionCommit()
+    XactLogCommitRecord()
+      XLogInsert()                 提交记录进入 WAL 缓冲
+    XLogFlush()                    等到这个位置落盘
+      XLogWrite()
+        pg_pwrite()
+        issue_xlog_fsync()         提交点
+    TransactionIdCommitTree()      在 pg_xact 中标记为已提交
+  ProcArrayEndTransaction()        从此对别人可见
+  ResourceOwnerRelease()           放锁
+\end{txtcode}
+
+\begin{table}[H]
+  \centering
+  \caption{提交和检查点的函数对照。右列的文件在 \file{src/backend} 下}
+  \label{tab:pgcommit}
+  \small
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
+    \toprule
+    mygres & PostgreSQL 14 & 文件 \\
+    \midrule
+    \code{tx_commit()} & \code{CommitTransaction()}、\code{RecordTransactionCommit()} & \file{access/transam/xact.c} \\
+    \code{build_record()} & \code{XactLogCommitRecord()} & \file{access/transam/xact.c} \\
+    \code{wal_queue()} & \code{XLogInsert()} & \file{access/transam/xloginsert.c} \\
+     & \code{XLogInsertRecord()} & \file{access/transam/xlog.c} \\
+    \code{wait_durable()} & \code{XLogFlush()} & \file{access/transam/xlog.c} \\
+    \code{flush_group()}、\code{append_wal()} & \code{XLogWrite()} & \file{access/transam/xlog.c} \\
+    \code{lock_release_all()} & \code{ResourceOwnerRelease()} & \file{utils/resowner/resowner.c} \\
+    \midrule
+    \code{checkpointer_loop()} & \code{CheckpointerMain()} & \file{postmaster/checkpointer.c} \\
+    \code{run_checkpoint()} & \code{CreateCheckPoint()} & \file{access/transam/xlog.c} \\
+    写数据页 & \code{BufferSync()} & \file{storage/buffer/bufmgr.c} \\
+    写 \file{main.db} 的文件头 & \code{UpdateControlFile()} & \file{access/transam/xlog.c} \\
+    \code{truncate_wal()} & \code{RemoveOldXlogFiles()} & \file{access/transam/xlog.c} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+骨架相同：记录先进缓冲，等它落盘，再回复客户端；检查点先写数据页，再更新记着起点的那个文件头，最后才处理旧日志。细节上有四处不同。
+
+\textbf{数据的日志什么时候写。}mygres 把改动暂存起来，提交时才生成一条包含所有新行的记录。PostgreSQL 在执行 \code{UPDATE} 时就写：\code{heap_update()} 改完缓冲区里的页，马上调用 \code{log_heap_update()}，两者都在 \file{heapam.c} 里。到提交时，数据的日志早已在缓冲里，\code{XactLogCommitRecord()} 只需补上一条很短的记录，说明“这个事务提交了”。
+
+\textbf{怎样知道一个事务算不算数。}由上一点直接得来。mygres 的日志里只有已提交的事务，有完整的记录就是提交了。PostgreSQL 的页和日志里都可能有未提交的数据，所以要另外记下每个事务的结果，存放在 \code{pg_xact} 中，由 \code{TransactionIdCommitTree()} 写入。换来的好处是，一个事务可以改动的数据量不受内存限制。
+
+\textbf{什么时候放锁。}PostgreSQL 在日志落盘\textbf{之后}才放锁，等同一行的人要多等一次刷盘。mygres 在记录进入缓冲后就放，代价是要跟踪“我的结果依赖几号事务”（第~\ref{sec:earlyrelease} 节）。
+
+\textbf{写数据页之前要不要检查日志。}PostgreSQL 随时可能为了腾出缓冲区而写出一个脏页，所以 \code{FlushBuffer()} 先用页头的 LSN 调用 \code{XLogFlush()}，保证那一页的日志已经落盘。mygres 只有检查点写数据页，开始时就把缓冲里的日志一次写完，不需要逐页检查。
+
+组提交两边也很像。PostgreSQL 的 \code{XLogFlush()} 争抢写日志的锁：抢到了就自己写；没抢到就等别人写完，醒来后先看自己的日志是不是已经被带着写好了。\code{wait_durable()} 用一个标志和信号量做同样的事。
+
+第一次读 PostgreSQL 的这部分源码，建议先看 \code{RecordTransactionCommit()}，再看 \code{XLogFlush()}，最后看 \code{CreateCheckPoint()}。每个函数都有大段注释，讲的正是“为什么必须是这个顺序”。
 
 \section{和 mini\_pg 的关系}
 

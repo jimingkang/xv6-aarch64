@@ -1,0 +1,499 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1715" role="img"><title>一次提交的全过程：mygres 与 PostgreSQL 14 对照</title><desc>左边是 mygres，右边是 PostgreSQL 14，中间是每一步的作用和区别。从执行 UPDATE、提交、检查点到断电重启，共 15 步，列出两边的函数、源文件，以及内存页、日志和数据文件的状态。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.ts{font-size:12px;fill:var(--text-secondary)}.th{font-size:14px;font-weight:500;fill:var(--text-primary)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}.c-gray text{fill:#444441}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}.c-blue text{fill:#0C447C}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}.c-teal text{fill:#085041}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}.c-green text{fill:#27500A}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}.c-amber text{fill:#633806}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}.c-purple text{fill:#3C3489}
+.c-pink rect{fill:#FBEAF0;stroke:#993556}.c-pink text{fill:#72243E}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}.c-coral text{fill:#712B13}
+.c-red rect{fill:#FCEBEB;stroke:#A32D2D}.c-red text{fill:#791F1F}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}.c-gray text{fill:#F1EFE8}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}.c-blue text{fill:#E6F1FB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}.c-teal text{fill:#E1F5EE}
+.c-green rect{fill:#27500A;stroke:#97C459}.c-green text{fill:#EAF3DE}
+.c-amber rect{fill:#633806;stroke:#EF9F27}.c-amber text{fill:#FAEEDA}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}.c-purple text{fill:#EEEDFE}
+.c-pink rect{fill:#72243E;stroke:#ED93B1}.c-pink text{fill:#FBEAF0}
+.c-coral rect{fill:#712B13;stroke:#F0997B}.c-coral text{fill:#FAECE7}
+.c-red rect{fill:#791F1F;stroke:#F09595}.c-red text{fill:#FCEBEB}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.b{font-family:var(--font-mono);font-size:12px}.m,.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.chg{fill:none;stroke:#D85A30;stroke-width:2}.bd{fill:var(--bg);stroke:#854F0B}.bt{font-size:11px;font-weight:600;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style>
+<rect class="bg" width="1500" height="1715"/><text x="14" y="34" class="k" text-anchor="start">一次提交的全过程：mygres 与 PostgreSQL 14 对照</text>
+<g class="c-blue"><rect x="640" y="20" width="16" height="16" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="662" y="33" class="s" text-anchor="start">改共享内存</text>
+<g class="c-purple"><rect x="746.5" y="20" width="16" height="16" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="768.5" y="33" class="s" text-anchor="start">写日志缓冲区</text>
+<g class="c-amber"><rect x="865.5" y="20" width="16" height="16" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="887.5" y="33" class="s" text-anchor="start">写到卡上 / 磁盘</text>
+<g class="c-green"><rect x="1005.5" y="20" width="16" height="16" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1027.5" y="33" class="s" text-anchor="start">回复客户端</text>
+<g class="c-gray"><rect x="1112.0" y="20" width="16" height="16" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1134.0" y="33" class="s" text-anchor="start">不改数据</text>
+<text x="1210.0" y="33" class="t" text-anchor="start" style="fill:var(--text-danger)">★ 最重要的区别</text>
+<text x="39.0" y="66" class="n" text-anchor="middle">内存页</text>
+<text x="93.0" y="66" class="n" text-anchor="middle">卡上日志</text>
+<text x="147.0" y="66" class="n" text-anchor="middle">main.db</text>
+<text x="1349.0" y="66" class="n" text-anchor="middle">内存页</text>
+<text x="1403.0" y="66" class="n" text-anchor="middle">磁盘日志</text>
+<text x="1457.0" y="66" class="n" text-anchor="middle">数据文件</text>
+<text x="394.0" y="66" class="h" text-anchor="middle">mygres（user/mygres/）</text>
+<text x="745.0" y="66" class="h" text-anchor="middle">这一步做什么 · 区别</text>
+<text x="1096.0" y="66" class="h" text-anchor="middle">PostgreSQL 14（src/backend/）</text>
+<rect x="14" y="82" width="1472" height="28" rx="5" style="fill:var(--text-primary);opacity:.08"/>
+<text x="24" y="101" class="h" text-anchor="start">一、执行 UPDATE</text>
+<text x="234" y="101" class="c" text-anchor="start" xml:space="preserve">UPDATE users SET age = age + 1 WHERE id = 1;     ann 的 age 从 30 改成 31</text>
+<g class="c-gray"><rect x="14" y="118" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="39.0" y="159.0" class="t" text-anchor="middle">30</text>
+<g class="c-gray"><rect x="68" y="118" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="93.0" y="159.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="122" y="118" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="147.0" y="159.0" class="t" text-anchor="middle">30</text>
+<g class="c-blue"><rect x="176" y="118" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="137" class="f" text-anchor="start" xml:space="preserve">heap_lock()</text>
+<text x="602" y="137" class="n" text-anchor="end">access/heap.c</text>
+<text x="188" y="157" class="s" text-anchor="start">在共享内存的 staged[] 里记下</text>
+<text x="188" y="174" class="s" text-anchor="start">“users 表 id = 1 归我改”；有人在改就等待</text>
+<g class="c-blue"><rect x="878" y="118" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="137" class="f" text-anchor="start" xml:space="preserve">heap_update()</text>
+<text x="1304" y="137" class="n" text-anchor="end">access/heap/heapam.c</text>
+<text x="890" y="154" class="f" text-anchor="start" xml:space="preserve">  XactLockTableWait()</text>
+<text x="890" y="174" class="s" text-anchor="start">看行头的 xmax：有人在改，就等那个事务结束</text>
+<g class="c-gray"><rect x="1324" y="118" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1349.0" y="159.0" class="t" text-anchor="middle">30</text>
+<g class="c-gray"><rect x="1378" y="118" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1403.0" y="159.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="1432" y="118" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1457.0" y="159.0" class="t" text-anchor="middle">30</text>
+<circle cx="635" cy="136.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="140.0" class="bt" text-anchor="middle" style="fill:var(--bg)">1</text>
+<text x="653" y="141.0" class="h" text-anchor="start">锁住这一行</text>
+<text x="626" y="161.0" class="s" text-anchor="start">锁记在哪里不同：</text>
+<text x="626" y="178.0" class="s" text-anchor="start">内存的表里，还是行自己身上</text>
+<g class="c-gray"><rect x="14" y="198" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="39.0" y="245.0" class="t" text-anchor="middle">30</text>
+<g class="c-gray"><rect x="68" y="198" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="93.0" y="245.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="122" y="198" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="147.0" y="245.0" class="t" text-anchor="middle">30</text>
+<g class="c-blue"><rect x="176" y="198" width="436" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="217" class="f" text-anchor="start" xml:space="preserve">heap_change()</text>
+<text x="602" y="217" class="n" text-anchor="end">access/heap.c</text>
+<text x="188" y="237" class="s" text-anchor="start">新行放进自己的暂存区 staged[].data</text>
+<text x="188" y="254" class="s" text-anchor="start">页一点不动，别人看不到</text>
+<g class="c-blue"><rect x="878" y="198" width="436" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="217" class="f" text-anchor="start" xml:space="preserve">heap_update()</text>
+<text x="1304" y="217" class="n" text-anchor="end">access/heap/heapam.c</text>
+<text x="890" y="234" class="f" text-anchor="start" xml:space="preserve">  RelationPutHeapTuple()</text>
+<text x="890" y="254" class="s" text-anchor="start">新行直接放进页里，旧行也留着，</text>
+<text x="890" y="271" class="s" text-anchor="start">旧行的 xmax 写上我的事务号；页变脏</text>
+<g class="c-coral"><rect x="1324" y="198" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="236.0" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="254.0" class="t" text-anchor="middle">31*</text>
+<rect x="1324" y="198" width="50" height="84" rx="5" class="chg"/>
+<g class="c-gray"><rect x="1378" y="198" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1403.0" y="245.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="1432" y="198" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1457.0" y="245.0" class="t" text-anchor="middle">30</text>
+<circle cx="635" cy="222.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="226.0" class="bt" text-anchor="middle" style="fill:var(--bg)">2</text>
+<text x="653" y="227.0" class="h" text-anchor="start">写新行</text>
+<text x="626" y="247.0" class="s" text-anchor="start" style="fill:var(--text-danger)">★ 未提交的数据在不在页里</text>
+<text x="626" y="264.0" class="s" text-anchor="start" style="fill:var(--text-danger)">mygres 不在，PostgreSQL 在</text>
+<g class="c-gray"><rect x="14" y="290" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="39.0" y="337.0" class="t" text-anchor="middle">30</text>
+<g class="c-gray"><rect x="68" y="290" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="93.0" y="337.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="122" y="290" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="147.0" y="337.0" class="t" text-anchor="middle">30</text>
+<g class="c-gray"><rect x="176" y="290" width="436" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="188" y="309" class="s" text-anchor="start" xml:space="preserve">（什么都不做）</text>
+<text x="188" y="329" class="s" text-anchor="start">改动都在暂存区，回滚只要丢掉它</text>
+<g class="c-purple"><rect x="878" y="290" width="436" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="309" class="f" text-anchor="start" xml:space="preserve">log_heap_update()</text>
+<text x="1304" y="309" class="n" text-anchor="end">access/heap/heapam.c</text>
+<text x="890" y="326" class="f" text-anchor="start" xml:space="preserve">  XLogInsert()</text>
+<text x="890" y="346" class="s" text-anchor="start">“这一页的这个位置放这一行”进入 WAL 缓冲区</text>
+<text x="890" y="363" class="s" text-anchor="start">返回的 LSN 写进页头</text>
+<g class="c-coral"><rect x="1324" y="290" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="328.0" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="346.0" class="t" text-anchor="middle">31*</text>
+<g class="c-gray"><rect x="1378" y="290" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1403.0" y="337.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="1432" y="290" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1457.0" y="337.0" class="t" text-anchor="middle">30</text>
+<circle cx="635" cy="314.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="318.0" class="bt" text-anchor="middle" style="fill:var(--bg)">3</text>
+<text x="653" y="319.0" class="h" text-anchor="start">写数据的 WAL</text>
+<text x="626" y="339.0" class="s" text-anchor="start" style="fill:var(--text-danger)">★ mygres 等到提交才写</text>
+<text x="626" y="356.0" class="s" text-anchor="start" style="fill:var(--text-danger)">PostgreSQL 每改一次就写一次</text>
+<rect x="14" y="388" width="1472" height="28" rx="5" style="fill:var(--text-primary);opacity:.08"/>
+<text x="24" y="407" class="h" text-anchor="start">二、提交</text>
+<text x="234" y="407" class="c" text-anchor="start" xml:space="preserve">mygres：commit() → tx_commit()          PostgreSQL：CommitTransaction() → RecordTransactionCommit()</text>
+<g class="c-gray"><rect x="14" y="424" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="39.0" y="471.0" class="t" text-anchor="middle">30</text>
+<g class="c-gray"><rect x="68" y="424" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="93.0" y="471.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="122" y="424" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="147.0" y="471.0" class="t" text-anchor="middle">30</text>
+<g class="c-purple"><rect x="176" y="424" width="436" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="443" class="f" text-anchor="start" xml:space="preserve">build_record()</text>
+<text x="602" y="443" class="n" text-anchor="end">access/xact.c、xlog.c</text>
+<text x="188" y="460" class="f" text-anchor="start" xml:space="preserve">wal_queue()</text>
+<text x="188" y="480" class="s" text-anchor="start">一条记录，包含所有新行：112 字节</text>
+<text x="188" y="497" class="s" text-anchor="start">分配 LSN 608，复制到日志缓冲区</text>
+<g class="c-purple"><rect x="878" y="424" width="436" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="443" class="f" text-anchor="start" xml:space="preserve">XactLogCommitRecord()</text>
+<text x="1304" y="443" class="n" text-anchor="end">access/transam/xact.c</text>
+<text x="890" y="460" class="f" text-anchor="start" xml:space="preserve">  XLogInsert()</text>
+<text x="890" y="480" class="s" text-anchor="start">一条很短的记录：事务 N 提交了</text>
+<text x="890" y="497" class="s" text-anchor="start">数据的记录在第 3 步已经写过</text>
+<g class="c-coral"><rect x="1324" y="424" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="462.0" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="480.0" class="t" text-anchor="middle">31*</text>
+<g class="c-gray"><rect x="1378" y="424" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1403.0" y="471.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="1432" y="424" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1457.0" y="471.0" class="t" text-anchor="middle">30</text>
+<circle cx="635" cy="448.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="452.0" class="bt" text-anchor="middle" style="fill:var(--bg)">4</text>
+<text x="653" y="453.0" class="h" text-anchor="start">做提交记录</text>
+<text x="626" y="473.0" class="s" text-anchor="start">一条记录装下全部新行，</text>
+<text x="626" y="490.0" class="s" text-anchor="start">还是只说“事务 N 提交了”</text>
+<g class="c-green"><rect x="14" y="516" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="39.0" y="557.0" class="t" text-anchor="middle">31</text>
+<rect x="14" y="516" width="50" height="72" rx="5" class="chg"/>
+<g class="c-gray"><rect x="68" y="516" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="93.0" y="557.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="122" y="516" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="147.0" y="557.0" class="t" text-anchor="middle">30</text>
+<g class="c-blue"><rect x="176" y="516" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="535" class="f" text-anchor="start" xml:space="preserve">apply_record()</text>
+<text x="602" y="535" class="n" text-anchor="end">access/xlog.c</text>
+<text x="188" y="555" class="s" text-anchor="start">旧行复制到 undo，新行放进页，更新索引</text>
+<text x="188" y="572" class="s" text-anchor="start">db_txid 加 1，页变脏</text>
+<g class="c-gray"><rect x="878" y="516" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="890" y="535" class="s" text-anchor="start" xml:space="preserve">（第 2 步已经改过）</text>
+<text x="890" y="555" class="s" text-anchor="start">旧行还在页里，以后由 VACUUM 清理</text>
+<g class="c-coral"><rect x="1324" y="516" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="548.0" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="566.0" class="t" text-anchor="middle">31*</text>
+<g class="c-gray"><rect x="1378" y="516" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1403.0" y="557.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="1432" y="516" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1457.0" y="557.0" class="t" text-anchor="middle">30</text>
+<circle cx="635" cy="534.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="538.0" class="bt" text-anchor="middle" style="fill:var(--bg)">5</text>
+<text x="653" y="539.0" class="h" text-anchor="start">改内存里的页</text>
+<text x="626" y="559.0" class="s" text-anchor="start">mygres 提交时才改，</text>
+<text x="626" y="576.0" class="s" text-anchor="start">旧行搬到另外的 undo 区</text>
+<g class="c-green"><rect x="14" y="596" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="39.0" y="637.0" class="t" text-anchor="middle">31</text>
+<g class="c-gray"><rect x="68" y="596" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="93.0" y="637.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="122" y="596" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="147.0" y="637.0" class="t" text-anchor="middle">30</text>
+<g class="c-blue"><rect x="176" y="596" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="615" class="f" text-anchor="start" xml:space="preserve">lock_release_all()</text>
+<text x="602" y="615" class="n" text-anchor="end">storage/lock.c</text>
+<text x="188" y="635" class="s" text-anchor="start">记录已在缓冲区排好队，后来的事务只会</text>
+<text x="188" y="652" class="s" text-anchor="start">排在后面，不会比它先写到卡上</text>
+<g class="c-gray"><rect x="878" y="596" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="890" y="615" class="s" text-anchor="start" xml:space="preserve">（还不能放，见第 9 步）</text>
+<g class="c-coral"><rect x="1324" y="596" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="628.0" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="646.0" class="t" text-anchor="middle">31*</text>
+<g class="c-gray"><rect x="1378" y="596" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1403.0" y="637.0" class="t" text-anchor="middle">无</text>
+<g class="c-gray"><rect x="1432" y="596" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1457.0" y="637.0" class="t" text-anchor="middle">30</text>
+<circle cx="635" cy="614.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="618.0" class="bt" text-anchor="middle" style="fill:var(--bg)">6</text>
+<text x="653" y="619.0" class="h" text-anchor="start">放锁</text>
+<text x="626" y="639.0" class="s" text-anchor="start" style="fill:var(--text-danger)">★ mygres 在写盘之前放，</text>
+<text x="626" y="656.0" class="s" text-anchor="start" style="fill:var(--text-danger)">等同一行的人少等一次写盘</text>
+<g class="c-green"><rect x="14" y="676" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="39.0" y="731.5" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="68" y="676" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="93.0" y="731.5" class="t" text-anchor="middle">有</text>
+<rect x="68" y="676" width="50" height="101" rx="5" class="chg"/>
+<g class="c-gray"><rect x="122" y="676" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="147.0" y="731.5" class="t" text-anchor="middle">30</text>
+<g class="c-amber"><rect x="176" y="676" width="436" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="695" class="f" text-anchor="start" xml:space="preserve">wait_durable()</text>
+<text x="602" y="695" class="n" text-anchor="end">access/xlog.c</text>
+<text x="188" y="712" class="f" text-anchor="start" xml:space="preserve">  flush_group()</text>
+<text x="188" y="729" class="f" text-anchor="start" xml:space="preserve">    append_wal()</text>
+<text x="188" y="749" class="s" text-anchor="start">pwrite() + fsync() 追加到 main.wal</text>
+<text x="188" y="766" class="s" text-anchor="start">文件变长，所以文件系统的 xjournal 也要提交一次</text>
+<g class="c-amber"><rect x="878" y="676" width="436" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="695" class="f" text-anchor="start" xml:space="preserve">XLogFlush()</text>
+<text x="1304" y="695" class="n" text-anchor="end">access/transam/xlog.c</text>
+<text x="890" y="712" class="f" text-anchor="start" xml:space="preserve">  XLogWrite()</text>
+<text x="890" y="732" class="s" text-anchor="start">pg_pwrite() + issue_xlog_fsync() 写进 pg_wal/</text>
+<text x="890" y="749" class="s" text-anchor="start">每个段预先分配好 16 MiB，写的时候长度不变</text>
+<g class="c-coral"><rect x="1324" y="676" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="722.5" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="740.5" class="t" text-anchor="middle">31*</text>
+<g class="c-green"><rect x="1378" y="676" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1403.0" y="731.5" class="t" text-anchor="middle">有</text>
+<rect x="1378" y="676" width="50" height="101" rx="5" class="chg"/>
+<g class="c-gray"><rect x="1432" y="676" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1457.0" y="731.5" class="t" text-anchor="middle">30</text>
+<circle cx="635" cy="708.5" r="11" style="fill:var(--text-primary)"/><text x="635" y="712.5" class="bt" text-anchor="middle" style="fill:var(--bg)">7</text>
+<text x="653" y="713.5" class="h" text-anchor="start">日志写到卡上</text>
+<text x="626" y="733.5" class="s" text-anchor="start">几乎一样，都支持组提交：</text>
+<text x="626" y="750.5" class="s" text-anchor="start">一次写盘带上好几个事务</text>
+<path d="M14 794H1486" stroke="#A32D2D" stroke-width="2" stroke-dasharray="7 4" fill="none"/>
+<rect x="626.0" y="782" width="248" height="24" rx="12" style="fill:var(--bg)" stroke="#A32D2D"/>
+<text x="750.0" y="799" class="h" text-anchor="middle" style="fill:var(--text-danger)">提交点：从这里开始，断电也不会丢</text>
+<g class="c-green"><rect x="14" y="813" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="39.0" y="860.0" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="68" y="813" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="93.0" y="860.0" class="t" text-anchor="middle">有</text>
+<g class="c-gray"><rect x="122" y="813" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="147.0" y="860.0" class="t" text-anchor="middle">30</text>
+<g class="c-blue"><rect x="176" y="813" width="436" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="832" class="f" text-anchor="start" xml:space="preserve">flush_group()</text>
+<text x="602" y="832" class="n" text-anchor="end">access/xlog.c</text>
+<text x="188" y="852" class="s" text-anchor="start">durable_txid = 我的事务号</text>
+<text x="188" y="869" class="s" text-anchor="start">新的快照只看到 durable_txid 为止</text>
+<g class="c-blue"><rect x="878" y="813" width="436" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="832" class="f" text-anchor="start" xml:space="preserve">TransactionIdCommitTree()</text>
+<text x="1304" y="832" class="n" text-anchor="end">access/transam/transam.c</text>
+<text x="890" y="849" class="f" text-anchor="start" xml:space="preserve">ProcArrayEndTransaction()</text>
+<text x="1304" y="849" class="n" text-anchor="end">storage/ipc/procarray.c</text>
+<text x="890" y="869" class="s" text-anchor="start">在 pg_xact 里标记“已提交”，</text>
+<text x="890" y="886" class="s" text-anchor="start">再把自己从“进行中的事务”里去掉</text>
+<g class="c-green"><rect x="1324" y="813" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="851.0" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="869.0" class="t" text-anchor="middle">31</text>
+<rect x="1324" y="813" width="50" height="84" rx="5" class="chg"/>
+<g class="c-green"><rect x="1378" y="813" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1403.0" y="860.0" class="t" text-anchor="middle">有</text>
+<g class="c-gray"><rect x="1432" y="813" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1457.0" y="860.0" class="t" text-anchor="middle">30</text>
+<circle cx="635" cy="837.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="841.0" class="bt" text-anchor="middle" style="fill:var(--bg)">8</text>
+<text x="653" y="842.0" class="h" text-anchor="start">让别人看见</text>
+<text x="626" y="862.0" class="s" text-anchor="start">一个数字，</text>
+<text x="626" y="879.0" class="s" text-anchor="start">还是给每个事务记一个结果</text>
+<g class="c-green"><rect x="14" y="905" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="39.0" y="946.0" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="68" y="905" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="93.0" y="946.0" class="t" text-anchor="middle">有</text>
+<g class="c-gray"><rect x="122" y="905" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="147.0" y="946.0" class="t" text-anchor="middle">30</text>
+<g class="c-green"><rect x="176" y="905" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="924" class="f" text-anchor="start" xml:space="preserve">tx_end()</text>
+<text x="602" y="924" class="n" text-anchor="end">access/xact.c</text>
+<text x="188" y="944" class="s" text-anchor="start">清空暂存区，客户端收到 UPDATE 1</text>
+<g class="c-green"><rect x="878" y="905" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="924" class="f" text-anchor="start" xml:space="preserve">ResourceOwnerRelease()</text>
+<text x="1304" y="924" class="n" text-anchor="end">utils/resowner/resowner.c</text>
+<text x="890" y="944" class="s" text-anchor="start">放锁，然后客户端收到 UPDATE 1</text>
+<g class="c-green"><rect x="1324" y="905" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="937.0" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="955.0" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="1378" y="905" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1403.0" y="946.0" class="t" text-anchor="middle">有</text>
+<g class="c-gray"><rect x="1432" y="905" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1457.0" y="946.0" class="t" text-anchor="middle">30</text>
+<circle cx="635" cy="923.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="927.0" class="bt" text-anchor="middle" style="fill:var(--bg)">9</text>
+<text x="653" y="928.0" class="h" text-anchor="start">回复客户端</text>
+<text x="626" y="948.0" class="s" text-anchor="start">到这里都已经安全，</text>
+<text x="626" y="965.0" class="s" text-anchor="start">PostgreSQL 现在才放锁</text>
+<rect x="14" y="991" width="1472" height="28" rx="5" style="fill:var(--text-primary);opacity:.08"/>
+<text x="24" y="1010" class="h" text-anchor="start">三、检查点（另一个进程）</text>
+<text x="234" y="1010" class="c" text-anchor="start" xml:space="preserve">mygres：checkpointer_loop() → run_checkpoint()          PostgreSQL：CheckpointerMain() → CreateCheckPoint()</text>
+<g class="c-green"><rect x="14" y="1027" width="50" height="67" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="39.0" y="1065.5" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="68" y="1027" width="50" height="67" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="93.0" y="1065.5" class="t" text-anchor="middle">有</text>
+<g class="c-gray"><rect x="122" y="1027" width="50" height="67" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="147.0" y="1065.5" class="t" text-anchor="middle">30</text>
+<g class="c-gray"><rect x="176" y="1027" width="436" height="67" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="188" y="1046" class="f" text-anchor="start" xml:space="preserve">checkpointer_loop()</text>
+<text x="602" y="1046" class="n" text-anchor="end">postmaster/checkpointer.c</text>
+<text x="188" y="1066" class="s" text-anchor="start">日志到 64 KiB、每 300 秒、或者执行 checkpoint</text>
+<g class="c-gray"><rect x="878" y="1027" width="436" height="67" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="890" y="1046" class="f" text-anchor="start" xml:space="preserve">CheckpointerMain()</text>
+<text x="1304" y="1046" class="n" text-anchor="end">postmaster/checkpointer.c</text>
+<text x="890" y="1066" class="s" text-anchor="start">日志接近 max_wal_size（默认 1 GB）、</text>
+<text x="890" y="1083" class="s" text-anchor="start">每 5 分钟、或者执行 CHECKPOINT</text>
+<g class="c-green"><rect x="1324" y="1027" width="50" height="67" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="1056.5" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="1074.5" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="1378" y="1027" width="50" height="67" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1403.0" y="1065.5" class="t" text-anchor="middle">有</text>
+<g class="c-gray"><rect x="1432" y="1027" width="50" height="67" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1457.0" y="1065.5" class="t" text-anchor="middle">30</text>
+<circle cx="635" cy="1051.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="1055.0" class="bt" text-anchor="middle" style="fill:var(--bg)">10</text>
+<text x="653" y="1056.0" class="h" text-anchor="start">什么时候做</text>
+<text x="626" y="1076.0" class="s" text-anchor="start">条件相同，数量级不同</text>
+<g class="c-green"><rect x="14" y="1102" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="39.0" y="1143.0" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="68" y="1102" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="93.0" y="1143.0" class="t" text-anchor="middle">有</text>
+<g class="c-gray"><rect x="122" y="1102" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="147.0" y="1143.0" class="t" text-anchor="middle">30</text>
+<g class="c-blue"><rect x="176" y="1102" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="1121" class="f" text-anchor="start" xml:space="preserve">run_checkpoint()</text>
+<text x="602" y="1121" class="n" text-anchor="end">access/xlog.c</text>
+<text x="188" y="1141" class="s" text-anchor="start">复制所有脏页，记下 LSN 720</text>
+<text x="188" y="1158" class="s" text-anchor="start">之后的提交改写到 main.wal.1</text>
+<g class="c-blue"><rect x="878" y="1102" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="1121" class="f" text-anchor="start" xml:space="preserve">CreateCheckPoint()</text>
+<text x="1304" y="1121" class="n" text-anchor="end">access/transam/xlog.c</text>
+<text x="890" y="1141" class="s" text-anchor="start">记下 redo 位置，不复制页</text>
+<text x="890" y="1158" class="s" text-anchor="start">日志接着往后写</text>
+<g class="c-green"><rect x="1324" y="1102" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="1134.0" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="1152.0" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="1378" y="1102" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1403.0" y="1143.0" class="t" text-anchor="middle">有</text>
+<g class="c-gray"><rect x="1432" y="1102" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1457.0" y="1143.0" class="t" text-anchor="middle">30</text>
+<circle cx="635" cy="1120.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="1124.0" class="bt" text-anchor="middle" style="fill:var(--bg)">11</text>
+<text x="653" y="1125.0" class="h" text-anchor="start">定下起点</text>
+<text x="626" y="1145.0" class="s" text-anchor="start">mygres 先把脏页复制一份，</text>
+<text x="626" y="1162.0" class="s" text-anchor="start">数据小才能这样做</text>
+<g class="c-green"><rect x="14" y="1182" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="39.0" y="1229.0" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="68" y="1182" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="93.0" y="1229.0" class="t" text-anchor="middle">有</text>
+<g class="c-green"><rect x="122" y="1182" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="147.0" y="1229.0" class="t" text-anchor="middle">31</text>
+<rect x="122" y="1182" width="50" height="84" rx="5" class="chg"/>
+<g class="c-amber"><rect x="176" y="1182" width="436" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="1201" class="f" text-anchor="start" xml:space="preserve">write_checkpoint()</text>
+<text x="602" y="1201" class="n" text-anchor="end">access/xlog.c</text>
+<text x="188" y="1221" class="s" text-anchor="start">日志在上一步已全部写完，直接写 main.db</text>
+<text x="188" y="1238" class="s" text-anchor="start">平时从不写数据页，只有这里写</text>
+<g class="c-amber"><rect x="878" y="1182" width="436" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="1201" class="f" text-anchor="start" xml:space="preserve">BufferSync()</text>
+<text x="1304" y="1201" class="n" text-anchor="end">storage/buffer/bufmgr.c</text>
+<text x="890" y="1218" class="f" text-anchor="start" xml:space="preserve">  FlushBuffer()</text>
+<text x="890" y="1238" class="s" text-anchor="start">逐页写；写之前按页头 LSN 调用 XLogFlush()</text>
+<text x="890" y="1255" class="s" text-anchor="start">平时缓冲区不够用，也会提前写出脏页</text>
+<g class="c-green"><rect x="1324" y="1182" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="1220.0" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="1238.0" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="1378" y="1182" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1403.0" y="1229.0" class="t" text-anchor="middle">有</text>
+<g class="c-green"><rect x="1432" y="1182" width="50" height="84" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1457.0" y="1220.0" class="t" text-anchor="middle">30</text>
+<text x="1457.0" y="1238.0" class="t" text-anchor="middle">31</text>
+<rect x="1432" y="1182" width="50" height="84" rx="5" class="chg"/>
+<circle cx="635" cy="1206.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="1210.0" class="bt" text-anchor="middle" style="fill:var(--bg)">12</text>
+<text x="653" y="1211.0" class="h" text-anchor="start">写数据页</text>
+<text x="626" y="1231.0" class="s" text-anchor="start">规则相同：日志先落盘。</text>
+<text x="626" y="1248.0" class="s" text-anchor="start">一次检查，还是逐页检查</text>
+<g class="c-green"><rect x="14" y="1274" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="39.0" y="1315.0" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="68" y="1274" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="93.0" y="1315.0" class="t" text-anchor="middle">有</text>
+<g class="c-green"><rect x="122" y="1274" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="147.0" y="1315.0" class="t" text-anchor="middle">31</text>
+<g class="c-amber"><rect x="176" y="1274" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="1293" class="f" text-anchor="start" xml:space="preserve">write_checkpoint()</text>
+<text x="602" y="1293" class="n" text-anchor="end">access/xlog.c</text>
+<text x="188" y="1313" class="s" text-anchor="start">main.db 的文件头：checkpoint_lsn = 720</text>
+<g class="c-amber"><rect x="878" y="1274" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="1293" class="f" text-anchor="start" xml:space="preserve">XLogInsert()</text>
+<text x="1304" y="1293" class="n" text-anchor="end">access/transam/xlog.c</text>
+<text x="890" y="1310" class="f" text-anchor="start" xml:space="preserve">UpdateControlFile()</text>
+<text x="890" y="1330" class="s" text-anchor="start">先写一条检查点记录，再更新 pg_control</text>
+<g class="c-green"><rect x="1324" y="1274" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="1306.0" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="1324.0" class="t" text-anchor="middle">31</text>
+<g class="c-green"><rect x="1378" y="1274" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1403.0" y="1315.0" class="t" text-anchor="middle">有</text>
+<g class="c-green"><rect x="1432" y="1274" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1457.0" y="1306.0" class="t" text-anchor="middle">30</text>
+<text x="1457.0" y="1324.0" class="t" text-anchor="middle">31</text>
+<circle cx="635" cy="1292.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="1296.0" class="bt" text-anchor="middle" style="fill:var(--bg)">13</text>
+<text x="653" y="1297.0" class="h" text-anchor="start">记下新的起点</text>
+<text x="626" y="1317.0" class="s" text-anchor="start">都放在最后写，</text>
+<text x="626" y="1334.0" class="s" text-anchor="start">写完才算检查点完成</text>
+<g class="c-green"><rect x="14" y="1354" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="39.0" y="1395.0" class="t" text-anchor="middle">31</text>
+<g class="c-gray"><rect x="68" y="1354" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="93.0" y="1395.0" class="t" text-anchor="middle">清空</text>
+<rect x="68" y="1354" width="50" height="72" rx="5" class="chg"/>
+<g class="c-green"><rect x="122" y="1354" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="147.0" y="1395.0" class="t" text-anchor="middle">31</text>
+<g class="c-amber"><rect x="176" y="1354" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="1373" class="f" text-anchor="start" xml:space="preserve">truncate_wal()</text>
+<text x="602" y="1373" class="n" text-anchor="end">access/xlog.c</text>
+<text x="188" y="1393" class="s" text-anchor="start">把 main.wal 截断成 0 字节</text>
+<g class="c-amber"><rect x="878" y="1354" width="436" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="1373" class="f" text-anchor="start" xml:space="preserve">RemoveOldXlogFiles()</text>
+<text x="1304" y="1373" class="n" text-anchor="end">access/transam/xlog.c</text>
+<text x="890" y="1393" class="s" text-anchor="start">删掉用不到的段，或者改名留着以后用</text>
+<g class="c-green"><rect x="1324" y="1354" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="1386.0" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="1404.0" class="t" text-anchor="middle">31</text>
+<g class="c-gray"><rect x="1378" y="1354" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="1403.0" y="1395.0" class="t" text-anchor="middle">回收</text>
+<rect x="1378" y="1354" width="50" height="72" rx="5" class="chg"/>
+<g class="c-green"><rect x="1432" y="1354" width="50" height="72" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1457.0" y="1386.0" class="t" text-anchor="middle">30</text>
+<text x="1457.0" y="1404.0" class="t" text-anchor="middle">31</text>
+<circle cx="635" cy="1372.0" r="11" style="fill:var(--text-primary)"/><text x="635" y="1376.0" class="bt" text-anchor="middle" style="fill:var(--bg)">14</text>
+<text x="653" y="1377.0" class="h" text-anchor="start">处理旧日志</text>
+<text x="626" y="1397.0" class="s" text-anchor="start">两个文件轮流用，</text>
+<text x="626" y="1414.0" class="s" text-anchor="start">还是许多个段</text>
+<rect x="14" y="1440" width="1472" height="28" rx="5" style="fill:var(--text-primary);opacity:.08"/>
+<text x="24" y="1459" class="h" text-anchor="start">四、断电之后重启</text>
+<text x="234" y="1459" class="c" text-anchor="start" xml:space="preserve">假设在第 9 步之后、检查点之前断电：内存全部丢失，数据文件里还是 30，只有日志里有 31</text>
+<g class="c-green"><rect x="14" y="1476" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="39.0" y="1531.5" class="t" text-anchor="middle">31</text>
+<rect x="14" y="1476" width="50" height="101" rx="5" class="chg"/>
+<g class="c-gray"><rect x="68" y="1476" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="93.0" y="1531.5" class="t" text-anchor="middle">清空</text>
+<rect x="68" y="1476" width="50" height="101" rx="5" class="chg"/>
+<g class="c-green"><rect x="122" y="1476" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="147.0" y="1531.5" class="t" text-anchor="middle">31</text>
+<rect x="122" y="1476" width="50" height="101" rx="5" class="chg"/>
+<g class="c-amber"><rect x="176" y="1476" width="436" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="188" y="1495" class="f" text-anchor="start" xml:space="preserve">recover_database()</text>
+<text x="602" y="1495" class="n" text-anchor="end">access/xlog.c</text>
+<text x="188" y="1512" class="f" text-anchor="start" xml:space="preserve">  redo_wal()</text>
+<text x="188" y="1529" class="f" text-anchor="start" xml:space="preserve">    apply_record()</text>
+<text x="188" y="1549" class="s" text-anchor="start">从 checkpoint_lsn 起，把每条记录再做一遍</text>
+<text x="188" y="1566" class="s" text-anchor="start">最后写回 main.db，清空日志</text>
+<g class="c-amber"><rect x="878" y="1476" width="436" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="890" y="1495" class="f" text-anchor="start" xml:space="preserve">StartupXLOG()</text>
+<text x="1304" y="1495" class="n" text-anchor="end">access/transam/xlog.c</text>
+<text x="890" y="1512" class="f" text-anchor="start" xml:space="preserve">  heap_xlog_update()</text>
+<text x="1304" y="1512" class="n" text-anchor="end">access/heap/heapam.c</text>
+<text x="890" y="1532" class="s" text-anchor="start">从 redo 位置起重做，没提交的改动也会重做；</text>
+<text x="890" y="1549" class="s" text-anchor="start">靠 pg_xact 判断，没提交的行当作不存在</text>
+<text x="890" y="1566" class="s" text-anchor="start">最后做一次检查点</text>
+<g class="c-green"><rect x="1324" y="1476" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1349.0" y="1522.5" class="t" text-anchor="middle">30</text>
+<text x="1349.0" y="1540.5" class="t" text-anchor="middle">31</text>
+<rect x="1324" y="1476" width="50" height="101" rx="5" class="chg"/>
+<g class="c-green"><rect x="1378" y="1476" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1403.0" y="1531.5" class="t" text-anchor="middle">有</text>
+<g class="c-green"><rect x="1432" y="1476" width="50" height="101" rx="5" stroke-width="0.7" fill-opacity="1"/></g>
+<text x="1457.0" y="1522.5" class="t" text-anchor="middle">30</text>
+<text x="1457.0" y="1540.5" class="t" text-anchor="middle">31</text>
+<rect x="1432" y="1476" width="50" height="101" rx="5" class="chg"/>
+<circle cx="635" cy="1508.5" r="11" style="fill:var(--text-primary)"/><text x="635" y="1512.5" class="bt" text-anchor="middle" style="fill:var(--bg)">15</text>
+<text x="653" y="1513.5" class="h" text-anchor="start">重做日志</text>
+<text x="626" y="1533.5" class="s" text-anchor="start" style="fill:var(--text-danger)">★ mygres 的日志里只有</text>
+<text x="626" y="1550.5" class="s" text-anchor="start" style="fill:var(--text-danger)">已提交的事务，不用再判断</text>
+<g class="c-gray"><rect x="14" y="1589" width="1472" height="96" rx="5" stroke-width="0.7" fill-opacity="0.55"/></g>
+<text x="28" y="1611" class="h" text-anchor="start">为什么会有这些区别</text>
+<text x="28" y="1633" class="s" text-anchor="start">mygres 假设整个数据库都装得进内存：改动先暂存，提交时一次写日志、一次改页，所以页和日志里只有已提交的数据，不需要 pg_xact，也不需要 VACUUM。</text>
+<text x="28" y="1652" class="s" text-anchor="start">PostgreSQL 要支持比内存大得多的数据和事务：改动必须能提前写到磁盘，所以页和日志里都会有没提交的数据，要另外记录每个事务的结果，读的时候再判断。</text>
+<text x="28" y="1671" class="s" text-anchor="start">两边遵守同样的规则：日志先落盘，再回复客户端；日志先落盘，再写数据页。</text>
+<text x="14" y="1701" class="s" text-anchor="start">两侧的小格是这一步做完后的状态，橙色粗框表示刚刚变化。31* 表示新行已在页里但还没提交。PostgreSQL 的 “30 31” 表示新旧两行同时存在，旧行以后由 VACUUM 清理。</text>
+</svg>
