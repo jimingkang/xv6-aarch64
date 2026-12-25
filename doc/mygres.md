@@ -88,6 +88,30 @@ psql "host=<rpi-ip> port=5432 user=root dbname=mygres sslmode=disable"
 
 登录用 SCRAM-SHA-256：密码不经过网络，`pg_auth` 里也只有盐和派生的密钥。用户不存在和密码错误的回复相同（`28P01`）。文件读不出来时拒绝所有人。连接本身没有加密（没有 TLS），本机命令行不需要密码。
 
+## 用 VS Code 调试
+
+运行和调试面板里选 **Debug mygres commit (QEMU)**，按 F5。它编译、启动 QEMU，同时加载内核和 mygres 的符号，并在 `tx_commit()` 设好断点。然后在 xv6 的终端里登录（root / xv6），输入：
+
+```sh
+mygres init              # 每次启动都是新的镜像，要重新初始化
+taskset 1 mygresd 4 &
+mygres put 10 1
+```
+
+最后一条命令提交一个事务，VS Code 就停在 `tx_commit()`。可以在 mygres 和内核的源码里继续点断点。在调试控制台输入 `-exec txstate`，显示这个事务和日志的状态。值得停的地方：
+
+| 位置 | 这时 |
+|---|---|
+| `xact.c` 第 231 行 | 日志记录已经做好，内存里的页还没有改 |
+| `xact.c` 第 240 行 | 页已经改了，`db_txid` 变了，`durable_txid` 还没变：断电会丢 |
+| `xlog.c` 的 `append_wal()` 里的 `pwrite()` | 把日志写进 `main.wal` |
+| 内核的 `xj_commit()`、`sdflush()` | 文件系统日志提交、清空卡的缓存 |
+| `xact.c` 第 243 行 | `durable_txid` 追上了：断电也不会丢 |
+
+- `taskset 1` 让 mygres 只用 CPU 0。gdb 单步跟的是 CPU，进程睡眠后换了 CPU，单步就停不下来。
+- xv6 的程序都装在地址 0，同一个地址在别的进程里是别的代码。`tools/mygres/gdb.py` 给用户态断点加了条件，只在 mygres 进程里停。
+- 代码用 `-Os` 编译，单步会跳来跳去，有的变量显示 `<optimized out>`。
+
 ## SQL
 
 ```sql

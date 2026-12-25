@@ -676,11 +676,13 @@ $U/_camserver: $U/camserver.o $U/camproc.o $U/jpeg.o $(ULIB) $(USER_LINK_STAMP)
 MYGRES_OBJS = $(patsubst %.c,%.o,$(filter-out $U/mygres/bin/mygresd.c,\
 	$(wildcard $U/mygres/*/*.c)))
 $(MYGRES_OBJS): $U/mygres/mygres.h $U/mygres/nodes.h $U/mygres/libpq/libpq.h
-$U/_mygres: $(MYGRES_OBJS) $(ULIB) $(USER_LINK_STAMP)
+# mygres.debug keeps the line numbers for gdb: tools/mygres/gdb.py.
+$U/mygres/mygres.debug: $(MYGRES_OBJS) $(ULIB) $(USER_LINK_STAMP)
 	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e main -o $@ $(filter-out $(USER_LINK_STAMP),$^)
 	$(OBJDUMP) -S $@ > $U/mygres/mygres.asm
 	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/mygres/mygres.sym
-	$(OBJCOPY) --strip-debug $@	# fs.img holds files up to 268 KiB
+$U/_mygres: $U/mygres/mygres.debug
+	$(OBJCOPY) --strip-debug $< $@	# fs.img holds files up to 268 KiB
 
 $U/_mygresd: $U/mygres/bin/mygresd.o $(ULIB) $(USER_LINK_STAMP)
 	$(LD) $(LDFLAGS) $(USER_LD_MODE) -e main -o $@ $(filter-out $(USER_LINK_STAMP),$^)
@@ -846,7 +848,7 @@ clean: clean-t113
 		-name 'armstub-xv6 [0-9]*.bin' \
 	\) -delete
 	find mkfs -maxdepth 1 -type f -name 'mkfs [0-9]*' -delete
-	find $U -mindepth 2 -type f \( -name '*.o' -o -name '*.d' -o -name '*.asm' -o -name '*.sym' \) -delete
+	find $U -mindepth 2 -type f \( -name '*.o' -o -name '*.debug' -o -name '*.d' -o -name '*.asm' -o -name '*.sym' \) -delete
 	find $K -mindepth 2 -type f \( -name '*.o' -o -name '*.d' -o -name '*.asm' -o -name '*.sym' -o -name '*.ko.raw' \) -delete
 	rm -rf $U/obj $U/.deps $U/build $K/obj $K/.deps $K/build
 	rm -rf $(MODULE_INSTALL_DIR)
