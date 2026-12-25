@@ -83,18 +83,24 @@ xv6 的写是\textbf{直写}：\code{pwrite()} 返回之前，数据已经交给
 \subsection{提交之后，各层缓存里有什么}
 \label{sec:cachelayers}
 
-图~\ref{fig:pc-caches} 是一个事务刚刚提交、检查点还没有开始的时刻。左边是存储卡，从上到下按地址排；右边是内存，分成内核的和 mygres 的两部分。蓝色实线表示两边内容相同，橙色虚线表示不同。
+图~\ref{fig:pc-caches} 是一个事务刚刚提交、检查点还没有开始的时刻。事务 1 建了表 \code{users}，事务 2 插入 ann（30 岁）和 bob（\code{age} 是 \code{NULL}），刚刚提交的是事务 3：
+
+\begin{sqlcode}
+UPDATE users SET age = age + 1 WHERE id = 1;
+\end{sqlcode}
+
+左边是存储卡，从上到下按地址排；右边是内存，分成内核的和 mygres 的两部分。蓝色实线表示两边内容相同，橙色虚线表示不同。
 
 \begin{note}
-  图~\ref{fig:pc-caches}、\ref{fig:pc-wal} 和 \ref{fig:pc-redo} 取自 \file{doc/svg/mygres_powercut.svg}，画的是 mygres 较早的版本：表 \code{kv} 只有 \code{key} 和 \code{value} 两列，每行长度固定，内存里的数组叫 \code{rows[]}，现在是 \code{pages[]}。页内的格式后来变了（第~\ref{ch:pages} 章），缓存、日志和写入的顺序没有变。图中省略了内核的页缓存，以及每行里其余全是 0 的字节。
+  图~\ref{fig:pc-caches}、\ref{fig:pc-wal} 和 \ref{fig:pc-redo} 取自 \file{doc/svg/mygres_powercut.svg}，数值来自一次真实运行，第~\ref{ch:bytes} 章会逐个字节地解释它们。图中省略了内核的页缓存。
 
-  一行的五个格子依次是：状态（\code{01} 表示有效）、\code{key}、\code{value}、写入它的事务号、校验和。整数的低位字节在前，\code{0b000000} 就是 11。
+  一行画成两排格子。上排是行头：\code{xmin}（写入它的事务）、\code{key}、表的编号、校验和、长度；下排是数据：\code{NULL} 位图、\code{id}、\code{name}、\code{age}、\code{ok}。整数的低位字节在前，\code{1f000000} 就是 31。\code{xmin} 和 \code{key} 各占 8 字节，图中只画最低的一个。
 \end{note}
 
 \begin{figure}[p]
   \centering
   \includegraphics[width=\linewidth,height=.86\textheight,keepaspectratio]{figure/powercut-caches.pdf}
-  \caption{事务 3 已经提交，检查点还没有开始。只有数据页缓存和卡上不同}
+  \caption{事务 3 已经提交，检查点还没有开始。只有页缓存和卡上不同}
   \label{fig:pc-caches}
 \end{figure}
 
@@ -113,17 +119,18 @@ xv6 的写是\textbf{直写}：\code{pwrite()} 返回之前，数据已经交给
     块缓存 bcache & 内核 & 最近用过的块，共 64 块 & 只在写入的一瞬间 \\
     \code{itable} & 内核 & 打开的文件的长度等 & 不会，先写卡再改它 \\
     WAL 缓存 & mygres & 等待落盘的日志记录 & 可以，落盘后清空 \\
-    数据页缓存 & mygres & 全部的行 & \textbf{可以，直到检查点} \\
+    页缓存 \code{pages[]} & mygres & 全部的行 & \textbf{可以，直到检查点} \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-先看最下面。卡上的块 80 里，\code{key} 0 还是 10，也没有 \code{key} 3；内存里已经是 11 和 40，并且 \code{dirty[0]} 是 1。两边不同，数据却是安全的，因为上面的块 79 里已经有事务 3 的日志。
+先看最下面。内存里的第 0 页已经有 7 行（5 个系统表行、bob 和 31 岁的 ann），\code{dirty[0]} 是 1。卡上的 \file{main.db} 却还没有这一页：ino 17 的第 2 个指针是 0，块 83 还是空闲块。两边完全不同，数据却是安全的，因为上面的块 82 里已经有全部三条日志记录。
 
-再看块缓存。\code{buf[11]} 也是块 80 的副本，里面仍是 \code{key0 = 10}：它和\textbf{卡}一致，不和 mygres 一致。内核不知道 mygres 改了自己的内存，要到检查点调用 \code{pwrite()}，新的行才会依次进入块缓存和卡。所以同一行在这一刻有三份，两份旧的，一份新的。
+再看块缓存。\code{buf[17]} 是块 82 的副本，里面有事务 3 的记录；而块 83 根本不在里面。内核不知道 mygres 改了自己的内存，要到检查点调用 \code{pwrite()}，才会分配块 83，新的行才会依次进入块缓存和卡。所以这一刻，31 这个新值有三份：mygres 的页缓存里一份，块缓存和卡上的日志里各一份，\file{main.db} 里一份也没有。
 
 最后，断电会让右边整列消失。左边剩下的，就是恢复时能用的全部内容。下一章讲怎样保证这些内容总是够用。
 
+\FloatBarrier
 \begin{problemset}
   \item 执行一条 \code{UPDATE}，马上执行 \code{mygres check}，输出里的 \code{dirty-pages} 是多少？再执行 \code{mygres checkpoint} 和 \code{mygres check} 呢？
   \item 假设数据库有 1 GB，而内存只有 128 MB。列出 mygres 中所有假设“页一定在内存里”的地方。哪些可以继续拿着自旋锁做，哪些不行？

@@ -487,7 +487,7 @@ ino 18 的长度 \code{d0 02} 是 720，第一个指针 \code{52} 是块 82。�
 第 9 步之后，文件头已经声明“720 之前的都在这里”，旧日志全部跳过。数据页不用再写，剩下的工作是写另一份索引、文件头，再清空日志。
 
 \begin{note}
-  仓库里有三张可以在浏览器中操作的图，本章的内容由此而来。\file{doc/svg/mygres_powercut.svg} 可以在 12 步中的任意一步断电，再逐步观察恢复；\file{doc/svg/mygres_zoom.svg} 逐级放大存储卡，并演示截断的八个瞬间。本章的图除图~\ref{fig:zoom} 外都取自这里。前几章的图~\ref{fig:pc-caches}、\ref{fig:pc-wal} 和 \ref{fig:pc-redo} 取自第一张图，它用的是较早的版本，行的格式不同，块号和数值与本章不同，过程相同。\file{doc/svg/mygres_page_lsn.svg} 分 6 步显示 LSN、日志记录和数据页怎样对应，图~\ref{fig:lsnpage}、\ref{fig:lsnrow} 和 \ref{fig:lsnrecord} 取自这里。它和 \file{mygres_zoom.svg} 用的都是现在的版本，画的是同一次 \code{UPDATE}。
+  仓库里有三张可以在浏览器中操作的图，画的都是本章的这一次 \code{UPDATE}。\file{doc/svg/mygres_powercut.svg} 可以在表~\ref{tab:steps} 的任意一步断电，再逐步观察恢复，还可以关掉 xjournal 对比；前几章的图~\ref{fig:pc-caches}、\ref{fig:pc-wal} 和 \ref{fig:pc-redo} 取自这里。\file{doc/svg/mygres_zoom.svg} 逐级放大存储卡，并演示截断的八个瞬间；本章的图除图~\ref{fig:zoom} 外都取自这里。\file{doc/svg/mygres_page_lsn.svg} 分 6 步显示 LSN、日志记录和数据页怎样对应，图~\ref{fig:lsnpage}、\ref{fig:lsnrow} 和 \ref{fig:lsnrecord} 取自这里。
 \end{note}
 
 \begin{problemset}

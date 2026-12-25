@@ -50,16 +50,16 @@ mygres 没有“上次是否正常关闭”的标志。每次启动都执行同�
 \begin{figure}[htbp]
   \centering
   \begin{minipage}{.86\linewidth}
-    {\small\textbf{第 1 步之后：}读入 \file{main.db}，内存和卡上一样旧}\\[1mm]
+    {\small\textbf{第 1 步之后：}读入 \file{main.db}，内存和卡上一样，都是空的}\\[1mm]
     \includegraphics[width=\linewidth]{figure/powercut-redo-1.pdf}\\[3mm]
-    {\small\textbf{第 3 步之后：}重做了日志里的事务 2 和事务 3}\\[1mm]
+    {\small\textbf{第 3 步之后：}重做了日志里的三个事务}\\[1mm]
     \includegraphics[width=\linewidth]{figure/powercut-redo-2.pdf}
   \end{minipage}
   \caption{重做只改内存，卡上两图完全相同}
   \label{fig:pc-redo}
 \end{figure}
 
-第 1 步之后，内存里是检查点时的旧数据：10、20、30。文件头的 \code{checkpoint_lsn} 是 288，日志里两条记录的 LSN 是 288 和 416（格子 \code{2001} 和 \code{a001}），都不早于它，所以都要重做。事务 2 把 \code{key} 1 改成 21，事务 3 加入 \code{key} 3，并把 \code{key} 0 改成 11。结果和断电前的内存逐字节相同，\code{dirty[0]} 也重新变成 1，等第 5 步的检查点写回。
+表是上次检查点之后才建的，所以第 1 步之后，内存里一行也没有：\file{main.db} 的第 0 页没有数据块，读出来全是 0。文件头的 \code{checkpoint_lsn} 是 0，日志里三条记录的 LSN 是 0、432 和 608（格子 \code{0000}、\code{b001} 和 \code{6002}），都不早于它，所以都要重做。事务 1 放回 5 个系统表行，事务 2 放回 30 岁的 ann 和 bob，事务 3 把 ann 改成 31 岁。结果和断电前的内存逐字节相同，页头的 LSN 又是 608，\code{dirty[0]} 也重新变成 1，等第 5 步的检查点写回。
 
 \section{日志在哪里结束}
 

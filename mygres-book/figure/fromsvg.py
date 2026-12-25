@@ -10,8 +10,8 @@ import os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 SVG = os.path.join(HERE, "../../doc/svg")
 CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-WHOLE = (0, 166, 668, 940)                      # x, y, width, height
-DATABASE = (0, 768, 668, 336)                   # main.wal, main.db and the shared memory
+WHOLE = (0, 166, 668, 1076)                     # x, y, width, height
+DATABASE = (0, 774, 668, 442)                   # main.db, main.wal and the shared memory
 FOUR = (14, 1404, 1012, 416)                    # the block cache and the four places
 CUT, LSN, ZOOM = "mygres_powercut.svg", "mygres_page_lsn.svg", "mygres_zoom.svg"
 # bn: next step, bc: cut the power; after bc, bn is the next step of the recovery
@@ -20,7 +20,7 @@ FIGURES = {
     "powercut-wal-1": (CUT, [], DATABASE),
     "powercut-wal-2": (CUT, ["bn"] * 5, DATABASE),
     "powercut-redo-1": (CUT, ["bn"] * 5 + ["bc"] + ["bn"] * 3, DATABASE),
-    "powercut-redo-2": (CUT, ["bn"] * 5 + ["bc"] + ["bn"] * 5, DATABASE),
+    "powercut-redo-2": (CUT, ["bn"] * 5 + ["bc"] + ["bn"] * 6, DATABASE),
     "lsn-record": (LSN, [], (924, 26, 460, 698)),
     "lsn-page": (LSN, [], (10, 844, 668, 626)),
     "lsn-row": (LSN, [], (690, 844, 696, 626)),
