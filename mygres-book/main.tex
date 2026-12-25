@@ -59,6 +59,7 @@
 \lstnewenvironment{txtcode}[1][]{\Needspace{7\baselineskip}\lstset{style=xtxt,#1}}{}
 
 % \src{id}：由 extract.py 从源码提取的片段，标题是文件和行号。
+\usepackage{placeins}
 \newcommand{\srctitle}[2]{\hfill\footnotesize\color{structurecolor!80!black}\ttfamily\detokenize{#1}:#2}
 \newcommand{\src}[1]{\Needspace{9\baselineskip}\input{code/#1}}
 
