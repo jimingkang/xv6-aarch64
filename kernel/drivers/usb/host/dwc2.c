@@ -1857,6 +1857,16 @@ dwc2_cdc_xmit(void *packet, int len)
     packets = (r + 63) / 64;
     if(packets & 1)
       bulk_out_toggle ^= 1;
+    // A short packet ends a CDC-ECM frame, so one that fills its last packet
+    // needs an empty one behind it.  Without it the device keeps waiting, and
+    // TCP retransmits a segment of the same length forever.
+    if(len % 64 == 0){
+      if(channel_xfer(1, usb_address, 2, 0, EPTYPE_BULK, 64, tx_buf, 0,
+                      bulk_out_toggle ? PID_DATA1 : PID_DATA0, 100000) >= 0)
+        bulk_out_toggle ^= 1;
+      else
+        r = -1;
+    }
   }
   release(&usb_lock);
   return r;
