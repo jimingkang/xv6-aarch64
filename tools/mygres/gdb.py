@@ -38,17 +38,35 @@ def restrict(b):
         b.condition = "$in_mygres()"
 
 
+def find_db():
+    """db of the selected function or of a caller; None in the kernel, whose
+    stack does not lead back to mygres."""
+    f = gdb.selected_frame()
+    for _ in range(32):
+        try:
+            return f.read_var("db")
+        except ValueError:
+            f = f.older()
+        if f is None:
+            break
+    return None
+
+
 class TxState(gdb.Command):
     """txstate: the transaction being committed and how far the log is."""
     def __init__(self):
         super().__init__("txstate", gdb.COMMAND_DATA)
 
     def invoke(self, arg, tty):
-        db = gdb.parse_and_eval("db")
+        pid, name = current_process()
+        db = find_db()
+        if db is None:
+            print("pid %d %s, not in a mygres function: only the process is known" % (pid, name))
+            return
         s, me = db["shm"].dereference(), int(db["self"])
         rec = gdb.parse_and_eval("&commit_record").dereference()
         buf = int(s["active_buf"])
-        print("pid %d %s, backend %d" % (*current_process(), me))
+        print("pid %d %s, backend %d" % (pid, name, me))
         print("staged changes      %d" % s["staged"][me]["nops"])
         print("commit_record       txid %d  lsn %d  length %d  operations %d" % tuple(
             int(rec[f]) for f in ("txid", "lsn", "length", "nops")))
