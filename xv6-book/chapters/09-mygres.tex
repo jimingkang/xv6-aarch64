@@ -273,7 +273,7 @@ inode 位图（块 3）不在其中。它记录哪些 inode 被占用，只有�
 
 \subsection{交互图}
 
-本节的过程另有两张可以操作的图，用浏览器打开即可，数据来自同一组测试：
+本节的过程另有两张可以操作的图，用浏览器打开即可。图中用的是现在的版本：表是 \code{users}，事务 3 是一条 \code{UPDATE}，把 ann 的 \code{age} 从 30 改成 31。块号和数值与本节的 \code{kv} 例子不同，过程相同：
 
 \begin{itemize}
   \item \file{doc/svg/mygres\_powercut.svg}：把事务 3 从 \code{COMMIT} 到截断分成 12 步，每一步都可以断电，再逐个动作地观察重启恢复；可以切换有无 xjournal；
