@@ -30,6 +30,48 @@
             }
         },
         {
+            // mygres 和内核一起调试，说明见 tools/mygres/gdb.py。启动后在 xv6 终端里登录，输入：
+            //   mygres init
+            //   taskset 1 mygresd 4 &
+            //   mygres put 10 1
+            "name": "Debug mygres commit (QEMU)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/kernel/kernel",
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "/opt/homebrew/bin/aarch64-elf-gdb",
+            "miDebuggerArgs": "-nx",
+            "miDebuggerServerAddress": "127.0.0.1:25501",
+            "preLaunchTask": "xv6: start QEMU GDB server",
+            "stopAtEntry": false,
+            "stopAtConnect": false,
+            "postRemoteConnectCommands": [
+                {
+                    "description": "所有 CPU 在 continue 时都允许运行",
+                    "text": "set scheduler-locking off",
+                    "ignoreFailures": false
+                },
+                {
+                    "description": "加载 mygres 的符号；用户态断点只在 mygres 进程里停",
+                    "text": "source ${workspaceFolder}/tools/mygres/gdb.py",
+                    "ignoreFailures": false
+                },
+                {
+                    "description": "事务提交的入口",
+                    "text": "break tx_commit",
+                    "ignoreFailures": false
+                }
+            ],
+            "launchCompleteCommand": "exec-continue",
+            "externalConsole": false,
+            "logging": {
+                "engineLogging": false,
+                "trace": false,
+                "traceResponse": false
+            }
+        },
+        {
             "name": "Debug xv6-arm64 (stop at kernel main)",
             "type": "cppdbg",
             "request": "launch",

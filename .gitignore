@@ -4,6 +4,7 @@ _*
 *.d
 *.asm
 *.sym
+*.debug
 *.a
 *.img
 vectors.S
