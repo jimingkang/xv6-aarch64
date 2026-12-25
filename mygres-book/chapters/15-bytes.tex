@@ -33,9 +33,9 @@ UPDATE users SET age = age + 1 WHERE id = 1;    -- 30 变成 31
     \begin{scope}[on background layer]
       \fill[sh] (58,121)--(146,121)--(146,103)--(0,103)--cycle;
       \fill[sh] (97,93)--(108,93)--(146,75)--(0,75)--cycle;
-      \fill[sh] (36.5,65)--(54.75,65)--(146,47)--(0,47)--cycle;
+      \fill[sh] (18.25,65)--(36.5,65)--(146,47)--(0,47)--cycle;
       \fill[sh] (30,37)--(84,37)--(146,19)--(0,19)--cycle;
-      \fill[sh] (48,9)--(146,9)--(146,-9)--(0,-9)--cycle;
+      \fill[sh] (76,9)--(146,9)--(146,-9)--(0,-9)--cycle;
     \end{scope}
     \node[t] at (0,134) {1. 整张卡};
     \node[c,minimum width=30mm] at (0,126) {xjournal 日志\\扇区 0--1033};
@@ -46,18 +46,18 @@ UPDATE users SET age = age + 1 WHERE id = 1;    -- 30 变成 31
       \node[c,minimum width=\w mm,font=\tiny] at (\x,98) {\n\\\d};
     \node[zc,minimum width=11mm,font=\tiny] at (97,98) {82\\\texttt{main.wal}};
     \node[t] at (0,78) {3. 块 82，8 个扇区};
-    \foreach \i in {0,1,3,4,5,6,7} \node[c,minimum width=18.25mm] at (\i*18.25,70) {475\the\numexpr2+\i\relax};
-    \node[zc,minimum width=18.25mm] at (36.5,70) {\textbf{4754}};
-    \node[t] at (0,50) {4. 扇区 4754，512 字节，是文件的 1024--1535};
-    \node[c,minimum width=30mm] at (0,42) {\code{INSERT} 记录的末尾\\80 字节};
-    \node[zc,minimum width=54mm] at (30,42) {\textbf{\code{UPDATE} 的记录}\\192 字节，LSN 1104};
+    \foreach \i in {0,2,3,4,5,6,7} \node[c,minimum width=18.25mm] at (\i*18.25,70) {475\the\numexpr2+\i\relax};
+    \node[zc,minimum width=18.25mm] at (18.25,70) {\textbf{4753}};
+    \node[t] at (0,50) {4. 扇区 4753，512 字节，是文件的 512--1023};
+    \node[c,minimum width=30mm] at (0,42) {\code{INSERT} 记录的末尾\\96 字节};
+    \node[zc,minimum width=54mm] at (30,42) {\textbf{\code{UPDATE} 的记录}\\112 字节，LSN 608};
     \node[c,minimum width=62mm] at (84,42) {还没有写过\\全是 0};
     \node[t] at (0,22) {5. 一条 WAL 记录};
-    \node[c,minimum width=30mm] at (0,14) {记录头\\48 字节};
-    \node[c,minimum width=18mm] at (30,14) {类型、槽位\\16 字节};
-    \node[zc,minimum width=98mm] at (48,14) {改完之后的整行\\128 字节};
+    \node[c,minimum width=46mm] at (0,14) {记录头\\48 字节};
+    \node[c,minimum width=30mm] at (46,14) {类型、tid、偏移\\16 字节};
+    \node[zc,minimum width=70mm] at (76,14) {改完之后的整行\\43 字节，填充 5 字节};
     \node[t] at (0,-6) {6. 一行};
-    \foreach \x/\w/\d/\k in {0/14/state\\1/hg,14/16/table\\17/hk,30/18/key\\1/hu,48/16/txid\\3/hv,64/18/checksum/hr,82/16/length\\15/hk,98/48/{1, 'ann', \textbf{31}, true}/hy}
+    \foreach \x/\w/\d/\k in {0/18/xmin\\3/hv,18/18/key\\1/hu,36/18/table\\17/hk,54/20/checksum/hr,74/18/length\\15/hk,92/54/{1, 'ann', \textbf{31}, true}/hy}
       \node[c,minimum width=\w mm,fill=\k] at (\x,-14) {\d};
   \end{tikzpicture}
   \caption{逐级放大。深色的格子是下一级放大的部分}
@@ -147,7 +147,7 @@ inode 编号不直接等于位置，要算一下。以 \file{main.wal} 的 18 �
   扇区内偏移 & 字节 & 含义 \\
   \midrule
   256 & \hb{hk}{a4 81} & 普通文件，权限 644 \\
-  260 & \hb{hy}{10 05 00 00} & 长度 1296 \\
+  260 & \hb{hy}{d0 02 00 00} & 长度 720 \\
   282 & \hb{hk}{01 00} & 1 个目录项指向它 \\
   284 & \hb{hk}{08 00 00 00} & 占用 8 个扇区 \\
   296 & \hb{hv}{52 00 00 00} & 第 1 个数据块是 82 \\
@@ -168,7 +168,7 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
     ino & 文件 & 长度 & 数据块 \\
     \midrule
     17 & \file{main.db} & 135168 & 81（文件头），83（第 0 页）\\
-    18 & \file{main.wal} & 1296 & 82 \\
+    18 & \file{main.wal} & 720 & 82 \\
     19 & \file{main.wal.1} & 0 & 没有 \\
     20 & \file{main.idx.0} & 8192 & 79，80 \\
     21 & \file{main.idx.1} & 8192 & 84，85 \\
@@ -177,15 +177,15 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
   \end{tabular}
 \end{table}
 
-\file{main.db} 的长度是 33 页，却只有 2 个数据块。没有写过的页不占空间，读出来全是 0，正好是“空行”。这叫\textbf{空洞}。（测试把总行数设为 1024，所以是 32 页加文件头。）
+\file{main.db} 的长度是 33 页，却只有 2 个数据块。没有写过的页不占空间，读出来全是 0，正好是“从未使用的页”。这叫\textbf{空洞}。（测试把页数从 1024 改成 32，所以是 32 页加文件头。）
 
 \subsection{目录：从名字到编号}
 
-目录也是文件，内容是一串“名字到 inode 编号”的目录项。\file{/db/base} 在块 78：
+目录也是文件，内容是一串“名字到 inode 编号”的目录项。\file{/db/data} 在块 78：
 
 \begin{table}[htbp]
   \centering
-  \caption{\file{/db/base} 的目录项}
+  \caption{\file{/db/data} 的目录项}
   \label{tab:dirents}
   \small
   \begin{tabular}{@{}rrrll@{}}
@@ -204,7 +204,7 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
   \end{tabular}
 \end{table}
 
-最后一项一直占到块尾：$116+3980=4096$。打开 \file{/db/base/main.wal} 时，就在 inode 和目录之间来回查，直到最后一级：
+最后一项一直占到块尾：$116+3980=4096$。打开 \file{/db/data/main.wal} 时，就在 inode 和目录之间来回查，直到最后一级：
 
 \begin{figure}[htbp]
   \centering
@@ -214,10 +214,10 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
     \node[i] (a) at (15,24) {ino 2，根目录\\数据块 68};
     \node[e] (b) at (53,24) {块 68\\\code{db} 是 ino 12};
     \node[i] (c) at (91,24) {ino 12，\file{/db}\\数据块 74};
-    \node[e] (d) at (129,24) {块 74\\\code{base} 是 ino 16};
-    \node[i] (f) at (129,5) {ino 16，\file{/db/base}\\数据块 78};
+    \node[e] (d) at (129,24) {块 74\\\code{data} 是 ino 16};
+    \node[i] (f) at (129,5) {ino 16，\file{/db/data}\\数据块 78};
     \node[e] (g) at (91,5) {块 78\\\code{main.wal} 是 ino 18};
-    \node[i] (h) at (53,5) {ino 18\\长度 1296};
+    \node[i] (h) at (53,5) {ino 18\\长度 720};
     \node[gbox,font=\footnotesize,minimum height=11mm,text width=27mm] (k) at (15,5) {块 82\\日志的内容};
     \foreach \p/\q in {a/b,b/c,c/d,d/f,f/g,g/h,h/k} \draw[arr] (\p)--(\q);
   \end{tikzpicture}
@@ -229,7 +229,7 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
 
 \begin{table}[htbp]
   \centering
-  \caption{\code{UPDATE} 写下的 192 字节，在扇区 4754 的第 80 字节}
+  \caption{\code{UPDATE} 写下的 112 字节，在扇区 4753 的第 96 字节}
   \label{tab:walbytes}
   \small
   \begin{tabular}{@{}rll@{}}
@@ -237,30 +237,48 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
     偏移 & 字节 & 含义 \\
     \midrule
     \multicolumn{3}{@{}l}{\textbf{记录头，48 字节}} \\
-    0 & \hb{hk}{4c 57 59 4d} \hb{hk}{c0 00 00 00} & 标志 \code{MYWL}，长度 192 \\
-    8 & \hb{hk}{50 04 00 00 00 00 00 00} & LSN 1104 \\
+    0 & \hb{hk}{4c 57 59 4d} \hb{hk}{70 00 00 00} & 标志 \code{MYWL}，长度 112 \\
+    8 & \hb{hk}{60 02 00 00 00 00 00 00} & LSN 608 \\
     16 & \hb{hv}{03 00 00 00 00 00 00 00} & 事务 3 \\
     24 & \hb{hk}{07 00 00 00 00 00 00 00} & 事务之后共 7 行 \\
-    32 & \hb{hk}{01 00 00 00} \hb{hr}{d8 54 a5 1e} & 1 个操作，整条记录的校验和 \\
+    32 & \hb{hk}{01 00 00 00} \hb{hr}{0e 12 ac 01} & 1 个操作，整条记录的校验和 \\
     \midrule
     \multicolumn{3}{@{}l}{\textbf{操作，16 字节}} \\
-    48 & \hb{hk}{01 00 00 00} \hb{hu}{05 00 00 00} & 写入，槽位 5 \\
+    48 & \hb{hk}{01 00 00 00} \hb{hu}{05 00 00 00} & 写入，原来在 tid 5（页 0，槽 5）\\
+    56 & \hb{hu}{05 00 00 00} \hb{hg}{a0 0e 00 00} & 新的 tid 也是 5，页内偏移 3744 \\
     \midrule
-    \multicolumn{3}{@{}l}{\textbf{整行，128 字节}} \\
-    64 & \hb{hg}{01 00 00 00} \hb{hk}{11 00 00 00} & 有效，17 号表 \\
+    \multicolumn{3}{@{}l}{\textbf{整行，43 字节}} \\
+    64 & \hb{hv}{03 00 00 00 00 00 00 00} & 由事务 3 写入 \\
     72 & \hb{hu}{01 00 00 00 00 00 00 80} & 主键 1 \\
-    80 & \hb{hv}{03 00 00 00 00 00 00 00} & 由事务 3 写入 \\
-    88 & \hb{hr}{63 0d 4a b9} \hb{hk}{0f 00 00 00} & 整行的校验和，数据长 15 \\
-    96 & \hb{hk}{00 00} \hb{hy}{01 00 00 00} & NULL 位图，\code{id} = 1 \\
-    102 & \hb{hy}{03 61 6e 6e} & \code{name} = \code{ann} \\
-    106 & \hb{hy}{1f 00 00 00} \hb{hy}{01} & \code{age} = \textbf{31}，\code{ok} = 真 \\
+    80 & \hb{hk}{11 00 00 00} \hb{hr}{9e c3 0c 28} & 17 号表，整行的校验和 \\
+    88 & \hb{hk}{0f 00} \hb{hk}{00 00} & 数据长 15，保留 \\
+    92 & \hb{hk}{00 00} \hb{hy}{01 00 00 00} & NULL 位图，\code{id} = 1 \\
+    98 & \hb{hy}{03 61 6e 6e} & \code{name} = \code{ann} \\
+    102 & \hb{hy}{1f 00 00 00} \hb{hy}{01} & \code{age} = \textbf{31}，\code{ok} = 真 \\
+    107 & \hb{hk}{00 00 00 00 00} & 填充到 16 的倍数 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-检查点之后，在块 83 的第 $5\times128=640$ 字节（扇区 4761 的第 128 字节）可以找到\textbf{完全相同的 128 字节}。日志里存的就是这一行最终的样子，所以重做非常简单：把它复制到槽位 5，不需要计算。
+检查点之后，在块 83 的第 3744 字节（扇区 4767 的第 160 字节）可以找到\textbf{完全相同的 43 字节}。日志里存的就是这一行最终的样子，连它在页里的位置也写明了，所以重做非常简单：把它复制到那里，再让第 5 个槽指向它，不需要计算。
 
-日志里没有 \code{UPDATE} 这条 SQL 的文字。从这 192 字节只能看出“事务 3 把槽位 5 写成这个样子”，看不出原来是 \code{age + 1} 还是 \code{SET age = 31}。
+块 83 的开头是这一页的目录，第~\ref{ch:pages} 章已经逐字节看过：
+
+\begin{center}
+\small
+\begin{tabular}{@{}rll@{}}
+  \toprule
+  偏移 & 字节 & 含义 \\
+  \midrule
+  0 & \hb{hk}{60 02 00 00 00 00 00 00} & 最后改这一页的记录，LSN 608 \\
+  8 & \hb{hg}{2c 00} \hb{hg}{78 0e} & 空闲空间从 44 到 3704 \\
+  12 & \hb{hk}{07 00} \hb{hk}{07 00} & 7 个槽，7 行 \\
+  36 & \hb{hu}{a0 0e} \hb{hu}{2b 00} & 槽 5：偏移 3744，长 43 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+日志里没有 \code{UPDATE} 这条 SQL 的文字。从这 112 字节只能看出“事务 3 把第 5 个槽写成这个样子”，看不出原来是 \code{age + 1} 还是 \code{SET age = 31}。
 
 \section{内存里还有几份}
 
@@ -276,12 +294,12 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
     位置 & 内容 & 谁更新它 \\
     \midrule
     \multicolumn{3}{@{}l}{\textbf{mygres 的共享内存}} \\
-    \code{rows[]} & 所有行的最新值 & 提交时的 \code{wal_queue()} \\
+    \code{pages[]} & 所有行的最新值 & 提交时的 \code{wal_queue()} \\
     \code{wal_buf[]} & 还没有写进文件的记录 & 提交时加入，落盘后清空 \\
     \code{dirty[]} & 哪些页比 \file{main.db} 新 & 提交时置位，检查点清除 \\
     \midrule
     \multicolumn{3}{@{}l}{\textbf{检查点进程的私有内存}} \\
-    \code{copy_rows[]} & 脏页的快照 & 检查点开始时复制 \\
+    \code{copy_heap[]} & 脏页的副本 & 检查点开始时复制 \\
     \midrule
     \multicolumn{3}{@{}l}{\textbf{内核}} \\
     打开文件的 inode & 类型、长度，没有数据块号 & 文件操作返回之前 \\
@@ -292,7 +310,7 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
   \end{tabularx}
 \end{table}
 
-数据页从 \code{rows[]} 先复制到 \code{copy_rows[]} 再写，是为了不让提交等待：复制只是内存操作，写卡时其他会话可以继续修改 \code{rows[]}。
+数据页从 \code{pages[]} 先复制到 \code{copy_heap[]} 再写，是为了不让提交等待：复制只是内存操作，写卡时其他会话可以继续修改 \code{pages[]}。
 
 写文件是\textbf{直写}的：\code{pwrite()} 返回之前，数据已经交给存储卡，页缓存不会攒着脏数据。所以这里的 \code{fsync()} 不用再写数据，主要作用是等卡确认写完。
 
@@ -316,17 +334,17 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
   \bottomrule
   \endfoot
   \multicolumn{5}{@{}l}{\textbf{提交}} \\
-  1 & \code{wal_queue()} & \code{age} 改成 31，\code{next_lsn} 从 1104 变成 1296，日志缓冲里有 192 字节 & 没有变化 & 30 \\
-  2 & \code{writeblock_data()} & 块缓存里的块 82 有了新记录 & 块 82 有了新记录，ino 18 的长度还是 1104 & 30 \\
-  3 & \code{xj_commit()}，写内容 & xj 缓冲里有 1 个扇区：长度 1296 & xj 日志里有新的长度，没有提交记录 & 30 \\
-  4 & \code{xj_commit()}，写提交记录 & 块缓存里的长度还是 1104 & 提交记录出现，序号 24 & \textbf{31} \\
-  5 & \code{settle()} & 块缓存里的长度变成 1296 & ino 18 的长度变成 1296 & 31 \\
+  1 & \code{wal_queue()} & \code{age} 改成 31，\code{next_lsn} 从 608 变成 720，日志缓冲里有 112 字节 & 没有变化 & 30 \\
+  2 & \code{writeblock_data()} & 块缓存里的块 82 有了新记录 & 块 82 有了新记录，ino 18 的长度还是 608 & 30 \\
+  3 & \code{xj_commit()}，写内容 & xj 缓冲里有 1 个扇区：长度 720 & xj 日志里有新的长度，没有提交记录 & 30 \\
+  4 & \code{xj_commit()}，写提交记录 & 块缓存里的长度还是 608 & 提交记录出现，序号 24 & \textbf{31} \\
+  5 & \code{settle()} & 块缓存里的长度变成 720 & ino 18 的长度变成 720 & 31 \\
   6 & \code{tx_commit()} 返回，回复客户端 & 日志缓冲清空，第 0 页仍是脏的 & \file{main.db} 还是空的 & 31 \\
   \midrule
   \multicolumn{5}{@{}l}{\textbf{检查点}} \\
   7 & \code{run_checkpoint()} 开始 & 复制脏页，切换到 \file{main.wal.1}，清除脏标记 & 没有变化 & 31 \\
   8 & \code{write_checkpoint()}，写数据页和索引 & & 块 83 有了 7 行，块 84、85 是新的索引；文件头的 LSN 仍是 0 & 31 \\
-  9 & \code{write_checkpoint()}，写文件头 & \code{checkpoint_lsn} 接着变成 1296 & 块 81 的 LSN 从 0 变成 1296 & 31 \\
+  9 & \code{write_checkpoint()}，写文件头 & \code{checkpoint_lsn} 接着变成 720 & 块 81 的 LSN 从 0 变成 720 & 31 \\
   \midrule
   \multicolumn{5}{@{}l}{\textbf{截断}} \\
   10 & \code{ext2truncino()}，写提交记录 & xj 缓冲里有 11 个扇区，块缓存还是旧的 & xj 日志里有位图、计数和 inode 的新值，序号 30 & 31 \\
@@ -393,7 +411,7 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
     \code{buf[7]} & 2，块位图 & 第 10 字节 & \hb{hr}{3f} & \hb{hg}{3b} \\
     \code{buf[2]} & 1，组描述符 & 空闲块 & \hb{hr}{aa 03} 938 & \hb{hg}{ab 03} 939 \\
     \code{buf[5]} & 0，超级块 & 空闲块 & \hb{hr}{aa 03} 938 & \hb{hg}{ab 03} 939 \\
-    \code{buf[13]} & 5，inode 表 & ino 18 长度 & \hb{hr}{10 05 00 00} 1296 & \hb{hg}{00 00 00 00} 0 \\
+    \code{buf[13]} & 5，inode 表 & ino 18 长度 & \hb{hr}{d0 02 00 00} 720 & \hb{hg}{00 00 00 00} 0 \\
      & & ino 18 指针 & \hb{hr}{52 00 00 00} 块 82 & \hb{hg}{00 00 00 00} 没有 \\
     \midrule
     \code{buf[6]} & 3，inode 位图 & 第 2 字节 & \hb{hk}{3f} & 不变，文件还在 \\
@@ -458,37 +476,37 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
     \toprule
     断电于 & 挂载 ext2 时 & 重做 WAL & 挂载写卡 & 数据库写卡 \\
     \midrule
-    1--3 & 没有提交记录，不处理 & 2 条，到 LSN 1104 & 0 & 348 \\
-    4、5 & 补上 ino 18 的长度 & 3 条，到 LSN 1296 & 9 & 348 \\
+    1--3 & 没有提交记录，不处理 & 2 条，到 LSN 608 & 0 & 348 \\
+    4、5 & 补上 ino 18 的长度 & 3 条，到 LSN 720 & 9 & 348 \\
     6、7 & 不处理 & 3 条 & 0 & 348 \\
     8 & 不处理 & 3 条，结果与卡上相同 & 0 & 222 \\
-    9 & 不处理 & 记录都早于 1296，跳过 & 0 & 194 \\
+    9 & 不处理 & 记录都早于 720，跳过 & 0 & 194 \\
     10、11 & 把截断做完，写回四个块 & 日志是空的 & 33 & 0 \\
     12 & 不处理 & 日志是空的 & 0 & 0 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-以第 4 步为例。断电时，卡上 ino 18 的长度还是 1104，新长度只在 xj 日志里：
+以第 4 步为例。断电时，卡上 ino 18 的长度还是 608，新长度只在 xj 日志里：
 
 \begin{txtcode}
 挂载 ext2     xjournal: replayed seq=24 (1 sectors)
-              ino 18 的长度变成 1296
+              ino 18 的长度变成 720
 读 main.db    文件头 LSN 0，没有任何行
-重做 WAL      mygres: WAL REDO records=3 lsn=0..1296 tx=3
-              rows[] 里有了 7 行，ann 的 age 是 31
-检查点        写块 83、84、85，最后写块 81（LSN 1296）
+重做 WAL      mygres: WAL REDO records=3 lsn=0..720 tx=3
+              pages[] 里有了 7 行，ann 的 age 是 31
+检查点        写块 83、84、85，最后写块 81（LSN 720）
 截断          清空 main.wal 和 main.wal.1
 \end{txtcode}
 
-两层日志各补了一段：xjournal 补上文件的长度，WAL 才能读到第 3 条记录，补上 \code{age}。如果顺序反过来，数据库就只能看到 1104 字节，事务 3 会消失。
+两层日志各补了一段：xjournal 补上文件的长度，WAL 才能读到第 3 条记录，补上 \code{age}。如果顺序反过来，数据库就只能看到 608 字节，事务 3 会消失。
 
 第 8 步写到最后才断电（第 8 行的 222 就是这种情况），数据页和索引其实都已写好，但是文件头的 LSN 还是 0，所以仍然从头重做，把相同的内容再写一遍。多做一些，不会做错。
 
-第 9 步之后，文件头已经声明“1296 之前的都在这里”，旧日志全部跳过。数据页不用再写，剩下的工作是写另一份索引、文件头，再清空日志。
+第 9 步之后，文件头已经声明“720 之前的都在这里”，旧日志全部跳过。数据页不用再写，剩下的工作是写另一份索引、文件头，再清空日志。
 
 \begin{note}
-  仓库里有两张可以在浏览器中操作的图，本章的内容由此而来。\file{doc/svg/mygres_powercut.svg} 可以在 12 步中的任意一步断电，再逐步观察恢复；\file{doc/svg/mygres_zoom.svg} 逐级放大存储卡，并演示截断的八个瞬间。它们用的是较早的版本，一行 64 字节，块号和数值与本章不同，过程相同。
+  仓库里有两张可以在浏览器中操作的图，本章的内容由此而来。\file{doc/svg/mygres_powercut.svg} 可以在 12 步中的任意一步断电，再逐步观察恢复；\file{doc/svg/mygres_zoom.svg} 逐级放大存储卡，并演示截断的八个瞬间。它们用的是较早的版本，行的格式不同，块号和数值与本章不同，过程相同。
 \end{note}
 
 \begin{problemset}

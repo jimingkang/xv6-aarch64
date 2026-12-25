@@ -1,5 +1,13 @@
+struct bt_key {
+  uint32 table;
+  uint32 column;
+  uint64 key;
+  uint64 sub;
+};
+
 struct bt_item {
   uint64 key;
+  uint64 sub;
   uint32 table;
   uint32 ptr;
 };

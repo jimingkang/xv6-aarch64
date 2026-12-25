@@ -19,7 +19,7 @@
   \item \textbf{格式写死在程序里。}多加一列，所有程序都要改。
 \end{enumerate}
 
-数据库就是把这四件事一次做好，让每个程序不用重复做。它们分别对应本书后面的内容：日志和恢复（第~\ref{ch:wal}--\ref{ch:recovery} 章）、快照和锁（第~\ref{ch:mvcc}、\ref{ch:locks} 章）、索引（第~\ref{ch:btree} 章）、SQL 和系统表（第~\ref{ch:parser}--\ref{ch:storage} 章）。
+数据库就是把这四件事一次做好，让每个程序不用重复做。它们分别对应本书后面的内容：日志和恢复（第~\ref{ch:wal}--\ref{ch:recovery} 章）、快照和锁（第~\ref{ch:isolation}--\ref{ch:vacuum}、\ref{ch:rellocks}--\ref{ch:memlocks} 章）、索引（第~\ref{ch:plan}、\ref{ch:indexaccess}、\ref{ch:btree} 章）、SQL 和系统表（第~\ref{ch:data}、\ref{ch:stages} 章）。
 
 前两个问题的答案就是\textbf{事务}：一组操作要么全部生效，要么全部不生效；同时进行的事务看不到彼此的中间状态；一旦告诉客户端“成功”，断电也不会丢。
 
@@ -121,27 +121,31 @@ SELECT * FROM users;
      & \file{listener.c} & 接受 TCP 连接，每个连接一个进程 & \ref{ch:process} \\
      & \file{checkpointer.c} & 检查点进程和定时器 & \ref{ch:checkpoint} \\
     \file{libpq/} & \file{pqcomm.c}、\file{auth.c} & 消息收发、密码登录 & \ref{ch:protocol} \\
-    \file{tcop/} & \file{postgres.c} & 查询主循环，管理事务状态 & \ref{ch:protocol} \\
-    \file{parser/} & \file{scan.c}、\file{gram.c}、\file{analyze.c} & 词法、语法、语义 & \ref{ch:parser} \\
-    \file{executor/} & \file{executor.c}、\file{expr.c} & 执行语句、计算表达式 & \ref{ch:executor} \\
-    \file{catalog/} & \file{catalog.c} & 系统表：有哪些表、哪些列 & \ref{ch:storage} \\
-    \file{access/} & \file{heap.c} & 读行、锁行、改行 & \ref{ch:storage}--\ref{ch:locks} \\
-     & \file{nbtree.c} & B-tree 索引 & \ref{ch:btree} \\
-     & \file{xact.c} & 事务的开始和提交 & \ref{ch:mvcc} \\
-     & \file{xlog.c} & 日志、检查点、恢复 & \ref{ch:wal}--\ref{ch:recovery} \\
-    \file{storage/} & \file{shmem.c}、\file{ipc.c} & 共享内存、本机通道 & \ref{ch:process} \\
-     & \file{procarray.c}、\file{lock.c} & 快照、行锁 & \ref{ch:mvcc}、\ref{ch:locks} \\
-    \file{utils/} & \file{value.c} 等 & 列值、内存、错误 & \ref{ch:storage} \\
+    \file{tcop/} & \file{postgres.c} & 查询主循环，管理事务状态 & \ref{ch:stages} \\
+    \file{parser/} & \file{scan.c}、\file{gram.c}、\file{analyze.c} & 词法、语法、语义 & \ref{ch:stages} \\
+    \file{executor/} & \file{executor.c}、\file{expr.c} & 选择计划、执行语句、计算表达式 & \ref{ch:plan}--\ref{ch:sort} \\
+    \file{catalog/} & \file{catalog.c} & 系统表：有哪些表、列和索引 & \ref{ch:data} \\
+    \file{access/} & \file{heap.c} & 页里的行：读、锁、改 & \ref{ch:pages}--\ref{ch:snapshot} \\
+     & \file{index.c} & 唯一索引和普通索引 & \ref{ch:misclocks}、\ref{ch:indexaccess} \\
+     & \file{nbtree.c} & B-tree & \ref{ch:btree} \\
+     & \file{xact.c} & 事务的开始和提交 & \ref{ch:isolation}、\ref{ch:rowlocks} \\
+     & \file{xlog.c} & 日志、检查点、恢复 & \ref{ch:wal}--\ref{ch:walmodes} \\
+     & \file{upgrade.c} & 转换旧版本的数据文件 & \\
+    \file{storage/} & \file{shmem.c}、\file{ipc.c} & 共享内存、本机通道 & \ref{ch:process}、\ref{ch:memlocks} \\
+     & \file{procarray.c}、\file{lock.c} & 快照、行锁 & \ref{ch:snapshot}、\ref{ch:rowlocks} \\
+    \file{utils/} & \file{value.c} & 类型表、行的编码、类型转换 & \ref{ch:data}、\ref{ch:pages} \\
+     & \file{numeric.c}、\file{float.c}、\file{datetime.c} & 十进制数、浮点数、日期 & \ref{ch:data} \\
+     & \file{memory.c}、\file{error.c} & 语句用的内存、错误 & \ref{ch:process} \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
 还有两个头文件。\file{mygres.h} 放磁盘和共享内存里的结构，改它就等于改文件格式；\file{nodes.h} 放解析器和执行器用的结构，只存在于一个进程的私有内存里，可以随意改。
 
-分层、多列的表、系统表和行锁表参考了 mini\_pg\cite{minipg}。mini\_pg 把数据和锁放在单个进程的私有内存里，多个连接之间无法共享；mygres 把它们全部放进共享内存，这是两者最大的区别，也是下一章的主题。
+分层、页和行的结构、系统表和行锁表参考了 mini\_pg\cite{minipg}。mini\_pg 把数据和锁放在单个进程的私有内存里，多个连接之间无法共享；mygres 把它们全部放进共享内存，这是两者最大的区别，也是第~\ref{ch:process} 章的主题。
 
 \begin{problemset}
   \item 在开发机上启动服务，打开两个 \code{psql}。一个执行 \code{BEGIN} 和 \code{UPDATE} 但不提交，另一个查询同一行。看到的是旧值还是新值？
   \item 故意写错几条 SQL：拼错关键字、拼错列名、把数字和布尔值相加。分别得到什么错误码？对照图~\ref{fig:journey}，它们是在哪一步被发现的？
-  \item 执行一次提交，然后用 \code{ls -l} 看 \file{db/base/} 下各个文件的大小。哪个文件变长了？
+  \item 执行一次提交，然后用 \code{ls -l} 看 \file{db/data/} 下各个文件的大小。哪个文件变长了？
 \end{problemset}

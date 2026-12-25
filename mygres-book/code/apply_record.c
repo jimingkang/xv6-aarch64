@@ -2,29 +2,37 @@ static void
 apply_record(struct shm_state *s, struct wal_record *w)
 {
   int catalog = 0;
+  uint used = 0;
   for(uint i = 0; i < w->nops; i++){
-    uint slot = w->ops[i].slot;
-    struct db_row *new = &w->ops[i].row;
+    struct wal_op *op = (struct wal_op *)&w->ops[used];
+    struct db_row *new = &op->row;
+    struct bt_key key = { new->table, 0, new->key, 0 };
+    used += WAL_OP_SIZE(op);
     if(s->ready){
       struct table_def *t = catalog_by_id(s, new->table);
-      if(s->rows[slot].state == ROW_USED)
-        undo_push(s, &s->rows[slot], w->txid);
-      if(t)
+      struct db_row *old = op->old == NO_TID ? 0 : row_at(s, op->old);
+      if(old)
+        undo_push(s, old, w->txid);
+      if(t){
+        index_change(s, t, old, op->type == OP_PUT ? new : 0);
         t->last_txid = w->txid;
+      }
     }
-    if(w->ops[i].type == OP_PUT)
-      btree_put(s, new->table, new->key, slot);
-    else {
-      btree_remove(s, new->table, new->key);
+    if(op->old != NO_TID && (op->type == OP_DELETE || op->old != op->tid))
+      change_page(s, op->old, 0, 0, w->lsn);
+    if(op->type == OP_PUT){
+      change_page(s, op->tid, op->offset, new, w->lsn);
+      btree_put(s, &key, op->tid);
+    } else {
+      btree_remove(s, &key);
       s->last_delete_txid = w->txid;
-      if(slot < s->free_hint)
-        s->free_hint = slot;
       if(new->table == PG_CLASS)
-        catalog_drop_rows(s, new->key, 0);
+        catalog_drop_rows(s, new->key, w);
+      if(new->table == PG_INDEX)
+        index_drop(s, new->key >> 5, (new->key & 31) - 1);
     }
-    s->rows[slot] = *new;
-    s->dirty[slot / ROWS_PER_PAGE] = 1;
-    catalog |= new->table == PG_CLASS || new->table == PG_ATTRIBUTE;
+    catalog |= new->table == PG_CLASS || new->table == PG_ATTRIBUTE ||
+               new->table == PG_INDEX;
   }
   s->db_txid = w->txid;
   s->nrows = w->target_count;

@@ -1,12 +1,22 @@
-\chapter{执行}
+\chapter{执行与表访问}
 \label{ch:executor}
 
 \begin{introduction}
   \item 三值逻辑与表达式求值
-  \item WHERE 怎样变成索引上的一段范围
-  \item 排序与聚合
+  \item 顺序扫描与聚合
+  \item 插入、更新和删除
   \item UPDATE 为什么要检查两次条件
 \end{introduction}
+
+\section{执行器的形状}
+
+PostgreSQL 的计划是一棵树，每个节点向下面的节点要一行，处理后交给上面：聚合向排序要，排序向扫描要。这叫\textbf{火山模型}。一次只处理一行，所以结果再大也不占内存，遇到 \code{LIMIT 10} 时，取够 10 行就可以停下。
+
+mygres 每条语句只涉及一张表，形状固定，直接写成一个函数：扫描、过滤、排序、输出。扫描把符合条件的行全部复制出来再处理，因为共享锁不能一直拿着。
+
+\src{scan}
+
+全表扫描和索引扫描走的是同一条路：都是在一棵 B-tree 上走一段范围（第~\ref{ch:indexaccess} 章）。全表扫描就是走这张表的全部。PostgreSQL 的顺序扫描则直接按页读表文件，根本不碰索引，还可以由几个进程分头读（并行扫描）。
 
 \section{表达式求值}
 
@@ -14,7 +24,7 @@
 
 \src{evaluate_head}
 
-每个节点返回 0 或 $-1$，结果写进 \code{struct value}。一个值要么是 NULL，要么是整数、布尔或文本。
+每个节点返回 0 或 $-1$，结果写进 \code{struct value}。一个值要么是 NULL，要么属于第~\ref{sec:types} 节中的某种类型。
 
 \subsection{NULL 和三值逻辑}
 
@@ -47,44 +57,15 @@ C 语言的有符号溢出是未定义行为，结果可能悄悄变成负数。
 
 除法只有一种溢出：最小的 64 位整数除以 $-1$，结果比最大的整数还大 1。在有些处理器上这条指令会直接让程序崩溃，所以单独处理。
 
-\section{从条件到范围}
-\label{sec:plan}
-
-表里有一万行，\code{WHERE id = 5} 不应该检查一万次。\code{plan_range()} 从条件中找出主键可能的取值范围，之后只读索引上这一段：
-
-\src{plan_range}
-
-规则很少：
-
-\begin{itemize}
-  \item \code{id = 5} 得到 $[5, 5]$，\code{id > 5} 得到 $[6, \infty)$；
-  \item \code{AND} 取交集，\code{OR} 取能包住两边的最小范围；
-  \item 其他条件一律当作“全部”。
-\end{itemize}
-
-例如 \code{id > 10 AND id < 20 AND name = 'ann'}，三个条件的范围是 $[11,\infty)$、$(-\infty,19]$ 和全部，交集是 $[11,19]$，只需读最多 9 行。
-
-最重要的一点是：\textbf{范围可以偏大，但绝不能偏小}。偏大只是多读几行，因为每一行之后还会用完整的条件再检查一遍；偏小就会漏掉本该返回的行，而且不报错。\code{id = 1 OR id = 1000} 得到 $[1,1000]$，多读了很多行，但结果正确。PostgreSQL 的优化器会考虑更多方案并估算代价，但也遵守同一条原则。
-
-\src{scan}
-
-\section{SELECT}
-
-\subsection{排序}
-
-结果默认按主键有序，因为它来自 B-tree。\code{ORDER BY} 要求别的顺序时，先算出每行的排序键，再对行的编号做归并排序：
-
-\src{sort_rows}
-
-选归并排序，是因为它\textbf{稳定}：键相同的行保持原来的先后。对编号排序而不是移动 128 字节的行，减少了复制。比较时 NULL 当作比所有值都大，和 PostgreSQL 的默认行为相同。
-
-\subsection{聚合}
+\section{聚合}
 
 聚合函数逐行累积，最后只产生一行：
 
 \src{aggregate}
 
 空表上 \code{count(*)} 是 0，而 \code{sum(age)} 是 NULL。这来自初始值不同：计数从 0 开始，其他函数从 NULL 开始，直到遇到第一个非 NULL 的值。
+
+PostgreSQL 的并行聚合让每个进程先算一部分，最后合并。这要求中间结果可以合并：\code{sum} 直接相加，\code{avg} 则要传递“总和与个数”两个数，不能只传平均值。mygres 的 \code{avg} 也是先累计总和与个数，最后才相除。
 
 \Needspace{14\baselineskip}
 \section{INSERT}
@@ -93,7 +74,7 @@ C 语言的有符号溢出是未定义行为，结果可能悄悄变成负数。
 
 主键重复的检查发生在 \code{heap_lock()} 之后。如果先查“有没有这一行”再加锁，两个会话可能同时查到“没有”，然后都插入。先锁住这个键，再看，就没有这个空隙。即使这一行还不存在，也可以锁它的键。
 
-没有主键的表使用一个内部行号，来自每张表的计数器，用户看不到。
+没有主键的表，以及主键不是整数的表，使用一个内部行号，来自每张表的计数器，用户看不到。这时主键的唯一性由一个唯一索引保证：\code{index_lock()} 锁住新行带来的每个唯一值并检查重复，见第~\ref{ch:misclocks} 章。
 
 \Needspace{14\baselineskip}
 \section{UPDATE 和 DELETE}
@@ -131,17 +112,8 @@ B 回复 \code{UPDATE 0}。如果不重新检查，B 会把已经变成 40 的�
 
 修改主键等于换一个键，因此变成“删除旧行，插入新行”，插入时照样检查重复。
 
-\section{语句用的内存}
-
-解析和执行会产生大量小对象：记号、语法树节点、排序键、中间文本。逐个 \code{free()} 很容易漏，出错提前返回时更是如此。PostgreSQL 的办法是内存上下文，mygres 用的是它的简化版：
-
-\src{palloc}
-
-\code{palloc()} 从一大块内存里依次切下小段，没有对应的单个释放函数。语句结束时 \code{preset()} 把所有大块一次归还。所以全书的代码里，出错时都可以直接 \code{return -1}，不需要清理。
-
 \begin{problemset}
-  \item \code{plan_range()} 没有处理 \code{NOT}。\code{NOT id < 5} 目前会扫描全表。加上它，并说明为什么 \code{NOT (id = 5)} 不能变成一个范围。
-  \item 让 \code{id IN (1, 1000)} 只读两行。提示：范围可以变成范围的列表。
   \item 支持 \code{GROUP BY}。先对分组的列排序，再逐组聚合，可以重用现有的哪些函数？
   \item 如果 \code{lock_match()} 不重新检查条件，\file{tools/mygres/isolation.py} 的哪个测试会发现？改一下试试。
+  \item \code{SELECT * FROM t LIMIT 1} 会读完整张表。没有 \code{ORDER BY} 时，怎样让 \code{heap_scan()} 提前停下？
 \end{problemset}

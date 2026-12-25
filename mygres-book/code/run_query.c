@@ -9,6 +9,16 @@ run_query(struct statement *st, struct params *params, struct prepared *portal,
   begin();
   if(analyze(session.db, st, params) < 0)
     return -1;
+  if(st->explain){
+    if(make_explain(st, params) < 0)
+      return -1;
+    if(describe)
+      send_row_description(st, 0);
+    if(send_row(&out, &st->targets[0].expr->value, 1) < 0)
+      return -1;
+    strcpy(tag, "EXPLAIN");
+    return tx->block || !last ? 0 : commit();
+  }
   if(portal && portal->nformats > 1 && portal->nformats != st->ntargets)
     return fail("08P01", "wrong number of result formats");
   if(st->kind == S_SELECT && describe)

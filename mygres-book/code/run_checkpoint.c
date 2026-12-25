@@ -39,8 +39,7 @@ run_checkpoint(struct database *db)
   memset(s->dirty, 0, sizeof(s->dirty));
   for(uint i = 0; i < HEAP_PAGES; i++)
     if(pages[i])
-      memmove(&copy_rows[i * ROWS_PER_PAGE], &s->rows[i * ROWS_PER_PAGE],
-              PAGE_SIZE);
+      copy_heap[i] = s->pages[i];
   memmove(index_pages, s->index_dirty[file], sizeof(index_pages));
   memset(s->index_dirty[file], 0, BT_PAGES);
   for(uint i = 1; i < index.npages; i++)
@@ -54,7 +53,7 @@ run_checkpoint(struct database *db)
   if(r < 0)
     return -1;                    // recovery rebuilds the dirty maps
 
-  if(write_checkpoint(copy_rows, pages, &index, copy_index, index_pages, file,
+  if(write_checkpoint(copy_heap, pages, &index, copy_index, index_pages, file,
                       lsn, txid, nrows) < 0){
     shared_lock(&s->lock);
     for(uint i = 0; i < HEAP_PAGES; i++)

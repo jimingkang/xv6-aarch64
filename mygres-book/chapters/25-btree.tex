@@ -1,0 +1,235 @@
+\chapter{B-tree}
+\label{ch:btree}
+
+\begin{introduction}
+  \item 页、扇出和树的高度
+  \item 任意类型的值怎样变成 8 字节的键
+  \item 查找、插入与分裂
+  \item 索引可以丢掉重建
+\end{introduction}
+
+\section{为什么是 B-tree}
+
+排好序的数组可以二分查找，但插入时要移动后面所有的元素。平衡二叉树插入快，但一次比较只能排除一半，一万行要走十几层；如果节点在磁盘上，每层都是一次读取。
+
+B-tree\cite{comer} 的节点是一整页，里面有几百个键。mygres 的一页放 170 个条目：
+
+\src{bt_page}
+
+每个条目 24 字节，$170\times24=4080$，加上 16 字节的页头，正好 4096 字节。两层的树最多容纳 $170\times170=28900$ 个条目，三层就远远超过整个数据库的需要，所以查找任何一行最多读三页。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    \node[hbox,minimum width=56mm] (r) at (60,26) {根：\quad 1 $\to$ 页1 \quad 86 $\to$ 页2 \quad 171 $\to$ 页4};
+    \node[box,minimum width=36mm] (a) at (18,8) {页 1：1, 2, …, 85};
+    \node[box,minimum width=36mm] (b) at (60,8) {页 2：86, 87, …, 170};
+    \node[box,minimum width=36mm] (c) at (102,8) {页 4：171, 172, …};
+    \draw[arr] (r) -- (a); \draw[arr] (r) -- (b); \draw[arr] (r) -- (c);
+    \node[gbox,minimum width=120mm] (h) at (60,-10) {\code{pages[]}：每一行在哪一页、哪个槽，与键的大小无关};
+    \foreach \n in {a,b,c} \draw[darr] (\n) -- (\n |- h.north);
+  \end{tikzpicture}
+  \caption{B-tree 的结构（示意）。内部页的条目指向子页，叶子的条目给出行的 tid}
+  \label{fig:btree}
+\end{figure}
+
+内部页里，每个条目的键是对应子页中所有键的下界。
+
+\section{一棵树放下所有的索引}
+\label{sec:onetree}
+
+PostgreSQL 的每个索引是一个独立的文件，一棵独立的树。mygres 只有一棵树，条目按（表号，列，键，附加键）排序：
+
+\begin{table}[htbp]
+  \centering
+  \caption{两种条目}
+  \label{tab:btitems}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXXl@{}}
+    \toprule
+    列 & 键 & 附加键 & 指针 \\
+    \midrule
+    0 & 行的键（整数主键或内部行号） & 0 & 行的 tid \\
+    $n+1$ & 第 $n$ 列的值变成的 8 字节 & 行的键 & 不用 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+同一张表、同一列的条目自然连在一起。例如：
+
+\begin{txtcode}
+(1, 0, 17)                       pg_class 中 17 号表的定义
+(2, 0, 0x221) ... (2, 0, 0x224)  pg_attribute 中它的四列
+(17, 0, 1)  (17, 0, 2)           users 的两行
+(17, 3, 31, 1)                   users_age_idx：age 是 31，行的键是 1
+\end{txtcode}
+
+扫描一张表，就是扫描 $[(17,0,0),(17,0,\infty)]$ 这段范围。建表、建索引都不需要创建文件。
+
+系统表的键也经过设计：\code{pg_attribute} 的键是“表号 $\times 32$ 加列号”，所以同一张表的列也连在一起，而且按列的顺序排列。
+
+\subsection{重复的值}
+
+很多人可以有相同的年龄。附加键让每个条目都不重复：先按值排，值相同再按行的键排。PostgreSQL 从第 12 版起也把 tid 当作最后一个排序列，理由相同；第 13 版起还会把相同的键合并存放（deduplication），节省空间。
+
+\subsection{为什么二级索引不存 tid}
+
+二级索引存行的键，要取行时再到第 0 列的索引查一次。好处是行搬家时，只需要改一个条目。
+
+\section{把值变成键}
+\label{sec:keys}
+
+索引要给主键排序。索引把键当作\textbf{无符号}数比较，但主键可以是负数，而 $-1$ 的二进制全是 1，当作无符号数反而最大。解决办法是翻转最高位：
+
+\src{order_key}
+
+\begin{center}
+\small
+\begin{tabular}{@{}rll@{}}
+  \toprule
+  主键 & 原来的二进制（十六进制） & 翻转之后 \\
+  \midrule
+  最小值 & \code{8000000000000000} & \code{0000000000000000} \\
+  $-1$ & \code{ffffffffffffffff} & \code{7fffffffffffffff} \\
+  $0$ & \code{0000000000000000} & \code{8000000000000000} \\
+  $1$ & \code{0000000000000001} & \code{8000000000000001} \\
+  最大值 & \code{7fffffffffffffff} & \code{ffffffffffffffff} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+翻转后，无符号的顺序就是原来有符号的顺序。这样索引代码只需要一种比较，不必知道键原来是什么类型。很多数据库都用类似的办法，把各种类型编码成可以直接比较的字节。
+
+\subsection{其他类型}
+
+同样的办法可以推广到所有类型：
+
+\src{value_key}
+
+\begin{itemize}
+  \item \textbf{浮点数}：IEEE 754 的格式设计得很巧，正数按位模式当整数比较，顺序就是对的，只需翻转符号位；负数顺序相反，全部取反。
+  \item \textbf{numeric}：先变成最接近的双精度浮点数。
+  \item \textbf{文本、bytea、uuid}：取前 8 个字节，拼成一个大端的数。逐字节比较的顺序，正好等于这个数的大小顺序。
+\end{itemize}
+
+后两种会丢失信息：不同的值可能变成同一个键。但只要保证一条规则就够了：\textbf{小的值，键不会更大}。这样，按键找到的范围一定包含所有符合的行，多出来的由后面的条件检查去掉。
+
+对唯一索引，键相同不等于值相同，所以检查重复时要取出行，比较完整的值。
+
+代价是，如果一列的值前 8 个字节都相同，例如都以 \code{https://} 开头，索引就完全失去作用。PostgreSQL 的条目是变长的，存完整的值，没有这个问题。
+
+\subsection{运算符类}
+
+PostgreSQL 允许用户为自己的类型定义排序方式：提供一个比较函数，声明哪些运算符对应“小于”“等于”，合起来叫\textbf{运算符类}。B-tree 的代码只调用比较函数，对类型一无所知。\code{value_key()} 起到类似的作用，只是方向相反：不是让树学会比较各种类型，而是把各种类型变成树已经会比较的东西。
+
+\Needspace{14\baselineskip}
+\section{查找}
+
+\src{bt_descend}
+
+从根开始，在页内二分查找，进入可能包含目标的子页，直到叶子。路径上每一层的页号和位置都记在 \code{path} 里，插入和删除时要沿着它往回走。
+
+\code{upper} 记录叶子右边的分隔键。范围扫描读完一页后要继续读右边的页，很多实现用指针把叶子串成链表。mygres 没有链表，而是用这个分隔键从根再找一次：
+
+\src{btree_next}
+
+多走一层的代价很小，却省去了分裂和删除页时维护链表的麻烦。
+
+更重要的是，\code{btree_next()} 每次都从根开始，\textbf{两次调用之间不记任何位置}，调用者只记得上次的键。所以扫描途中可以放开共享锁，让别人插入、分裂、删除，然后接着用键继续，不会因为位置失效而读错。
+
+\section{插入与分裂}
+
+叶子有空位就直接插入。满了就分成两页，并在上一层增加一个条目。上一层也满了，就继续往上分裂。根分裂时，树长高一层。
+
+\src{bt_insert}
+
+\subsection{分裂的位置}
+
+通常从中间分开，两边各留一半空间。但键往往是递增的：总是在最右边插入。对半分的话，左边的页永远不会再有新键，一直空着一半。所以在整棵树的最右端插入时，左页保持全满，新键单独放到新页。实测的结果见表~\ref{tab:btpages}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{插入 $n$ 个键之后的页数（不含索引文件头）}
+  \label{tab:btpages}
+  \small
+  \begin{tabular}{@{}rrrc@{}}
+    \toprule
+    $n$ & 递增插入 & 随机插入 & 层数 \\
+    \midrule
+    170 & 1 & 1 & 1 \\
+    171 & 3 & 3 & 2 \\
+    1000 & 7 & 9 & 2 \\
+    32768 & 196 & 276 & 3 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+递增插入 32768 个键用 193 个叶子，每页几乎全满。随机插入多用四成的页，平均填充约 70\%，接近理论上对半分裂的平均值 $\ln 2\approx 69\%$。
+
+“整棵树的最右端”只有一处。所有的表和索引共用一棵树，所以表号最大的那张表才享受得到。其他表按对半分裂处理。
+
+\subsection{先检查，再动手}
+
+函数开头检查剩余的页是否够用：最坏情况下，每一层都分裂一次，再加一个新根。如果做到一半才发现没有空页，树就处于不完整的状态，要撤销很困难。\textbf{把所有可能失败的检查放在第一次修改之前}，是这个项目里反复使用的做法。
+
+页不够时，说明之前的大量删除留下了许多很空的页。\code{btree_put()} 先调用 \code{btree_compact()}，把叶子里的条目依次往左挤满，再重新建立上层，然后重试。预留 1536 页，整理之后每页至少半满，所以只要条目总数不超过 \code{BT_LIMIT}（125\,800 个），就一定放得下。提交在动手之前先核对这个数，超过就报错 \code{53100}。
+
+\Needspace{14\baselineskip}
+\section{删除}
+
+\src{btree_remove}
+
+教科书上的 B-tree 在页少于半满时要和邻居合并。mygres 只在页\textbf{完全变空}时回收它。这样代码少很多，代价是大量随机删除之后会有较空的页。PostgreSQL 也是这样选择的，因为实际使用中，删掉的空间往往很快又被用上。
+
+\section{索引不是数据}
+
+索引里的所有信息都能从行推算出来。这一点决定了它的可靠性要求和行不同：\textbf{索引坏了可以重建，行坏了就真的丢了}。
+
+\src{btree_rebuild}
+
+\code{btree_rebuild()} 只恢复第 0 列，也就是每一行的位置，二级索引随后由 \code{index_rebuild()} 填好。启动时，只要索引文件有一点不对（校验和、对应的检查点），就不去修补，直接从行重建。索引文件存在的唯一理由是启动更快。
+
+尽管如此，恢复完成后还是要核对一遍：每一行都能通过索引找到，而且两者数量相等。第~\ref{sec:twoheaders} 节会讲一个由这项检查暴露出来的 bug。
+
+\section{和 PostgreSQL 的 B-tree 比较}
+\label{sec:pgbtree}
+
+两者的基本结构相同：多层的页，内部页指路，叶子指向行，满了就分裂。区别在下面几处：
+
+\begin{table}[htbp]
+  \centering
+  \caption{两种 B-tree}
+  \label{tab:pgbtree}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & mygres & PostgreSQL \\
+    \midrule
+    能索引什么 & 任意类型的单列，每列最多一个 & 任意类型、多列、表达式、部分行 \\
+    重复的键 & 允许，加上行的键来区分 & 允许，加上 tid 来区分，还可以合并存放 \\
+    条目 & 固定 24 字节，键只有 8 字节 & 变长，8 字节头加上完整的键\\
+    找到行 & 二级索引先得到行的键，再查一次 & 直接得到 tid \\
+    相邻的页 & 没有链接，从根再找一次 & 同层的页连成双向链表 \\
+    并发 & 整棵树在一把共享锁下 & 每页一把锁，分裂时别人仍可查找 \\
+    断电 & 两份副本，坏了就重建 & 写日志，和表一起重做 \\
+    更新没有索引的列 & 不碰二级索引 & 新版本可能要在每个索引里加一项，除非能用 HOT \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+二级索引是后来加上的。最初每张表只有整数主键的索引，\code{WHERE age = 31} 只能扫描全表。加上它，只需要把条目从（表号，键）扩充成（表号，列，键，附加键），查找、分裂和删除的代码几乎没有变。因为索引始终可以从行重建，也不需要增加新的日志类型。
+
+还值得做的改进，由易到难：
+
+\begin{enumerate}
+  \item \textbf{多列索引。}键只有 8 字节，两列要分着用，或者把条目变成变长。
+  \item \textbf{变长的键。}让前缀相同的长文本也能有效区分。同时，内部页只需要保存“足以分开左右两边”的最短前缀，扇出会更大。PostgreSQL 叫后缀截断。
+  \item \textbf{拆开共享锁。}现在查找和分裂互相排队。先改成“多个读者或一个写者”的锁，就能让多个查询同时进行，再考虑每页一把锁。
+\end{enumerate}
+
+\begin{problemset}
+  \item 手工画出按顺序插入 1 到 6 的过程，假设每页最多 3 个条目。再画出按 3、6、1、5、2、4 的顺序插入的过程。
+  \item 把 \code{BT_FANOUT} 改成 4，跑一遍测试。这是发现 B-tree 错误的好办法，为什么？还需要改 \code{BT_PAGES} 和 \code{BT_DEPTH} 吗？
+  \item 网址的前 8 个字节几乎都一样。怎样改进 \code{value_key()}，让 \code{=} 查询仍然能用索引？范围查询呢？
+  \item \code{btree_next()} 每次从根开始。改成记住叶子位置，在页没有变化时直接取下一个。怎样判断“没有变化”？
+\end{problemset}

@@ -1,4 +1,4 @@
-if(tx_check(s, tx) < 0 || lock_acquire(db, table, key) < 0 ||
+if(tx_check(s, tx) < 0 || lock_acquire(db, table, 0, key) < 0 ||
    tx_check(s, tx) < 0)
   goto failed;
 if(tx_uses_snapshot(tx) && tx->snapshot &&
@@ -7,12 +7,5 @@ if(tx_uses_snapshot(tx) && tx->snapshot &&
                 "retry the transaction");
   goto failed;
 }
-if(mine->nops == MAX_TX_OPS){
-  fail("54000", "a transaction can change or lock at most %d rows",
-       MAX_TX_OPS);
+if((op = staged_add(db, table, 0, key)) == 0)
   goto failed;
-}
-op = &mine->ops[mine->nops++];
-memset(op, 0, sizeof(*op));
-op->row.table = table;
-op->row.key = key;

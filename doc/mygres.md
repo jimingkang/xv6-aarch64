@@ -19,9 +19,10 @@
 | | `analyze.c` | 语义：找到表、列、函数，定类型 | `parser/analyze.c` |
 | `executor/` | `executor.c` | 执行 SELECT、INSERT、UPDATE、DELETE | `executor/` |
 | | `expr.c` | 表达式求值 | `executor/execExpr*.c` |
-| `catalog/` | `catalog.c` | 系统表 `pg_class`、`pg_attribute` | `catalog/` |
+| `catalog/` | `catalog.c` | 系统表 `pg_class`、`pg_attribute`、`pg_index` | `catalog/` |
 | `access/` | `heap.c` | 按快照读行、锁行、改行 | `access/heap/` |
-| | `nbtree.c` | B-tree 索引 | `access/nbtree/` |
+| | `nbtree.c` | B-tree | `access/nbtree/` |
+| | `index.c` | 二级索引：值变成键、唯一检查、建索引 | `access/index/`、`catalog/index.c` |
 | | `xact.c` | 事务开始、提交、放弃 | `access/transam/xact.c` |
 | | `xlog.c` | WAL、组提交、检查点、恢复 | `access/transam/xlog.c` |
 | | `upgrade.c` | 转换旧版数据库 | `pg_upgrade` |
@@ -30,21 +31,21 @@
 | | `procarray.c` | 快照和旧版本 | `storage/ipc/procarray.c` |
 | | `lock.c` | 行锁、死锁检测 | `storage/lmgr/` |
 | | `ipc.c` | 本机命令行和服务之间的通道 | 无（PostgreSQL 用 Unix 套接字） |
-| `utils/` | `error.c`、`memory.c`、`value.c` | 错误、语句内存、列值 | `utils/` |
+| `utils/` | `error.c`、`memory.c`、`value.c`、`numeric.c`、`datetime.c`、`float.c` | 错误、语句内存、各种类型的值 | `utils/` |
 | `bin/` | `mygres.c`、`mygresd.c` | 命令行、服务入口 | `src/bin` |
 
 `mygres.h` 放磁盘和共享内存里的结构，`nodes.h` 放解析器和执行器用的结构。
 
 ### 与 mini_pg 的关系
 
-分层、多列的表、系统表和行锁表参考了 [mini_pg](https://github.com/jimingkang/mini_pg)。主要差别：
+分层、系统表、行锁表，以及 `PageHeader`、`Slot`、`DataType`、`ColumnDef` 这些数据结构参考了 [mini_pg](https://github.com/jimingkang/mini_pg)。主要差别：
 
 | | mini_pg | mygres |
 |---|---|---|
 | 数据、锁、事务状态 | 在单个进程的私有内存里 | 全部在共享内存里，所有 backend 看到同一份 |
 | 解析器 | 返回写死的结果，不看 SQL 内容 | 真正解析，错误带位置 |
 | 旧版本 | 每行带 `xmin`/`xmax`，旧行留在表里 | 每行带 `xmin`，旧行移到共享内存的 undo 环 |
-| 类型 | INT4、FLOAT、BOOL、TEXT、DATE | integer、bigint、boolean、text |
+| 类型 | INT4、FLOAT、BOOL、TEXT、DATE | 16 种，编号和名字与 PostgreSQL 相同 |
 
 ## 进程和共享内存
 
@@ -60,7 +61,7 @@ postmaster ── mmap(MAP_SHARED | MAP_ANONYMOUS)，然后 fork：
    └─ reaper          postmaster 被杀时清理其余进程
 ```
 
-共享内存约 7 MB：全部的行、B-tree 页、WAL 缓冲、每个 backend 未提交的改动（同时就是行锁）、undo 环、系统表缓存。它没有文件名，只由 fork 继承。一把自旋锁保护它，持锁时不做文件读写。
+共享内存约 14 MB：全部的数据页、B-tree 页、WAL 缓冲、每个 backend 未提交的改动（同时就是行锁）、undo 环、系统表缓存。它没有文件名，只由 fork 继承。一把自旋锁保护它，持锁时不做文件读写。
 
 **自动重启**：任何一个服务进程意外死亡，共享内存都可能停在改了一半的状态。postmaster 会停掉其余进程，丢弃这块内存，从磁盘恢复，再重新启动。已提交的数据不丢，客户端的连接会断开。连续 5 次在 5 秒内又死掉（例如端口被占用），或者恢复失败，就放弃并退出。
 
@@ -91,6 +92,9 @@ psql "host=<rpi-ip> port=5432 user=root dbname=mygres sslmode=disable"
 
 ```sql
 CREATE TABLE users (id integer PRIMARY KEY, name text NOT NULL, age int, ok boolean);
+CREATE TABLE orders (id bigint PRIMARY KEY, code varchar(20) UNIQUE, price numeric(10,2), day date);
+CREATE INDEX ON users (age);
+EXPLAIN SELECT * FROM users WHERE age = 31;
 INSERT INTO users VALUES (1, 'ann', 30, true), (2, 'bob', NULL, false);
 SELECT name, age + 1 AS next FROM users WHERE name LIKE 'a%' OR age IS NULL ORDER BY age DESC LIMIT 10;
 SELECT count(*), sum(age), min(name) FROM users WHERE id BETWEEN 1 AND 100;
@@ -101,17 +105,18 @@ DROP TABLE users;
 
 | | 支持 |
 |---|---|
-| 类型 | `integer`、`bigint`、`boolean`、`text`（也接受 `varchar`，不带长度） |
-| 约束 | `NOT NULL`；`PRIMARY KEY`，只能是一个整数列 |
+| 类型 | `boolean`、`smallint`、`integer`、`bigint`、`real`、`double precision`、`numeric(p,s)`、`text`、`varchar(n)`、`char(n)`、`bytea`、`uuid`、`date`、`time`、`timestamp`、`timestamptz` |
+| 约束 | `NOT NULL`；`UNIQUE`；`PRIMARY KEY`，只能是一个整数列 |
+| 索引 | `CREATE [UNIQUE] INDEX`、`DROP INDEX`；任意类型的单列，每列最多一个 |
 | 运算 | `+ - * / %`、比较、`AND OR NOT`、`IS NULL`、`IN`、`BETWEEN`、`LIKE`、`\|\|`、`::类型`、`CAST` |
-| 函数 | `count sum min max`、`length lower upper`、`version current_database current_schema pg_backend_pid set_config` |
-| 语句 | 上面这些，加上 `BEGIN COMMIT ROLLBACK SET SHOW` |
+| 函数 | `count sum avg min max`、`length octet_length lower upper round`、`pg_typeof gen_random_uuid`、`version current_database current_schema pg_backend_pid set_config` |
+| 语句 | 上面这些，加上 `EXPLAIN BEGIN COMMIT ROLLBACK SET SHOW` |
 | 协议 | 简单查询（一次可发多条）、扩展查询、命名的预备语句、文本和二进制的参数与结果 |
 
 - 整数运算溢出、除以零、类型不符都报错，SQLSTATE 和 PostgreSQL 一致。`NULL` 按三值逻辑处理。
-- 主键条件（`=`、`<`、`BETWEEN`、`IN` 等）变成 B-tree 上的一段范围，只读这一段；其他条件逐行检查。
-- 不支持：JOIN、GROUP BY、子查询、DISTINCT、小数和日期、DEFAULT、UNIQUE、外键、ALTER TABLE、CREATE INDEX、RETURNING、SAVEPOINT。用到时报 `0A000`。
-- `CREATE TABLE` 和 `DROP TABLE` 单独提交，不能放在 `BEGIN` 里。
+- 主键或有索引的列上的条件（`=`、`<`、`BETWEEN`、`IN` 等）变成 B-tree 上的一段范围，只读这一段；其他条件逐行检查。`EXPLAIN` 显示选了哪个索引。没有统计信息，按条件的形状选择。
+- 不支持：JOIN、GROUP BY、子查询、DISTINCT、DEFAULT、外键、ALTER TABLE、多列索引、表达式索引、RETURNING、SAVEPOINT，也没有 `now()`、`interval`、`json` 和数组。用到时报错。
+- `CREATE` 和 `DROP`（表和索引）单独提交，不能放在 `BEGIN` 里。
 
 事务中任何一条语句出错，改动和锁立即放弃，之后的语句都返回 `25P02`，直到 `ROLLBACK`；这时 `COMMIT` 也只会回滚。
 
@@ -119,7 +124,7 @@ DROP TABLE users;
 
 ### 行锁
 
-`UPDATE`、`DELETE`、`INSERT` 和 `SELECT ... FOR UPDATE` 会锁住涉及的主键，直到事务结束。后来的写者睡眠等待；读者从不等待。
+`UPDATE`、`DELETE`、`INSERT` 和 `SELECT ... FOR UPDATE` 会锁住涉及的行，以及加入或去掉的唯一值，直到事务结束。后来的写者睡眠等待；读者从不等待。
 
 等到锁以后，用最新的行重新检查 `WHERE`，再计算新值，所以几个会话同时 `value = value + 1` 不会丢更新。互相等待形成环时，最后加入的那个收到 `40P01`，其他的继续。
 
@@ -127,7 +132,7 @@ DROP TABLE users;
 
 ### 快照和旧版本
 
-提交改掉一行时，旧的行放进 undo 环。快照只是一个事务号：看当前行时，如果它比快照新，就到 undo 环里找旧版本。不需要复制整张表。环里最多 4096 个旧版本；太旧的快照读不到时报 `72000`，不会给出错误的结果。
+提交改掉一行时，旧的行放进 undo 环。快照只是一个事务号：看当前行时，如果它比快照新，就到 undo 环里找旧版本。不需要复制整张表。环的大小是 512 KiB；太旧的快照读不到时报 `72000`，不会给出错误的结果。
 
 | 隔离级别 | 读到什么 | 遇到别人已提交的改动 |
 |---|---|---|
@@ -136,22 +141,24 @@ DROP TABLE users;
 | `REPEATABLE READ` | 第一条查询时的快照 | 要改的行变过：`40001` |
 | `SERIALIZABLE` | 同上 | 再加上提交时检查读过的范围：`40001` |
 
-收到 `40001` 后，客户端应从 `BEGIN` 重做整个事务。`SERIALIZABLE` 最多分别记 32 段读过的范围，再多就把任何改动都当作冲突。
+收到 `40001` 后，客户端应从 `BEGIN` 重做整个事务。`SERIALIZABLE` 最多分别记 32 段读过的范围，再多就把任何改动都当作冲突。通过二级索引读时，记的是整张表。
 
 和 PostgreSQL 不同：这里的 `READ UNCOMMITTED` 真的能读到未提交的数据，PostgreSQL 会按 `READ COMMITTED` 处理。写语句除外，它们总是等已提交的行。
 
 ## 存储
 
-数据目录是 `/var/lib/mygres/base`：
+数据目录是 `/var/lib/mygres/data`，格式版本 5：
 
 | 文件 | 内容 |
 |---|---|
-| `main.db` | 一页文件头，加上 32768 个 128 字节的行，所有表共用 |
+| `main.db` | 一页文件头，加上 1024 个 4 KiB 的数据页，所有表共用 |
 | `main.idx.0`、`main.idx.1` | B-tree 的两份副本，轮流写 |
 | `main.wal`、`main.wal.1` | 只追加的日志，两段轮流用 |
 | `pg_auth` | 登录用户 |
 
-索引的键是（表号，主键）。没有主键的表用内部行号。每个检查点写另一份索引副本，写完后文件头记下它对应的 LSN；启动时只用和 `main.db` 文件头一致的那份，都不一致就从行重建。写副本前先把它的旧文件头作废，否则断电后会出现“旧头加新页”的混合。
+数据页的布局和 PostgreSQL 相同：页头，然后是槽（每行的偏移和长度），行从页尾往前放。行的长度不固定：28 字节行头、NULL 位图、紧挨着的各列。更新后放不下时，行搬到别处，索引跟着改。
+
+所有索引共用一棵 B-tree，键是（表号，列，值，行的键）。第 0 列给出每一行的位置，没有主键的表用内部行号；其他列是二级索引。值只取 8 字节，较长的文本取前缀，取出行之后再核对完整的条件。二级索引不写日志，恢复之后从行重建。每个检查点写另一份索引副本，写完后文件头记下它对应的 LSN；启动时只用和 `main.db` 文件头一致的那份，都不一致就从行重建。写副本前先把它的旧文件头作废，否则断电后会出现“旧头加新页”的混合。
 
 ### 提交
 
@@ -183,7 +190,7 @@ backend（持共享锁）                      leader（不持锁）
 
 ### 从旧版本升级
 
-首次启动时，如果没有新数据库而有旧的 `/var/lib/mygres/main.db`（版本 1 到 3），会自动转换到 `base/`，包括日志里还没写回的提交。旧文件只读不改，确认无误后可以手工删除。键现在是有符号整数，大于 2147483647 的旧键不能转换，会报错并停下。
+首次启动时，如果没有新数据库而有旧的 `/var/lib/mygres/main.db`（版本 1 到 3）或 `/var/lib/mygres/base`（版本 4），会自动转换到 `data/`，包括日志里还没写回的提交。旧文件只读不改，确认无误后可以手工删除。键现在是有符号整数，大于 2147483647 的旧键不能转换，会报错并停下。
 
 ## 测试
 
@@ -195,8 +202,9 @@ tools/powercut/run.sh                  # 在每次扇区写入处断电，再检
 
 ## 限制
 
-- 所有表合计 32768 行，每行的列最多 96 字节，最多 32 张表、每表 16 列。
-- 一个事务最多改或锁 64 行，超过报 `54000`。所以大表要分批 `DELETE`；`DROP TABLE` 不受限制。
+- 所有表合计 4 MiB 数据页；一行放在一页内，各列合计最多 4044 字节；最多 40 张表（含系统表和 `kv`）、每表 16 列；索引条目合计最多 125800。
+- 页内碎片不会整理：删掉几行留下的空闲不相连时，长的行放不进去。
+- 一个事务最多改或锁 64 行，新行合计最多 64 KiB，超过报 `54000`。所以大表要分批 `DELETE`；`DROP TABLE` 不受限制。
 - 最多 12 个 SQL 连接。
 - 正在被别的事务改的表也能 `DROP`；那个事务提交时会报错。
 - 每次提交至少一次 `fsync`，速度由存储卡决定。

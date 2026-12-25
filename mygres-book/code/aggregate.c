@@ -1,9 +1,10 @@
 static int
-aggregate(struct context *c, struct statement *st, struct value *results)
+aggregate(struct context *c, struct statement *st, struct value *results,
+          uint64 *counts)
 {
   for(uint i = 0; i < st->naggregates; i++){
     struct expr *e = st->aggregates[i];
-    struct value v = { 0, 0, 0, 1, 0 }, *r = &results[i];
+    struct value v = { TYPE_BOOL, 0, 0, { 1 }, 0 }, *r = &results[i];
     if(e->left && evaluate(c, e->left, &v) < 0)
       return -1;
     if(v.null)
@@ -13,9 +14,15 @@ aggregate(struct context *c, struct statement *st, struct value *results)
       r->number++;
       break;
     case 's':
-      if(__builtin_add_overflow(r->number, v.number, &r->number))
-        return fail("22003", "bigint out of range");
-      r->null = 0;
+    case 'v':
+      if(r->null){                // the first one
+        if(e->type != TYPE_INT8 && value_cast(&v, e->type, &v) < 0)
+          return -1;
+        v.type = e->type;
+        *r = v;
+      } else if(arithmetic('+', r, &v, r) < 0)
+        return -1;
+      counts[i]++;
       break;
     default: {
       int order = r->null ? 0 : value_compare(&v, r);

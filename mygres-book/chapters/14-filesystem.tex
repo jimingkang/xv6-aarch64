@@ -10,7 +10,7 @@
 
 \section{WAL 也依赖别人}
 
-前几章默认了一件事：\file{main.wal} 写进去的内容，断电后还能读出来。但它是 ext2 文件系统里的一个文件。追加 192 字节之后，文件的长度变了，长度记在 inode 里，inode 在存储卡的另一个扇区。如果数据写好了、长度没有更新，重启后读到的还是旧长度，新的记录就等于不存在。
+前几章默认了一件事：\file{main.wal} 写进去的内容，断电后还能读出来。但它是 ext2 文件系统里的一个文件。追加 112 字节之后，文件的长度变了，长度记在 inode 里，inode 在存储卡的另一个扇区。如果数据写好了、长度没有更新，重启后读到的还是旧长度，新的记录就等于不存在。
 
 所以文件系统也要面对“改多处，中途断电”的问题。xv6-aarch64 给 ext2 加了一个独立的日志，叫 xjournal。于是一条 \code{COMMIT} 要穿过两层日志，如图~\ref{fig:layers}。
 
@@ -27,7 +27,7 @@
     \node[l] at (1,72) {mygres（共享内存）};
     \node[l] at (1,46) {ext2（内核内存）};
     \node[l] at (1,20) {存储卡};
-    \node[b] (rows) at (124,62) {行和脏页标记\\\code{rows[]} \code{dirty[]}};
+    \node[b] (rows) at (124,62) {页和脏页标记\\\code{pages[]} \code{dirty[]}};
     \node[b] (wb) at (52,62) {日志缓冲\\\code{wal_buf[]}};
     \node[b] (xb) at (20,36) {xj 缓冲\\\code{xj.page[]}};
     \node[b] (bc) at (88,36) {块缓存 bcache};
@@ -145,7 +145,7 @@ ext2 的每个写操作都放在 \code{tx_begin()} 和 \code{tx_end()} 之间。
 执行 \code{UPDATE} 并提交，调用链是：
 
 \begin{txtcode}
-tx_commit()                       生成记录，更新 rows[]
+tx_commit()                       生成记录，更新 pages[]
   wait_durable() -> flush_group()
     append_wal()
       pwrite(main.wal)
@@ -168,14 +168,14 @@ tx_commit()                       生成记录，更新 rows[]
     \draw[arr] (a)--(b);
     \foreach \p/\q in {b/c,c/d,d/e} \draw[arr] (\p)--node[lab,above=1pt]{刷盘}(\q);
     \draw[thick] (e.east)--++(4,0) node[lab,above=1pt]{刷盘};
-    \draw[decorate,decoration={brace,amplitude=3pt,mirror}] (1,19)--node[lab,below=4pt,align=center]{断电：长度仍是 1104，读不到新记录\\\code{age = 30}}(70,19);
-    \draw[decorate,decoration={brace,amplitude=3pt,mirror}] (74,19)--node[lab,below=4pt,align=center]{断电：长度能恢复成 1296，再重做 WAL\\\code{age = 31}}(143,19);
+    \draw[decorate,decoration={brace,amplitude=3pt,mirror}] (1,19)--node[lab,below=4pt,align=center]{断电：长度仍是 608，读不到新记录\\\code{age = 30}}(70,19);
+    \draw[decorate,decoration={brace,amplitude=3pt,mirror}] (74,19)--node[lab,below=4pt,align=center]{断电：长度能恢复成 720，再重做 WAL\\\code{age = 31}}(143,19);
   \end{tikzpicture}
   \caption{一次提交的 28 个扇区。最后 \code{fsync()} 还会刷一次，共 5 次}
   \label{fig:commit28}
 \end{figure}
 
-合计 28 个扇区，刷盘 5 次。其中真正属于数据库的只有 192 字节；inode 里变化的只有长度的两个字节，从 \code{50 04}（1104）变成 \code{10 05}（1296）。
+合计 28 个扇区，刷盘 5 次。其中真正属于数据库的只有 112 字节；inode 里变化的只有长度的一个字节，从 \code{60 02}（608）变成 \code{d0 02}（720）。
 
 SQL 的提交点因此有了精确的位置：\textbf{xjournal 的提交记录落盘的时刻}。我们在每一个扇区写完之后各断电一次，重启并读出 \code{age}，结果都和图中的两段一致：
 
@@ -189,10 +189,10 @@ SQL 的提交点因此有了精确的位置：\textbf{xjournal 的提交记录�
     断电发生在 & 卡上的状态 & 重启后 \\
     \midrule
     只改了内存 & 什么都没变 & 30 \\
-    记录已写进块 82 & 192 字节在，但长度还是 1104 & 30 \\
+    记录已写进块 82 & 112 字节在，但长度还是 608 & 30 \\
     描述符和内容已写 & 没有提交记录，xj 日志作废 & 30 \\
     \textbf{提交记录已写} & 新的长度在 xj 日志里 & xj 补上长度，WAL 重做，31 \\
-    inode 已写回 & 长度是 1296，\file{main.db} 仍是旧值 & WAL 重做，31 \\
+    inode 已写回 & 长度是 720，\file{main.db} 仍是旧值 & WAL 重做，31 \\
     检查点进行中的任意时刻 & 数据页、文件头可能写了一半 & 31 \\
     \bottomrule
   \end{tabularx}
@@ -202,7 +202,7 @@ SQL 的提交点因此有了精确的位置：\textbf{xjournal 的提交记录�
 
 如果追加的位置落在一个空的日志段里，还要分配一个数据块，改动位图、组描述符和超级块，一共是 70 个扇区。
 
-在另一组测量中，一次只有少量脏页的检查点依次写数据页、作废索引文件头、索引页、索引文件头、\file{main.db} 文件头，最后截断日志段。这是六次文件操作，共 194 个扇区，刷盘 30 次。相比之下，一次提交便宜得多，这就是不在提交时写数据文件的理由。
+随后的检查点依次写数据页、作废索引文件头、索引页、索引文件头、\file{main.db} 文件头，最后截断日志段。这是六次文件操作，共 320 个扇区，刷盘 30 次，其中一部分用来给第一次写到的页分配块。相比之下，一次提交便宜得多，这就是不在提交时写数据文件的理由。
 
 \section{一次截断写了什么}
 \label{sec:truncate}
@@ -236,7 +236,7 @@ run_checkpoint()
       56/1/{块位图\\块 2}/{扇区 9--16：第 10 字节\\\code{3b}，块 82 空闲}/{\code{3f}，块 82 占用},
       41/2/{组描述符\\块 1}/{扇区 17：\\空闲块 939}/{空闲块 938},
       26/3/{超级块\\块 0}/{扇区 18：\\空闲块 939}/{空闲块 938},
-      11/4/{ino 18\\块 5}/{扇区 19：长度 0，\\没有数据块}/{长度 1296，\\数据块 82}}
+      11/4/{ino 18\\块 5}/{扇区 19：长度 0，\\没有数据块}/{长度 720，\\数据块 82}}
     {
       \node[t] at (21,\y) {\name};
       \node[n] (n\i) at (43,\y) {\new};

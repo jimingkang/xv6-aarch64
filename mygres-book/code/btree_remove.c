@@ -1,12 +1,15 @@
 void
-btree_remove(struct shm_state *s, uint32 table, uint64 key)
+btree_remove(struct shm_state *s, struct bt_key *key)
 {
   struct bt_path path;
-  bt_descend(s, table, key, &path);
+  bt_descend(s, key, &path);
   if(!path.found)
     return;
   uint d = path.depth - 1;
-  s->index.nitems--;
+  if(key->column)
+    s->index.nsecondary--;
+  else
+    s->index.nitems--;
   for(;; d--){
     struct bt_page *p = &s->index_pages[path.page[d]];
     uint pos = path.pos[d];
@@ -24,7 +27,7 @@ btree_remove(struct shm_state *s, uint32 table, uint64 key)
     struct bt_page *p = &s->index_pages[old];
     if(p->leaf || p->nitems != 1)
       break;
-    s->index.root = p->items[0].ptr;
+    s->index.root = bt_ptr(&p->items[0]);
     bt_free(s, old);
   }
 }

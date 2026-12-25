@@ -8,8 +8,8 @@
 \author{Jiming Kang}
 \institute{xv6-aarch64 项目}
 \date{2026 年 12 月}
-\version{1.0}
-\bioinfo{源码}{xv6-aarch64，分支 rpi3-java，提交 05d4891，目录 user/mygres}
+\version{2.0}
+\bioinfo{源码}{xv6-aarch64，分支 rpi3-java，目录 user/mygres}
 \extrainfo{从一条 SQL 的文本，到存储卡上断电也不会丢的字节。}
 
 \setcounter{tocdepth}{2}
@@ -86,33 +86,50 @@
 \colorlet{hv}{violet!20}\colorlet{hr}{red!16}\colorlet{hk}{gray!16}
 \newcommand{\hb}[2]{{\setlength{\fboxsep}{1.2pt}\colorbox{#1}{\texttt{\footnotesize\strut #2}}}}
 
+% 不编号的部分，编号的五个部分与 PostgreSQL 14 Internals 一致。
+\newcommand{\frontpart}[1]{\cleardoublepage\phantomsection\part*{\textcolor{structurecolor}{#1}}\addcontentsline{toc}{part}{#1}}
+
 \begin{document}
 \maketitle
 \frontmatter
 \include{chapters/00-preface}
 \tableofcontents
 \mainmatter
-\part{总体结构}
+\frontpart{引言}
 \include{chapters/01-overview}
-\include{chapters/02-process}
-\part{处理一条 SQL}
-\include{chapters/03-protocol}
-\include{chapters/04-parser}
-\include{chapters/05-executor}
-\part{数据与并发}
-\include{chapters/06-storage}
-\include{chapters/07-btree}
-\include{chapters/08-mvcc}
-\include{chapters/09-locks}
-\part{断电也不丢}
+\include{chapters/02-data}
+\include{chapters/03-process}
+\include{chapters/04-protocol}
+\part{隔离与 MVCC}
+\include{chapters/05-isolation}
+\include{chapters/06-pages}
+\include{chapters/07-snapshot}
+\include{chapters/08-vacuum}
+\part{缓冲与 WAL}
+\include{chapters/09-buffer}
 \include{chapters/10-wal}
 \include{chapters/11-checkpoint}
 \include{chapters/12-recovery}
-\include{chapters/13-filesystem}
-\include{chapters/14-bytes}
-\part{验证与展望}
-\include{chapters/15-testing}
-\include{chapters/16-postgres}
+\include{chapters/13-walmodes}
+\include{chapters/14-filesystem}
+\include{chapters/15-bytes}
+\part{锁}
+\include{chapters/16-rellocks}
+\include{chapters/17-rowlocks}
+\include{chapters/18-misclocks}
+\include{chapters/19-memlocks}
+\part{查询执行}
+\include{chapters/20-stages}
+\include{chapters/21-plan}
+\include{chapters/22-tableaccess}
+\include{chapters/23-indexaccess}
+\include{chapters/24-joinsort}
+\part{索引类型}
+\include{chapters/25-btree}
+\include{chapters/26-otherindex}
+\frontpart{验证与展望}
+\include{chapters/27-testing}
+\include{chapters/28-postgres}
 \appendix
 \include{chapters/a-reference}
 \nocite{*}

@@ -1,0 +1,96 @@
+\chapter{选择计划}
+\label{ch:plan}
+
+\begin{introduction}
+  \item 同一条 SQL 可以有几种做法
+  \item PostgreSQL 靠统计信息估算
+  \item 没有统计信息时怎样选
+  \item 用 EXPLAIN 看结果
+\end{introduction}
+
+\section{为什么要选择}
+
+\code{SELECT * FROM users WHERE age = 31} 至少有两种做法：把整张表看一遍，或者从 \code{age} 的索引里找。哪种更快，要看有多少行符合。
+
+如果一万行里只有三行，索引快得多。如果有一半符合，反而是全表扫描更快：走索引，每一行都要在 B-tree 里多找一次，而且跳来跳去；全表扫描只需要顺着读。
+
+SQL 只说要什么，不说怎么做。选择做法的部分叫\textbf{优化器}。
+
+\section{PostgreSQL 的统计信息}
+
+PostgreSQL 会定期抽样每张表（\code{ANALYZE}），把结果存在 \code{pg_statistic} 里：有多少行，每列有多少种不同的值，最常见的值各占多少，其余的值怎样分布。
+
+有了这些，就能估算“\code{age = 31} 大约有 200 行”，再给每种做法算一个\textbf{代价}：读多少页，处理多少行。最后选代价最小的。估算可能很不准，尤其是几个条件互相关联时，这是慢查询最常见的原因。
+
+\section{mygres 的规则}
+\label{sec:plan}
+
+mygres 没有统计信息，只看条件的\textbf{形状}：
+
+\src{plan_range}
+
+对主键和每个有索引的列，都算一次“满足条件的值落在哪个范围”，然后打分：
+
+\begin{center}
+\small
+\begin{tabular}{@{}rll@{}}
+  \toprule
+  分数 & 范围 & 例子 \\
+  \midrule
+  5 & 空的，不可能有结果 & \code{id > 5 AND id < 3} \\
+  4 & 一个值 & \code{id = 5} \\
+  3 & 两端都有限制 & \code{age BETWEEN 20 AND 30} \\
+  2 & 一端有限制 & \code{age > 60} \\
+  0 & 没有限制，全表扫描 & \code{age + 1 = 32} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+分数最高的获胜，相同时主键优先，因为它少一次查找。
+
+这个规则会犯错：\code{age > 0} 几乎包含所有的行，它仍会选择索引。但全部数据都在内存里，选错的代价只是慢一两倍，不像从磁盘读那样慢几百倍。
+
+\Needspace{14\baselineskip}
+\subsection{从条件到范围}
+
+\src{column_range}
+
+规则很少：
+
+\begin{itemize}
+  \item \code{id = 5} 得到 $[5, 5]$，\code{id > 5} 得到 $[6, \infty)$；
+  \item \code{AND} 取交集，\code{OR} 取能包住两边的最小范围；
+  \item 其他条件一律当作“全部”。
+\end{itemize}
+
+例如 \code{id > 10 AND id < 20 AND name = 'ann'}，三个条件对 \code{id} 的范围是 $[11,\infty)$、$(-\infty,19]$ 和全部，交集是 $[11,19]$，只需读最多 9 行。
+
+最重要的一点是：\textbf{范围可以偏大，但绝不能偏小}。偏大只是多读几行，因为每一行之后还会用完整的条件再检查一遍；偏小就会漏掉本该返回的行，而且不报错。\code{id = 1 OR id = 1000} 得到 $[1,1000]$，多读了很多行，但结果正确。
+
+条件里的列必须单独站在一边。\code{age + 1 = 32} 虽然等价于 \code{age = 31}，但程序不会解方程，所以用不上索引。PostgreSQL 也一样，这是写 SQL 时值得记住的一点。
+
+\section{EXPLAIN}
+
+\code{EXPLAIN} 只显示计划，不执行。\code{users} 的 \code{age} 列有普通索引，\code{name} 列有名为 \code{by_name} 的唯一索引：
+
+\begin{txtcode}
+EXPLAIN SELECT * FROM users WHERE id = 5;
+ Index Scan using users_pkey on users
+EXPLAIN SELECT * FROM users WHERE age = 31;
+ Index Scan using users_age_idx on users
+EXPLAIN SELECT * FROM users WHERE name = 'u7';
+ Index Scan using by_name on users
+EXPLAIN SELECT * FROM users WHERE age + 1 = 32;
+ Seq Scan on users
+EXPLAIN UPDATE users SET ok = false WHERE age > 60 AND id = 3;
+ Index Scan using users_pkey on users
+\end{txtcode}
+
+格式和 PostgreSQL 的第一行相同，但没有代价和行数，因为没有估算过。
+
+\begin{problemset}
+  \item \code{column_range()} 没有处理 \code{NOT}。\code{NOT id < 5} 目前会扫描全表。加上它，并说明为什么 \code{NOT (id = 5)} 不能变成一个范围。
+  \item 让 \code{id IN (1, 1000)} 只读两行。提示：范围可以变成范围的列表。
+  \item \code{name LIKE 'an\%'} 可以变成索引上的一段。范围的两端是什么？
+  \item 给每张表记一个行数，给每个索引记一个“不同的值有几个”。怎样在提交时维护？用它们改进 \code{plan_range()}。
+\end{problemset}

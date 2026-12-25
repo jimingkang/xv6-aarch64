@@ -1,5 +1,5 @@
 static void
-bt_descend(struct shm_state *s, uint32 table, uint64 key, struct bt_path *path)
+bt_descend(struct shm_state *s, struct bt_key *key, struct bt_path *path)
 {
   uint page = s->index.root;
   path->depth = 0;
@@ -9,14 +9,14 @@ bt_descend(struct shm_state *s, uint32 table, uint64 key, struct bt_path *path)
     uint lo = 0, hi = p->nitems, d = path->depth++;
     while(lo < hi){
       uint mid = (lo + hi) / 2;
-      if(bt_compare(&p->items[mid], table, key) < 0)
+      if(bt_compare(&p->items[mid], key) < 0)
         lo = mid + 1;
       else
         hi = mid;
     }
     path->page[d] = page;
     path->pos[d] = lo;
-    path->found = lo < p->nitems && bt_compare(&p->items[lo], table, key) == 0;
+    path->found = lo < p->nitems && bt_compare(&p->items[lo], key) == 0;
     if(p->leaf)
       return;
     // The first child also takes everything below its key.
@@ -25,6 +25,6 @@ bt_descend(struct shm_state *s, uint32 table, uint64 key, struct bt_path *path)
     path->pos[d] = lo;
     if(lo + 1 < p->nitems)
       path->upper = &p->items[lo + 1];
-    page = p->items[lo].ptr;
+    page = bt_ptr(&p->items[lo]);
   }
 }

@@ -1,0 +1,66 @@
+\chapter{其他索引类型}
+\label{ch:otherindex}
+
+\begin{introduction}
+  \item B-tree 解决不了什么问题
+  \item 哈希、GiST、SP-GiST、GIN 和 BRIN 各自的思路
+  \item 怎样选择
+\end{introduction}
+
+B-tree 依靠\textbf{顺序}。能排成一队的值，它都能处理：等于、大于、小于、范围。但有些问题没有顺序可言：哪些文章包含“数据库”这个词？离我最近的加油站在哪里？PostgreSQL 为它们准备了另外五种索引。mygres 只有 B-tree，写 \code{USING hash} 会得到 \code{0A000}。这一章只介绍思路，好知道什么时候需要它们。
+
+\section{哈希}
+
+把值算成哈希码，按哈希码分到桶里。查找时算一次哈希，直接去那个桶。只支持等于，不支持范围和排序。
+
+它的优势是条目固定为 4 字节的哈希码加 tid，与值的长度无关，所以很长的字符串也能建出小的索引。多数情况下 B-tree 同样快，而且用途更广，因此哈希索引用得不多。
+
+mygres 的唯一值锁用到了同样的想法：\code{value_hash()} 把任意长的值变成 64 位，冲突只会带来多余的等待（第~\ref{sec:valuelock} 节）。
+
+\section{GiST 和 SP-GiST}
+
+两者都是框架，由具体的类型填入规则。
+
+\textbf{GiST} 是平衡树，内部节点存的是“能包住下面所有东西的外壳”。对地图上的点，外壳是矩形，这就是 R 树。查“这个区域里有什么”，就只进入与区域相交的矩形。不同的外壳可以重叠，所以可能要走多条路。它还支持“最近的 10 个”和排他约束，例如同一间会议室的预约时间不能重叠。
+
+\textbf{SP-GiST} 把空间切成\textbf{互不重叠}的部分，例如四叉树、前缀树。每次只走一条路，但树可能不平衡。适合点、IP 地址、有公共前缀的字符串。
+
+\section{GIN}
+
+前面几种都是一行对应一个条目。但一篇文章有很多词，一个数组有很多元素。GIN 是\textbf{倒排索引}：每个词一个条目，后面跟着包含它的所有行。书末的索引就是这种结构。
+
+它用于全文搜索、数组和 JSON。查找快，更新慢，因为插入一行要改动许多条目。所以它先把新的改动放进一个待处理列表，攒多了再一起合并。
+
+\section{BRIN}
+
+它不记录每一行，只记录\textbf{每一段页的最小值和最大值}。查询时跳过不可能的段，剩下的逐行检查。
+
+一张 1 TB 的表，BRIN 索引可能只有几 MB。条件是数据的物理顺序和值的顺序大致相同，例如只在末尾追加的日志表，时间总是越来越大。
+
+\section{比较}
+
+\begin{table}[htbp]
+  \centering
+  \caption{PostgreSQL 的六种索引}
+  \label{tab:sixindexes}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXll@{}}
+    \toprule
+    索引 & 适合 & 大小 & 能否保证唯一 \\
+    \midrule
+    B-tree & 等于、范围、排序 & 中 & 能 \\
+    Hash & 只有等于，值很长 & 中 & 不能 \\
+    GiST & 空间、范围、最近邻 & 较大 & 用排他约束 \\
+    SP-GiST & 不重叠的划分，前缀 & 中 & 不能 \\
+    GIN & 一行有多个元素：全文、数组、JSON & 视内容而定 & 不能 \\
+    BRIN & 很大、按顺序追加的表 & 极小 & 不能 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+拿不准就用 B-tree。
+
+\begin{problemset}
+  \item 在 mygres 中实现哈希索引，最省事的办法是什么？提示：条目里的键换成 \code{value_hash()}，仍然放在 B-tree 里。\code{column_range()} 要怎样改？
+  \item mygres 的行按空位存放，物理顺序和主键无关。BRIN 对它有用吗？
+\end{problemset}

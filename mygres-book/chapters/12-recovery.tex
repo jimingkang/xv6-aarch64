@@ -19,9 +19,9 @@ mygres 没有“上次是否正常关闭”的标志。每次启动都执行同�
 步骤是：
 
 \begin{enumerate}
-  \item 读 \file{main.db} 的文件头和全部的行；
+  \item 读 \file{main.db} 的文件头和全部的页；
   \item 读入匹配的索引副本，没有就重建；
-  \item 从 \code{checkpoint_lsn} 开始重做日志；
+  \item 从 \code{checkpoint_lsn} 开始重做日志，再从行重建二级索引；
   \item 核对每一行、每个索引条目和总行数；
   \item 做一次检查点，清空日志；
   \item 把 \code{ready} 设为 1，开放使用。
@@ -37,9 +37,11 @@ mygres 没有“上次是否正常关闭”的标志。每次启动都执行同�
 
 有两个问题要想清楚。
 
-\textbf{有些页已经是新的，再重做一遍会不会出错？}例如检查点写了一半数据页，文件头还没更新。这时日志要从头重做，而有些行已经是最终的样子。因为记录的内容是“这个槽位变成这一行”，重复执行没有影响。中途内容可能暂时倒退回较旧的版本，但日志重做到末尾时，每一行都会是最新的。
+\textbf{有些页已经是新的，再重做一遍会不会出错？}例如检查点写了一半数据页，文件头还没更新。这时日志要从头重做，而有些行已经是最终的样子。因为记录的内容是“这一页的这个槽变成这一行”，重复执行没有影响。中途内容可能暂时倒退回较旧的版本，但日志重做到末尾时，每一行都会是最新的。
 
-\textbf{为什么索引看操作的类型，而不看槽位里原来的内容？}同样因为行可能已经是新的。假设日志中第 5 条删除了某行，第 8 条在同一槽位插入另一行，而数据页已经是第 8 条之后的样子。重做第 5 条时，如果从槽位里的旧行去推断该删哪个键，就会删错。记录里直接写明了要删除的键，就没有这个问题。
+\textbf{重做时为什么不看槽里原来的行？}同样因为行可能已经是新的。假设日志中第 5 条删除了某行，第 8 条在同一个槽插入另一行，而数据页已经是第 8 条之后的样子。重做第 5 条时，如果从槽里的行去推断该删哪个键，就会删错。记录里直接写明了要删除的键，就没有这个问题。
+
+这也是代码中 \code{if(s->ready)} 的原因。正常提交时 \code{ready} 是 1，页里的旧行可信，可以拿来存进 undo、更新二级索引。重做时是 0，旧行不可信，这两件事都不做：undo 不需要，因为没有快照能活过重启；二级索引最后一次性重建。
 
 \section{日志在哪里结束}
 
@@ -71,21 +73,21 @@ mygres 没有“上次是否正常关闭”的标志。每次启动都执行同�
 
 \textbf{读取出错}绝不能当成“日志到此结束”。最早的版本犯过这个错误：一次临时的读失败，就让已提交的事务消失了。
 
-下面是三次实验的结果。先提交三个事务，日志是 576 字节，三条记录各 192 字节，最后的值是 2。杀掉服务，改动日志，再启动：
+下面是三次实验的结果。先提交三个事务，日志是 336 字节，三条记录各 112 字节，最后的值是 2。杀掉服务，改动日志，再启动：
 
 \begin{txtcode}
-去掉最后 100 字节：
-  mygres: discard incomplete WAL tail, 92 bytes
-  mygres: WAL REDO records=2 lsn=290640..291024 tx=1512
+去掉最后 60 字节：
+  mygres: discard incomplete WAL tail, 52 bytes
+  mygres: WAL REDO records=2 lsn=112..336 tx=3
   值是 1，即前两个事务的结果
 
 翻转最后一条记录中的一个位：
-  mygres: discard incomplete WAL tail, 192 bytes
-  mygres: WAL REDO records=2 lsn=290640..291024 tx=1512
+  mygres: discard incomplete WAL tail, 112 bytes
+  mygres: WAL REDO records=2 lsn=112..336 tx=3
   值是 1
 
 翻转第二条记录中的一个位：
-  mygres: WAL segment 0 is corrupt at offset=192
+  mygres: WAL segment 0 is corrupt at offset=112
   mygres: recovery failed; database files left for inspection
 \end{txtcode}
 
@@ -119,24 +121,24 @@ UPDATE users SET age = 99 WHERE id = 1;     -- 不提交
 此时磁盘上的状态是：
 
 \begin{txtcode}
-main.db     文件头：事务 0，0 行，checkpoint_lsn 0      （所有的行都是空的）
+main.db     文件头：事务 0，0 行，checkpoint_lsn 0      （所有的页都是空的）
 main.idx.0  LSN 0，空的树
-main.wal    1296 字节，3 条记录
+main.wal    720 字节，3 条记录
 main.wal.1  0 字节
 \end{txtcode}
 
 已经提交的数据，在 \file{main.db} 里一行都没有，全在日志中。没有提交的 \code{age = 99} 在哪里都找不到。重新启动：
 
 \begin{txtcode}
-mygres: WAL REDO records=3 lsn=0..1296 tx=3
+mygres: WAL REDO records=3 lsn=0..720 tx=3
 \end{txtcode}
 
 \begin{txtcode}
-main.db     文件头：事务 3，7 行，checkpoint_lsn 1296
-            槽位 0     pg_class 的 1 行
-            槽位 1-4   pg_attribute 的 4 行
-            槽位 5-6   users 的 2 行：(1, ann, 31, t)  (2, bob, NULL, f)
-main.idx.1  LSN 1296，1 个叶子，7 个条目
+main.db     文件头：事务 3，7 行，checkpoint_lsn 720
+            页 0，槽 0     pg_class 的 1 行
+            页 0，槽 1-4   pg_attribute 的 4 行
+            页 0，槽 5-6   users 的 2 行：(1, ann, 31, t)  (2, bob, NULL, f)
+main.idx.1  LSN 720，1 个叶子，7 个条目
 main.wal    0 字节
 main.wal.1  0 字节
 \end{txtcode}
@@ -183,7 +185,7 @@ mygres 两者都不需要，因为未提交的改动从来没有写到磁盘。�
 
 \begin{problemset}
   \item 恢复开始时如果 \file{main.idx.0} 和 \file{main.idx.1} 都被删除，会怎样？试一试。
-  \item 在哪些情况下，恢复会重做已经写进 \file{main.db} 的记录？为什么不能简单地根据每一行的 \code{txid} 判断并跳过？
+  \item 在哪些情况下，恢复会重做已经写进 \file{main.db} 的记录？为什么不能简单地根据每一行的 \code{xmin} 判断并跳过？
   \item 构造一个例子，说明“遇到读不通的地方就停下并当作日志结尾”会丢失已提交的数据。
-  \item 恢复要读全部 4 MiB 的行并逐行计算校验和。如果数据库有 4 TiB，这种做法就不可行。PostgreSQL 在什么时候检查页的校验和？
+  \item 恢复要读全部 4 MiB 的页并逐行计算校验和。如果数据库有 4 TiB，这种做法就不可行。PostgreSQL 在什么时候检查页的校验和？
 \end{problemset}

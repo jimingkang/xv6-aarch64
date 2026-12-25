@@ -1,12 +1,11 @@
-\chapter{预写日志与组提交}
+\chapter{预写日志}
 \label{ch:wal}
 
 \begin{introduction}
   \item 没有 WAL 会出什么问题
   \item WAL 怎样解决这些问题
   \item 日志记录与 LSN
-  \item 组提交：几个人共用一次 fsync
-  \item 写日志失败怎么办
+  \item 提交时发生了什么
 \end{introduction}
 
 \section{为什么需要 WAL}
@@ -52,7 +51,7 @@
     页只写了一半 & 一页有 8 个扇区，只写完前几个 & 同一页里新旧混杂 \\
     表和索引对不上 & 行写好了，索引页还没写 & 按主键查不到这一行，或查到错误的行 \\
     已提交的数据丢失 & 为了快，先回复成功，以后再写数据页 & 客户端以为成功，重启后却没有 \\
-    提交很慢 & 为了不丢，每次提交都等所有数据页写完 & 改一行只有 128 字节，却要写整页，再加索引页 \\
+    提交很慢 & 为了不丢，每次提交都等所有数据页写完 & 改一行只有几十个字节，却要写整页，再加索引页 \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -84,7 +83,7 @@
     \midrule
     事务只做了一半 & 甲、乙两处改动在同一条记录里。记录完整，两处都重做；记录残缺，两处都不做 \\
     页只写了一半 & 记录里有完整的行，重做时覆盖掉混杂的内容 \\
-    表和索引对不上 & 重做一行时同时更新索引 \\
+    表和索引对不上 & 重做时同时更新主键的索引，其他索引在重做之后重建 \\
     已提交的数据丢失 & 日志落盘以后才回复成功 \\
     提交很慢 & 提交只等日志：一次追加，一次 \code{fsync()}。数据页留给检查点，攒很久再写 \\
     \bottomrule
@@ -134,12 +133,12 @@ mygres 最早的版本是个反例。它也先写日志，但每次提交还要�
 
 \src{wal_record}
 
-一条记录就是一个事务，记录头 48 字节，每改一行加 144 字节。\code{INSERT} 两行的那条记录有 $48+2\times144=336$ 字节，它的开头是：
+一条记录就是一个事务，记录头 48 字节，每改一行加 16 字节的操作头和完整的新行，凑成 16 的倍数。\code{INSERT} 两行的那条记录有 $48+64+64=176$ 字节，它的开头是：
 
 \begin{txtcode}
-4c 57 59 4d  50 01 00 00  00 03 00 00 00 00 00 00
+4c 57 59 4d  b0 00 00 00  b0 01 00 00 00 00 00 00
 02 00 00 00 00 00 00 00   07 00 00 00 00 00 00 00
-02 00 00 00  cf dc 62 b2  ...
+02 00 00 00  46 aa 01 7c  ...
 \end{txtcode}
 
 \begin{center}
@@ -149,17 +148,17 @@ mygres 最早的版本是个反例。它也先写日志，但每次提交还要�
   成员 & 值 & 含义 \\
   \midrule
   \code{magic} & \code{MYWL} & 这里是一条记录的开始 \\
-  \code{length} & \code{0x150} = 336 & 整条记录的长度 \\
-  \code{lsn} & \code{0x300} = 768 & 它在日志中的位置 \\
+  \code{length} & \code{0xb0} = 176 & 整条记录的长度 \\
+  \code{lsn} & \code{0x1b0} = 432 & 它在日志中的位置 \\
   \code{txid} & 2 & 事务号 \\
   \code{target_count} & 7 & 事务之后总共有 7 行（含系统表的 5 行）\\
   \code{nops} & 2 & 改了两行 \\
-  \code{checksum} & \code{b262dccf} & 覆盖整条记录 \\
+  \code{checksum} & \code{7c01aa46} & 覆盖整条记录 \\
   \bottomrule
 \end{tabular}
 \end{center}
 
-每个操作记下行的槽位和\textbf{改完之后的整行}。记“\code{age} 变成 31”，而不是“\code{age} 加 1”，这一点很关键：重做两遍，结果和做一遍相同。恢复过程本身也可能断电，再来一次就行。这种性质叫\textbf{幂等}。
+每个操作记下行原来的 tid、新的 tid、在页内的偏移和\textbf{改完之后的整行}。删除时没有新行，只留下行头。记“\code{age} 变成 31”，而不是“\code{age} 加 1”，这一点很关键：重做两遍，结果和做一遍相同。恢复过程本身也可能断电，再来一次就行。这种性质叫\textbf{幂等}。
 
 \subsection{没有单独的提交记录}
 
@@ -170,10 +169,10 @@ PostgreSQL 边执行语句边写日志，事务的改动分散在很多条记录
 LSN（日志序号）是记录在“无限长的日志”中的字节位置。日志文件会被清空重用，LSN 却只增不减：
 
 \begin{txtcode}
-CREATE TABLE users ...     lsn    0，768 字节（1 行 pg_class + 4 行 pg_attribute）
-INSERT INTO users ...      lsn  768，336 字节
-UPDATE users ...           lsn 1104，192 字节
-下一条                      lsn 1296
+CREATE TABLE users ...     lsn   0，432 字节（1 行 pg_class + 4 行 pg_attribute）
+INSERT INTO users ...      lsn 432，176 字节
+UPDATE users ...           lsn 608，112 字节
+下一条                      lsn 720
 \end{txtcode}
 
 每条记录的 LSN 加长度，正好是下一条的 LSN。恢复时靠它检查有没有缺记录；检查点也用一个 LSN 表示“在此之前的都已写进数据文件”。
@@ -192,95 +191,11 @@ UPDATE users ...           lsn 1104，192 字节
 
 为什么 \code{pwrite()} 之后还要 \code{fsync()}？\code{pwrite()} 只把数据交给操作系统，它可能还在页缓存或存储卡的缓冲里。只有 \code{fsync()} 承诺数据已经写到断电也不会丢的地方。
 
-\subsection{什么时候回复客户端}
-
-规则是：\textbf{日志落盘之后，才回复提交成功}。它不能阻止没写完的事务消失，只保证不会先告诉客户端成功、断电后又反悔。PostgreSQL 默认也是这样（\code{synchronous_commit = on}）。设成 \code{off}，它不等日志落盘就回复，断电可能丢掉最近一小段时间里已经回复成功的事务，但数据库仍然一致。mygres 没有这个选项。
-
-\section{组提交}
-
-\code{fsync()} 要几毫秒，是提交中最慢的一步。如果每个事务各做一次，十个客户端就要排成一队。但一次 \code{fsync()} 写 200 字节和写 2000 字节，时间几乎一样。所以应该让同时到达的事务合成一组，由一个人代表大家写。
-
-\src{wait_durable}
-
-没有专门写日志的进程。每个等待落盘的 backend 都看一眼：没有人在写，就自己来写，称为 leader；有人在写，就睡下。
-
-\begin{figure}[htbp]
-  \centering
-  \begin{tikzpicture}[x=1mm,y=1mm,font=\footnotesize]
-    \draw[arr] (0,-4) -- (136,-4) node[lab,right]{时间};
-    \foreach \y/\n in {32/A,24/B,16/C,8/D} \node[anchor=east] at (-1,\y) {会话 \n};
-    \node[hbox,minimum width=50mm,minimum height=6mm,anchor=west] at (4,32) {A 写日志：A};
-    \node[gbox,minimum width=40mm,minimum height=6mm,anchor=west] at (14,24) {B 入队，睡眠};
-    \node[gbox,minimum width=32mm,minimum height=6mm,anchor=west] at (22,16) {C 入队，睡眠};
-    \node[gbox,minimum width=22mm,minimum height=6mm,anchor=west] at (32,8) {D 入队，睡眠};
-    \node[hbox,minimum width=50mm,minimum height=6mm,anchor=west] at (56,24) {B 写日志：B + C + D};
-    \node[gbox,minimum width=50mm,minimum height=6mm,anchor=west] at (56,16) {睡眠};
-    \node[gbox,minimum width=50mm,minimum height=6mm,anchor=west] at (56,8) {睡眠};
-    \draw[dashed,gray] (54.5,-4) -- (54.5,36); \draw[dashed,gray] (107,-4) -- (107,36);
-    \node[lab] at (54.5,39) {第 1 次 fsync 完成};
-    \node[lab] at (107,39) {第 2 次 fsync 完成，B、C、D 都已提交};
-  \end{tikzpicture}
-  \caption{组提交。A 写日志期间到达的三个事务，由下一次 fsync 一起落盘}
-  \label{fig:groupcommit}
-\end{figure}
-
-leader 执行的是 \code{flush_group()}：
-
-\src{flush_group}
-
-两个日志缓冲轮流使用。leader 写其中一个时放开共享锁，新的提交进入另一个。写完重新加锁，把 \code{durable_txid} 推进到这一组的最后一个事务，并唤醒等待者。
-
-被唤醒的人有两种：自己的事务已经落盘，可以回复客户端；或者自己在下一组，这时没有人在写，于是由他来当下一任 leader。
-
-\subsection{缓冲会不会满}
-
-每个 backend 在自己的事务落盘之前不会开始下一个，所以每人最多有一条记录在途。缓冲按 16 个 backend 乘以最大记录长度分配，永远不会满，也就不需要处理“满了怎么办”。\textbf{能用上限证明不会发生的情况，就不必写代码处理。}
-
-\subsection{效果}
-
-表~\ref{tab:groupcommit} 是开发机上的测量，给每次 \code{fsync()} 加上 5 毫秒延迟来模拟慢速存储，每个客户端连续提交 100 次，各改各的行：
-
-\begin{table}[htbp]
-  \centering
-  \caption{组提交的效果}
-  \label{tab:groupcommit}
-  \small
-  \begin{tabular}{@{}rrrrr@{}}
-    \toprule
-    客户端 & 提交次数 & fsync 次数 & 每次 fsync 的提交 & 每秒提交 \\
-    \midrule
-    1 & 100 & 100 & 1.0 & 169 \\
-    2 & 200 & 200 & 1.0 & 173 \\
-    4 & 400 & 211 & 1.9 & 343 \\
-    8 & 800 & 212 & 3.8 & 682 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-两个客户端时没有任何提升，乍看奇怪，画出来就明白了：A 写日志时 B 入队；A 写完，回复客户端，B 开始写；等 A 的下一个事务到达，B 已经在写，A 只能等下一轮。两人始终错开。一般说来，$n$ 个客户端中一半在写、一半在等，每组约 $n/2$ 个，和表中的数字吻合。
-
-PostgreSQL 有一个参数 \code{commit_delay}，让 leader 先等一小会儿再写，好凑更大的组。它默认关闭，因为在负载不高时只会增加延迟。
-
-\section{写日志失败}
-\label{sec:walfail}
-
-磁盘满了，或者存储卡出错，\code{append_wal()} 失败。此时内存中的行已经是新的，别的事务可能已经在它们上面继续修改。逐个撤销极难保证正确。
-
-mygres 的做法是：这一组全部返回失败，把 \code{ready} 置零，让 checkpointer 从磁盘重建整个内存。这又一次利用了“内存只是缓存”的原则。
-
-但还有一个问题：失败的 \code{pwrite()} 可能实际写进去了一部分，甚至全部。如果留在文件里，下次恢复就会把它当成已提交，而客户端得到的回答是失败。所以失败后要把文件截断回原来的长度：
-
-\begin{itemize}
-  \item 截断成功，返回 $-1$：日志是干净的，可以自动重新加载；
-  \item 截断也失败，返回 $-2$：没有人知道文件里是什么。数据库停止服务，等人执行 \code{mygres recover}。
-\end{itemize}
-
-PostgreSQL 更直接：\code{fsync()} 日志失败就 PANIC，整个服务重启并恢复。它不会重试 \code{fsync()}，因为有些操作系统在 \code{fsync()} 失败后会把脏页标记为干净，第二次调用返回成功，数据其实没有写进去。
+谁来执行这次写入、什么时候回复客户端、失败了怎么办，见第~\ref{ch:walmodes} 章。
 
 \begin{problemset}
   \item 解释为什么“日志先落盘”这条规则只约束顺序，不约束快慢。
-  \item 用 \code{xxd db/base/main.wal} 查看你自己的一次提交，指出事务号、槽位和新值的位置。
-  \item 在 \code{flush_group()} 写文件之前让 leader 睡 2 毫秒，重新测量表~\ref{tab:groupcommit}。哪几行变快，哪几行变慢？
-  \item 增加类似 \code{synchronous_commit = off} 的选项：不等落盘就回复。断电会丢失什么？数据库还是一致的吗？
-  \item 每个操作都保存整行 128 字节，即使只改了一个整数。改成只保存变化的部分，幂等性还成立吗？要增加什么条件？
+  \item 用 \code{xxd main.wal} 查看你自己的一次提交，指出事务号、tid 和新值的位置。
+  \item 每个操作都保存整行，即使只改了一个整数。改成只保存变化的部分，幂等性还成立吗？要增加什么条件？
+  \item 二级索引的改动不写日志。如果写，一条 \code{UPDATE} 的记录要增加什么内容？能换来什么？
 \end{problemset}

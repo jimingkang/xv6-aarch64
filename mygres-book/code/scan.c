@@ -8,7 +8,7 @@ scan(struct database *db, struct transaction *tx, struct statement *st,
     return -1;
   uint kept = 0;
   for(uint i = 0; i < rows->count; i++){
-    int r = matches(c, st, &rows->rows[i]);
+    int r = matches(c, st, rows->rows[i]);
     if(r < 0)
       return -1;
     if(r)
