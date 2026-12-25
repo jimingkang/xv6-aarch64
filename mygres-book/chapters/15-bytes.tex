@@ -80,7 +80,7 @@ UPDATE users SET age = age + 1 WHERE id = 1;    -- 30 变成 31
 
 \section{从整张卡到一行数据}
 
-测试用的卡有 6 MB。图~\ref{fig:zoom} 从整张卡开始，每次放大其中一小段，直到 \code{ann} 那一行。
+测试用的卡有 6 MB。图~\ref{fig:zoom} 从整张卡开始，每次放大其中一小段，直到 \code{ann} 那一行。后面几小节的图逐块显示真实的字节，取自 \file{doc/svg/mygres_zoom.svg}，图中的 ③--⑨ 是那张图里的编号。每一栏都从上往下放大：先是一个块的 8 个扇区，再是其中一个扇区的字节。
 
 \begin{figure}[htbp]
   \centering
@@ -128,164 +128,86 @@ UPDATE users SET age = age + 1 WHERE id = 1;    -- 30 变成 31
 
 超级块记录整个分区，从分区的第 1024 字节开始，也就是扇区 4098。组描述符记录一个“组”。一个块位图有 4096 字节，最多管 $4096\times8=32768$ 块，大的分区要分成很多组；这个分区只有 1024 块，一个组就够了。
 
-\begin{table}[htbp]
+\begin{figure}[!htb]
   \centering
-  \caption{超级块（扇区 4098）和组描述符（扇区 4104）中的主要字段}
-  \label{tab:superbytes}
-  \small
-  \begin{tabular}{@{}rll@{}}
-    \toprule
-    偏移 & 字节 & 含义 \\
-    \midrule
-    \multicolumn{3}{@{}l}{\textbf{超级块}} \\
-    0 & \hb{hk}{00 04 00 00} & inode 总数 1024 \\
-    4 & \hb{hk}{00 04 00 00} & 块总数 1024 \\
-    12 & \hb{hy}{aa 03 00 00} & 空闲块 938 \\
-    16 & \hb{hu}{ea 03 00 00} & 空闲 inode 1002 \\
-    24 & \hb{hk}{02 00 00 00} & 块大小 $1024\times2^2=4096$ 字节 \\
-    56 & \hb{hr}{53 ef} & ext2 的标志 \\
-    88 & \hb{hk}{00 01} & 每个 inode 占 256 字节 \\
-    \midrule
-    \multicolumn{3}{@{}l}{\textbf{组描述符}} \\
-    0 & \hb{hg}{02 00 00 00} & 块位图在块 2 \\
-    4 & \hb{hg}{03 00 00 00} & inode 位图在块 3 \\
-    8 & \hb{hg}{04 00 00 00} & inode 表从块 4 开始 \\
-    12 & \hb{hy}{aa 03} & 空闲块 938 \\
-    14 & \hb{hu}{ea 03} & 空闲 inode 1002 \\
-    16 & \hb{hk}{07 00} & 7 个目录 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+  \includegraphics[width=.43\linewidth]{figure/zoom-super.pdf}\hspace{6mm}
+  \includegraphics[width=.43\linewidth]{figure/zoom-group.pdf}
+  \caption{超级块和组描述符。灰色的 \code{00} 是没有用到的部分}
+  \label{fig:zoomsuper}
+\end{figure}
 
-空闲块数在两处各记了一份，所以释放一个块要同时改两处。这正是截断要改这么多扇区的原因之一。
+图~\ref{fig:zoomsuper} 右边的前 12 字节是三个块号 2、3、4，内核挂载时从这里得知两张位图和 inode 表在哪里。空闲块数在两处各记了一份，所以释放一个块要同时改两处。这正是截断要改这么多扇区的原因之一。
 
 \subsection{块 2 和块 3：两张位图}
 
-位图里一个位管一个对象，1 表示已占用。块位图开头是 10 个 \code{ff}，然后是 \code{3f}。图~\ref{fig:bits} 把这个字节展开，再展开 inode 位图的第 2 字节，它碰巧也是 \code{3f}。
+位图里一个位管一个对象，1 表示已占用。块位图开头是 10 个 \code{ff}，然后是 \code{3f}。图~\ref{fig:zoombits} 下半部分把这个字节展开成 8 个位，再展开 inode 位图的第 2 字节，它碰巧也是 \code{3f}。
 
-\begin{figure}[htbp]
+\begin{figure}[!htb]
   \centering
-  \begin{tikzpicture}[x=1mm,y=1mm,
-      b/.style={draw=structurecolor!70!black,font=\small\ttfamily,minimum width=16mm,minimum height=7mm},
-      d/.style={box,font=\scriptsize,minimum height=10mm,text width=14mm,inner sep=.5pt}]
-    \node[font=\footnotesize\bfseries,anchor=west] at (0,72) {块位图第 10 字节 \code{3f}：块号 = 10 × 8 + 位};
-    \foreach \i/\v/\n/\t/\ca/\cb in {0/0/87/空闲/white/white,1/0/86/空闲/white/white,2/1/85/{\texttt{main.idx.1}}/structurecolor!18/structurecolor!8,3/1/84/{\texttt{main.idx.1}}/structurecolor!18/structurecolor!8,4/1/83/{\texttt{main.db} 行}/structurecolor!18/structurecolor!8,5/1/82/{\texttt{main.wal}}/red!18/red!12,6/1/81/{\texttt{main.db} 头}/structurecolor!18/structurecolor!8,7/1/80/{\texttt{main.idx.0}}/structurecolor!18/structurecolor!8}
-      { \node[b,fill=\ca] (b) at (16+\i*17,63) {\v};
-        \node[d,fill=\cb] (d) at (16+\i*17,47) {块 \n\\\t};
-        \draw[arr] (b)--(d); \node[lab] at (16+\i*17,68) {\the\numexpr7-\i\relax}; }
-    \node[lab,anchor=east] at (6,63) {值}; \node[lab,anchor=east] at (6,68) {位};
-    \node[font=\footnotesize\bfseries,anchor=west] at (0,34) {inode 位图第 2 字节 \code{3f}：编号 = 2 × 8 + 位 + 1};
-    \foreach \i/\v/\n/\t/\ca/\cb in {0/0/24/空闲/white/white,1/0/23/空闲/white/white,2/1/22/{\texttt{pg\_auth}}/structurecolor!18/structurecolor!8,3/1/21/{\texttt{main.idx.1}}/structurecolor!18/structurecolor!8,4/1/20/{\texttt{main.idx.0}}/structurecolor!18/structurecolor!8,5/1/19/{\texttt{main.wal.1}}/structurecolor!18/structurecolor!8,6/1/18/{\texttt{main.wal}}/red!18/red!12,7/1/17/{\texttt{main.db}}/structurecolor!18/structurecolor!8}
-      { \node[b,fill=\ca] (b) at (16+\i*17,25) {\v};
-        \node[d,fill=\cb] (d) at (16+\i*17,9) {ino \n\\\t};
-        \draw[arr] (b)--(d); }
-  \end{tikzpicture}
+  \includegraphics[width=.82\linewidth]{figure/zoom-bitmaps.pdf}
   \caption{两张位图各有一个字节展开。块从 0 编号，inode 从 1 编号，所以公式差 1}
-  \label{fig:bits}
+  \label{fig:zoombits}
 \end{figure}
 
 截断 \file{main.wal} 之后，块 82 对应的位变成 0，字节从 \code{3f} 变成 \code{3b}。inode 位图不变，因为文件只是变空，并没有删除。块 0--67 是超级块、位图和 inode 表自己占的，也标成 1。分区只有 1024 块，位图后面多出来的位全部填 1，免得被分配出去。
 
-\subsection{块 5：inode}
+\subsection{块 4--67：inode 表}
 
-inode 编号不直接等于位置，要算一下。以 \file{main.wal} 的 18 号为例：
+每个文件和目录都有一个 inode，记录“我有多长，内容在哪些块”。一个 inode 占 256 字节，一块放 16 个：块 4 是 ino 1--16，块 5 是 ino 17--32，依此类推。
 
-\begin{txtcode}
-编号从 1 开始         18 - 1 = 17
-一块放 16 个          4096 / 256 = 16，17 / 16 = 1 余 1
-在哪一块              inode 表从块 4 开始，4 + 1 = 块 5
-在块内的偏移          1 * 256 = 256
-在哪个扇区            4096 + 5 * 8 = 4136，从第 256 字节开始
-\end{txtcode}
+查找总要有一个起点。ext2 约定\textbf{根目录固定是 ino 2}，所以它总在 inode 表的第 2 个位置，也就是块 4 的第 256 字节。内核直接读那里，再从根目录一级一级往下找。
 
-那里的字节是：
+图~\ref{fig:zoominodes} 左边从上往下看：先是 inode 表占的块，再是各个目录和文件，最后放大 \file{main.wal} 的 ino 18。inode 里没有文件名，图中的名字来自下一小节的目录。
 
-\begin{center}
-\small
-\begin{tabular}{@{}rll@{}}
-  \toprule
-  扇区内偏移 & 字节 & 含义 \\
-  \midrule
-  256 & \hb{hk}{a4 81} & 普通文件，权限 644 \\
-  260 & \hb{hy}{d0 02 00 00} & 长度 720 \\
-  282 & \hb{hk}{01 00} & 1 个目录项指向它 \\
-  284 & \hb{hk}{08 00 00 00} & 占用 8 个扇区 \\
-  296 & \hb{hv}{52 00 00 00} & 第 1 个数据块是 82 \\
-  300 & \hb{hk}{00 00 00 00} & 没有第 2 个 \\
-  \bottomrule
-\end{tabular}
-\end{center}
+ino 18 的长度 \code{d0 02} 是 720，第一个指针 \code{52} 是块 82。编号不直接等于位置，右边是计算的过程。
 
-inode 里没有文件名。它只说“我有多长，内容在哪些块”。
-
-\begin{table}[htbp]
+\begin{figure}[!htb]
   \centering
-  \caption{数据库目录下的 6 个文件}
-  \label{tab:inodes}
-  \small
-  \begin{tabular}{@{}rlrl@{}}
-    \toprule
-    ino & 文件 & 长度 & 数据块 \\
-    \midrule
-    17 & \file{main.db} & 135168 & 81（文件头），83（第 0 页）\\
-    18 & \file{main.wal} & 720 & 82 \\
-    19 & \file{main.wal.1} & 0 & 没有 \\
-    20 & \file{main.idx.0} & 8192 & 79，80 \\
-    21 & \file{main.idx.1} & 8192 & 84，85 \\
-    22 & \file{pg_auth} & 0 & 没有 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+  \begin{minipage}[t]{.475\linewidth}\vspace{0pt}
+    \includegraphics[width=\linewidth]{figure/zoom-inodes.pdf}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.48\linewidth}\vspace{0pt}
+    \includegraphics[width=\linewidth]{figure/zoom-place.pdf}
+  \end{minipage}
+  \caption{inode 表：根目录、各个文件，最后是 ino 18 的字节}
+  \label{fig:zoominodes}
+\end{figure}
+
+图中没有列出的四个文件是：\file{main.wal.1}（ino 19）和 \file{pg_auth}（ino 22）长度为 0，没有数据块；两份索引 \file{main.idx.0}（ino 20）和 \file{main.idx.1}（ino 21）各有 8192 字节，分别在块 79、80 和块 84、85。
 
 \file{main.db} 的长度是 33 页，却只有 2 个数据块。没有写过的页不占空间，读出来全是 0，正好是“从未使用的页”。这叫\textbf{空洞}。（测试把页数从 1024 改成 32，所以是 32 页加文件头。）
 
 \subsection{目录：从名字到编号}
 
-目录也是文件，内容是一串“名字到 inode 编号”的目录项。\file{/db/data} 在块 78：
+目录也是文件，内容是一串“名字到 inode 编号”的目录项。图~\ref{fig:zoomdir} 左边是 \file{/db/data} 的字节，在块 78；右上是同样内容的表格。每一项依次是：inode 编号 4 字节，本项长度 2 字节，名字长度 1 字节，类型 1 字节，然后是名字。例如第 40 字节的 \code{12 00 00 00} 是 ino 18，\code{10 00} 是长度 16，\code{08} 表示名字有 8 个字母，\code{01} 表示普通文件。
 
-\begin{table}[htbp]
+\begin{figure}[!htb]
   \centering
-  \caption{\file{/db/data} 的目录项}
-  \label{tab:dirents}
-  \small
-  \begin{tabular}{@{}rrrll@{}}
-    \toprule
-    偏移 & ino & 本项长度 & 类型 & 名字 \\
-    \midrule
-    0 & 16 & 12 & 目录 & \code{.} \\
-    12 & 12 & 12 & 目录 & \code{..} \\
-    24 & 17 & 16 & 文件 & \code{main.db} \\
-    40 & 18 & 16 & 文件 & \code{main.wal} \\
-    56 & 19 & 20 & 文件 & \code{main.wal.1} \\
-    76 & 20 & 20 & 文件 & \code{main.idx.0} \\
-    96 & 21 & 20 & 文件 & \code{main.idx.1} \\
-    116 & 22 & 3980 & 文件 & \code{pg_auth} \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-最后一项一直占到块尾：$116+3980=4096$。打开 \file{/db/data/main.wal} 时，就在 inode 和目录之间来回查，直到最后一级：
-
-\begin{figure}[htbp]
-  \centering
-  \begin{tikzpicture}[x=1mm,y=1mm,
-      i/.style={box,font=\footnotesize,minimum height=11mm,text width=27mm},
-      e/.style={i,fill=yellow!18,draw=yellow!55!black}]
-    \node[i] (a) at (15,24) {ino 2，根目录\\数据块 68};
-    \node[e] (b) at (53,24) {块 68\\\code{db} 是 ino 12};
-    \node[i] (c) at (91,24) {ino 12，\file{/db}\\数据块 74};
-    \node[e] (d) at (129,24) {块 74\\\code{data} 是 ino 16};
-    \node[i] (f) at (129,5) {ino 16，\file{/db/data}\\数据块 78};
-    \node[e] (g) at (91,5) {块 78\\\code{main.wal} 是 ino 18};
-    \node[i] (h) at (53,5) {ino 18\\长度 720};
-    \node[gbox,font=\footnotesize,minimum height=11mm,text width=27mm] (k) at (15,5) {块 82\\日志的内容};
-    \foreach \p/\q in {a/b,b/c,c/d,d/f,f/g,g/h,h/k} \draw[arr] (\p)--(\q);
-  \end{tikzpicture}
-  \caption{按路径找到文件的内容}
-  \label{fig:path}
+  \begin{minipage}[t]{.485\linewidth}\vspace{0pt}
+    \includegraphics[width=\linewidth]{figure/zoom-dir.pdf}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.485\linewidth}\vspace{0pt}
+    \includegraphics[width=\linewidth]{figure/zoom-entries.pdf}\\[3mm]
+    \includegraphics[width=\linewidth]{figure/zoom-path.pdf}
+  \end{minipage}
+  \caption{目录 \file{/db/data} 的内容，以及按路径找到文件的过程}
+  \label{fig:zoomdir}
 \end{figure}
 
+打开 \file{/db/data/main.wal} 时，就像右下那样，从根目录开始，在 inode 和目录之间来回查，直到最后一级。蓝色是读 inode，黄色是读目录。
+
 \subsection{块 82 和块 83：同一行存了两份}
+
+找到块号以后，就到了 mygres 自己的数据。图~\ref{fig:zoomrow} 左边是 \file{main.wal} 里 \code{UPDATE} 的那条记录，右边是 \file{main.db} 的第 0 页：先是页头和 7 个槽，再是槽 5 指向的行。
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=.97\linewidth]{figure/zoom-row.pdf}
+  \caption{\code{ann} 这一行，在日志和数据文件里各有一份。左边的数字是文件内偏移，右边的是页内偏移}
+  \label{fig:zoomrow}
+\end{figure}
+
+表~\ref{tab:walbytes} 逐项解释左边的 112 字节。
 
 \begin{table}[htbp]
   \centering
@@ -322,24 +244,11 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
 
 检查点之后，在块 83 的第 3744 字节（扇区 4767 的第 160 字节）可以找到\textbf{完全相同的 43 字节}。日志里存的就是这一行最终的样子，连它在页里的位置也写明了，所以重做非常简单：把它复制到那里，再让第 5 个槽指向它，不需要计算。
 
-块 83 的开头是这一页的目录，第~\ref{ch:pages} 章已经逐字节看过：
-
-\begin{center}
-\small
-\begin{tabular}{@{}rll@{}}
-  \toprule
-  偏移 & 字节 & 含义 \\
-  \midrule
-  0 & \hb{hk}{60 02 00 00 00 00 00 00} & 最后改这一页的记录，LSN 608 \\
-  8 & \hb{hg}{2c 00} \hb{hg}{78 0e} & 空闲空间从 44 到 3704 \\
-  12 & \hb{hk}{07 00} \hb{hk}{07 00} & 7 个槽，7 行 \\
-  36 & \hb{hu}{a0 0e} \hb{hu}{2b 00} & 槽 5：偏移 3744，长 43 \\
-  \bottomrule
-\end{tabular}
-\end{center}
+块 83 的开头是页头和槽，第~\ref{ch:pages} 章已经逐字节看过。页头的 LSN 是 608，正是左边这条记录的 LSN，说明这一页已经包含了它的修改。
 
 日志里没有 \code{UPDATE} 这条 SQL 的文字。从这 112 字节只能看出“事务 3 把第 5 个槽写成这个样子”，看不出原来是 \code{age + 1} 还是 \code{SET age = 31}。
 
+\FloatBarrier
 \section{内存里还有几份}
 
 卡上的内容只是一部分。同一行数据和它周围的元数据，在内存里还有好几份副本，断电时全部丢失：
@@ -507,6 +416,18 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
   \end{tabular}
 \end{table}
 
+图~\ref{fig:zoomfour} 画出第 4 行和第 6 行两个瞬间。
+
+\begin{figure}[!htb]
+  \centering
+  \makebox[\linewidth]{\includegraphics[width=168mm]{figure/zoom-four-1.pdf}}\\[1mm]
+  {\footnotesize （a）提交记录刚刚写到卡上：块缓存和原位都还是旧值}\\[5mm]
+  \makebox[\linewidth]{\includegraphics[width=168mm]{figure/zoom-four-2.pdf}}\\[1mm]
+  {\footnotesize （b）块 2 刚刚写回原位：位图是新的，空闲块数和 ino 18 还是旧的}
+  \caption{截断时的块缓存和四个地方}
+  \label{fig:zoomfour}
+\end{figure}
+
 第 4 行最值得注意：截断已经一定会生效，但是块缓存和卡上的块 2 都还是旧值。第 6 行只写回了一个块，inode 还是旧的，对应上一节的第 11 步。
 
 内存里打开文件的 inode 比它们都晚：\code{ext2truncino()} 返回之后，\code{e2_truncate()} 才执行 \code{ip->size = 0}。如果截断失败，长度就保持不变。
@@ -566,7 +487,7 @@ inode 里没有文件名。它只说“我有多长，内容在哪些块”。
 第 9 步之后，文件头已经声明“720 之前的都在这里”，旧日志全部跳过。数据页不用再写，剩下的工作是写另一份索引、文件头，再清空日志。
 
 \begin{note}
-  仓库里有三张可以在浏览器中操作的图，本章的内容由此而来。\file{doc/svg/mygres_powercut.svg} 可以在 12 步中的任意一步断电，再逐步观察恢复；\file{doc/svg/mygres_zoom.svg} 逐级放大存储卡，并演示截断的八个瞬间。前几章的图~\ref{fig:pc-caches}、\ref{fig:pc-wal} 和 \ref{fig:pc-redo} 就取自第一张图。这两张用的是较早的版本，行的格式不同，块号和数值与本章不同，过程相同。\file{doc/svg/mygres_page_lsn.svg} 用的是现在的版本，分 6 步显示 LSN、日志记录和数据页怎样对应，图~\ref{fig:lsnpage}、\ref{fig:lsnrow} 和 \ref{fig:lsnrecord} 取自这里。
+  仓库里有三张可以在浏览器中操作的图，本章的内容由此而来。\file{doc/svg/mygres_powercut.svg} 可以在 12 步中的任意一步断电，再逐步观察恢复；\file{doc/svg/mygres_zoom.svg} 逐级放大存储卡，并演示截断的八个瞬间。本章的图除图~\ref{fig:zoom} 外都取自这里。前几章的图~\ref{fig:pc-caches}、\ref{fig:pc-wal} 和 \ref{fig:pc-redo} 取自第一张图，它用的是较早的版本，行的格式不同，块号和数值与本章不同，过程相同。\file{doc/svg/mygres_page_lsn.svg} 分 6 步显示 LSN、日志记录和数据页怎样对应，图~\ref{fig:lsnpage}、\ref{fig:lsnrow} 和 \ref{fig:lsnrecord} 取自这里。它和 \file{mygres_zoom.svg} 用的都是现在的版本，画的是同一次 \code{UPDATE}。
 \end{note}
 
 \begin{problemset}

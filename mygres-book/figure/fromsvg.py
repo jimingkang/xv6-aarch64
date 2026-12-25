@@ -12,7 +12,8 @@ SVG = os.path.join(HERE, "../../doc/svg")
 CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 WHOLE = (0, 166, 668, 940)                      # x, y, width, height
 DATABASE = (0, 768, 668, 336)                   # main.wal, main.db and the shared memory
-CUT, LSN = "mygres_powercut.svg", "mygres_page_lsn.svg"
+FOUR = (14, 1404, 1012, 416)                    # the block cache and the four places
+CUT, LSN, ZOOM = "mygres_powercut.svg", "mygres_page_lsn.svg", "mygres_zoom.svg"
 # bn: next step, bc: cut the power; after bc, bn is the next step of the recovery
 FIGURES = {
     "powercut-caches": (CUT, ["bn"] * 5, WHOLE),
@@ -23,6 +24,17 @@ FIGURES = {
     "lsn-record": (LSN, [], (924, 26, 460, 698)),
     "lsn-page": (LSN, [], (10, 844, 668, 626)),
     "lsn-row": (LSN, [], (690, 844, 696, 626)),
+    "zoom-super": (ZOOM, [], (-340, 284, 321, 358)),
+    "zoom-group": (ZOOM, [], (-340, 646, 321, 358)),
+    "zoom-bitmaps": (ZOOM, [], (14, 284, 666, 525)),
+    "zoom-inodes": (ZOOM, [], (703, 284, 314, 518)),
+    "zoom-path": (ZOOM, [], (361, 1194, 318, 194)),
+    "zoom-place": (ZOOM, [], (701, 1194, 318, 194)),
+    "zoom-dir": (ZOOM, [], (18, 831, 324, 360)),
+    "zoom-entries": (ZOOM, [], (18, 1194, 324, 200)),
+    "zoom-row": (ZOOM, [], (358, 831, 664, 360)),
+    "zoom-four-1": (ZOOM, ["bn"] * 3, FOUR),
+    "zoom-four-2": (ZOOM, ["bn"] * 5, FOUR),
 }
 
 def export(name, drawing, clicks, box):
