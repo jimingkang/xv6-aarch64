@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 1068" role="img"><title>LSN、WAL 记录和页里的元组</title><desc>一次 UPDATE 产生的 112 字节日志记录，怎样对应到第 0 页的页头、槽 5 和 43 字节的行，以及 LSN 在恢复时的作用。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.ts{font-size:12px;fill:var(--text-secondary)}.th{font-size:14px;font-weight:500;fill:var(--text-primary)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}.c-gray text{fill:#444441}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}.c-blue text{fill:#0C447C}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}.c-teal text{fill:#085041}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}.c-green text{fill:#27500A}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}.c-amber text{fill:#633806}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}.c-purple text{fill:#3C3489}
+.c-pink rect{fill:#FBEAF0;stroke:#993556}.c-pink text{fill:#72243E}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}.c-coral text{fill:#712B13}
+.c-red rect{fill:#FCEBEB;stroke:#A32D2D}.c-red text{fill:#791F1F}
+.btn{cursor:pointer}.btn rect{fill:var(--bg);stroke:#888780}.btn text{font-size:14px;fill:var(--text-primary)}.btn:hover rect{stroke-width:1.5}.btn.off{opacity:.4;cursor:default}
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}.c-gray text{fill:#F1EFE8}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}.c-blue text{fill:#E6F1FB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}.c-teal text{fill:#E1F5EE}
+.c-green rect{fill:#27500A;stroke:#97C459}.c-green text{fill:#EAF3DE}
+.c-amber rect{fill:#633806;stroke:#EF9F27}.c-amber text{fill:#FAEEDA}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}.c-purple text{fill:#EEEDFE}
+.c-pink rect{fill:#72243E;stroke:#ED93B1}.c-pink text{fill:#FBEAF0}
+.c-coral rect{fill:#712B13;stroke:#F0997B}.c-coral text{fill:#FAECE7}
+.c-red rect{fill:#791F1F;stroke:#F09595}.c-red text{fill:#FCEBEB}
+}
+.big{font-size:18px;font-weight:600;fill:var(--text-primary)}.h{font-size:15px;font-weight:600;fill:var(--text-primary)}.m{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}.mono{font-family:var(--font-mono);font-size:12px}.ts{font-size:13px}
+]]></style>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1L9 5L1 9Z" fill="#BA7517"/></marker><marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1L9 5L1 9Z" fill="#534AB7"/></marker></defs>
+<rect class="bg" width="1040" height="1068"/>
+<text x="40" y="34" class="big" text-anchor="start" >一次 UPDATE：LSN、WAL 记录和页里的元组</text>
+<text x="40" y="56" class="ts" text-anchor="start" >UPDATE users SET age = age + 1 WHERE id = 1，把 (1, 'ann', 30, true) 的 age 改成 31。数字都来自实际运行。</text>
+<text x="40" y="96" class="h" text-anchor="start" >1  日志：LSN 就是字节位置</text>
+<g class="c-gray"><rect x="40.0" y="112" width="475.20000000000005" height="46" rx="3" stroke-width="1"/>
+<text x="277.6" y="130.0" text-anchor="middle" font-size="12" >事务 1：CREATE TABLE</text>
+<text x="277.6" y="148.0" text-anchor="middle" font-size="12" >432 字节</text>
+</g>
+<g class="c-gray"><rect x="515.2" y="112" width="193.60000000000002" height="46" rx="3" stroke-width="1"/>
+<text x="612.0" y="130.0" text-anchor="middle" font-size="12" >事务 2：INSERT 两行</text>
+<text x="612.0" y="148.0" text-anchor="middle" font-size="12" >176 字节</text>
+</g>
+<g class="c-blue"><rect x="708.8000000000001" y="112" width="123.20000000000005" height="46" rx="3" stroke-width="2"/>
+<text x="770.4000000000001" y="130.0" text-anchor="middle" font-size="12" font-weight="600">事务 3：UPDATE</text>
+<text x="770.4000000000001" y="148.0" text-anchor="middle" font-size="12" >112 字节</text>
+</g>
+<rect x="832.0000000000001" y="112" width="167.9999999999999" height="46" fill="none" stroke="var(--text-secondary)" stroke-dasharray="4 3"/>
+<text x="916.0" y="139" class="ts" text-anchor="middle" >下一条从这里写</text>
+<path d="M40.0 158V166" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="40.0" y="181" class="m" text-anchor="start" >0</text>
+<path d="M515.2 158V166" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="515.2" y="181" class="m" text-anchor="middle" >432</text>
+<path d="M708.8000000000001 158V166" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="708.8000000000001" y="181" class="m" text-anchor="middle" >608</text>
+<path d="M832.0000000000001 158V166" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="832.0000000000001" y="181" class="m" text-anchor="middle" >720</text>
+<text x="56.0" y="181" class="ts" text-anchor="start" >← LSN</text>
+<text x="40" y="204" class="ts" text-anchor="start" >新记录的 LSN = 上一条的 LSN + 上一条的长度：432 + 176 = 608，608 + 112 = 720。只增不减，清空日志文件之后也接着往上数。</text>
+<text x="40" y="250" class="h" text-anchor="start" >2  LSN 608 这条记录，共 112 字节</text>
+<path d="M708.8000000000001 188L708.8000000000001 188" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<g class="c-blue"><rect x="40" y="262" width="235" height="156" rx="3" stroke-width="1"/>
+</g>
+<g class="c-blue"><text x="157.5" y="282" text-anchor="middle" font-size="13" font-weight="600">记录头，48 字节</text>
+<text x="56" y="306" class="mono" >magic</text>
+<text x="148" y="306" font-size="13" text-anchor="start" >MYWL</text>
+<text x="56" y="326" class="mono" >length</text>
+<text x="148" y="326" font-size="13" text-anchor="start" >112</text>
+<text x="56" y="346" class="mono" font-weight="700">lsn</text>
+<text x="148" y="346" font-size="13" text-anchor="start" font-weight="700">608</text>
+<text x="56" y="366" class="mono" >txid</text>
+<text x="148" y="366" font-size="13" text-anchor="start" >3</text>
+<text x="56" y="386" class="mono" >nops</text>
+<text x="148" y="386" font-size="13" text-anchor="start" >1</text>
+<text x="56" y="406" class="mono" >checksum</text>
+<text x="148" y="406" font-size="13" text-anchor="start" >整条记录</text>
+</g>
+<g class="c-purple"><rect x="275" y="262" width="185" height="156" rx="3" stroke-width="1"/>
+</g>
+<g class="c-purple"><text x="367.5" y="282" text-anchor="middle" font-size="13" font-weight="600">操作头，16 字节</text>
+<text x="291" y="306" class="mono" >type</text>
+<text x="365" y="306" font-size="13" text-anchor="start" >写入一行</text>
+<text x="291" y="326" class="mono" >old</text>
+<text x="365" y="326" font-size="13" text-anchor="start" >5</text>
+<text x="291" y="346" class="mono" font-weight="700">tid</text>
+<text x="365" y="346" font-size="13" text-anchor="start" font-weight="700">5</text>
+<text x="291" y="366" class="mono" font-weight="700">offset</text>
+<text x="365" y="366" font-size="13" text-anchor="start" font-weight="700">3744</text>
+</g>
+<g class="c-teal"><rect x="460" y="262" width="225" height="156" rx="3" stroke-width="1"/>
+</g>
+<g class="c-teal"><text x="572.5" y="282" text-anchor="middle" font-size="13" font-weight="600">行头，28 字节</text>
+<text x="476" y="306" class="mono" >xmin</text>
+<text x="566" y="306" font-size="13" text-anchor="start" >3</text>
+<text x="476" y="326" class="mono" >key</text>
+<text x="566" y="326" font-size="13" text-anchor="start" >1</text>
+<text x="476" y="346" class="mono" >table</text>
+<text x="566" y="346" font-size="13" text-anchor="start" >17，users</text>
+<text x="476" y="366" class="mono" >checksum</text>
+<text x="566" y="366" font-size="13" text-anchor="start" >整行</text>
+<text x="476" y="386" class="mono" >length</text>
+<text x="566" y="386" font-size="13" text-anchor="start" >15</text>
+</g>
+<g class="c-green"><rect x="685" y="262" width="245" height="156" rx="3" stroke-width="1"/>
+</g>
+<g class="c-green"><text x="807.5" y="282" text-anchor="middle" font-size="13" font-weight="600">列数据，15 字节</text>
+<text x="701" y="306" class="mono" >00 00</text>
+<text x="821" y="306" font-size="13" text-anchor="start" >没有 NULL</text>
+<text x="701" y="326" class="mono" >01 00 00 00</text>
+<text x="821" y="326" font-size="13" text-anchor="start" >id = 1</text>
+<text x="701" y="346" class="mono" >03 61 6e 6e</text>
+<text x="821" y="346" font-size="13" text-anchor="start" >name = ann</text>
+<text x="701" y="366" class="mono" font-weight="700">1f 00 00 00</text>
+<text x="821" y="366" font-size="13" text-anchor="start" font-weight="700">age = 31</text>
+<text x="701" y="386" class="mono" >01</text>
+<text x="821" y="386" font-size="13" text-anchor="start" >ok = 真</text>
+</g>
+<g class="c-gray"><rect x="930" y="262" width="70" height="156" rx="3" stroke-width="1"/>
+</g>
+<g class="c-gray"><text x="965.0" y="282" text-anchor="middle" font-size="13" font-weight="600">填充</text>
+<text x="965.0" y="306" font-size="13" text-anchor="middle" >5 字节</text>
+</g>
+<path d="M462 424V431H928V424" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="709.0" y="449" class="ts" text-anchor="start" >整行 28 + 15 = 43 字节，原样复制</text>
+<text x="40" y="492" class="h" text-anchor="start" >3  第 0 页</text>
+<g class="c-blue"><rect x="40" y="512" width="150" height="74" rx="3" stroke-width="2"/>
+<text x="115.0" y="535.0" text-anchor="middle" font-size="12" font-weight="600">页头，16 字节</text>
+<text x="115.0" y="553.0" text-anchor="middle" font-size="12" >lsn = 608</text>
+<text x="115.0" y="571.0" text-anchor="middle" font-size="12" >7 个槽，7 行</text>
+</g>
+<g class="c-purple"><rect x="190" y="512" width="44" height="74" rx="3" stroke-width="1"/>
+<text x="212.0" y="553.0" text-anchor="middle" font-size="12" >槽 0</text>
+</g>
+<g class="c-purple"><rect x="234" y="512" width="44" height="74" rx="3" stroke-width="1"/>
+<text x="256.0" y="553.0" text-anchor="middle" font-size="12" >槽 1</text>
+</g>
+<g class="c-purple"><rect x="278" y="512" width="44" height="74" rx="3" stroke-width="1"/>
+<text x="300.0" y="553.0" text-anchor="middle" font-size="12" >槽 2</text>
+</g>
+<g class="c-purple"><rect x="322" y="512" width="44" height="74" rx="3" stroke-width="1"/>
+<text x="344.0" y="553.0" text-anchor="middle" font-size="12" >槽 3</text>
+</g>
+<g class="c-purple"><rect x="366" y="512" width="44" height="74" rx="3" stroke-width="1"/>
+<text x="388.0" y="553.0" text-anchor="middle" font-size="12" >槽 4</text>
+</g>
+<g class="c-purple"><rect x="410" y="512" width="44" height="74" rx="3" stroke-width="2"/>
+<text x="432.0" y="553.0" text-anchor="middle" font-size="12" font-weight="600">槽 5</text>
+</g>
+<g class="c-purple"><rect x="454" y="512" width="44" height="74" rx="3" stroke-width="1"/>
+<text x="476.0" y="553.0" text-anchor="middle" font-size="12" >槽 6</text>
+</g>
+<rect x="498" y="512" width="118" height="74" fill="none" stroke="var(--text-secondary)" stroke-dasharray="4 3"/>
+<text x="557" y="546" class="ts" text-anchor="middle" >空闲</text>
+<text x="557" y="564" class="ts" text-anchor="middle" >3660 字节</text>
+<g class="c-gray"><rect x="616" y="512" width="72" height="74" rx="3" stroke-width="1"/>
+<text x="652.0" y="544.0" text-anchor="middle" font-size="12" >bob</text>
+<text x="652.0" y="562.0" text-anchor="middle" font-size="12" >39 字节</text>
+</g>
+<g class="c-green"><rect x="688" y="512" width="112" height="74" rx="3" stroke-width="2"/>
+<text x="744.0" y="544.0" text-anchor="middle" font-size="12" font-weight="600">ann，age = 31</text>
+<text x="744.0" y="562.0" text-anchor="middle" font-size="12" >43 字节</text>
+</g>
+<g class="c-gray"><rect x="800" y="512" width="200" height="74" rx="3" stroke-width="1"/>
+<text x="900.0" y="544.0" text-anchor="middle" font-size="12" >系统表的 5 行</text>
+<text x="900.0" y="562.0" text-anchor="middle" font-size="12" >（表和列的定义）</text>
+</g>
+<path d="M40 586V592" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="40" y="606" class="m" text-anchor="start" >0</text>
+<path d="M190 586V592" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="190" y="606" class="m" text-anchor="middle" >16</text>
+<path d="M498 586V592" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="498" y="606" class="m" text-anchor="middle" >44</text>
+<path d="M616 586V592" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="616" y="606" class="m" text-anchor="middle" >3704</text>
+<path d="M688 586V592" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="688" y="606" class="m" text-anchor="middle" >3744</text>
+<path d="M800 586V592" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="800" y="606" class="m" text-anchor="middle" >3792</text>
+<path d="M1000 586V592" fill="none" stroke="var(--text-secondary)" stroke-width="1.2"/>
+<text x="1000" y="606" class="m" text-anchor="end" >4096</text>
+<path d="M160 418V508" fill="none" stroke="#BA7517" stroke-width="1.8" marker-end="url(#ar)"/>
+<g class="c-amber"><rect x="151" y="431" width="18" height="18" rx="9"/><text x="160" y="444" text-anchor="middle" font-size="11" font-weight="600">1</text></g>
+<text x="177" y="444" class="ts" text-anchor="start" >记下改它的记录</text>
+<path d="M385 418V466H432V508" fill="none" stroke="#BA7517" stroke-width="1.8" marker-end="url(#ar)"/>
+<g class="c-amber"><rect x="376" y="431" width="18" height="18" rx="9"/><text x="385" y="444" text-anchor="middle" font-size="11" font-weight="600">2</text></g>
+<text x="371" y="462" class="ts" text-anchor="end" >tid 5 = 页 0 的槽 5</text>
+<path d="M695.0 431V466H744V508" fill="none" stroke="#BA7517" stroke-width="1.8" marker-end="url(#ar)"/>
+<g class="c-amber"><rect x="686.0" y="436" width="18" height="18" rx="9"/><text x="695.0" y="449" text-anchor="middle" font-size="11" font-weight="600">3</text></g>
+<path d="M432 586V624H744V590" fill="none" stroke="#534AB7" stroke-width="1.6" marker-end="url(#ap)"/>
+<text x="588.0" y="642" class="ts" text-anchor="middle" >槽 5 的内容是“偏移 3744，长 43”，顺着它找到行</text>
+<text x="40" y="670" class="ts" text-anchor="start" >一页固定 4096 字节。提交时先生成日志记录，再改内存里的这一页；日志落盘后才回复客户端。main.db 里的这一页要等检查点才写。</text>
+<text x="40" y="690" class="ts" text-anchor="start" >槽从前往后长，行从后往前放，中间是空闲。行按 8 字节对齐，所以 ann 的 43 字节占 3744 到 3792。</text>
+<text x="40" y="730" class="h" text-anchor="start" >4  三个数字不要混淆</text>
+<g class="c-blue"><rect x="40" y="742" width="310" height="66" rx="3" stroke-width="1"/>
+</g>
+<g class="c-blue"><text x="56" y="780" font-size="16" font-weight="600">LSN = 608</text><text x="168" y="770" font-size="13">日志里的位置</text><text x="168" y="790" font-size="13">这个改动记在日志的哪里</text></g>
+<g class="c-purple"><rect x="365" y="742" width="310" height="66" rx="3" stroke-width="1"/>
+</g>
+<g class="c-purple"><text x="381" y="780" font-size="16" font-weight="600">tid = 5</text><text x="493" y="770" font-size="13">数据文件里的位置</text><text x="493" y="790" font-size="13">这一行放在哪一页、哪个槽</text></g>
+<g class="c-teal"><rect x="690" y="742" width="310" height="66" rx="3" stroke-width="1"/>
+</g>
+<g class="c-teal"><text x="706" y="780" font-size="16" font-weight="600">xmin = 3</text><text x="818" y="770" font-size="13">写它的事务号</text><text x="818" y="790" font-size="13">哪些快照能看见这一行</text></g>
+<text x="40" y="846" class="h" text-anchor="start" >5  LSN 怎样决定断电后重放哪些记录</text>
+<text x="40" y="878" class="th" text-anchor="start" >提交之后</text>
+<path d="M190 874H636.4" fill="none" stroke="var(--text-secondary)" stroke-width="1"/>
+<g class="c-coral"><rect x="190.0" y="864" width="446.4" height="20"/><text x="413.2" y="878" text-anchor="middle" font-size="12">要重放：3 条记录</text></g>
+<path d="M190.0 860V888" fill="none" stroke="#993556" stroke-width="2.4"/>
+<text x="190.0" y="904" class="m" text-anchor="start" >checkpoint_lsn = 0</text>
+<text x="720" y="878" class="ts" text-anchor="start" >main.db 还是旧的，靠日志补上</text>
+<text x="40" y="940" class="th" text-anchor="start" >检查点之后</text>
+<path d="M190 936H636.4" fill="none" stroke="var(--text-secondary)" stroke-width="1"/>
+<path d="M636.4 922V950" fill="none" stroke="#993556" stroke-width="2.4"/>
+<text x="636.4" y="966" class="m" text-anchor="middle" >checkpoint_lsn = 720</text>
+<text x="720" y="940" class="ts" text-anchor="start" >main.db 已包含 720 之前的全部改动</text>
+<text x="40" y="1000" class="th" text-anchor="start" >规则：一页写进 main.db 之前，页头 LSN 所指的那条记录必须已经落盘。</text>
+<text x="40" y="1024" class="ts" text-anchor="start" >mygres 按整个文件判断：重放 LSN ≥ checkpoint_lsn 的记录，重复写入结果也相同。页头的 LSN 只作记录，不参与判断。</text>
+<text x="40" y="1044" class="ts" text-anchor="start" >PostgreSQL 逐页判断：页头的 LSN 已经不早于这条记录，就跳过它。它的页头存的是记录结束的位置，mygres 存的是开始的位置。</text>
+</svg>
