@@ -1,0 +1,228 @@
+\chapter{页与元组}
+\label{ch:pages}
+
+\begin{introduction}
+  \item 一页里怎样放下长短不一的行
+  \item 逐字节看一行
+  \item 新行放在哪里，变长了怎么办
+  \item 未提交的改动为什么不在页里
+\end{introduction}
+
+\section{页的结构}
+
+行有长有短，不能像数组那样用“第几个”算出位置。常见的办法是在页的开头放一个小目录，每一项记录一行的偏移和长度。这个目录项在 PostgreSQL 中叫行指针，在 mygres 中叫\textbf{槽}：
+
+\src{page}
+
+目录从前往后长，行从后往前放，中间是空闲空间。两边碰头，页就满了。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      c/.style={draw=structurecolor!70!black,fill=structurecolor!8,font=\footnotesize,align=center,
+        minimum height=12mm,inner sep=1pt,anchor=west}]
+    \node[c,minimum width=20mm] at (0,10) {页头\\16 字节};
+    \node[c,minimum width=9mm] (p1) at (20,10) {0}; \node[c,minimum width=9mm] (p2) at (29,10) {1}; \node[c,minimum width=9mm] (p3) at (38,10) {2};
+    \node[c,minimum width=44mm,fill=white] at (47,10) {空闲};
+    \node[c,minimum width=14mm] (r3) at (91,10) {行};
+    \node[c,minimum width=26mm] (r2) at (105,10) {行};
+    \node[c,minimum width=15mm] (r1) at (131,10) {行};
+    \draw[arr] (p1.south)-- ++(0,-9) -| (r1.south);
+    \draw[arr] (p2.south)-- ++(0,-6) -| (r2.south);
+    \draw[arr] (p3.south)-- ++(0,-3) -| (r3.south);
+    \node[lab,anchor=east] at (45,20) {槽，每个 4 字节：偏移和长度};
+    \draw[arr] (47,25)--(47,17); \node[lab] at (47,28) {\code{free_start}};
+    \draw[arr] (91,25)--(91,17); \node[lab] at (91,28) {\code{free_end}};
+  \end{tikzpicture}
+  \caption{一页。行可以在页内搬动，只要改槽里的偏移}
+  \label{fig:slotted}
+\end{figure}
+
+页头和槽的名字来自 mini\_pg\cite{minipg} 的 \code{PageHeader} 和 \code{Slot}，布局也和 PostgreSQL 相同。区别是 PostgreSQL 的页有 8 KiB，页头 24 字节，还记录校验和等内容；它还在页尾留出一段特殊空间，给索引使用。
+
+“第几页的第几个槽”叫作 \textbf{tid}（tuple identifier），是一行的地址。索引里存的就是它。mygres 把两个数压进 26 位：页号乘 128，加上槽号。
+
+\subsection{真实的一页}
+
+建立 \code{users} 表、插入两行、更新一行，再做一次检查点，\file{main.db} 第 0 页的开头是：
+
+\begin{txtcode}
+60 02 00 00 00 00 00 00  2c 00 78 0e 07 00 07 00     lsn 608
+d0 0f 2c 00  90 0f 3b 00  50 0f 3d 00  10 0f 3c 00   槽 0-3
+d0 0e 3b 00  a0 0e 2b 00  78 0e 27 00  00 00 ...     槽 4-6
+\end{txtcode}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+  \toprule
+  成员 & 值 & 含义 \\
+  \midrule
+  \code{lsn} & 608 & 最后改这一页的日志记录的位置 \\
+  \code{free_start} & \code{0x2c} = 44 & $16+7\times4$，槽到这里为止 \\
+  \code{free_end} & \code{0xe78} = 3704 & 最靠前的一行从这里开始 \\
+  \code{slot_count} & 7 & 1 行 \code{pg_class}、4 行 \code{pg_attribute}、2 行 \code{users} \\
+  \code{tuple_count} & 7 & 槽里有行的个数 \\
+  槽 5 & \code{0xea0} = 3744，\code{0x2b} = 43 & \code{ann} 那一行 \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{目录不超过一个扇区}
+
+槽最多 113 个，$16+113\times4=468$ 字节，整个目录总在页的\textbf{第一个扇区}里。存储设备保证一个扇区要么写完要么没写，所以断电以后，目录可能是旧的，但一定完整，每个槽都指向合理的位置。第~\ref{ch:walmodes} 章会用到这一点。
+
+\Needspace{14\baselineskip}
+\section{行的结构}
+
+\src{db_row}
+
+行头 28 字节，后面是各列的数据。下面是 \code{(1, 'ann', 31, true)} 的真实内容，从页内偏移 3744 开始：
+
+\begin{txtcode}
+03 00 00 00 00 00 00 00  01 00 00 00 00 00 00 80
+11 00 00 00  9e c3 0c 28  0f 00  00 00
+00 00  01 00 00 00  03 61 6e 6e  1f 00 00 00  01
+\end{txtcode}
+
+\begin{table}[htbp]
+  \centering
+  \caption{逐段解释这一行}
+  \label{tab:rowbytes}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    字节 & 成员 & 含义 \\
+    \midrule
+    \code{03 00 00 00 00 00 00 00} & \code{xmin} & 由 3 号事务写入 \\
+    \code{01 00 00 00 00 00 00 80} & \code{key} & 主键 1，最高位翻转过，原因见第~\ref{sec:keys} 节 \\
+    \code{11 00 00 00} & \code{table} & 17 号表，即 \code{users} \\
+    \code{9e c3 0c 28} & \code{checksum} & 整行的校验和 \\
+    \code{0f 00} & \code{length} & 下面的数据有 15 字节 \\
+    \code{00 00} & & 保留 \\
+    \midrule
+    \code{00 00} & NULL 位图 & 没有列为 NULL \\
+    \code{01 00 00 00} & \code{id} & 1 \\
+    \code{03 61 6e 6e} & \code{name} & 长度 3，内容 \code{ann} \\
+    \code{1f 00 00 00} & \code{age} & 31 \\
+    \code{01} & \code{ok} & 真 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+第二行 \code{(2, 'bob', NULL, false)} 的位图是 \code{04 00}，第 2 位（从 0 数）为 1，表示 \code{age} 是 NULL，后面的数据里就没有它，总长只有 11 字节。
+
+\Needspace{14\baselineskip}
+\subsection{列怎样编码}
+
+\src{row_encode}
+
+列一个挨一个存放，不留空隙，所以要找第 5 列，得先跨过前 4 列。定长的类型直接存字节；变长的先存长度：不到 128 时一个字节，否则两个字节，第一个字节的最高位是 1。绝大多数文本都很短，只多花一个字节。PostgreSQL 的短文本也用一个字节的长度，思路相同。
+
+PostgreSQL 还会按类型\textbf{对齐}：8 字节的整数从 8 的倍数开始，前面可能空出几个字节，换来更快的读取。mygres 用 \code{memmove()} 逐列取出，不需要对齐。
+
+数据结束后面的列当作 NULL。这使得给系统表加列很容易：从旧版本升级来的 \code{pg_attribute} 行没有 \code{atttypmod}，读出来就是 NULL，即没有限制。
+
+\section{新行放在哪里}
+
+这种不按顺序存放行的文件叫\textbf{堆}。新行放进第一个放得下的页，和主键大小无关；要按主键查找，就依靠索引。
+
+\src{page_allocate}
+
+\code{free_space[]} 记着每页最长还能放多大的行。它只在内存里，启动时从槽算出来。选中的页里再找具体的位置：把 4096 字节看成 512 个 8 字节的小格，画一张占用图，从页尾往前找第一段够长的空格。优先用靠近页尾的，中间的大块空闲就能保持完整。
+
+\Needspace{14\baselineskip}
+\subsection{更新：原地还是搬家}
+
+\src{place_row}
+
+新的行不比原来长（按 8 字节取整），就写在\textbf{原来的位置}，tid 不变。变长了放不下，就另找地方，得到新的 tid，再让索引指向新的位置，原来的空间立即可以重用。
+
+这里能覆盖旧的行，是因为旧版本已经另外保存（第~\ref{ch:snapshot} 章），断电时又有日志（第~\ref{ch:wal} 章）。
+
+\subsection{页内碎片}
+
+删掉几行之后，页里会出现几段不相连的空闲。加起来够大，但没有一段放得下新行，这一页就用不上。PostgreSQL 遇到这种情况会把页里的行挤到一起。mygres 没有做：它去找别的页，都不行时报告 \code{53100}。同一页里的行往往来自同一张表，长度相近，碎片在实际中并不严重。
+
+\subsection{校验和}
+
+每一行、每个索引页、每条日志记录和两种文件头都有校验和，算法是 FNV-1a：
+
+\src{hash_bytes}
+
+它只能发现意外的损坏，防不了故意篡改。校验和存在的意义在于\textbf{发现错误并停下来}：如果一行的内容变了却没人知道，错误的数据就会随着查询和更新继续扩散。
+
+页本身没有校验和，目录里的内容由行来印证：启动时核对每个槽指向一条校验和正确的行，行与行不重叠，而且索引中这个键的 tid 正好是这个槽。全零的页表示从未使用，也是合法的，所以建库时只需用 \code{ftruncate()} 把文件拉长，不必真的写 4 MiB 的零。
+
+\section{未提交的改动放在哪里}
+\label{sec:staged}
+
+事务执行期间，改动不能让别人看到，也要能随时撤销。mygres 的做法是：\textbf{提交之前，不碰 \code{pages[]}}。改动先放进共享内存的暂存区 \code{staged[]}，每个 backend 一份：
+
+\src{staged_op}
+
+新行的长度不固定，所以都放在 \code{data[]} 里，操作只记下偏移。同一行改了第二次，新的内容放得下就覆盖第一次的。
+
+\src{heap_change}
+
+提交时，暂存的行变成一条日志记录，并一次性放进 \code{pages[]}。回滚时，只要把 \code{nops} 清零。客户端断线、进程被杀、断电，效果都和回滚一样，磁盘上没有任何东西需要撤销。
+
+暂存区放在\textbf{共享}内存而不是私有内存，有两个原因：它同时充当行锁，别的进程必须看得到（第~\ref{ch:rowlocks} 章）；\code{READ UNCOMMITTED} 级别要读到别人未提交的改动。
+
+代价是事务大小有限，最多改 64 行，新行合计 64 KiB。PostgreSQL 直接改共享缓冲区里的页，未提交的行也可以写到磁盘，靠事务状态来判断是否有效，所以事务大小没有这个限制。
+
+\section{和 PostgreSQL 的比较}
+
+\subsection{占多少空间}
+
+早期的 mygres 把每一行都做成 128 字节，数据只有 15 字节也一样。改成变长之后，和 PostgreSQL 差不多：
+
+\begin{table}[H]
+  \centering
+  \caption{同样的两行占多少字节（PostgreSQL 一列按它的格式计算）}
+  \label{tab:rowspace}
+  \small
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+     & 早期 mygres & mygres & PostgreSQL \\
+    \midrule
+    槽（行指针） & 0 & 4 & 4 \\
+    行头 & 32 & 28 & 24 \\
+    \code{(1, 'ann', 31, true)} 的数据 & 15 & 15 & 13 \\
+    合计并取整 & \textbf{128} & \textbf{52} & \textbf{44} \\
+    每 4 KiB 大约能放 & 32 行 & 78 行 & 92 行 \\
+    一行最多有多少数据 & 96 & 4044 & 一页，更长的字段另存 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+mygres 的行头里有表号和主键，因为所有表混放在一起，页本身不说明属于哪张表。PostgreSQL 不需要它们，但要多存 \code{xmax} 和几个标志。
+
+\subsection{更新时发生什么}
+
+\begin{table}[H]
+  \centering
+  \caption{一次 \code{UPDATE} 在页上做了什么}
+  \label{tab:updatecmp}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & mygres & PostgreSQL \\
+    \midrule
+    语句执行时 & 新行放在暂存区，页不变 & 页里插入新版本，给旧版本标上 \code{xmax} \\
+    提交时 & 旧行移到 undo，新行写进页 & 只在事务状态里记下“已提交”，页不变 \\
+    回滚时 & 丢掉暂存区 & 只记下“已中止”，新版本留在页里等待清理 \\
+    表的大小 & 不因更新而变大 & 旧版本占着空间，直到清理 \\
+    事务的大小 & 最多 64 行 & 没有限制 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+两种做法没有绝对的好坏。PostgreSQL 的提交和回滚都极快，和改了多少行无关；代价是需要第~\ref{ch:vacuum} 章讲的清理。
+
+\begin{problemset}
+  \item 手工写出 \code{(-1, '', NULL, NULL)} 的数据区字节，再用 \code{xxd} 查看 \file{main.db} 验证。
+  \item 一页最多放多少行 \code{(id integer, ok boolean)}？限制来自空间还是槽的数量？
+  \item 在页里没有足够的连续空闲、但合计足够时，把行挤到一起。日志里应该记什么，才能保证重做得到同样的页？
+  \item 所有表共用一个文件，某张表的行会分散在各处。这对全表扫描有什么影响？在数据全部在内存中的前提下，影响大吗？
+\end{problemset}

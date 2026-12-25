@@ -1,0 +1,82 @@
+\chapter{清理旧版本}
+\label{ch:vacuum}
+
+\begin{introduction}
+  \item 旧版本什么时候可以丢掉
+  \item PostgreSQL 为什么需要 VACUUM，mygres 为什么不需要
+  \item HOT 更新解决什么问题
+  \item 事务号会不会用完
+\end{introduction}
+
+《PostgreSQL 14 Internals》用了四章讲这个主题：页剪枝、VACUUM、冻结和重建。它们都来自同一个决定：旧版本留在表里。mygres 把旧版本放在别处，四章的内容在这里大多变成一两句话。不过，弄清楚“为什么不需要”，也就弄清楚了它们各自在解决什么。
+
+\section{什么时候可以丢掉}
+\label{sec:horizon}
+
+\code{snapshots[]} 记录了每个 backend 正在使用的快照。如果一个旧版本在\textbf{最老的}快照之前就已经被替换，就没有人再需要它。这条界线在 PostgreSQL 里叫数据库的\textbf{视界}（horizon）。
+
+在 mygres 里，越过界线的版本从 undo 环的尾部移走，每次提交时顺手做，就是 \code{undo_push()} 开头的那个循环。没有单独的清理进程。
+
+\subsection{有人一直不结束}
+
+如果一个事务开着不管，界线就停在那里，后面的旧版本一个也不能丢。
+
+\begin{itemize}
+  \item PostgreSQL 的表会不停变大。这是生产环境里很常见的事故：某个程序忘了提交，几天后磁盘满了。
+  \item mygres 的环有 512 KiB，满了就从最老的开始丢，并记下 \code{undo_lost}。那个老事务下次读取时会得到错误 \code{72000}（snapshot too old），而不是一个悄悄缺了几行的结果。
+\end{itemize}
+
+\textbf{可以失败，但不能给出错误的答案。}
+
+\section{PostgreSQL 的四道工序}
+
+\begin{table}[htbp]
+  \centering
+  \caption{旧版本留在表里，带来的四项工作}
+  \label{tab:fourjobs}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    工作 & PostgreSQL 为什么需要 & mygres \\
+    \midrule
+    页剪枝 & 读到一页时，顺手去掉其中没人需要的版本，腾出空间 & 页里没有旧版本 \\
+    VACUUM & 索引里还有指向旧版本的条目，要扫描索引才能删掉，然后行指针才能重用 & 提交时就改好索引，没有遗留 \\
+    冻结 & 事务号只有 32 位，用完会从头再来，太老的行要做标记 & 事务号 64 位 \\
+    重建 & 膨胀之后，清理只能让空间重用，不能让文件变小 & 不会膨胀，文件大小固定 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{VACUUM 的麻烦在索引}
+
+删掉页里的旧版本很容易，难的是索引。索引条目里只有 tid，如果先把槽让给别的行，索引就会指到错误的行上。所以 PostgreSQL 必须按顺序做三步：扫描表，记下没用的 tid；扫描\textbf{每一个}索引，删掉指向它们的条目；再回到表里，把槽标成可以重用。表有五个索引，就要扫描五遍。
+
+mygres 在提交时手里同时有旧行和新行，立即改好所有索引（第~\ref{ch:indexaccess} 章的 \code{index_change()}）。代价是提交做的事更多，而且要在持有共享锁时完成。
+
+\subsection{HOT 更新}
+
+PostgreSQL 更新一行会产生新版本，位置变了，每个索引原则上都要加一项。哪怕只改了一个没有索引的列，也是如此。
+
+HOT（heap-only tuple）是它的优化：如果没有改动任何被索引的列，而且同一页还有空间，新版本就不加进索引，由旧版本在页内指过去。索引找到旧的位置，再顺着链条走一步。
+
+mygres 有类似的效果，来自另外两个设计：更新通常原地进行，tid 不变；即使搬了家，二级索引里存的是行的\textbf{键}而不是 tid（第~\ref{ch:btree} 章），也只需要改一个索引。
+
+\section{事务号会用完吗}
+
+PostgreSQL 的事务号有 32 位，大约 42 亿个，繁忙的系统几周就能用完。它把号码看成一个环，比较时只看“前后各 20 亿”。一行如果太老，绕一圈后就会从“过去”变成“未来”，突然看不见。冻结就是提前给这些行做上标记：“比所有人都老，永远可见”。
+
+mygres 用 64 位。每秒提交一百万次，也要五十多万年。每行多花 4 个字节，省掉了整个机制。PostgreSQL 也多次讨论过改成 64 位，难处在于已有的磁盘格式和每行多出的空间。
+
+\section{空间怎样回收}
+
+mygres 的文件大小固定，不存在“变小”的问题，但内部仍然有两处会变得稀疏。
+
+\textbf{表的页。}删掉的行立即腾出空间，新的行会重用它。只有页内碎片没有处理，见第~\ref{ch:pages} 章。
+
+\textbf{索引的页。}大量随机删除后，每页可能只剩几个条目。mygres 平时不管，等到页快用完时才整理一次：把叶子里的条目依次往左挤满，再重新建立上层，见第~\ref{ch:btree} 章。这相当于 PostgreSQL 的 \code{REINDEX}，只是自动进行，而且全在内存里，几毫秒就能完成。
+
+\begin{problemset}
+  \item 开一个 \code{REPEATABLE READ} 事务并保持不动，在另一个会话里反复更新，直到第一个会话得到 \code{72000}。需要更新多少次？和行的长度有什么关系？
+  \item 假设二级索引里存的是 tid，而不是行的键。一次让行搬家的更新，要改几个索引？
+  \item 把旧版本留在表里，回滚只需要记一个标志。mygres 的回滚也很快，原因却不同，是什么？
+\end{problemset}

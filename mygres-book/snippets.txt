@@ -1,0 +1,93 @@
+# id | file under user/mygres | what (see extract.py)
+fail | utils/error.c
+run_query | tcop/postgres.c
+create_shared_memory | storage/shmem.c
+atomic_claim | storage/shmem.c
+shared_lock | storage/shmem.c
+waiter | mygres.h
+stop_server | postmaster/postmaster.c
+monitor | postmaster/listener.c
+reaper_loop | postmaster/postmaster.c
+run_server_wait | postmaster/postmaster.c | run_server>if(ok){ >> return ok
+restart_loop | postmaster/postmaster.c | run_postmaster
+read_all | libpq/pqcomm.c
+pq_begin | libpq/pqcomm.c
+pq_end | libpq/pqcomm.c
+postgres_main | tcop/postgres.c
+simple_query | tcop/postgres.c
+tx_fail | access/xact.c
+report_error | tcop/postgres.c
+scram_check | libpq/auth.c | // The proof is the client key >> if(different) +1
+authenticate | libpq/auth.c
+scan_next | parser/scan.c
+parse_update | parser/gram.c
+precedence | parser/gram.c | operator_level
+resolve_column | parser/analyze.c | resolve_column
+decide | parser/analyze.c
+evaluate_head | executor/expr.c | evaluate> >> if(e->left && evaluate +1
+evaluate_logic | executor/expr.c | // One side can decide alone >> return 0
+arithmetic | executor/expr.c
+column_range | executor/executor.c
+plan_range | executor/executor.c
+scan | executor/executor.c
+sort_rows | executor/executor.c
+aggregate | executor/executor.c
+insert_values | executor/executor.c
+execute_change | executor/executor.c
+lock_match | executor/executor.c
+palloc | utils/memory.c
+types | utils/value.c | static struct type { >> };
+page | mygres.h | struct slot { >> bytes[PAGE_SIZE] +1
+db_row | mygres.h
+row_encode | utils/value.c
+order_key | utils/value.c
+value_key | utils/value.c
+page_allocate | access/heap.c
+place_row | access/xact.c
+hash_bytes | utils/memory.c
+builtin | catalog/catalog.c | static struct table_def builtin >> };
+catalog_create | catalog/catalog.c
+catalog_drop_rows | catalog/catalog.c
+bt_page | mygres.h | struct bt_key { >> items[BT_FANOUT] +1
+bt_descend | access/nbtree.c
+btree_next | access/nbtree.c
+bt_insert | access/nbtree.c
+btree_remove | access/nbtree.c
+btree_rebuild | access/nbtree.c
+staged_op | mygres.h | struct staged_op { >> data[STAGED_BYTES] +1
+heap_change | access/heap.c
+snapshot_take | storage/procarray.c
+undo_push | storage/procarray.c
+undo_visible | storage/procarray.c
+heap_scan_loop | access/heap.c | heap_scan>for(uint i = 0; more >> more = ++key.key +2
+index_change | access/index.c
+index_lock | access/index.c
+lock_value | access/index.c
+lock_catalog | catalog/catalog.c
+load_heap | access/xlog.c
+heap_scan_undo | access/heap.c | heap_scan>uint sorted >> if(merge_rows +1
+tx_statement_start | access/xact.c
+heap_lock_conflict | access/heap.c | heap_lock>if(tx_check(s, tx) < 0 || lock_acquire >> op = staged_add +1
+reads_changed | access/xact.c
+tx_statement_end | access/xact.c
+staged_find | storage/lock.c
+lock_acquire | storage/lock.c
+lock_wait | storage/lock.c
+lock_release_all | storage/lock.c
+tx_commit | access/xact.c
+wal_record | mygres.h | struct wal_op { >> ops[WAL_BODY] +1
+wal_queue | access/xlog.c
+append_wal | access/xlog.c
+wait_durable | access/xlog.c
+flush_group | access/xlog.c
+checkpointer_loop | postmaster/checkpointer.c
+run_checkpoint | access/xlog.c
+write_checkpoint | access/xlog.c
+btree_write | access/nbtree.c
+recover_database | access/xlog.c
+apply_record | access/xlog.c
+redo_segment | access/xlog.c
+redo_wal_order | access/xlog.c | redo_wal>uint older >> goto out
+db_header | mygres.h
+bt_meta | mygres.h
+xj_commit | /kernel/fs/ext2/xjournal.c

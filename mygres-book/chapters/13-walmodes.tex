@@ -1,0 +1,133 @@
+\chapter{WAL 的性能与容错}
+\label{ch:walmodes}
+
+\begin{introduction}
+  \item 什么时候回复客户端
+  \item 组提交：几个人共用一次 fsync
+  \item 写日志失败怎么办
+  \item 页写了一半怎么办
+\end{introduction}
+
+前三章讲了日志怎样保证正确。这一章讲两件事：怎样让它快，以及设备出错时怎样仍然正确。
+
+\section{什么时候回复客户端}
+
+规则是：\textbf{日志落盘之后，才回复提交成功}。它不能阻止没写完的事务消失，只保证不会先告诉客户端成功、断电后又反悔。
+
+PostgreSQL 用 \code{synchronous_commit} 控制这件事，默认是 \code{on}，和 mygres 一样。设成 \code{off}，它不等日志落盘就回复，由一个叫 walwriter 的进程稍后写出。断电可能丢掉最近一小段时间里已经回复成功的事务，但数据库仍然一致：丢掉的总是日志末尾的一段，不会丢前面的、留后面的。
+
+不要把它和 \code{fsync = off} 混淆。后者完全不要求落盘，写入顺序也失去保证，断电之后数据库可能彻底损坏。
+
+mygres 没有这两个选项。
+
+\section{组提交}
+
+\code{fsync()} 要几毫秒，是提交中最慢的一步。如果每个事务各做一次，十个客户端就要排成一队。但一次 \code{fsync()} 写 200 字节和写 2000 字节，时间几乎一样。所以应该让同时到达的事务合成一组，由一个人代表大家写。
+
+\src{wait_durable}
+
+没有专门写日志的进程。每个等待落盘的 backend 都看一眼：没有人在写，就自己来写，称为 leader；有人在写，就睡下。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,font=\footnotesize]
+    \draw[arr] (0,-4) -- (136,-4) node[lab,right]{时间};
+    \foreach \y/\n in {32/A,24/B,16/C,8/D} \node[anchor=east] at (-1,\y) {会话 \n};
+    \node[hbox,minimum width=50mm,minimum height=6mm,anchor=west] at (4,32) {A 写日志：A};
+    \node[gbox,minimum width=40mm,minimum height=6mm,anchor=west] at (14,24) {B 入队，睡眠};
+    \node[gbox,minimum width=32mm,minimum height=6mm,anchor=west] at (22,16) {C 入队，睡眠};
+    \node[gbox,minimum width=22mm,minimum height=6mm,anchor=west] at (32,8) {D 入队，睡眠};
+    \node[hbox,minimum width=50mm,minimum height=6mm,anchor=west] at (56,24) {B 写日志：B + C + D};
+    \node[gbox,minimum width=50mm,minimum height=6mm,anchor=west] at (56,16) {睡眠};
+    \node[gbox,minimum width=50mm,minimum height=6mm,anchor=west] at (56,8) {睡眠};
+    \draw[dashed,gray] (54.5,-4) -- (54.5,36); \draw[dashed,gray] (107,-4) -- (107,36);
+    \node[lab] at (54.5,39) {第 1 次 fsync 完成};
+    \node[lab] at (107,39) {第 2 次 fsync 完成，B、C、D 都已提交};
+  \end{tikzpicture}
+  \caption{组提交。A 写日志期间到达的三个事务，由下一次 fsync 一起落盘}
+  \label{fig:groupcommit}
+\end{figure}
+
+leader 执行的是 \code{flush_group()}：
+
+\src{flush_group}
+
+两个日志缓冲轮流使用。leader 写其中一个时放开共享锁，新的提交进入另一个。写完重新加锁，把 \code{durable_txid} 推进到这一组的最后一个事务，并唤醒等待者。
+
+被唤醒的人有两种：自己的事务已经落盘，可以回复客户端；或者自己在下一组，这时没有人在写，于是由他来当下一任 leader。
+
+\subsection{缓冲会不会满}
+
+每个 backend 在自己的事务落盘之前不会开始下一个，所以每人最多有一条记录在途。缓冲按 16 个 backend 乘以最大记录长度分配，永远不会满，也就不需要处理“满了怎么办”。\textbf{能用上限证明不会发生的情况，就不必写代码处理。}
+
+\subsection{效果}
+
+表~\ref{tab:groupcommit} 是开发机上的测量，给每次 \code{fsync()} 加上 5 毫秒延迟来模拟慢速存储，每个客户端连续提交 100 次，各改各的行：
+
+\begin{table}[htbp]
+  \centering
+  \caption{组提交的效果}
+  \label{tab:groupcommit}
+  \small
+  \begin{tabular}{@{}rrrrr@{}}
+    \toprule
+    客户端 & 提交次数 & fsync 次数 & 每次 fsync 的提交 & 每秒提交 \\
+    \midrule
+    1 & 100 & 100 & 1.0 & 169 \\
+    2 & 200 & 200 & 1.0 & 173 \\
+    4 & 400 & 211 & 1.9 & 343 \\
+    8 & 800 & 212 & 3.8 & 682 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+两个客户端时没有任何提升，乍看奇怪，画出来就明白了：A 写日志时 B 入队；A 写完，回复客户端，B 开始写；等 A 的下一个事务到达，B 已经在写，A 只能等下一轮。两人始终错开。一般说来，$n$ 个客户端中一半在写、一半在等，每组约 $n/2$ 个，和表中的数字吻合。
+
+PostgreSQL 有一个参数 \code{commit_delay}，让 leader 先等一小会儿再写，好凑更大的组。它默认关闭，因为在负载不高时只会增加延迟。
+
+\section{写日志失败}
+\label{sec:walfail}
+
+磁盘满了，或者存储卡出错，\code{append_wal()} 失败。此时内存中的行已经是新的，别的事务可能已经在它们上面继续修改。逐个撤销极难保证正确。
+
+mygres 的做法是：这一组全部返回失败，把 \code{ready} 置零，让 checkpointer 从磁盘重建整个内存。这又一次利用了“内存只是缓存”的原则。
+
+但还有一个问题：失败的 \code{pwrite()} 可能实际写进去了一部分，甚至全部。如果留在文件里，下次恢复就会把它当成已提交，而客户端得到的回答是失败。所以失败后要把文件截断回原来的长度：
+
+\begin{itemize}
+  \item 截断成功，返回 $-1$：日志是干净的，可以自动重新加载；
+  \item 截断也失败，返回 $-2$：没有人知道文件里是什么。数据库停止服务，等人执行 \code{mygres recover}。
+\end{itemize}
+
+PostgreSQL 更直接：\code{fsync()} 日志失败就 PANIC，整个服务重启并恢复。它不会重试 \code{fsync()}，因为有些操作系统在 \code{fsync()} 失败后会把脏页标记为干净，第二次调用返回成功，数据其实没有写进去。
+
+\section{页写了一半怎么办}
+\label{sec:torn}
+
+一个数据页有 8 个扇区，断电可能只写了一部分，新旧混杂，称为\textbf{撕裂页}。
+
+PostgreSQL 的日志记录多数只包含页内的变化，例如“在第 5 个指针处插入这一行”。撕裂的页不能作为重做的基础。所以每个检查点之后，某个页第一次被修改时，要把\textbf{整页}内容写进日志（\code{full_page_writes}）。检查点刚结束时日志量会突然变大，就是这个原因。
+
+mygres 不需要。它的日志记录不依赖页里原来有什么：
+
+\begin{itemize}
+  \item 记录里有完整的行，以及它的页号、槽号和页内偏移，重做就是把字节复制过去。
+  \item 页的目录（页头和全部的槽）在第一个扇区里，不会写一半。
+  \item 检查点以来改过的行，日志一定还在，因为文件头还没更新。没改过的行，新旧两版的字节相同，写没写都一样。
+\end{itemize}
+
+所以重做结束后，每一行都是完整的。行现在可以很长，跨越好几个扇区，这个结论仍然成立。
+
+这种把“写到哪个字节”也记下来的日志叫\textbf{物理日志}。它的好处是重做不需要判断，坏处是记录里必须有完整的内容。恢复时要在\textbf{重做之后}再核对校验和，重做之前页里有残缺的行是正常的。
+
+\section{设备说谎怎么办}
+
+以上一切都依赖一件事：\code{fsync()} 返回成功，数据就真的不会丢。有些廉价的存储卡只是放进自己的缓存就回答“写好了”。这时软件无能为力，只能换设备。
+
+还有一种损坏是悄悄发生的：写好的数据过了几个月，某一位变了。校验和能发现它。mygres 的每一行、每个索引页、每条日志记录和两种文件头都有校验和；PostgreSQL 的日志总有校验和，数据页的校验和可以选择，第 18 版之前默认是关闭的。发现之后能做的只有报告，并从备份恢复。索引是例外，坏了可以从行重建。
+
+\begin{problemset}
+  \item 在 \code{flush_group()} 写文件之前让 leader 睡 2 毫秒，重新测量表~\ref{tab:groupcommit}。哪几行变快，哪几行变慢？
+  \item 增加类似 \code{synchronous_commit = off} 的选项：不等落盘就回复。断电会丢失什么？数据库还是一致的吗？
+  \item 假设 \code{MAX_SLOTS} 改成 400，目录会占四个扇区。构造一次断电，使重做之后仍有一行丢失。
+\end{problemset}

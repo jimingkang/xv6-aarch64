@@ -1,0 +1,77 @@
+\chapter{其他锁}
+\label{ch:misclocks}
+
+\begin{introduction}
+  \item 唯一约束需要锁住“值”
+  \item 删除也要锁
+  \item 谓词锁：锁住还不存在的行
+\end{introduction}
+
+\section{锁住一个值}
+\label{sec:valuelock}
+
+\code{name} 列有唯一索引。两个会话同时插入 \code{'carol'}，主键不同，所以行锁不冲突。它们各自查索引，都没有找到，都认为可以插入。
+
+需要锁住的不是某一行，而是 \code{'carol'} 这个\textbf{值}。mygres 仍然用 \code{staged[]}，只是多一个成员 \code{column}：0 表示锁的是行，$n+1$ 表示锁的是第 $n$ 列的一个值。
+
+\src{lock_value}
+
+顺序和主键一样：\textbf{先锁，再查}。拿到锁之后，别人不可能正在插入同样的值，此时查到没有，就真的没有。
+
+锁里存的不是值本身，而是一个 64 位的数，由 \code{value_hash()} 从值算出。两个不同的值碰巧算出同一个数，只是让两个本来无关的会话互相等一下，不影响正确性。
+
+\subsection{后来的人等还是报错}
+
+会话 A 插入了 \code{'carol'}，还没提交；会话 B 也插入 \code{'carol'}。B 应该马上报错吗？不行，因为 A 可能回滚。B 必须等 A 结束：A 提交，B 得到 \code{23505}；A 回滚，B 继续。
+
+\subsection{删除也要锁}
+
+反过来也容易忽略。A 删除了 \code{'carol'}，还没提交；B 插入 \code{'carol'}。此刻已提交的数据里仍有 \code{'carol'}，但 A 如果提交，它就没了。B 同样只能等。
+
+所以改动唯一列时，\textbf{拿走的值和带来的值都要锁}：
+
+\src{index_lock}
+
+mygres 的第一版只锁了新的值，删除时没有锁，结果 B 会立即报“重复”，而 PostgreSQL 会等待。这是对照 PostgreSQL 的行为写测试时发现的。
+
+\subsection{PostgreSQL 怎么做}
+
+PostgreSQL 不需要专门的值锁。A 插入时，新行和索引条目已经真的放进页里，带着 A 的事务号。B 在索引里找到这个条目，看到它属于一个进行中的事务，就等那个事务结束。为了让“检查”和“插入”之间没有空隙，它在这期间锁住那个索引页。
+
+\section{谓词锁}
+
+\code{SERIALIZABLE} 要防止这样的情况：我查过“年龄大于 60 的人”，得到 0 行；别人随后插入了一个 61 岁的人。没有任何已存在的行可以锁。需要锁住的是\textbf{条件}，所以叫谓词锁。
+
+任意的条件很难比较，两者都退而求其次，锁住读过的范围：
+
+\begin{itemize}
+  \item PostgreSQL 对读过的行、页，或整张表加 SIRead 锁。它不阻塞任何人，只用来在事后发现危险的依赖关系。锁太多时就合并成更粗的。
+  \item mygres 记下主键的范围，最多 32 段，提交时检查，见第~\ref{sec:writeskew} 节。通过二级索引读取时，记下整张表。
+\end{itemize}
+
+两者都可能误报，都不会漏报。
+
+\section{没有用到的几种}
+
+\begin{table}[htbp]
+  \centering
+  \caption{PostgreSQL 的其他几种锁}
+  \label{tab:otherlocks}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    锁 & 作用 & mygres \\
+    \midrule
+    事务号锁 & 每个事务锁住自己的编号，别人等它就是等事务结束 & 直接登记“在等哪个 backend” \\
+    扩展锁 & 给表的文件增加新页时，防止两人同时增加 & 文件大小固定 \\
+    页锁 & 少数索引（GIN）使用 & 没有这种索引 \\
+    咨询锁 & 应用程序自己约定含义，数据库只负责排队 & 可以用 \code{SELECT ... FOR UPDATE} 锁一行代替 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{problemset}
+  \item 用两个会话验证“删除也要锁”：A 删除一个唯一值不提交，B 插入同样的值。分别让 A 提交和回滚。
+  \item 两个会话各自插入两个唯一值，顺序相反。会发生什么？唯一值的锁参与死锁检测吗？
+  \item 唯一列允许有多个 NULL。从 \code{index_lock()} 中找到依据，并说明为什么 SQL 这样规定。
+\end{problemset}

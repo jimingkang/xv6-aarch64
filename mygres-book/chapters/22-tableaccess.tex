@@ -1,0 +1,119 @@
+\chapter{执行与表访问}
+\label{ch:executor}
+
+\begin{introduction}
+  \item 三值逻辑与表达式求值
+  \item 顺序扫描与聚合
+  \item 插入、更新和删除
+  \item UPDATE 为什么要检查两次条件
+\end{introduction}
+
+\section{执行器的形状}
+
+PostgreSQL 的计划是一棵树，每个节点向下面的节点要一行，处理后交给上面：聚合向排序要，排序向扫描要。这叫\textbf{火山模型}。一次只处理一行，所以结果再大也不占内存，遇到 \code{LIMIT 10} 时，取够 10 行就可以停下。
+
+mygres 每条语句只涉及一张表，形状固定，直接写成一个函数：扫描、过滤、排序、输出。扫描把符合条件的行全部复制出来再处理，因为共享锁不能一直拿着。
+
+\src{scan}
+
+全表扫描和索引扫描走的是同一条路：都是在一棵 B-tree 上走一段范围（第~\ref{ch:indexaccess} 章）。全表扫描就是走这张表的全部。PostgreSQL 的顺序扫描则直接按页读表文件，根本不碰索引，还可以由几个进程分头读（并行扫描）。
+
+\section{表达式求值}
+
+语义分析之后，表达式是一棵类型明确的树。求值就是从下往上算：
+
+\src{evaluate_head}
+
+每个节点返回 0 或 $-1$，结果写进 \code{struct value}。一个值要么是 NULL，要么属于第~\ref{sec:types} 节中的某种类型。
+
+\subsection{NULL 和三值逻辑}
+
+NULL 表示“不知道”。\code{NULL = 5} 的结果不是假，还是不知道；连 \code{NULL = NULL} 也是不知道，因为两个未知的东西未必相等。所以要用 \code{IS NULL} 来判断。
+
+逻辑运算有时可以从一侧得出结论。“不知道 AND 假”一定是假；“不知道 AND 真”才是不知道：
+
+\begin{center}
+\small
+\begin{tabular}{@{}l|ccc@{\qquad\qquad}l|ccc@{}}
+  AND & 真 & 假 & NULL & OR & 真 & 假 & NULL \\
+  \hline
+  真 & 真 & 假 & NULL & 真 & 真 & 真 & 真 \\
+  假 & 假 & 假 & 假 & 假 & 真 & 假 & NULL \\
+  NULL & NULL & 假 & NULL & NULL & 真 & NULL & NULL \\
+\end{tabular}
+\end{center}
+
+\src{evaluate_logic}
+
+\code{decides} 是能单独决定结果的那个值：对 OR 是真，对 AND 是假。左边已经决定，右边就不再计算，所以 \code{1 < 2 OR 1/0 = 1} 返回真，不会报除零错误。
+
+\code{WHERE} 只留下结果为\textbf{真}的行，NULL 和假一样被丢弃。这解释了一个常见的困惑：\code{WHERE age = 30} 和 \code{WHERE NOT age = 30} 加起来，也不是全部的行，\code{age} 为 NULL 的那些两边都不在。
+
+\subsection{溢出}
+
+C 语言的有符号溢出是未定义行为，结果可能悄悄变成负数。数据库里的数字错了比报错严重得多，所以加减乘都用编译器提供的带溢出检查的函数：
+
+\src{arithmetic}
+
+除法只有一种溢出：最小的 64 位整数除以 $-1$，结果比最大的整数还大 1。在有些处理器上这条指令会直接让程序崩溃，所以单独处理。
+
+\section{聚合}
+
+聚合函数逐行累积，最后只产生一行：
+
+\src{aggregate}
+
+空表上 \code{count(*)} 是 0，而 \code{sum(age)} 是 NULL。这来自初始值不同：计数从 0 开始，其他函数从 NULL 开始，直到遇到第一个非 NULL 的值。
+
+PostgreSQL 的并行聚合让每个进程先算一部分，最后合并。这要求中间结果可以合并：\code{sum} 直接相加，\code{avg} 则要传递“总和与个数”两个数，不能只传平均值。mygres 的 \code{avg} 也是先累计总和与个数，最后才相除。
+
+\Needspace{14\baselineskip}
+\section{INSERT}
+
+\src{insert_values}
+
+主键重复的检查发生在 \code{heap_lock()} 之后。如果先查“有没有这一行”再加锁，两个会话可能同时查到“没有”，然后都插入。先锁住这个键，再看，就没有这个空隙。即使这一行还不存在，也可以锁它的键。
+
+没有主键的表，以及主键不是整数的表，使用一个内部行号，来自每张表的计数器，用户看不到。这时主键的唯一性由一个唯一索引保证：\code{index_lock()} 锁住新行带来的每个唯一值并检查重复，见第~\ref{ch:misclocks} 章。
+
+\Needspace{14\baselineskip}
+\section{UPDATE 和 DELETE}
+\label{sec:recheck}
+
+\src{execute_change}
+
+先扫描，得到满足条件的行；再逐行加锁、计算、修改。加锁用的是 \code{lock_match()}：
+
+\src{lock_match}
+
+加锁后为什么要再检查一次条件？因为扫描和加锁之间可能隔了很久。看这个例子，\code{age} 原来是 30：
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}XX@{}}
+  \toprule
+  会话 A & 会话 B \\
+  \midrule
+  \code{BEGIN;} & \\
+  \code{UPDATE users SET age = 40 WHERE id = 1;} & \\
+  & \code{UPDATE users SET age = 0 WHERE age = 30;}\\
+  & 扫描看到 30，符合条件；加锁时等待 A \\
+  \code{COMMIT;} & \\
+  & 得到锁，最新的行是 40，不再符合，跳过 \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+B 回复 \code{UPDATE 0}。如果不重新检查，B 会把已经变成 40 的行也改成 0，违背了它自己写的条件。
+
+同样的道理，新值必须从\textbf{加锁后读到的行}计算。\code{age = age + 1} 如果用扫描时的旧值，两个会话同时加一就会丢一次。\code{lock_match()} 把 \code{*row} 换成最新版本，并把它的各列放进 \code{c->columns}，后面的求值自然用的就是新值。
+
+另外，\code{UPDATE users SET age = id, id = id + 10} 中，两个表达式都应该看到旧值。所以代码先把各列复制到 \code{values}，求值始终从 \code{c->columns} 读，结果写进 \code{values}。
+
+修改主键等于换一个键，因此变成“删除旧行，插入新行”，插入时照样检查重复。
+
+\begin{problemset}
+  \item 支持 \code{GROUP BY}。先对分组的列排序，再逐组聚合，可以重用现有的哪些函数？
+  \item 如果 \code{lock_match()} 不重新检查条件，\file{tools/mygres/isolation.py} 的哪个测试会发现？改一下试试。
+  \item \code{SELECT * FROM t LIMIT 1} 会读完整张表。没有 \code{ORDER BY} 时，怎样让 \code{heap_scan()} 提前停下？
+\end{problemset}

@@ -1,0 +1,158 @@
+\chapter{检查点}
+\label{ch:checkpoint}
+
+\begin{introduction}
+  \item 日志不能无限增长
+  \item 五个步骤和它们的顺序
+  \item 写数据文件时怎样不阻塞提交
+  \item 索引的两份副本
+\end{introduction}
+
+\section{为什么需要检查点}
+
+只写日志也能保证不丢数据，但日志会一直变长，占满磁盘；重启时要从头重做全部历史，越来越慢。
+
+检查点的工作是把内存中的脏页写回 \file{main.db}，然后宣布：\textbf{LSN 在某个位置之前的日志不再需要了}。这个位置写在 \file{main.db} 的文件头里，叫 \code{checkpoint_lsn}。
+
+三种情况会触发检查点：当前日志段达到 64 KiB；定时器每 300 秒看一次，发现有过改动；有人执行 \code{mygres checkpoint}。提交的 backend 只发出请求，不等它完成。
+
+\section{独立的进程}
+
+早期版本里，触发检查点的提交要自己把数据文件写完才能返回，那个倒霉的客户端会等很久。现在由 checkpointer 进程来做。它是运行期间唯一写 \file{main.db} 和索引文件的进程，所以这些文件的写入不需要额外的锁。
+
+\src{checkpointer_loop}
+
+这个循环还负责另外两件事：检查一致性（\code{mygres check}）和从磁盘重新加载内存。它们都要求“此刻没有别人在写这些文件”，放在同一个进程里，自然不会冲突。
+
+\section{五个步骤}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      st/.style={box,font=\footnotesize,minimum height=15mm,text width=24mm}]
+    \node[st] (s1) at (13,20) {\textbf{1} 持锁复制\\脏页，记下 LSN，\\切换日志段};
+    \node[st] (s2) at (43,20) {\textbf{2} 旧段中剩余\\的日志落盘};
+    \node[st] (s3) at (73,20) {\textbf{3} 写数据页，\\写索引副本，\\各自 fsync};
+    \node[st,fill=red!12,draw=red!60!black] (s4) at (103,20) {\textbf{4} 写文件头，\\fsync};
+    \node[st] (s5) at (133,20) {\textbf{5} 清空旧段};
+    \foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5} \draw[arr] (\a) -- (\b);
+    \draw[decorate,decoration={brace,amplitude=3pt,mirror}] (1,10) -- node[lab,below=4pt,align=center]{断电：文件头还是旧的 LSN\\从旧 LSN 重做全部日志} (101,10);
+    \draw[decorate,decoration={brace,amplitude=3pt,mirror}] (105,10) -- node[lab,below=4pt,align=center]{断电：已是新的 LSN\\跳过旧段} (146,10);
+  \end{tikzpicture}
+  \caption{检查点的五个步骤。第 4 步写完文件头是分界点}
+  \label{fig:ckpt}
+\end{figure}
+
+\src{run_checkpoint}
+
+\subsection{第 1 步：某一时刻的副本}
+
+写文件要很久，期间不能拿着锁，否则所有人都得等。但不拿锁，行随时会变，写出去的页就可能一半新一半旧。
+
+解决办法是先在锁内把脏页\textbf{复制}一份。只是内存复制，最多 4 MiB，很快。之后从副本写文件，其他人可以自由修改 \code{pages[]}。同时清掉脏标记：此后又被改的页会重新标脏，由下一次检查点处理。
+
+\subsection{切换日志段}
+
+日志有两个文件，轮流使用。复制脏页的同时，新的记录改写到另一个段：
+
+\begin{txtcode}
+          main.wal                       main.wal.1
+检查点前   记录 1, 2, 3  （当前段）         空
+第 1 步    记录 1, 2, 3                   记录 4 ...（新的当前段）
+第 5 步后  空                             记录 4, 5 ...
+\end{txtcode}
+
+好处在最后一步：旧段里的记录全都进了数据文件，可以把整个文件截断成 0。如果只有一个文件，不再需要的旧记录在前，新提交的记录在后，就没法简单地清空。
+
+\subsection{第 2 步：遵守 WAL 规则}
+
+副本里可能包含已经进入内存、还没有落盘的事务。写数据页之前，必须先把它们的日志写好。这正是上一章那条规则的落实之处。
+
+checkpointer 与提交者争用“写日志的权利”。如果提交源源不断，它可能永远轮不到。所以它先设置 \code{ckpt_waiting}，其他人看到后不再开始新的写入，把机会让给它。
+
+\Needspace{14\baselineskip}
+\subsection{第 3、4 步：先数据，后文件头}
+
+\src{write_checkpoint}
+
+文件头里的 LSN 是一句承诺：“在此之前的改动都在这个文件里”。必须先让它成为事实，再写下来。顺序反过来，文件头已是新的、数据页还没写时断电，恢复就会跳过那些记录，数据永久丢失。
+
+两次写入之间的 \code{fsync()} 不能省略。没有它，操作系统和存储卡可以任意调换写入顺序。
+
+文件头的有效内容不到 512 字节，在一个扇区内，所以写入要么完成要么没有发生，不存在“写了一半的文件头”。
+
+\subsection{第 5 步：清空旧段}
+
+这一步只是清理。截断失败了也没有关系：恢复时看到旧段的记录都在 \code{checkpoint_lsn} 之前，会跳过它；下一次检查点会先重试。
+
+第 3 或第 4 步失败时，情况不同：旧段还不能丢。\code{run_checkpoint()} 把脏标记还回去，下次重新写。在旧段清空之前不再切换，因为只有两个段，另一个还占着。
+
+\section{索引的两份副本}
+
+B-tree 就没有这么幸运。一次分裂会改动好几个页，它们必须一起有效。如果直接覆盖索引文件，写到一半断电，文件里就是一棵新旧混合的树，而且日志里没有索引的记录，无法重做。
+
+办法是保存两份：\file{main.idx.0} 和 \file{main.idx.1}。每个检查点写\textbf{另一份}，当前有效的那份不动。\file{main.db} 的文件头换成新的 LSN 时，新的那份同时生效：
+
+\src{btree_write}
+
+每份副本的文件头记着它属于哪个检查点。启动时，只有 LSN 和 \file{main.db} 一致的那份才可以用；都不一致就从行重建。
+
+因为要维护两份，脏标记也有两组：某个页改了，对两份副本来说都是脏的，写了一份只能清掉那一份的标记。
+
+\subsection{先作废旧的文件头}
+\label{sec:twoheaders}
+
+\code{btree_write()} 的第一个动作是把目标文件的旧文件头清零并落盘。早先的版本没有这一步，理由看起来很充分：旧文件头的 LSN 是上上次的，和 \file{main.db} 对不上，反正不会被使用。
+
+断电测试推翻了它。测试报告说，数据库无法启动：
+
+\begin{txtcode}
+mygres: expected rows=4 but found=4, in the index=3
+mygres: recovery failed; database files left for inspection
+\end{txtcode}
+
+经过是这样的：
+
+\begin{enumerate}
+  \item 一次检查点或恢复写完了索引副本 A 和 \file{main.db} 的文件头，LSN 都是 $L$，但还没来得及清空日志就断电了。
+  \item 重启。A 与文件头一致，可以使用。日志不为空，所以恢复结束时又写了一次检查点，写进副本 B，LSN \textbf{也是} $L$，因为没有新的记录。现在两份副本都声称自己属于 $L$。
+  \item 新提交一个事务，开始下一个检查点，写入副本 A。新的页写好了，A 的文件头还没改，这时又断电。
+  \item 再次重启。\file{main.db} 的 LSN 是 $L$，副本 A 的旧文件头也说 $L$，页的校验和也都正确。于是采用了一棵“旧文件头加新页”的树：树里有 4 个条目，文件头却说有 3 个。
+\end{enumerate}
+
+需要两次断电，而且第二次必须落在很小的窗口里，靠思考很难想到。修复只有几行：先让旧文件头失效，再动后面的页。教训是：\textbf{在改动一块数据之前，先撤销所有为它担保的东西}。
+
+\section{几个常见的疑问}
+
+\textbf{怎样知道旧段已经清空？}没有专门的标志，只看长度：运行时看共享内存里的 \code{seg_size[]}，重启后看文件的长度。“不再需要”和“已经清空”是两回事。前者由 \code{checkpoint_lsn} 判断，所以旧段即使还没截断，恢复时也会跳过它。
+
+\textbf{截断删掉了什么？}只是把长度变成 0，并把数据块还给文件系统。文件还在，里面的旧字节也没有擦除，只是不再属于任何文件。第~\ref{sec:truncate} 节会看到它在存储卡上的全过程。
+
+\textbf{提交之后一直没有检查点会怎样？}已提交的数据不会丢，查询结果也正确，因为日志和内存都是全的。代价是日志越来越长，重启越来越慢。64 KiB 只是请求检查点的界限，不是日志的上限：检查点失败后仍然接受提交，下一次提交会再请求。直到空间用完，追加失败，才按第~\ref{sec:walfail} 节的办法处理。
+
+\textbf{PostgreSQL 也这样做吗？}顺序相同，对旧日志的处理不同，见表~\ref{tab:pgckpt}。它通常不截断，而是把旧文件改名，留给以后覆盖，省去反复释放和分配块。这样文件里会留有旧内容，它靠页头中的位置和每条记录的校验和识别日志在哪里结束。
+
+\begin{table}[H]
+  \centering
+  \caption{检查点：mygres 与 PostgreSQL}
+  \label{tab:pgckpt}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & mygres & PostgreSQL \\
+    \midrule
+    日志文件 & 固定两段，轮流使用 & 许多个，默认每个 16 MiB，编号递增 \\
+    何时换文件 & 检查点开始时 & 写满就换，与检查点无关 \\
+    检查点位置 & \file{main.db} 的文件头 & 检查点日志记录和 \file{pg_control} \\
+    旧日志 & 截断成 0 & 改名重用或删除 \\
+    默认触发 & 段满 64 KiB、每 300 秒、主动请求 & 每 5 分钟、日志量接近 \code{max_wal_size}、主动请求 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{problemset}
+  \item 把 \code{write_checkpoint()} 里写数据页之后的 \code{fsync()} 去掉，运行 \file{tools/powercut/run.sh db none}。测试报告了什么？再试着去掉其他几处 \code{fsync()}。
+  \item 让检查点总是失败（例如在 \code{write_checkpoint()} 开头直接返回 $-1$），持续提交，观察日志长度和重启时间的变化。
+  \item 检查点一次写出所有脏页，会让磁盘在一段时间内很忙。PostgreSQL 把写入分散在两次检查点间隔的大部分时间里（\code{checkpoint_completion_target}）。在 mygres 中怎样实现？
+  \item 能否不要两份索引，而把索引的改动也写进日志？比较两种做法的写入量和恢复时间。
+\end{problemset}

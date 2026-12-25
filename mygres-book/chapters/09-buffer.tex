@@ -1,0 +1,87 @@
+\chapter{缓冲缓存}
+\label{ch:buffer}
+
+\begin{introduction}
+  \item 为什么不直接读写磁盘
+  \item PostgreSQL 怎样决定哪一页留在内存
+  \item mygres 为什么把整个数据库放进内存
+  \item 脏页由谁写回
+\end{introduction}
+
+\section{为什么需要缓存}
+
+读内存以纳秒计，读存储卡以毫秒计，相差约一万倍。而且多数查询只用到一小部分数据，索引的根页更是每次都要读。把用过的页留在内存里，就能避免大部分磁盘访问。
+
+写也一样。同一页在一秒内可能改动几百次，每次都写回磁盘毫无必要。只在内存里改，标记为\textbf{脏}，以后再写一次就够了。内存里的新内容断电会丢，这个问题留给下一章的日志。
+
+\section{PostgreSQL 的做法}
+
+共享内存里有固定数量的缓冲区，每个放一页。要读某一页时：
+
+\begin{enumerate}
+  \item 用“哪个文件、第几页”查一张哈希表。找到了，就\textbf{钉住}（pin）它，防止别人在使用期间把它换出去。
+  \item 没找到，就要选一个缓冲区腾出来。它用\textbf{时钟扫描}：指针依次走过所有缓冲区，每个缓冲区有一个使用计数，指针经过时减 1，减到 0 且没有被钉住的就是牺牲者。常用的页计数高，不容易被选中。
+  \item 牺牲者如果是脏的，要先写回磁盘；而写它之前，描述它的日志必须已经落盘。
+  \item 读入新的页。
+\end{enumerate}
+
+全表扫描一张大表会把所有有用的页都挤出去，所以这种扫描只使用一个很小的环形区域，自己反复覆盖自己。
+
+\section{mygres 的做法}
+
+\code{pages[]} 有 1024 页，装得下整个数据库。启动时一次读入，之后再也不读磁盘：
+
+\src{load_heap}
+
+上面的四步于是全都消失了：没有哈希表，页号就是数组下标；没有钉住和淘汰，页永远都在；没有“脏页被淘汰”的情形，只有检查点会写数据文件。
+
+\begin{table}[htbp]
+  \centering
+  \caption{两种缓冲缓存}
+  \label{tab:buffers}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & mygres & PostgreSQL \\
+    \midrule
+    大小 & 等于数据库，4 MiB & \code{shared_buffers}，默认 128 MB \\
+    找到一页 & 数组下标 & 哈希表 \\
+    换出 & 没有 & 时钟扫描 \\
+    谁写脏页 & 只有 checkpointer & checkpointer、background writer，不得已时 backend 自己写 \\
+    保护一页 & 整块内存一把锁 & 每页一把内容锁 \\
+    重启之后 & 全部读入 & 开始是空的，逐渐变热 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+尽管数据全在内存里，它\textbf{仍然只是缓存}。真正可靠的是磁盘上的 \file{main.db} 加上日志，内存随时可以丢掉重建。
+
+\section{脏页}
+
+\code{dirty[]} 每页一个标记，表示内存里的内容比 \file{main.db} 新。提交时置位，检查点把脏页写回后清除。
+
+脏标记可以错误地多，不能错误地少。多了只是多写一页；少了，这一页就永远不会写回，而检查点之后日志又被清空，改动就丢了。所以检查点失败时，要把已经清除的标记还回去（第~\ref{ch:checkpoint} 章）。
+
+\section{下面还有两层缓存}
+
+文件系统也有缓存。mygres 写一页，要经过 xv6 内核的页缓存和块缓存才到存储卡：
+
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \node[hbox,text width=27mm] (a) at (0,0) {\code{pages[]}\\整个数据库};
+  \node[box,text width=27mm] (b) at (39,0) {内核页缓存\\按文件和页};
+  \node[box,text width=27mm] (c) at (78,0) {块缓存 bcache\\64 块};
+  \node[gbox,text width=22mm] (d) at (114,0) {存储卡};
+  \draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d);
+\end{tikzpicture}
+\end{center}
+
+同一份数据在内存里存了两遍，叫双重缓冲。PostgreSQL 也是这样，它的共享缓冲区和操作系统的页缓存各有一份，所以通常只把 \code{shared_buffers} 设成内存的四分之一。Oracle 可以绕过操作系统，直接读写设备，只留自己那一份。
+
+xv6 的写是\textbf{直写}：\code{pwrite()} 返回之前，数据已经交给存储卡，页缓存里不会攒着脏数据。第~\ref{ch:bytes} 章会逐字节跟踪这个过程。
+
+\begin{problemset}
+  \item 执行一条 \code{UPDATE}，马上执行 \code{mygres check}，输出里的 \code{dirty-pages} 是多少？再执行 \code{mygres checkpoint} 和 \code{mygres check} 呢？
+  \item 假设数据库有 1 GB，而内存只有 128 MB。列出 mygres 中所有假设“页一定在内存里”的地方。哪些可以继续拿着自旋锁做，哪些不行？
+  \item 时钟扫描和“最近最少使用”（LRU）相比，有什么好处？提示：每次读一页时，两者各要修改什么？
+\end{problemset}

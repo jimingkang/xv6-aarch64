@@ -1,0 +1,140 @@
+\chapter{与 PostgreSQL 的距离}
+\label{ch:postgres}
+
+\begin{introduction}
+  \item 逐项对比
+  \item 简化换来了什么
+  \item 下一步可以做什么
+\end{introduction}
+
+\section{对比}
+
+\begin{table}[H]
+  \centering
+  \caption{mygres 与 PostgreSQL 的主要区别}
+  \label{tab:compare}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & mygres & PostgreSQL \\
+    \midrule
+    进程 & postmaster 加每连接一个 backend & 相同，另有 walwriter、autovacuum 等 \\
+    数据缓存 & 整个数据库在共享内存里 & 共享缓冲区，按需读入和淘汰 \\
+    共享内存的锁 & 一把自旋锁 & 许多自旋锁和轻量锁，按用途和分区拆分 \\
+    行 & 变长，页内有槽，最多 4044 字节 & 变长，页内有行指针，长值另存\\
+    列的类型 & 16 种，名字和编号相同 & 几十种，还可以自己定义 \\
+    旧版本 & 内存中的 undo 环 & 留在表里，由 VACUUM 清理 \\
+    快照 & 一个事务号 & 事务号范围加上进行中的事务列表 \\
+    可串行化 & 提交时检查读过的范围 & SSI，跟踪读写依赖 \\
+    死锁检测 & 每次等待前 & 等待 1 秒之后 \\
+    索引 & B-tree，单列，每列最多一个 & B-tree、Hash、GiST、GIN 等，可以多列 \\
+    索引的恢复 & 两份副本，不写日志 & 写日志，和表一样重做 \\
+    查询计划 & 按条件的形状选索引或全表扫描 & 基于统计信息和代价的优化器，多种连接方法 \\
+    日志 & 两个段轮流，每个事务一条 & 许多 16 MiB 的段，每次改动一条 \\
+    表锁 & 没有，表消失时报错 & 八种强度\\
+    撕裂页 & 日志写明每个字节，靠重做 & 检查点后首次修改时记录整页 \\
+    高可用 & 无 & 流复制、归档、时间点恢复 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{简化换来了什么}
+
+mygres 的许多简单之处都来自同一个假设：\textbf{全部数据装得进内存}。
+
+由此，未提交的改动不需要写到磁盘，日志只记录已提交的事务，恢复没有撤销阶段；查询从不等待磁盘读取，可以拿着自旋锁读行；检查点可以一次复制所有脏页。
+
+一旦放弃这个假设，这些会接连失效。大事务必须允许脏页提前写出，于是恢复时要能区分未提交的改动；读一行可能要等磁盘，就不能再用自旋锁，每个页要有自己的锁和引用计数；淘汰一个脏页之前，要确认它的日志已经落盘，这时页头里的 LSN 才真正派上用场。沿着这条路走下去，就会逐步得到 PostgreSQL 的样子。它的复杂不是多余的。
+
+\section{和 mini\_pg 的关系}
+
+mygres 参考了 mini\_pg\cite{minipg} 的分层、系统表和行锁表，数据结构也借用了它 \file{include} 目录里的定义：
+
+\begin{table}[H]
+  \centering
+  \caption{从 mini\_pg 借来的数据结构}
+  \label{tab:minipg}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    mini\_pg & mygres & 改动 \\
+    \midrule
+    \code{PageHeader} & \code{struct page_header} & 偏移改成 16 位，加上 LSN \\
+    \code{Slot} & \code{struct slot} & 用偏移 0 表示没有使用 \\
+    行头的 \code{xmin}、\code{xmax} & \code{struct db_row}、\code{struct undo_row} & \code{xmax} 只在 undo 中，行头加上表号、键和校验和 \\
+    \code{DataType} 和值的联合体 & \code{struct type}、\code{struct value} & 用 PostgreSQL 的类型编号代替枚举 \\
+    \code{ColumnDef} & \code{struct column} & 加上 \code{typmod} 和索引 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+两者主要的不同是：
+
+\begin{itemize}
+  \item mini\_pg 的数据、锁和事务状态在单个进程的私有内存中，多个连接各看各的；mygres 全部放在共享内存。
+  \item mini\_pg 的解析器返回固定的结果，不看 SQL 的内容；mygres 有完整的词法、语法和语义分析。
+  \item mini\_pg 把旧版本留在表里，和 PostgreSQL 一样；mygres 把它们移到 undo 环。
+\end{itemize}
+
+\section{下一步}
+
+如果想继续改进它，下面的顺序大致由易到难：
+
+\begin{enumerate}
+  \item \textbf{预先分配日志段。}第~\ref{ch:fs} 章分析过，每次提交从 28 个扇区减到 8 个，刷盘从 5 次减到 1 次。改动集中在 \file{xlog.c}，断电测试已经准备好了。
+  \item \textbf{GROUP BY 和 DISTINCT。}排序和聚合都有了，只需组合起来。
+  \item \textbf{拆分共享锁。}先把日志缓冲和行数据分开，再测量多核上的提升。
+  \item \textbf{页内整理。}把行挤到一起，合并页内碎片，见第~\ref{ch:pages} 章的练习。
+  \item \textbf{更多的类型。}\code{interval}、数组和 \code{json}。\code{serial} 和 \code{DEFAULT} 也在这一类里，要先有序列。
+  \item \textbf{统计信息。}先从行数和不同值的个数开始，让计划的选择有依据。
+  \item \textbf{多列索引，以及利用索引的顺序。}见第~\ref{sec:pgbtree} 节。
+  \item \textbf{两表连接。}从嵌套循环开始，再加上利用索引的版本。各种做法见第~\ref{ch:sort} 章。
+  \item \textbf{缓冲管理。}让数据库可以大于内存。这是最大的一步，会牵动本书的几乎每一章。
+\end{enumerate}
+
+\section{对照阅读}
+\label{sec:reading}
+
+有两本书专门讲 PostgreSQL 的内部实现，都可以在线免费阅读：
+
+\begin{itemize}
+  \item 铃木启修（Hironobu Suzuki）的 \emph{The Internals of PostgreSQL}\cite{suzuki}：图多，按编号一步步讲，适合先读。有中文版。
+  \item Egor Rogov 的 \emph{PostgreSQL 14 Internals}\cite{rogov}：更深入，用大量可以重复的 SQL 实验说明结论。也有中文版。
+\end{itemize}
+
+本书的编排按照后一本的顺序：先隔离和 MVCC，再缓冲和日志，然后是锁、查询执行和索引。它讲到而 mygres 没有的部分，本书只说明解决什么问题、为什么这里不需要。另外还借用了两个习惯：先演示没有某个机制时会出什么问题，再介绍这个机制；先做实验看到结果，再解释原因。
+
+\begin{table}[H]
+  \centering
+  \caption{本书各章对应的内容}
+  \label{tab:reading}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    本书 & Suzuki & Rogov \\
+    \midrule
+    第~\ref{ch:data}--\ref{ch:protocol} 章，引言 & 第 1、2 章 & 引言 \\
+    第~\ref{ch:isolation}--\ref{ch:vacuum} 章，隔离与 MVCC & 第 5--7 章 & 第一部分 \\
+    第~\ref{ch:buffer}--\ref{ch:walmodes} 章，缓冲与 WAL & 第 8--10 章 & 第二部分 \\
+    第~\ref{ch:rellocks}--\ref{ch:memlocks} 章，锁 & -- & 第三部分 \\
+    第~\ref{ch:stages}--\ref{ch:sort} 章，查询执行 & 第 3 章 & 第四部分 \\
+    第~\ref{ch:btree}、\ref{ch:otherindex} 章，索引类型 & -- & 第五部分 \\
+    \midrule
+    第~\ref{ch:fs}、\ref{ch:bytes} 章，文件系统与字节 & -- & -- \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{结语}
+
+回到第一章的四个问题：只改了一半、互相覆盖、找得慢、格式写死。它们的答案现在都有了具体的代码：一条带校验和的日志记录、共享内存里的一个暂存项、4096 字节的索引页、三张普通的系统表。
+
+如果只能记住几句话，我希望是这几句：
+
+\begin{itemize}
+  \item 先写下打算做什么，再去做。
+  \item 内存只是缓存，拿不准时就丢掉重建。
+  \item 可以报错，不能给出错误的答案。
+  \item 在改动一样东西之前，先撤销为它担保的东西。
+  \item 没有测试过的恢复，等于没有恢复。
+\end{itemize}

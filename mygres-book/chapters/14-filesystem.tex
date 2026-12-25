@@ -1,0 +1,318 @@
+\chapter{日志下面还有日志}
+\label{ch:fs}
+
+\begin{introduction}
+  \item 数据库文件也是普通文件
+  \item 文件系统日志 xjournal 怎样工作
+  \item 一次提交、一次截断写了哪些扇区
+  \item 为什么数据库日志不能代替文件系统日志
+\end{introduction}
+
+\section{WAL 也依赖别人}
+
+前几章默认了一件事：\file{main.wal} 写进去的内容，断电后还能读出来。但它是 ext2 文件系统里的一个文件。追加 112 字节之后，文件的长度变了，长度记在 inode 里，inode 在存储卡的另一个扇区。如果数据写好了、长度没有更新，重启后读到的还是旧长度，新的记录就等于不存在。
+
+所以文件系统也要面对“改多处，中途断电”的问题。xv6-aarch64 给 ext2 加了一个独立的日志，叫 xjournal。于是一条 \code{COMMIT} 要穿过两层日志，如图~\ref{fig:layers}。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      b/.style={box,font=\footnotesize,minimum height=10mm,text width=31mm},
+      l/.style={font=\footnotesize\bfseries,anchor=west}]
+    \begin{scope}[on background layer]
+      \fill[structurecolor!5] (0,53) rectangle (146,75);
+      \fill[gray!8] (0,27) rectangle (146,49);
+      \fill[structurecolor!5] (0,0) rectangle (146,23);
+    \end{scope}
+    \node[l] at (1,72) {mygres（共享内存）};
+    \node[l] at (1,46) {ext2（内核内存）};
+    \node[l] at (1,20) {存储卡};
+    \node[b] (rows) at (124,62) {页和脏页标记\\\code{pages[]} \code{dirty[]}};
+    \node[b] (wb) at (52,62) {日志缓冲\\\code{wal_buf[]}};
+    \node[b] (xb) at (20,36) {xj 缓冲\\\code{xj.page[]}};
+    \node[b] (bc) at (88,36) {块缓存 bcache};
+    \node[b,fill=red!10,draw=red!60!black] (xl) at (20,8) {xjournal 日志区};
+    \node[b] (me) at (56,8) {元数据\\位图、inode 等};
+    \node[b] (wf) at (92,8) {\file{main.wal}\\的数据块};
+    \node[b] (df) at (128,8) {\file{main.db}\\的数据块};
+    \draw[arr] (wb) -- node[lab,right,pos=.45]{记录内容} (wb|-0,51) -| (bc.north);
+    \draw[darr] (wb.west) -| node[lab,above,pos=.25]{长度变了} (xb.north);
+    \draw[darr] (rows.south) -- node[lab,right,pos=.35]{检查点时} (124,51) -- (124,36) -- (bc.east);
+    \draw[arr] (xb) -- node[lab,right]{①先写日志} (xl);
+    \draw[arr] (xb) -- node[lab,above]{②再更新缓存} (bc);
+    \draw[arr] (bc.south west) -- (me.north);
+    \draw[arr] (bc.south) -- (wf.north);
+    \draw[arr] (bc.south east) -- (df.north);
+  \end{tikzpicture}
+  \caption{两层日志。文件内容直接经过块缓存写卡，元数据先进 xjournal}
+  \label{fig:layers}
+\end{figure}
+
+两层的原理相同，对象不同。“提交”一词在两层里意思也不同：
+
+\begin{table}[htbp]
+  \centering
+  \caption{两层日志，两种提交}
+  \label{tab:twologs}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & 数据库的 WAL & 文件系统的 xjournal \\
+    \midrule
+    一次提交是 & 一个 SQL 事务 & 一次文件操作，如 \code{pwrite()}、\code{ftruncate()} \\
+    记录的内容 & 行的新值 & 元数据扇区的新内容：inode、位图 \\
+    提交的标志 & 记录完整，校验和正确 & 固定位置的提交记录落盘 \\
+    恢复的时机 & 数据库启动时 & 挂载文件系统时，在前面 \\
+    保证的是 & 已提交的数据不丢 & 文件系统的结构不会只改一半 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+xjournal 不知道什么是 SQL 事务，只看到有人在写文件。只执行 \code{BEGIN} 和 \code{UPDATE} 而没有 \code{COMMIT}，两层日志都不会增加任何内容，因为改动还在暂存区里。
+
+恢复的顺序必须是\textbf{先文件系统，后数据库}。文件长度不对，数据库就读不全自己的日志。
+
+本章的扇区号和字节，来自真实的 ext2、xjournal、块缓存和 mygres 代码，加一张会记录每次扇区写入的模拟存储卡。数据仍是第~\ref{ch:overview} 章的 \code{users} 表：已经执行了 \code{CREATE TABLE} 和 \code{INSERT}，接下来执行 \code{UPDATE}，把 \code{ann} 的 \code{age} 从 30 改成 31，然后做一次检查点。
+
+\section{xjournal 怎样工作}
+
+\subsection{日志放在哪里}
+
+xjournal 不在 ext2 分区里，而在另一个分区的空闲尾部，共 1034 个扇区。它只容纳一个事务，每次从头覆盖。图~\ref{fig:cardmap} 是模拟卡的布局，真机上日志区的起点不同，内部结构一样。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      c/.style={draw=structurecolor!70!black,fill=structurecolor!8,font=\footnotesize,align=center,
+        minimum height=13mm,inner sep=1pt,anchor=west}]
+    \node[lab,anchor=west] at (0,41) {xjournal 日志区};
+    \node[c,minimum width=34mm] at (0,31) {描述符\\这些扇区该写回哪里};
+    \node[c,minimum width=72mm] at (34,31) {内容\\元数据扇区的完整新内容，最多 1024 个};
+    \node[c,minimum width=40mm,fill=red!12] at (106,31) {\textbf{提交记录}\\内容已写全，算数};
+    \foreach \x/\t in {17/0--8,70/9--1032,126/1033} \node[lab] at (\x,22) {\t};
+    \node[lab,anchor=west] at (0,15) {ext2 分区，从扇区 4096 开始，每块 8 个扇区};
+    \foreach \x/\w/\t/\n in {0/17/超级块/{块 0},17/19/组描述符/{块 1},36/17/块位图/{块 2},53/20/inode\\位图/{块 3},73/21/inode 表/{块 4 起},94/19/\file{main.db}/{块 81、83},113/17/\file{main.wal}/{块 82},130/16/索引/{块 84、85}}
+      { \node[c,minimum width=\w mm] at (\x,5) {\t}; \node[lab] at (\x+\w/2,-4) {\n}; }
+  \end{tikzpicture}
+  \caption{模拟卡的布局。上面的数字是扇区号，下面是块号}
+  \label{fig:cardmap}
+\end{figure}
+
+两种位图只记录“占用没有”：块位图管数据块，inode 位图管 inode。真正的内容在别处，inode 表里才有文件的长度和它的数据块号。
+
+\subsection{先收集，再提交}
+
+ext2 的每个写操作都放在 \code{tx_begin()} 和 \code{tx_end()} 之间。期间两种写入走不同的路：
+
+\begin{itemize}
+  \item \textbf{文件内容}由 \code{writeblock_data()} 直接写到卡上，不进日志；
+  \item \textbf{元数据}由 \code{xj_write()} 收进内存中的 xj 缓冲，卡上和块缓存里都还是旧的。
+\end{itemize}
+
+注意，\code{xj_write()} 收进去的不是卡上现有的扇区，而是\textbf{这个扇区将要写成的新内容}。\code{tx_end()} 调用 \code{xj_commit()}，把它们一起写出去：
+
+\src{xj_commit}
+
+最后的收尾由 \code{settle()} 调用 \code{write_home()} 和 \code{clear_commit()} 完成。整个过程分成四步，每一步都用 \code{sdflush()} 结束：
+
+\begin{enumerate}
+  \item 写描述符和内容。
+  \item 写\textbf{提交记录}。它是名词，指日志末尾一个固定的扇区，含有事务序号、扇区个数和校验和，意思是“前面的内容已经写全，这个事务算数”。
+  \item 把内容写回原位。
+  \item 清除提交记录，日志可以重新使用。
+\end{enumerate}
+
+\code{sdflush()} 不检查任何内容，也不知道哪些扇区属于 WAL，哪些属于 inode。它只反复询问存储卡的状态，直到卡说“之前的写入全部做完了”。所以第 1 步的刷盘也保证了更早发出的文件内容已经写完：提交记录一旦出现在卡上，它所依赖的东西必定都在。这种办法叫\textbf{有序模式}，不用把文件内容写两遍。
+
+\subsection{为什么写完日志才更新块缓存}
+
+块缓存里的内容随时可能写回卡上。如果 \code{xj_write()} 直接改缓存，没有提交的元数据就可能提前落盘，断电后没有日志可以补全。所以在提交记录落盘之前，块缓存必须保持旧值；之后 \code{write_home()} 才逐块“先改缓存，再写卡”。这和第~\ref{ch:wal} 章的规则是同一条，只是换了一层。
+
+\subsection{挂载时恢复}
+
+挂载 ext2 之前先看提交记录：
+
+\begin{itemize}
+  \item 没有，说明上一个事务没有写全，或者早已收尾，什么都不用做（提交记录自己的校验和不对，也算没有，清除即可）；
+  \item 有，并且描述符和内容的校验和都对，就把内容写回原位，再清除记录；
+  \item 有，但内容对不上，拒绝挂载，等人处理。
+\end{itemize}
+
+重做多少遍结果都一样，所以恢复途中再次断电也没有关系。
+
+\section{一次提交写了什么}
+
+执行 \code{UPDATE} 并提交，调用链是：
+
+\begin{txtcode}
+tx_commit()                       生成记录，更新 pages[]
+  wait_durable() -> flush_group()
+    append_wal()
+      pwrite(main.wal)
+        writeblock_data()         记录内容写进块 82
+        writeinode()              新的长度进 xj 缓冲
+        tx_end() -> xj_commit()   四步
+      fsync(main.wal)             再确认一次
+回复客户端
+\end{txtcode}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      s/.style={box,font=\footnotesize,minimum height=17mm,text width=20.5mm,inner sep=1.5pt}]
+    \node[s] (a) at (12,30) {日志内容\\块 82\\\textbf{8} 个扇区};
+    \node[s] (b) at (42,30) {描述符、内容\\inode 的扇区\\\textbf{9 + 1}};
+    \node[s,fill=red!12,draw=red!60!black] (c) at (72,30) {提交记录\\扇区 1033\\\textbf{1}};
+    \node[s] (d) at (102,30) {写回 inode 表\\块 5\\\textbf{8}};
+    \node[s] (e) at (132,30) {清除\\提交记录\\\textbf{1}};
+    \draw[arr] (a)--(b);
+    \foreach \p/\q in {b/c,c/d,d/e} \draw[arr] (\p)--node[lab,above=1pt]{刷盘}(\q);
+    \draw[thick] (e.east)--++(4,0) node[lab,above=1pt]{刷盘};
+    \draw[decorate,decoration={brace,amplitude=3pt,mirror}] (1,19)--node[lab,below=4pt,align=center]{断电：长度仍是 608，读不到新记录\\\code{age = 30}}(70,19);
+    \draw[decorate,decoration={brace,amplitude=3pt,mirror}] (74,19)--node[lab,below=4pt,align=center]{断电：长度能恢复成 720，再重做 WAL\\\code{age = 31}}(143,19);
+  \end{tikzpicture}
+  \caption{一次提交的 28 个扇区。最后 \code{fsync()} 还会刷一次，共 5 次}
+  \label{fig:commit28}
+\end{figure}
+
+合计 28 个扇区，刷盘 5 次。其中真正属于数据库的只有 112 字节；inode 里变化的只有长度的一个字节，从 \code{60 02}（608）变成 \code{d0 02}（720）。
+
+SQL 的提交点因此有了精确的位置：\textbf{xjournal 的提交记录落盘的时刻}。我们在每一个扇区写完之后各断电一次，重启并读出 \code{age}，结果都和图中的两段一致：
+
+\begin{table}[htbp]
+  \centering
+  \caption{断电时刻与重启后的结果}
+  \label{tab:cutcommit}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXl@{}}
+    \toprule
+    断电发生在 & 卡上的状态 & 重启后 \\
+    \midrule
+    只改了内存 & 什么都没变 & 30 \\
+    记录已写进块 82 & 112 字节在，但长度还是 608 & 30 \\
+    描述符和内容已写 & 没有提交记录，xj 日志作废 & 30 \\
+    \textbf{提交记录已写} & 新的长度在 xj 日志里 & xj 补上长度，WAL 重做，31 \\
+    inode 已写回 & 长度是 720，\file{main.db} 仍是旧值 & WAL 重做，31 \\
+    检查点进行中的任意时刻 & 数据页、文件头可能写了一半 & 31 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+前三种情况里事务消失，但客户端还没有收到成功的回复。
+
+如果追加的位置落在一个空的日志段里，还要分配一个数据块，改动位图、组描述符和超级块，一共是 70 个扇区。
+
+随后的检查点依次写数据页、作废索引文件头、索引页、索引文件头、\file{main.db} 文件头，最后截断日志段。这是六次文件操作，共 320 个扇区，刷盘 30 次，其中一部分用来给第一次写到的页分配块。相比之下，一次提交便宜得多，这就是不在提交时写数据文件的理由。
+
+\section{一次截断写了什么}
+\label{sec:truncate}
+
+检查点的最后一步只是一次 \code{ftruncate(fd, 0)}。追加通常只改 inode 一处，截断却要把数据块还给文件系统，涉及四个块：
+
+\begin{txtcode}
+run_checkpoint()
+  truncate_wal() -> ftruncate(main.wal, 0)
+    ext2truncino()                          tx_begin()
+      truncate_inode()
+        free_block(82)
+          writeblock()                      块位图     8 个扇区
+          writegd()                         组描述符   1
+          adjust_super_count()              超级块     1
+        writeinode()                        inode      1
+      tx_end() -> xj_commit()               共 11 个扇区
+\end{txtcode}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      h/.style={font=\footnotesize\bfseries},
+      n/.style={box,font=\footnotesize,minimum height=12mm,text width=35mm,fill=green!10,draw=green!45!black},
+      o/.style={box,font=\footnotesize,minimum height=12mm,text width=27mm,fill=yellow!18,draw=yellow!55!black},
+      t/.style={font=\footnotesize,align=right,anchor=east}]
+    \node[h] at (43,67) {xjournal（已提交）};
+    \node[h] at (89,67) {块缓存 bcache};
+    \node[h] at (128,67) {卡上原位};
+    \foreach \y/\i/\name/\new/\old in {
+      56/1/{块位图\\块 2}/{扇区 9--16：第 10 字节\\\code{3b}，块 82 空闲}/{\code{3f}，块 82 占用},
+      41/2/{组描述符\\块 1}/{扇区 17：\\空闲块 939}/{空闲块 938},
+      26/3/{超级块\\块 0}/{扇区 18：\\空闲块 939}/{空闲块 938},
+      11/4/{ino 18\\块 5}/{扇区 19：长度 0，\\没有数据块}/{长度 720，\\数据块 82}}
+    {
+      \node[t] at (21,\y) {\name};
+      \node[n] (n\i) at (43,\y) {\new};
+      \node[o] (c\i) at (89,\y) {\old};
+      \node[o] (d\i) at (128,\y) {\old};
+      \draw[darr] (n\i)--node[lab,above]{\i}(c\i);
+      \draw[darr] (c\i)--(d\i);
+    }
+  \end{tikzpicture}
+  \caption{截断 \file{main.wal} 时，提交记录刚刚落盘的瞬间。绿色是新值，黄色是旧值，虚线是接下来 \code{write_home()} 要做的更新，数字是顺序}
+  \label{fig:truncate}
+\end{figure}
+
+块位图只改了一个位，日志里却占 8 个扇区。原因在 \code{free_block()}：它读出整个 4 KiB 位图块，改一位，再整块写回；\code{xj_write()} 按扇区收集，不比较内容有没有变。真正变化的只有第一个扇区。第 10 字节从 \code{3f} 变成 \code{3b}，清掉的是第 2 位，对应块 $10\times8+2=82$。
+
+inode 位图不在其中，因为文件还在，只是变空了。块 82 里的旧日志也没有擦除，等它分给别的文件时才会被覆盖。
+
+算上描述符、提交记录、写回四个块和清除，这一次截断共写 $9+11+1+32+1=54$ 个扇区。
+
+\section{没有 xjournal 会怎样}
+\label{sec:noxj}
+
+关掉 xjournal，重复同样的实验。提交只需要写 16 个扇区、刷盘一次，而且每个断电点都能恢复，因为追加只改一个 inode 扇区，它要么是旧的，要么是新的。
+
+截断就不同了。四个块要依次写回，中间断电，卡上就停在半路：
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      s/.style={box,font=\footnotesize,minimum height=12mm,text width=24mm}]
+    \node[font=\footnotesize\bfseries,anchor=west] at (0,60) {没有 xjournal};
+    \node[s] (a) at (14,49) {写块位图\\块 82 空闲};
+    \node[s] (b) at (50,49) {写组描述符\\和超级块};
+    \node[s] (c) at (86,49) {写 inode\\长度 0};
+    \node[s,draw=gray!60,fill=gray!6] (d) at (124,49) {完成};
+    \draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d);
+    \draw[red!70!black,thick,decorate,decoration={brace,amplitude=3pt,mirror}] (14,41)--node[font=\footnotesize,text=red!60!black,below=4pt,align=center]{断电：位图说块 82 空闲，inode 却还指着它\\没有记录可以补全，\textbf{数据库无法启动}}(86,41);
+    \node[font=\footnotesize\bfseries,anchor=west] at (0,24) {有 xjournal};
+    \node[s] (e) at (14,13) {内容写进\\xj 日志};
+    \node[s,fill=red!12,draw=red!60!black] (f) at (50,13) {提交记录};
+    \node[s] (g) at (86,13) {依次写回\\四个块};
+    \node[s,draw=gray!60,fill=gray!6] (i) at (124,13) {完成};
+    \draw[arr] (e)--(f); \draw[arr] (f)--(g); \draw[arr] (g)--(i);
+    \draw[decorate,decoration={brace,amplitude=3pt,mirror}] (1,5)--node[lab,below=4pt,align=center]{断电：四个块都是旧的\\下次再截断}(48,5);
+    \draw[decorate,decoration={brace,amplitude=3pt,mirror}] (52,5)--node[lab,below=4pt,align=center]{断电：挂载时按日志重写四个块\\截断完成}(136,5);
+  \end{tikzpicture}
+  \caption{截断途中断电，有没有 xjournal 的区别}
+  \label{fig:noxj}
+\end{figure}
+
+在这次实验里，从位图写回到 inode 写回之间有 24 个断电点，每一个都让数据库无法启动：
+
+\begin{txtcode}
+mygres: cannot write the recovered database
+mygres: recovery failed; database files left for inspection
+\end{txtcode}
+
+原因是恢复的最后一步要再次清空这个段。释放块 82 时发现它“已经空闲”，\code{free_block()} 返回错误。此时数据完好无损，WAL 也没有做错任何事，问题完全在下层。如果没有立刻发现，后果更糟：块 82 分给别的文件，两个文件就会共用同一块。
+
+结论是：每一层只能保证自己管理的东西。WAL 保护行，前提是能通过文件系统正确读到 WAL；文件系统日志保护文件结构，但它不知道什么是事务，也不关心三行数据是不是应该一起出现。
+
+\section{能不能只要一层}
+
+\begin{itemize}
+  \item \textbf{只要文件系统日志。}如果每次文件写入都是原子的，是不是就不需要 WAL？不行。一个事务可能修改多个页，是多次写入，文件系统不知道它们属于一个整体。
+  \item \textbf{只要 WAL。}数据库可以绕过文件系统，自己管理整个分区。Oracle 的 ASM 就是这样做的，得到更好的性能和控制，但要自己实现空间管理和工具。
+  \item \textbf{预先分配日志文件。}更实际的办法是让日志文件的长度固定，追加变成覆盖已有的块，inode 不变，文件系统日志也就无事可做。PostgreSQL 的日志段固定 16 MiB，用完改名重用，原因正在于此。
+\end{itemize}
+
+最后一种对 mygres 很有吸引力：一次提交可以从 28 个扇区减少到 8 个（ext2 按 4 KiB 的块写入），刷盘从 5 次减少到 1 次。但文件里会留下以前的旧记录，恢复程序必须能分辨。好在每条记录都有 LSN：旧记录的 LSN 与期望的不符，读到它就知道日志结束了。
+
+下一章把这里的每一步放大到字节，看同一份数据在内存和卡上的各个位置怎样变化。
+
+\begin{problemset}
+  \item 按上面的思路，让日志段预先分配并重复使用。需要改动 \code{append_wal()}、\code{truncate_wal()} 和 \code{redo_segment()} 的哪些地方？“中间损坏”的检查还成立吗？
+  \item 如果 xjournal 的提交记录写在内容之前，会出什么问题？和 WAL 中哪条规则对应？
+  \item 让 \code{xj_write()} 跳过内容没有变化的扇区，截断能少写多少个扇区？只跳过日志，写回时呢？
+  \item 运行 \code{VERBOSE=1 tools/powercut/run.sh db none}，观察挂载时文件系统日志先恢复、数据库后恢复的顺序。
+\end{problemset}

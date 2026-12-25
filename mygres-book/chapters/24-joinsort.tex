@@ -1,0 +1,54 @@
+\chapter{连接、哈希与排序}
+\label{ch:sort}
+
+\begin{introduction}
+  \item 归并排序的实现
+  \item 三种连接方法各适合什么情况
+  \item 没有连接时，应用程序怎么办
+\end{introduction}
+
+\section{排序}
+
+结果默认按主键有序，因为它来自 B-tree。\code{ORDER BY} 要求别的顺序时，先算出每行的排序键，再对行的编号做归并排序：
+
+\src{sort_rows}
+
+选归并排序，是因为它\textbf{稳定}：键相同的行保持原来的先后。对编号排序而不是移动行本身，减少了复制。比较时 NULL 当作比所有值都大，和 PostgreSQL 的默认行为相同。
+
+PostgreSQL 的排序还要考虑放不下的情况。\code{work_mem}（默认 4 MB）装得下时，在内存里做快速排序；装不下，就分段排好、写到临时文件，再多路归并。如果有 \code{LIMIT 10}，只需要维护一个 10 个元素的堆，不必全部排序。mygres 没有这些，结果必须放得进内存。
+
+\section{连接}
+
+mygres 还不支持 \code{JOIN}。这里简单说明有哪些做法，作为下一步的准备。假设要把订单和用户按 \code{user_id} 对应起来：
+
+\begin{description}
+  \item[嵌套循环] 对每个订单，去用户表里找对应的人。用户表有索引时，每次只需一次查找。订单很少时最快，不需要任何准备，第一行很快就能出来。
+  \item[哈希连接] 先把较小的表读进一张哈希表，再逐行读另一张表去查。每张表只读一遍，适合两边都很大，而且没有合适索引的情况。只能处理相等的条件。
+  \item[归并连接] 两边都按连接的列排好序，然后像合并两叠扑克牌那样同时往前走。两边本来就有序（例如都来自索引）时最合适。
+\end{description}
+
+\begin{table}[htbp]
+  \centering
+  \caption{三种连接方法，$n$ 和 $m$ 是两边的行数}
+  \label{tab:joins}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXXX@{}}
+    \toprule
+     & 嵌套循环 & 哈希 & 归并 \\
+    \midrule
+    大约的工作量 & 有索引时 $n\log m$，否则 $nm$ & $n+m$ & $n+m$，加上排序 \\
+    需要内存 & 几乎不用 & 较小的一边 & 几乎不用 \\
+    支持的条件 & 任意 & 相等 & 相等 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+没有连接时，应用程序可以分两次查询：先查出订单，再用 \code{WHERE id IN (...)} 查出相关的用户，在程序里对应起来。两次查询要放在同一个 \code{REPEATABLE READ} 事务里，否则之间可能有人改动。
+
+在 mygres 中实现嵌套循环，执行器已经具备了主要的零件：对外层的每一行，用 \code{plan_range()} 算出内层的范围，再调用一次 \code{heap_scan()}。困难主要在语义分析，一个列名可能属于两张表中的任何一张。
+
+\begin{problemset}
+  \item 归并排序换成快速排序，会改变哪些查询的结果？
+  \item 带有 \code{LIMIT} 的排序，用一个大小为 $n$ 的堆实现。\code{OFFSET} 怎样处理？
+  \item 设计支持两表 \code{JOIN ... ON a.x = b.y} 所需的语法树改动。\code{struct context} 里的 \code{columns} 要怎样变化？
+\end{problemset}

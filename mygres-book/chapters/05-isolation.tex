@@ -1,0 +1,128 @@
+\chapter{隔离性}
+\label{ch:isolation}
+
+\begin{introduction}
+  \item 几个事务同时进行会出什么问题
+  \item 四种隔离级别各自保证什么
+  \item 先提交者获胜
+  \item 写偏斜与可串行化
+\end{introduction}
+
+\section{同时进行的事务}
+
+一个事务单独执行时，数据总是从一个正确的状态变成另一个正确的状态。麻烦来自\textbf{交错}：两个事务各做一半，中间的状态可能谁也没有预料到。常见的问题有名字：
+
+\begin{table}[htbp]
+  \centering
+  \caption{交错执行会出现的异常}
+  \label{tab:anomalies}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lX@{}}
+    \toprule
+    异常 & 例子 \\
+    \midrule
+    脏读 & 读到别人还没提交的值，后来他回滚了，这个值从来没有存在过 \\
+    丢失更新 & 两人都读到 100，各加 10，都写回 110，少加了一次 \\
+    不可重复读 & 同一个事务里，两次读同一行，得到不同的值 \\
+    幻读 & 同一个条件查两次，第二次多出来几行 \\
+    读偏斜 & 先读甲 100，别人把 50 从甲转到乙，再读乙 150，合计 250 \\
+    写偏斜 & 各自检查都没问题，合在一起却违反了规则，见第~\ref{sec:writeskew} 节 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+最安全的办法是一个一个执行，但那样太慢。隔离级别就是让用户选择：愿意容忍哪些异常，来换取多少并发。
+
+\section{读和写不应该互相等}
+
+假设一个报表要扫描整张表，期间有人不断更新。让更新等报表读完，或者让报表等更新，都不好。更糟的是边读边改：转账把钱从还没读到的行移到已经读过的行，总数就对不上了。
+
+解决办法是让读者看到\textbf{某一时刻}的数据，之后的改动与它无关。这要求旧的数据还能找到，也就是同一行同时存在多个版本，称为多版本并发控制（MVCC）。
+
+这里先只需要知道一个概念：\textbf{快照}是“某一时刻已经提交的全部数据”。它怎样实现，是第~\ref{ch:snapshot} 章的内容。
+
+\section{隔离级别}
+\label{sec:isolation}
+
+快照应该维持多久？越久越一致，和别人的冲突也越多。SQL 标准让用户选择：
+
+\begin{table}[htbp]
+  \centering
+  \caption{隔离级别}
+  \label{tab:isolation}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    级别 & 读到什么 & 要改的行已被别人改过 \\
+    \midrule
+    \code{READ UNCOMMITTED} & 最新的行，加上所有人未提交的改动 & 用最新的行继续 \\
+    \code{READ COMMITTED} & 每条语句开始时取一个新快照 & 用最新的行继续 \\
+    \code{REPEATABLE READ} & 整个事务用同一个快照 & 报错 \code{40001} \\
+    \code{SERIALIZABLE} & 同上 & 同上，提交时还检查读过的范围 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+默认是 \code{READ COMMITTED}，和 PostgreSQL 一样。选择快照的代码只有几行：
+
+\src{tx_statement_start}
+
+\subsection{先提交者获胜}
+
+\code{REPEATABLE READ} 的事务读到余额 100，计算出新值 110；这时别人已经把它改成 50 并提交。如果照写 110，别人的修改就丢了；如果改用最新的 50 重新计算，又违背了“整个事务看到同一时刻”的承诺。两者都不行，只能报错 \code{40001}，让客户端从 \code{BEGIN} 重新开始。检查就在 \code{heap_lock()} 里，拿到锁之后：
+
+\src{heap_lock_conflict}
+
+\subsection{写偏斜}
+\label{sec:writeskew}
+
+光有快照还不够。医院规定至少一名医生值班，现在甲、乙都在值班，两人同时申请下班：
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}XX@{}}
+  \toprule
+  甲的事务 & 乙的事务 \\
+  \midrule
+  读到值班人数是 2 & 读到值班人数是 2 \\
+  $2>1$，可以下班 & $2>1$，可以下班 \\
+  把\textbf{甲}改成下班 & 把\textbf{乙}改成下班 \\
+  提交 & 提交 \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+结果没有人值班。两个事务改的是不同的行，没有写冲突，\code{REPEATABLE READ} 发现不了。但无论谁先谁后，依次执行都不会得到这个结果。这叫写偏斜\cite{critique}。
+
+\code{SERIALIZABLE} 记下事务读过的范围，提交时检查它们在快照之后有没有变化：
+
+\src{reads_changed}
+
+如果读过的东西都没有变，就可以认为整个事务是在提交的这一瞬间完成的，所以等价于依次执行。这个思路来自乐观并发控制\cite{occ}。乙提交时会发现甲的那一行变了，得到 \code{40001}。
+
+记录的是\textbf{范围}而不是读到的行，因为“当时没有的行”后来出现了也算变化（幻读）。最多记 32 段，再多就把任何改动都当作冲突：可能误报，但不会漏报。
+
+只读的事务不需要检查，它等价于在快照那一刻执行。
+
+PostgreSQL 用的是可串行化快照隔离（SSI）\cite{ssi}，它跟踪事务之间的读写依赖，只有出现危险的结构才报错，误报更少，也复杂得多。
+
+\subsection{和 PostgreSQL 的一处不同}
+
+PostgreSQL 接受 \code{READ UNCOMMITTED}，但按 \code{READ COMMITTED} 处理，读不到未提交的数据。mygres 真的能读到，方便观察这种现象。不过\textbf{写}语句除外：\code{UPDATE} 总是等已提交的行，否则就可能基于一个后来被撤销的值去计算。
+
+\section{该选哪一个}
+
+\begin{itemize}
+  \item 多数程序用默认的 \code{READ COMMITTED}。把计算写在一条 SQL 里（\code{SET value = value + 1}），而不是先读到程序里、算好再写回，就不会丢失更新。
+  \item 一个事务里要读多次，且必须互相吻合（例如报表），用 \code{REPEATABLE READ}。
+  \item 规则涉及多行，又不想自己分析哪里要加锁，用 \code{SERIALIZABLE}。
+\end{itemize}
+
+用后两种级别，程序就必须准备好收到 \code{40001} 并\textbf{从头重做整个事务}。只重发失败的那一条语句没有用，因为前面读到的值已经过时。
+
+\begin{problemset}
+  \item 打开两个会话，都用 \code{REPEATABLE READ}，重现写偏斜；再换成 \code{SERIALIZABLE}。
+  \item 在 \code{READ COMMITTED} 下重现表~\ref{tab:anomalies} 中的不可重复读和幻读。脏读需要哪个级别？
+  \item 32 段范围的上限会造成误报。设计一种方法，把相邻的范围合并，而不是直接放弃。
+  \item 通过二级索引读取时，\code{remember_read()} 把范围扩大成整张表。为什么不能只记索引上的那一段？提示：别人可以把任何一行的值改成落在这一段里。
+\end{problemset}

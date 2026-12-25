@@ -1,0 +1,101 @@
+\chapter{快照}
+\label{ch:snapshot}
+
+\begin{introduction}
+  \item 快照就是一个事务号
+  \item 旧版本与 undo 环
+  \item 一次扫描怎样得到一致的结果
+  \item 为什么有时要等别人落盘
+\end{introduction}
+
+\section{快照}
+
+提交在共享锁保护下一个接一个地进行，事务号依次递增。因此“某一时刻的数据库”可以用一个数字表示：
+
+\src{snapshot_take}
+
+快照 $S$ 包含事务 $1$ 到 $S$ 的全部改动，不包含之后的。判断一个行版本是否可见，只需比较数字：
+
+\[ \text{写入它的事务} \le S < \text{替换它的事务} \]
+
+PostgreSQL 的快照复杂一些，还要记录“当时有哪些事务正在进行”。因为它在事务\textbf{开始}修改时就分配事务号，5 号事务可能比 6 号更晚提交。mygres 在\textbf{提交}时才分配，编号的顺序就是提交的顺序，一个数字就足够。
+
+（代码中保存的是 $S+1$，让 0 可以表示“没有快照”。）
+
+\section{旧版本放在哪里}
+
+页里只保存最新的版本。提交要替换一行时，先把旧的行移到 \code{undo[]}：
+
+\src{undo_push}
+
+\code{undo[]} 是一个 512 KiB 的环。每项是一个旧的行，加上 \code{xmax}，即替换它的事务号。行的长度不同，所以每项开头记着自己有多长，靠它找到下一项。写到末尾放不下时，剩余的部分填成一个空项，从头开始。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    \draw[arr] (0,0) -- (132,0) node[lab,right]{事务号};
+    \foreach \x/\n in {10/3,45/7,85/12} {\draw (\x,-1.5) -- (\x,1.5); \node[lab,below] at (\x,-1.5) {\n};}
+    \draw[red!70!black,thick,dashed] (62,-5) -- (62,34); \node[red!70!black,font=\footnotesize,above] at (62,34) {快照 $S=9$};
+    \node[gbox,minimum width=35mm,anchor=west] at (10,8) {\code{age=30}：3 到 7};
+    \node[hbox,minimum width=40mm,anchor=west] at (45,17) {\code{age=31}：7 到 12};
+    \node[box,minimum width=45mm,anchor=west] at (85,26) {\code{age=32}：12 起};
+    \node[lab,anchor=east] at (8,8) {undo}; \node[lab,anchor=east] at (43,17) {undo};
+    \node[lab,anchor=east] at (83,26) {页};
+  \end{tikzpicture}
+  \caption{同一行的三个版本。快照 9 看到的是中间那个}
+  \label{fig:versions}
+\end{figure}
+
+图~\ref{fig:versions} 中，最新的行由 12 号事务写入，$12>9$，快照看不到它；于是到 undo 中寻找满足 $7\le9<12$ 的版本。
+
+\src{undo_visible}
+
+没有人需要的旧版本从环的尾部移走。什么时候才算没有人需要，环满了又怎么办，见第~\ref{ch:vacuum} 章。
+
+\subsection{另一种选择：旧版本留在表里}
+
+PostgreSQL 把旧版本留在表文件中，更新就是插入一个新版本，再给旧的标上 \code{xmax}。回滚极快，也没有“快照太旧”的问题；但表会膨胀，需要 \code{VACUUM} 定期清理。Oracle 把旧版本放在单独的 undo 段，表保持紧凑，但长查询可能遇到著名的 ORA-01555 错误。mygres 属于后一种。
+
+mygres 的 undo 只在内存中，不写磁盘。因为没有哪个快照能活过一次重启，重启后也就没有人需要旧版本。
+
+\section{扫描}
+
+把前面的几部分合起来，一次扫描（\code{heap_scan()}）有四步：
+
+\begin{enumerate}
+  \item 沿索引读出范围内 \code{xmin} 不超过快照的当前行（这个循环见第~\ref{ch:indexaccess} 章）；
+  \item 如果这张表在快照之后有过改动，到 undo 中补上可见的旧版本；
+  \item 两部分合并，按键排序；
+  \item 叠加上自己未提交的改动。自己总是看得到自己刚写的东西。
+\end{enumerate}
+
+第 2、3 步是：
+
+\src{heap_scan_undo}
+
+共享锁每 128 行放开一次，不让一个大查询阻塞所有人。放开期间数据可能变化，但快照不变：第 1 步中途被替换的行会出现在 undo 里，由第 2 步找回来。一行可能在两边都出现，合并时会去重。\textbf{快照使得分段加锁仍然得到一致的结果}。
+
+\code{last_txid} 是一个重要的优化：表在快照之后没有改动时（绝大多数情况），第 2 步整个跳过。
+
+\section{读到了还没有落盘的数据}
+\label{sec:needs}
+
+提交分两步：先更新内存、放进日志缓冲，再等日志落盘。两步之间有几毫秒，这时别人能看到新数据吗？
+
+如果能，就可能发生这样的事：B 读到 A 的新值并返回给用户，随后断电，日志没有落盘，A 的事务消失了。用户看到过一个从未存在的值。
+
+对普通查询，办法是让快照只到 \code{durable_txid}，即\textbf{已经落盘}的最新事务，见前面的 \code{snapshot_take()}。读者看到的稍旧一点，但不需要等待。
+
+写者却必须基于最新的行，即使它还没有落盘。所以 \code{heap_lock()} 记下“我的结果依赖几号事务”，语句结束时等它落盘再回复：
+
+\src{tx_statement_end}
+
+如果语句本身有改动并且马上要提交，就不用单独等。自己的提交排在依赖的事务之后，等自己落盘时，前面的一定也落盘了。
+
+错误信息也是一种结果。“主键重复”这句话说明那一行存在，如果断电后那一行消失了，这句话就是错的。所以第~\ref{ch:stages} 章的 \code{report_error()} 在报错之前，也要先等依赖的事务落盘。
+
+\begin{problemset}
+  \item 证明：如果快照取 \code{db_txid} 而不是 \code{durable_txid}，并且读者不等待，存在一个先读到、断电后又消失的值。
+  \item \code{READ UNCOMMITTED} 的查询可能读到最终被回滚的值。它还可能读到\textbf{已经提交但没有落盘}的值吗？从 \code{heap_scan()} 中找到依据。
+  \item 把 \code{UNDO_BYTES} 改成 4096，构造一个得到 \code{72000} 的例子。
+\end{problemset}

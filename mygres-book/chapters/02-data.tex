@@ -1,0 +1,210 @@
+\chapter{数据组织}
+\label{ch:data}
+
+\begin{introduction}
+  \item 数据库、表和文件的关系
+  \item 用普通的表描述表
+  \item 列有哪些类型，各占多少字节
+  \item 太长的值怎么办
+\end{introduction}
+
+\section{从数据库到字节}
+
+数据按层次组织，每一层只关心下一层。PostgreSQL 的层次比 mygres 多：
+
+\begin{table}[htbp]
+  \centering
+  \caption{数据的层次}
+  \label{tab:layers}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    层次 & PostgreSQL & mygres \\
+    \midrule
+    集簇 & 一个服务管理的全部数据库 & 一个目录 \file{/var/lib/mygres/data} \\
+    数据库 & 可以有很多，互相看不到 & 只有一个，名叫 \code{mygres} \\
+    模式 & 表名的前缀，默认 \code{public} & 只认 \code{public} \\
+    关系 & 表、索引、序列、视图等 & 表和索引 \\
+    文件 & 每个关系有自己的一组文件 & 所有的表共用一个文件，所有的索引共用一个 \\
+    页 & 8 KiB & 4 KiB \\
+    行 & 变长 & 变长 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{文件}
+
+数据目录里有六个文件：
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lXl@{}}
+  \toprule
+  文件 & 内容 & 本书 \\
+  \midrule
+  \file{main.db} & 第 0 页是文件头，后面 1024 页存放所有表的行 & 第~\ref{ch:pages} 章 \\
+  \file{main.idx.0}、\file{main.idx.1} & 所有的索引，两份副本轮流写 & 第~\ref{ch:btree} 章 \\
+  \file{main.wal}、\file{main.wal.1} & 预写日志，两段轮流用 & 第~\ref{ch:wal} 章 \\
+  \file{pg_auth} & 登录用户 & 第~\ref{ch:protocol} 章 \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \node[hbox,minimum width=26mm] (h) at (0,0) {文件头};
+  \node[box,minimum width=26mm,right=0mm of h] (a) {页 0};
+  \node[box,minimum width=26mm,right=0mm of a] (b) {页 1};
+  \node[box,minimum width=14mm,right=0mm of b] (c) {……};
+  \node[box,minimum width=26mm,right=0mm of c] (d) {页 1023};
+  \node[lab,below=1mm of h] {4 KiB};
+  \node[lab,below=1mm of b] {每一页里可以混放不同表的行};
+\end{tikzpicture}
+\end{center}
+
+PostgreSQL 的每张表至少有三个文件，叫作\textbf{分支}：行所在的主分支，记录每页还剩多少空间的空闲空间映射（FSM），记录哪些页的行对所有人都可见的可见性映射（VM）。文件超过 1 GB 时再切成几段。mygres 没有后两种文件。每页还剩多少空间只记在内存里，启动时重新计算（第~\ref{ch:pages} 章）；可见性映射用来减少读磁盘，而 mygres 的数据全在内存中，不需要。
+
+所有表共用一个文件，建表和删表就不用创建和删除文件，少了一批断电时要小心的步骤。代价是一张表的行散布在各处，不能只读某张表的文件。
+
+\section{系统表}
+
+\subsection{表的定义也存在表里}
+
+服务器怎么知道 \code{users} 有哪几列？如果另外设计一个文件，就要为它再写一遍原子更新和断电恢复。更好的办法是把定义存成普通的行：
+
+\begin{txtcode}
+SELECT * FROM pg_class;
+ oid | relname
+-----+---------
+  17 | users
+
+SELECT * FROM pg_attribute;
+ attrelid | attname | atttypid | attnum | attnotnull | indisprimary
+----------+---------+----------+--------+------------+--------------
+       17 | id      |       23 |      1 | t          | t
+       17 | name    |       25 |      2 | t          | f
+       17 | age     |       23 |      3 | f          | f
+       17 | ok      |       16 |      4 | f          | f
+\end{txtcode}
+
+\code{pg_class} 每张表一行，\code{pg_attribute} 每列一行（还有一列 \code{atttypmod}，第~\ref{sec:types} 节再讲），\code{pg_index} 每个索引一行。名字都沿用 PostgreSQL。于是 \code{CREATE TABLE} 只是在一个事务里插入五行，自动获得原子性：断电之后，表要么完整地存在，要么完全不存在。
+
+但是，要读 \code{pg_class}，得先知道 \code{pg_class} 有哪些列。这个循环用写在代码里的内建定义打破：
+
+\src{builtin}
+
+\Needspace{14\baselineskip}
+\subsection{表号从哪里来}
+
+\src{catalog_create}
+
+表号是“16 加上建表的事务号”。事务号从不重复，所以表号也不重复，即使旧表已经删除。如果表号会重用，旧表残留的东西可能被误认为属于新表。
+
+开头的 \code{lock_catalog()} 让同时进行的 \code{CREATE TABLE} 排队，这样“检查重名”和“插入”之间不会有别人插进来，见第~\ref{ch:rellocks} 章。
+
+\subsection{缓存}
+
+每条语句都扫描系统表太慢。\code{tables[]} 在共享内存中缓存了全部定义。系统表有改动时，\code{apply_record()} 调用 \code{catalog_load()} 重新读一遍，而且是在持锁状态下完成的，所以别的进程看到的要么是旧定义，要么是新定义。
+
+\subsection{DROP TABLE}
+
+一个事务最多改 64 行，但表里可能有上万行，怎样删除？答案是日志里只记一件事：“\code{pg_class} 中的这一行被删除了”。执行这条记录时，顺便清掉该表的所有行、列定义和索引：
+
+\src{catalog_drop_rows}
+
+断电后重放日志，执行的是同一个函数，结果也相同。这是日志的另一种记法：不记每一行的结果，而是记“要做什么”。它省空间，但要求重做时的起点和当时完全一致，否则结果会不同。这里能成立，是因为日志总是从检查点开始、严格按顺序重放。
+
+\section{数据类型}
+\label{sec:types}
+
+\subsection{有哪些类型}
+
+每一列的类型都来自 PostgreSQL，名字、编号和取值范围都相同。编号会通过网络协议发给客户端，驱动程序靠它决定把文本转换成什么对象，所以不能自己随便定。
+
+\begin{table}[htbp]
+  \centering
+  \caption{mygres 的列类型}
+  \label{tab:types}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lrlX@{}}
+    \toprule
+    类型 & 编号 & 占用字节 & 怎样存放 \\
+    \midrule
+    \code{boolean} & 16 & 1 & 0 或 1 \\
+    \code{smallint} & 21 & 2 & 有符号整数 \\
+    \code{integer} & 23 & 4 & 同上 \\
+    \code{bigint} & 20 & 8 & 同上 \\
+    \code{real} & 700 & 4 & IEEE 754 单精度 \\
+    \code{double precision} & 701 & 8 & IEEE 754 双精度 \\
+    \code{numeric(p,s)} & 1700 & 变长 & 十进制，精确 \\
+    \midrule
+    \code{text} & 25 & 1 或 2 + 内容 & 前面是长度 \\
+    \code{varchar(n)} & 1043 & 同上 & 最多 $n$ 个字符 \\
+    \code{char(n)} & 1042 & 同上 & 用空格补到 $n$ 个字符 \\
+    \code{bytea} & 17 & 同上 & 任意字节 \\
+    \code{uuid} & 2950 & 16 & \\
+    \midrule
+    \code{date} & 1082 & 4 & 从 2000-01-01 算起的天数 \\
+    \code{time} & 1083 & 8 & 从零点算起的微秒数 \\
+    \code{timestamp} & 1114 & 8 & 从 2000-01-01 算起的微秒数 \\
+    \code{timestamptz} & 1184 & 8 & 同上，按 UTC \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+代码里只有一张表描述它们，其他地方都来查这张表，没有散落在各处的特例：
+
+\src{types}
+
+\code{category} 是类型的大类，和 PostgreSQL 的 \code{pg_type} 一致。同一类之间可以互相转换和比较，不同类之间默认不行。
+
+\subsection{精确和近似}
+
+\code{0.1} 在二进制里是无限小数，浮点数只能存近似值。\code{numeric} 按十进制存放，结果精确，但计算慢得多：
+
+\begin{sqlcode}
+SELECT 0.1::float8 + 0.2::float8;    -- 0.30000000000000004
+SELECT 0.1 + 0.2;                    -- 0.3，带小数点的字面量是 numeric
+\end{sqlcode}
+
+所以金额应该用 \code{numeric}，测量值才用浮点数。\code{numeric} 内部每 4 位十进制数字作为一组，也就是 10000 进制，和 PostgreSQL 的做法一样：一组乘一组不会溢出 32 位整数，转换成文本时又不需要做除法。mygres 限制整数部分最多 128 位、小数部分最多 64 位。
+
+\subsection{长度限制放在哪里}
+
+\code{varchar(40)} 和 \code{varchar(20)} 是同一种类型，不同的是列上的一个附加数字，叫 \code{typmod}：
+
+\begin{txtcode}
+CREATE TABLE city (code char(3) PRIMARY KEY, name varchar(40),
+                   area numeric(8,2), founded date);
+SELECT attname, atttypid, atttypmod FROM pg_attribute ...
+ code    | 1042 |      7        3 + 4
+ name    | 1043 |     44       40 + 4
+ area    | 1700 | 524294       8 * 65536 + 2 + 4
+ founded | 1082 |     -1       没有限制
+\end{txtcode}
+
+加 4 是 PostgreSQL 的历史习惯，来自当年长度字段占的 4 个字节。mygres 照搬，因为客户端也会收到这个数字。
+
+超过限制时报错 \code{22001}，不会悄悄截断；只有用户明确写了 \code{'...'::varchar(3)} 才截断。
+
+\subsection{日期其实是整数}
+
+\code{date} 存天数，\code{timestamp} 存微秒数，所以比较、排序和建索引都直接用整数的代码。只有读入和显示时，才需要处理闰年和月份。
+
+\code{timestamptz} 的名字容易误会：它\textbf{不保存时区}，只是在读入时换算成 UTC。mygres 的会话时区固定为 UTC。
+
+\section{太长的值}
+\label{sec:toast}
+
+一行必须放得进一页，各列合计最多 4044 字节，超过就报错 \code{54000}。
+
+PostgreSQL 的一行也不能跨页，但用户察觉不到，因为它会先尝试压缩；还不够，就把长的字段切成小块，存进一张专门的 TOAST 表，原来的行里只留一个指针。这样一个字段最多可以有 1 GB。
+
+mygres 没有这个功能。要保存图片之类的大对象，应该存成文件，数据库里只放文件名。
+
+\begin{problemset}
+  \item 查询 \code{pg_attribute}，算出 \code{numeric(12,4)} 的 \code{typmod}，再验证。
+  \item 增加类型 \code{money}（8 字节，单位是分）。要改哪些文件？\code{pg_typeof()} 和 \code{psql} 分别从哪里得到类型的名字？
+  \item 实现 \code{ALTER TABLE ... ADD COLUMN}。提示：\code{row_decode()} 遇到数据提前结束时，把后面的列当作什么？旧的行需要改写吗？
+  \item \code{SELECT 'abc'::char(5) = 'abc'} 返回真，尽管存的内容不同。这条规则写在哪个函数里？
+\end{problemset}

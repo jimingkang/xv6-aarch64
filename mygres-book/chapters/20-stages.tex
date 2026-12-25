@@ -1,0 +1,205 @@
+\chapter{查询执行的阶段}
+\label{ch:stages}
+
+\begin{introduction}
+  \item 从一串文本到结果，经过哪些阶段
+  \item 词法、语法、语义
+  \item 扩展查询协议
+  \item 出错之后的规则
+\end{introduction}
+
+一条 SQL 要经过几个阶段，每个阶段的结果交给下一个：
+
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \node[gbox] (a) at (0,0) {SQL 文本};
+  \node[box,text width=20mm] (b) at (29,0) {\file{scan.c}\\词法};
+  \node[box,text width=20mm] (c) at (60,0) {\file{gram.c}\\语法};
+  \node[box,text width=20mm] (d) at (91,0) {\file{analyze.c}\\语义};
+  \node[hbox,text width=22mm] (e) at (124,0) {\file{executor.c}\\计划、执行};
+  \draw[arr] (a) -- (b);
+  \draw[arr] (b) -- node[lab,above]{记号} (c);
+  \draw[arr] (c) -- node[lab,above]{语句} (d);
+  \draw[arr] (d) -- (e);
+  \node[lab] at (60,-10) {不看系统表};
+  \node[lab] at (91,-10) {查系统表、定类型};
+  \node[lab] at (124,-10) {读数据};
+\end{tikzpicture}
+\end{center}
+
+前两步只看文本本身，不需要知道有哪些表。所以语法错误在任何时候都能发现，包括事务已经失败、不能再读系统表的时候。
+
+PostgreSQL 在语义和计划之间还有一个\textbf{重写}阶段，用来展开视图，以及加上行级安全策略的条件。mygres 没有视图，也就没有这一步。它的计划阶段是第~\ref{ch:plan} 章的内容。
+
+\section{简单查询}
+
+主循环收一条消息，处理一条：
+
+\src{postgres_main}
+
+\code{Q} 消息里可以有多条用分号隔开的语句，协议规定它们是\textbf{一个}事务，要么全部成功，要么全部不算：
+
+\src{simple_query}
+
+每条语句开始前，\code{start_scanner()} 会释放上一条语句用过的全部内存。最后一行提交整个隐式事务；如果用户显式执行过 \code{BEGIN}，\code{tx.block} 为真，就留给用户自己提交。
+
+\section{词法}
+
+\code{SELECT age + 1 FROM users} 有 25 个字符，但只有 6 个记号。\code{scan_next()} 每次读出一个：
+
+\src{scan_next}
+
+有几条规则直接影响使用者：
+
+\begin{itemize}
+  \item 不带引号的名字一律变成小写，所以 \code{Users}、\code{USERS} 和 \code{users} 是同一张表。
+  \item 双引号里是名字，保留大小写，还可以使用关键字；单引号里是字符串。两者内部都用写两遍来表示引号本身，例如 \code{'it''s'}。
+  \item 大于 127 的字节都算字母。它们是 UTF-8 编码的非英文字符，所以中文可以直接当列名。
+  \item 数字后面紧跟字母，例如 \code{1a}，是错误，而不是数字 1 加名字 a。
+\end{itemize}
+
+记号带有它在文本中的位置，用来报告错误：
+
+\begin{txtcode}
+SELECT * FORM users
+ERROR:  syntax error at or near "form" (character 10)
+\end{txtcode}
+
+\section{语法}
+
+\subsection{递归下降}
+
+PostgreSQL 用 Bison 生成语法分析器，规则写在 \file{gram.y} 里。mygres 手写，方法叫递归下降：每种语法结构对应一个函数，函数看当前的记号决定走哪条路。以 \code{UPDATE} 为例：
+
+\src{parse_update}
+
+代码几乎就是语法的直接翻译：表名，\code{SET}，一个或多个“列 = 表达式”，可选的 \code{WHERE}。\code{expect_word()} 表示必须出现，否则报错；\code{accept_word()} 表示有就跳过，没有也行。
+
+最后一行体现了一个原则：\textbf{认得但不支持的写法，要明说}。如果不检查 \code{RETURNING}，用户只会得到一句含糊的语法错误，还以为自己写错了。现在得到的是 \code{RETURNING is not supported}。
+
+\subsection{运算符优先级}
+
+\code{1 + 2 * 3} 应该是 $1+(2\times 3)$。递归下降的传统做法是每一级优先级写一个函数，SQL 有十级左右，就要十个几乎一样的函数。mygres 用一个函数处理所有级别，方法叫优先级爬升，思路来自 Pratt\cite{pratt}。先给每个运算符一个级别：
+
+\src{precedence}
+
+核心函数 \code{parse_expr(level)} 的含义是：\textbf{读一个表达式，其中只包含不低于 level 级的运算符}。去掉 SQL 特有的写法后，它是这样的：
+
+\begin{ccode}
+left = parse_primary();                  // 数字、列名、括号……
+while(1){
+  found = operator_level(当前记号);
+  if(found == 0 || found < level)        // 不是运算符，或者太弱
+    break;                               // 留给外层处理
+  跳过运算符;
+  right = parse_expr(found + 1);         // 右边只能含更强的运算符
+  left = binary(op, left, right);
+}
+return left;
+\end{ccode}
+
+用 \code{a + b * c - d} 走一遍，加减是 8 级，乘是 9 级：
+
+\begin{enumerate}
+  \item 外层 \code{level = 0}，读到 \code{a}，看到 \code{+}，8 级，够格。右边调用 \code{parse_expr(9)}。
+  \item 内层读到 \code{b}，看到 \code{*}，9 级，够格，再读到 \code{c}，得到 \code{b * c}。接着看到 \code{-}，8 级，低于 9，退出。
+  \item 外层得到 \code{a + (b * c)}，继续循环，看到 \code{-}，合成 \code{(a + b * c) - d}。
+\end{enumerate}
+
+右边用 \code{found + 1} 而不是 \code{found}，保证同级运算符从左往右结合。如果用 \code{found}，\code{2 - 3 - 4} 会变成 $2-(3-4)=3$，正确结果是 $-5$。
+
+\subsection{把复杂的写法化简}
+
+\code{IN} 和 \code{BETWEEN} 在解析时就被改写成普通的比较：
+
+\begin{txtcode}
+x IN (1, 2, 3)          ->  x = 1 OR x = 2 OR x = 3
+x BETWEEN a AND b       ->  x >= a AND x <= b
+x NOT LIKE p            ->  NOT (x LIKE p)
+\end{txtcode}
+
+语义分析、求值、索引范围的计算都不需要知道它们的存在。这样少写三份代码，也少三处可能不一致的地方。改写后 \code{x} 被多个节点共用，语法“树”其实成了有共享的图，所以语义分析要注意同一个节点不能处理两次。
+
+\subsection{限制递归深度}
+
+递归下降有一个隐患：一万个左括号就会递归一万层。xv6 的用户栈只有 16 KiB，早就溢出了。因此嵌套最多 20 层，语法树最深 40 层，超过就报错 \code{54001}。\textbf{凡是由外部输入决定深度的递归，都必须有上限}。
+
+\Needspace{10\baselineskip}
+\section{语义}
+\label{sec:analyze}
+
+语法正确不代表有意义。\code{SELECT nme FROM users} 语法没有问题，但没有 \code{nme} 这一列。语义分析做三件事：查系统表找到表和列，确定每个表达式的类型，检查各部分是否允许出现在这个位置。
+
+\Needspace{14\baselineskip}
+\subsection{列名变成编号}
+
+\src{resolve_column}
+
+执行时逐行逐列比较字符串太慢，所以这里把名字换成编号，执行器只用编号。
+
+\subsection{未知类型}
+
+\code{WHERE id = '5'} 里的 \code{'5'} 是字符串还是整数？和 PostgreSQL 一样，带引号的字面量、NULL 和参数 \code{$1} 一开始的类型都是“未知”，由旁边的东西决定：
+
+\src{decide}
+
+\code{id} 是整数，所以 \code{'5'} 在分析阶段就被转换成整数 5。如果写的是 \code{'abc'}，此时就会报错，还没有读任何一行。带小数点的数字例外，它一开始就是 \code{numeric}。对参数也是如此：分析完 \code{WHERE id = $1}，就知道第一个参数是整数，可以回答客户端的 \code{D} 消息。
+
+已经确定的类型只在同一大类内自动转换，例如 \code{integer} 加 \code{numeric}，结果是 \code{numeric}。不同大类则不会悄悄互转，\code{id + ok} 会报错：
+
+\begin{txtcode}
+ERROR:  operator does not exist: integer + boolean
+\end{txtcode}
+
+\subsection{聚合函数的位置}
+
+\code{SELECT name, count(*) FROM users} 有什么问题？\code{count(*)} 对整张表只有一个结果，\code{name} 却每行一个，凑不成一行。分析时用两个标记来发现它：遇到聚合函数就登记，遇到不在聚合函数里的列就记下 \code{bare_column}。两者同时出现就报错。\code{WHERE} 先于其他部分分析，那时还不允许聚合函数，因为 \code{WHERE} 是逐行判断的，而聚合要等所有行都看完。
+
+\section{扩展查询}
+
+把用户输入直接拼进 SQL 字符串，既有注入的危险，又要反复转义。扩展查询协议把 SQL 和参数分开传：
+
+\begin{txtcode}
+P  解析：SELECT id FROM users WHERE name = $1
+D  询问：参数和结果各是什么类型
+B  绑定：$1 = 'ann'
+E  执行
+S  同步：到此为止，提交并告诉我状态
+\end{txtcode}
+
+参数作为值传递，永远不会被当成 SQL 解析，所以注入无从谈起。
+
+PostgreSQL 会缓存解析好的计划。mygres 只保存 SQL 文本，每次使用时重新解析。这看起来浪费，但省掉了一个麻烦的问题：两次执行之间表可能被删掉重建，缓存的语法树里列的编号就错了。mygres 的语句很短，重新解析的代价很小。
+
+\section{出错之后}
+
+\subsection{一批消息中间出错}
+
+客户端为了少等几次网络往返，会把 \code{P B E S} 一口气发出。如果 \code{P} 就失败了，后面的 \code{B} 和 \code{E} 已经在路上，执行它们没有意义。协议规定：出错后忽略所有消息，直到 \code{S}。主循环里的 \code{session.skip} 就是这个作用。
+
+\subsection{事务中间出错}
+
+在 \code{BEGIN} 之后有一条语句失败，前面的改动怎么办？PostgreSQL 的规则是整个事务作废，之后的语句一律拒绝，直到客户端结束它。为什么不能只当这一条没执行过？因为客户端是按“每一步都成功”来编写后续语句的，悄悄跳过一步再提交，可能得到谁也没想要的结果。
+
+\src{tx_fail}
+\src{report_error}
+
+\code{tx_fail()} 立刻丢掉改动、释放行锁，不让其他会话白等；但保留“事务已失败”的标记。之后除了 \code{COMMIT} 和 \code{ROLLBACK}，都返回错误 \code{25P02}。此时的 \code{COMMIT} 实际执行的是回滚，回复的标签也是 \code{ROLLBACK}：
+
+\begin{sqlcode}
+BEGIN;
+UPDATE users SET age = 0 WHERE id = 1;      -- 成功
+INSERT INTO users VALUES (1, 'x');          -- 23505 主键重复
+SELECT 1;                                   -- 25P02 事务已中止
+COMMIT;                                     -- 回复 ROLLBACK，age 没有变
+\end{sqlcode}
+
+\code{report_error()} 里还有一句 \code{tx_statement_end()}，它的作用要等第~\ref{sec:needs} 节才能解释清楚。
+
+\begin{problemset}
+  \item 把 \code{parse_expr()} 中的 \code{found + 1} 改成 \code{found}，先预测 \file{tools/mygres/sql.py} 里哪些测试会失败，再运行验证。
+  \item 增加运算符 \code{^}（乘方），优先级高于乘法，从右往左结合：\code{2 ^ 3 ^ 2} 等于 512。需要改哪几个文件？
+  \item 支持 \code{CASE WHEN ... THEN ... ELSE ... END}。结果的类型应该怎样确定？
+  \item 支持表的别名：\code{SELECT u.id FROM users AS u}。哪些工作属于语法，哪些属于语义？
+  \item mygres 忽略 \code{E} 消息里的行数限制，总是一次返回全部行。实现它：只返回前 $n$ 行，回复 \code{s}（PortalSuspended），下次从断开处继续。需要保存哪些状态？
+\end{problemset}

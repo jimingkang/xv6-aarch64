@@ -1,0 +1,163 @@
+\chapter{参考资料}
+
+\section{命令}
+
+\begin{longtable}{@{}p{0.36\linewidth}p{0.58\linewidth}@{}}
+  \toprule
+  命令 & 作用 \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \code{mygres init} & 清空并新建数据库。不要在服务运行时使用 \\
+  \code{mygresd 4} & 启动服务，4 个本机 worker \\
+  \code{mygres status} & 查看服务和各进程 \\
+  \code{mygres put 10 5} & 在表 \code{kv} 中写入键 10；有则改，无则加 \\
+  \code{mygres get 10} & 读取 \\
+  \code{mygres delete 10} & 删除 \\
+  \code{mygres scan} & 列出表 \code{kv} \\
+  \code{mygres shell} & 交互式命令行 \\
+  \code{mygres checkpoint} & 立即做一次检查点 \\
+  \code{mygres check} & 核对内存、索引和磁盘 \\
+  \code{mygres recover} & 丢弃内存，从磁盘重建 \\
+  \code{mygres stats} & 事务号、提交次数、写日志次数、LSN \\
+  \code{mygres passwd 用户名} & 设置密码，从标准输入读 \\
+  \code{mygres dropuser 用户名} & 删除用户 \\
+\end{longtable}
+
+\section{文件}
+
+数据目录是 \file{/var/lib/mygres/data}，格式版本是 5。首次启动时，如果只有旧版本（1 到 4）的文件，会自动转换，旧文件只读不改。所有整数都是小端。
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lXl@{}}
+  \toprule
+  文件 & 内容 & 大小 \\
+  \midrule
+  \file{main.db} & 第 0 页是文件头，之后 1024 页存放行 & 固定 4\,198\,400 字节 \\
+  \file{main.idx.0}、\file{main.idx.1} & 第 0 页是索引文件头，之后每页一个 B-tree 页 & 随索引增长 \\
+  \file{main.wal}、\file{main.wal.1} & 首尾相接的日志记录 & 检查点后清空 \\
+  \file{pg_auth} & 每行一个用户 & \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+\file{main.db} 的文件头：
+
+\src{db_header}
+
+索引的文件头：
+
+\src{bt_meta}
+
+\section{SQL}
+
+方括号表示可以省略，竖线表示任选其一。
+
+\begin{txtcode}
+SELECT * | 表达式 [AS 名字], ...
+    [FROM 表] [WHERE 条件]
+    [ORDER BY 表达式 [ASC | DESC], ...]
+    [LIMIT n] [OFFSET n] [FOR UPDATE]
+INSERT INTO 表 [(列, ...)] VALUES (表达式, ...), ...
+UPDATE 表 SET 列 = 表达式, ... [WHERE 条件]
+DELETE FROM 表 [WHERE 条件]
+EXPLAIN SELECT | UPDATE | DELETE ...
+CREATE TABLE [IF NOT EXISTS] 表
+    (列 类型 [NOT NULL] [PRIMARY KEY] [UNIQUE], ...
+     [, PRIMARY KEY (列)] [, UNIQUE (列)])
+CREATE [UNIQUE] INDEX [IF NOT EXISTS] [名字] ON 表 [USING btree] (列)
+DROP TABLE [IF EXISTS] 表
+DROP INDEX [IF EXISTS] 索引
+BEGIN | COMMIT | ROLLBACK
+SET 参数 = 值      SHOW 参数
+\end{txtcode}
+
+\begin{description}
+  \item[类型] \code{boolean}、\code{smallint}、\code{integer}、\code{bigint}、\code{real}、\code{double precision}、\code{numeric(p,s)}、\code{text}、\code{varchar(n)}、\code{char(n)}、\code{bytea}、\code{uuid}、\code{date}、\code{time}、\code{timestamp}、\code{timestamptz}，见表~\ref{tab:types}。
+  \item[运算符，优先级从低到高] \code{OR}；\code{AND}；\code{NOT}；\code{IS NULL}；比较；\code{IN}、\code{BETWEEN}、\code{LIKE}；\code{||}；\code{+ -}；\texttt{* / \%}；负号；\code{::} 类型转换。
+  \item[函数] \code{count}、\code{sum}、\code{avg}、\code{min}、\code{max}；\code{length}、\code{octet_length}、\code{lower}、\code{upper}；\code{round}；\code{pg_typeof}、\code{gen_random_uuid}；\code{version}、\code{current_database}、\code{current_schema}、\code{pg_backend_pid}。
+  \item[隔离级别] \code{BEGIN ISOLATION LEVEL SERIALIZABLE}，或在 \code{BEGIN} 之后 \code{SET TRANSACTION ISOLATION LEVEL ...}。
+\end{description}
+
+不支持 JOIN、GROUP BY、子查询、DISTINCT、CASE、DEFAULT、外键、ALTER TABLE、多列索引、RETURNING、SAVEPOINT、\code{now()}，也没有 \code{interval}、\code{json} 和数组类型。\code{CREATE} 和 \code{DROP} 不能放在 \code{BEGIN} 之后。
+
+\section{上限}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrl@{}}
+  \toprule
+  项目 & 上限 & 常量 \\
+  \midrule
+  所有表的数据页 & 1024 页，4 MiB & \code{HEAP_PAGES} \\
+  一页中的行 & 113 & \code{MAX_SLOTS} \\
+  一行中各列合计 & 4044 字节 & \code{ROW_DATA} \\
+  索引条目（每行一个，每个二级索引再加一个） & 125\,800 & \code{BT_LIMIT} \\
+  表的数量（含系统表和 \code{kv}） & 40 & \code{MAX_TABLES} \\
+  每张表的列数 & 16 & \code{MAX_COLUMNS} \\
+  一个事务修改或锁住的行 & 64 & \code{MAX_TX_OPS} \\
+  一个事务的新行合计 & 64 KiB & \code{STAGED_BYTES} \\
+  SQL 连接 & 12 & \code{MAX_CONNS} \\
+  保留的旧版本 & 512 KiB & \code{UNDO_BYTES} \\
+  触发检查点的日志大小 & 64 KiB & \code{WAL_CHECKPOINT_BYTES} \\
+  触发检查点的间隔 & 300 秒 & \code{CHECKPOINT_TIMEOUT} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\section{常见错误码}
+
+\begin{longtable}{@{}lp{0.8\linewidth}@{}}
+  \toprule
+  代码 & 含义 \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \code{08P01} & 客户端发来的消息格式不对 \\
+  \code{0A000} & 认得但不支持的功能，如 \code{JOIN}、\code{RETURNING} \\
+  \code{22001} & 文本超过 \code{varchar(n)} 或 \code{char(n)} 的长度 \\
+  \code{22003} & 数字溢出或超出类型的范围 \\
+  \code{22007} & 日期或时间的格式不对 \\
+  \code{22008} & 日期或时间超出范围，如 2 月 30 日 \\
+  \code{22012} & 除以零 \\
+  \code{22P02} & 文本不能转换成需要的类型，如 \code{'abc'} 转成整数 \\
+  \code{23502} & \code{NOT NULL} 的列为 NULL \\
+  \code{23505} & 主键或唯一索引的值重复 \\
+  \code{25001} & 该命令不能在事务中间使用 \\
+  \code{25006} & 在只读事务中修改数据 \\
+  \code{25P02} & 事务已经失败，只能 \code{ROLLBACK} \\
+  \code{28P01} & 用户名或密码错误 \\
+  \code{2BP01} & 不能删除主键的索引 \\
+  \code{40001} & 与其他事务冲突，或内存被重新加载；从 \code{BEGIN} 重试 \\
+  \code{40P01} & 死锁；重试 \\
+  \code{42501} & 没有权限，如修改系统表 \\
+  \code{42601} & 语法错误 \\
+  \code{42703} & 列不存在 \\
+  \code{42704} & 索引、参数或类型不存在 \\
+  \code{42803} & 聚合函数的位置不对 \\
+  \code{42804} & 类型不符 \\
+  \code{42883} & 没有这种类型的运算符或函数 \\
+  \code{42P01} & 表不存在 \\
+  \code{42P07} & 表或索引已经存在 \\
+  \code{53100} & 数据库已满，没有放得下这一行的页，或索引已满 \\
+  \code{53200} & 内存不足 \\
+  \code{54000} & 一行太长，或超过事务大小等上限 \\
+  \code{54001} & 表达式嵌套太深 \\
+  \code{57P01} & 等待被中断，服务正在停止 \\
+  \code{57P03} & 数据库没有就绪 \\
+  \code{58030} & 写日志失败 \\
+  \code{72000} & 快照太旧，需要的旧版本已经丢弃 \\
+\end{longtable}
+
+\section{编译与测试}
+
+\begin{shcode}
+make                                # 编译内核和用户程序，mygres 在 /bin 下
+tools/mygres/run.sh                 # 开发机上的功能、并发和崩溃测试
+tools/mygres/test.py <板子的 IP> 5432  # 对运行中的 xv6 执行 SQL 部分，会改写表 kv
+tools/powercut/run.sh               # 扇区级断电测试，需要 e2fsprogs
+cd mygres-book && make              # 编译本书，需要 python3 和 tectonic
+\end{shcode}

@@ -1,0 +1,71 @@
+\chapter{索引访问与索引扫描}
+\label{ch:indexaccess}
+
+\begin{introduction}
+  \item 索引只给出候选的行
+  \item 一次索引扫描的步骤
+  \item 提交时怎样维护索引
+  \item 位图扫描和仅索引扫描
+\end{introduction}
+
+\section{索引给出的是候选}
+
+索引回答的问题是：哪些行的某一列等于某个值，或在某个范围内。回答的形式是行的地址，要看其他列，还得到表里去取。
+
+PostgreSQL 把这层关系定义成一套接口（access method）：每种索引提供“开始扫描、取下一个、插入一项”等函数，并声明自己支持什么，例如能否排序、能否保证唯一、能否有多列。执行器只和接口打交道，所以可以增加新的索引类型而不改执行器。mygres 只有 B-tree，直接调用。
+
+在两者中，索引给出的都可能只是\textbf{候选}，需要对照行再检查一次条件（recheck）。mygres 总是检查，因为：
+
+\begin{itemize}
+  \item 索引里存的是 8 字节的键，不是完整的值。\code{'international'} 和 \code{'internal'} 的前 8 个字节相同，索引分不开它们（第~\ref{sec:keys} 节）。
+  \item 索引只反映最新的已提交数据，而快照可能需要旧版本。
+\end{itemize}
+
+\section{一次索引扫描}
+
+下面是 \code{heap_scan()} 的主循环。\code{range->column} 是 0 时按行的键走，否则在某一列的索引上走：
+
+\src{heap_scan_loop}
+
+以 \code{WHERE age = 31} 为例：
+
+\begin{enumerate}
+  \item 从（17 号表，\code{age} 列，31，0）开始，用 \code{btree_next()} 找到第一个不小于它的条目。
+  \item 条目里的 \code{sub} 是那一行的键。用它在第 0 列的索引里再查一次，得到 tid。
+  \item 从页里取出行，复制一份，检查 \code{xmin} 是否在快照之内。
+  \item 键加 1，继续找下一个，直到超出范围。
+\end{enumerate}
+
+第 2 步是二级索引多出来的一次查找。InnoDB 也是这样，二级索引里存的是主键。PostgreSQL 的索引直接存 tid，读的时候少一次查找，但行搬家时每个索引都要跟着改。
+
+扫描循环之外还有一处不能少：\textbf{旧版本不在索引里}。如果 \code{age} 从 31 改成了 32，老的快照仍然应该看到 31，而索引里已经找不到它。所以表在快照之后有过改动时，还要到 undo 里找出这张表的全部可见旧版本，由后面的条件检查去筛选。
+
+\section{维护索引}
+
+提交时，新旧两行都在手里：
+
+\src{index_change}
+
+只有键真的变了才动索引。改动 \code{ok} 列不会碰 \code{age} 的索引。NULL 不进索引，所以 \code{IS NULL} 用不上它。PostgreSQL 的 B-tree 会收录 NULL。
+
+\subsection{索引不写日志}
+
+日志里只有行的改动，没有索引的。恢复之后，二级索引\textbf{从行重新建立}。
+
+不能边重做边维护，因为要删除旧的条目，就得知道旧行的值，而重做时页里的旧行可能已经被覆盖，或者只写了一半。主键的索引没有这个问题，因为键就在日志记录里。
+
+每个索引都要多花的，除了空间，还有每次写入的时间。所以不是越多越好，只给经常用来查找的列建索引。
+
+\section{没有实现的几种扫描}
+
+\begin{description}
+  \item[位图扫描] 先从索引取出所有的 tid，按页排序，再依次读表。每页只读一次，而且基本按顺序。符合的行不多不少时最合适。它还能把两个索引的结果合并（\code{AND}、\code{OR}）。数据在内存里时没有意义。
+  \item[仅索引扫描] 需要的列都在索引里，就不用读表。PostgreSQL 的索引不知道行对谁可见，所以要查可见性映射：整页都可见才能省掉。mygres 的索引只有 8 字节的键，还原不出完整的值。
+  \item[并行索引扫描] 几个进程分头读叶子页。
+\end{description}
+
+\begin{problemset}
+  \item 有索引的列上执行 \code{SELECT min(age) FROM users}，目前要读全表。怎样只读一个条目？NULL 会带来麻烦吗？
+  \item \code{ORDER BY age} 可以利用索引的顺序，省掉排序。要满足什么条件？提示：不同的值可能有相同的键。
+  \item 实现多列索引 \code{(a, b)}。条目里放得下吗？\code{WHERE b = 5} 能用上它吗？
+\end{problemset}

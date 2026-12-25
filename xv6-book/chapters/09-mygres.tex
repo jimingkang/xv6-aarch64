@@ -4,7 +4,7 @@
 mygres 是 xv6 上一个 PostgreSQL 风格的教学数据库，数据模型只有“整数 key → 整数 value”。它的数据和日志都放在 ext2 分区上，所以一次 SQL 提交会依次经过两层日志：数据库自己的 WAL（write-ahead log），以及第~\ref{sec:ext2} 节的 xjournal。本节用一个具体事务，从 SQL 一直跟到 SD 卡上的扇区，说明这两层各管什么、断电在任意时刻发生会怎样，以及检查点做了哪些工作。
 
 \begin{note}
-  mygres 的源码 \file{user/mygres/main.c} 和说明 \file{doc/mygres.md} 在 \code{rpi3-java} 分支。文中的扇区号、校验和与写入次数来自开发机上的断电测试：用真实的 \file{ext2.c}、\file{xjournal.c}、\file{bio.c} 和 mygres 引擎，SD 卡换成记录每次扇区写入的模拟卡，不是真机上的测量。为了便于阅读，本节把数据库目录写成 \file{/db}，默认安装在 \file{/var/lib/mygres}。
+  mygres 的源码在 \file{user/mygres/}，说明在 \file{doc/mygres.md}，更详细的讲解见另一本书 \file{mygres-book/}。本节的数字来自提交 \code{20a1456}，那时全部代码还在 \file{user/mygres/main.c} 一个文件里，行长 64 字节。文中的扇区号、校验和与写入次数来自开发机上的断电测试：用真实的 \file{ext2.c}、\file{xjournal.c}、\file{bio.c} 和 mygres 引擎，SD 卡换成记录每次扇区写入的模拟卡，不是真机上的测量。为了便于阅读，本节把数据库目录写成 \file{/db}，默认安装在 \file{/var/lib/mygres}。
 \end{note}
 
 \subsection{例子与磁盘布局}

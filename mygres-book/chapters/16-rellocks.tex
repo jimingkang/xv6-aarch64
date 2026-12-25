@@ -1,0 +1,81 @@
+\chapter{关系级锁}
+\label{ch:rellocks}
+
+\begin{introduction}
+  \item 有了行锁，为什么还要锁整张表
+  \item PostgreSQL 的八种模式
+  \item mygres 用什么代替
+\end{introduction}
+
+\section{要防止什么}
+
+一个会话正在扫描 \code{users}，另一个执行 \code{DROP TABLE users}。行锁帮不上忙：扫描根本不加行锁。如果表真的在扫描途中消失，扫描就会读到已经分给别人的空间。
+
+所以需要一种锁住整个表的锁。读和写表的人不必互相等，但都要和“改变表的结构”的人互相等。
+
+\section{PostgreSQL 的八种模式}
+
+PostgreSQL 的表锁有八种强度，每条语句自动选择一种。规则可以概括成一张表：
+
+\begin{table}[htbp]
+  \centering
+  \caption{常见语句取得的表锁，从弱到强}
+  \label{tab:rellocks}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    模式 & 谁使用 & 和谁冲突 \\
+    \midrule
+    Access Share & \code{SELECT} & 只和最强的一种 \\
+    Row Share & \code{SELECT FOR UPDATE} & 最强的两种 \\
+    Row Exclusive & \code{INSERT}、\code{UPDATE}、\code{DELETE} & Share 及以上 \\
+    Share Update Exclusive & \code{VACUUM}、并发建索引 & 自己及以上 \\
+    Share & \code{CREATE INDEX} & 所有写表的人 \\
+    Share Row Exclusive & 建触发器、外键 & 自己和所有写表的人 \\
+    Exclusive & 少见 & 除了普通的 \code{SELECT} \\
+    Access Exclusive & \code{DROP}、\code{TRUNCATE}、多数 \code{ALTER} & 所有人，包括 \code{SELECT} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+这些锁存放在共享内存的锁表里，持有到事务结束，等待者按先后排队。排队有一个让人意外的后果：一个 \code{DROP TABLE} 正在等某个长查询结束，后来的普通 \code{SELECT} 也得排在它后面等，整张表看起来就像卡死了。
+
+\section{mygres 的做法}
+
+mygres 没有表锁。每次取得共享锁之后，都重新确认表还在：
+
+\begin{ccode}
+struct table_def *t = catalog_by_id(s, range->table);
+if(t == 0 || ...)
+  return fail("42P01", "the table was dropped");
+\end{ccode}
+
+扫描每读 128 行放开一次共享锁，放开期间表可能被删除。下次拿到锁时发现表没了，就报错结束，而不是让删表的人等。提交时也一样：\code{build_record()} 发现某个暂存的行所属的表已经不在，整个事务失败。
+
+这样做能够成立，靠的是两件事：
+
+\begin{itemize}
+  \item 表号从不重复使用（第~\ref{ch:data} 章），所以“同一个表号还在”就说明是同一张表，不会认错。
+  \item 建表、删表、建索引在提交时\textbf{一次完成}，全程持有共享锁。别人看到的要么是之前，要么是之后。
+\end{itemize}
+
+代价是体验不如 PostgreSQL：一个跑到一半的查询会因为别人删表而失败。PostgreSQL 会让删表的人等它跑完。
+
+\subsection{改系统表的人要排队}
+
+两个会话同时执行 \code{CREATE TABLE t}，都查到没有 \code{t}，都去创建，就会出现两张同名的表。所以改系统表之前，先锁住 \code{pg_class} 中一个不存在的键 0：
+
+\src{lock_catalog}
+
+它使用的就是下一章的行锁，只不过锁的是一个约定好的键。这相当于一把“系统表的表锁”。
+
+\subsection{建索引时}
+
+\code{CREATE INDEX} 要读全表来填充索引，而且期间不能有人改动，否则会漏掉。PostgreSQL 因此取得 Share 锁，挡住所有写入者；为了不长时间停写，又提供了 \code{CREATE INDEX CONCURRENTLY}，分几遍扫描完成。
+
+mygres 在提交时、持有共享锁的情况下填充。整个数据库只有 4 MiB，又都在内存里，几毫秒就能完成，但这几毫秒里所有人都得等。
+
+\begin{problemset}
+  \item 在 mygres 中，一个会话执行 \code{BEGIN} 和 \code{UPDATE t ...}，不提交；另一个执行 \code{DROP TABLE t}。各自会得到什么结果？在 PostgreSQL 中呢？
+  \item 给 mygres 加上两种表锁：共享（读写行的人）和排他（改结构的人）。它们可以放在 \code{staged[]} 里吗？
+\end{problemset}
