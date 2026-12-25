@@ -139,6 +139,7 @@ new_expr(int kind, struct expr *left, struct expr *right)
   struct expr *e = palloc(sizeof(*e));
   if(e){
     e->kind = kind;
+    e->typmod = -1;
     e->left = left;
     e->right = right;
     e->depth = depth;
@@ -166,27 +167,124 @@ constant(uint32 type, int64 number)
   return e;
 }
 
+// The numbers in a type name: (n) or (n, m).  Returns how many there are.
 static int
-parse_type(struct scanner *sc, uint32 *type)
+parse_limits(struct scanner *sc, int64 *limit)
+{
+  int n = 0;
+  if(!accept_symbol(sc, '('))
+    return 0;
+  do {
+    if(n == 2 || sc->token.kind != T_NUMBER)
+      return syntax_error(sc);
+    if(parse_int(sc->token.text, sc->token.length, &limit[n++]) < 0)
+      return fail("22003", "number is out of range");
+    scan_next(sc);
+  } while(accept_symbol(sc, ','));
+  return expect_symbol(sc, ')') < 0 ? -1 : n;
+}
+
+// A type, and as *typmod its limits in PostgreSQL's form: n + 4 for char(n) and
+// varchar(n), (p << 16 | s) + 4 for numeric(p, s), else -1.
+static int
+parse_type(struct scanner *sc, uint32 *type, int *typmod)
 {
   static struct { char *name; uint32 type; } names[] = {
+    { "smallint", TYPE_INT2 }, { "int2", TYPE_INT2 },
     { "integer", TYPE_INT4 }, { "int", TYPE_INT4 }, { "int4", TYPE_INT4 },
-    { "bigint", TYPE_INT8 }, { "int8", TYPE_INT8 }, { "boolean", TYPE_BOOL },
-    { "bool", TYPE_BOOL }, { "text", TYPE_TEXT }, { "varchar", TYPE_TEXT },
+    { "bigint", TYPE_INT8 }, { "int8", TYPE_INT8 },
+    { "numeric", TYPE_NUMERIC }, { "decimal", TYPE_NUMERIC },
+    { "dec", TYPE_NUMERIC }, { "real", TYPE_FLOAT4 }, { "float4", TYPE_FLOAT4 },
+    { "float", TYPE_FLOAT8 }, { "float8", TYPE_FLOAT8 },
+    { "double", TYPE_FLOAT8 }, { "boolean", TYPE_BOOL }, { "bool", TYPE_BOOL },
+    { "text", TYPE_TEXT }, { "varchar", TYPE_VARCHAR }, { "char", TYPE_BPCHAR },
+    { "character", TYPE_BPCHAR }, { "bpchar", TYPE_BPCHAR },
+    { "bytea", TYPE_BYTEA }, { "date", TYPE_DATE }, { "time", TYPE_TIME },
+    { "timestamp", TYPE_TIMESTAMP }, { "timestamptz", TYPE_TIMESTAMPTZ },
+    { "uuid", TYPE_UUID },
   };
+  int64 limit[2] = { 0, 0 };
+  uint i = 0;
+  *typmod = -1;
   if(sc->token.kind != T_NAME)
     return syntax_error(sc);
-  for(uint i = 0; i < sizeof(names) / sizeof(names[0]); i++)
-    if(strcmp(sc->token.text, names[i].name) == 0){
-      *type = names[i].type;
-      scan_next(sc);
-      return is_symbol(sc, '(') ? unsupported("a length limit; use text, which") :
-                                  0;
+  while(i < sizeof(names) / sizeof(names[0]) &&
+        strcmp(sc->token.text, names[i].name) != 0)
+    i++;
+  if(i == sizeof(names) / sizeof(names[0]))
+    return is_reserved(sc->token.text) ? syntax_error(sc) :
+           fail("42704", "type \"%s\" does not exist", sc->token.text);
+  char *name = sc->token.text;
+  *type = names[i].type;
+  scan_next(sc);
+  if(strcmp(name, "double") == 0 && expect_word(sc, "precision") < 0)
+    return -1;
+  if(strcmp(name, "character") == 0 && accept_word(sc, "varying"))
+    *type = TYPE_VARCHAR;
+  int n = parse_limits(sc, limit);
+  if(n < 0)
+    return -1;
+  if((*type == TYPE_TIME || *type == TYPE_TIMESTAMP) && n == 0){
+    int with = accept_word(sc, "with");
+    if(with || accept_word(sc, "without")){
+      if(expect_word(sc, "time") < 0 || expect_word(sc, "zone") < 0)
+        return -1;
+      if(with && *type == TYPE_TIME)
+        return unsupported("time with time zone");
+      if(with)
+        *type = TYPE_TIMESTAMPTZ;
     }
-  if(is_reserved(sc->token.text))
-    return syntax_error(sc);
-  return fail("42704", "type \"%s\" does not exist; use integer, bigint, "
-                       "boolean or text", sc->token.text);
+    return 0;
+  }
+  if(*type == TYPE_BPCHAR && n == 0 && strcmp(name, "bpchar") != 0){
+    limit[0] = 1;                             // char is char(1)
+    n = 1;
+  }
+  if(n == 0)
+    return 0;
+  if(*type == TYPE_NUMERIC){
+    if(limit[0] < 1 || limit[0] > 4 * NUM_WHOLE)
+      return fail("22023", "NUMERIC precision must be between 1 and %d",
+                  4 * NUM_WHOLE);
+    if(limit[1] < 0 || limit[1] > NUM_SCALE || limit[1] > limit[0])
+      return fail("22023", "NUMERIC scale must be between 0 and the precision, and "
+                           "at most %d", NUM_SCALE);
+    *typmod = (limit[0] << 16 | limit[1]) + 4;
+  } else if((*type == TYPE_VARCHAR || *type == TYPE_BPCHAR) && n == 1){
+    if(limit[0] < 1 || limit[0] > ROW_DATA)
+      return fail("22023", "the length for type %s must be between 1 and %d",
+                  type_name(*type), (int)ROW_DATA);
+    *typmod = limit[0] + 4;
+  } else if(strcmp(name, "float") == 0 && n == 1){
+    if(limit[0] < 1 || limit[0] > 53)
+      return fail("22023", "the precision for type float must be between 1 and 53");
+    *type = limit[0] <= 24 ? TYPE_FLOAT4 : TYPE_FLOAT8;
+  } else
+    return fail("42601", "type modifier is not allowed for type %s",
+                type_name(*type));
+  return 0;
+}
+
+static struct expr *
+cast(struct expr *e, uint32 type, int typmod)
+{
+  if((e = new_expr(E_CAST, e, 0)) != 0){
+    e->type = type;
+    e->typmod = typmod;
+  }
+  return e;
+}
+
+// A number that is not a bigint is numeric.
+static struct expr *
+number(char *text, uint length)
+{
+  int64 n;
+  if(parse_int(text, length, &n) == 0)
+    return constant(n == (int)n ? TYPE_INT4 : TYPE_INT8, n);
+  struct value v = { TYPE_UNKNOWN, 0, length, { 0 }, text };
+  struct expr *e = constant(TYPE_NUMERIC, 0);
+  return e == 0 || value_cast(&v, TYPE_NUMERIC, &e->value) < 0 ? 0 : e;
 }
 
 static struct expr *parse_expr(struct scanner *sc, uint level, uint nesting);
@@ -248,10 +346,21 @@ parse_casts(struct scanner *sc, struct expr *e)
 {
   while(e && accept_symbol(sc, T_CAST)){
     uint32 type;
-    if(parse_type(sc, &type) < 0)
+    int typmod;
+    if(parse_type(sc, &type, &typmod) < 0)
       return 0;
-    if((e = new_expr(E_CAST, e, 0)) != 0)
-      e->type = type;
+    e = cast(e, type, typmod);
+  }
+  return e;
+}
+
+static struct expr *
+literal(struct token *t)
+{
+  struct expr *e = constant(TYPE_UNKNOWN, 0);
+  if(e){
+    e->value.text = t->text;
+    e->value.length = t->length;
   }
   return e;
 }
@@ -265,19 +374,12 @@ parse_primary(struct scanner *sc, uint nesting)
     fail("54001", "expression is nested too deeply");
     return 0;
   }
-  if(t.kind == T_NUMBER){
-    int64 n;
-    if(parse_int(t.text, t.length, &n) < 0){
-      fail("22003", "number is out of range for type bigint");
+  if(t.kind == T_NUMBER || t.kind == T_DECIMAL){
+    if((e = number(t.text, t.length)) == 0)
       return 0;
-    }
-    e = constant(n == (int)n ? TYPE_INT4 : TYPE_INT8, n);
     scan_next(sc);
   } else if(t.kind == T_STRING){
-    if((e = constant(TYPE_UNKNOWN, 0)) != 0){
-      e->value.text = t.text;
-      e->value.length = t.length;
-    }
+    e = literal(&t);
     scan_next(sc);
   } else if(t.kind == T_PARAM){
     int64 n;
@@ -307,14 +409,25 @@ parse_primary(struct scanner *sc, uint nesting)
     e = constant(TYPE_BOOL, 0);
   else if(is_word(sc, "cast") && *skip_blanks(sc->next) == '('){
     uint32 type;
+    int typmod;
     scan_next(sc);
     scan_next(sc);
     e = parse_expr(sc, 0, nesting + 1);
-    if(e == 0 || expect_word(sc, "as") < 0 || parse_type(sc, &type) < 0 ||
-       expect_symbol(sc, ')') < 0)
+    if(e == 0 || expect_word(sc, "as") < 0 ||
+       parse_type(sc, &type, &typmod) < 0 || expect_symbol(sc, ')') < 0)
       return 0;
-    if((e = new_expr(E_CAST, e, 0)) != 0)
-      e->type = type;
+    e = cast(e, type, typmod);
+  } else if(t.kind == T_NAME && !t.quoted && *skip_blanks(sc->next) == '\''){
+    uint32 type;                  // date '2026-12-24'
+    int typmod;
+    if(parse_type(sc, &type, &typmod) < 0)
+      return 0;
+    if(sc->token.kind != T_STRING){
+      syntax_error(sc);
+      return 0;
+    }
+    e = cast(literal(&sc->token), type, typmod);
+    scan_next(sc);
   } else if(accept_word(sc, "case")){
     unsupported("CASE");
     return 0;
@@ -438,17 +551,14 @@ parse_expr(struct scanner *sc, uint level, uint nesting)
       // So that the smallest bigint can be written.
       struct token *t = &sc->token;
       char *text = palloc(t->length + 1);
-      int64 n;
       if(text == 0)
         return 0;
       text[0] = '-';
       memmove(text + 1, t->text, t->length);
-      if(parse_int(text, t->length + 1, &n) < 0){
-        fail("22003", "number is out of range for type bigint");
+      if((left = number(text, t->length + 1)) == 0)
         return 0;
-      }
       scan_next(sc);
-      left = parse_casts(sc, constant(n == (int)n ? TYPE_INT4 : TYPE_INT8, n));
+      left = parse_casts(sc, left);
     } else {
       left = parse_expr(sc, P_NEGATE, nesting + 1);
       left = left ? new_expr(E_NEGATE, left, 0) : 0;
@@ -658,46 +768,93 @@ set_primary_key(struct table_def *t, int column)
 {
   if(t->pkey >= 0)
     return fail("42P16", "multiple primary keys for table \"%s\"", t->name);
-  if(t->columns[column].type != TYPE_INT4 && t->columns[column].type != TYPE_INT8)
-    return unsupported("a primary key that is not integer or bigint");
   t->columns[column].not_null = 1;
   t->pkey = column;
+  // The rows are in the order of an integer key; others need an index.
+  if(!type_is_key(t->columns[column].type))
+    t->columns[column].index = INDEX_UNIQUE;
   return 0;
+}
+
+static void
+set_unique(struct table_def *t, int column)
+{
+  t->columns[column].index = INDEX_UNIQUE;
+}
+
+// [IF NOT EXISTS] or [IF EXISTS]
+static int
+parse_if_exists(struct scanner *sc, struct statement *st, int not)
+{
+  if(!accept_word(sc, "if"))
+    return 0;
+  st->if_exists = 1;
+  return (not && expect_word(sc, "not") < 0) ? -1 : expect_word(sc, "exists");
+}
+
+// CREATE [UNIQUE] INDEX [name] ON table [USING btree] (column)
+static int
+parse_create_index(struct scanner *sc, struct statement *st)
+{
+  st->kind = S_CREATE_INDEX;
+  if(parse_if_exists(sc, st, 1) < 0 ||
+     (!is_word(sc, "on") && parse_name(sc, &st->index_name) < 0) ||
+     expect_word(sc, "on") < 0 || parse_table_name(sc, &st->table_name) < 0)
+    return -1;
+  if(accept_word(sc, "using") && !accept_word(sc, "btree"))
+    return unsupported("an index other than btree");
+  if(expect_symbol(sc, '(') < 0 || parse_name(sc, &st->column_names[0]) < 0)
+    return -1;
+  if(is_symbol(sc, ','))
+    return unsupported("an index on several columns");
+  if(is_symbol(sc, '('))
+    return unsupported("an index on an expression");
+  if(!accept_word(sc, "asc"))
+    accept_word(sc, "desc");      // can be read in both directions anyway
+  if(expect_symbol(sc, ')') < 0)
+    return -1;
+  return is_word(sc, "where") ? unsupported("a partial index") : 0;
 }
 
 static int
 parse_create(struct scanner *sc, struct statement *st)
 {
   struct table_def *def = &st->table;
+  st->unique = accept_word(sc, "unique");
+  if(accept_word(sc, "index"))
+    return parse_create_index(sc, st);
+  if(st->unique)
+    return syntax_error(sc);
   if(!accept_word(sc, "table"))
     return sc->token.kind == T_END ? syntax_error(sc) :
-           unsupported("CREATE of anything but a table");
+           unsupported("CREATE of anything but a table or an index");
   st->kind = S_CREATE_TABLE;
-  if(accept_word(sc, "if")){
-    if(expect_word(sc, "not") < 0 || expect_word(sc, "exists") < 0)
-      return -1;
-    st->if_exists = 1;
-  }
+  if(parse_if_exists(sc, st, 1) < 0)
+    return -1;
   if(parse_table_name(sc, &st->table_name) < 0 || expect_symbol(sc, '(') < 0)
     return -1;
   strcpy(def->name, st->table_name);
-  def->pkey = -1;
+  def->pkey = def->rowkey = -1;
   do {
     char *name;
-    if(accept_word(sc, "primary")){           // PRIMARY KEY (column)
-      if(expect_word(sc, "key") < 0 || expect_symbol(sc, '(') < 0 ||
+    int primary = accept_word(sc, "primary");
+    if(primary || accept_word(sc, "unique")){ // PRIMARY KEY (column)
+      if((primary && expect_word(sc, "key") < 0) || expect_symbol(sc, '(') < 0 ||
          parse_name(sc, &name) < 0)
         return -1;
       if(is_symbol(sc, ','))
-        return unsupported("a primary key of several columns");
+        return unsupported("a key of several columns");
       int column = find_column(def, name);
       if(column < 0)
         return fail("42703", "column \"%s\" named in key does not exist", name);
-      if(expect_symbol(sc, ')') < 0 || set_primary_key(def, column) < 0)
+      if(expect_symbol(sc, ')') < 0 ||
+         (primary && set_primary_key(def, column) < 0))
         return -1;
+      if(!primary)
+        set_unique(def, column);
       continue;
     }
-    if(is_word(sc, "constraint") || is_word(sc, "unique") ||
+    if(is_word(sc, "constraint") ||
        is_word(sc, "foreign") || is_word(sc, "check"))
       return unsupported("this kind of constraint");
     if(parse_name(sc, &name) < 0)
@@ -708,7 +865,7 @@ parse_create(struct scanner *sc, struct statement *st)
       return fail("54011", "a table can have at most %d columns", MAX_COLUMNS);
     struct column *c = &def->columns[def->ncolumns++];
     strcpy(c->name, name);
-    if(parse_type(sc, &c->type) < 0)
+    if(parse_type(sc, &c->type, &c->typmod) < 0)
       return -1;
     for(;;){
       if(accept_word(sc, "not")){
@@ -719,7 +876,9 @@ parse_create(struct scanner *sc, struct statement *st)
         if(expect_word(sc, "key") < 0 ||
            set_primary_key(def, def->ncolumns - 1) < 0)
           return -1;
-      } else if(!accept_word(sc, "null"))
+      } else if(accept_word(sc, "unique"))
+        set_unique(def, def->ncolumns - 1);
+      else if(!accept_word(sc, "null"))
         break;
     }
     if(!is_symbol(sc, ',') && !is_symbol(sc, ')') && sc->token.kind == T_NAME)
@@ -731,16 +890,14 @@ parse_create(struct scanner *sc, struct statement *st)
 static int
 parse_drop(struct scanner *sc, struct statement *st)
 {
-  if(!accept_word(sc, "table"))
+  int index = accept_word(sc, "index");
+  if(!index && !accept_word(sc, "table"))
     return sc->token.kind == T_END ? syntax_error(sc) :
-           unsupported("DROP of anything but a table");
-  st->kind = S_DROP_TABLE;
-  if(accept_word(sc, "if")){
-    if(expect_word(sc, "exists") < 0)
-      return -1;
-    st->if_exists = 1;
-  }
-  return parse_table_name(sc, &st->table_name);
+           unsupported("DROP of anything but a table or an index");
+  st->kind = index ? S_DROP_INDEX : S_DROP_TABLE;
+  if(parse_if_exists(sc, st, 0) < 0)
+    return -1;
+  return index ? parse_table_name(sc, &st->index_name) : parse_table_name(sc, &st->table_name);
 }
 
 // READ COMMITTED and so on.
@@ -837,6 +994,11 @@ parse_show(struct scanner *sc, struct statement *st)
 static int
 parse_command(struct scanner *sc, struct statement *st)
 {
+  if(accept_word(sc, "explain")){
+    st->explain = 1;
+    if(!is_word(sc, "select") && !is_word(sc, "update") && !is_word(sc, "delete"))
+      return unsupported("EXPLAIN of this");
+  }
   if(accept_word(sc, "select"))
     return parse_select(sc, st);
   if(accept_word(sc, "insert"))
@@ -875,7 +1037,7 @@ parse_command(struct scanner *sc, struct statement *st)
   if(is_word(sc, "savepoint") || is_word(sc, "release"))
     return fail("0A000", "savepoints are not supported");
   static char *known[] = { "alter", "analyze", "copy", "deallocate", "declare",
-    "discard", "do", "explain", "fetch", "grant", "listen", "lock", "notify",
+    "discard", "do", "fetch", "grant", "listen", "lock", "notify",
     "prepare", "reset", "revoke", "table", "truncate", "vacuum", "values", "with" };
   for(uint i = 0; i < sizeof(known) / sizeof(known[0]); i++)
     if(is_word(sc, known[i]))

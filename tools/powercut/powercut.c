@@ -6,7 +6,7 @@
 // mounted again (journal replay), checked with e2fsck, and compared with what
 // had been acknowledged by then.
 //
-//   powercut WORKLOAD FAULT IMAGE     WORKLOAD: db | dbbig | fs
+//   powercut WORKLOAD FAULT IMAGE     WORKLOAD: db | dbbig | dbrow | fs
 //                                     FAULT: none | err | rooterr
 // none     cut at every write.  Two cards per point: all writes so far landed,
 //          and a random part of those since the last flush landed.  Recovery is
@@ -161,7 +161,7 @@ int sync_destroy(int h) { (close)(pipes[h][0]); (close)(pipes[h][1]); pipes[h][0
 // ---- database workload ----
 
 static struct database D;
-static int big;
+static int big, rows;
 enum { NKEYS = 3 };
 
 static int db_boot(void) { return start_database(&D, 0) < 0 ? -1 : create_semaphores(D.shm); }
@@ -183,14 +183,109 @@ db_get_key(int key, uint64 *v)
   return r ? -1 : 0;
 }
 
+// dbrow: a table with a unique index and rows of up to 3000 bytes.  Transaction v
+// replaces row 1, adds row v + 10 and removes row v + 7.
+static uint
+row_length(uint64 v)
+{
+  static uint n[] = { 3000, 10, 700, 1500, 0, 2500 };
+  return n[v % 6];
+}
+
+static struct db_row *
+make_test_row(struct table_def *t, int id, uint64 v)
+{
+  static uint64 buffer[2][PAGE_SIZE / 8];
+  static char text[3000];
+  struct db_row *row = (struct db_row *)buffer[id == 1];
+  struct value name = { TYPE_INT8, 0, 0, { v * 1000 + id }, 0 }, c[3];
+  memset(text, 'a' + v % 26, sizeof(text));
+  c[0] = (struct value){ TYPE_INT4, 0, 0, { id }, 0 };
+  value_cast(&name, TYPE_TEXT, &c[1]);
+  c[2] = (struct value){ TYPE_TEXT, 0, row_length(v), { 0 }, text };
+  memset(row, 0, 64);
+  row->table = t->id;
+  row->key = order_key(id);
+  return row_encode(t, c, row) < 0 ? 0 : row;
+}
+
+static int
+row_create(void)
+{
+  static struct table_def t = { .name = "t", .ncolumns = 3, .columns = {
+    { "id", TYPE_INT4, 1, -1 }, { "name", TYPE_TEXT, 1, -1, INDEX_UNIQUE, "t_name_key" },
+    { "data", TYPE_TEXT, 0, -1 } } };
+  struct transaction tx;
+  tx_begin(&D, &tx, ISO_READ_COMMITTED);
+  int r = catalog_create(&D, &tx, &t);
+  if(r == 0) r = tx_commit(&D, &tx, 0);
+  tx_end(&D, &tx);
+  preset();
+  return r;
+}
+
+static int
+row_put(uint64 v)
+{
+  static struct table_def t, kv;
+  struct transaction tx;
+  struct db_row *old, *new;
+  int r = -1;
+  if(catalog_get(&D, "t", &t) < 0) return -1;
+  tx_begin(&D, &tx, ISO_READ_COMMITTED);
+  for(int i = 0; i < 2; i++){
+    int id = i ? v + 10 : 1;
+    int have = heap_lock(&D, &tx, t.id, order_key(id), &old);
+    if(have < 0 || (new = make_test_row(&t, id, v)) == 0 ||
+       index_lock(&D, &tx, &t, have ? old : 0, new) < 0 || heap_change(&D, OP_PUT, new) < 0) goto out;
+  }
+  int have = heap_lock(&D, &tx, t.id, order_key(v + 7), &old);
+  if(have < 0 || (have && (index_lock(&D, &tx, &t, old, 0) < 0 || heap_change(&D, OP_DELETE, old) < 0))) goto out;
+  catalog_builtin(KV_TABLE, &kv);
+  for(int i = 0; i < NKEYS; i++)
+    if(heap_lock(&D, &tx, KV_TABLE, order_key(i), &old) < 0 || heap_change(&D, OP_PUT, kv_encode(i, v)) < 0) goto out;
+  r = tx_commit(&D, &tx, 0);
+out:
+  tx_end(&D, &tx);
+  preset();
+  return r;
+}
+
+static const char *
+row_check(uint64 v)
+{
+  static struct table_def t;
+  uint n = 0;
+  if(v == 0) return 0;
+  if(catalog_get(&D, "t", &t) < 0) return "table is gone";
+  for(int id = 1; id < 100; id++){
+    int at = btree_lookup(D.shm, t.id, order_key(id));
+    if(at < 0) continue;
+    uint64 w = id == 1 ? v : id - 10;
+    struct db_row *want = make_test_row(&t, id, w), *got = row_at(D.shm, at);
+    if(got->length != want->length || memcmp(got->data, want->data, got->length)) return "a row is wrong";
+    n++;
+  }
+  preset();
+  return n == 1 + (v < 3 ? v : 3) ? 0 : "a row is missing or too many";
+}
+
 static void
 run_db(void)
 {
   int n = big ? 60 : 16, ops = big ? 30 : NKEYS, every = big ? 26 : 4;
   if(db_boot() < 0) _exit(2);
-  for(int i = 1; i <= n; i++){
+  if(rows)
+    for(int k = 0; row_create() < 0; k++){
+      struct table_def t;
+      if(k == 40) _exit(0);
+      run_recovery(&D);
+      if(catalog_get(&D, "t", &t) == 0) break;
+    }
+  for(int i = 1, tries = 0; i <= n; i++){
+    int failed = 0;
     event(E_START, 0, i, 0);
-    if(db_put(0, i, ops) == 0) event(E_ACK, 0, i, 0);
+    if((rows ? row_put(i) : db_put(0, i, ops)) == 0) event(E_ACK, 0, i, 0);
     else {
       for(int k = 0; k < 40 && !D.shm->ready && D.shm->wal_failed != WAL_UNKNOWN; k++) run_recovery(&D);
       if(D.shm->wal_failed == WAL_UNKNOWN){
@@ -198,10 +293,17 @@ run_db(void)
         for(int k = 0; k < 40 && !D.shm->ready; k++) run_recovery(&D);
         if(!D.shm->ready) _exit(0);
         uint64 v;                    // recovery decides the unknown commit
-        event(db_get_key(0, &v) == 0 && v == (uint64)i ? E_ACK : E_FAIL, 0, i, 0);
+        failed = db_get_key(0, &v) != 0 || v != (uint64)i;
       } else
-        event(E_FAIL, 0, i, 0);
+        failed = 1;
+      event(failed ? E_FAIL : E_ACK, 0, i, 0);
     }
+    if(rows && failed){              // row_check() counts on every transaction
+      if(++tries == 40) _exit(0);
+      i--;
+      continue;
+    }
+    tries = 0;
     if(i % every == 0){ sync_signal(D.shm->ckpt_sem, 1); run_checkpoint(&D); }
   }
   _exit(0);
@@ -226,6 +328,8 @@ check_db(uint64 lo, uint64 hi)
     return msg;
   }
   if(check_database(&D) != 0) return "mygres CHECK failed";
+  const char *wrong = rows ? row_check(v[0]) : 0;
+  if(wrong) return wrong;
   if(db_put(900, 77, 1) < 0) return "commit after recovery failed";
   sync_signal(D.shm->ckpt_sem, 1);
   if(run_checkpoint(&D) < 0 || check_database(&D) != 0) return "checkpoint after recovery failed";
@@ -495,6 +599,7 @@ main(int argc, char **argv)
   setvbuf(stdout, 0, _IONBF, 0);
   workload_fs = !strcmp(argv[1], "fs");
   big = !strcmp(argv[1], "dbbig");
+  rows = !strcmp(argv[1], "dbrow");
   int errors = strcmp(argv[2], "none") != 0;
   int workers = getenv("JOBS") ? atoi(getenv("JOBS")) : 4;
   int seconds = getenv("SECS") ? atoi(getenv("SECS")) : 40;

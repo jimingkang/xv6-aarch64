@@ -122,14 +122,28 @@ scan_next(struct scanner *sc)
       char c = sc->next[i];
       t->text[i] = c >= 'A' && c <= 'Z' ? c + 32 : c;
     }
-  } else if(is_digit(*p) || (*p == '$' && is_digit(p[1]))){
+  } else if(is_digit(*p) || (*p == '$' && is_digit(p[1])) ||
+            (*p == '.' && is_digit(p[1]))){
     t->kind = *p == '$' ? T_PARAM : T_NUMBER;
-    p++;
+    if(*p == '$')
+      p++;
     while(is_digit(*p))
       p++;
+    if(t->kind == T_NUMBER && *p == '.'){
+      t->kind = T_DECIMAL;
+      for(p++; is_digit(*p); p++)
+        ;
+    }
+    if(t->kind != T_PARAM && (*p == 'e' || *p == 'E')){
+      uchar *q = p + 1;
+      q += *q == '+' || *q == '-';
+      if(is_digit(*q)){
+        t->kind = T_DECIMAL;
+        for(p = q; is_digit(*p); p++)
+          ;
+      }
+    }
     t->length = (char *)p - sc->next;
-    if(t->kind == T_NUMBER && (*p == '.' || *p == 'e' || *p == 'E'))
-      return scan_error(sc, "0A000", "numbers must be integers");
     if(is_name_start(*p))
       return scan_error(sc, "42601", "trailing junk after a number");
   } else {

@@ -6,12 +6,70 @@
 
 // A backend's entry for a key, or 0.  Lock held.
 struct staged_op *
-staged_find(struct shm_state *s, uint backend, uint32 table, uint64 key)
+staged_find(struct shm_state *s, uint backend, uint32 table, uint32 column,
+            uint64 key)
 {
   struct staged_tx *t = &s->staged[backend];
   for(uint i = 0; i < t->nops; i++)
-    if(t->ops[i].row.key == key && t->ops[i].row.table == table)
+    if(t->ops[i].key == key && t->ops[i].table == table &&
+       t->ops[i].column == column)
       return &t->ops[i];
+  return 0;
+}
+
+// Add an entry, which takes the lock.  0 after fail().  Lock held.
+struct staged_op *
+staged_add(struct database *db, uint32 table, uint32 column, uint64 key)
+{
+  struct staged_tx *t = &db->shm->staged[db->self];
+  uint rows = 0;
+  for(uint i = 0; i < t->nops; i++)
+    rows += t->ops[i].column == 0;
+  if((column == 0 && rows == MAX_TX_OPS) || t->nops == MAX_STAGED){
+    fail("54000", "a transaction can change or lock at most %d rows", MAX_TX_OPS);
+    return 0;
+  }
+  struct staged_op *op = &t->ops[t->nops++];
+  memset(op, 0, sizeof(*op));
+  op->table = table;
+  op->column = column;
+  op->key = key;
+  return op;
+}
+
+struct db_row *
+staged_row(struct staged_tx *t, struct staged_op *op)
+{
+  return (struct db_row *)&t->data[op->offset];
+}
+
+// Keep the new row of an entry.  Lock held.
+int
+staged_store(struct staged_tx *t, struct staged_op *op, struct db_row *row)
+{
+  static uchar live[STAGED_BYTES] __attribute__((aligned(16)));
+  uint size = ROUND16(ROW_SIZE(row));
+  if(size > op->room){
+    op->room = 0;                 // its old version is not needed any more
+    if(t->used + size > STAGED_BYTES){
+      uint used = 0;
+      for(uint i = 0; i < t->nops; i++){
+        struct staged_op *o = &t->ops[i];
+        memmove(live + used, t->data + o->offset, o->room);
+        o->offset = used;
+        used += o->room;
+      }
+      memmove(t->data, live, used);
+      t->used = used;
+      if(used + size > STAGED_BYTES)
+        return fail("54000", "the new rows of a transaction can have at most "
+                             "%d bytes together", STAGED_BYTES);
+    }
+    op->offset = t->used;
+    op->room = size;
+    t->used += size;
+  }
+  memmove(staged_row(t, op), row, ROW_SIZE(row));
   return 0;
 }
 
@@ -46,11 +104,11 @@ lock_wait(struct database *db, uint owner)
 // Wait until no other backend has the lock.  Called and returns with the shared
 // lock held, so the caller can take the row lock at once.
 int
-lock_acquire(struct database *db, uint32 table, uint64 key)
+lock_acquire(struct database *db, uint32 table, uint32 column, uint64 key)
 {
   struct shm_state *s = db->shm;
   for(uint i = 0; i < MAX_BACKENDS; )
-    if(i != db->self && staged_find(s, i, table, key)){
+    if(i != db->self && staged_find(s, i, table, column, key)){
       if(lock_wait(db, i) < 0)
         return -1;
       i = 0;                      // look at everybody again
@@ -67,6 +125,7 @@ lock_release_all(struct database *db)
   if(s->staged[db->self].nops == 0)
     return;
   s->staged[db->self].nops = 0;
+  s->staged[db->self].used = 0;
   for(uint i = 0; i < MAX_BACKENDS; i++){
     struct waiter *w = &s->waiters[i];
     if(w->state == WAIT_PENDING && w->kind == WAIT_LOCK &&

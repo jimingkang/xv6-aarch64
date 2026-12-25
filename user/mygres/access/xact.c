@@ -104,13 +104,50 @@ reads_changed(struct shm_state *s, struct transaction *tx)
   return 0;
 }
 
+// A new row in pg_index: fill the index.  It is not used before the commit is
+// applied.  Lock held.
+static int
+build_new_index(struct shm_state *s, struct db_row *row)
+{
+  static struct table_def t;
+  uint column = (row->key & 31) - 1;
+  struct table_def *old = catalog_by_id(s, row->key >> 5);
+  if(old == 0)
+    return 0;                     // the table is new too
+  t = *old;
+  catalog_read_index(row, &t.columns[column]);
+  return index_build(s, &t, column, t.columns[column].index == INDEX_UNIQUE);
+}
+
+// Give a new row its tid and offset.  It stays where it is if it is not longer
+// than before.  Lock held.
+static int
+place_row(struct shm_state *s, struct table_def *t, uint length, int old,
+          uint *offset)
+{
+  if(s->index.nitems + s->index.nsecondary +
+     (commit_record.nops + 1) * (1 + t->ncolumns) > BT_LIMIT)
+    return fail("53100", "there is no space left for indexes");
+  if(old >= 0){
+    struct slot *slot = &s->pages[TID_PAGE(old)].slots[TID_SLOT(old)];
+    *offset = slot->offset;
+    if(ROUND8(slot->length) >= length)
+      return old;
+  }
+  int tid = page_allocate(s, length, offset);
+  return tid < 0 ? fail("53100", "the database is full") : tid;
+}
+
 // Turn the staged changes into a log record.  Lock held.
 static int
 build_record(struct database *db, struct transaction *tx)
 {
   struct shm_state *s = db->shm;
   struct staged_tx *mine = &s->staged[db->self];
-  uint slot_from = s->free_hint;
+  struct db_row *new_index = 0;
+  struct wal_op *wo;
+  uint used = 0;
+  uint64 needs = 0;
 
   memset(&commit_record, 0, WAL_HEADER_SIZE);
   commit_record.txid = s->db_txid + 1;
@@ -119,40 +156,64 @@ build_record(struct database *db, struct transaction *tx)
     struct staged_op *op = &mine->ops[i];
     if(op->type == OP_LOCK)
       continue;
-    if(catalog_by_id(s, op->row.table) == 0)
-      return fail("42P01", "a table changed by the transaction was dropped");
-    int slot = btree_lookup(s, op->row.table, op->row.key);
+    struct table_def *t = catalog_by_id(s, op->table);
+    if(t == 0){
+      fail("42P01", "a table changed by the transaction was dropped");
+      goto failed;
+    }
+    int old = btree_lookup(s, op->table, op->key);
+    wo = (struct wal_op *)&commit_record.ops[used];
+    memset(wo, 0, sizeof(*wo));
     if(op->type == OP_DELETE){
-      if(slot < 0)
+      if(old < 0)
         continue;                 // inserted and deleted again
       commit_record.target_count--;
-      if(op->row.table == PG_CLASS)
-        commit_record.target_count -= catalog_drop_rows(s, op->row.key, 1);
-    } else if(slot < 0){
-      slot = heap_allocate(s, slot_from);
-      if(slot < 0)
-        return fail("53100", "the database is full (%d rows)", MAX_ROWS);
-      slot_from = slot + 1;
-      commit_record.target_count++;
+      if(op->table == PG_CLASS)
+        commit_record.target_count -= catalog_drop_rows(s, op->key, 0);
+      wo->row.table = op->table;
+      wo->row.key = op->key;
+    } else {
+      struct db_row *row = staged_row(mine, op);
+      if(index_conflict(s, db->self, t, row, &needs) < 0)
+        goto failed;
+      uint offset;
+      int tid = place_row(s, t, ROW_SIZE(row), old, &offset);
+      if(tid < 0)
+        goto failed;
+      if(old < 0)
+        commit_record.target_count++;
+      wo->tid = tid;
+      wo->offset = offset;
+      memmove(&wo->row, row, ROW_SIZE(row));
+      if(op->table == PG_INDEX)
+        new_index = &wo->row;
     }
-    struct wal_op *wo = &commit_record.ops[commit_record.nops++];
-    memset(wo, 0, sizeof(*wo));
     wo->type = op->type;
-    wo->slot = slot;
-    wo->row = op->row;
-    if(op->type == OP_DELETE){
-      wo->row.state = ROW_TOMB;
-      wo->row.length = 0;
-      memset(wo->row.data, 0, ROW_DATA);
-    }
-    wo->row.txid = commit_record.txid;
+    wo->old = old < 0 ? NO_TID : old;
+    wo->row.xmin = commit_record.txid;
     seal_row(&wo->row);
+    uint end = 16 + ROW_SIZE(&wo->row);
+    memset((uchar *)wo + end, 0, WAL_OP_SIZE(wo) - end);
+    used += WAL_OP_SIZE(wo);
+    commit_record.nops++;
   }
-  if(commit_record.nops && reads_changed(s, tx))
-    return fail("40001", "could not serialize access due to read/write "
-                         "dependencies among transactions; retry the transaction");
-  s->free_hint = slot_from;       // the record is applied next
-  return 0;
+  commit_record.length = WAL_HEADER_SIZE + used;
+  if(commit_record.nops && reads_changed(s, tx)){
+    fail("40001", "could not serialize access due to read/write "
+                  "dependencies among transactions; retry the transaction");
+    goto failed;
+  }
+  // Nothing can fail any more after this.
+  if(new_index == 0 || build_new_index(s, new_index) == 0)
+    return 0;
+failed:
+  wo = (struct wal_op *)commit_record.ops;
+  for(uint i = 0; i < commit_record.nops; i++){
+    if(wo->type == OP_PUT && wo->old != wo->tid)
+      page_set_slot(s, wo->tid, 0, 0);
+    wo = (struct wal_op *)((uchar *)wo + WAL_OP_SIZE(wo));
+  }
+  return -1;
 }
 
 // Returns 0 once the transaction is durable in the log, or -1 if nothing was

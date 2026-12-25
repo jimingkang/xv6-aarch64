@@ -2,6 +2,7 @@
 // ordinary files in the current directory instead of ext2, host sockets and
 // pipes instead of xv6's semaphores.
 //   server init | server PORT | server passwd USER < password
+//   server check      after a crash: recover and check everything
 #include <sys/stat.h>
 #include "engine.c"
 #undef open
@@ -74,6 +75,10 @@ main(int argc, char **argv)
     return change_password(argv[2]) < 0;
   if(strcmp(argv[1], "dropuser") == 0 && argc == 3)
     return auth_drop_user(argv[2]) < 0;
+  if(strcmp(argv[1], "check") == 0){
+    static struct database db;
+    return start_database(&db, 1) < 0 || check_database(&db) < 0;
+  }
   port = atoi(argv[1]);
   return run_postmaster(MAX_WORKERS) < 0;
 }

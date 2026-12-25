@@ -5,15 +5,18 @@
 
 static struct table_def kv;
 
-static void
-kv_encode(struct db_row *row, int key, int64 value)
+static struct db_row *
+kv_encode(int key, int64 value)
 {
-  struct value v[2] = { { TYPE_INT4, 0, 0, key, 0 }, { TYPE_INT8, 0, 0, value, 0 } };
+  static uint64 buffer[16];
+  struct db_row *row = (struct db_row *)buffer;
+  struct value v[2] = { { TYPE_INT4, 0, 0, { key }, 0 },
+                        { TYPE_INT8, 0, 0, { value }, 0 } };
   catalog_builtin(KV_TABLE, &kv);
-  memset(row, 0, sizeof(*row));
   row->table = KV_TABLE;
   row->key = order_key(key);
   row_encode(&kv, v, row);
+  return row;
 }
 
 static int64
@@ -39,15 +42,15 @@ kv_read(struct database *db, struct key_range *range, struct rowset *rows)
 int
 kv_get(struct database *db, int key, int64 *value, uint64 *txid)
 {
-  struct key_range range = { KV_TABLE, order_key(key), order_key(key) };
+  struct key_range range = { KV_TABLE, 0, order_key(key), order_key(key) };
   struct rowset rows;
   if(kv_read(db, &range, &rows) < 0)
     return -1;
   if(rows.count == 0)
     return 1;
-  *value = kv_value(&rows.rows[0]);
+  *value = kv_value(rows.rows[0]);
   if(txid)
-    *txid = rows.rows[0].txid;
+    *txid = rows.rows[0]->xmin;
   return 0;
 }
 
@@ -56,16 +59,15 @@ int
 kv_commit(struct database *db, struct ipc_op *ops, uint nops, int wal_only)
 {
   static struct transaction tx;
-  struct db_row row;
+  struct db_row *row;
   int r = 0;
   tx_begin(db, &tx, ISO_READ_COMMITTED);
   for(uint i = 0; r >= 0 && i < nops; i++){
     r = heap_lock(db, &tx, KV_TABLE, order_key(ops[i].key), &row);
-    if(ops[i].type == OP_PUT){
-      kv_encode(&row, ops[i].key, ops[i].value);
-      r = r < 0 ? -1 : heap_change(db, OP_PUT, &row);
-    } else if(r == 1)
-      r = heap_change(db, OP_DELETE, &row);
+    if(ops[i].type == OP_PUT)
+      r = r < 0 ? -1 : heap_change(db, OP_PUT, kv_encode(ops[i].key, ops[i].value));
+    else if(r == 1)
+      r = heap_change(db, OP_DELETE, row);
   }
   if(r >= 0)
     r = tx_statement_end(db, &tx, 0) < 0 ? -1 : tx_commit(db, &tx, wal_only);
@@ -76,15 +78,15 @@ kv_commit(struct database *db, struct ipc_op *ops, uint nops, int wal_only)
 int
 kv_scan(struct database *db)
 {
-  struct key_range range = { KV_TABLE, 0, ~0UL };
+  struct key_range range = { KV_TABLE, 0, 0, ~0UL };
   struct rowset rows;
   if(kv_read(db, &range, &rows) < 0)
     return -1;
   for(uint i = 0; i < rows.count; i++){
     char line[96];
     format_text(line, sizeof(line), "key=%d value=%l xmin=%l",
-                (int)order_key_number(rows.rows[i].key), kv_value(&rows.rows[i]),
-                rows.rows[i].txid);
+                (int)order_key_number(rows.rows[i]->key), kv_value(rows.rows[i]),
+                rows.rows[i]->xmin);
     printf("%s\n", line);
   }
   printf("mygres: kv rows=%d\n", rows.count);

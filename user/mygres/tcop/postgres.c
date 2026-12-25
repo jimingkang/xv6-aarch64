@@ -64,12 +64,49 @@ send_row_description(struct statement *st, struct prepared *portal)
     pq_put32(0);                  // table and column: not told
     pq_put16(0);
     pq_put32(type);
-    pq_put16(type == TYPE_BOOL ? 1 : type == TYPE_INT4 ? 4 :
-             type == TYPE_INT8 ? 8 : 0xffff);
-    pq_put32(0xffffffffU);
+    pq_put16(type_width(type));
+    pq_put32(st->targets[i].expr->typmod);
     pq_put16(binary_column(portal, i));
   }
   pq_end();
+}
+
+// The binary form of PostgreSQL: numbers in network byte order.
+static void
+send_binary(struct value *v)
+{
+  int width = type_width(v->type);
+  if(v->type == TYPE_NUMERIC){    // see numeric_send() there
+    uchar *p = (uchar *)v->text;
+    uint n = v->length / 2 - 1;
+    pq_put32(8 + 2 * n);
+    pq_put16(n);
+    pq_put16(n ? p[1] - 128 : 0);
+    pq_put16(p[0] >> 7 ? 0x4000 : 0);
+    pq_put16(p[0] & 127);
+    for(uint i = 1; i <= n; i++)
+      pq_put16(p[2 * i] | p[2 * i + 1] << 8);
+    return;
+  }
+  if(width < 0 || v->type == TYPE_UUID){
+    pq_put32(v->length);
+    pq_put_bytes(v->text, v->length);
+    return;
+  }
+  union { float real; uint32 bits; } f = { v->real };
+  pq_put32(width);
+  if(v->type == TYPE_FLOAT4)
+    pq_put32(f.bits);
+  else if(width == 8)
+    pq_put64(v->number);          // also the bits of a double
+  else if(width == 4)
+    pq_put32(v->number);
+  else if(width == 2)
+    pq_put16(v->number);
+  else {
+    char byte = v->number;
+    pq_put_bytes(&byte, 1);
+  }
 }
 
 static int
@@ -80,24 +117,18 @@ send_row(void *arg, struct value *values, uint count)
   pq_put16(count);
   for(uint i = 0; i < count; i++){
     struct value *v = &values[i];
-    char buffer[24], *text;
+    char *text;
     if(v->null){
       pq_put32(0xffffffffU);
       continue;
     }
-    if(binary_column(out->portal, i) && v->type != TYPE_TEXT){
-      pq_put32(v->type == TYPE_BOOL ? 1 : v->type == TYPE_INT4 ? 4 : 8);
-      if(v->type == TYPE_INT8)
-        pq_put64(v->number);
-      else if(v->type == TYPE_INT4)
-        pq_put32(v->number);
-      else {
-        char byte = v->number;
-        pq_put_bytes(&byte, 1);
-      }
+    if(binary_column(out->portal, i)){
+      send_binary(v);
       continue;
     }
-    uint n = value_text(v, buffer, &text);
+    int n = value_text(v, &text);
+    if(n < 0)
+      return -1;
     pq_put32(n);
     pq_put_bytes(text, n);
   }
@@ -211,7 +242,35 @@ set_setting(struct statement *st)
   return st->isolation < 0 ? -1 : set_transaction(st);
 }
 
-// SHOW is a SELECT of one constant.
+// Make the statement a SELECT of one constant, for SHOW and EXPLAIN.
+static int
+select_text(struct statement *st, char *name, char *text)
+{
+  struct expr *e = palloc(sizeof(*e));
+  if(e == 0)
+    return -1;
+  e->kind = E_CONST;
+  e->type = e->value.type = TYPE_TEXT;
+  e->typmod = -1;
+  e->value.text = text;
+  e->value.length = strlen(text);
+  st->ntargets = 1;
+  st->targets[0].name = name;
+  st->targets[0].expr = e;
+  return 0;
+}
+
+static int
+make_explain(struct statement *st, struct params *params)
+{
+  static char plan[160];
+  if(params->count && !params->bound)
+    plan[0] = 0;                  // only described so far
+  else if(explain_scan(session.db, st, params, plan, sizeof(plan)) < 0)
+    return -1;
+  return select_text(st, "QUERY PLAN", plan);
+}
+
 static int
 make_show(struct statement *st)
 {
@@ -232,42 +291,100 @@ make_show(struct statement *st)
   if(value == 0)
     return fail("42704", "unrecognized configuration parameter \"%s\"",
                 st->setting);
-  struct expr *e = palloc(sizeof(*e));
-  if(e == 0)
-    return -1;
-  e->kind = E_CONST;
-  e->type = e->value.type = TYPE_TEXT;
-  e->value.text = value;
-  e->value.length = strlen(value);
-  st->ntargets = 1;
-  st->targets[0].name = st->setting;
-  st->targets[0].expr = e;
-  return 0;
+  return select_text(st, st->setting, value);
 }
 
 // ---- running a statement ----
 
-// CREATE and DROP TABLE commit on their own.
+// table_column_suffix, cut off where it must be, for an index without a name.
+// Names that are taken get a number.
+static int
+choose_index_name(struct table_def *t, uint column, char *suffix)
+{
+  static struct table_def other;
+  char *name = t->columns[column].index_name;
+  for(int n = 0; ; n++){
+    char number[12] = "";
+    int taken = 0;
+    if(n)
+      format_text(number, sizeof(number), "%d", n);
+    uint end = strlen(suffix) + strlen(number);
+    uint length = format_text(name, NAME_LEN - end, "%s_%s", t->name,
+                              t->columns[column].name);
+    if(strcmp(suffix, "_pkey") == 0)
+      length = format_text(name, NAME_LEN - end, "%s", t->name);
+    strcpy(name + length, suffix);
+    strcpy(name + length + strlen(suffix), number);
+    for(uint i = 0; i < t->ncolumns; i++)
+      if(i != column && t->columns[i].index != INDEX_NONE &&
+         strcmp(t->columns[i].index_name, name) == 0)
+        taken = 1;
+    if(!taken && catalog_find_index(session.db, name, &other) < 0)
+      return 0;
+  }
+}
+
+static int
+create_index(struct statement *st, struct transaction *tx, struct table_def *t)
+{
+  int column = -1;
+  for(uint i = 0; i < t->ncolumns; i++)
+    if(strcmp(t->columns[i].name, st->column_names[0]) == 0)
+      column = i;
+  if(column < 0)
+    return fail("42703", "column \"%s\" does not exist", st->column_names[0]);
+  char *name = st->index_name;
+  if(name == 0){
+    choose_index_name(t, column, "_idx");
+    name = t->columns[column].index_name;
+  }
+  return catalog_create_index(session.db, tx, t, column, name, st->unique, 0);
+}
+
+// CREATE and DROP commit on their own.
 static int
 run_ddl(struct statement *st)
 {
+  static struct table_def old;
   struct database *db = session.db;
   struct transaction *tx = &session.tx;
-  struct table_def old;
+  int create = st->kind == S_CREATE_TABLE || st->kind == S_CREATE_INDEX;
+  int column = 0, exists, r;
   if(tx->block)
-    return fail("25001", "%s TABLE cannot run inside a transaction block",
-                st->kind == S_CREATE_TABLE ? "CREATE" : "DROP");
+    return fail("25001", "%s cannot run inside a transaction block",
+                create ? "CREATE" : "DROP");
   if(tx->active && commit() < 0)
     return -1;
-  int exists = catalog_get(db, st->table_name, &old) == 0;
-  if(st->if_exists && exists == (st->kind == S_CREATE_TABLE))
+  if(st->index_name)
+    exists = (column = catalog_find_index(db, st->index_name, &old)) >= 0;
+  else
+    exists = st->kind != S_CREATE_INDEX &&
+             catalog_get(db, st->table_name, &old) == 0;
+  if(st->if_exists && exists == create)
     return 0;
-  if(!exists && st->kind == S_DROP_TABLE)
+  if(!exists && !create)
+    return -1;
+  if(st->kind == S_CREATE_INDEX && catalog_get(db, st->table_name, &old) < 0)
     return -1;
   tx_begin(db, tx, ISO_READ_COMMITTED);
   tx->read_only = session.read_only;
-  int r = st->kind == S_CREATE_TABLE ? catalog_create(db, tx, &st->table) :
-                                       catalog_drop(db, tx, &old);
+  switch(st->kind){
+  case S_CREATE_TABLE:
+    for(uint i = 0; i < st->table.ncolumns; i++)
+      if(st->table.columns[i].index != INDEX_NONE)
+        choose_index_name(&st->table, i,
+                          st->table.pkey == (int)i ? "_pkey" : "_key");
+    r = catalog_create(db, tx, &st->table);
+    break;
+  case S_CREATE_INDEX:
+    r = create_index(st, tx, &old);
+    break;
+  case S_DROP_INDEX:
+    r = catalog_drop_index(db, tx, &old, column);
+    break;
+  default:
+    r = catalog_drop(db, tx, &old);
+  }
   return r < 0 ? -1 : commit();
 }
 
@@ -282,6 +399,16 @@ run_query(struct statement *st, struct params *params, struct prepared *portal,
   begin();
   if(analyze(session.db, st, params) < 0)
     return -1;
+  if(st->explain){
+    if(make_explain(st, params) < 0)
+      return -1;
+    if(describe)
+      send_row_description(st, 0);
+    if(send_row(&out, &st->targets[0].expr->value, 1) < 0)
+      return -1;
+    strcpy(tag, "EXPLAIN");
+    return tx->block || !last ? 0 : commit();
+  }
   if(portal && portal->nformats > 1 && portal->nformats != st->ntargets)
     return fail("08P01", "wrong number of result formats");
   if(st->kind == S_SELECT && describe)
@@ -352,10 +479,17 @@ run_statement(struct statement *st, struct params *params,
   }
   case S_CREATE_TABLE:
   case S_DROP_TABLE:
+  case S_CREATE_INDEX:
+  case S_DROP_INDEX: {
+    static char *tags[] = {
+      [S_CREATE_TABLE] = "CREATE TABLE", [S_DROP_TABLE] = "DROP TABLE",
+      [S_CREATE_INDEX] = "CREATE INDEX", [S_DROP_INDEX] = "DROP INDEX",
+    };
     if(run_ddl(st) < 0)
       return -1;
-    strcpy(tag, st->kind == S_CREATE_TABLE ? "CREATE TABLE" : "DROP TABLE");
+    strcpy(tag, tags[st->kind]);
     break;
+  }
   default:
     if(run_query(st, params, portal, describe, last, tag, sizeof(tag)) < 0)
       return -1;
@@ -482,9 +616,7 @@ parse_message(uchar *p, uchar *end)
   params.count = n;
   for(uint i = 0; i < n; i++, p += 4){
     uint32 type = pq_get32(p);
-    if(type && type != TYPE_BOOL && type != TYPE_INT2 && type != TYPE_INT4 &&
-       type != TYPE_INT8 && type != TYPE_TEXT && type != TYPE_VARCHAR &&
-       type != TYPE_UNKNOWN)
+    if(type && !type_known(type))
       return fail("0A000", "parameter type %d is not supported", (int)type);
     params.types[i] = type == TYPE_UNKNOWN ? 0 : type;
   }
@@ -509,19 +641,59 @@ parse_message(uchar *p, uchar *end)
   return 0;
 }
 
+// See send_binary().
+static int
+bind_numeric(struct value *v, uchar *data, uint n)
+{
+  struct numeric a;
+  memset(&a, 0, sizeof(a));
+  uint digits = n < 8 ? 0 : pq_get16(data);
+  int at = n < 8 ? 0 : (int)NUM_WHOLE - 1 - (short)pq_get16(data + 2);
+  if(n < 8 || n != 8 + 2 * digits || pq_get16(data + 4) & ~0x4000)
+    return fail("22P03", "incorrect binary data format");
+  a.negative = pq_get16(data + 4) != 0;
+  a.scale = pq_get16(data + 6) < NUM_SCALE ? pq_get16(data + 6) : NUM_SCALE;
+  for(uint i = 0; i < digits; i++, at++){
+    uint digit = pq_get16(data + 8 + 2 * i);
+    if(digit > 9999)
+      return fail("22P03", "incorrect binary data format");
+    if(at < 0 && digit)
+      return fail("22003", "value overflows numeric format");
+    if(at >= 0 && at < (int)NUM_GROUPS)
+      a.d[at] = digit;
+  }
+  return numeric_round(&a, a.scale) < 0 ? -1 : numeric_pack(&a, v);
+}
+
+static int
+valid_datetime(struct value *v)
+{
+  int64 first = -730119, last = 2921939;          // years 1 to 9999
+  if(v->type == TYPE_DATE)
+    return v->number >= first && v->number <= last;
+  if(v->type == TYPE_TIME)
+    return v->number >= 0 && v->number <= DAY_US;
+  if(v->type == TYPE_TIMESTAMP || v->type == TYPE_TIMESTAMPTZ)
+    return v->number >= first * DAY_US && v->number < (last + 1) * DAY_US;
+  return 1;
+}
+
 static int
 bind_value(struct value *v, uint32 type, uchar *data, uint n, int binary)
 {
   v->type = TYPE_UNKNOWN;         // converted when it is used
   v->text = (char *)data;
   v->length = n;
-  if(!binary || type == TYPE_TEXT || type == TYPE_VARCHAR)
+  if(!binary || type_category(type) == 'S')
     return 0;
-  uint width = type == TYPE_BOOL ? 1 : type == TYPE_INT2 ? 2 :
-               type == TYPE_INT4 ? 4 : 8;
-  if(n != width)
+  int width = type_width(type);
+  if(type == TYPE_NUMERIC)
+    return bind_numeric(v, data, n);
+  if(width >= 0 && n != (uint)width)
     return fail("22P03", "incorrect binary data format");
-  v->type = type == TYPE_INT2 ? TYPE_INT4 : type;
+  v->type = type;
+  if(width < 0 || type == TYPE_UUID)
+    return 0;
   if(n == 1)
     v->number = data[0] != 0;
   else if(n == 2)
@@ -530,6 +702,12 @@ bind_value(struct value *v, uint32 type, uchar *data, uint n, int binary)
     v->number = (int)pq_get32(data);
   else
     v->number = (uint64)pq_get32(data) << 32 | pq_get32(data + 4);
+  if(type == TYPE_FLOAT4){
+    union { uint32 bits; float real; } f = { v->number };
+    v->real = f.real;
+  }
+  if(!valid_datetime(v))
+    return fail("22008", "date/time field value out of range");
   return 0;
 }
 
@@ -612,6 +790,8 @@ describe_message(uchar *p, uchar *end)
     return -1;
   if(statement.kind == S_SHOW && make_show(&statement) < 0)
     return -1;
+  if(statement.explain && make_explain(&statement, &ps->params) < 0)
+    return -1;
   if(!portal){
     pq_begin('t');
     pq_put16(ps->params.count);
@@ -619,7 +799,7 @@ describe_message(uchar *p, uchar *end)
       pq_put32(ps->params.types[i]);
     pq_end();
   }
-  if(statement.kind == S_SELECT || statement.kind == S_SHOW)
+  if(statement.kind == S_SELECT || statement.kind == S_SHOW || statement.explain)
     send_row_description(&statement, portal ? ps : 0);
   else
     send_empty('n');

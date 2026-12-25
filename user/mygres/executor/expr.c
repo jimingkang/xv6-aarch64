@@ -36,8 +36,34 @@ like(char *s, uint n, char *pattern, uint m)
 }
 
 static int
+real_arithmetic(int op, struct value *a, struct value *b, struct value *out)
+{
+  double x = a->real, y = b->real, r;
+  if(op == '/' && y == 0)
+    return fail("22012", "division by zero");
+  r = op == '+' ? x + y : op == '-' ? x - y : op == '*' ? x * y : x / y;
+  if(out->type == TYPE_FLOAT4)
+    r = (float)r;
+  // A result without end from numbers with one: it does not fit.
+  if(r - r != 0 && x - x == 0 && y - y == 0)
+    return fail("22003", "value out of range: overflow");
+  out->real = r;
+  return 0;
+}
+
+// Both operands have the type of the result, except that integers may be
+// narrower.  out may be one of them.
+int
 arithmetic(int op, struct value *a, struct value *b, struct value *out)
 {
+  if(out->type == TYPE_FLOAT4 || out->type == TYPE_FLOAT8)
+    return real_arithmetic(op, a, b, out);
+  if(out->type == TYPE_NUMERIC){
+    struct numeric x, y, z;
+    numeric_unpack(a, &x);
+    numeric_unpack(b, &y);
+    return numeric_arithmetic(op, &x, &y, &z) < 0 ? -1 : numeric_pack(&z, out);
+  }
   int64 x = a->number, y = b->number, r = 0;
   int overflow = 0;
   switch(op){
@@ -52,10 +78,33 @@ arithmetic(int op, struct value *a, struct value *b, struct value *out)
     else
       r = op == '/' ? x / y : x % y;
   }
-  if(overflow || (out->type == TYPE_INT4 && r != (int)r))
+  int width = type_width(out->type);
+  if(overflow || (width == 4 && r != (int)r) || (width == 2 && r != (short)r))
     return fail("22003", "%s out of range", type_name(out->type));
   out->number = r;
   return 0;
+}
+
+static int
+random_uuid(struct value *out)
+{
+  if((out->text = palloc(16)) == 0)
+    return -1;
+  if(getrandom(out->text, 16) != 16)
+    return fail("58030", "no random numbers");
+  out->text[6] = (out->text[6] & 0x0f) | 0x40;    // version 4
+  out->text[8] = (out->text[8] & 0x3f) | 0x80;
+  out->length = 16;
+  return 0;
+}
+
+static int
+round_to(struct value *a, int64 scale, struct value *out)
+{
+  struct numeric n;
+  numeric_unpack(a, &n);
+  scale = scale < -1000 ? -1000 : scale > 1000 ? 1000 : scale;
+  return numeric_round(&n, scale) < 0 ? -1 : numeric_pack(&n, out);
 }
 
 static void
@@ -68,7 +117,11 @@ set_text(struct value *v, char *text)
 static int
 call(struct expr *e, struct value *a, struct value *b, struct value *out)
 {
-  if(e->left && a->null){
+  if(e->op == 10){                // pg_typeof
+    set_text(out, type_name(e->left->type));
+    return 0;
+  }
+  if((e->left && a->null) || (e->right && b->null)){
     out->null = 1;
     return 0;
   }
@@ -84,6 +137,10 @@ call(struct expr *e, struct value *a, struct value *b, struct value *out)
     for(uint i = 0; i < a->length; i++)
       out->number += (a->text[i] & 0xc0) != 0x80;
     break;
+  case 8: return round_to(a, 0, out);
+  case 9: return round_to(a, b->number, out);
+  case 11: return random_uuid(out);
+  case 12: out->number = a->length; break;
   default: {
     char low = e->op == 6 ? 'A' : 'a';
     if((out->text = palloc(a->length)) == 0)
@@ -123,7 +180,8 @@ evaluate(struct context *c, struct expr *e, struct value *out)
     return -1;
 
   if(e->kind == E_CAST)
-    return value_cast(&a, e->type, out);
+    return value_cast(&a, e->type, out) < 0 ? -1 : e->typmod < 0 ? 0 :
+           value_fit(out, e->typmod, !e->op, out);
   if(e->kind == E_BINARY && (e->op == OPERATOR_AND || e->op == OPERATOR_OR)){
     // One side can decide alone, even if the other is NULL.
     int decides = e->op == OPERATOR_OR;
@@ -156,8 +214,15 @@ evaluate(struct context *c, struct expr *e, struct value *out)
     return 0;
   case E_NEGATE:
     out->null = a.null;
-    b.number = 0;
-    return a.null ? 0 : arithmetic('-', &b, &a, out);
+    if(a.null)
+      return 0;
+    memset(&b, 0, sizeof(b));
+    b.type = TYPE_INT4;
+    if(out->type == TYPE_FLOAT4 || out->type == TYPE_FLOAT8){
+      out->real = -a.real;
+      return 0;
+    }
+    return value_cast(&b, e->type, &b) < 0 ? -1 : arithmetic('-', &b, &a, out);
   }
   if(a.null || b.null){
     out->null = 1;
@@ -176,6 +241,16 @@ evaluate(struct context *c, struct expr *e, struct value *out)
     out->length = a.length + b.length;
     return 0;
   case '+': case '-': case '*': case '/': case '%':
+    if(e->type == TYPE_DATE || a.type == TYPE_DATE){
+      struct value days = { TYPE_INT8 };
+      int64 last = 2921939;       // 9999-12-31
+      if(arithmetic(e->op, &a, &b, &days) < 0)
+        return -1;
+      out->number = days.number;
+      if(e->type == TYPE_DATE && (days.number < -730119 || days.number > last))
+        return fail("22008", "date out of range");
+      return 0;
+    }
     return arithmetic(e->op, &a, &b, out);
   }
   order = value_compare(&a, &b);

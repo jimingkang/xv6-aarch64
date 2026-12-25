@@ -4,27 +4,54 @@
 // Values, expressions and statements: what the parser hands to the executor.
 // All of it is private to one backend and allocated with palloc().
 
-// Types are named by their PostgreSQL OIDs, which clients expect.
-#define TYPE_BOOL    16U
-#define TYPE_INT8    20U
-#define TYPE_INT2    21U          /* parameters only */
-#define TYPE_INT4    23U
-#define TYPE_TEXT    25U
-#define TYPE_UNKNOWN 705U         /* a quoted literal, NULL or $n so far */
-#define TYPE_VARCHAR 1043U        /* the same as text */
+// Types are named by their PostgreSQL OIDs, which clients expect.  See the table
+// in utils/value.c.
+#define TYPE_BOOL        16U
+#define TYPE_BYTEA       17U
+#define TYPE_INT8        20U
+#define TYPE_INT2        21U
+#define TYPE_INT4        23U
+#define TYPE_TEXT        25U
+#define TYPE_FLOAT4      700U
+#define TYPE_FLOAT8      701U
+#define TYPE_UNKNOWN     705U     /* a quoted literal, NULL or $n so far */
+#define TYPE_BPCHAR      1042U    /* char(n), filled up with blanks */
+#define TYPE_VARCHAR     1043U
+#define TYPE_DATE        1082U    /* days since 2000-01-01 */
+#define TYPE_TIME        1083U    /* microseconds */
+#define TYPE_TIMESTAMP   1114U    /* microseconds since 2000-01-01 */
+#define TYPE_TIMESTAMPTZ 1184U    /* the same, in UTC */
+#define TYPE_NUMERIC     1700U
+#define TYPE_UUID        2950U
 
 struct value {
   uint32 type;
   int null;
   uint length;                    // of text, which has no terminating zero
-  int64 number;                   // also boolean
-  char *text;
+  union {
+    int64 number;                 // integers, boolean, date and time
+    double real;                  // both floating point types
+  };
+  char *text;                     // the others; numeric is packed
+};
+
+// A number of base 10000 digits with a fixed point after the first 32.
+#define NUM_WHOLE  32U
+#define NUM_GROUPS 48U
+#define NUM_SCALE  64U            /* decimal digits after the point */
+#define NUM_WIDTH  208U           /* enough for the text of any number */
+
+struct numeric {
+  int negative;
+  int scale;                      // decimal digits shown after the point
+  int d[NUM_GROUPS];
 };
 
 // ---- scan.c ----
 
 enum token_kind {
   T_END, T_NAME, T_NUMBER, T_STRING, T_PARAM, T_SYMBOL,
+  T_DECIMAL,                      // a number with a point or an exponent
   T_NE = 256, T_LE, T_GE, T_CONCAT, T_CAST,     // symbols of two characters
 };
 
@@ -63,6 +90,7 @@ struct expr {
   uchar depth;                    // of the tree; bounds the recursion
   int op;
   uint32 type;                    // set by analyze.c
+  int typmod;                     // length limit, or -1
   int index;                      // column, parameter from 0, or aggregate
   uint position;
   char *name;                     // column or function
@@ -72,12 +100,12 @@ struct expr {
 
 #define MAX_TARGETS    24U
 #define MAX_ORDER      4U
-#define MAX_AGGREGATES 8U
+#define MAX_AGGREGATES 16U
 #define MAX_PARAMS     32U
 
 enum statement_kind {
   S_EMPTY, S_SELECT, S_INSERT, S_UPDATE, S_DELETE, S_CREATE_TABLE, S_DROP_TABLE,
-  S_BEGIN, S_COMMIT, S_ROLLBACK, S_SET, S_SET_TRANSACTION, S_SHOW,
+  S_CREATE_INDEX, S_DROP_INDEX, S_BEGIN, S_COMMIT, S_ROLLBACK, S_SET, S_SET_TRANSACTION, S_SHOW,
 };
 
 struct target {
@@ -101,6 +129,9 @@ struct statement {
   char *table_name;               // 0: SELECT without FROM
   struct table_def table;         // from the catalog; CREATE TABLE: the new one
   int if_exists;                  // IF EXISTS or IF NOT EXISTS
+  char *index_name;               // CREATE and DROP INDEX; 0: choose one
+  int unique;
+  int explain;                    // EXPLAIN before the statement
 
   uint ntargets;                  // SELECT list, or UPDATE ... SET
   int star;                       // SELECT *
@@ -137,10 +168,39 @@ uint64 order_key(int64 n);
 int64 order_key_number(uint64 key);
 int row_encode(struct table_def *t, struct value *values, struct db_row *row);
 void row_decode(struct table_def *t, struct db_row *row, struct value *values);
+int type_known(uint32 type);
+int type_width(uint32 type);
+int type_category(uint32 type);
+int type_is_key(uint32 type);
+int is_real(uint32 type);
 char *type_name(uint32 type);
 int value_cast(struct value *v, uint32 type, struct value *out);
-int value_text(struct value *v, char *buffer, char **text);
+int value_fit(struct value *v, int typmod, int explicit, struct value *out);
+int value_text(struct value *v, char **text);
 int value_compare(struct value *a, struct value *b);
+uint64 value_key(struct value *v);
+uint64 value_hash(struct value *v);
+
+// ---- utils/numeric.c, float.c, datetime.c ----
+
+int numeric_parse(char *text, uint n, struct numeric *out);
+uint numeric_format(struct numeric *a, char *out);
+int numeric_pack(struct numeric *a, struct value *out);
+void numeric_unpack(struct value *v, struct numeric *out);
+void numeric_from_int(int64 n, struct numeric *out);
+int numeric_to_int(struct numeric *a, int64 *out);
+int numeric_round(struct numeric *a, int scale);
+int numeric_compare(struct numeric *a, struct numeric *b);
+int numeric_arithmetic(int op, struct numeric *a, struct numeric *b,
+                       struct numeric *out);
+
+int real_parse(char *text, uint n, uint32 type, double *out);
+uint real_format(double v, uint32 type, char *out);
+uint real_format_digits(double v, uint32 type, uint digits, char *out);
+
+int datetime_parse(char *text, uint n, uint32 type, int64 *out);
+uint datetime_format(int64 v, uint32 type, char *out);
+#define DAY_US 86400000000L
 
 // ---- parser/ ----
 
@@ -158,11 +218,14 @@ struct context {
 };
 
 int evaluate(struct context *c, struct expr *e, struct value *out);
+int arithmetic(int op, struct value *a, struct value *b, struct value *out);
 
 // Called for each result row.
 typedef int (*row_sink)(void *arg, struct value *values, uint count);
 
 // Returns the number of rows returned or changed, or -1.
+int explain_scan(struct database *db, struct statement *st, struct params *params,
+                 char *out, uint size);
 int execute(struct database *db, struct transaction *tx, struct statement *st,
             struct params *params, row_sink sink, void *arg);
 

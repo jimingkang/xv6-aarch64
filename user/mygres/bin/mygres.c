@@ -290,7 +290,7 @@ stress_database(struct ipc_client *client, uint workers, uint operations)
     if(pid == 0){
       client->next_request = ((uint64)(uint32)getpid()) << 32;
       for(uint i = 0; i < operations; i++){
-        int key = (w * operations + i) % (MAX_ROWS / 2);
+        int key = (w * operations + i) % 16384;
         int64 value = (uint64)w * 1000000UL + i;
         struct ipc_response response;
         if(submit_one(client, OP_PUT, key, value, 0, &response) < 0)

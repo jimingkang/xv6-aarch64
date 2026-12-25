@@ -4,28 +4,27 @@
 
 static struct db_header disk_header;
 static struct wal_record wal_buffer;
-static struct db_row disk_rows[ROWS_PER_PAGE];
+static union page disk_page;
 static struct bt_page disk_index_page;
 
 // The checkpointer copies pages here under the lock and writes them without it.
-static struct db_row *copy_rows;
+static union page *copy_heap;
 static struct bt_page *copy_index;
 
 static int
 allocate_copies(void)
 {
-  if(copy_rows == 0)
-    copy_rows = malloc(MAX_ROWS * sizeof(*copy_rows));
+  if(copy_heap == 0)
+    copy_heap = malloc(HEAP_PAGES * PAGE_SIZE);
   if(copy_index == 0)
     copy_index = malloc(BT_PAGES * sizeof(*copy_index));
-  return copy_rows && copy_index ? 0 : -1;
+  return copy_heap && copy_index ? 0 : -1;
 }
 
 static void
 seal_wal(struct wal_record *w)
 {
   w->magic = WAL_MAGIC;
-  w->length = WAL_HEADER_SIZE + w->nops * sizeof(struct wal_op);
   w->checksum = 0;
   w->checksum = hash_bytes(w, w->length);
 }
@@ -34,7 +33,26 @@ static int
 valid_wal_header(struct wal_record *w)
 {
   return w->magic == WAL_MAGIC && w->nops > 0 && w->nops <= MAX_TX_OPS &&
-         w->length == WAL_HEADER_SIZE + w->nops * sizeof(struct wal_op);
+         w->length > WAL_HEADER_SIZE && w->length <= sizeof(*w) &&
+         w->length % 16 == 0;
+}
+
+static int
+valid_tid(uint tid)
+{
+  return TID_PAGE(tid) < HEAP_PAGES && TID_SLOT(tid) < MAX_SLOTS;
+}
+
+static int
+valid_op(struct wal_op *op)
+{
+  if(op->old != NO_TID && !valid_tid(op->old))
+    return 0;
+  if(op->type == OP_DELETE)
+    return op->old != NO_TID;
+  return op->type == OP_PUT && valid_tid(op->tid) && op->offset % 8 == 0 &&
+         op->offset >= sizeof(struct page_header) &&
+         op->offset + ROW_SIZE(&op->row) <= PAGE_SIZE;
 }
 
 static int
@@ -46,12 +64,15 @@ valid_wal(struct wal_record *w)
   w->checksum = saved;
   if(saved != got)
     return 0;
-  for(uint i = 0; i < w->nops; i++)
-    if(w->ops[i].slot >= MAX_ROWS ||
-       (w->ops[i].type != OP_PUT && w->ops[i].type != OP_DELETE) ||
-       !valid_row(&w->ops[i].row))
+  uint used = 0, size = w->length - WAL_HEADER_SIZE;
+  for(uint i = 0; i < w->nops; i++){
+    struct wal_op *op = (struct wal_op *)&w->ops[used];
+    if(size - used < sizeof(*op) || !valid_row(&op->row, size - used - 16) ||
+       !valid_op(op))
       return 0;
-  return 1;
+    used += WAL_OP_SIZE(op);
+  }
+  return used == size;
 }
 
 char *
@@ -114,36 +135,54 @@ read_wal_record(int fd, uint64 off, uint64 size, struct wal_record *w)
   return valid_wal(w);
 }
 
-// Install the rows of a record, at COMMIT and during REDO.  The index follows the
-// operations, not the old rows: during REDO a heap page may already be newer than
-// the record.
+static void
+change_page(struct shm_state *s, uint tid, uint offset, struct db_row *row,
+            uint64 lsn)
+{
+  union page *p = &s->pages[TID_PAGE(tid)];
+  page_set_slot(s, tid, offset, row ? ROW_SIZE(row) : 0);
+  if(row)
+    memmove(&p->bytes[offset], row, ROW_SIZE(row));
+  p->header.lsn = lsn;
+}
+
+// Install the rows of a record, at COMMIT and during REDO.  REDO goes by the tids
+// in the record and in the index, not by what is in a page.
 static void
 apply_record(struct shm_state *s, struct wal_record *w)
 {
   int catalog = 0;
+  uint used = 0;
   for(uint i = 0; i < w->nops; i++){
-    uint slot = w->ops[i].slot;
-    struct db_row *new = &w->ops[i].row;
+    struct wal_op *op = (struct wal_op *)&w->ops[used];
+    struct db_row *new = &op->row;
+    struct bt_key key = { new->table, 0, new->key, 0 };
+    used += WAL_OP_SIZE(op);
     if(s->ready){
       struct table_def *t = catalog_by_id(s, new->table);
-      if(s->rows[slot].state == ROW_USED)
-        undo_push(s, &s->rows[slot], w->txid);
-      if(t)
+      struct db_row *old = op->old == NO_TID ? 0 : row_at(s, op->old);
+      if(old)
+        undo_push(s, old, w->txid);
+      if(t){
+        index_change(s, t, old, op->type == OP_PUT ? new : 0);
         t->last_txid = w->txid;
+      }
     }
-    if(w->ops[i].type == OP_PUT)
-      btree_put(s, new->table, new->key, slot);
-    else {
-      btree_remove(s, new->table, new->key);
+    if(op->old != NO_TID && (op->type == OP_DELETE || op->old != op->tid))
+      change_page(s, op->old, 0, 0, w->lsn);
+    if(op->type == OP_PUT){
+      change_page(s, op->tid, op->offset, new, w->lsn);
+      btree_put(s, &key, op->tid);
+    } else {
+      btree_remove(s, &key);
       s->last_delete_txid = w->txid;
-      if(slot < s->free_hint)
-        s->free_hint = slot;
       if(new->table == PG_CLASS)
-        catalog_drop_rows(s, new->key, 0);
+        catalog_drop_rows(s, new->key, w);
+      if(new->table == PG_INDEX)
+        index_drop(s, new->key >> 5, (new->key & 31) - 1);
     }
-    s->rows[slot] = *new;
-    s->dirty[slot / ROWS_PER_PAGE] = 1;
-    catalog |= new->table == PG_CLASS || new->table == PG_ATTRIBUTE;
+    catalog |= new->table == PG_CLASS || new->table == PG_ATTRIBUTE ||
+               new->table == PG_INDEX;
   }
   s->db_txid = w->txid;
   s->nrows = w->target_count;
@@ -295,8 +334,8 @@ read_db_header(char *path, struct db_header *h)
 static int
 usable_header(struct db_header *h)
 {
-  return h->version == DB_VERSION && h->row_size == sizeof(struct db_row) &&
-         h->max_rows == MAX_ROWS;
+  return h->version == DB_VERSION && h->page_size == PAGE_SIZE &&
+         h->heap_pages == HEAP_PAGES;
 }
 
 static uint64
@@ -310,7 +349,7 @@ heap_page_offset(uint page)
 // durable.  The header is one sector and therefore atomic; until it is on disk
 // the old checkpoint_lsn still replays the whole log.
 int
-write_checkpoint(struct db_row *rows, uchar *pages, struct bt_meta *index,
+write_checkpoint(union page *heap, uchar *selected, struct bt_meta *index,
                  struct bt_page *index_pages, uchar *index_selected,
                  uint index_file, uint64 lsn, uint64 txid, uint64 nrows)
 {
@@ -319,9 +358,9 @@ write_checkpoint(struct db_row *rows, uchar *pages, struct bt_meta *index,
   if(fd < 0)
     return -1;
   for(uint i = 0; i < HEAP_PAGES; i++){
-    if(!pages[i])
+    if(!selected[i])
       continue;
-    if(pwrite(fd, &rows[i * ROWS_PER_PAGE], PAGE_SIZE,
+    if(pwrite(fd, &heap[i], PAGE_SIZE,
               heap_page_offset(i)) != PAGE_SIZE)
       goto fail;
     wrote = 1;
@@ -334,8 +373,8 @@ write_checkpoint(struct db_row *rows, uchar *pages, struct bt_meta *index,
   memset(&disk_header, 0, sizeof(disk_header));
   disk_header.magic = DB_MAGIC;
   disk_header.version = DB_VERSION;
-  disk_header.row_size = sizeof(struct db_row);
-  disk_header.max_rows = MAX_ROWS;
+  disk_header.page_size = PAGE_SIZE;
+  disk_header.heap_pages = HEAP_PAGES;
   disk_header.txid = txid;
   disk_header.nrows = nrows;
   disk_header.checkpoint_lsn = lsn;
@@ -413,7 +452,7 @@ redo_segment(struct shm_state *s, struct redo_state *r, uint seg, int last,
 
 // Replay every record at or above checkpoint_lsn into shared memory.
 static int
-redo_wal(struct shm_state *s, int verbose)
+redo_wal(struct shm_state *s, uint64 *replayed, int verbose)
 {
   struct redo_state r;
   struct stat st;
@@ -461,6 +500,7 @@ redo_wal(struct shm_state *s, int verbose)
       printf("mygres: WAL REDO records=%l lsn=%l..%l tx=%l\n", r.replayed,
              s->checkpoint_lsn, s->next_lsn, s->db_txid);
   }
+  *replayed = r.replayed;
   result = 0;
 out:
   for(uint i = 0; i < 2; i++)
@@ -477,10 +517,15 @@ load_heap(struct shm_state *s)
     return -1;
   uint page = 0;
   while(page < HEAP_PAGES &&
-        pread(fd, &s->rows[page * ROWS_PER_PAGE], PAGE_SIZE,
+        pread(fd, &s->pages[page], PAGE_SIZE,
               heap_page_offset(page)) == PAGE_SIZE)
     page++;
   close(fd);
+  for(uint i = 0; i < page; i++)
+    if(!page_usable(&s->pages[i])){
+      printf("mygres: heap page %d is corrupt\n", i);
+      return -1;
+    }
   return page == HEAP_PAGES ? 0 : -1;
 }
 
@@ -503,41 +548,32 @@ recover_database(struct database *db, int verbose)
   s->db_txid = disk_header.txid;
   s->nrows = disk_header.nrows;
   s->checkpoint_lsn = s->next_lsn = disk_header.checkpoint_lsn;
-  s->free_hint = 0;
-  if(btree_load(s, s->checkpoint_lsn) < 0){
+  int loaded = btree_load(s, s->checkpoint_lsn) == 0;
+  if(!loaded){
     if(verbose && s->nrows)
       printf("mygres: rebuilding the index\n");
     s->index_file = 1;            // the next copy goes to file 0
     btree_rebuild(s);
   }
-  if(redo_wal(s, verbose) < 0)
+  uint64 replayed, count;
+  if(redo_wal(s, &replayed, verbose) < 0)
     return -1;
 
-  // Checked after REDO: a row torn by a checkpoint has been replaced by now.
-  uint64 count = 0;
-  for(uint i = 0; i < MAX_ROWS; i++){
-    struct db_row *r = &s->rows[i];
-    if(!valid_row(r)){
-      printf("mygres: corrupt row slot=%d\n", i);
-      return -1;
-    }
-    if(r->state != ROW_USED)
-      continue;
-    count++;
-    if(btree_lookup(s, r->table, r->key) != (int)i){
-      printf("mygres: index does not match row slot=%d\n", i);
-      return -1;
-    }
-  }
+  // Checked after REDO: rows torn by a checkpoint have been replaced by now.
+  if(heap_verify(s, &count) < 0)
+    return -1;
   if(count != s->nrows || count != s->index.nitems){
     printf("mygres: expected rows=%l but found=%l, in the index=%l\n",
            s->nrows, count, s->index.nitems);
     return -1;
   }
+  catalog_load(s);
+  if(replayed || !loaded)
+    index_rebuild(s);
 
   if(s->seg_size[0] > 0 || s->seg_size[1] > 0){
     // Older segment first: the newer one alone is still a valid log.
-    if(write_checkpoint(s->rows, s->dirty, &s->index, s->index_pages,
+    if(write_checkpoint(s->pages, s->dirty, &s->index, s->index_pages,
                         s->index_dirty[!s->index_file], !s->index_file,
                         s->next_lsn, s->db_txid, s->nrows) < 0 ||
        truncate_wal(!s->cur_seg, 0) < 0 || truncate_wal(s->cur_seg, 0) < 0){
@@ -563,7 +599,6 @@ recover_database(struct database *db, int verbose)
   s->ckpt_requested = 0;
   s->header_unsure = 0;
   s->epoch++;
-  catalog_load(s);
   s->wal_failed = WAL_OK;
   __sync_synchronize();
   s->ready = 1;
@@ -629,7 +664,8 @@ initialize_database(void)
   if(create_files() < 0 ||
      write_checkpoint(0, no_pages, &index, root, selected, 0, 0, 0, 0) < 0)
     return -1;
-  printf("mygres: initialized %s rows=%d\n", DB_PATH, MAX_ROWS);
+  printf("mygres: initialized %s, %d KiB for rows\n", DB_PATH,
+         HEAP_PAGES * PAGE_SIZE / 1024);
   return 0;
 }
 
@@ -671,28 +707,34 @@ check_database(struct database *db)
   int ready = s->ready;
   uint64 nrows = s->nrows, txid = s->db_txid, lsn = s->next_lsn;
   uint64 checkpoint_lsn = s->checkpoint_lsn, nitems = s->index.nitems;
+  uint64 nsecondary = s->index.nsecondary, secondary = 0;
   uint npages = s->index.npages, file = s->index_file;
   int header_unsure = s->header_unsure;
-  memmove(copy_rows, s->rows, sizeof(s->rows));
+  memmove(copy_heap, s->pages, sizeof(s->pages));
   memmove(copy_index, s->index_pages, npages * sizeof(*copy_index));
   memmove(dirty, s->dirty, sizeof(dirty));
   memmove(index_dirty, s->index_dirty[file], sizeof(index_dirty));
-  for(uint i = 0; ready && i < MAX_ROWS; i++)
-    if(s->rows[i].state == ROW_USED){
-      count++;
-      if(btree_lookup(s, s->rows[i].table, s->rows[i].key) != (int)i)
+  if(ready && heap_verify(s, &count) < 0)
+    bad++;
+  for(uint i = 0; ready && !bad && i < HEAP_PAGES; i++)
+    for(uint j = 0; !bad && j < s->pages[i].header.slot_count; j++){
+      if(s->pages[i].slots[j].offset == 0)
+        continue;
+      int n = index_check(s, row_at(s, TID(i, j)));
+      if(n < 0){
+        printf("mygres: heap page %d: a row is missing in an index\n", i);
         bad++;
+      } else
+        secondary += n;
     }
   shared_unlock(&s->lock);
 
-  if(bad || count != nrows || count != nitems)
-    printf("mygres: expected rows=%l found=%l in the index=%l wrong entries=%d\n",
-           nrows, count, nitems, bad++);
-  for(uint i = 0; ready && i < MAX_ROWS; i++)
-    if(!valid_row(&copy_rows[i])){
-      printf("mygres: corrupt row slot=%d\n", i);
-      bad++;
-    }
+  if(!bad && (count != nrows || count != nitems || secondary != nsecondary)){
+    printf("mygres: expected rows=%l found=%l in the index=%l; "
+           "other index entries=%l found=%l\n",
+           nrows, count, nitems, nsecondary, secondary);
+    bad++;
+  }
   if(read_db_header(DB_PATH, &disk_header) < 0 ||
      (disk_header.checkpoint_lsn != checkpoint_lsn && !header_unsure)){
     printf("mygres: database header does not match shared memory\n");
@@ -704,8 +746,8 @@ check_database(struct database *db)
       ndirty++;
       continue;
     }
-    if(pread(fd, disk_rows, PAGE_SIZE, heap_page_offset(i)) != PAGE_SIZE ||
-       memcmp(disk_rows, &copy_rows[i * ROWS_PER_PAGE], PAGE_SIZE) != 0){
+    if(pread(fd, &disk_page, PAGE_SIZE, heap_page_offset(i)) != PAGE_SIZE ||
+       memcmp(&disk_page, &copy_heap[i], PAGE_SIZE) != 0){
       printf("mygres: heap page %d differs from shared memory\n", i);
       bad++;
     }
@@ -798,8 +840,7 @@ run_checkpoint(struct database *db)
   memset(s->dirty, 0, sizeof(s->dirty));
   for(uint i = 0; i < HEAP_PAGES; i++)
     if(pages[i])
-      memmove(&copy_rows[i * ROWS_PER_PAGE], &s->rows[i * ROWS_PER_PAGE],
-              PAGE_SIZE);
+      copy_heap[i] = s->pages[i];
   memmove(index_pages, s->index_dirty[file], sizeof(index_pages));
   memset(s->index_dirty[file], 0, BT_PAGES);
   for(uint i = 1; i < index.npages; i++)
@@ -813,7 +854,7 @@ run_checkpoint(struct database *db)
   if(r < 0)
     return -1;                    // recovery rebuilds the dirty maps
 
-  if(write_checkpoint(copy_rows, pages, &index, copy_index, index_pages, file,
+  if(write_checkpoint(copy_heap, pages, &index, copy_index, index_pages, file,
                       lsn, txid, nrows) < 0){
     shared_lock(&s->lock);
     for(uint i = 0; i < HEAP_PAGES; i++)

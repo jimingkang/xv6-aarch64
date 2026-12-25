@@ -16,7 +16,47 @@ struct scope {
 static int
 is_integer(uint32 type)
 {
-  return type == TYPE_INT4 || type == TYPE_INT8;
+  return type == TYPE_INT2 || type == TYPE_INT4 || type == TYPE_INT8;
+}
+
+// The type in which two operands are compared or computed, or 0.
+static uint32
+common_type(uint32 a, uint32 b)
+{
+  static uint32 order[] = { TYPE_INT2, TYPE_INT4, TYPE_INT8, TYPE_NUMERIC,
+                            TYPE_DATE, TYPE_TIMESTAMP, TYPE_TIMESTAMPTZ };
+  if(a == b)
+    return a;
+  if(type_category(a) != type_category(b))
+    return 0;
+  if(type_category(a) == 'S')
+    return TYPE_TEXT;
+  if(type_category(a) == 'N' && (is_real(a) || is_real(b)))
+    return TYPE_FLOAT8;
+  uint32 found = 0;
+  uint n = 0;
+  for(uint i = 0; i < sizeof(order) / sizeof(order[0]); i++)
+    if(order[i] == a || order[i] == b){
+      found = order[i];
+      n++;
+    }
+  return n == 2 ? found : 0;
+}
+
+// Can one type be converted to another: explicitly, or also just to store it in a
+// column?
+static int
+can_cast(uint32 from, uint32 to, int explicit)
+{
+  int a = type_category(from), b = type_category(to);
+  if(from == to || b == 'S' || (a == 'N' && b == 'N'))
+    return 1;
+  if(a == 'D' && b == 'D')
+    return from == TYPE_TIME ? 0 : from == TYPE_DATE ? to != TYPE_TIME : 1;
+  if(!explicit)
+    return 0;
+  return a == 'S' || (from == TYPE_BOOL && to == TYPE_INT4) ||
+         (from == TYPE_INT4 && to == TYPE_BOOL);
 }
 
 // Give an expression of unknown type a type.
@@ -40,9 +80,23 @@ add_cast(struct expr *e, uint32 type)
   if(cast){
     cast->kind = E_CAST;
     cast->type = type;
+    cast->typmod = -1;
+    cast->op = 1;                 // not written by the user
     cast->left = e;
   }
   return cast;
+}
+
+// Convert *e unless its values look the same in the other type.
+static int
+convert(struct expr **e, uint32 type)
+{
+  uint32 from = (*e)->type;
+  if(from == type || (is_integer(from) && is_integer(type) &&
+                      type_width(from) < type_width(type)) ||
+     (from == TYPE_VARCHAR && type == TYPE_TEXT))
+    return 0;
+  return (*e = add_cast(*e, type)) ? 0 : -1;
 }
 
 // Convert *e to the type of a column.
@@ -52,12 +106,15 @@ assign(struct scope *sc, struct expr **e, struct column *c)
   if(decide(sc, *e, c->type) < 0)
     return -1;
   uint32 type = (*e)->type;
-  if(type == c->type)
+  if(type == c->type && (c->typmod < 0 || (*e)->typmod == c->typmod))
     return 0;
-  if((is_integer(type) && is_integer(c->type)) || c->type == TYPE_TEXT)
-    return (*e = add_cast(*e, c->type)) ? 0 : -1;
-  return fail("42804", "column \"%s\" is of type %s but expression is of type %s",
-              c->name, type_name(c->type), type_name(type));
+  if(!can_cast(type, c->type, 0))
+    return fail("42804", "column \"%s\" is of type %s but expression is of type "
+                "%s", c->name, type_name(c->type), type_name(type));
+  if((*e = add_cast(*e, c->type)) == 0)
+    return -1;
+  (*e)->typmod = c->typmod;
+  return 0;
 }
 
 static int
@@ -65,7 +122,7 @@ expect_type(struct scope *sc, struct expr *e, uint32 type, char *where)
 {
   if(decide(sc, e, type) < 0)
     return -1;
-  if(e->type == type || (type == TYPE_INT8 && e->type == TYPE_INT4))
+  if(e->type == type || (type == TYPE_INT8 && is_integer(e->type)))
     return 0;
   return fail("42804", "argument of %s must be type %s, not type %s", where,
               type_name(type), type_name(e->type));
@@ -110,33 +167,49 @@ resolve_binary(struct scope *sc, struct expr *e)
     e->type = TYPE_BOOL;
     if(decide(sc, l, TYPE_TEXT) < 0 || decide(sc, r, TYPE_TEXT) < 0)
       return -1;
-    return l->type == TYPE_TEXT && r->type == TYPE_TEXT ? 0 :
-           no_operator(e, name);
+    if(type_category(l->type) != 'S' || type_category(r->type) != 'S')
+      return no_operator(e, name);
+    return convert(&e->left, TYPE_TEXT) < 0 ? -1 : convert(&e->right, TYPE_TEXT);
   case T_CONCAT:
     e->type = TYPE_TEXT;
+    if(l->type == TYPE_BYTEA || r->type == TYPE_BYTEA){
+      e->type = TYPE_BYTEA;
+      if(decide(sc, l, TYPE_BYTEA) < 0 || decide(sc, r, TYPE_BYTEA) < 0)
+        return -1;
+      return l->type == r->type ? 0 : no_operator(e, name);
+    }
     if(decide(sc, l, TYPE_TEXT) < 0 || decide(sc, r, TYPE_TEXT) < 0)
       return -1;
-    if(l->type != TYPE_TEXT && r->type != TYPE_TEXT)
+    if(type_category(l->type) != 'S' && type_category(r->type) != 'S')
       return no_operator(e, name);
-    if(l->type != TYPE_TEXT && (e->left = add_cast(l, TYPE_TEXT)) == 0)
-      return -1;
-    if(r->type != TYPE_TEXT && (e->right = add_cast(r, TYPE_TEXT)) == 0)
-      return -1;
-    return 0;
+    return convert(&e->left, TYPE_TEXT) < 0 ? -1 : convert(&e->right, TYPE_TEXT);
   }
   int compare = e->op == '=' || e->op == '<' || e->op == '>' || e->op == T_NE ||
                 e->op == T_LE || e->op == T_GE;
-  uint32 fallback = compare ? TYPE_TEXT : TYPE_INT4;
-  if(decide(sc, l, r->type == TYPE_UNKNOWN ? fallback : r->type) < 0 ||
-     decide(sc, r, l->type) < 0)
-    return -1;
-  int integers = is_integer(l->type) && is_integer(r->type);
-  if(compare){
-    e->type = TYPE_BOOL;
-    return integers || l->type == r->type ? 0 : no_operator(e, name);
+  uint32 left = l->type, right = r->type;
+  if(!compare && (left == TYPE_DATE || right == TYPE_DATE)){
+    // date + n, n + date, date - n, date - date
+    if(decide(sc, l, e->op == '+' ? TYPE_INT4 : TYPE_DATE) < 0 ||
+       decide(sc, r, e->op == '+' ? TYPE_INT4 : TYPE_DATE) < 0)
+      return -1;
+    int days = l->type == TYPE_DATE && r->type == TYPE_DATE;
+    e->type = days ? TYPE_INT4 : TYPE_DATE;
+    if((e->op == '-' && l->type == TYPE_DATE && (days || is_integer(r->type))) ||
+       (e->op == '+' && (is_integer(l->type) || is_integer(r->type))))
+      return 0;
+    return no_operator(e, name);
   }
-  e->type = l->type == TYPE_INT8 || r->type == TYPE_INT8 ? TYPE_INT8 : TYPE_INT4;
-  return integers ? 0 : no_operator(e, name);
+  uint32 fallback = compare ? TYPE_TEXT : TYPE_INT4;
+  if(decide(sc, l, right == TYPE_UNKNOWN ? fallback :
+                   right == TYPE_VARCHAR ? TYPE_TEXT : right) < 0 ||
+     decide(sc, r, l->type == TYPE_VARCHAR ? TYPE_TEXT : l->type) < 0)
+    return -1;
+  uint32 type = common_type(l->type, r->type);
+  if(type == 0 || (!compare && type_category(type) != 'N') ||
+     (e->op == '%' && is_real(type)))
+    return no_operator(e, name);
+  e->type = compare ? TYPE_BOOL : type;
+  return convert(&e->left, type) < 0 ? -1 : convert(&e->right, type);
 }
 
 static int
@@ -147,15 +220,32 @@ resolve_function(struct scope *sc, struct expr *e)
     { "current_schema", 0, 0, TYPE_TEXT }, { "set_config", 3, TYPE_TEXT, TYPE_TEXT },
     { "pg_backend_pid", 0, 0, TYPE_INT4 }, { "length", 1, TYPE_TEXT, TYPE_INT4 },
     { "lower", 1, TYPE_TEXT, TYPE_TEXT }, { "upper", 1, TYPE_TEXT, TYPE_TEXT },
+    { "round", 1, TYPE_NUMERIC, TYPE_NUMERIC },
+    { "round", 2, TYPE_NUMERIC, TYPE_NUMERIC }, { "pg_typeof", 1, 0, TYPE_TEXT },
+    { "gen_random_uuid", 0, 0, TYPE_UUID }, { "octet_length", 1, TYPE_BYTEA, TYPE_INT4 },
   };
   for(uint i = 0; i < sizeof(list) / sizeof(list[0]); i++){
     if(strcmp(list[i].name, e->name) != 0 || list[i].arguments != e->index)
       continue;
     e->type = list[i].result;
     e->op = i;
-    if(e->left && expect_type(sc, e->left, list[i].argument, e->name) < 0)
+    uint32 want = list[i].argument;
+    if(want == 0)                 // pg_typeof takes everything
+      return 0;
+    if(want == TYPE_NUMERIC){
+      if(decide(sc, e->left, want) < 0 ||
+         (e->right && expect_type(sc, e->right, TYPE_INT4, e->name) < 0))
+        return -1;
+      return type_category(e->left->type) == 'N' ? convert(&e->left, want) :
+             expect_type(sc, e->left, want, e->name);
+    }
+    if(e->left && type_category(e->left->type) == 'S' && want == TYPE_TEXT &&
+       convert(&e->left, want) < 0)
       return -1;
-    if(e->right && expect_type(sc, e->right, list[i].argument, e->name) < 0)
+    if(e->left && e->left->type != TYPE_VARCHAR &&
+       expect_type(sc, e->left, want, e->name) < 0)
+      return -1;
+    if(e->right && expect_type(sc, e->right, want, e->name) < 0)
       return -1;
     return e->third ? expect_type(sc, e->third, TYPE_BOOL, e->name) : 0;
   }
@@ -169,24 +259,34 @@ resolve_aggregate(struct scope *sc, struct expr *e)
 {
   if(!sc->aggregates_allowed || sc->in_aggregate)
     return fail("42803", "aggregate function %s is not allowed here", e->name);
-  if(strcmp(e->name, "avg") == 0)
-    return fail("0A000", "avg is not supported; use sum and count");
   if(sc->st->naggregates == MAX_AGGREGATES)
     return fail("54000", "at most %d aggregates", MAX_AGGREGATES);
   sc->in_aggregate = 1;
   if(e->left && (resolve(sc, e->left) < 0 || decide(sc, e->left, TYPE_TEXT) < 0))
     return -1;
   sc->in_aggregate = 0;
+  uint32 type = e->left ? e->left->type : 0;
   if(e->name[0] == 'c')
     e->type = TYPE_INT8;
-  else if(e->name[0] == 's'){
-    e->type = TYPE_INT8;
-    if(!is_integer(e->left->type))
-      return fail("42883", "function sum(%s) does not exist",
-                  type_name(e->left->type));
-  } else
-    e->type = e->left->type;
-  e->op = e->name[0] == 'm' ? e->name[1] : e->name[0];    // c, s, i(n), a(x)
+  else if(e->name[0] == 's' || e->name[0] == 'a'){
+    if(type_category(type) != 'N')
+      return fail("42883", "function %s(%s) does not exist", e->name,
+                  type_name(type));
+    if(e->name[0] == 's')
+      e->type = type == TYPE_INT2 || type == TYPE_INT4 ? TYPE_INT8 :
+                type == TYPE_INT8 ? TYPE_NUMERIC : type;
+    else
+      e->type = is_real(type) ? TYPE_FLOAT8 : TYPE_NUMERIC;
+    if(e->type != TYPE_INT8 && convert(&e->left, e->type) < 0)
+      return -1;
+  } else {
+    if(type == TYPE_BOOL || type == TYPE_BYTEA || type == TYPE_UUID)
+      return fail("42883", "function %s(%s) does not exist", e->name,
+                  type_name(type));
+    e->type = type == TYPE_VARCHAR ? TYPE_TEXT : type;
+  }
+  e->op = e->name[0] == 'm' ? e->name[1] :
+          e->name[0] == 'a' ? 'v' : e->name[0];      // c, s, v, i(n), a(x)
   e->index = sc->st->naggregates;
   sc->st->aggregates[sc->st->naggregates++] = e;
   return 0;
@@ -214,10 +314,6 @@ resolve(struct scope *sc, struct expr *e)
     if(sc->params->count <= (uint)e->index)
       sc->params->count = e->index + 1;
     type = sc->params->types[e->index];
-    if(type == TYPE_INT2)
-      type = TYPE_INT4;
-    if(type == TYPE_VARCHAR)
-      type = TYPE_TEXT;
     e->type = type ? type : TYPE_UNKNOWN;
     return 0;
   case E_COLUMN:
@@ -228,6 +324,7 @@ resolve(struct scope *sc, struct expr *e)
     if((e->index = resolve_column(&sc->st->table, e->name)) < 0)
       return -1;
     e->type = sc->st->table.columns[e->index].type;
+    e->typmod = sc->st->table.columns[e->index].typmod;
     if(!sc->in_aggregate)
       sc->bare_column = 1;
     return 0;
@@ -249,13 +346,12 @@ resolve(struct scope *sc, struct expr *e)
     if(decide(sc, e->left, TYPE_INT4) < 0)
       return -1;
     e->type = e->left->type;
-    return is_integer(e->type) ? 0 :
+    return type_category(e->type) == 'N' ? 0 :
            fail("42883", "operator does not exist: - %s", type_name(e->type));
   case E_CAST:
     if(decide(sc, e->left, e->type) < 0)
       return -1;
-    if((e->left->type == TYPE_BOOL && e->type == TYPE_INT8) ||
-       (e->left->type == TYPE_INT8 && e->type == TYPE_BOOL))
+    if(!can_cast(e->left->type, e->type, 1))
       return fail("42846", "cannot cast type %s to %s", type_name(e->left->type),
                   type_name(e->type));
     return 0;
@@ -275,6 +371,7 @@ analyze_select(struct scope *sc)
       if(e == 0)
         return -1;
       e->kind = E_COLUMN;
+      e->typmod = -1;
       e->name = st->table.columns[i].name;
       st->targets[st->ntargets].name = e->name;
       st->targets[st->ntargets++].expr = e;

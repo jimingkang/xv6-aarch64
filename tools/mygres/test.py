@@ -51,6 +51,19 @@ def whole_server():
     check("dropped after the crash", (a.scan(), a.q("SELECT * FROM t")), ({1: 10, 2: 20}, "42P01"))
 
 
+def restart():
+    crash()
+    r = tool("check")
+    check("mygres check", (r.returncode, r.stdout if r.returncode else ""), (0, ""))
+    start()
+    return isolation.Session()
+
+
+def rows_after_crash():
+    sql.after_crash(isolation.Session(), None, restart)
+    restart()
+
+
 def one_process():
     """The postmaster restarts everything if any of its processes dies."""
     n = len(children())
@@ -105,7 +118,7 @@ def postmaster():
 
 
 def timed_checkpoint():
-    size = lambda: sum(os.path.getsize(f) for f in glob.glob("db/base/main.wal*"))
+    size = lambda: sum(os.path.getsize(f) for f in glob.glob("db/data/main.wal*"))
     a = isolation.Session()
     a.put(5, 6)
     for _ in range(60):
@@ -118,7 +131,7 @@ def timed_checkpoint():
 
 def login():
     check("passwd", tool("passwd", "ann", input="secret\n").returncode, 0)
-    text = open("db/base/pg_auth").read()
+    text = open("db/data/pg_auth").read()
     check("file", (text.startswith("ann SCRAM-SHA-256$4096:"), "secret" in text), (True, False))
     check("right password", pg.Session("ann", "secret").q("SELECT 1"), [["1"]])
     for user, password in (("ann", "wrong"), ("bob", "secret"), ("ann", "")):
@@ -128,9 +141,9 @@ def login():
     check("new one", pg.Session("ann", "other").q("SELECT 1"), [["1"]])
     check("second user", tool("passwd", "bob", input="b\n").returncode, 0)
     check("both", [pg.Session(*x).q("SELECT 1") for x in (("ann", "other"), ("bob", "b"))], [[["1"]]] * 2)
-    os.chmod("db/base/pg_auth", 0)
+    os.chmod("db/data/pg_auth", 0)
     check("unreadable file", pg.Session("bob").refused, "28P01")
-    os.chmod("db/base/pg_auth", 0o600)
+    os.chmod("db/data/pg_auth", 0o600)
     check("no such user", tool("passwd", "x y", input="b\n").returncode, 1)
     check("dropuser", [tool("dropuser", u).returncode for u in ("ann", "bob", "bob")], [0, 0, 1])
     check("no users, no login", pg.Session().q("SELECT 1"), [["1"]])
@@ -162,7 +175,7 @@ def main():
     try:
         run(isolation.TESTS + sql.TESTS)
         if local:
-            run((whole_server, one_process, backend, postmaster, timed_checkpoint, login), sessions=False)
+            run((whole_server, rows_after_crash, one_process, backend, postmaster, timed_checkpoint, login), sessions=False)
     finally:
         if server:
             crash()
