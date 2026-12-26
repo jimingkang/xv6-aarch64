@@ -27,6 +27,8 @@
 | | `xlog.c` | WAL、组提交、检查点、恢复 | `access/transam/xlog.c` |
 | | `upgrade.c` | 转换旧版数据库 | `pg_upgrade` |
 | | `kv.c` | 命令行对 `kv` 表的读写 | 无 |
+| `replication/` | `raft.c` | Raft 的规则：选主、日志比对、多数提交 | 无（PostgreSQL 的流复制不选主） |
+| | `cluster.c` | 集群：节点之间的连接、备机写日志、上任和让位 | `replication/walsender.c`、`walreceiver.c` |
 | `storage/` | `shmem.c` | 建共享内存 | `storage/ipc/ipci.c` |
 | | `procarray.c` | 快照和旧版本 | `storage/ipc/procarray.c` |
 | | `lock.c` | 行锁、死锁检测 | `storage/lmgr/` |
@@ -34,7 +36,7 @@
 | `utils/` | `error.c`、`memory.c`、`value.c`、`numeric.c`、`datetime.c`、`float.c`、`trace.c` | 错误、语句内存、各种类型的值、运行日志 | `utils/` |
 | `bin/` | `mygres.c`、`mygresd.c` | 命令行、服务入口 | `src/bin` |
 
-`mygres.h` 放磁盘和共享内存里的结构，`nodes.h` 放解析器和执行器用的结构。
+`mygres.h` 放磁盘和共享内存里的结构，`nodes.h` 放解析器和执行器用的结构，`raft.h` 是 Raft 规则的接口。
 
 ### 与 mini_pg 的关系
 
@@ -77,7 +79,12 @@ postmaster ── mmap(MAP_SHARED | MAP_ANONYMOUS)，然后 fork：
 /bin/mygres check         # 检查内存、索引和磁盘是否一致
 /bin/mygres passwd root   # 设置密码，从标准输入读
 /bin/mygres trace on      # 打开运行日志，off 关闭
+/bin/mygres cluster       # 集群里这台机器的角色和日志位置
 ```
+
+几台机器可以组成一个集群：各存一份数据，一台是主机，一条事务等多数机器把日志写到卡上才算
+提交，主机坏了自动另选。配置方法、原理和限制见 [mygres_distributed.md](mygres_distributed.md)。
+没有配置集群时，mygres 是单机数据库，下面的说明不变。
 
 ```sh
 psql "host=<rpi-ip> port=5432 user=root dbname=mygres sslmode=disable"
@@ -273,7 +280,7 @@ backend（持共享锁）                      leader（不持锁）
 ## 测试
 
 ```sh
-tools/mygres/run.sh                    # 开发机：隔离、锁、SQL、杀进程、登录
+tools/mygres/run.sh                    # 开发机：隔离、锁、SQL、杀进程、登录；Raft 模拟；三节点集群
 tools/mygres/test.py <rpi-ip> 5432     # 连到 xv6，只跑 SQL 部分，会改写 kv 表
 tools/powercut/run.sh                  # 在每次扇区写入处断电，再检查文件系统和数据库
 ```
