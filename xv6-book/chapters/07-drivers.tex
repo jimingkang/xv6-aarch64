@@ -326,7 +326,7 @@ cons.lock    -> pr.lock -> uart_hw_lock Ctrl-P procdump
 cons.lock    -> p->lock                 sleep / wakeup
 uart_tx_lock -> uart_hw_lock            uartstart
 uart_tx_lock -> p->lock                 sleep / wakeup
-pt->lock     -> p->lock;  pt->lock -> ep->lock (仅 ptyclose)
+pt->lock     -> p->lock;  pt->lock -> ep_src_lock -> ep->lock (仅 ptyclose)
 ep->lock     -> p->lock                 epollwait 的 sleep
 \end{txtcode}
 
@@ -350,7 +350,7 @@ ep->lock     -> p->lock                 epollwait 的 sleep
   \item \textbf{PTY 行规程丢掉所有控制字符}：\code{ptyinput} 只接受 \code{ch >= ' '}，所以经 SSH 时 \code{Ctrl-C}、\code{Ctrl-D}、Tab 都不起作用；\code{signal\_pgrp} 也只给 \code{ctty == TTYS0} 的进程发信号。
   \item \textbf{回显在关中断状态下忙等串口}：115200 波特率每字节约 87\,$\mu$s，\code{Ctrl-U} 删一整行要关中断约 33\,ms。Linux 在中断里只把字节放进 flip buffer，行规程和回显放到 \code{flush\_to\_ldisc} 工作队列里做。
   \item \textbf{\code{consolewrite} 的写者之间没有互斥}：两个进程同时写时按字节交错；\code{printf} 和回显绕过发送环，可能比之前排队的用户字节先出来。Linux 对应的是 \code{atomic\_write\_lock}。
-  \item \code{ttyattach} 不持 \code{p->lock} 就写 \code{sid/pgid/ctty}；\code{ptyclose} 持 \code{pt->lock} 通知 epoll，是锁图里唯一一条 pt $\to$ ep 边。
+  \item \code{ttyattach} 不持 \code{p->lock} 就写 \code{sid/pgid/ctty}；\code{ptyclose} 持 \code{pt->lock} 通知 epoll，是锁图里唯一一条 pt $\to$ ep 边（经 \code{ep\_src\_lock}，见第~\ref{sec:epoll} 节）。
 \end{enumerate}
 
 \subsection{与 Linux tty 的对照}
@@ -1894,10 +1894,184 @@ release(&i2c_lock);
   \item Ethernet、ARP（表项以 \code{(ip, dev)} 为键，多网卡互不干扰）、IPv4、ICMP、UDP、DHCP；
   \item 路由表：最长前缀匹配，同长度按 metric 选择，DHCP 成功后自动加直连路由和默认路由；
   \item TCP：被动打开（\code{listen/accept}），每连接 8\,KiB 异步发送队列，单段停等式重传；
-  \item socket 文件描述符和 epoll：socket、PTY、管道都是 \code{struct file}，可以统一 \code{read/write/epoll}。
+  \item socket 文件描述符和 epoll：socket、PTY、管道都是 \code{struct file}，可以统一 \code{read/write/epoll}（第~\ref{sec:epoll} 节）。
 \end{itemize}
 
 在这之上，用户态实现了 \code{ping}、\code{dhcp}、\code{tftp}、\code{netdns}，以及一个基于 TweetNaCl 的 SSH 服务器（第~\ref{chap:user} 章）。
+
+\section{epoll：红黑树、就绪队列与事件源哈希}
+\label{sec:epoll}
+
+socket、管道、pty、evdev 都是 \code{struct file}，用户程序用 epoll 在一个地方等它们。本节的实现见 \file{kernel/fs/epoll.c}，红黑树在 \file{kernel/lib/rbtree.c}；图由 \file{tools/epoll\_figures.py} 生成，Markdown 版在 \file{doc/readme/epoll.md}。
+
+\paragraph{有没有 select.} 没有。xv6 只有一个 \code{poll()}（\code{sys\_poll}），它把所有 fd 挨个 \code{filepoll} 一遍，没有就绪就睡在 \code{\&ticks} 上，每 100\,ms 醒来再查，是轮询。用户态服务器应当只阻塞在 \code{epoll\_wait} 上。
+
+\subsection{旧实现的问题}
+
+旧 epoll 每个实例是一个定长数组：最多 16 个监视项，按 fd 线性查找；驱动通知时扫描全部 16 个实例 $\times$ 16 个槽，每个实例拿一次锁；就绪队列是 16 项数组，出队时整体前移。除了规模，还有三处行为错误：
+\begin{itemize}
+  \item 带超时的 \code{epoll\_wait} 睡在 \code{\&ticks} 上，事件到了也要等下一个 100\,ms 时钟才发现；
+  \item \code{epoll\_wait(-1)} 被 kill 叫醒后又睡回去，进程杀不掉；
+  \item \code{EPOLL\_CTL\_ADD} 用 \code{filedup} 持有文件引用，\code{close(fd)} 后管道和 socket 并没有关闭，对端读不到 EOF。
+\end{itemize}
+此外 ET 只在 poll 掩码变化时才报告，与 Linux 不同。
+
+\subsection{数据结构}
+
+图~\ref{fig:epoll-structs} 是新的结构。每个 \code{struct epitem} 用 \code{kmalloc} 分配，同时挂在三个地方：
+
+\begin{table}[htbp]
+  \centering
+  \caption{epitem 的三组链接}
+  \label{tab:epitem-links}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    字段 & 挂在哪里 & 用途 \\
+    \midrule
+    \code{rbn} & 实例的红黑树 \code{ep->rbr}，键 \code{(file, fd)} & \code{epoll\_ctl} 查找、插入、删除，$O(\log n)$ \\
+    \code{rdllink}、\code{on\_ready} & 实例的就绪队列 \code{ep->rdllist} & 通知入队，\code{epoll\_wait} 出队 \\
+    \code{hnext}、\code{srctype}、\code{srcval} & 全局事件源哈希 \code{ep\_src\_hash[64]} & 驱动通知时只找相关的 epitem \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{epoll-structures.pdf}
+  \caption{epoll 的数据结构：红黑树、就绪队列、事件源哈希与三把锁}
+  \label{fig:epoll-structs}
+\end{figure}
+
+键用 \code{(file, fd)} 而不只是 fd，和 Linux 一样：同一个 \code{struct file} 经 \code{dup} 得到两个 fd 时可以分别注册。
+
+\paragraph{事件源.} 驱动在状态变化时调用通知函数，参数是“事件源”而不是文件。TCP 连接的源是 TCP 句柄（\code{net.c} 只知道句柄），pty 的源是 pty 指针加主从端标志，管道和 evdev 的源是 \code{struct file} 指针。\code{epollnotify\_file(f)} 只拿指针算桶，不解引用，所以文件正在关闭时调用也安全。socket 文件刚创建时句柄是 $-1$，\code{listen}/\code{connect} 之后才有，所以这两个系统调用最后调 \code{eventpoll\_rekey(f)}，把已注册的 epitem 挪到新桶并入队一次，以免漏掉句柄生效前已经来了的事件。
+
+\paragraph{不持有文件引用.} epitem 里的 \code{file} 不加引用计数，和 Linux 相同；文件真正消失时由 \code{fileclose} 把它摘掉（见下文“关闭”）。
+
+\subsection{四条路径}
+
+图~\ref{fig:epoll-flows} 画出注册、事件到达、等待、关闭四条路径。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{epoll-flows.pdf}
+  \caption{epoll 的四条路径，以及与旧实现的对照}
+  \label{fig:epoll-flows}
+\end{figure}
+
+\paragraph{epoll\_ctl.} 持 \code{ep->mtx} 在红黑树里查 \code{(file, fd)}。ADD 分配 epitem，\code{rb\_link\_node} 加 \code{rb\_insert\_color} 插入，在 \code{ep\_src\_lock} 下挂进源哈希，然后入就绪队列；MOD 改 \code{events}/\code{data} 后也入队；DEL 调 \code{ep\_remove}（出哈希、出就绪队列、\code{rb\_erase}、\code{kfree}）。ctl 不调 \code{f\_op->poll}：入队一次，让下一次 \code{epoll\_wait} 去看当前状态。
+
+\paragraph{事件到达.} 通知路径只搬指针：
+
+\begin{ccode}
+static void
+ep_notify(int type, uint64 val)
+{
+  acquire(&ep_src_lock);
+  for(it = ep_src_hash[src_bucket(val)]; it; it = it->hnext)
+    if(it->srctype == type && it->srcval == val){
+      acquire(&it->ep->lock);
+      ep_queue_locked(it->ep, it);  // not queued yet: append, wakeup(ep)
+      release(&it->ep->lock);
+    }
+  release(&ep_src_lock);
+}
+\end{ccode}
+
+它不调 \code{f\_op->poll}、不分配内存、不睡眠，所以在中断、kworker 里，或持着源自己的锁（TCP 的 \code{c->lock}）时都能调用。\code{on\_ready} 保证一个 epitem 在队列上只出现一次。
+
+\paragraph{epoll\_wait.} 持 \code{ep->mtx}，先记下预算 \code{budget = nready}，然后每次在 \code{ep->lock} 下摘一个队头、放锁，调 \code{f\_op->poll}；有事件就放进栈上的 \code{out[16]}，满 16 个 \code{copyout} 一次。LT 的项报告后放回队尾，ET 的项不放回。几点设计：
+\begin{itemize}
+  \item \textbf{预算}：一次只看开始时已在队列上的项，否则一直可读的 LT socket 放回又摘出，\code{epoll\_wait} 会原地打转。
+  \item \textbf{poll 只持 \code{ep->mtx}}：\code{f\_op->poll} 会拿源锁（\code{c->lock}、\code{pi->lock}），而通知路径是“源锁 $\to$ \code{ep->lock}”；若 poll 时还持着 \code{ep->lock} 就是 AB-BA 死锁。\code{ep->mtx} 是睡眠锁，通知路径从不拿它。
+  \item \textbf{\code{ep->mtx} 保证 epitem 和 file 活着}：关闭路径必须拿同一把 mutex 才能删 epitem，所以 poll 期间 file 不会被拆掉。
+  \item \textbf{睡前放 mutex}：别的线程可以在此期间 \code{epoll\_ctl}，关闭路径也能进来。
+  \item \textbf{ET 与 Linux 相同}：每次通知入队一次，报告当前状态；新数据到达会再报一次。
+\end{itemize}
+没有结果时，放掉 mutex，持 \code{ep->lock} 睡在 \code{ep} 上，直到 \code{nready > 0}、被 kill、超时，或实例被关闭。事件入队时 \code{wakeup(ep)} 立即叫醒等待者。带超时的等待把 \code{ep->timed\_waiters} 加一；时钟中断每 100\,ms 调 \code{epoll\_timer\_tick()}，只叫醒有 \code{timed\_waiters} 的实例去检查期限。
+
+\paragraph{关闭.} \code{fileclose} 把引用减到 0 后、拆 file 之前，放掉 \code{ftable.lock}，调 \code{eventpoll\_release(f)}：
+
+\begin{ccode}
+for(;;){
+  acquire(&ep_src_lock);
+  /* find an epitem with it->file == f in f's bucket; remember it->ep */
+  release(&ep_src_lock);
+  if(ep == 0)
+    return;
+  mutex_lock(&ep->mtx);       // waits for an epoll_wait polling f
+  it = ep_find_file(ep, f);   // may have been removed meanwhile
+  if(it)
+    ep_remove(ep, it);
+  mutex_unlock(&ep->mtx);
+}
+\end{ccode}
+
+然后才调 \code{f\_op->release} 关闭管道端或 socket。\code{epolls[]} 是静态数组，所以放掉 \code{ep\_src\_lock} 后 \code{ep} 指针仍然有效。没有任何 epitem 时（\code{ep\_total\_items == 0}）直接返回，不拖慢普通文件的关闭。关闭 epoll 实例本身时，\code{epollclose} 删掉全部 epitem，把 \code{used} 清零并叫醒等待者，它们返回 $-1$。
+
+\subsection{锁的顺序}
+
+\begin{txtcode}
+ep->mtx  ->  ep_src_lock  ->  ep->lock  ->  p->lock
+(mutex)      (spinlock)       (spinlock)    (sleep/wakeup)
+
+source lock (c->lock, pi->lock, pt->lock)  ->  ep_src_lock  ->  ep->lock
+\end{txtcode}
+
+\code{ep->mtx} 保护红黑树和 epitem 的字段、寿命；\code{ep\_src\_lock} 保护全局源哈希；\code{ep->lock} 保护就绪队列、\code{nready} 和 \code{timed\_waiters}。\code{f\_op->poll} 只在持 \code{ep->mtx} 时调用，\code{fileclose} 调 \code{eventpoll\_release} 时不持 \code{ftable.lock}，也从不在持某个 \code{ep->mtx} 时调 \code{fileclose}，所以这张图没有环。tty 一节锁表（第~\pageref{fig:tty-lockorder} 页）里 \code{ptyclose} 那条 \code{pt->lock -> ep->lock}，现在经过 \code{ep\_src\_lock}：\code{pt->lock -> ep\_src\_lock -> ep->lock}。
+
+\subsection{红黑树}
+
+\file{kernel/lib/rbtree.c} 是侵入式红黑树：节点嵌在宿主结构里，用 \code{rb\_entry} 取回宿主；比较由调用者在查找、插入时自己写，库只负责再平衡。接口仿 Linux：\code{rb\_link\_node}、\code{rb\_insert\_color}、\code{rb\_erase}、\code{rb\_first}、\code{rb\_next}。实现用 CLRS 的算法，叶子是空指针；删除后修复时被移动的节点 $x$ 可能为空，所以 \code{erase\_color(root, x, parent)} 单独带着 $x$ 的父节点。在宿主机上做了 40 万次随机插入、删除，每步检查父指针、中序有序、无红红相连、黑高一致和遍历计数。
+
+\subsection{相关上限}
+
+epoll 不再限数量之后，瓶颈变成别处的定长表。每进程 fd 数 \code{NOFILE} 从 16 改为 64（fd 数组在 \code{files\_struct} 里），TCP 连接数 \code{NTCP} 从 16 改为 48（每连接约 31\,KB，BSS 现约 2.3\,MB）。epoll 实例数 \code{NEPOLL} 仍是 16。
+
+\subsection{测试}
+
+\paragraph{epolltest.} 在 QEMU 里六组全部通过（表~\ref{tab:epolltest}）。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\code{epolltest} 的结果}
+  \label{tab:epolltest}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    组 & 做法 & 结果 \\
+    \midrule
+    多项 & 一个 epoll 加 25 个管道，写其中 13 个 & 25 个 ADD 都成功，正好报告那 13 个；全部关闭后实例为空 \\
+    ctl 错误 & 重复 ADD；MOD/DEL 未注册的 fd & 都返回 $-1$ \\
+    LT/ET & 同一管道分别注册 LT、ET & LT 每次都报；ET 报一次，新数据到达后再报一次 \\
+    超时唤醒 & 另一进程 20\,ms 后写管道；空等 250\,ms & 平均 21\,ms、最慢 24\,ms 返回；空等 283\,ms 后返回 0 \\
+    关闭 & 写端在 epoll 里，关闭写端 & epitem 自动摘除，读端 \code{read()} 返回 0 \\
+    kill & 子进程阻塞在 \code{epoll\_wait(-1)} 时被 kill & 0--2\,ms 内退出 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{epollweb.} \file{user/epollweb.c} 是单线程 HTTP/1.1 服务器：一个 epoll，所有 socket 非阻塞、LT，连接 keep-alive；唯一阻塞的地方是 \code{epoll\_wait(epfd, events, 64, -1)}，\code{accept}/\code{read}/\code{write} 遇到无连接、无数据或发送队列满时立即返回，服务器改为监视 \code{EPOLLIN} 或 \code{EPOLLOUT}。路由有 \code{/}、\code{/stats}、\code{/big}（64\,KiB，测试 \code{EPOLLOUT}）和 \code{/quit}。
+
+\code{make qemu} 的网络没有端口转发，测试时在 \code{-netdev user} 后加 \code{hostfwd=tcp:127.0.0.1:18080-:8080}，xv6 里 \code{dhcp usb0} 后运行 \code{epollweb \&}，从宿主机访问：
+\begin{itemize}
+  \item 40 个长连接同时打开、各请求 3 轮：120 个请求全部 200，用时 1.3\,s，\code{/stats} 显示同时打开 40 个；
+  \item 5 个连接同时下载 \code{/big}：各 65536 字节，内容正确，0.2\,s；
+  \item 客户端全部关闭时，一次 \code{epoll\_wait} 返回 39 个事件；
+  \item \code{/quit} 后服务器打印峰值 40 个连接、169 个请求、259 次 wait 后退出。
+\end{itemize}
+
+\paragraph{回归.} 以改动前的内核为对照，\code{forktest}、\code{clonetest}、\code{posixtest}、\code{cowtest}、\code{ptytest}、\code{mmaptest}、\code{pcachetest} 和一条 shell 管道在新旧内核上输出相同。\code{usertests} 在旧内核上同样会卡住，没有拿来做对照。
+
+\subsection{没有做的}
+
+\begin{itemize}
+  \item 嵌套 epoll：内层有事件不会叫醒外层（\code{epoll\_file\_poll} 掩码正确，但没有通知）；
+  \item 纯超时仍按 100\,ms 向上取整；
+  \item \code{NEPOLL} 仍是 16：\code{eventpoll\_release} 依赖实例在静态数组里，改成动态分配需要给实例加引用计数；
+  \item \code{EPOLLONESHOT}、\code{EPOLLEXCLUSIVE} 没有实现。
+\end{itemize}
 
 \section{SDIO 无线网卡：BCM43430/43455}
 
