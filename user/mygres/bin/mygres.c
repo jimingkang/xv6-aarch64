@@ -344,6 +344,7 @@ usage(void)
   printf("              put KEY VALUE|get KEY|delete KEY|scan\n");
   printf("              check|stats|checkpoint|recover|prepare KEY VALUE\n");
   printf("              passwd USER|dropuser USER|trace on|off\n");
+  printf("              cluster [NODE HOST:PORT HOST:PORT ...]\n");
   printf("              stress [WORKERS [TRANSACTIONS_PER_WORKER]]\n");
 }
 
@@ -365,6 +366,16 @@ main(int argc, char **argv)
     exit(change_password(argv[2]) < 0);
   if(strcmp(argv[1], "dropuser") == 0 && argc == 3)
     exit(auth_drop_user(argv[2]) < 0);
+  if(strcmp(argv[1], "cluster") == 0 && argc > 3){
+    if(cluster_configure(atoi(argv[2]), argc - 3, argv + 3) < 0){
+      printf("mygres: cluster NODE HOST:PORT ...: NODE counts the addresses "
+             "from 0\n");
+      exit(1);
+    }
+    printf("mygres: this is node %d of %d; start the server on every node\n",
+           atoi(argv[2]), argc - 3);
+    exit(0);
+  }
 
   struct ipc_client client;
   if(ipc_attach(&client) < 0)
@@ -402,7 +413,17 @@ main(int argc, char **argv)
       r = submit_one(&client, OP_DELETE, key, 0, 0, &response);
   } else if(strcmp(argv[1], "scan") == 0)
     r = submit_simple(&client, IPC_SCAN, &response);
-  else if(strcmp(argv[1], "check") == 0)
+  else if(strcmp(argv[1], "cluster") == 0){
+    char *role[] = { "standby", "candidate", "primary" };
+    r = submit_simple(&client, IPC_STATS, &response);
+    if(r == 0 && response.nodes == 0)
+      printf("mygres: not a cluster\n");
+    else if(r == 0)
+      printf("mygres: node %d of %d is %s, term=%l primary=%d applied-lsn=%l "
+             "commit-lsn=%l log-end=%l\n", response.node, response.nodes,
+             role[response.role], response.term, response.leader,
+             response.next_lsn, response.commit_lsn, response.flushed_lsn);
+  } else if(strcmp(argv[1], "check") == 0)
     r = submit_simple(&client, IPC_CHECK, &response);
   else if(strcmp(argv[1], "stats") == 0){
     r = submit_simple(&client, IPC_STATS, &response);

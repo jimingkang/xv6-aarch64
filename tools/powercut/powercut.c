@@ -153,6 +153,7 @@ static int pipes[256][2];
 uint64 clock_us(void) { return 1; }
 int socket_listen(int a, int b) { (void)a; (void)b; return -1; }
 int socket_accept(int a) { (void)a; return -1; }
+int cluster_dial(char *h, int p) { (void)h; (void)p; return -1; }
 int sync_create(int a, int b) { (void)a; (void)b; for(int i = 1; i < 256; i++) if(!pipes[i][0]){ if(pipe(pipes[i]) < 0) return -1; return i; } return -1; }
 int sync_wait(int h) { char c; return read(pipes[h][0], &c, 1) == 1 ? 0 : -1; }
 int sync_signal(int h, int n) { (void)n; return write(pipes[h][1], "x", 1) == 1 ? 0 : -1; }

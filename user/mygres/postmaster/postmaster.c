@@ -31,6 +31,8 @@ stop_server(struct database *db, struct ipc_state *ipc)
   kill_process(s->timer_pid);
   kill_process(s->listener_pid);
   kill_process(s->reaper_pid);
+  kill_process(s->cluster_pid);
+  cluster_stop(s);
   // Connection backends are children of their monitors, which clear the entry
   // once the process is really gone and can no longer touch the files.
   for(int tries = 0, left = 1; left && tries < 200; tries++){
@@ -80,6 +82,8 @@ start_child(struct database *db, struct ipc_state *ipc, uint i, int death[2])
     checkpointer_loop(db);
   if(i == ipc->nworkers + 2)
     timer_loop(db);
+  if(i == ipc->nworkers + 4)
+    cluster_main(db);
   listener_loop(db);
   exit(1);
 }
@@ -106,11 +110,11 @@ run_server(uint workers)
   }
   struct shm_state *s = db.shm;
   int *pids[] = { &s->reaper_pid, &s->checkpointer_pid, &s->timer_pid,
-                  &s->listener_pid };
-  int ok = create_semaphores(s) == 0 &&
+                  &s->listener_pid, &s->cluster_pid };
+  int ok = create_semaphores(s) == 0 && cluster_semaphores(s) == 0 &&
            getrandom(s->login_secret, sizeof(s->login_secret)) ==
              sizeof(s->login_secret);
-  for(uint i = 0; ok && i < workers + 4; i++){
+  for(uint i = 0; ok && i < workers + 4 + s->cluster.enabled; i++){
     int pid = fork();
     if(pid == 0)
       start_child(&db, ipc, i, death);

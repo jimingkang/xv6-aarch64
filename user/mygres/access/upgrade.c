@@ -279,7 +279,7 @@ convert_database(struct shm_state *s, struct old_format *f, struct db_header *h)
   btree_rebuild(s);
   if(create_files() < 0 || (f == &formats[0] && copy_users() < 0) ||
      write_checkpoint(s->pages, s->dirty, &s->index, s->index_pages,
-                      s->index_dirty[0], 0, 0, txid, count) < 0){
+                      s->index_dirty[0], 0, 0, txid, count, 0) < 0){
     printf("mygres: cannot write the new database\n");
     return -1;
   }

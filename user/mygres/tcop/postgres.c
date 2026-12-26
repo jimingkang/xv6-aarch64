@@ -299,6 +299,25 @@ make_show(struct statement *st)
   for(uint i = 0; i < sizeof(fixed) / sizeof(fixed[0]); i++)
     if(strcmp(st->setting, fixed[i].name) == 0)
       value = fixed[i].value;
+  // How a client finds the primary of a cluster.
+  int cluster = strcmp(st->setting, "cluster") == 0;
+  if(cluster || strcmp(st->setting, "transaction_read_only") == 0){
+    static char text[160];
+    static char *role[] = { "standby", "candidate", "primary" };
+    struct shm_state *s = session.db->shm;
+    struct cluster_state *c = &s->cluster;
+    shared_lock(&s->lock);
+    value = c->enabled && !c->writable ? "on" : "off";
+    if(cluster && c->enabled){
+      format_text(text, sizeof(text), "node %d of %d: %s, term %l, primary %d, "
+                  "applied %l, committed %l, log end %l", c->file.self,
+                  c->file.nnodes, role[c->raft.role], c->raft.term, c->raft.leader,
+                  s->next_lsn, c->raft.commit, c->flushed_lsn);
+      value = text;
+    } else if(cluster)
+      value = "not a cluster";
+    shared_unlock(&s->lock);
+  }
   if(value == 0)
     return fail("42704", "unrecognized configuration parameter \"%s\"",
                 st->setting);

@@ -20,6 +20,16 @@ fill_stats(struct database *db, struct ipc_response *response)
   response->wal_flushes = db->shm->wal_flushes;
   response->next_lsn = db->shm->next_lsn;
   response->checkpoint_lsn = db->shm->checkpoint_lsn;
+  if(db->shm->cluster.enabled){
+    struct cluster_state *c = &db->shm->cluster;
+    response->nodes = c->file.nnodes;
+    response->node = c->file.self;
+    response->role = c->raft.role;
+    response->leader = c->raft.leader;
+    response->term = c->raft.term;
+    response->commit_lsn = c->raft.commit;
+    response->flushed_lsn = c->flushed_lsn;
+  }
   shared_unlock(&db->shm->lock);
 }
 

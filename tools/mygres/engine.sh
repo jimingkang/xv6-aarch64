@@ -3,6 +3,7 @@
 #   engine OUTPUT DB_ROOT
 engine() {
   {
+    echo "#define MYGRES_HOST 1"
     echo "#define DB_ROOT \"$2\""
     echo "#define IPC_PATH \"$2/ipc\""
     for f in user/mygres/*/*.c; do

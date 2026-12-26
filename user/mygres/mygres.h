@@ -6,6 +6,7 @@
 #include <uapi/mman.h>
 #include <fcntl.h>
 #include "user/user.h"
+#include "user/mygres/raft.h"
 
 // mygres: a small PostgreSQL-style database.  The directories follow
 // PostgreSQL's src/backend:
@@ -18,6 +19,7 @@
 //   catalog/     pg_class, pg_attribute and pg_index
 //   access/      heap, B-tree, indexes, transactions, write-ahead log
 //   storage/     shared memory, snapshots, row locks, local IPC
+//   replication/ the same log on several machines: Raft
 //   utils/       error reporting, statement memory, values
 //   bin/         command line
 //
@@ -45,6 +47,8 @@ typedef long int64;
 #define IDX_PATH0    DB_DIR "/main.idx.0"     /* B-tree copies, written in turn */
 #define IDX_PATH1    DB_DIR "/main.idx.1"
 #define AUTH_PATH    DB_DIR "/pg_auth"        /* login users; empty: no login */
+#define CLUSTER_PATH DB_DIR "/cluster"        /* the nodes; absent: one machine */
+#define RAFT_PATH    DB_DIR "/raft"           /* term and vote of this node */
 
 #define PAGE_SIZE    4096U
 #ifndef HEAP_PAGES
@@ -67,6 +71,7 @@ typedef long int64;
 #define IDX_MAGIC    0x4d594958U  /* MYIX */
 #define SHM_MAGIC    0x4d595348U  /* MYSH */
 #define IPC_MAGIC    0x4d594950U  /* MYIP */
+#define NET_MAGIC    0x4d594e54U  /* MYNT */
 #define DB_VERSION   5U
 
 // A checkpoint starts once the current log segment holds this much, or this
@@ -106,7 +111,7 @@ struct db_header {
   uint64 nrows;
   uint64 checkpoint_lsn;          // pages contain every record below this LSN
   uint32 checksum;
-  uint32 reserved;
+  uint32 term;                    // cluster: of the last record below that LSN
   uchar pad[PAGE_SIZE - 48];
 };
 
@@ -194,7 +199,8 @@ struct wal_record {
   uint64 target_count;            // live rows after this transaction
   uint32 nops;
   uint32 checksum;                // covers length bytes; proves completeness
-  uint32 reserved[2];
+  uint32 term;                    // cluster: of the leader that wrote it; else 0
+  uint32 prev_term;               // cluster: term of the record before this one
   uchar ops[WAL_BODY];
 };
 
@@ -329,6 +335,67 @@ struct undo_row {
   struct db_row row;              // ... and from row.xmin on
 };
 
+// ---- cluster: replication/cluster.c ----
+
+#define MAX_NODES     RAFT_MAX_NODES
+#define CLUSTER_PROCS 32U
+#define COMMIT_RING   64U
+#ifndef RAFT_ELECTION_US
+#define RAFT_ELECTION_US 1000000U /* without a leader for 1 to 2 times this */
+#endif
+
+struct cluster_file {             // CLUSTER_PATH, written by 'mygres cluster'
+  uint32 magic;
+  uint32 self;
+  uint32 nnodes;
+  uint32 checksum;
+  uint32 port[MAX_NODES];         // of the own node: where it listens
+  char host[MAX_NODES][16];
+};
+
+struct cluster_proc {             // a process of replication/
+  uint32 used;
+  int pid;
+  volatile uint32 blocked;        // IO_...: when it may be killed
+  volatile uint32 done;
+  int peer;                       // the link it serves, or -1
+  uint32 generation;
+};
+
+struct cluster_link {             // the connection to another node
+  int sem;                        // wakes the process that sends
+  uint32 generation;              // counts the connections
+  uint32 alive;                   // a process waits on sem
+  uint64 heard;                   // when something arrived last
+  uint32 vote_reply, vote_prevote, vote_granted, append_reply;
+  uint64 vote_term;
+  uint32 append_ok, append_last_term;
+  uint64 append_term, append_end;
+};
+
+struct cluster_state {
+  uint32 enabled, started;
+  struct cluster_file file;
+  struct raft raft;
+  uint64 stored_term;             // what RAFT_PATH has
+  int stored_vote;
+  uint32 storing;
+  uint32 writable;                // leader, and its own log is in pages[]
+  uint32 caught_up;               // pages[] have seen a record of a current leader
+  uint64 flushed_lsn;             // end of the log on disk; next_lsn: in pages[]
+  uint32 last_term;               // of the record that ends at flushed_lsn
+  uint32 queued_term;             // leader: of the record that ends at next_lsn
+  uint32 applied_term;            // of the record that ends at next_lsn
+  uint32 reserved;
+  uint64 floor;                   // RAFT_PATH: the log below this is committed
+  uint64 everywhere;              // all nodes have the log below this
+  uint64 ring_end[COMMIT_RING];   // leader: records that wait for a majority
+  uint64 ring_txid[COMMIT_RING];
+  uint32 ring_head, ring_tail;
+  struct cluster_link links[MAX_NODES];
+  struct cluster_proc procs[CLUSTER_PROCS];
+};
+
 // Shared memory is a cache, not authoritative storage: main.db plus the log
 // above checkpoint_lsn can always rebuild it.
 struct shm_state {
@@ -363,6 +430,8 @@ struct shm_state {
   uint32 active_buf;
   uint32 buf_used[2];
   volatile uint32 trace_lock;     // one process prints its lines
+  int cluster_pid;
+  struct cluster_state cluster;
   int worker_pid[MAX_WORKERS];
   int checkpointer_pid;
   int timer_pid;
@@ -476,6 +545,13 @@ struct ipc_response {
   uint64 wal_flushes;
   uint64 next_lsn;
   uint64 checkpoint_lsn;
+  uint32 nodes;                   // cluster: 0 if there is none
+  uint32 node;
+  uint32 role;
+  int leader;
+  uint64 term;
+  uint64 commit_lsn;
+  uint64 flushed_lsn;
 };
 
 struct ipc_slot {
@@ -631,11 +707,20 @@ int tx_commit(struct database *db, struct transaction *tx, int wal_only);
 char *wal_path(uint seg);
 int wait_durable(struct database *db, uint64 txid);
 void wal_queue(struct shm_state *s, struct wal_record *w);
+int valid_wal_record(struct wal_record *w);
+int truncate_wal(uint seg, uint64 size);
+int append_wal(uint seg, uint64 off, void *data, uint length);
+int read_wal_at(struct shm_state *s, uint64 lsn, struct wal_record *w, int whole);
+int read_wal_bytes(struct shm_state *s, uint64 lsn, void *data, uint max);
+void apply_record(struct shm_state *s, struct wal_record *w);
+int flush_group(struct database *db, int switch_seg);
+void wake_flush_waiters(struct database *db, int failed);
+void release_flush(struct database *db);
 int create_files(void);
 int write_checkpoint(union page *heap, uchar *selected, struct bt_meta *index,
                      struct bt_page *index_pages, uchar *index_selected,
                      uint index_file, uint64 lsn, uint64 txid,
-                     uint64 nrows);
+                     uint64 nrows, uint32 term);
 int read_db_header(char *path, struct db_header *h);
 int recover_database(struct database *db, int verbose);
 int run_checkpoint(struct database *db);
@@ -644,6 +729,22 @@ int check_database(struct database *db);
 int initialize_database(void);
 int start_database(struct database *db, int verbose);
 int upgrade_database(struct shm_state *s);
+
+// ---- replication/ ----
+
+int cluster_configure(uint self, uint nnodes, char **addresses);
+int cluster_load(struct shm_state *s);
+int cluster_semaphores(struct shm_state *s);
+uint64 cluster_limit(struct shm_state *s);
+uint64 cluster_keep(struct shm_state *s);
+int cluster_before_checkpoint(struct database *db, uint64 lsn);
+void cluster_recovered(struct shm_state *s);
+void cluster_queued(struct shm_state *s, struct wal_record *w);
+void cluster_flushed(struct database *db, uint64 end, uint32 term);
+void cluster_failed(struct shm_state *s);
+void cluster_main(struct database *db);
+void cluster_stop(struct shm_state *s);
+int cluster_dial(char *host, int port);
 
 // ---- catalog/ ----
 

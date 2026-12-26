@@ -32,9 +32,12 @@ seal_wal(struct wal_record *w)
 static int
 valid_wal_header(struct wal_record *w)
 {
-  return w->magic == WAL_MAGIC && w->nops > 0 && w->nops <= MAX_TX_OPS &&
-         w->length > WAL_HEADER_SIZE && w->length <= sizeof(*w) &&
-         w->length % 16 == 0;
+  if(w->magic != WAL_MAGIC || w->length > sizeof(*w) || w->length % 16)
+    return 0;
+  // A new leader of a cluster starts with a record that changes nothing.
+  if(w->nops == 0)
+    return w->term != 0 && w->length == WAL_HEADER_SIZE;
+  return w->nops <= MAX_TX_OPS && w->length > WAL_HEADER_SIZE;
 }
 
 static int
@@ -75,6 +78,12 @@ valid_wal(struct wal_record *w)
   return used == size;
 }
 
+int
+valid_wal_record(struct wal_record *w)
+{
+  return valid_wal_header(w) && valid_wal(w);
+}
+
 char *
 wal_path(uint seg)
 {
@@ -88,7 +97,7 @@ wal_name(uint seg)
 }
 
 // Cut a segment back to `size` bytes, durably.
-static int
+int
 truncate_wal(uint seg, uint64 size)
 {
   int fd = open(wal_path(seg), O_RDWR);
@@ -105,7 +114,7 @@ truncate_wal(uint seg, uint64 size)
 // every transaction in it.  -1 means the segment is back to its old length, so
 // commits reported as failed cannot reappear at the next REDO.  -2 means that
 // nobody knows what it holds.
-static int
+int
 append_wal(uint seg, uint64 off, void *data, uint length)
 {
   struct stat st;
@@ -147,6 +156,67 @@ read_wal_record(int fd, uint64 off, uint64 size, struct wal_record *w)
   return valid_wal(w);
 }
 
+// Read the record that starts at an LSN, or only its header.  1: read, 0: no
+// record starts there, -1: I/O error.  For a process that owns the log, or
+// reads a part of it that does not change any more.
+int
+read_wal_at(struct shm_state *s, uint64 lsn, struct wal_record *w, int whole)
+{
+  uint64 start[2], size[2];
+  shared_lock(&s->lock);
+  for(uint i = 0; i < 2; i++){
+    start[i] = s->seg_start[i];
+    size[i] = s->seg_size[i];
+  }
+  shared_unlock(&s->lock);
+  for(uint seg = 0; seg < 2; seg++){
+    if(lsn < start[seg] || lsn - start[seg] >= size[seg])
+      continue;
+    uint64 off = lsn - start[seg];
+    int r, fd = open(wal_path(seg), O_RDONLY);
+    if(fd < 0)
+      return -1;
+    if(whole)
+      r = read_wal_record(fd, off, size[seg], w);
+    else if(size[seg] - off < WAL_HEADER_SIZE)
+      r = 0;
+    else
+      r = pread(fd, w, WAL_HEADER_SIZE, off) != WAL_HEADER_SIZE ? -1 :
+          valid_wal_header(w);
+    close(fd);
+    return r > 0 && w->lsn != lsn ? 0 : r;
+  }
+  return 0;
+}
+
+// Read the log from an LSN on, as far as its segment goes and at most max
+// bytes.  Returns the number of bytes, 0 if the log does not have that LSN.
+int
+read_wal_bytes(struct shm_state *s, uint64 lsn, void *data, uint max)
+{
+  uint64 start[2], size[2];
+  shared_lock(&s->lock);
+  for(uint i = 0; i < 2; i++){
+    start[i] = s->seg_start[i];
+    size[i] = s->seg_size[i];
+  }
+  shared_unlock(&s->lock);
+  for(uint seg = 0; seg < 2; seg++){
+    if(lsn < start[seg] || lsn - start[seg] >= size[seg])
+      continue;
+    uint64 off = lsn - start[seg];
+    if(size[seg] - off < max)
+      max = size[seg] - off;
+    int fd = open(wal_path(seg), O_RDONLY);
+    if(fd < 0)
+      return -1;
+    int n = pread(fd, data, max, off);
+    close(fd);
+    return n;
+  }
+  return 0;
+}
+
 static void
 change_page(struct shm_state *s, uint tid, uint offset, struct db_row *row,
             uint64 lsn)
@@ -163,7 +233,7 @@ change_page(struct shm_state *s, uint tid, uint offset, struct db_row *row,
 
 // Install the rows of a record, at COMMIT and during REDO.  REDO goes by the tids
 // in the record and in the index, not by what is in a page.
-static void
+void
 apply_record(struct shm_state *s, struct wal_record *w)
 {
   int catalog = 0;
@@ -208,6 +278,7 @@ apply_record(struct shm_state *s, struct wal_record *w)
         w->target_count);
   s->db_txid = w->txid;
   s->nrows = w->target_count;
+  s->cluster.applied_term = w->term;
   if(catalog && s->ready)
     catalog_load(s);
 }
@@ -218,6 +289,8 @@ wal_queue(struct shm_state *s, struct wal_record *w)
 {
   uint buf = s->active_buf;
   w->lsn = s->next_lsn;
+  if(s->cluster.enabled)
+    cluster_queued(s, w);
   seal_wal(w);
   TRACE(2, "LSN %l..%l: copied to wal_buf[%d] at %d", w->lsn, w->lsn + w->length,
         buf, s->buf_used[buf]);
@@ -229,7 +302,7 @@ wal_queue(struct shm_state *s, struct wal_record *w)
 
 // Wake every backend waiting for the log.  Those covered by durable_txid are
 // done; the others look for a new leader.  After a failure all of them lose.
-static void
+void
 wake_flush_waiters(struct database *db, int failed)
 {
   struct shm_state *s = db->shm;
@@ -252,17 +325,20 @@ wake_flush_waiters(struct database *db, int failed)
 // held and flushing owned by the caller, but drops the lock around the I/O so
 // that the next group can queue up in the other buffer.  With switch_seg,
 // records queued from now on go to the other (empty) segment.
-static int
+int
 flush_group(struct database *db, int switch_seg)
 {
   struct shm_state *s = db->shm;
   uint buf = s->active_buf, seg = s->cur_seg, length = s->buf_used[buf];
-  uint64 off = s->seg_size[seg], txid = s->db_txid;
+  uint64 off = s->seg_size[seg], txid = s->db_txid, end = s->next_lsn;
+  uint32 term = s->cluster.queued_term;
 
   s->active_buf = !buf;
   if(switch_seg){
     s->cur_seg = !seg;
-    s->seg_start[!seg] = s->next_lsn;
+    // A standby of a cluster has more log than is in its pages.
+    s->seg_start[!seg] = s->cluster.enabled && s->cluster.flushed_lsn > end ?
+                         s->cluster.flushed_lsn : end;
   }
   if(length == 0)
     return 0;
@@ -276,8 +352,13 @@ flush_group(struct database *db, int switch_seg)
     TRACE(3, "durable_txid %l -> %l, %s has %l bytes", s->durable_txid, txid,
           wal_name(seg), off + length);
     s->seg_size[seg] = off + length;
-    s->durable_txid = txid;
     s->wal_flushes++;
+    if(s->cluster.enabled){
+      // On this machine's card only: a majority must have it.
+      cluster_flushed(db, end, term);
+      return 0;
+    }
+    s->durable_txid = txid;
     wake_flush_waiters(db, 0);
     return 0;
   }
@@ -290,13 +371,15 @@ flush_group(struct database *db, int switch_seg)
   s->ready = 0;
   s->wal_failed = r == -1 ? WAL_RETRY : WAL_UNKNOWN;
   s->buf_used[0] = s->buf_used[1] = 0;
+  if(s->cluster.enabled)
+    cluster_failed(s);
   wake_flush_waiters(db, 1);
   sync_signal(s->ckpt_sem, 1);
   return -1;
 }
 
 // Give up WAL file I/O.  The checkpointer goes first if it is waiting.
-static void
+void
 release_flush(struct database *db)
 {
   db->shm->flushing = 0;
@@ -321,7 +404,9 @@ wait_durable(struct database *db, uint64 txid)
     w->txid = txid;
     w->state = WAIT_PENDING;
     while(w->state == WAIT_PENDING){
-      if(!s->flushing && !s->ckpt_waiting){
+      // In a cluster the record may be on the card and wait for the others.
+      if(!s->flushing && !s->ckpt_waiting &&
+         (!s->cluster.enabled || s->buf_used[s->active_buf])){
         s->flushing = 1;
         flush_group(db, 0);
         release_flush(db);
@@ -385,7 +470,8 @@ heap_page_offset(uint page)
 int
 write_checkpoint(union page *heap, uchar *selected, struct bt_meta *index,
                  struct bt_page *index_pages, uchar *index_selected,
-                 uint index_file, uint64 lsn, uint64 txid, uint64 nrows)
+                 uint index_file, uint64 lsn, uint64 txid, uint64 nrows,
+                 uint32 term)
 {
   int wrote = 0;
   int fd = open(DB_PATH, O_RDWR);
@@ -414,6 +500,7 @@ write_checkpoint(union page *heap, uchar *selected, struct bt_meta *index,
   disk_header.txid = txid;
   disk_header.nrows = nrows;
   disk_header.checkpoint_lsn = lsn;
+  disk_header.term = term;
   seal_header(&disk_header);
   if(pwrite(fd, &disk_header, sizeof(disk_header), 0) !=
        sizeof(disk_header) || fsync(fd) < 0)
@@ -435,6 +522,10 @@ struct redo_state {
   int started;
   uint64 lsn;                     // expected LSN once started
   uint64 replayed;
+  int cluster;                    // replay only what is committed for sure:
+  uint64 limit;                   // the records that end at or below this
+  uint64 applied;                 // where the last replayed record ended
+  uint32 last_term;
 };
 
 // Replay one segment.  Only the last one may end in an unfinished append, and
@@ -462,9 +553,11 @@ redo_segment(struct shm_state *s, struct redo_state *r, uint seg, int last,
     }
     r->started = 1;
     r->lsn = wal_buffer.lsn + wal_buffer.length;
+    r->last_term = wal_buffer.term;
     off += wal_buffer.length;
-    if(wal_buffer.lsn >= s->checkpoint_lsn){
+    if(wal_buffer.lsn >= s->checkpoint_lsn && (!r->cluster || r->lsn <= r->limit)){
       apply_record(s, &wal_buffer);
+      r->applied = r->lsn;
       r->replayed++;
     }
   }
@@ -484,6 +577,12 @@ redo_segment(struct shm_state *s, struct redo_state *r, uint seg, int last,
   if(verbose)
     printf("mygres: discard incomplete WAL tail, %l bytes\n",
            r->size[seg] - off);
+  // A cluster node keeps its log, so the next record must find a clean end.
+  if(r->cluster){
+    if(truncate_wal(seg, off) < 0)
+      return -1;
+    r->size[seg] = off;
+  }
   return 0;
 }
 
@@ -496,6 +595,9 @@ redo_wal(struct shm_state *s, uint64 *replayed, int verbose)
   int result = -1;
 
   memset(&r, 0, sizeof(r));
+  r.cluster = s->cluster.enabled;
+  r.limit = cluster_limit(s);
+  r.last_term = disk_header.term;
   r.fd[0] = open(WAL_PATH, O_RDONLY);
   r.fd[1] = open(WAL_PATH1, O_RDONLY);
   for(uint i = 0; i < 2; i++){
@@ -526,7 +628,21 @@ redo_wal(struct shm_state *s, uint64 *replayed, int verbose)
   if(redo_segment(s, &r, newer, 1, verbose) < 0)
     goto out;
 
-  if(r.lsn > s->next_lsn)
+  if(r.cluster){
+    // The log stays as it is.  Only a part of it may be in the pages.
+    uint64 end = r.lsn > s->checkpoint_lsn ? r.lsn : s->checkpoint_lsn;
+    shared_lock(&s->lock);
+    if(r.applied > s->next_lsn)
+      s->next_lsn = r.applied;
+    s->cluster.flushed_lsn = end;
+    s->cluster.last_term = r.last_term;
+    for(uint i = 0; i < 2; i++)
+      s->seg_start[i] = r.first[i] ? r.first_lsn[i] : end;
+    s->seg_size[0] = r.size[0];
+    s->seg_size[1] = r.size[1];
+    s->cur_seg = newer;
+    shared_unlock(&s->lock);
+  } else if(r.lsn > s->next_lsn)
     s->next_lsn = r.lsn;
   s->seg_size[0] = r.size[0];
   s->seg_size[1] = r.size[1];
@@ -585,6 +701,7 @@ recover_database(struct database *db, int verbose)
   s->db_txid = disk_header.txid;
   s->nrows = disk_header.nrows;
   s->checkpoint_lsn = s->next_lsn = disk_header.checkpoint_lsn;
+  s->cluster.applied_term = disk_header.term;
   int loaded = btree_load(s, s->checkpoint_lsn) == 0;
   if(!loaded){
     if(verbose && s->nrows)
@@ -608,11 +725,13 @@ recover_database(struct database *db, int verbose)
   if(replayed || !loaded)
     index_rebuild(s);
 
-  if(s->seg_size[0] > 0 || s->seg_size[1] > 0){
+  // A cluster node keeps its log: the others may need it, and what is not
+  // committed yet is not in the pages.
+  if(!s->cluster.enabled && (s->seg_size[0] > 0 || s->seg_size[1] > 0)){
     // Older segment first: the newer one alone is still a valid log.
     if(write_checkpoint(s->pages, s->dirty, &s->index, s->index_pages,
                         s->index_dirty[!s->index_file], !s->index_file,
-                        s->next_lsn, s->db_txid, s->nrows) < 0 ||
+                        s->next_lsn, s->db_txid, s->nrows, 0) < 0 ||
        truncate_wal(!s->cur_seg, 0) < 0 || truncate_wal(s->cur_seg, 0) < 0){
       printf("mygres: cannot write the recovered database\n");
       return -1;
@@ -623,9 +742,11 @@ recover_database(struct database *db, int verbose)
     s->checkpoint_lsn = s->next_lsn;
     s->checkpoints++;
   }
-  s->cur_seg = 0;
-  s->seg_size[0] = s->seg_size[1] = 0;
-  s->seg_start[0] = s->next_lsn;
+  if(!s->cluster.enabled){
+    s->cur_seg = 0;
+    s->seg_size[0] = s->seg_size[1] = 0;
+    s->seg_start[0] = s->next_lsn;
+  }
   s->active_buf = 0;
   s->buf_used[0] = s->buf_used[1] = 0;
   s->durable_txid = s->db_txid;
@@ -637,6 +758,8 @@ recover_database(struct database *db, int verbose)
   s->header_unsure = 0;
   s->epoch++;
   s->wal_failed = WAL_OK;
+  if(s->cluster.enabled)
+    cluster_recovered(s);
   __sync_synchronize();
   s->ready = 1;
   return 0;
@@ -699,7 +822,7 @@ initialize_database(void)
   index.npages = 2;
   root[1].leaf = 1;
   if(create_files() < 0 ||
-     write_checkpoint(0, no_pages, &index, root, selected, 0, 0, 0, 0) < 0)
+     write_checkpoint(0, no_pages, &index, root, selected, 0, 0, 0, 0, 0) < 0)
     return -1;
   printf("mygres: initialized %s, %d KiB for rows\n", DB_PATH,
          HEAP_PAGES * PAGE_SIZE / 1024);
@@ -713,6 +836,10 @@ start_database(struct database *db, int verbose)
   int have = read_db_header(DB_PATH, &disk_header) == 0;
   if(create_shared_memory(db) < 0)
     return -1;
+  if(cluster_load(db->shm) < 0){
+    destroy_shared_memory(db);
+    return -1;
+  }
   if(!have && (have = upgrade_database(db->shm) == 0) == 0)
     printf("mygres: database is not initialized; run 'mygres init'\n");
   if(have && recover_database(db, verbose) == 0){
@@ -858,7 +985,8 @@ run_checkpoint(struct database *db)
     return r;
   }
   // The last checkpoint finished but could not empty its segment.
-  if(s->seg_size[other] && s->checkpoint_lsn >= s->seg_start[s->cur_seg]){
+  if(s->seg_size[other] && s->checkpoint_lsn >= s->seg_start[s->cur_seg] &&
+     s->seg_start[s->cur_seg] <= cluster_keep(s)){
     shared_unlock(&s->lock);
     r = truncate_wal(other, 0);
     shared_lock(&s->lock);
@@ -871,6 +999,7 @@ run_checkpoint(struct database *db)
   }
 
   uint64 lsn = s->next_lsn, txid = s->db_txid, nrows = s->nrows;
+  uint32 term = s->cluster.applied_term;
   struct bt_meta index = s->index;
   uint file = !s->index_file;
   TRACE(1, "start: checkpoint_lsn=%l, next_lsn=%l, up to tx %l", s->checkpoint_lsn,
@@ -896,8 +1025,11 @@ run_checkpoint(struct database *db)
   if(r < 0)
     return -1;                    // recovery rebuilds the dirty maps
 
-  if(write_checkpoint(copy_heap, pages, &index, copy_index, index_pages, file,
-                      lsn, txid, nrows) < 0){
+  // In a cluster the pages of a leader may have what a majority does not have
+  // yet, and what may never be committed.  That must not get into main.db.
+  if((s->cluster.enabled && cluster_before_checkpoint(db, lsn) < 0) ||
+     write_checkpoint(copy_heap, pages, &index, copy_index, index_pages, file,
+                      lsn, txid, nrows, term) < 0){
     shared_lock(&s->lock);
     for(uint i = 0; i < HEAP_PAGES; i++)
       s->dirty[i] |= pages[i];
@@ -914,15 +1046,23 @@ run_checkpoint(struct database *db)
   s->index_file = file;
   s->header_unsure = 0;
   s->checkpoints++;
+  // A cluster node keeps the older segment while its own pages or another
+  // node still need it, and a standby may be writing the log right now.
+  int owned = s->cluster.enabled && acquire_flush(s) == 0;
   other = !s->cur_seg;
+  int cut = !s->cluster.enabled ||
+            (owned && lsn >= s->seg_start[s->cur_seg] &&
+             s->seg_start[s->cur_seg] <= cluster_keep(s));
   shared_unlock(&s->lock);
 
   // If this fails, REDO skips the segment and the next checkpoint retries.
-  if(truncate_wal(other, 0) == 0){
-    shared_lock(&s->lock);
+  cut = cut && truncate_wal(other, 0) == 0;
+  shared_lock(&s->lock);
+  if(cut)
     s->seg_size[other] = 0;
-    shared_unlock(&s->lock);
-  }
+  if(owned)
+    release_flush(db);
+  shared_unlock(&s->lock);
   return 0;
 }
 

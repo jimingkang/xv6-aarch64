@@ -49,6 +49,9 @@ tx_check(struct shm_state *s, struct transaction *tx)
 {
   if(!s->ready)
     return fail("57P03", "the database is not ready");
+  if(s->cluster.enabled && !s->cluster.caught_up)
+    return fail("57P03", "this node has not heard from the primary of the "
+                         "cluster yet");
   if(tx->epoch != s->epoch)
     return fail("40001", "the database was reloaded from disk; "
                          "retry the transaction");
@@ -219,6 +222,24 @@ failed:
   return -1;
 }
 
+// In a cluster only the primary takes changes.  Lock held.
+static int
+standby_check(struct database *db)
+{
+  struct shm_state *s = db->shm;
+  struct staged_tx *mine = &s->staged[db->self];
+  int changes = 0;
+  for(uint i = 0; i < mine->nops; i++)
+    changes |= mine->ops[i].type != OP_LOCK;
+  if(!changes || !s->cluster.enabled || s->cluster.writable)
+    return 0;
+  int leader = s->cluster.raft.leader;
+  if(leader < 0 || leader == (int)s->cluster.file.self)
+    return fail("25006", "this node is a standby, and the cluster has no primary "
+                         "at the moment");
+  return fail("25006", "this node is a standby; the primary is node %d", leader);
+}
+
 // Returns 0 once the transaction is durable in the log, or -1 if nothing was
 // changed.  The caller ends the transaction either way.  wal_only does not ask
 // for a checkpoint, to keep the change out of main.db for a crash test.
@@ -230,7 +251,7 @@ tx_commit(struct database *db, struct transaction *tx, int wal_only)
   if(s->staged[db->self].nops)
     TRACE(1, "%d entries in staged[%d], db_txid=%l, durable_txid=%l",
           s->staged[db->self].nops, db->self, s->db_txid, s->durable_txid);
-  if(tx_check(s, tx) < 0 || build_record(db, tx) < 0){
+  if(tx_check(s, tx) < 0 || standby_check(db) < 0 || build_record(db, tx) < 0){
     shared_unlock(&s->lock);
     return -1;
   }
@@ -244,12 +265,17 @@ tx_commit(struct database *db, struct transaction *tx, int wal_only)
   wal_queue(s, &commit_record);
   lock_release_all(db);
   if(wait_durable(db, commit_record.txid) < 0)
-    return fail("58030", "could not write the log");
+    return s->cluster.enabled && !s->cluster.writable ?
+           fail("08007", "this node stopped being the primary before a majority "
+                         "confirmed the commit; it may or may not have happened") :
+           fail("58030", "could not write the log");
 
   shared_lock(&s->lock);
   s->commits++;
+  // A cluster node may have to keep its log beyond the checkpoint.
   int request = !wal_only && !s->ckpt_requested &&
-                s->seg_size[s->cur_seg] >= WAL_CHECKPOINT_BYTES;
+                (s->cluster.enabled ? s->next_lsn - s->checkpoint_lsn :
+                                      s->seg_size[s->cur_seg]) >= WAL_CHECKPOINT_BYTES;
   if(request)
     s->ckpt_requested = 1;
   TRACE(1, "tx %l is committed: a power cut cannot undo it%s", commit_record.txid,
