@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img"><title>一次提交在三台机器上：多数机器把日志写到卡上，才算提交</title><desc>客户端向主机提交；主机写自己的日志并发给两台备机；一台备机写完回答，加上主机就是多数，事务提交；另一台备机稍后补上。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.ts{font-size:12px;fill:var(--text-secondary)}.th{font-size:14px;font-weight:500;fill:var(--text-primary)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}.c-gray text{fill:#444441}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}.c-blue text{fill:#0C447C}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}.c-teal text{fill:#085041}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}.c-green text{fill:#27500A}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}.c-amber text{fill:#633806}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}.c-purple text{fill:#3C3489}
+.c-pink rect{fill:#FBEAF0;stroke:#993556}.c-pink text{fill:#72243E}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}.c-coral text{fill:#712B13}
+.c-red rect{fill:#FCEBEB;stroke:#A32D2D}.c-red text{fill:#791F1F}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}.c-gray text{fill:#F1EFE8}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}.c-blue text{fill:#E6F1FB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}.c-teal text{fill:#E1F5EE}
+.c-green rect{fill:#27500A;stroke:#97C459}.c-green text{fill:#EAF3DE}
+.c-amber rect{fill:#633806;stroke:#EF9F27}.c-amber text{fill:#FAEEDA}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}.c-purple text{fill:#EEEDFE}
+.c-pink rect{fill:#72243E;stroke:#ED93B1}.c-pink text{fill:#FBEAF0}
+.c-coral rect{fill:#712B13;stroke:#F0997B}.c-coral text{fill:#FAECE7}
+.c-red rect{fill:#791F1F;stroke:#F09595}.c-red text{fill:#FCEBEB}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.b{font-family:var(--font-mono);font-size:12px}.m,.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.chg{fill:none;stroke:#D85A30;stroke-width:2}.bd{fill:var(--bg);stroke:#854F0B}.bt{font-size:11px;font-weight:600;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style>
+<defs><marker id="ateal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#0F6E56"/></marker><marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker><marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker><marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker></defs>
+<rect class="bg" width="1280" height="640"/>
+<text x="14" y="34" class="k" text-anchor="start" xml:space="preserve">一次提交在三台机器上：多数机器把日志写到卡上，才算提交</text>
+<g class="c-gray"><rect x="40" y="56" width="300" height="46" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="190" y="75" class="t" text-anchor="middle" xml:space="preserve">客户端</text>
+<text x="190" y="92" class="c" text-anchor="middle" xml:space="preserve">UPDATE users … ; COMMIT</text>
+<g class="c-teal"><rect x="40" y="150" width="300" height="300" rx="8" stroke-width="0.8" fill-opacity="0.35"/></g>
+<text x="54" y="174" class="f" text-anchor="start" xml:space="preserve">0 号机：主机</text>
+<text x="326" y="174" class="s" text-anchor="end" xml:space="preserve">任期 4</text>
+<text x="54" y="206" class="s" text-anchor="start" xml:space="preserve">main.wal（卡上的日志）</text>
+<g class="c-amber"><rect x="52" y="216" width="87" height="38" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="95.5" y="232" class="t" text-anchor="middle" xml:space="preserve">事务 1</text>
+<text x="95.5" y="247" class="n" text-anchor="middle" xml:space="preserve">任期 3</text>
+<g class="c-amber"><rect x="145" y="216" width="87" height="38" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="188.5" y="232" class="t" text-anchor="middle" xml:space="preserve">事务 2</text>
+<text x="188.5" y="247" class="n" text-anchor="middle" xml:space="preserve">任期 4</text>
+<g class="c-amber"><rect x="238" y="216" width="87" height="38" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="281.5" y="232" class="t" text-anchor="middle" xml:space="preserve">事务 3</text>
+<text x="281.5" y="247" class="n" text-anchor="middle" xml:space="preserve">任期 4</text>
+<text x="52" y="270" class="n" text-anchor="start" xml:space="preserve">384</text>
+<text x="145" y="270" class="n" text-anchor="middle" xml:space="preserve">496</text>
+<text x="238" y="270" class="n" text-anchor="middle" xml:space="preserve">608</text>
+<text x="328" y="270" class="n" text-anchor="end" xml:space="preserve">720</text>
+<path d="M328 276V300" fill="none" stroke="#0F6E56" stroke-width="2"/>
+<text x="322" y="296" class="t" text-anchor="end" xml:space="preserve">已提交到 720</text>
+<g class="c-green"><rect x="52" y="346" width="276" height="84" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="64" y="366" class="s" text-anchor="start" xml:space="preserve">内存页（检查点时写进 main.db）</text>
+<text x="64" y="392" class="c" text-anchor="start" xml:space="preserve">users:  ann  age = 31</text>
+<text x="64" y="416" class="n" text-anchor="start" xml:space="preserve">提交前就改了，但别的会话看不到</text>
+<g class="c-blue"><rect x="490" y="150" width="300" height="300" rx="8" stroke-width="0.8" fill-opacity="0.35"/></g>
+<text x="504" y="174" class="f" text-anchor="start" xml:space="preserve">1 号机：备机</text>
+<text x="776" y="174" class="s" text-anchor="end" xml:space="preserve">跟着 0 号机</text>
+<text x="504" y="206" class="s" text-anchor="start" xml:space="preserve">main.wal（卡上的日志）</text>
+<g class="c-amber"><rect x="502" y="216" width="87" height="38" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="545.5" y="232" class="t" text-anchor="middle" xml:space="preserve">事务 1</text>
+<text x="545.5" y="247" class="n" text-anchor="middle" xml:space="preserve">任期 3</text>
+<g class="c-amber"><rect x="595" y="216" width="87" height="38" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="638.5" y="232" class="t" text-anchor="middle" xml:space="preserve">事务 2</text>
+<text x="638.5" y="247" class="n" text-anchor="middle" xml:space="preserve">任期 4</text>
+<g class="c-amber"><rect x="688" y="216" width="87" height="38" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="731.5" y="232" class="t" text-anchor="middle" xml:space="preserve">事务 3</text>
+<text x="731.5" y="247" class="n" text-anchor="middle" xml:space="preserve">任期 4</text>
+<text x="502" y="270" class="n" text-anchor="start" xml:space="preserve">384</text>
+<text x="595" y="270" class="n" text-anchor="middle" xml:space="preserve">496</text>
+<text x="688" y="270" class="n" text-anchor="middle" xml:space="preserve">608</text>
+<text x="778" y="270" class="n" text-anchor="end" xml:space="preserve">720</text>
+<path d="M778 276V300" fill="none" stroke="#0F6E56" stroke-width="2"/>
+<text x="772" y="296" class="t" text-anchor="end" xml:space="preserve">已提交到 720</text>
+<g class="c-green"><rect x="502" y="346" width="276" height="84" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="514" y="366" class="s" text-anchor="start" xml:space="preserve">内存页（检查点时写进 main.db）</text>
+<text x="514" y="392" class="c" text-anchor="start" xml:space="preserve">users:  ann  age = 31</text>
+<text x="514" y="416" class="n" text-anchor="start" xml:space="preserve">⑥ 主机说“已提交”以后才改</text>
+<g class="c-blue"><rect x="940" y="150" width="300" height="300" rx="8" stroke-width="0.8" fill-opacity="0.35"/></g>
+<text x="954" y="174" class="f" text-anchor="start" xml:space="preserve">2 号机：备机</text>
+<text x="1226" y="174" class="s" text-anchor="end" xml:space="preserve">网络慢，晚一步</text>
+<text x="954" y="206" class="s" text-anchor="start" xml:space="preserve">main.wal（卡上的日志）</text>
+<g class="c-amber"><rect x="952" y="216" width="87" height="38" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="995.5" y="232" class="t" text-anchor="middle" xml:space="preserve">事务 1</text>
+<text x="995.5" y="247" class="n" text-anchor="middle" xml:space="preserve">任期 3</text>
+<g class="c-amber"><rect x="1045" y="216" width="87" height="38" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1088.5" y="232" class="t" text-anchor="middle" xml:space="preserve">事务 2</text>
+<text x="1088.5" y="247" class="n" text-anchor="middle" xml:space="preserve">任期 4</text>
+<g class="c-gray"><rect x="1138" y="216" width="87" height="38" rx="5" stroke-width="0.8" fill-opacity="0.3" stroke-dasharray="5 4"/></g>
+<text x="1181.5" y="232" class="s" text-anchor="middle" xml:space="preserve">还没收到</text>
+<text x="952" y="270" class="n" text-anchor="start" xml:space="preserve">384</text>
+<text x="1045" y="270" class="n" text-anchor="middle" xml:space="preserve">496</text>
+<text x="1138" y="270" class="n" text-anchor="middle" xml:space="preserve">608</text>
+<text x="1228" y="270" class="n" text-anchor="end" xml:space="preserve">720</text>
+<path d="M1136.5 276V300" fill="none" stroke="#0F6E56" stroke-width="2"/>
+<text x="1130.5" y="296" class="t" text-anchor="end" xml:space="preserve">已提交到 608</text>
+<g class="c-green"><rect x="952" y="346" width="276" height="84" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="964" y="366" class="s" text-anchor="start" xml:space="preserve">内存页（检查点时写进 main.db）</text>
+<text x="964" y="392" class="c" text-anchor="start" xml:space="preserve">users:  ann  age = 30</text>
+<text x="964" y="416" class="n" text-anchor="start" xml:space="preserve">记录到了、提交了以后再改</text>
+<text x="326" y="206" class="t" text-anchor="end" xml:space="preserve">② 写到卡上</text>
+<text x="776" y="206" class="t" text-anchor="end" xml:space="preserve">④ 写到卡上</text>
+<path d="M200 102V148" fill="none" stroke="#0F6E56" stroke-width="2.2" marker-end="url(#ateal)"/>
+<text x="208" y="130" class="t" text-anchor="start" xml:space="preserve">① COMMIT</text>
+<path d="M110 150V104" fill="none" stroke="#0F6E56" stroke-width="2.2" marker-end="url(#ateal)"/>
+<text x="102" y="130" class="t" text-anchor="end" xml:space="preserve">⑤ 成功</text>
+<path d="M340 228H488" fill="none" stroke="#C2680A" stroke-width="2.2" marker-end="url(#aamber)"/>
+<text x="415" y="220" class="t" text-anchor="middle" xml:space="preserve">③ 记录 608–720</text>
+<path d="M490 250H342" fill="none" stroke="#185FA5" stroke-width="2.2" marker-end="url(#ablue)"/>
+<text x="415" y="268" class="t" text-anchor="middle" xml:space="preserve">④ 我写好了</text>
+<path d="M340 388H488" fill="none" stroke="#0F6E56" stroke-width="2.2" marker-end="url(#ateal)"/>
+<text x="415" y="380" class="t" text-anchor="middle" xml:space="preserve">⑥ 已提交到 720</text>
+<path d="M322 150V122H1090V148" fill="none" stroke="#C2680A" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#aamber)"/>
+<text x="700" y="114" class="t" text-anchor="middle" xml:space="preserve">③ 记录 608–720（还在路上）</text>
+<text x="54" y="326" class="t" text-anchor="start" xml:space="preserve">⑤ 0 号、1 号都有了 = 多数</text>
+<text x="40" y="494" class="s" text-anchor="start" xml:space="preserve">① 客户端提交。主机把记录排进日志，同时改自己的内存页。</text>
+<text x="40" y="518" class="s" text-anchor="start" xml:space="preserve">② 主机把记录写到自己的卡上（fsync）。这还不算提交。</text>
+<text x="40" y="542" class="s" text-anchor="start" xml:space="preserve">③ 主机把记录发给两台备机，带上“前一条记录的位置和任期”。</text>
+<text x="660" y="494" class="s" text-anchor="start" xml:space="preserve">④ 备机比对自己的日志，接上记录，写到卡上，再回答主机。</text>
+<text x="660" y="518" class="s" text-anchor="start" xml:space="preserve">⑤ 主机加 1 号机是 2 台，3 台里的多数：事务提交，回答客户端。不用等 2 号机。</text>
+<text x="660" y="542" class="s" text-anchor="start" xml:space="preserve">⑥ 主机告诉备机“已提交到 720”，备机这时才改内存页。2 号机收到记录后照样补上。</text>
+<text x="40" y="590" class="s" text-anchor="start" xml:space="preserve">主机在 ② 和 ⑤ 之间坏了会怎样？1 号机有这条记录就可能当选，并把它提交；没有哪台备机有，它就被截掉——客户端还没有收到“成功”，所以不算丢。</text>
+<text x="40" y="614" class="s" text-anchor="start" xml:space="preserve">主机在 ⑤ 之后坏了呢？记录在多数机器上，新主机一定有它（2.3 节）。</text>
+</svg>

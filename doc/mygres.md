@@ -83,7 +83,8 @@ postmaster ── mmap(MAP_SHARED | MAP_ANONYMOUS)，然后 fork：
 ```
 
 几台机器可以组成一个集群：各存一份数据，一台是主机，一条事务等多数机器把日志写到卡上才算
-提交，主机坏了自动另选。配置方法、原理和限制见 [mygres_distributed.md](mygres_distributed.md)。
+提交，主机坏了自动另选。分布式存储和分布式计算的原理、集群的配置方法和限制见
+[mygres_distributed.md](mygres_distributed.md)。
 没有配置集群时，mygres 是单机数据库，下面的说明不变。
 
 ```sh

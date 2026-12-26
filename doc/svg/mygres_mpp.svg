@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 700" role="img"><title>一条查询在三台机器上：下推、重分布、合并、汇总</title><desc>三台机器各有 orders 的一段。每台先在本地过滤并求和，再按城市的哈希把结果发给对应的机器，各台合并，最后汇总给客户端。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.ts{font-size:12px;fill:var(--text-secondary)}.th{font-size:14px;font-weight:500;fill:var(--text-primary)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}.c-gray text{fill:#444441}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}.c-blue text{fill:#0C447C}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}.c-teal text{fill:#085041}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}.c-green text{fill:#27500A}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}.c-amber text{fill:#633806}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}.c-purple text{fill:#3C3489}
+.c-pink rect{fill:#FBEAF0;stroke:#993556}.c-pink text{fill:#72243E}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}.c-coral text{fill:#712B13}
+.c-red rect{fill:#FCEBEB;stroke:#A32D2D}.c-red text{fill:#791F1F}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}.c-gray text{fill:#F1EFE8}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}.c-blue text{fill:#E6F1FB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}.c-teal text{fill:#E1F5EE}
+.c-green rect{fill:#27500A;stroke:#97C459}.c-green text{fill:#EAF3DE}
+.c-amber rect{fill:#633806;stroke:#EF9F27}.c-amber text{fill:#FAEEDA}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}.c-purple text{fill:#EEEDFE}
+.c-pink rect{fill:#72243E;stroke:#ED93B1}.c-pink text{fill:#FBEAF0}
+.c-coral rect{fill:#712B13;stroke:#F0997B}.c-coral text{fill:#FAECE7}
+.c-red rect{fill:#791F1F;stroke:#F09595}.c-red text{fill:#FCEBEB}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.b{font-family:var(--font-mono);font-size:12px}.m,.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.chg{fill:none;stroke:#D85A30;stroke-width:2}.bd{fill:var(--bg);stroke:#854F0B}.bt{font-size:11px;font-weight:600;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style>
+<defs><marker id="ateal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#0F6E56"/></marker><marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker><marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker><marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker></defs>
+<rect class="bg" width="1280" height="700"/>
+<text x="14" y="34" class="k" text-anchor="start" xml:space="preserve">一条查询在三台机器上：下推、重分布、合并、汇总</text>
+<text x="14" y="58" class="c" text-anchor="start" xml:space="preserve">SELECT city, sum(amount) FROM orders WHERE year = 2026 GROUP BY city;</text>
+<text x="425" y="76" class="h" text-anchor="middle" xml:space="preserve">机器 A</text>
+<g class="c-gray"><rect x="270" y="84" width="310" height="96" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="284" y="104" class="s" text-anchor="start" xml:space="preserve">orders 在这台机器上的一段</text>
+<text x="566" y="104" class="n" text-anchor="end" xml:space="preserve">city  amount  year</text>
+<text x="294" y="126" class="c" text-anchor="start" xml:space="preserve">北京   10   2026</text>
+<text x="294" y="144" class="c" text-anchor="start" xml:space="preserve">上海   20   2026</text>
+<text x="294" y="162" class="b s" text-anchor="start" xml:space="preserve">北京    5   2025</text>
+<text x="440" y="162" class="n" text-anchor="start" xml:space="preserve">不是 2026 年，过滤掉</text>
+<path d="M425 180V220" fill="none" stroke="#0F6E56" stroke-width="2.2" marker-end="url(#ateal)"/>
+<g class="c-teal"><rect x="270" y="222" width="310" height="80" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="284" y="242" class="s" text-anchor="start" xml:space="preserve">本地的和</text>
+<text x="294" y="272" class="c" text-anchor="start" xml:space="preserve">北京  10</text>
+<text x="390" y="272" class="c" text-anchor="start" xml:space="preserve">上海  20</text>
+<g class="c-amber"><rect x="270" y="450" width="310" height="64" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="284" y="470" class="s" text-anchor="start" xml:space="preserve">hash(city) 落在这台的城市</text>
+<text x="294" y="496" class="c" text-anchor="start" xml:space="preserve">北京  50</text>
+<path d="M425 514L570 582" fill="none" stroke="#185FA5" stroke-width="2.2" marker-end="url(#ablue)"/>
+<text x="755" y="76" class="h" text-anchor="middle" xml:space="preserve">机器 B</text>
+<g class="c-gray"><rect x="600" y="84" width="310" height="96" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="614" y="104" class="s" text-anchor="start" xml:space="preserve">orders 在这台机器上的一段</text>
+<text x="896" y="104" class="n" text-anchor="end" xml:space="preserve">city  amount  year</text>
+<text x="624" y="126" class="c" text-anchor="start" xml:space="preserve">上海   30   2026</text>
+<text x="624" y="144" class="c" text-anchor="start" xml:space="preserve">广州   15   2026</text>
+<text x="624" y="162" class="c" text-anchor="start" xml:space="preserve">北京   40   2026</text>
+<path d="M755 180V220" fill="none" stroke="#0F6E56" stroke-width="2.2" marker-end="url(#ateal)"/>
+<g class="c-teal"><rect x="600" y="222" width="310" height="80" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="614" y="242" class="s" text-anchor="start" xml:space="preserve">本地的和</text>
+<text x="624" y="272" class="c" text-anchor="start" xml:space="preserve">上海  30</text>
+<text x="720" y="272" class="c" text-anchor="start" xml:space="preserve">广州  15</text>
+<text x="816" y="272" class="c" text-anchor="start" xml:space="preserve">北京  40</text>
+<g class="c-amber"><rect x="600" y="450" width="310" height="64" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="614" y="470" class="s" text-anchor="start" xml:space="preserve">hash(city) 落在这台的城市</text>
+<text x="624" y="496" class="c" text-anchor="start" xml:space="preserve">上海  50</text>
+<path d="M755 514L640 582" fill="none" stroke="#185FA5" stroke-width="2.2" marker-end="url(#ablue)"/>
+<text x="1085" y="76" class="h" text-anchor="middle" xml:space="preserve">机器 C</text>
+<g class="c-gray"><rect x="930" y="84" width="310" height="96" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="944" y="104" class="s" text-anchor="start" xml:space="preserve">orders 在这台机器上的一段</text>
+<text x="1226" y="104" class="n" text-anchor="end" xml:space="preserve">city  amount  year</text>
+<text x="954" y="126" class="c" text-anchor="start" xml:space="preserve">广州   25   2026</text>
+<text x="954" y="144" class="b s" text-anchor="start" xml:space="preserve">上海    5   2025</text>
+<text x="1100" y="144" class="n" text-anchor="start" xml:space="preserve">不是 2026 年，过滤掉</text>
+<text x="954" y="162" class="c" text-anchor="start" xml:space="preserve">广州   10   2026</text>
+<path d="M1085 180V220" fill="none" stroke="#0F6E56" stroke-width="2.2" marker-end="url(#ateal)"/>
+<g class="c-teal"><rect x="930" y="222" width="310" height="80" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="944" y="242" class="s" text-anchor="start" xml:space="preserve">本地的和</text>
+<text x="954" y="272" class="c" text-anchor="start" xml:space="preserve">广州  35</text>
+<g class="c-amber"><rect x="930" y="450" width="310" height="64" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="944" y="470" class="s" text-anchor="start" xml:space="preserve">hash(city) 落在这台的城市</text>
+<text x="954" y="496" class="c" text-anchor="start" xml:space="preserve">广州  50</text>
+<path d="M1085 514L710 582" fill="none" stroke="#185FA5" stroke-width="2.2" marker-end="url(#ablue)"/>
+<path d="M425 302V448" fill="none" stroke="#C2680A" stroke-width="2.2" marker-end="url(#aamber)"/>
+<text x="433" y="436" class="c" text-anchor="start" xml:space="preserve">北京 10</text>
+<path d="M515 302L665 448" fill="none" stroke="#C2680A" stroke-width="2.2" marker-end="url(#aamber)"/>
+<text x="507" y="320" class="c" text-anchor="end" xml:space="preserve">上海 20</text>
+<path d="M665 302L515 448" fill="none" stroke="#C2680A" stroke-width="2.2" marker-end="url(#aamber)"/>
+<text x="673" y="320" class="c" text-anchor="start" xml:space="preserve">北京 40</text>
+<path d="M755 302V448" fill="none" stroke="#C2680A" stroke-width="2.2" marker-end="url(#aamber)"/>
+<text x="763" y="436" class="c" text-anchor="start" xml:space="preserve">上海 30</text>
+<path d="M845 302L995 448" fill="none" stroke="#C2680A" stroke-width="2.2" marker-end="url(#aamber)"/>
+<text x="837" y="320" class="c" text-anchor="end" xml:space="preserve">广州 15</text>
+<path d="M1085 302V448" fill="none" stroke="#C2680A" stroke-width="2.2" marker-end="url(#aamber)"/>
+<text x="1093" y="436" class="c" text-anchor="start" xml:space="preserve">广州 35</text>
+<g class="c-blue"><rect x="480" y="584" width="320" height="70" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="640" y="606" class="s" text-anchor="middle" xml:space="preserve">发起查询的那台，把结果交给客户端</text>
+<text x="640" y="634" class="c" text-anchor="middle" xml:space="preserve">北京 50    上海 50    广州 50</text>
+<text x="14" y="104" class="h" text-anchor="start" xml:space="preserve">数据</text>
+<text x="14" y="124" class="s" text-anchor="start" xml:space="preserve">每台机器存着表的一段，</text>
+<text x="14" y="142" class="s" text-anchor="start" xml:space="preserve">或者同一份数据的一段主键</text>
+<text x="14" y="226" class="h" text-anchor="start" xml:space="preserve">① 下推</text>
+<text x="14" y="246" class="s" text-anchor="start" xml:space="preserve">把计划发给每台机器。</text>
+<text x="14" y="264" class="s" text-anchor="start" xml:space="preserve">各台自己扫描、过滤，</text>
+<text x="14" y="282" class="s" text-anchor="start" xml:space="preserve">先求一次和</text>
+<text x="14" y="302" class="c" text-anchor="start" xml:space="preserve">MPI_Bcast</text>
+<text x="14" y="336" class="h" text-anchor="start" xml:space="preserve">② 重分布</text>
+<text x="14" y="356" class="s" text-anchor="start" xml:space="preserve">每一行按 hash(city) 发给</text>
+<text x="14" y="374" class="s" text-anchor="start" xml:space="preserve">一台确定的机器：同一个</text>
+<text x="14" y="392" class="s" text-anchor="start" xml:space="preserve">城市的行到了同一台</text>
+<text x="14" y="412" class="c" text-anchor="start" xml:space="preserve">MPI_Alltoallv</text>
+<text x="14" y="454" class="h" text-anchor="start" xml:space="preserve">③ 合并</text>
+<text x="14" y="474" class="s" text-anchor="start" xml:space="preserve">把收到的和相加。</text>
+<text x="14" y="492" class="s" text-anchor="start" xml:space="preserve">三台的结果互不重叠</text>
+<text x="14" y="588" class="h" text-anchor="start" xml:space="preserve">④ 汇总</text>
+<text x="14" y="608" class="s" text-anchor="start" xml:space="preserve">三台的结果收到一台</text>
+<text x="14" y="628" class="c" text-anchor="start" xml:space="preserve">MPI_Gatherv</text>
+<text x="270" y="684" class="s" text-anchor="start" xml:space="preserve">网络上传了 6 行（每台每个城市一行），不是 9 行订单；订单有几亿行时，传的还是“机器数 × 城市数”行。</text>
+</svg>
