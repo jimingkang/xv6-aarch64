@@ -531,10 +531,305 @@ def blocking():
     return s.render()
 
 
+# ---------------------------------------------------------------------------
+# Figure 4: a Linux epoll web server next to user/epollweb.c
+
+def code_box(s, x, y, w, title, color, lines):
+    """lines: (text, mark, markcolor); mark is drawn right-aligned."""
+    h = 34 + len(lines) * 17 + 10
+    s.rect(x, y, w, h, fill='#fbfbfb', stroke=color, sw=1.5, rx=6)
+    s.add(f'<rect x="{x}" y="{y}" width="{w}" height="26" rx="6" fill="{color}"/>')
+    s.text(x + 12, y + 18, title, size=13, bold=True, fill='#fff')
+    for i, (t, mark, mc) in enumerate(lines):
+        yy = y + 46 + i * 17
+        if mc == RED and mark:
+            s.add(f'<rect x="{x + 4}" y="{yy - 12}" width="{w - 8}" height="16" fill="#fdecea"/>')
+        elif mc == TREE and mark:
+            s.add(f'<rect x="{x + 4}" y="{yy - 12}" width="{w - 8}" height="16" fill="#eaf6ee"/>')
+        s.text(x + 12, yy, t, size=11.5, mono=True)
+        if mark:
+            s.text(x + w - 10, yy, mark, size=11, fill=mc, bold=True, anchor='end')
+    return y + h
+
+
+def webserver():
+    s = Svg(1400, 1400)
+    s.text(20, 30, 'epoll web 服务器：Linux 的典型写法与 xv6 的 user/epollweb.c——'
+           '接受大量连接的通信逻辑、红黑树的作用、哪里阻塞', size=17, bold=True)
+
+    LNX = '#34495e'
+    XV6 = KERN
+    rb = '← 红黑树插入'
+    linux = [
+        ('lfd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);', '', ''),
+        ('bind(lfd, &addr, sizeof addr);  listen(lfd, SOMAXCONN);', '', ''),
+        ('epfd = epoll_create1(0);', '', ''),
+        ('ev.events = EPOLLIN;  ev.data.fd = lfd;', '', ''),
+        ('epoll_ctl(epfd, EPOLL_CTL_ADD, lfd, &ev);', rb, TREE),
+        ('for(;;){', '', ''),
+        ('  n = epoll_wait(epfd, events, MAX, -1);', '← 唯一阻塞', RED),
+        ('  for(i = 0; i < n; i++){', '', ''),
+        ('    if(events[i].data.fd == lfd){', '', ''),
+        ('      while((c = accept4(lfd, 0, 0, SOCK_NONBLOCK)) >= 0){', '', ''),
+        ('        ev.events = EPOLLIN | EPOLLET;  ev.data.fd = c;', '', ''),
+        ('        epoll_ctl(epfd, EPOLL_CTL_ADD, c, &ev);', rb, TREE),
+        ('      }                      // errno == EAGAIN：队列空了', '', ''),
+        ('    } else {', '', ''),
+        ('      // ET：必须 read 到 EAGAIN，否则剩下的不再通知', '', ''),
+        ('      handle(events[i].data.fd);   // 写满时 MOD 加 EPOLLOUT', '← MOD：查树', TREE),
+        ('    }                        // 对端关闭：close(fd) 自动摘除', '', ''),
+        ('  }', '', ''),
+        ('}', '', ''),
+    ]
+    xv6 = [
+        ('lfd = socket_listen(port, 16);  set_nonblocking(lfd);', '', ''),
+        ('epfd = epoll_create();', '', ''),
+        ('ev.events = EPOLLIN;  ev.data.fd = lfd;', '', ''),
+        ('epoll_ctl(epfd, EPOLL_CTL_ADD, lfd, &ev);', rb, TREE),
+        ('for(;;){', '', ''),
+        ('  n = epoll_wait(epfd, events, 64, -1);', '← 唯一阻塞', RED),
+        ('  for(i = 0; i < n; i++){', '', ''),
+        ('    if(events[i].data.fd == lfd){ accept_all(); continue; }', '', ''),
+        ('    c = conn_of(events[i].data.fd);   // 56 个槽线性找', '', ''),
+        ('    r = service(c, events[i].events);', '', ''),
+        ('    if(r <= 0) drop(c);        // DEL + close', '← DEL：rb_erase', TREE),
+        ('  }', '', ''),
+        ('}', '', ''),
+        ('accept_all: while((fd = socket_accept(lfd)) >= 0){', '', ''),
+        ('    set_nonblocking(fd);  epoll_ctl(ADD, fd, EPOLLIN); }', rb, TREE),
+        ('service: read 到 -1 → parse 出完整请求 → write 到 -1', '', ''),
+        ('    watch(c, 还没写完 ? EPOLLOUT : EPOLLIN);', '← MOD：查树', TREE),
+        ('    // LT：没读完的数据下次 epoll_wait 还会报', '', ''),
+    ]
+    ya = code_box(s, 20, 48, 670, 'Linux 典型写法（非阻塞 + ET，与 man 7 epoll 的示例同一结构）',
+                  LNX, linux)
+    yb = code_box(s, 710, 48, 670, 'xv6：user/epollweb.c（单进程、非阻塞、LT、keep-alive）', XV6, xv6)
+    y = max(ya, yb) + 16
+
+    # -- differences
+    s.rect(20, y, 1360, 236, fill='#fff', stroke='#999', rx=6)
+    s.text(32, y + 22, '两边的差别', bold=True, size=14)
+    cols = [(32, '项目'), (190, 'Linux 典型写法'), (720, 'xv6 epollweb')]
+    for x, t in cols:
+        s.text(x, y + 46, t, bold=True, size=12)
+    rows = [
+        ('监听', 'socket + bind + listen，SOCK_NONBLOCK', 'socket_listen(port, backlog) 一个调用，再 fcntl 设 O_NONBLOCK'),
+        ('接受', 'accept4(…, SOCK_NONBLOCK) 循环到 EAGAIN', 'socket_accept 循环到 -1，每个新 fd 再 fcntl'),
+        ('触发方式', '常用 EPOLLET：每次通知必须读 / 写到 EAGAIN', 'LT：读不完、写不完都会再报，逻辑更简单'),
+        ('写满', 'write 返回 EAGAIN 时 MOD 加 EPOLLOUT', '只在发送队列（8 KiB）满时 MOD 成 EPOLLOUT，写完 MOD 回 EPOLLIN'),
+        ('关闭', 'close(fd)：最后一个引用消失时内核自动摘除', 'DEL 再 close；只 close 也会自动摘除（本次改动后）'),
+        ('错误', 'errno 区分 EAGAIN / EINTR / ECONNRESET', '只返回 -1，非阻塞时当作“暂时没有”'),
+        ('找连接', '常把 data.ptr 指向连接结构，O(1)', 'data.fd + conn_of() 在 56 个槽里线性找'),
+        ('上限', 'ulimit -n、内存，可到数十万', 'NOFILE 64 → MAXCONN 56；TCP 表 NTCP 48（监听占一个）'),
+    ]
+    for i, (a, b, c) in enumerate(rows):
+        yy = y + 68 + i * 21
+        s.text(32, yy, a, size=11.5)
+        s.text(190, yy, b, size=11.5, fill=LNX)
+        s.text(720, yy, c, size=11.5, fill=XV6)
+    y += 250
+
+    # -- sequence diagram
+    py = y
+    panel_idx = len(s.out)
+    s.text(32, py + 24, '很多客户同时连进来：一次完整的通信过程（xv6，Linux 的顺序相同）', bold=True, size=14)
+    L = {'cli': 95, 'tcp': 295, 'ep': 545, 'proc': 830}
+    heads = [('cli', '客户端 × N', 'curl，keep-alive', '#555'),
+             ('tcp', '内核 TCP', 'net.c，kworker 里收包', '#555'),
+             ('ep', 'epoll 实例', '源哈希 / 就绪队列 / 红黑树', READY),
+             ('proc', 'epollweb 进程', '单线程', XV6)]
+    for k, t, sub, c in heads:
+        x = L[k]
+        s.rect(x - 78, py + 36, 156, 40, fill='#fff', stroke=c, sw=1.4)
+        s.text(x, py + 53, t, size=12, bold=True, anchor='middle', fill=c)
+        s.text(x, py + 69, sub, size=10, anchor='middle', fill='#666')
+    life_idx = len(s.out)
+
+    def arrow(a, b, yy, label, color='#555'):
+        xa, xb = L[a], L[b]
+        d = 6 if xb > xa else -6
+        s.line(xa + d, yy, xb - d, yy, color=color, sw=1.4)
+        s.text((xa + xb) / 2, yy - 5, label, size=10.5, fill=color, anchor='middle')
+
+    def note(k, yy, lines, color, fill='#fff', w=236):
+        x = L[k] - w / 2
+        h = 6 + 15 * len(lines)
+        s.rect(x, yy, w, h, fill=fill, stroke=color, rx=4)
+        for i, t in enumerate(lines):
+            s.text(x + 7, yy + 15 + i * 15, t, size=10.5, fill=color if color != '#999' else '#333')
+        return h
+
+    def bar(y1, y2, color, label=None, sub=()):
+        x = L['proc']
+        s.add(f'<rect x="{x - 5}" y="{y1}" width="10" height="{y2 - y1}" fill="{color}" opacity="0.8"/>')
+        if label:
+            s.text(x + 12, y1 + 15, label, size=10.5 if color == RED else 11, bold=True,
+                   mono=color != RED, fill=RED if color == RED else XV6)
+            for i, t in enumerate(sub):
+                s.text(x + 12, y1 + 31 + i * 15, t, size=10.5, fill='#444')
+
+    c = py + 92
+    t0 = c
+    arrow('cli', 'tcp', c + 12, '① N 个连接同时 SYN')
+    c += 18 + note('tcp', c + 18, ['握手完成，排进监听 socket', '的 accept 队列（backlog）'], '#999', w=200)
+    c += 18
+    arrow('tcp', 'ep', c, 'tcp_epollnotify(监听)', HASH)
+    c += 6 + note('ep', c + 6, ['源哈希找到 lfd 的 epitem', '→ 就绪队列 [lfd] → wakeup(ep)'], READY, '#fffbe6')
+    c += 20
+    arrow('ep', 'proc', c, '② 返回 1 个事件：lfd', READY)
+    bar(t0, c, RED, '睡在 epoll_wait(-1)')
+    t0 = c
+    c += 40
+    arrow('proc', 'ep', c, 'socket_accept × N 直到 -1，每个 epoll_ctl(ADD)', TREE)
+    c += 6 + note('ep', c + 6, ['红黑树插入 N 次，每次 O(log n)', '同时挂进源哈希，入队一次'], TREE, '#eaf6ee')
+    c += 12
+    bar(t0, c, TREE, 'accept_all()')
+    t0 = c
+    c += 20
+    arrow('cli', 'tcp', c, '③ 若干连接发 GET')
+    c += 24
+    arrow('tcp', 'ep', c, 'tcp_epollnotify(c) × k', HASH)
+    c += 6 + note('ep', c + 6, ['就绪队列 [c7, c3, c12, …]', '不查树：通知走源哈希'], READY, '#fffbe6')
+    c += 20
+    arrow('ep', 'proc', c, '④ 一次返回 k 个（实测最多 39）', READY)
+    bar(t0, c, RED, '睡在 epoll_wait(-1)')
+    t0 = c
+    c += 30
+    arrow('proc', 'tcp', c, 'read 到 -1 → parse → write → 发送队列', '#555')
+    c += 22
+    arrow('tcp', 'cli', c, 'HTTP/1.1 200 OK', '#555')
+    c += 6 + note('tcp', c + 6, ['/big：发送队列 8 KiB 满，', 'write 返回 -1'], '#999', w=200)
+    c += 22
+    arrow('proc', 'ep', c, '⑤ watch(c, EPOLLOUT) = epoll_ctl(MOD)', TREE)
+    c += 6 + note('ep', c + 6, ['红黑树查找 O(log n)，改 events'], TREE, '#eaf6ee')
+    c += 8
+    bar(t0, c, TREE, 'service() × k', ['read / parse / write'])
+    t0 = c
+    c += 22
+    arrow('tcp', 'ep', c, '对端 ACK，队列腾出空间 → notify', HASH)
+    c += 22
+    arrow('ep', 'proc', c, 'EPOLLOUT', READY)
+    bar(t0, c, RED, '睡')
+    t0 = c
+    c += 22
+    arrow('proc', 'tcp', c, '写剩下的；watch(c, EPOLLIN) = MOD', '#555')
+    c += 8
+    bar(t0, c, TREE)
+    t0 = c
+    c += 22
+    arrow('cli', 'tcp', c, '⑥ 客户端关闭：FIN')
+    c += 22
+    arrow('tcp', 'ep', c, 'notify', HASH)
+    c += 22
+    arrow('ep', 'proc', c, 'EPOLLIN', READY)
+    bar(t0, c, RED, '睡')
+    t0 = c
+    c += 22
+    arrow('proc', 'ep', c, 'read 返回 0 → drop()：epoll_ctl(DEL) + close', TREE)
+    c += 6 + note('ep', c + 6, ['rb_erase、出源哈希、kfree'], TREE, '#eaf6ee', w=200)
+    c += 6
+    bar(t0, c, TREE)
+    bar(c, c + 26, RED, '回到 epoll_wait(-1)')
+    c += 40
+    ph = c - py
+    for k in L:
+        s.out.insert(life_idx, f'<line x1="{L[k]}" y1="{py + 76}" x2="{L[k]}" y2="{c - 8}" '
+                               f'stroke="#bbb" stroke-width="1" stroke-dasharray="3,3"/>')
+    s.out.insert(panel_idx, f'<rect x="20" y="{py}" width="930" height="{ph}" rx="8" '
+                            f'fill="#fafafa" stroke="#999" stroke-width="1"/>')
+
+    # -- red-black tree panel
+    x0 = 970
+    s.rect(x0, py, 410, ph, fill='#f1f9f3', stroke=TREE, rx=8)
+    s.text(x0 + 14, py + 24, '红黑树在这里做什么', bold=True, size=14, fill=TREE)
+    s.text(x0 + 14, py + 44, '接受 6 个连接后的树（键 = (file, fd)）', size=11, fill='#444')
+    nodes = [(x0 + 205, py + 60, 'fd 7', 'B'),
+             (x0 + 105, py + 118, 'fd 3 lfd', 'B'), (x0 + 305, py + 118, 'fd 9', 'B'),
+             (x0 + 55, py + 176, 'fd 5', 'R'), (x0 + 155, py + 176, 'fd 6', 'R'),
+             (x0 + 255, py + 176, 'fd 8', 'R'), (x0 + 355, py + 176, 'fd 10', 'R')]
+    for (xa, ya, _, _), (xb, yb2, _, _) in [(nodes[0], nodes[1]), (nodes[0], nodes[2]),
+                                            (nodes[1], nodes[3]), (nodes[1], nodes[4]),
+                                            (nodes[2], nodes[5]), (nodes[2], nodes[6])]:
+        s.line(xa, ya + 30, xb, yb2, color=TREE, arrow=False, sw=1.5)
+    for xn, yn, t, c in nodes:
+        col = '#2b2b2b' if c == 'B' else RED
+        s.rect(xn - 40, yn, 80, 30, fill=col, stroke=col, rx=15)
+        s.text(xn, yn + 20, t, size=11, fill='#fff', bold=True, anchor='middle', mono=True)
+    s.text(x0 + 14, py + 230, '图中按 fd 排只是示意；实际按 file 指针，再按 fd。', size=10.5, fill='#666')
+
+    items = [
+        ('用到树', TREE, [
+            'ADD：accept_all 每接一个连接插入一次（测试 41 次）',
+            'MOD：watch() 在 EPOLLIN 和 EPOLLOUT 之间切换',
+            'DEL：drop() 里 rb_erase；只 close 也会查树摘除',
+        ]),
+        ('不用树', READY, [
+            '事件到达：按源哈希找 epitem，挂就绪队列',
+            'epoll_wait：只摘就绪队列，259 次 wait 没碰过树',
+        ]),
+        ('为什么要树', KERN, [
+            'n 个监视项，树高 ≤ 2·log2(n+1)：41 项最多比较约 10 次',
+            '旧实现是 16 个槽的数组，40 个连接根本放不下',
+            'ctl 要按 (file, fd) 查重、查找、删除，树让它不随 n 线性变慢',
+        ]),
+        ('Linux 相同', LNX, [
+            'ep_find() 只在 epoll_ctl 里查红黑树；事件由源的 wait queue',
+            '回调 ep_poll_callback 挂进 rdllist，epoll_wait 也只看 rdllist',
+        ]),
+        ('测试里树的大小', '#555', [
+            '开始 1 个（lfd）→ 40 个连接同时打开时 41 个',
+            '→ 客户端全部关闭、drop() 之后回到 1 个',
+            '一次 epoll_wait 最多返回过 39 个事件（/stats 的 maxbatch）',
+        ]),
+        ('用户态那张表', XV6, [
+            'conn_of() 在 epollweb 自己的 conns[56] 里线性找，',
+            '和内核的树无关；Linux 程序常用 data.ptr 省掉这一步',
+        ]),
+    ]
+    yy = py + 256
+    for h, c, ls in items:
+        s.text(x0 + 14, yy, h, size=12.5, bold=True, fill=c)
+        yy += 18
+        for t in ls:
+            s.text(x0 + 22, yy, '· ' + t, size=10.8, fill='#333')
+            yy += 17
+        yy += 8
+
+    # -- blocking strip
+    y = py + ph + 16
+    s.rect(20, y, 1360, 150, fill='#fdecea', stroke=RED, rx=8)
+    s.text(32, y + 24, '哪里阻塞', bold=True, size=14, fill=RED)
+    cols3 = [
+        (32, RED, '会阻塞（进程睡眠）', [
+            'epoll_wait(epfd, …, -1)：两边都只有这一处',
+            'xv6 睡在 sleep(ep, &ep->lock)；Linux 睡在 ep->wq 上',
+            '被通知入队、kill、超时或 epoll 关闭叫醒',
+        ]),
+        (480, TREE, '不阻塞，立即返回', [
+            'accept4 / socket_accept：没有连接 → EAGAIN / -1',
+            'read：没有数据 → EAGAIN / -1；对端关闭 → 0',
+            'write：发送队列满 → EAGAIN / -1，改等 EPOLLOUT',
+            'epoll_ctl：只可能很短地等 ep->mtx',
+        ]),
+        (930, KERN, '容易踩的坑', [
+            '忘了 O_NONBLOCK：accept_all 最后一次 socket_accept',
+            '会睡住，整个单线程服务器卡死，别的连接都没人管',
+            'ET 没读到 EAGAIN：剩下的数据不会再通知',
+            'xv6 没有 select；poll() 每 100 ms 轮询一遍',
+        ]),
+    ]
+    for x, c, h, ls in cols3:
+        s.text(x, y + 50, h, size=12.5, bold=True, fill=c)
+        for i, t in enumerate(ls):
+            s.text(x, y + 72 + i * 18, t, size=11, fill='#333')
+    s.h = y + 166
+    return s.render().replace('<svg xmlns=', '<svg xml:space="preserve" xmlns=', 1)
+
+
 def main():
     os.makedirs(IMG, exist_ok=True)
     figs = {'epoll-structures': structures(), 'epoll-flows': flows(),
-            'epoll-blocking-locks': blocking()}
+            'epoll-blocking-locks': blocking(), 'epoll-webserver': webserver()}
     for name, svg in figs.items():
         path = os.path.join(IMG, name + '.svg')
         with open(path, 'w', encoding='utf-8') as f:

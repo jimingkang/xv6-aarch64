@@ -1,0 +1,244 @@
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1675" width="1400" height="1675">
+<defs><marker id="a555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="a1e8449" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1e8449"/></marker><marker id="ab7950b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b7950b"/></marker><marker id="a2c6fb7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c6fb7"/></marker><marker id="ac97a12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c97a12"/></marker><marker id="ac0392b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+<rect x="0" y="0" width="1400" height="1675" fill="#fff"/>
+<text x="20" y="30" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="17" fill="#222" text-anchor="start" font-weight="bold">epoll web 服务器：Linux 的典型写法与 xv6 的 user/epollweb.c——接受大量连接的通信逻辑、红黑树的作用、哪里阻塞</text>
+<rect x="20" y="48" width="670" height="367" rx="6" fill="#fbfbfb" stroke="#34495e" stroke-width="1.5"/>
+<rect x="20" y="48" width="670" height="26" rx="6" fill="#34495e"/>
+<text x="32" y="66" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#fff" text-anchor="start" font-weight="bold">Linux 典型写法（非阻塞 + ET，与 man 7 epoll 的示例同一结构）</text>
+<text x="32" y="94" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">lfd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);</text>
+<text x="32" y="111" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">bind(lfd, &amp;addr, sizeof addr);  listen(lfd, SOMAXCONN);</text>
+<text x="32" y="128" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">epfd = epoll_create1(0);</text>
+<text x="32" y="145" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">ev.events = EPOLLIN;  ev.data.fd = lfd;</text>
+<rect x="24" y="150" width="662" height="16" fill="#eaf6ee"/>
+<text x="32" y="162" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">epoll_ctl(epfd, EPOLL_CTL_ADD, lfd, &amp;ev);</text>
+<text x="680" y="162" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#1e8449" text-anchor="end" font-weight="bold">← 红黑树插入</text>
+<text x="32" y="179" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">for(;;){</text>
+<rect x="24" y="184" width="662" height="16" fill="#fdecea"/>
+<text x="32" y="196" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">  n = epoll_wait(epfd, events, MAX, -1);</text>
+<text x="680" y="196" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#c0392b" text-anchor="end" font-weight="bold">← 唯一阻塞</text>
+<text x="32" y="213" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">  for(i = 0; i &lt; n; i++){</text>
+<text x="32" y="230" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">    if(events[i].data.fd == lfd){</text>
+<text x="32" y="247" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">      while((c = accept4(lfd, 0, 0, SOCK_NONBLOCK)) &gt;= 0){</text>
+<text x="32" y="264" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">        ev.events = EPOLLIN | EPOLLET;  ev.data.fd = c;</text>
+<rect x="24" y="269" width="662" height="16" fill="#eaf6ee"/>
+<text x="32" y="281" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">        epoll_ctl(epfd, EPOLL_CTL_ADD, c, &amp;ev);</text>
+<text x="680" y="281" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#1e8449" text-anchor="end" font-weight="bold">← 红黑树插入</text>
+<text x="32" y="298" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">      }                      // errno == EAGAIN：队列空了</text>
+<text x="32" y="315" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">    } else {</text>
+<text x="32" y="332" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">      // ET：必须 read 到 EAGAIN，否则剩下的不再通知</text>
+<rect x="24" y="337" width="662" height="16" fill="#eaf6ee"/>
+<text x="32" y="349" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">      handle(events[i].data.fd);   // 写满时 MOD 加 EPOLLOUT</text>
+<text x="680" y="349" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#1e8449" text-anchor="end" font-weight="bold">← MOD：查树</text>
+<text x="32" y="366" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">    }                        // 对端关闭：close(fd) 自动摘除</text>
+<text x="32" y="383" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">  }</text>
+<text x="32" y="400" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">}</text>
+<rect x="710" y="48" width="670" height="350" rx="6" fill="#fbfbfb" stroke="#c97a12" stroke-width="1.5"/>
+<rect x="710" y="48" width="670" height="26" rx="6" fill="#c97a12"/>
+<text x="722" y="66" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#fff" text-anchor="start" font-weight="bold">xv6：user/epollweb.c（单进程、非阻塞、LT、keep-alive）</text>
+<text x="722" y="94" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">lfd = socket_listen(port, 16);  set_nonblocking(lfd);</text>
+<text x="722" y="111" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">epfd = epoll_create();</text>
+<text x="722" y="128" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">ev.events = EPOLLIN;  ev.data.fd = lfd;</text>
+<rect x="714" y="133" width="662" height="16" fill="#eaf6ee"/>
+<text x="722" y="145" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">epoll_ctl(epfd, EPOLL_CTL_ADD, lfd, &amp;ev);</text>
+<text x="1370" y="145" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#1e8449" text-anchor="end" font-weight="bold">← 红黑树插入</text>
+<text x="722" y="162" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">for(;;){</text>
+<rect x="714" y="167" width="662" height="16" fill="#fdecea"/>
+<text x="722" y="179" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">  n = epoll_wait(epfd, events, 64, -1);</text>
+<text x="1370" y="179" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#c0392b" text-anchor="end" font-weight="bold">← 唯一阻塞</text>
+<text x="722" y="196" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">  for(i = 0; i &lt; n; i++){</text>
+<text x="722" y="213" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">    if(events[i].data.fd == lfd){ accept_all(); continue; }</text>
+<text x="722" y="230" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">    c = conn_of(events[i].data.fd);   // 56 个槽线性找</text>
+<text x="722" y="247" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">    r = service(c, events[i].events);</text>
+<rect x="714" y="252" width="662" height="16" fill="#eaf6ee"/>
+<text x="722" y="264" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">    if(r &lt;= 0) drop(c);        // DEL + close</text>
+<text x="1370" y="264" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#1e8449" text-anchor="end" font-weight="bold">← DEL：rb_erase</text>
+<text x="722" y="281" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">  }</text>
+<text x="722" y="298" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">}</text>
+<text x="722" y="315" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">accept_all: while((fd = socket_accept(lfd)) &gt;= 0){</text>
+<rect x="714" y="320" width="662" height="16" fill="#eaf6ee"/>
+<text x="722" y="332" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">    set_nonblocking(fd);  epoll_ctl(ADD, fd, EPOLLIN); }</text>
+<text x="1370" y="332" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#1e8449" text-anchor="end" font-weight="bold">← 红黑树插入</text>
+<text x="722" y="349" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">service: read 到 -1 → parse 出完整请求 → write 到 -1</text>
+<rect x="714" y="354" width="662" height="16" fill="#eaf6ee"/>
+<text x="722" y="366" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">    watch(c, 还没写完 ? EPOLLOUT : EPOLLIN);</text>
+<text x="1370" y="366" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#1e8449" text-anchor="end" font-weight="bold">← MOD：查树</text>
+<text x="722" y="383" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start">    // LT：没读完的数据下次 epoll_wait 还会报</text>
+<rect x="20" y="431" width="1360" height="236" rx="6" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="32" y="453" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="14" fill="#222" text-anchor="start" font-weight="bold">两边的差别</text>
+<text x="32" y="477" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start" font-weight="bold">项目</text>
+<text x="190" y="477" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start" font-weight="bold">Linux 典型写法</text>
+<text x="720" y="477" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start" font-weight="bold">xv6 epollweb</text>
+<text x="32" y="499" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">监听</text>
+<text x="190" y="499" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#34495e" text-anchor="start">socket + bind + listen，SOCK_NONBLOCK</text>
+<text x="720" y="499" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#c97a12" text-anchor="start">socket_listen(port, backlog) 一个调用，再 fcntl 设 O_NONBLOCK</text>
+<text x="32" y="520" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">接受</text>
+<text x="190" y="520" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#34495e" text-anchor="start">accept4(…, SOCK_NONBLOCK) 循环到 EAGAIN</text>
+<text x="720" y="520" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#c97a12" text-anchor="start">socket_accept 循环到 -1，每个新 fd 再 fcntl</text>
+<text x="32" y="541" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">触发方式</text>
+<text x="190" y="541" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#34495e" text-anchor="start">常用 EPOLLET：每次通知必须读 / 写到 EAGAIN</text>
+<text x="720" y="541" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#c97a12" text-anchor="start">LT：读不完、写不完都会再报，逻辑更简单</text>
+<text x="32" y="562" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">写满</text>
+<text x="190" y="562" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#34495e" text-anchor="start">write 返回 EAGAIN 时 MOD 加 EPOLLOUT</text>
+<text x="720" y="562" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#c97a12" text-anchor="start">只在发送队列（8 KiB）满时 MOD 成 EPOLLOUT，写完 MOD 回 EPOLLIN</text>
+<text x="32" y="583" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">关闭</text>
+<text x="190" y="583" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#34495e" text-anchor="start">close(fd)：最后一个引用消失时内核自动摘除</text>
+<text x="720" y="583" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#c97a12" text-anchor="start">DEL 再 close；只 close 也会自动摘除（本次改动后）</text>
+<text x="32" y="604" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">错误</text>
+<text x="190" y="604" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#34495e" text-anchor="start">errno 区分 EAGAIN / EINTR / ECONNRESET</text>
+<text x="720" y="604" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#c97a12" text-anchor="start">只返回 -1，非阻塞时当作“暂时没有”</text>
+<text x="32" y="625" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">找连接</text>
+<text x="190" y="625" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#34495e" text-anchor="start">常把 data.ptr 指向连接结构，O(1)</text>
+<text x="720" y="625" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#c97a12" text-anchor="start">data.fd + conn_of() 在 56 个槽里线性找</text>
+<text x="32" y="646" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">上限</text>
+<text x="190" y="646" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#34495e" text-anchor="start">ulimit -n、内存，可到数十万</text>
+<text x="720" y="646" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#c97a12" text-anchor="start">NOFILE 64 → MAXCONN 56；TCP 表 NTCP 48（监听占一个）</text>
+<rect x="20" y="681" width="930" height="812" rx="8" fill="#fafafa" stroke="#999" stroke-width="1"/>
+<text x="32" y="705" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="14" fill="#222" text-anchor="start" font-weight="bold">很多客户同时连进来：一次完整的通信过程（xv6，Linux 的顺序相同）</text>
+<rect x="17" y="717" width="156" height="40" rx="5" fill="#fff" stroke="#555" stroke-width="1.4"/>
+<text x="95" y="734" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#555" text-anchor="middle" font-weight="bold">客户端 × N</text>
+<text x="95" y="750" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#666" text-anchor="middle">curl，keep-alive</text>
+<rect x="217" y="717" width="156" height="40" rx="5" fill="#fff" stroke="#555" stroke-width="1.4"/>
+<text x="295" y="734" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#555" text-anchor="middle" font-weight="bold">内核 TCP</text>
+<text x="295" y="750" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#666" text-anchor="middle">net.c，kworker 里收包</text>
+<rect x="467" y="717" width="156" height="40" rx="5" fill="#fff" stroke="#b7950b" stroke-width="1.4"/>
+<text x="545" y="734" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#b7950b" text-anchor="middle" font-weight="bold">epoll 实例</text>
+<text x="545" y="750" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#666" text-anchor="middle">源哈希 / 就绪队列 / 红黑树</text>
+<rect x="752" y="717" width="156" height="40" rx="5" fill="#fff" stroke="#c97a12" stroke-width="1.4"/>
+<text x="830" y="734" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">epollweb 进程</text>
+<text x="830" y="750" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#666" text-anchor="middle">单线程</text>
+<line x1="830" y1="757" x2="830" y2="1485" stroke="#bbb" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="545" y1="757" x2="545" y2="1485" stroke="#bbb" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="295" y1="757" x2="295" y2="1485" stroke="#bbb" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="95" y1="757" x2="95" y2="1485" stroke="#bbb" stroke-width="1" stroke-dasharray="3,3"/>
+<line x1="101" y1="785" x2="289" y2="785" stroke="#555" stroke-width="1.4" marker-end="url(#a555)"/>
+<text x="195.0" y="780" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle">① N 个连接同时 SYN</text>
+<rect x="195.0" y="791" width="200" height="36" rx="4" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="202.0" y="806" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">握手完成，排进监听 socket</text>
+<text x="202.0" y="821" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">的 accept 队列（backlog）</text>
+<line x1="301" y1="845" x2="539" y2="845" stroke="#2c6fb7" stroke-width="1.4" marker-end="url(#a2c6fb7)"/>
+<text x="420.0" y="840" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#2c6fb7" text-anchor="middle">tcp_epollnotify(监听)</text>
+<rect x="427.0" y="851" width="236" height="36" rx="4" fill="#fffbe6" stroke="#b7950b" stroke-width="1"/>
+<text x="434.0" y="866" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#b7950b" text-anchor="start">源哈希找到 lfd 的 epitem</text>
+<text x="434.0" y="881" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#b7950b" text-anchor="start">→ 就绪队列 [lfd] → wakeup(ep)</text>
+<line x1="551" y1="907" x2="824" y2="907" stroke="#b7950b" stroke-width="1.4" marker-end="url(#ab7950b)"/>
+<text x="687.5" y="902" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#b7950b" text-anchor="middle">② 返回 1 个事件：lfd</text>
+<rect x="825" y="773" width="10" height="134" fill="#c0392b" opacity="0.8"/>
+<text x="842" y="788" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#c0392b" text-anchor="start" font-weight="bold">睡在 epoll_wait(-1)</text>
+<line x1="824" y1="947" x2="551" y2="947" stroke="#1e8449" stroke-width="1.4" marker-end="url(#a1e8449)"/>
+<text x="687.5" y="942" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#1e8449" text-anchor="middle">socket_accept × N 直到 -1，每个 epoll_ctl(ADD)</text>
+<rect x="427.0" y="953" width="236" height="36" rx="4" fill="#eaf6ee" stroke="#1e8449" stroke-width="1"/>
+<text x="434.0" y="968" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#1e8449" text-anchor="start">红黑树插入 N 次，每次 O(log n)</text>
+<text x="434.0" y="983" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#1e8449" text-anchor="start">同时挂进源哈希，入队一次</text>
+<rect x="825" y="907" width="10" height="94" fill="#1e8449" opacity="0.8"/>
+<text x="842" y="922" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">accept_all()</text>
+<line x1="101" y1="1021" x2="289" y2="1021" stroke="#555" stroke-width="1.4" marker-end="url(#a555)"/>
+<text x="195.0" y="1016" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle">③ 若干连接发 GET</text>
+<line x1="301" y1="1045" x2="539" y2="1045" stroke="#2c6fb7" stroke-width="1.4" marker-end="url(#a2c6fb7)"/>
+<text x="420.0" y="1040" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#2c6fb7" text-anchor="middle">tcp_epollnotify(c) × k</text>
+<rect x="427.0" y="1051" width="236" height="36" rx="4" fill="#fffbe6" stroke="#b7950b" stroke-width="1"/>
+<text x="434.0" y="1066" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#b7950b" text-anchor="start">就绪队列 [c7, c3, c12, …]</text>
+<text x="434.0" y="1081" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#b7950b" text-anchor="start">不查树：通知走源哈希</text>
+<line x1="551" y1="1107" x2="824" y2="1107" stroke="#b7950b" stroke-width="1.4" marker-end="url(#ab7950b)"/>
+<text x="687.5" y="1102" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#b7950b" text-anchor="middle">④ 一次返回 k 个（实测最多 39）</text>
+<rect x="825" y="1001" width="10" height="106" fill="#c0392b" opacity="0.8"/>
+<text x="842" y="1016" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#c0392b" text-anchor="start" font-weight="bold">睡在 epoll_wait(-1)</text>
+<line x1="824" y1="1137" x2="301" y2="1137" stroke="#555" stroke-width="1.4" marker-end="url(#a555)"/>
+<text x="562.5" y="1132" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle">read 到 -1 → parse → write → 发送队列</text>
+<line x1="289" y1="1159" x2="101" y2="1159" stroke="#555" stroke-width="1.4" marker-end="url(#a555)"/>
+<text x="195.0" y="1154" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle">HTTP/1.1 200 OK</text>
+<rect x="195.0" y="1165" width="200" height="36" rx="4" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="202.0" y="1180" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">/big：发送队列 8 KiB 满，</text>
+<text x="202.0" y="1195" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">write 返回 -1</text>
+<line x1="824" y1="1223" x2="551" y2="1223" stroke="#1e8449" stroke-width="1.4" marker-end="url(#a1e8449)"/>
+<text x="687.5" y="1218" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#1e8449" text-anchor="middle">⑤ watch(c, EPOLLOUT) = epoll_ctl(MOD)</text>
+<rect x="427.0" y="1229" width="236" height="21" rx="4" fill="#eaf6ee" stroke="#1e8449" stroke-width="1"/>
+<text x="434.0" y="1244" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#1e8449" text-anchor="start">红黑树查找 O(log n)，改 events</text>
+<rect x="825" y="1107" width="10" height="151" fill="#1e8449" opacity="0.8"/>
+<text x="842" y="1122" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">service() × k</text>
+<text x="842" y="1138" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#444" text-anchor="start">read / parse / write</text>
+<line x1="301" y1="1280" x2="539" y2="1280" stroke="#2c6fb7" stroke-width="1.4" marker-end="url(#a2c6fb7)"/>
+<text x="420.0" y="1275" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#2c6fb7" text-anchor="middle">对端 ACK，队列腾出空间 → notify</text>
+<line x1="551" y1="1302" x2="824" y2="1302" stroke="#b7950b" stroke-width="1.4" marker-end="url(#ab7950b)"/>
+<text x="687.5" y="1297" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#b7950b" text-anchor="middle">EPOLLOUT</text>
+<rect x="825" y="1258" width="10" height="44" fill="#c0392b" opacity="0.8"/>
+<text x="842" y="1273" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#c0392b" text-anchor="start" font-weight="bold">睡</text>
+<line x1="824" y1="1324" x2="301" y2="1324" stroke="#555" stroke-width="1.4" marker-end="url(#a555)"/>
+<text x="562.5" y="1319" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle">写剩下的；watch(c, EPOLLIN) = MOD</text>
+<rect x="825" y="1302" width="10" height="30" fill="#1e8449" opacity="0.8"/>
+<line x1="101" y1="1354" x2="289" y2="1354" stroke="#555" stroke-width="1.4" marker-end="url(#a555)"/>
+<text x="195.0" y="1349" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle">⑥ 客户端关闭：FIN</text>
+<line x1="301" y1="1376" x2="539" y2="1376" stroke="#2c6fb7" stroke-width="1.4" marker-end="url(#a2c6fb7)"/>
+<text x="420.0" y="1371" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#2c6fb7" text-anchor="middle">notify</text>
+<line x1="551" y1="1398" x2="824" y2="1398" stroke="#b7950b" stroke-width="1.4" marker-end="url(#ab7950b)"/>
+<text x="687.5" y="1393" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#b7950b" text-anchor="middle">EPOLLIN</text>
+<rect x="825" y="1332" width="10" height="66" fill="#c0392b" opacity="0.8"/>
+<text x="842" y="1347" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#c0392b" text-anchor="start" font-weight="bold">睡</text>
+<line x1="824" y1="1420" x2="551" y2="1420" stroke="#1e8449" stroke-width="1.4" marker-end="url(#a1e8449)"/>
+<text x="687.5" y="1415" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#1e8449" text-anchor="middle">read 返回 0 → drop()：epoll_ctl(DEL) + close</text>
+<rect x="445.0" y="1426" width="200" height="21" rx="4" fill="#eaf6ee" stroke="#1e8449" stroke-width="1"/>
+<text x="452.0" y="1441" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#1e8449" text-anchor="start">rb_erase、出源哈希、kfree</text>
+<rect x="825" y="1398" width="10" height="55" fill="#1e8449" opacity="0.8"/>
+<rect x="825" y="1453" width="10" height="26" fill="#c0392b" opacity="0.8"/>
+<text x="842" y="1468" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#c0392b" text-anchor="start" font-weight="bold">回到 epoll_wait(-1)</text>
+<rect x="970" y="681" width="410" height="812" rx="8" fill="#f1f9f3" stroke="#1e8449" stroke-width="1"/>
+<text x="984" y="705" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="14" fill="#1e8449" text-anchor="start" font-weight="bold">红黑树在这里做什么</text>
+<text x="984" y="725" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">接受 6 个连接后的树（键 = (file, fd)）</text>
+<line x1="1175" y1="771" x2="1075" y2="799" stroke="#1e8449" stroke-width="1.5"/>
+<line x1="1175" y1="771" x2="1275" y2="799" stroke="#1e8449" stroke-width="1.5"/>
+<line x1="1075" y1="829" x2="1025" y2="857" stroke="#1e8449" stroke-width="1.5"/>
+<line x1="1075" y1="829" x2="1125" y2="857" stroke="#1e8449" stroke-width="1.5"/>
+<line x1="1275" y1="829" x2="1225" y2="857" stroke="#1e8449" stroke-width="1.5"/>
+<line x1="1275" y1="829" x2="1325" y2="857" stroke="#1e8449" stroke-width="1.5"/>
+<rect x="1135" y="741" width="80" height="30" rx="15" fill="#2b2b2b" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1175" y="761" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">fd 7</text>
+<rect x="1035" y="799" width="80" height="30" rx="15" fill="#2b2b2b" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1075" y="819" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">fd 3 lfd</text>
+<rect x="1235" y="799" width="80" height="30" rx="15" fill="#2b2b2b" stroke="#2b2b2b" stroke-width="1"/>
+<text x="1275" y="819" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">fd 9</text>
+<rect x="985" y="857" width="80" height="30" rx="15" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<text x="1025" y="877" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">fd 5</text>
+<rect x="1085" y="857" width="80" height="30" rx="15" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<text x="1125" y="877" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">fd 6</text>
+<rect x="1185" y="857" width="80" height="30" rx="15" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<text x="1225" y="877" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">fd 8</text>
+<rect x="1285" y="857" width="80" height="30" rx="15" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<text x="1325" y="877" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">fd 10</text>
+<text x="984" y="911" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#666" text-anchor="start">图中按 fd 排只是示意；实际按 file 指针，再按 fd。</text>
+<text x="984" y="937" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#1e8449" text-anchor="start" font-weight="bold">用到树</text>
+<text x="992" y="955" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· ADD：accept_all 每接一个连接插入一次（测试 41 次）</text>
+<text x="992" y="972" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· MOD：watch() 在 EPOLLIN 和 EPOLLOUT 之间切换</text>
+<text x="992" y="989" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· DEL：drop() 里 rb_erase；只 close 也会查树摘除</text>
+<text x="984" y="1014" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#b7950b" text-anchor="start" font-weight="bold">不用树</text>
+<text x="992" y="1032" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 事件到达：按源哈希找 epitem，挂就绪队列</text>
+<text x="992" y="1049" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· epoll_wait：只摘就绪队列，259 次 wait 没碰过树</text>
+<text x="984" y="1074" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#c97a12" text-anchor="start" font-weight="bold">为什么要树</text>
+<text x="992" y="1092" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· n 个监视项，树高 ≤ 2·log2(n+1)：41 项最多比较约 10 次</text>
+<text x="992" y="1109" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 旧实现是 16 个槽的数组，40 个连接根本放不下</text>
+<text x="992" y="1126" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· ctl 要按 (file, fd) 查重、查找、删除，树让它不随 n 线性变慢</text>
+<text x="984" y="1151" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#34495e" text-anchor="start" font-weight="bold">Linux 相同</text>
+<text x="992" y="1169" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· ep_find() 只在 epoll_ctl 里查红黑树；事件由源的 wait queue</text>
+<text x="992" y="1186" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 回调 ep_poll_callback 挂进 rdllist，epoll_wait 也只看 rdllist</text>
+<text x="984" y="1211" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#555" text-anchor="start" font-weight="bold">测试里树的大小</text>
+<text x="992" y="1229" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 开始 1 个（lfd）→ 40 个连接同时打开时 41 个</text>
+<text x="992" y="1246" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· → 客户端全部关闭、drop() 之后回到 1 个</text>
+<text x="992" y="1263" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 一次 epoll_wait 最多返回过 39 个事件（/stats 的 maxbatch）</text>
+<text x="984" y="1288" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#c97a12" text-anchor="start" font-weight="bold">用户态那张表</text>
+<text x="992" y="1306" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· conn_of() 在 epollweb 自己的 conns[56] 里线性找，</text>
+<text x="992" y="1323" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 和内核的树无关；Linux 程序常用 data.ptr 省掉这一步</text>
+<rect x="20" y="1509" width="1360" height="150" rx="8" fill="#fdecea" stroke="#c0392b" stroke-width="1"/>
+<text x="32" y="1533" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="14" fill="#c0392b" text-anchor="start" font-weight="bold">哪里阻塞</text>
+<text x="32" y="1559" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#c0392b" text-anchor="start" font-weight="bold">会阻塞（进程睡眠）</text>
+<text x="32" y="1581" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">epoll_wait(epfd, …, -1)：两边都只有这一处</text>
+<text x="32" y="1599" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">xv6 睡在 sleep(ep, &amp;ep-&gt;lock)；Linux 睡在 ep-&gt;wq 上</text>
+<text x="32" y="1617" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">被通知入队、kill、超时或 epoll 关闭叫醒</text>
+<text x="480" y="1559" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#1e8449" text-anchor="start" font-weight="bold">不阻塞，立即返回</text>
+<text x="480" y="1581" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">accept4 / socket_accept：没有连接 → EAGAIN / -1</text>
+<text x="480" y="1599" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">read：没有数据 → EAGAIN / -1；对端关闭 → 0</text>
+<text x="480" y="1617" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">write：发送队列满 → EAGAIN / -1，改等 EPOLLOUT</text>
+<text x="480" y="1635" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">epoll_ctl：只可能很短地等 ep-&gt;mtx</text>
+<text x="930" y="1559" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#c97a12" text-anchor="start" font-weight="bold">容易踩的坑</text>
+<text x="930" y="1581" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">忘了 O_NONBLOCK：accept_all 最后一次 socket_accept</text>
+<text x="930" y="1599" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">会睡住，整个单线程服务器卡死，别的连接都没人管</text>
+<text x="930" y="1617" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">ET 没读到 EAGAIN：剩下的数据不会再通知</text>
+<text x="930" y="1635" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">xv6 没有 select；poll() 每 100 ms 轮询一遍</text>
+</svg>

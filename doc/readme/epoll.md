@@ -295,6 +295,18 @@ epoll 不限数量之后，瓶颈变成了别处的定长表：
 
 ### 8.2 `epollweb`
 
+![Linux 与 xv6 的 epoll web 服务器](images/epoll-webserver.svg)
+
+上图把 Linux 常见的 epoll 服务器写法（非阻塞 + ET，`accept4` 循环到 `EAGAIN`）和 `epollweb` 并排对照，并按时间顺序画出很多客户同时连进来时的通信过程：
+
+1. N 个连接握手完成，排进监听 socket 的 accept 队列；TCP 调 `tcp_epollnotify(监听)`，lfd 的 epitem 进就绪队列，叫醒睡在 `epoll_wait(-1)` 的进程。
+2. `accept_all()` 循环 `socket_accept` 直到返回 -1，每个新连接 `epoll_ctl(ADD)`：**红黑树插入**一次，同时挂进源哈希。
+3. 客户发请求，TCP 对每个连接发通知，就绪队列攒了 k 项；一次 `epoll_wait` 全部带回（实测最多 39 个），这一步**不碰红黑树**。
+4. `service()` 读到 -1、解析、写到 -1；发送队列（8 KiB）满了就 `watch(c, EPOLLOUT)`，即 `epoll_ctl(MOD)`：**红黑树查找**；对端 ACK 后收到 `EPOLLOUT`，写完再 MOD 回 `EPOLLIN`。
+5. 客户关闭，`read` 返回 0，`drop()` 做 `epoll_ctl(DEL)`（**rb_erase**）再 `close`。
+
+红黑树只在 `epoll_ctl` 的 ADD / MOD / DEL（以及 close 时自动摘除）里用到，用来按 `(file, fd)` 查重、查找和删除；事件到达走源哈希，`epoll_wait` 只看就绪队列。Linux 也一样：`ep_find()` 只在 `epoll_ctl` 里查树，事件由 `ep_poll_callback` 挂进 `rdllist`。整个服务器只阻塞在 `epoll_wait(-1)`，`accept`、`read`、`write` 都是非阻塞的。
+
 `make qemu` 的网络（`QEMUNETOPTS`）没有端口转发。测试时在同样的 QEMU 命令行里把 `-netdev` 改成
 
 ```text
