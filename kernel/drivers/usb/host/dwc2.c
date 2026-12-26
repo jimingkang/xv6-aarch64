@@ -272,6 +272,36 @@ wr(uint32 off, uint32 value)
   *(volatile uint32*)(DWC2_BASE + off) = value;
 }
 
+// HAINTMSK and dwc2_irq_pending have one bit per channel.  dwc2_irq() changes
+// them without usb_lock, so without this lock another CPU arming one channel
+// could undo what the interrupt did to a second one, or the other way round.
+// A channel whose bit is lost never interrupts again.
+static struct spinlock haint_lock;
+
+static void
+haint_enable(uint32 channels)
+{
+  acquire(&haint_lock);
+  wr(HAINTMSK, rd(HAINTMSK) | channels);
+  release(&haint_lock);
+}
+
+static void
+haint_disable(uint32 channels)
+{
+  acquire(&haint_lock);
+  wr(HAINTMSK, rd(HAINTMSK) & ~channels);
+  release(&haint_lock);
+}
+
+static void
+irq_pending_clear(uint32 channels)
+{
+  acquire(&haint_lock);
+  dwc2_irq_pending &= ~channels;
+  release(&haint_lock);
+}
+
 static int
 usb_firmware_power_on(void)
 {
@@ -951,7 +981,7 @@ dwc2_interrupt_rx_start(struct dwc2_interrupt_request *req)
   wr(HCINT(6), 0x3fff);
   wr(HCINTMSK(6), HCINT_XFERCOMPL | HCINT_CHHLTD | HCINT_NAK |
                    HCINT_ACK | HCINT_NYET | HCINT_ERRORS);
-  dwc2_irq_pending &= ~(1U << 6);
+  irq_pending_clear(1U << 6);
   if(usb_route[udev->address].hub){
     split = HCSPLT_SPLTENA | HCSPLT_XACTPOS_ALL |
             HCSPLT_HUBADDR(usb_route[udev->address].hub) |
@@ -963,7 +993,7 @@ dwc2_interrupt_rx_start(struct dwc2_interrupt_request *req)
   wr(HCDMA(6), DWC2_DMA_BUS(urb->transfer_buffer));
   wr(HCTSIZ(6), HCTSIZ_XFERSIZE(urb->transfer_buffer_length) |
                   HCTSIZ_PKTCNT(packets) | HCTSIZ_PID(pid));
-  wr(HAINTMSK, rd(HAINTMSK) | (1U << 6));
+  haint_enable(1U << 6);
   wr(HCCHAR(6), HCCHAR_DEVADDR(udev->address) |
                   HCCHAR_EPNUM(urb->endpoint) |
                   HCCHAR_EPTYPE(EPTYPE_INTERRUPT) |
@@ -1157,14 +1187,14 @@ dwc2_hub_interrupt_start(void)
   wr(HCINT(7), 0x3fff);
   wr(HCINTMSK(7), HCINT_XFERCOMPL | HCINT_CHHLTD | HCINT_NAK |
                    HCINT_ERRORS);
-  dwc2_irq_pending &= ~(1U << 7);
+  irq_pending_clear(1U << 7);
   wr(HCSPLT(7), 0); // root hub is directly attached and high-speed
   wr(HCDMA(7), DWC2_DMA_BUS(urb->transfer_buffer));
   wr(HCTSIZ(7), HCTSIZ_XFERSIZE(urb->transfer_buffer_length) |
                   HCTSIZ_PKTCNT(packets) |
                   HCTSIZ_PID(dwc2_root_hub.interrupt_in_toggle ?
                              PID_DATA1 : PID_DATA0));
-  wr(HAINTMSK, rd(HAINTMSK) | (1U << 7));
+  haint_enable(1U << 7);
   wr(HCCHAR(7), HCCHAR_DEVADDR(dwc2_root_hub.address) |
                   HCCHAR_EPNUM(urb->endpoint) |
                   HCCHAR_EPTYPE(EPTYPE_INTERRUPT) |
@@ -1246,14 +1276,14 @@ dwc2_hub_interrupt_complete(struct urb *urb)
     release(&usb_lock);
     return -2;
   }
-  dwc2_irq_pending &= ~(1U << 7);
+  irq_pending_clear(1U << 7);
   intr = rd(HCINT(7));
   wr(HCINT(7), intr);
   if(intr & HCINT_NAK){
     // Keep ownership of the submitted URB.  A NAK means "no hub event", not
     // completion.  The delayed work merely implements the endpoint's periodic
     // USB schedule and does not inspect any port.
-    wr(HAINTMSK, rd(HAINTMSK) & ~(1U << 7));
+    haint_disable(1U << 7);
     release(&usb_lock);
     mod_delayed_work(&dwc2_hub_wq, &dwc2_hub_retry_work,
                      dwc2_hub_interval_jiffies());
@@ -1405,7 +1435,7 @@ dwc2_interrupt_rx_complete(struct dwc2_interrupt_request *req)
     release(&usb_lock);
     return -2;
   }
-  dwc2_irq_pending &= ~(1U << 6);
+  irq_pending_clear(1U << 6);
   intr = rd(HCINT(6));
   wr(HCINT(6), intr);
 
@@ -1542,9 +1572,9 @@ dwc2_kill_urb(struct urb *urb)
       hub_interrupt_rx.active = 0;
       halt_channel(7);
       wr(HCINTMSK(7), 0);
-      wr(HAINTMSK, rd(HAINTMSK) & ~(1U << 7));
+      haint_disable(1U << 7);
       wr(HCINT(7), 0x3fff);
-      dwc2_irq_pending &= ~(1U << 7);
+      irq_pending_clear(1U << 7);
     }
     release(&usb_lock);
     cancel_work_sync(&hub_interrupt_rx.work);
@@ -1567,10 +1597,10 @@ dwc2_kill_urb(struct urb *urb)
   if(req->inflight){
     halt_channel(6);
     wr(HCINTMSK(6), 0);
-    wr(HAINTMSK, rd(HAINTMSK) & ~(1U << 6));
+    haint_disable(1U << 6);
     wr(HCINT(6), 0x3fff);
     wr(HCSPLT(6), 0);
-    dwc2_irq_pending &= ~(1U << 6);
+    irq_pending_clear(1U << 6);
     if(interrupt_rx_inflight >= 0 &&
        &interrupt_rx[interrupt_rx_inflight] == req)
       interrupt_rx_inflight = -1;
@@ -1613,7 +1643,7 @@ dwc2_async_rx_start(void)
   wr(HCINT(4), 0x3fff);
   wr(HCINTMSK(4), HCINT_XFERCOMPL | HCINT_CHHLTD | HCINT_NAK |
                    HCINT_ERRORS);
-  dwc2_irq_pending &= ~(1U << 4);
+  irq_pending_clear(1U << 4);
   cache_clean_invalidate_range(req->buffer, req->length);
   wr(HCDMA(4), DWC2_DMA_BUS(req->buffer));
   wr(HCTSIZ(4), HCTSIZ_XFERSIZE(req->length) |
@@ -1621,7 +1651,7 @@ dwc2_async_rx_start(void)
   hcchar = HCCHAR_DEVADDR(udev->address) |
            HCCHAR_EPNUM(req->endpoint) | HCCHAR_EPTYPE(EPTYPE_BULK) |
            HCCHAR_MPS(req->mps) | HCCHAR_EPDIR_IN;
-  wr(HAINTMSK, rd(HAINTMSK) | (1U << 4));
+  haint_enable(1U << 4);
   wr(HCCHAR(4), hcchar | HCCHAR_CHENA);
 }
 
@@ -1670,7 +1700,7 @@ dwc2_usb_bulk_rx_complete(struct usb_device *udev, int endpoint, void **data)
   if(async_rx_active >= 0 && (dwc2_irq_pending & (1U << 4))){
     slot = async_rx_active;
     req = &async_rx[slot];
-    dwc2_irq_pending &= ~(1U << 4);
+    irq_pending_clear(1U << 4);
     intr = rd(HCINT(4));
     if(intr & HCINT_NAK){
       halt_channel(4);
@@ -1867,6 +1897,8 @@ dwc2_hub_event_worker(struct work_struct *work)
   // Without this ordering another CPU can enter the ch6 split fast path using
   // the old keyboard URB while usbkbd_remove() is killing/freeing that URB.
   acquire(&usb_lock);
+  int rx_retrying = usb_ready;
+  usb_ready = 0;           // no more receive work for usb0
   wr(HAINTMSK, 0);
   interrupt_rx_inflight = -1;
   for(int i = 0; i < DWC2_INT_REQUESTS; i++){
@@ -1889,6 +1921,20 @@ dwc2_hub_event_worker(struct work_struct *work)
     halt_channel(channel);
     wr(HCINTMSK(channel), 0);
     wr(HCINT(channel), 0x3fff);
+  }
+  // QEMU goes on retrying a bulk IN that got a NAK even after the channel was
+  // halted, and aborts once the bus reset takes the device's address away.
+  // Any transfer that completes on the channel ends the retry: send the SETUP
+  // of a GET_STATUS to the hub.  The hub drops it at the next SETUP.
+  if(rx_retrying){
+    struct usb_setup *setup = (struct usb_setup *)setup_buf;
+    memset(setup, 0, sizeof(*setup));
+    setup->type = 0x80;
+    setup->request = USB_REQ_GET_STATUS;
+    setup->length = 2;
+    channel_xfer(2, 1, 0, 0, EPTYPE_CONTROL, usb_ep0_mps[1], setup_buf,
+                 sizeof(*setup), PID_SETUP, 100000);
+    wr(HCINT(2), 0x3fff);
   }
   dwc2_irq_pending = 0;
   memset(&usb_child, 0, sizeof(usb_child));
@@ -1925,26 +1971,71 @@ dwc2_cdc_xmit(void *packet, int len)
   return r;
 }
 
+// Bytes of the current frame already in rx_buf.  A bulk-IN transfer that
+// ends in NAK or an error may have moved some 64-byte packets first (QEMU's
+// DWC2 model reports the NAK of a retry after packets of a frame that was
+// still arriving); they belong to the frame, so the next transfer continues
+// behind them instead of overwriting them.
+static int rx_have;
+static int rx_armed_len;
+
+// Behind a hub (QEMU's usb-net on raspi3b) a multi-packet bulk IN moves one
+// 64-byte packet per 1 ms frame, so a 1.5 KB frame took ~25 ms.  There the
+// IRQ-driven transfer waits for the first packet only, and the rest of the
+// Ethernet frame is pulled with back-to-back split transfers (as TX does).
+static int
+rx_split_mode(void)
+{
+  return usb_address > 0 && usb_address < 128 && usb_route[usb_address].hub != 0;
+}
+
 static void
 arm_rx(void)
 {
   uint32 hcchar;
-  int len = 1536;
+  int len = rx_split_mode() && rx_have == 0 ? 64 : 1536 - rx_have;
   int packets = (len + 63) / 64;
 
   wr(HCINT(2), 0x3fff);
-  wr(HCINTMSK(2), HCINT_XFERCOMPL | HCINT_CHHLTD | HCINT_NAK |
-                   HCINT_ERRORS);
-  wr(HAINTMSK, rd(HAINTMSK) | (1U << 2));
-  cache_clean_invalidate_range(rx_buf, len);
-  wr(HCDMA(2), DWC2_DMA_BUS(rx_buf));
+  // No NAK interrupt: the channel retries a NAKed bulk IN by itself, and
+  // an idle link would otherwise interrupt on every retry.
+  wr(HCINTMSK(2), HCINT_XFERCOMPL | HCINT_CHHLTD | HCINT_ERRORS);
+  haint_enable(1U << 2);
+  cache_clean_invalidate_range(rx_buf + rx_have, len);
+  wr(HCDMA(2), DWC2_DMA_BUS(rx_buf + rx_have));
   wr(HCTSIZ(2), HCTSIZ_XFERSIZE(len) | HCTSIZ_PKTCNT(packets) |
                  HCTSIZ_PID(bulk_in_toggle ? PID_DATA1 : PID_DATA0));
   hcchar = HCCHAR_DEVADDR(usb_address) | HCCHAR_EPNUM(2) |
            HCCHAR_EPTYPE(EPTYPE_BULK) | HCCHAR_MPS(64) |
            HCCHAR_EPDIR_IN;
   wr(HCCHAR(2), hcchar | HCCHAR_CHENA);
+  rx_armed_len = len;
   rx_armed = 1;
+}
+
+// Keep the whole packets an interrupted transfer moved.
+static void
+rx_keep_partial(void)
+{
+  uint32 left = rd(HCTSIZ(2)) & 0x7ffff;
+  int got = left <= (uint32)rx_armed_len ? rx_armed_len - (int)left : 0;
+  got &= ~63;
+  if(got > 0 && rx_have + got < 1536){
+    if((got / 64) & 1)
+      bulk_in_toggle ^= 1;
+    rx_have += got;
+  }
+}
+
+// Frames for usb0 are taken off channel 2 from a kworker when the channel
+// completes, so TCP/UDP receive works without anyone polling the device.
+static struct work_struct cdc_rx_work;
+
+static void
+dwc2_cdc_rx_work(struct work_struct *work)
+{
+  (void)work;
+  dwc2_cdc_poll();
 }
 
 void
@@ -1968,39 +2059,49 @@ dwc2_cdc_poll(void)
       release(&usb_lock);
       return;
     }
-    dwc2_irq_pending &= ~(1U << 2);
+    irq_pending_clear(1U << 2);
 
     intr = rd(HCINT(2));
-    if(intr & HCINT_NAK){
-      halt_channel(2);
-      wr(HCINT(2), intr);
-      rx_armed = 0;
-      arm_rx();
-      release(&usb_lock);
-      return;
-    }
-    if(intr & HCINT_ERRORS){
-      halt_channel(2);
-      wr(HCINT(2), intr);
-      rx_armed = 0;
-      arm_rx();
-      release(&usb_lock);
-      return;
-    }
     if(!(intr & HCINT_XFERCOMPL)){
+      // Halted (error, or a NAK the channel gave up on) without finishing:
+      // keep what arrived and re-arm.  Returning without re-arming would
+      // leave channel 2 masked in HAINTMSK and stop receive for good.
+      { static int logs; if(logs++ < 8) printf("usbnet: rx channel halted hcint=%x\n", intr); }
+      halt_channel(2);
+      wr(HCINT(2), intr);
+      rx_keep_partial();
+      rx_armed = 0;
+      arm_rx();
       release(&usb_lock);
       return;
     }
 
     left = rd(HCTSIZ(2)) & 0x7ffff;
-    r = left <= 1536 ? 1536 - left : -1;
+    r = left <= (uint32)rx_armed_len ? rx_armed_len - (int)left : -1;
     wr(HCINT(2), intr);
     rx_armed = 0;
     cache_invalidate_range(rx_buf, 1536);
-    if(r > 0){
+    if(r >= 0){
       packets = (r + 63) / 64;
       if(packets & 1)
         bulk_in_toggle ^= 1;
+      if(r == 64 && rx_armed_len == 64 && rx_have == 0){
+        // A full first packet: the frame goes on.  Fetch the rest now; a
+        // short (or zero-length) packet ends it.
+        int more = channel_xfer(2, usb_address, 2, 1, EPTYPE_BULK, 64,
+                                rx_buf + 64, 1536 - 64,
+                                bulk_in_toggle ? PID_DATA1 : PID_DATA0, 20000);
+        cache_invalidate_range(rx_buf, 1536);
+        if(more >= 0){
+          if((more / 64 + 1) & 1)
+            bulk_in_toggle ^= 1;
+          r += more;
+        }
+      }
+      r += rx_have;
+    }
+    rx_have = 0;
+    if(r > 0){
       memmove(rx_deliver_buf, rx_buf, r);
       // usbnet_rx() may answer ARP synchronously through dwc2_cdc_xmit(). Do not
       // enter the network stack while holding the non-recursive USB lock.
@@ -2063,10 +2164,14 @@ dwc2_irq(void)
     printf("kbd7: IRQ %d cpu%d dwc2_irq: GINTSTS.HCHINT HAINT=%x "
            "HCINT6=%x -> mask HAINTMSK, schedule_work(system_wq)\n",
            DWC2_IRQ, cpuid(), channels, ch6_intr);
+  acquire(&haint_lock);
   wr(HAINTMSK, rd(HAINTMSK) & ~channels);
   dwc2_irq_pending |= channels;
+  release(&haint_lock);
   if(channels & (1U << 4))
     mt7601u_rx_irq();
+  if((channels & (1U << 2)) && usb_ready)
+    schedule_work(&cdc_rx_work);
   if((channels & (1U << 6)) && ch6_req)
     schedule_work(&ch6_req->work);
   if(channels & (1U << 7)){
@@ -2188,9 +2293,9 @@ dwc2_init(void)
 {
   uint32 p, id;
   int cfg = -1, total, off, idx, root_class, nport, port = 0;
-  int mt_found = 0, hid_found = 0;
+  int mt_found = 0, hid_found = 0, cdc_found = 0, cdc_address = 0;
   int selected_subclass = 0, selected_protocol = 0, selected_interface = 0;
-  uint16 vid, pid;
+  uint16 vid, pid, cdc_vid = 0, cdc_pid = 0;
   struct hid_selection nested_hid;
 
   usb_ready = 0;
@@ -2513,6 +2618,19 @@ dwc2_init(void)
         mt_found = 1;
         break;
       }
+      // A CDC (class 2) device behind the hub: QEMU's usb-net, which
+      // raspi3b attaches to its built-in hub.  Remember it and go on, so that
+      // a keyboard on a later port is found too; usbnet_attach() takes it
+      // after the loop.
+      if(root_class == 2){
+        if(!cdc_found){
+          cdc_found = 1;
+          cdc_address = usb_address;
+          cdc_vid = vid;
+          cdc_pid = pid;
+        }
+        continue;
+      }
       // Most HID devices report class 0 in the device descriptor and put
       // class/subclass/protocol in their interface descriptor.
       {
@@ -2535,12 +2653,18 @@ dwc2_init(void)
         }
       }
     }
-    if(hid_found){
-      // Every boot-HID device on the hub's ports is now on the usb bus.
+    // Every boot-HID device on the hub's ports is now on the usb bus.
+    if(cdc_found && !mt_found){
+      usb_address = cdc_address;
+      ep0_mps = usb_ep0_mps[cdc_address];
+      vid = cdc_vid;
+      pid = cdc_pid;
+      root_class = 2;
+      selected_subclass = selected_protocol = selected_interface = 0;
+    } else if(hid_found){
       dwc2_start_hub_monitor();
       return;
-    }
-    if(!mt_found && !hid_found){
+    } else if(!mt_found){
       printf("dwc2: no supported USB child on external hub ports\n");
       dwc2_start_hub_monitor();
       return;
@@ -2614,7 +2738,7 @@ dwc2_init(void)
       dwc2_start_hub_monitor();
       return;
     }
-  } else if(hid_found || root_class == 3){
+  } else if(root_class == 3){
     dwc2_publish_hid(usb_address, ep0_mps, vid, pid);
     dwc2_start_hub_monitor();
     return;
@@ -2640,6 +2764,7 @@ dwc2_init(void)
 
   bulk_in_toggle = bulk_out_toggle = 0;
   rx_armed = 0;
+  rx_have = 0;
   usb_ready = 1;
   if(usbnet_attach(&usb_child) < 0){
     usb_ready = 0;
@@ -2655,6 +2780,7 @@ dwc2_probe(struct device *dev)
 {
   usb_parent = dev;
   initlock(&usb_lock, "usbnet");
+  initlock(&haint_lock, "dwc2_haint");
   init_workqueue(&dwc2_periodic_wq, "dwc2_periodic_wq", 1);
   for(int i = 0; i < DWC2_INT_REQUESTS; i++){
     init_work(&interrupt_rx[i].work, dwc2_interrupt_urb_work);
@@ -2663,6 +2789,7 @@ dwc2_probe(struct device *dev)
   }
   init_workqueue(&dwc2_hub_wq, "dwc2_hub_wq", 1);
   init_work(&hub_interrupt_rx.work, dwc2_hub_urb_work);
+  init_work(&cdc_rx_work, dwc2_cdc_rx_work);
   init_work(&dwc2_hub_event_work, dwc2_hub_event_worker);
   init_delayed_work(&dwc2_hub_retry_work, dwc2_hub_retry_worker);
   dwc2_hub_urb = usb_alloc_urb();
@@ -2685,7 +2812,7 @@ dwc2_remove(struct device *dev)
     interrupt_rx[i].inflight = 0;
     interrupt_rx[i].pending = 0;
   }
-  wr(HAINTMSK, rd(HAINTMSK) & ~(1U << 6));
+  haint_disable(1U << 6);
   release(&usb_lock);
   for(int i = 0; i < DWC2_INT_REQUESTS; i++){
     cancel_delayed_work_sync(&interrupt_rx[i].retry_work);
