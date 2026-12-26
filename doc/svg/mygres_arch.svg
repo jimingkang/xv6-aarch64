@@ -1,0 +1,406 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1124" role="img"><title>mygres 架构：进程、共享内存和卡上的文件</title><desc>上面是客户端和服务器的各个进程，中间是共享内存里的计数器和锁、暂存区、WAL 缓存、页缓存、旧版本和索引，下面是卡上的文件。带编号的箭头表示一次 UPDATE 从执行、提交到检查点经过哪里、由哪个进程完成。右下角的表列出每个进程读写哪些区域。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.ts{font-size:12px;fill:var(--text-secondary)}.th{font-size:14px;font-weight:500;fill:var(--text-primary)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}.c-gray text{fill:#444441}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}.c-blue text{fill:#0C447C}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}.c-teal text{fill:#085041}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}.c-green text{fill:#27500A}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}.c-amber text{fill:#633806}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}.c-purple text{fill:#3C3489}
+.c-pink rect{fill:#FBEAF0;stroke:#993556}.c-pink text{fill:#72243E}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}.c-coral text{fill:#712B13}
+.c-red rect{fill:#FCEBEB;stroke:#A32D2D}.c-red text{fill:#791F1F}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}.c-gray text{fill:#F1EFE8}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}.c-blue text{fill:#E6F1FB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}.c-teal text{fill:#E1F5EE}
+.c-green rect{fill:#27500A;stroke:#97C459}.c-green text{fill:#EAF3DE}
+.c-amber rect{fill:#633806;stroke:#EF9F27}.c-amber text{fill:#FAEEDA}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}.c-purple text{fill:#EEEDFE}
+.c-pink rect{fill:#72243E;stroke:#ED93B1}.c-pink text{fill:#FBEAF0}
+.c-coral rect{fill:#712B13;stroke:#F0997B}.c-coral text{fill:#FAECE7}
+.c-red rect{fill:#791F1F;stroke:#F09595}.c-red text{fill:#FCEBEB}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.b{font-family:var(--font-mono);font-size:12px}.m,.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.chg{fill:none;stroke:#D85A30;stroke-width:2}.bd{fill:var(--bg);stroke:#854F0B}.bt{font-size:11px;font-weight:600;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style><defs><marker id="abe" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#0F6E56"/></marker><marker id="ack" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker><marker id="ard" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker></defs>
+<rect class="bg" width="1500" height="1124"/><text x="14" y="34" class="k" text-anchor="start" xml:space="preserve">mygres 架构：进程、共享内存和卡上的文件</text>
+<path d="M560 28H594" fill="none" stroke="#0F6E56" stroke-width="2.4" marker-end="url(#abe)"/>
+<text x="602" y="32" class="s" text-anchor="start" xml:space="preserve">worker / backend 做的事（执行 SQL 的进程）</text>
+<path d="M911.0 28H945.0" fill="none" stroke="#C2680A" stroke-width="2.4" marker-end="url(#ack)"/>
+<text x="953.0" y="32" class="s" text-anchor="start" xml:space="preserve">checkpointer 做的事</text>
+<path d="M1111.5 28H1145.5" fill="none" stroke="#888780" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#ard)"/>
+<text x="1153.5" y="32" class="s" text-anchor="start" xml:space="preserve">只读</text>
+<text x="1208.5" y="32" class="s" text-anchor="start" xml:space="preserve">数字是一次 UPDATE 的先后顺序</text>
+<g class="c-gray"><rect x="262" y="56" width="128" height="44" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="326" y="74" class="t" text-anchor="middle" xml:space="preserve">本机命令</text>
+<text x="326" y="91" class="c" text-anchor="middle" xml:space="preserve">mygres put 10 1</text>
+<g class="c-gray"><rect x="410" y="56" width="240" height="44" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="530" y="74" class="t" text-anchor="middle" xml:space="preserve">SQL 客户端（psql 等，可以有多个）</text>
+<text x="530" y="91" class="c" text-anchor="middle" xml:space="preserve">TCP 5432</text>
+<g class="c-gray"><rect x="14" y="118" width="1472" height="120" rx="8" stroke-width="0.8" fill-opacity="0.4" stroke-dasharray="5 4"/></g>
+<g class="c-gray"><rect x="30" y="132" width="204" height="92" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="132.0" y="152" class="f" text-anchor="middle" xml:space="preserve">postmaster</text>
+<text x="132.0" y="172" class="s" text-anchor="middle" xml:space="preserve">建共享内存，恢复数据库，</text>
+<text x="132.0" y="189" class="s" text-anchor="middle" xml:space="preserve">fork 出右边所有的进程，</text>
+<text x="132.0" y="206" class="s" text-anchor="middle" xml:space="preserve">有进程死了就全部重启</text>
+<g class="c-teal"><rect x="262" y="132" width="128" height="92" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="326.0" y="152" class="f" text-anchor="middle" xml:space="preserve">worker ×4</text>
+<text x="326.0" y="172" class="s" text-anchor="middle" xml:space="preserve">执行本机命令</text>
+<text x="326.0" y="189" class="s" text-anchor="middle" xml:space="preserve">编号 0–3</text>
+<g class="c-teal"><rect x="410" y="132" width="152" height="92" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="486.0" y="152" class="f" text-anchor="middle" xml:space="preserve">backend ×n</text>
+<text x="486.0" y="172" class="s" text-anchor="middle" xml:space="preserve">每个 SQL 连接一个</text>
+<text x="486.0" y="189" class="s" text-anchor="middle" xml:space="preserve">解析、执行、提交</text>
+<text x="486.0" y="206" class="s" text-anchor="middle" xml:space="preserve">编号 4–15</text>
+<g class="c-gray"><rect x="582" y="132" width="216" height="92" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="690.0" y="152" class="f" text-anchor="middle" xml:space="preserve">listener → monitor</text>
+<text x="690.0" y="172" class="s" text-anchor="middle" xml:space="preserve">等新连接，每来一个就</text>
+<text x="690.0" y="189" class="s" text-anchor="middle" xml:space="preserve">fork 一个 monitor，</text>
+<text x="690.0" y="206" class="s" text-anchor="middle" xml:space="preserve">monitor 再 fork backend</text>
+<g class="c-amber"><rect x="826" y="132" width="268" height="92" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="960.0" y="152" class="f" text-anchor="middle" xml:space="preserve">checkpointer</text>
+<text x="960.0" y="172" class="s" text-anchor="middle" xml:space="preserve">服务器运行时，只有它写 main.db</text>
+<text x="960.0" y="189" class="s" text-anchor="middle" xml:space="preserve">和索引文件；平时睡在 ckpt_sem 上</text>
+<g class="c-gray"><rect x="1122" y="132" width="170" height="92" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1207.0" y="152" class="f" text-anchor="middle" xml:space="preserve">timer</text>
+<text x="1207.0" y="172" class="s" text-anchor="middle" xml:space="preserve">每 300 秒叫醒</text>
+<text x="1207.0" y="189" class="s" text-anchor="middle" xml:space="preserve">checkpointer 一次</text>
+<g class="c-gray"><rect x="1320" y="132" width="150" height="92" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1395.0" y="152" class="f" text-anchor="middle" xml:space="preserve">reaper</text>
+<text x="1395.0" y="172" class="s" text-anchor="middle" xml:space="preserve">postmaster 死了，</text>
+<text x="1395.0" y="189" class="s" text-anchor="middle" xml:space="preserve">负责停掉其他进程</text>
+<path d="M326 100V130" fill="none" stroke="#0F6E56" stroke-width="2.4" marker-end="url(#abe)"/>
+<text x="334" y="117" class="n" text-anchor="start" xml:space="preserve">mygres.ipc</text>
+<path d="M486 100V130" fill="none" stroke="#0F6E56" stroke-width="2.4" marker-end="url(#abe)" marker-start="url(#abe)"/>
+<path d="M582 178H566" fill="none" stroke="#888780" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#ard)"/>
+<path d="M1122 178H1098" fill="none" stroke="#C2680A" stroke-width="2.4" marker-end="url(#ack)"/>
+<g class="c-blue"><rect x="14" y="298" width="1472" height="366" rx="8" stroke-width="0.8" fill-opacity="0.35"/></g>
+<text x="28" y="318" class="h" text-anchor="start" xml:space="preserve">共享内存 struct shm_state，13.8 MiB</text>
+<text x="500" y="318" class="s" text-anchor="start" xml:space="preserve">先 mmap 再 fork，所有进程看到的是同一块；断电就没了</text>
+<g class="c-gray"><rect x="30" y="332" width="204" height="318" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="42" y="354" class="h" text-anchor="start" xml:space="preserve">计数器和锁</text>
+<text x="224" y="354" class="n" text-anchor="end" xml:space="preserve">约 700 字节</text>
+<text x="42" y="372" class="c" text-anchor="start" xml:space="preserve"></text>
+<text x="42" y="640" class="n" text-anchor="start" xml:space="preserve">PG：同类字段分散在多处</text>
+<g class="c-pink"><rect x="262" y="332" width="272" height="318" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="274" y="354" class="h" text-anchor="start" xml:space="preserve">暂存区</text>
+<text x="524" y="354" class="n" text-anchor="end" xml:space="preserve">1.1 MiB</text>
+<text x="274" y="372" class="c" text-anchor="start" xml:space="preserve">staged[16]</text>
+<text x="274" y="640" class="n" text-anchor="start" xml:space="preserve">PG：没有，直接写进页</text>
+<g class="c-purple"><rect x="562" y="332" width="236" height="318" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="574" y="354" class="h" text-anchor="start" xml:space="preserve">WAL 缓存</text>
+<text x="788" y="354" class="n" text-anchor="end" xml:space="preserve">2.1 MiB</text>
+<text x="574" y="372" class="c" text-anchor="start" xml:space="preserve">wal_buf[2]</text>
+<text x="574" y="640" class="n" text-anchor="start" xml:space="preserve">PG：WAL buffers</text>
+<g class="c-green"><rect x="826" y="332" width="268" height="318" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="838" y="354" class="h" text-anchor="start" xml:space="preserve">页缓存</text>
+<text x="1084" y="354" class="n" text-anchor="end" xml:space="preserve">4 MiB</text>
+<text x="838" y="372" class="c" text-anchor="start" xml:space="preserve">pages[1024]</text>
+<text x="838" y="640" class="n" text-anchor="start" xml:space="preserve">PG：shared buffers</text>
+<g class="c-coral"><rect x="1122" y="332" width="170" height="318" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1134" y="354" class="h" text-anchor="start" xml:space="preserve">旧版本</text>
+<text x="1282" y="354" class="n" text-anchor="end" xml:space="preserve">512 KiB</text>
+<text x="1134" y="372" class="c" text-anchor="start" xml:space="preserve">undo[]</text>
+<text x="1134" y="640" class="n" text-anchor="start" xml:space="preserve">PG：旧行留在页里</text>
+<g class="c-blue"><rect x="1320" y="332" width="150" height="318" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1332" y="354" class="h" text-anchor="start" xml:space="preserve">索引</text>
+<text x="1460" y="354" class="n" text-anchor="end" xml:space="preserve">6 MiB</text>
+<text x="1332" y="372" class="c" text-anchor="start" xml:space="preserve">index_pages[1536]</text>
+<text x="1332" y="640" class="n" text-anchor="start" xml:space="preserve">PG：也在缓冲区里</text>
+<rect x="40" y="384" width="184" height="42" rx="3" class="bd" style="stroke:#888780;stroke-width:.6"/>
+<text x="48" y="401" class="c" text-anchor="start" xml:space="preserve">lock</text>
+<text x="48" y="417" class="n" text-anchor="start" xml:space="preserve">自旋锁：谁要改下面的内容，先拿它</text>
+<rect x="40" y="431" width="184" height="42" rx="3" class="bd" style="stroke:#888780;stroke-width:.6"/>
+<text x="48" y="448" class="c" text-anchor="start" xml:space="preserve">waiters[16]</text>
+<text x="48" y="464" class="n" text-anchor="start" xml:space="preserve">谁在睡、在等什么</text>
+<rect x="40" y="478" width="184" height="42" rx="3" class="bd" style="stroke:#888780;stroke-width:.6"/>
+<text x="48" y="495" class="c" text-anchor="start" xml:space="preserve">db_txid = 3</text>
+<text x="48" y="511" class="n" text-anchor="start" xml:space="preserve">页缓存里最新的事务</text>
+<rect x="40" y="525" width="184" height="42" rx="3" class="bd" style="stroke:#888780;stroke-width:.6"/>
+<text x="48" y="542" class="c" text-anchor="start" xml:space="preserve">durable_txid = 3</text>
+<text x="48" y="558" class="n" text-anchor="start" xml:space="preserve">已经写到卡上的事务</text>
+<rect x="40" y="572" width="184" height="42" rx="3" class="bd" style="stroke:#888780;stroke-width:.6"/>
+<text x="48" y="589" class="c" text-anchor="start" xml:space="preserve">checkpoint_lsn = 0</text>
+<text x="48" y="605" class="n" text-anchor="start" xml:space="preserve">main.db 里已经有的位置</text>
+<circle cx="210" cy="538" r="11" fill="#0F6E56"/>
+<text x="210" y="542.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">5</text>
+<rect x="272" y="384" width="252" height="24" rx="3" class="bd" style="stroke:#888780;stroke-width:.6"/>
+<text x="280" y="400.0" class="s" text-anchor="start" xml:space="preserve">0–3   worker 各一格</text>
+<g class="c-red"><rect x="272" y="412" width="252" height="92" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="280" y="430" class="t" text-anchor="start" xml:space="preserve">4   正在 UPDATE 的连接</text>
+<text x="280" y="449" class="c" text-anchor="start" xml:space="preserve">ops[0]：PUT users id = 1</text>
+<text x="280" y="466" class="c" text-anchor="start" xml:space="preserve">data：(1, ann, 31, true)</text>
+<text x="280" y="483" class="s" text-anchor="start" xml:space="preserve">这一项同时就是 id = 1 的行锁</text>
+<text x="280" y="498" class="n" text-anchor="start" xml:space="preserve">COMMIT 之前，改动只在这里</text>
+<rect x="272" y="508" width="252" height="24" rx="3" class="bd" style="stroke:#888780;stroke-width:.6"/>
+<text x="280" y="524.0" class="s" text-anchor="start" xml:space="preserve">5–15   其他连接各一格</text>
+<text x="274" y="552" class="s" text-anchor="start" xml:space="preserve">每格 72 KB，只有主人能写；</text>
+<text x="274" y="570" class="s" text-anchor="start" xml:space="preserve">别人只看里面的锁。</text>
+<text x="274" y="588" class="s" text-anchor="start" xml:space="preserve">回滚就是把自己这格清空。</text>
+<g class="c-purple"><rect x="572" y="384" width="216" height="92" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="580" y="402" class="t" text-anchor="start" xml:space="preserve">缓冲 0（正在用）</text>
+<text x="580" y="421" class="c" text-anchor="start" xml:space="preserve">LSN 608  事务 3</text>
+<text x="580" y="438" class="c" text-anchor="start" xml:space="preserve">(1, ann, 31, true)</text>
+<text x="580" y="455" class="s" text-anchor="start" xml:space="preserve">112 字节，带校验和</text>
+<text x="580" y="470" class="n" text-anchor="start" xml:space="preserve">后来的事务接在后面</text>
+<rect x="572" y="480" width="216" height="42" rx="3" class="bd" style="stroke:#888780;stroke-width:.6"/>
+<text x="580" y="497" class="t" text-anchor="start" xml:space="preserve">缓冲 1</text>
+<text x="580" y="513" class="n" text-anchor="start" xml:space="preserve">写盘时换到这里，新的提交不用停</text>
+<text x="574" y="546" class="s" text-anchor="start" xml:space="preserve">按提交顺序排队，一次写出去，</text>
+<text x="574" y="564" class="s" text-anchor="start" xml:space="preserve">几个事务共用一次写盘：</text>
+<text x="574" y="582" class="s" text-anchor="start" xml:space="preserve">这就是组提交。</text>
+<g class="c-green"><rect x="836" y="384" width="248" height="92" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="844" y="402" class="t" text-anchor="start" xml:space="preserve">第 0 页（脏）</text>
+<text x="1076" y="402" class="n" text-anchor="end" xml:space="preserve">页头 LSN 608</text>
+<text x="844" y="421" class="c" text-anchor="start" xml:space="preserve">(1, ann, 31, true)</text>
+<text x="844" y="438" class="c" text-anchor="start" xml:space="preserve">(2, bob, NULL, false)</text>
+<text x="844" y="455" class="s" text-anchor="start" xml:space="preserve">以及 users 的表定义</text>
+<text x="844" y="470" class="n" text-anchor="start" xml:space="preserve">dirty[0] = 1：比 main.db 新</text>
+<rect x="836" y="480" width="248" height="24" rx="3" class="bd" style="stroke:#888780;stroke-width:.6"/>
+<text x="844" y="496.0" class="s" text-anchor="start" xml:space="preserve">第 1 页 … 第 1023 页</text>
+<text x="838" y="528" class="s" text-anchor="start" xml:space="preserve">整个数据库都在这里，</text>
+<text x="838" y="546" class="s" text-anchor="start" xml:space="preserve">所以查询从不读卡。</text>
+<text x="838" y="564" class="s" text-anchor="start" xml:space="preserve">只有已经 COMMIT 的行。</text>
+<g class="c-coral"><rect x="1132" y="384" width="150" height="75" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1140" y="402" class="t" text-anchor="start" xml:space="preserve">ann 的旧行</text>
+<text x="1140" y="421" class="c" text-anchor="start" xml:space="preserve">(1, ann, 30)</text>
+<text x="1140" y="440" class="s" text-anchor="start" xml:space="preserve">到事务 3 为止有效</text>
+<text x="1134" y="486" class="s" text-anchor="start" xml:space="preserve">事务 3 之前拍的快照，</text>
+<text x="1134" y="504" class="s" text-anchor="start" xml:space="preserve">到这里读 30。</text>
+<text x="1134" y="522" class="s" text-anchor="start" xml:space="preserve">环形，满了就</text>
+<text x="1134" y="540" class="s" text-anchor="start" xml:space="preserve">覆盖最旧的。</text>
+<g class="c-blue"><rect x="1328" y="384" width="134" height="58" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1336" y="402" class="t" text-anchor="start" xml:space="preserve">B-tree</text>
+<text x="1336" y="421" class="c" text-anchor="start" xml:space="preserve">users, id=1</text>
+<text x="1336" y="436" class="n" text-anchor="start" xml:space="preserve">→ 第 0 页的槽</text>
+<text x="1330" y="468" class="s" text-anchor="start" xml:space="preserve">按键找到行。</text>
+<text x="1330" y="486" class="s" text-anchor="start" xml:space="preserve">不写日志，坏了</text>
+<text x="1330" y="504" class="s" text-anchor="start" xml:space="preserve">可以从行重建。</text>
+<g class="c-gray"><rect x="14" y="714" width="1472" height="34" rx="6" stroke-width="0.8" fill-opacity="0.7"/></g>
+<text x="28" y="736" class="h" text-anchor="start" xml:space="preserve">内核</text>
+<text x="80" y="736" class="s" text-anchor="start" xml:space="preserve">pwrite()、fsync() → ext2 → 块缓存、xjournal → SD 卡驱动</text>
+<text x="985" y="736" class="s" text-anchor="start" xml:space="preserve">xjournal 是文件系统自己的日志，和 WAL 无关</text>
+<text x="30" y="804" class="h" text-anchor="start" xml:space="preserve">SD 卡上的文件</text>
+<text x="30" y="824" class="s" text-anchor="start" xml:space="preserve">断电还在。main.db 加上 WAL，</text>
+<text x="30" y="841" class="s" text-anchor="start" xml:space="preserve">随时可以重建整块共享内存</text>
+<g class="c-amber"><rect x="562" y="780" width="112" height="84" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="618.0" y="800" class="f" text-anchor="middle" xml:space="preserve">main.wal</text>
+<text x="618.0" y="820" class="s" text-anchor="middle" xml:space="preserve">现在写这个，追加</text>
+<text x="618.0" y="837" class="s" text-anchor="middle" xml:space="preserve">检查点之后清空</text>
+<g class="c-amber"><rect x="686" y="780" width="112" height="84" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="742.0" y="800" class="f" text-anchor="middle" xml:space="preserve">main.wal.1</text>
+<text x="742.0" y="820" class="s" text-anchor="middle" xml:space="preserve">检查点开始后，</text>
+<text x="742.0" y="837" class="s" text-anchor="middle" xml:space="preserve">新提交写这个</text>
+<g class="c-amber"><rect x="826" y="780" width="268" height="84" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="960.0" y="800" class="f" text-anchor="middle" xml:space="preserve">main.db</text>
+<text x="960.0" y="820" class="s" text-anchor="middle" xml:space="preserve">文件头（checkpoint_lsn）+ 1024 页</text>
+<text x="960.0" y="837" class="s" text-anchor="middle" xml:space="preserve">检查点之前，ann 还是 30</text>
+<g class="c-amber"><rect x="1260" y="780" width="210" height="84" rx="5" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1365.0" y="800" class="f" text-anchor="middle" xml:space="preserve">main.idx.0 .1</text>
+<text x="1365.0" y="820" class="s" text-anchor="middle" xml:space="preserve">两份轮流写，</text>
+<text x="1365.0" y="837" class="s" text-anchor="middle" xml:space="preserve">总有一份完整</text>
+<path d="M486 224V330" fill="none" stroke="#0F6E56" stroke-width="2.4" marker-end="url(#abe)"/>
+<circle cx="486" cy="278" r="11" fill="#0F6E56"/>
+<text x="486" y="282.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">1</text>
+<text x="470" y="283" class="t" text-anchor="end" xml:space="preserve">UPDATE</text>
+<path d="M326 224V330" fill="none" stroke="#0F6E56" stroke-width="2.4" marker-end="url(#abe)"/>
+<path d="M534 442H559" fill="none" stroke="#0F6E56" stroke-width="2.4" marker-end="url(#abe)"/>
+<circle cx="548" cy="424" r="11" fill="#0F6E56"/>
+<text x="548" y="428.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">2</text>
+<path d="M798 442H823" fill="none" stroke="#0F6E56" stroke-width="2.4" marker-end="url(#abe)"/>
+<circle cx="812" cy="424" r="11" fill="#0F6E56"/>
+<text x="812" y="428.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">3</text>
+<path d="M1094 432H1119" fill="none" stroke="#0F6E56" stroke-width="2.4" marker-end="url(#abe)"/>
+<circle cx="1108" cy="414" r="11" fill="#0F6E56"/>
+<text x="1108" y="418.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">3</text>
+<path d="M618 650V777" fill="none" stroke="#0F6E56" stroke-width="2.4" marker-end="url(#abe)"/>
+<circle cx="618" cy="692" r="11" fill="#0F6E56"/>
+<text x="618" y="696.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">4</text>
+<text x="634" y="697" class="t" text-anchor="start" xml:space="preserve">COMMIT 时写</text>
+<path d="M860 330V274H540V227" fill="none" stroke="#888780" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#ard)"/>
+<text x="700" y="268" class="s" text-anchor="middle" xml:space="preserve">SELECT 直接读页缓存</text>
+<path d="M990 330V227" fill="none" stroke="#C2680A" stroke-width="2.4" marker-end="url(#ack)"/>
+<circle cx="990" cy="276" r="11" fill="#C2680A"/>
+<text x="990" y="280.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">6</text>
+<text x="1006" y="281" class="t" text-anchor="start" xml:space="preserve">复制脏页</text>
+<path d="M960 650V777" fill="none" stroke="#C2680A" stroke-width="2.4" marker-end="url(#ack)"/>
+<circle cx="960" cy="692" r="11" fill="#C2680A"/>
+<text x="960" y="696.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">7</text>
+<text x="976" y="697" class="t" text-anchor="start" xml:space="preserve">检查点时写</text>
+<path d="M1395 650V777" fill="none" stroke="#C2680A" stroke-width="2.4" marker-end="url(#ack)"/>
+<circle cx="1395" cy="692" r="11" fill="#C2680A"/>
+<text x="1395" y="696.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">7</text>
+<circle cx="674" cy="780" r="11" fill="#C2680A"/>
+<text x="674" y="784.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">8</text>
+<text x="14" y="898" class="h" text-anchor="start" xml:space="preserve">一次 UPDATE users SET age = age + 1 WHERE id = 1 的路线（上图每一格画的是数据经过时的样子）</text>
+<circle cx="26" cy="922" r="11" fill="#0F6E56"/>
+<text x="26" y="926.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">1</text>
+<text x="46" y="926" class="s" text-anchor="start" xml:space="preserve">UPDATE：backend 找到 id = 1，在自己的暂存区登记（锁住这一行），把新行 31 放进去。</text>
+<text x="700" y="926" class="c" text-anchor="start" xml:space="preserve">heap_lock()、heap_change()</text>
+<circle cx="26" cy="945" r="11" fill="#0F6E56"/>
+<text x="26" y="949.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">2</text>
+<text x="46" y="949" class="s" text-anchor="start" xml:space="preserve">COMMIT：把暂存区的新行做成一条日志记录，分配 LSN，放进 WAL 缓存。</text>
+<text x="700" y="949" class="c" text-anchor="start" xml:space="preserve">build_record()、wal_queue()</text>
+<circle cx="26" cy="968" r="11" fill="#0F6E56"/>
+<text x="26" y="972.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">3</text>
+<text x="46" y="972" class="s" text-anchor="start" xml:space="preserve">照这条记录改页缓存和索引，旧行 30 搬到 undo。db_txid = 3，然后放掉行锁。</text>
+<text x="700" y="972" class="c" text-anchor="start" xml:space="preserve">apply_record()、lock_release_all()</text>
+<circle cx="26" cy="991" r="11" fill="#0F6E56"/>
+<text x="26" y="995.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">4</text>
+<text x="46" y="995" class="s" text-anchor="start" xml:space="preserve">把 WAL 缓存写进 main.wal 并刷盘。谁先到谁写，把别人排队的也带上。</text>
+<text x="700" y="995" class="c" text-anchor="start" xml:space="preserve">flush_group()、append_wal()</text>
+<circle cx="26" cy="1014" r="11" fill="#0F6E56"/>
+<text x="26" y="1018.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">5</text>
+<text x="46" y="1018" class="s" text-anchor="start" xml:space="preserve">durable_txid = 3，叫醒一起等的进程，回复客户端 UPDATE 1。从这里起断电也不丢。</text>
+<text x="700" y="1018" class="c" text-anchor="start" xml:space="preserve">wait_durable()</text>
+<circle cx="26" cy="1037" r="11" fill="#C2680A"/>
+<text x="26" y="1041.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">6</text>
+<text x="46" y="1041" class="s" text-anchor="start" xml:space="preserve">检查点：日志到 64 KiB、满 300 秒或执行 CHECKPOINT 时，checkpointer 拿锁，复制脏页。</text>
+<text x="700" y="1041" class="c" text-anchor="start" xml:space="preserve">run_checkpoint()</text>
+<circle cx="26" cy="1060" r="11" fill="#C2680A"/>
+<text x="26" y="1064.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">7</text>
+<text x="46" y="1064" class="s" text-anchor="start" xml:space="preserve">放掉锁，慢慢把副本写进 main.db 和索引文件，最后写文件头 checkpoint_lsn。</text>
+<text x="700" y="1064" class="c" text-anchor="start" xml:space="preserve">write_checkpoint()</text>
+<circle cx="26" cy="1083" r="11" fill="#C2680A"/>
+<text x="26" y="1087.5" class="t" text-anchor="middle" style="fill:#fff" xml:space="preserve">8</text>
+<text x="46" y="1087" class="s" text-anchor="start" xml:space="preserve">旧日志已经没用了，截断成 0 字节。</text>
+<text x="700" y="1087" class="c" text-anchor="start" xml:space="preserve">truncate_wal()</text>
+<text x="985" y="898" class="h" text-anchor="start" xml:space="preserve">谁读写什么</text>
+<text x="1075" y="898" class="n" text-anchor="start" xml:space="preserve">写 = 又读又写</text>
+<text x="1110.0" y="918" class="n" text-anchor="middle" xml:space="preserve">计数器</text>
+<text x="1160.0" y="918" class="n" text-anchor="middle" xml:space="preserve">暂存区</text>
+<text x="1210.0" y="918" class="n" text-anchor="middle" xml:space="preserve">WAL 缓存</text>
+<text x="1260.0" y="918" class="n" text-anchor="middle" xml:space="preserve">页缓存</text>
+<text x="1310.0" y="918" class="n" text-anchor="middle" xml:space="preserve">undo</text>
+<text x="1360.0" y="918" class="n" text-anchor="middle" xml:space="preserve">索引</text>
+<text x="1410.0" y="918" class="n" text-anchor="middle" xml:space="preserve">main.wal</text>
+<text x="1460.0" y="918" class="n" text-anchor="middle" xml:space="preserve">main.db</text>
+<text x="985" y="941" class="c" text-anchor="start" xml:space="preserve">worker</text>
+<g class="c-green"><rect x="1087" y="926" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1110.0" y="940.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-pink"><rect x="1137" y="926" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1160.0" y="940.5" class="s" text-anchor="middle" xml:space="preserve">自己</text>
+<g class="c-green"><rect x="1187" y="926" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1210.0" y="940.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-green"><rect x="1237" y="926" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1260.0" y="940.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-green"><rect x="1287" y="926" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1310.0" y="940.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-green"><rect x="1337" y="926" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1360.0" y="940.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-green"><rect x="1387" y="926" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1410.0" y="940.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-gray"><rect x="1437" y="926" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1460.0" y="940.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<text x="985" y="964" class="c" text-anchor="start" xml:space="preserve">backend</text>
+<g class="c-green"><rect x="1087" y="949" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1110.0" y="963.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-pink"><rect x="1137" y="949" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1160.0" y="963.5" class="s" text-anchor="middle" xml:space="preserve">自己</text>
+<g class="c-green"><rect x="1187" y="949" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1210.0" y="963.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-green"><rect x="1237" y="949" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1260.0" y="963.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-green"><rect x="1287" y="949" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1310.0" y="963.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-green"><rect x="1337" y="949" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1360.0" y="963.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-green"><rect x="1387" y="949" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1410.0" y="963.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-gray"><rect x="1437" y="949" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1460.0" y="963.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<text x="985" y="987" class="c" text-anchor="start" xml:space="preserve">checkpointer</text>
+<g class="c-green"><rect x="1087" y="972" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1110.0" y="986.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-gray"><rect x="1137" y="972" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1160.0" y="986.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-green"><rect x="1187" y="972" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1210.0" y="986.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-blue"><rect x="1237" y="972" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1260.0" y="986.5" class="s" text-anchor="middle" xml:space="preserve">读</text>
+<g class="c-gray"><rect x="1287" y="972" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1310.0" y="986.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-blue"><rect x="1337" y="972" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1360.0" y="986.5" class="s" text-anchor="middle" xml:space="preserve">读</text>
+<g class="c-green"><rect x="1387" y="972" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1410.0" y="986.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-green"><rect x="1437" y="972" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1460.0" y="986.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<text x="985" y="1010" class="c" text-anchor="start" xml:space="preserve">timer</text>
+<g class="c-green"><rect x="1087" y="995" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1110.0" y="1009.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-gray"><rect x="1137" y="995" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1160.0" y="1009.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1187" y="995" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1210.0" y="1009.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1237" y="995" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1260.0" y="1009.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1287" y="995" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1310.0" y="1009.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1337" y="995" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1360.0" y="1009.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1387" y="995" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1410.0" y="1009.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1437" y="995" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1460.0" y="1009.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<text x="985" y="1033" class="c" text-anchor="start" xml:space="preserve">listener</text>
+<g class="c-green"><rect x="1087" y="1018" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1110.0" y="1032.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-gray"><rect x="1137" y="1018" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1160.0" y="1032.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1187" y="1018" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1210.0" y="1032.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1237" y="1018" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1260.0" y="1032.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1287" y="1018" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1310.0" y="1032.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1337" y="1018" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1360.0" y="1032.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1387" y="1018" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1410.0" y="1032.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1437" y="1018" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1460.0" y="1032.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<text x="985" y="1056" class="c" text-anchor="start" xml:space="preserve">monitor</text>
+<g class="c-green"><rect x="1087" y="1041" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1110.0" y="1055.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-gray"><rect x="1137" y="1041" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1160.0" y="1055.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1187" y="1041" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1210.0" y="1055.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1237" y="1041" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1260.0" y="1055.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1287" y="1041" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1310.0" y="1055.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1337" y="1041" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1360.0" y="1055.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1387" y="1041" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1410.0" y="1055.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1437" y="1041" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1460.0" y="1055.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<text x="985" y="1079" class="c" text-anchor="start" xml:space="preserve">postmaster</text>
+<g class="c-green"><rect x="1087" y="1064" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1110.0" y="1078.5" class="s" text-anchor="middle" xml:space="preserve">写</text>
+<g class="c-gray"><rect x="1137" y="1064" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1160.0" y="1078.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-gray"><rect x="1187" y="1064" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1210.0" y="1078.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-green"><rect x="1237" y="1064" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1260.0" y="1078.5" class="s" text-anchor="middle" xml:space="preserve">写*</text>
+<g class="c-gray"><rect x="1287" y="1064" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="0.4"/></g>
+<text x="1310.0" y="1078.5" class="s" text-anchor="middle" xml:space="preserve">–</text>
+<g class="c-green"><rect x="1337" y="1064" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1360.0" y="1078.5" class="s" text-anchor="middle" xml:space="preserve">写*</text>
+<g class="c-green"><rect x="1387" y="1064" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1410.0" y="1078.5" class="s" text-anchor="middle" xml:space="preserve">写*</text>
+<g class="c-green"><rect x="1437" y="1064" width="46" height="20" rx="3" stroke-width="0.8" fill-opacity="1"/></g>
+<text x="1460.0" y="1078.5" class="s" text-anchor="middle" xml:space="preserve">写*</text>
+<text x="985" y="1103" class="n" text-anchor="start" xml:space="preserve">* 只在启动恢复时。写日志失败后，checkpointer 也会重新加载整块内存</text>
+</svg>
