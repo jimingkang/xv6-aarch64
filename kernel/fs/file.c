@@ -114,8 +114,15 @@ fileclose(struct file *f)
     release(&ftable.lock);
     return;
   }
-  ff = *f;
   f->ref = 0;
+  release(&ftable.lock);
+
+  // epoll holds no reference: drop f's watches while f is still intact
+  // (an epoll_wait() may be polling it under its instance mutex).
+  eventpoll_release(f);
+
+  acquire(&ftable.lock);
+  ff = *f;
   f->type = FD_NONE;
   release(&ftable.lock);
 

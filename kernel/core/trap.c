@@ -183,6 +183,7 @@ clockintr()
   ticks++;
   wakeup(&ticks);
   release(&tickslock);
+  epoll_timer_tick();       // timed epoll_wait()s sleep on their instance
   // Timed UDP receivers normally wake immediately from udp_rx().  This
   // periodic wake is only for checking an expired receive deadline.
   net_udp_timeout_tick();
