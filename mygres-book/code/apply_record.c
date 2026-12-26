@@ -11,8 +11,9 @@ apply_record(struct shm_state *s, struct wal_record *w)
     if(s->ready){
       struct table_def *t = catalog_by_id(s, new->table);
       struct db_row *old = op->old == NO_TID ? 0 : row_at(s, op->old);
-      if(old)
+      if(old){
         undo_push(s, old, w->txid);
+      }
       if(t){
         index_change(s, t, old, op->type == OP_PUT ? new : 0);
         t->last_txid = w->txid;

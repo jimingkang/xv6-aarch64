@@ -9,6 +9,7 @@ Each line of snippets.txt is
                                    from that function on, `func>` starts with it,
                                    and `last +2` adds two lines
 Files are relative to user/mygres, or to the repository if they start with /.
+The statements that only write the trace log (utils/trace.c) are left out.
 Writes code/<id>.tex, which \\src{id} includes.  Fails if anything is missing."""
 import os, re, sys
 
@@ -34,6 +35,26 @@ def definition(lines, name):
     return None
 
 
+def without_trace(lines):
+    """[(line number, line)] without the statements for the trace log."""
+    kept, i = [], 0
+    while i < len(lines):
+        word = lines[i].strip()
+        if word.startswith("TRACE("):
+            if re.match(r"(if|else if)\(.*\)$", kept[-1][1].strip()):
+                kept.pop()
+            while not lines[i].rstrip().endswith(");"):
+                i += 1
+        elif word == "if(trace_enabled()){":
+            end = lines[i].replace("if(trace_enabled()){", "}")
+            while lines[i] != end:
+                i += 1
+        elif not re.match(r"trace_(flush|start)\(|uint64 trace_from\b", word):
+            kept.append((i + 1, lines[i]))
+        i += 1
+    return kept
+
+
 def find(lines, text, start, unique):
     hits = [i for i in range(start, len(lines)) if text in lines[i]]
     if not hits or (unique and len(hits) > 1):
@@ -55,6 +76,10 @@ def main():
         if path.startswith("/"):                            # from the repository
             base, path = os.path.join(here, ".."), path[1:]
         lines = open(os.path.join(base, path)).read().split("\n")
+        kept = list(enumerate(lines, 1))
+        if path.endswith(".c") and base == root and path != "utils/trace.c":
+            kept = without_trace(lines)
+        number, lines = [n for n, _ in kept], [l for _, l in kept]
         if len(part) == 3 and " >> " in part[2]:
             first, last = part[2].split(" >> ")
             start = more = 0
@@ -77,8 +102,17 @@ def main():
         with open(os.path.join(out, name + ".c"), "w") as f:
             f.write("\n".join(l[indent:] for l in text) + "\n")
         with open(os.path.join(out, name + ".tex"), "w") as f:
-            f.write("\\lstinputlisting[style=xsrc,firstnumber=%d,title={\\srctitle{%s}{%d}}]{code/%s.c}%%\n"
-                    % (span[0] + 1, path, span[0] + 1, name))
+            first = number[span[0]]
+            jumps = "".join("\\ifnum\\value{lstnumber}>%d +%d\\fi" %
+                            (first + i - span[0] - 1, number[i] - number[i - 1] - 1)
+                            for i in range(span[0] + 1, span[1] + 1)
+                            if number[i] != number[i - 1] + 1)
+            listing = ("\\lstinputlisting[style=xsrc,firstnumber=%d,title={\\srctitle{%s}{%d}}]{code/%s.c}"
+                       % (first, path, first, name))
+            if jumps:                                       # number lines as in the file
+                listing = ("{\\def\\thelstnumber{\\the\\numexpr\\value{lstnumber}%s\\relax}%%\n%s}"
+                           % (jumps, listing))
+            f.write(listing + "%\n")
     used = set()
     for f in os.listdir(os.path.join(here, "chapters")):
         if f.endswith(".tex"):

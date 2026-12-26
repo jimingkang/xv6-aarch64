@@ -10,8 +10,9 @@ heap_change(struct database *db, uint32 type, struct db_row *row)
     r = fail("XX000", "row is not locked");
   else if(type == OP_PUT)
     r = staged_store(mine, op, row);
-  if(r == 0)
+  if(r == 0){
     op->type = type;
+  }
   shared_unlock(&s->lock);
   return r;
 }

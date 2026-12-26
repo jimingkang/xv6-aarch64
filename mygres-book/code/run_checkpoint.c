@@ -38,8 +38,9 @@ run_checkpoint(struct database *db)
   memmove(pages, s->dirty, sizeof(pages));
   memset(s->dirty, 0, sizeof(s->dirty));
   for(uint i = 0; i < HEAP_PAGES; i++)
-    if(pages[i])
+    if(pages[i]){
       copy_heap[i] = s->pages[i];
+    }
   memmove(index_pages, s->index_dirty[file], sizeof(index_pages));
   memset(s->index_dirty[file], 0, BT_PAGES);
   for(uint i = 1; i < index.npages; i++)
