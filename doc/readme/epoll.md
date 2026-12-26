@@ -1,6 +1,6 @@
 # epoll：红黑树、就绪队列与事件源哈希
 
-本文说明 `rpi3-lock` 分支上的 epoll 实现（`ed277f7`、`44c640f`、`fe12cff`、`2205aef`）：数据结构、四条路径、锁的顺序，以及用 `epolltest` 和 HTTP 服务器 `epollweb` 做的测试。图由 `python3 tools/epoll_figures.py` 生成，加 `--book` 同时生成书里用的 PDF。
+本文说明 `rpi3-lock` 分支上的 epoll 实现（`ed277f7`、`44c640f`、`fe12cff`、`2205aef`）：数据结构、四条路径、哪里会阻塞、用了哪些锁以及为什么不会死锁，以及用 `epolltest` 和 HTTP 服务器 `epollweb` 做的测试。图由 `python3 tools/epoll_figures.py` 生成，加 `--book` 同时生成书里用的 PDF。
 
 | 文件 | 内容 |
 |---|---|
@@ -16,7 +16,7 @@
 
 没有。xv6 没有 `select()`。它有一个 `poll()`（`sys_poll`，`kernel/fs/sysfile.c`），实现方式是把所有 fd 挨个 `filepoll` 一遍，没有就绪就睡在 `&ticks` 上，每 100 ms 醒来再查一次，是轮询。
 
-`epollweb` 只有一个进程，所有 socket 都设成 `O_NONBLOCK`。它唯一会阻塞的地方是
+`epollweb` 只有一个进程，所有 socket 都设成 `O_NONBLOCK`。它唯一会阻塞的地方是（内核里的阻塞点和锁见第 5 节）
 
 ```c
 int n = epoll_wait(epfd, events, MAXEVENTS, -1);   // the only block
@@ -162,22 +162,92 @@ eventpoll_release(struct file *f)
 
 关闭 epoll 实例本身时，`epollclose` 拿 mutex 删除全部 epitem，把 `used` 清零并叫醒所有等待者；醒来的 `epoll_wait` 发现 `used == 0`，或者槽位已经被 `epollalloc` 重新分配（`gen` 变了），返回 -1。
 
-## 5. 锁的顺序
+## 5. 阻塞与锁
+
+![epoll 的阻塞点与锁](images/epoll-blocking-locks.svg)
+
+### 5.1 有没有阻塞
+
+分三层看。
+
+**用户态。** `epoll_wait` 的 `timeout` 决定它阻不阻塞：
+
+| `timeout` | 行为 |
+|---|---|
+| `0` | 不阻塞：扫一遍就绪队列就返回，没有就返回 0 |
+| `-1` | 一直等，直到有事件、被 kill 或 epoll 被关闭 |
+| `> 0` | 最多等这么久，按 100 ms 向上取整；有事件立即返回 |
+
+epoll 不会把被监视的 fd 变成非阻塞。如果拿到 `EPOLLIN` 后用阻塞 `read` 读 socket，读空了照样会睡在 socket 自己的 `sleep(c)` 上。`epollweb` 把所有 socket 设成 `O_NONBLOCK`，所以整个服务器唯一的阻塞点是 `epoll_wait(-1)`。
+
+**内核里的睡眠点。** 整个 epoll 只有三处可能让进程睡：
+
+| 位置 | 睡在哪里 | 睡时持有 | 谁叫醒 |
+|---|---|---|---|
+| `epoll_wait` 没有事件 | `sleep(ep, &ep->lock)` | 什么都不持：`ep->mtx` 已放，`ep->lock` 由 `sleep` 原子地放掉 | 通知入队的 `wakeup(ep)`；`kill`；时钟的 `epoll_timer_tick`；`epollclose` |
+| `mutex_lock(&ep->mtx)` 时有人持有 | `sleep(&waiter, &m->wait_lock)`，按 FIFO 排队 | 什么都不持 | `mutex_unlock` 把所有权直接交给队头 |
+| `copyin` / `copyout` 缺页 | 缺页处理（分配页、读文件） | `epoll_ctl` 时不持锁；`epoll_wait` 时持 `ep->mtx` | 缺页处理完 |
+
+第一处是正常的“等事件”，可以很久；后两处都很短。`ep->mtx` 的持有者只做红黑树操作、出入队和 `f_op->poll`（只拿自旋锁），唯一可能睡的是 `copyout` 缺页。
+
+**从不睡的部分。** 通知（`epollnotify_*` → `ep_notify`）、时钟中断里的 `epoll_timer_tick`、`epoll_create`、红黑树和就绪队列操作、`kmalloc`（slab 只用自旋锁）都不睡。这是通知能在 kworker 里、持着 TCP 的 `c->lock` 时调用的前提。
+
+**不丢唤醒。** `epoll_wait` 检查 `nready` 和调 `sleep` 都在 `ep->lock` 下；`sleep` 先拿 `p->lock` 再放 `ep->lock`。通知方要入队就得先拿 `ep->lock`，入队后才 `wakeup(ep)`，而 `wakeup` 要拿到等待者的 `p->lock`。所以“检查条件”和“变成 SLEEPING”对通知方是原子的。放掉 `ep->mtx` 到拿起 `ep->lock` 之间来的事件也不会丢：它已经入队，`nready > 0`，循环不会去睡。
+
+`epoll_timer_tick` 不拿锁先看一眼 `timed_waiters`，看漏了只是晚一个时钟（100 ms）发现超时，不会漏掉事件，因为事件走的是 `wakeup(ep)`，不靠时钟。
+
+### 5.2 用到哪些锁
+
+epoll 自己有四把锁：
+
+| 锁 | 类型 | 保护 | 谁拿 |
+|---|---|---|---|
+| `ep->mtx` | mutex（睡眠锁，每实例一把） | 红黑树；epitem 的字段；epitem 和它指向的 file 的寿命 | `epoll_ctl`、`epoll_wait` 扫描、`eventpoll_release`、`epollclose` |
+| `ep_src_lock` | 自旋锁（全局一把） | 事件源哈希 `ep_src_hash`、`ep_total_items`、epitem 的 `hnext/srctype/srcval` | 通知、ADD、`ep_remove`、rekey、`eventpoll_release` 查找 |
+| `ep->lock` | 自旋锁（每实例一把） | `rdllist`、`on_ready`、`nready`、`timed_waiters`、`used`；也是 `sleep` 的条件锁 | 通知、`epoll_wait`、ctl 入队、时钟、`epollalloc`、`epollclose` |
+| `epoll_table_lock` | 自旋锁 | `epolls[]` 的槽位分配 | `epollalloc` |
+
+还会碰到这些别处的锁：
+
+| 锁 | 在哪里碰到 |
+|---|---|
+| `m->wait_lock` | `mutex_lock` / `mutex_unlock` 内部 |
+| `p->lock` | `sleep` / `wakeup` |
+| `files->lock` | `fdget`：多线程共享 fd 表时，先钉住目标 file（`filedup`），系统调用结束时再放 |
+| `ftable.lock` | `fileclose` 减引用；调 `eventpoll_release` 之前放掉 |
+| 源锁 `c->lock`、`pi->lock`、`pt->lock`、`dev->lock` | `f_op->poll` 里拿；TCP、evdev、`ptyclose` 持着它们发通知 |
+| slab 锁 | `kmalloc` / `kfree` epitem |
+
+`fdget` 的钉住保证了一种竞争是安全的：线程 A 在 `epoll_ctl(ADD)`，线程 B 同时 `close` 同一个 fd。被钉住的 file 引用不会降到 0，`eventpoll_release` 要等 A 的系统调用结束、放掉钉住的引用时才运行，那时 epitem 已经在哈希里，会被找到并摘掉。
+
+### 5.3 锁的顺序，为什么不会死锁
 
 ```text
 ep->mtx  →  ep_src_lock  →  ep->lock  →  p->lock
-（mutex）    （spinlock）     （spinlock）   （sleep/wakeup）
-
-源自己的锁（c->lock、pi->lock、pt->lock） →  ep_src_lock  →  ep->lock
+   │                           ↑
+   └→ 源锁 ───────→ ep_src_lock ┘          epoll_table_lock → ep->lock
 ```
 
-| 锁 | 保护 | 谁拿 |
-|---|---|---|
-| `ep->mtx` | 红黑树、epitem 的字段和寿命 | `epoll_ctl`、`epoll_wait`、`eventpoll_release`、`epollclose` |
-| `ep_src_lock` | 全局事件源哈希、`ep_total_items` | 通知、ADD、删除、rekey |
-| `ep->lock` | 就绪队列、`nready`、`timed_waiters` | 通知、wait 出入队、睡眠 |
+这是一张有向无环图。几条规则保证它没有环：
 
-`f_op->poll` 只在持 `ep->mtx` 时调用；它去拿源锁时不持任何 epoll 自旋锁，所以不会和通知路径形成环。`fileclose` 调 `eventpoll_release` 时不持 `ftable.lock`，也从不在持某个 `ep->mtx` 时调 `fileclose`。
+1. **睡眠锁在最外层。** 持任何自旋锁时都不拿 `ep->mtx`（持自旋锁时中断是关的，不能睡）。所以没有边指向 `ep->mtx`。
+2. **`f_op->poll` 只持 `ep->mtx`。** 通知路径是“源锁 → `ep_src_lock` → `ep->lock`”。如果 poll（要拿源锁）时还持着 `ep->lock`，就会出现 `ep->lock → 源锁` 的反向边，形成 AB-BA。`epoll_wait` 因此每次先在 `ep->lock` 下摘一个 epitem，放锁，再 poll。
+3. **通知不调 poll。** 所以不存在 `ep_src_lock → 源锁` 或 `ep->lock → 源锁`。
+4. **`eventpoll_release` 先找后锁。** 顺序要求先 `ep->mtx` 后 `ep_src_lock`，所以它在 `ep_src_lock` 下只记下 `ep`，放掉，再拿 `ep->mtx`，拿到后重新查找。`epolls[]` 是静态数组，放锁期间 `ep` 指针不会失效。
+5. **`fileclose` 不持 `ftable.lock` 进 epoll**，epoll 也从不在持 `ep->mtx` 时关闭文件。
+6. **中断。** `acquire` 里 `push_off` 关中断。唯一在硬中断里进 epoll 的是 `epoll_timer_tick`（拿 `ep->lock`）；同一个核上持 `ep->lock` 的代码不会被时钟打断，所以不会自己等自己。
+7. **嵌套 epoll。** 外层 `epoll_wait` poll 内层 epoll 时是“外层 `ep->mtx` → 内层 `ep->lock`”。`epoll_file_poll` 只拿内层的自旋锁、不拿内层 mutex，所以即使 A 监视 B、B 又监视 A 也没有环。
+
+### 5.4 与 Linux 对比
+
+| | xv6 | Linux（`fs/eventpoll.c`） |
+|---|---|---|
+| 实例锁 | `ep->mtx` mutex + `ep->lock` 自旋锁 | 同样是 `ep->mtx` mutex + `ep->lock`（自旋类锁） |
+| 事件到达 | 驱动调 `epollnotify_*`，在源哈希里找 epitem | 每个 epitem 在源的 wait queue 上挂一个 `ep_poll_callback`，`wake_up` 时持 wait queue 锁调用 |
+| 等待 | `sleep(ep)`，`sleep/wakeup` 以地址为通道 | 等待者挂在 `ep->wq` 等待队列上 |
+| 嵌套 | 不唤醒外层，不检查环和深度 | 加入嵌套 epoll 时检查环和嵌套深度，内层事件经 `ep->poll_wait` 唤醒外层 |
+
+结构上一样：通知只入队、不 poll，poll 在可睡的 mutex 下做。差别在“通知怎么找到 epitem”：Linux 由每个源自己的 wait queue 回调，xv6 没有 wait queue（见 `locking-review.md`），所以用全局源哈希代替。
 
 ## 6. 红黑树
 

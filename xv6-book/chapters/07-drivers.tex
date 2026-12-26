@@ -2010,16 +2010,65 @@ for(;;){
 
 然后才调 \code{f\_op->release} 关闭管道端或 socket。\code{epolls[]} 是静态数组，所以放掉 \code{ep\_src\_lock} 后 \code{ep} 指针仍然有效。没有任何 epitem 时（\code{ep\_total\_items == 0}）直接返回，不拖慢普通文件的关闭。关闭 epoll 实例本身时，\code{epollclose} 删掉全部 epitem，把 \code{used} 清零并叫醒等待者，它们返回 $-1$。
 
-\subsection{锁的顺序}
+\subsection{阻塞与锁}
+\label{sec:epoll-block}
+
+图~\ref{fig:epoll-block} 把每条路径的上下文、拿锁顺序和会不会睡放在一起。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{epoll-blocking-locks.pdf}
+  \caption{epoll 的阻塞点与锁：每条路径的上下文、拿锁顺序、会不会睡，以及锁图}
+  \label{fig:epoll-block}
+\end{figure}
+
+\paragraph{用户态会不会阻塞.} 由 \code{epoll\_wait} 的 \code{timeout} 决定：\code{0} 扫一遍就返回；\code{-1} 一直等到有事件、被 kill 或 epoll 被关闭；正数最多等这么久（按 100\,ms 向上取整），有事件立即返回。epoll 不会把被监视的 fd 变成非阻塞：拿到 \code{EPOLLIN} 后用阻塞 \code{read} 读空了，照样睡在 socket 自己的 \code{sleep(c)} 上。\code{epollweb} 把 socket 都设成 \code{O\_NONBLOCK}，所以唯一的阻塞点是 \code{epoll\_wait(-1)}。
+
+\paragraph{内核里的睡眠点.} 整个 epoll 只有三处可能让进程睡（表~\ref{tab:epoll-sleep}）。第一处是正常的“等事件”，可以很久；后两处都很短：\code{ep->mtx} 的持有者只做红黑树操作、出入队和 \code{f\_op->poll}（只拿自旋锁），唯一可能睡的是 \code{copyout} 缺页。通知（\code{epollnotify\_*}）、时钟里的 \code{epoll\_timer\_tick}、\code{epoll\_create}、红黑树和就绪队列操作、\code{kmalloc} 都不睡，这是通知能在 kworker 里、持着 TCP 的 \code{c->lock} 调用的前提。
+
+\begin{table}[htbp]
+  \centering
+  \caption{epoll 里可能睡的三处}
+  \label{tab:epoll-sleep}
+  \small
+  \begin{tabularx}{\linewidth}{@{}l*{3}{>{\raggedright\arraybackslash}X}@{}}
+    \toprule
+    位置 & 睡在哪里 & 睡时持有 & 谁叫醒 \\
+    \midrule
+    \code{epoll\_wait} 无事件 & \code{sleep(ep, \&ep->lock)} & 无：\code{ep->mtx} 已放，\code{ep->lock} 由 \code{sleep} 原子地放掉 & 入队的 \code{wakeup(ep)}、kill、\code{epoll\_timer\_tick}、\code{epollclose} \\
+    \code{mutex\_lock(\&ep->mtx)} & \code{sleep(\&waiter,} \code{\&m->wait\_lock)}，FIFO & 无 & \code{mutex\_unlock} 把所有权交给队头 \\
+    \code{copyin}/\code{copyout} & 缺页处理 & ctl 时无；wait 时持 \code{ep->mtx} & 缺页处理完 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{不丢唤醒.} \code{epoll\_wait} 检查 \code{nready} 和调 \code{sleep} 都在 \code{ep->lock} 下，\code{sleep} 先拿 \code{p->lock} 再放 \code{ep->lock}；通知方必须先拿 \code{ep->lock} 才能入队，再 \code{wakeup(ep)}。所以“检查条件”和“变成 SLEEPING”对通知方是原子的。放掉 \code{ep->mtx} 到拿起 \code{ep->lock} 之间来的事件已经入队，\code{nready > 0}，循环不会去睡。\code{epoll\_timer\_tick} 不拿锁先看 \code{timed\_waiters}，看漏只是晚一个时钟发现超时；事件走 \code{wakeup(ep)}，不靠时钟。
+
+\paragraph{用到的锁.} epoll 自己有四把：\code{ep->mtx}（每实例的 mutex，保护红黑树、epitem 字段，以及 epitem 和它指向的 file 的寿命）、\code{ep\_src\_lock}（全局自旋锁，保护源哈希和 \code{ep\_total\_items}）、\code{ep->lock}（每实例的自旋锁，保护就绪队列、\code{nready}、\code{timed\_waiters}、\code{used}，也是 \code{sleep} 的条件锁）、\code{epoll\_table\_lock}（槽位分配）。此外会碰到 mutex 内部的 \code{m->wait\_lock}、\code{sleep/wakeup} 的 \code{p->lock}、\code{fdget} 的 \code{files->lock}、\code{fileclose} 的 \code{ftable.lock}（调 \code{eventpoll\_release} 之前已放）、poll 和通知里的源锁（\code{c->lock}、\code{pi->lock}、\code{pt->lock}、\code{dev->lock}），以及 slab 锁。
+
+\code{fdget} 在多线程共享 fd 表时会先钉住目标 file，系统调用结束才放。这让一种竞争变得安全：线程 A 在 \code{epoll\_ctl(ADD)}，线程 B 同时 \code{close} 同一个 fd；被钉住的引用不会降到 0，\code{eventpoll\_release} 要等 A 返回后才运行，那时 epitem 已在哈希里，会被找到并摘掉。
+
+\paragraph{为什么不会死锁.} 锁图是有向无环图：
 
 \begin{txtcode}
 ep->mtx  ->  ep_src_lock  ->  ep->lock  ->  p->lock
-(mutex)      (spinlock)       (spinlock)    (sleep/wakeup)
-
-source lock (c->lock, pi->lock, pt->lock)  ->  ep_src_lock  ->  ep->lock
+ep->mtx  ->  source lock (in f_op->poll)
+source lock (c->lock, dev->lock, pt->lock)  ->  ep_src_lock  ->  ep->lock
+epoll_table_lock  ->  ep->lock
 \end{txtcode}
 
-\code{ep->mtx} 保护红黑树和 epitem 的字段、寿命；\code{ep\_src\_lock} 保护全局源哈希；\code{ep->lock} 保护就绪队列、\code{nready} 和 \code{timed\_waiters}。\code{f\_op->poll} 只在持 \code{ep->mtx} 时调用，\code{fileclose} 调 \code{eventpoll\_release} 时不持 \code{ftable.lock}，也从不在持某个 \code{ep->mtx} 时调 \code{fileclose}，所以这张图没有环。tty 一节锁表（第~\pageref{fig:tty-lockorder} 页）里 \code{ptyclose} 那条 \code{pt->lock -> ep->lock}，现在经过 \code{ep\_src\_lock}：\code{pt->lock -> ep\_src\_lock -> ep->lock}。
+\begin{itemize}
+  \item \textbf{睡眠锁在最外层}：持自旋锁时（中断是关的）从不拿 \code{ep->mtx}，没有边指向它。
+  \item \textbf{poll 只持 \code{ep->mtx}}：通知是“源锁 $\to$ \code{ep\_src\_lock} $\to$ \code{ep->lock}”，若 poll 时还持 \code{ep->lock} 就会出现反向边。所以 \code{epoll\_wait} 每次在 \code{ep->lock} 下摘一个 epitem、放锁、再 poll。
+  \item \textbf{通知不调 poll}：不存在从 epoll 自旋锁指向源锁的边。
+  \item \textbf{\code{eventpoll\_release} 先找后锁}：顺序要求先 \code{ep->mtx} 后 \code{ep\_src\_lock}，所以它在 \code{ep\_src\_lock} 下只记下 \code{ep}，放锁，再拿 mutex 并重新查找；\code{epolls[]} 是静态数组，\code{ep} 不会失效。
+  \item \textbf{中断}：\code{acquire} 里 \code{push\_off} 关中断，唯一在硬中断里进 epoll 的 \code{epoll\_timer\_tick} 不会在同一个核上等被它打断的 \code{ep->lock} 持有者。
+  \item \textbf{嵌套 epoll}：外层 wait poll 内层时是“外层 \code{ep->mtx} $\to$ 内层 \code{ep->lock}”，\code{epoll\_file\_poll} 不拿内层 mutex，所以 A 监视 B、B 又监视 A 也没有环。
+\end{itemize}
+
+tty 一节锁表（第~\pageref{fig:tty-lockorder} 页）里 \code{ptyclose} 那条 \code{pt->lock -> ep->lock} 现在经过 \code{ep\_src\_lock}。
+
+\paragraph{与 Linux.} 结构相同：实例也是 \code{ep->mtx} 加 \code{ep->lock}，通知只入队、不 poll，poll 在可睡的 mutex 下做。差别在通知怎样找到 epitem：Linux 给每个 epitem 在源的 wait queue 上挂 \code{ep\_poll\_callback}，\code{wake\_up} 时持 wait queue 锁回调；xv6 没有 wait queue，用全局源哈希代替。Linux 还会在加入嵌套 epoll 时检查环和深度，并唤醒外层，xv6 都没有做。
 
 \subsection{红黑树}
 

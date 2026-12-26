@@ -354,9 +354,187 @@ def flows():
     return s.render()
 
 
+# ---------------------------------------------------------------------------
+# Figure 3: where it blocks, which locks
+
+def chip(s, x, y, label, color, w=None):
+    w = w or (sum(13 if ord(ch) > 0x2e00 else 7 for ch in label) + 16)
+    s.rect(x, y, w, 20, fill='#fff', stroke=color, rx=10, sw=1.3)
+    s.text(x + w / 2, y + 14, label, size=11, mono=True, fill=color, anchor='middle')
+    return x + w
+
+
+def blocking():
+    s = Svg(1200, 1060)
+    s.text(20, 30, 'epoll 的阻塞点与锁：每条路径在什么上下文、按什么顺序拿哪些锁、会不会睡',
+           size=17, bold=True)
+
+    MTX, SRC, EPL, SRCL, PL = TREE, HASH, READY, KERN, '#777'
+    SLEEP_MAIN, SLEEP_SHORT, NOSLEEP = RED, '#d68910', TREE
+
+    # -- panel A: table
+    cols = [(20, 190, '路径'), (210, 150, '上下文'), (360, 470, '拿锁的顺序（→ 表示持左边再拿右边）'),
+            (830, 350, '会不会睡')]
+    y0 = 50
+    s.rect(20, y0, 1160, 30, fill='#f0f0f0', stroke='#bbb', rx=0)
+    for x, w, t in cols:
+        s.text(x + 10, y0 + 20, t, bold=True, size=12)
+    rows = [
+        ('epollweb 主循环', '用户态', [],
+         '只用户态数据，不进内核锁',
+         (SLEEP_MAIN, '只阻塞在 epoll_wait(-1)'),
+         'accept / read / write 都非阻塞：没有就立即返回 -1'),
+        ('epoll_create', '进程', [('epoll_table_lock', SRCL), ('ep->lock', EPL)], None,
+         (NOSLEEP, '从不睡'), '在静态表 epolls[16] 里找空槽'),
+        ('epoll_ctl', '进程',
+         [('ep->mtx', MTX), ('ep_src_lock', SRC), ('ep->lock', EPL)],
+         'fdget 先在 files->lock 下钉住目标 file（多线程时）',
+         (SLEEP_SHORT, '可能短暂睡'), '等 ep->mtx（别的线程在 ctl / 扫描）；copyin 缺页'),
+        ('事件通知', 'kworker / 进程',
+         [('源锁', SRCL), ('ep_src_lock', SRC), ('ep->lock', EPL), ('p->lock', PL)],
+         '源锁：TCP c->lock、evdev dev->lock、ptyclose pt->lock；管道放锁后才通知',
+         (NOSLEEP, '从不睡'), '只搬指针 + wakeup(ep)；可在任何上下文调用'),
+        ('epoll_wait 扫描', '进程',
+         [('ep->mtx', MTX), ('ep->lock', EPL)],
+         '放 ep->lock 后 poll：ep->mtx → c->lock / pi->lock / pt->lock / dev->lock',
+         (SLEEP_SHORT, '可能短暂睡'), '等 ep->mtx；持 mtx 时 copyout 缺页'),
+        ('epoll_wait 等待', '进程',
+         [('ep->lock', EPL), ('p->lock', PL)],
+         '先放 ep->mtx；sleep(ep, &ep->lock) 原子地放 ep->lock',
+         (SLEEP_MAIN, '主阻塞点：睡在 ep 上'), '醒来条件：有项入队 / kill / 超时 / epoll 被关闭'),
+        ('时钟中断', 'IRQ',
+         [('ep->lock', EPL), ('p->lock', PL)],
+         'epoll_timer_tick：每 100 ms，只看 timed_waiters > 0 的实例',
+         (NOSLEEP, '从不睡'), '叫醒带超时的等待者去检查期限'),
+        ('close 最后引用', '进程',
+         [('ep_src_lock', SRC), ('ep->mtx', MTX), ('ep_src_lock', SRC), ('ep->lock', EPL)],
+         '不持 ftable.lock；先在 ep_src_lock 下找，放掉，再拿 ep->mtx',
+         (SLEEP_SHORT, '可能短暂睡'), '等正在 poll 这个 file 的 epoll_wait 放 ep->mtx'),
+    ]
+    RH = 58
+    for i, (name, ctx, locks, note, (sc, st), sn) in enumerate(rows):
+        y = y0 + 30 + i * RH
+        s.rect(20, y, 1160, RH, fill='#fff' if i % 2 else '#fbfbfb', stroke='#ddd', rx=0)
+        s.text(30, y + 24, name, size=13, bold=True, mono=name[:1].isascii())
+        s.text(220, y + 24, ctx, size=12)
+        x = 370
+        if name == 'close 最后引用':
+            x = chip(s, x, y + 8, 'ep_src_lock', SRC)
+            s.text(x + 6, y + 22, '放', size=11, fill='#777')
+            x += 24
+            locks = locks[1:]
+        for j, (l, c) in enumerate(locks):
+            if j:
+                s.text(x + 4, y + 22, '→', size=13, fill='#555')
+                x += 20
+            x = chip(s, x, y + 8, l, c)
+        if not locks and name != 'close 最后引用':
+            s.text(370, y + 22, '—', size=13, fill='#999')
+        if note:
+            s.text(370, y + 46, note, size=10.5, fill='#555')
+        s.rect(840, y + 8, 12, 12, fill=sc, stroke=sc, rx=6)
+        s.text(860, y + 19, st, size=12, bold=True, fill=sc)
+        s.text(840, y + 42, sn, size=10.5, fill='#555')
+    yA = y0 + 30 + len(rows) * RH
+    s.add(f'<line x1="20" y1="{yA}" x2="1180" y2="{yA}" stroke="#bbb"/>')
+
+    # -- panel B: lock graph
+    yb = yA + 24
+    s.rect(20, yb, 700, 440, fill='#fafafa', stroke='#999', rx=8)
+    s.text(34, yb + 24, '锁图（A → B：持 A 时拿 B）——一张有向无环图', bold=True, size=14)
+    N = {
+        'mtx': (40, yb + 170, 'ep->mtx', 'mutex（睡眠锁）', MTX),
+        'tbl': (40, yb + 300, 'epoll_table_lock', 'spinlock', SRCL),
+        'src': (240, yb + 56, '源锁', 'c->lock pi->lock pt->lock dev->lock', SRCL),
+        'eps': (420, yb + 170, 'ep_src_lock', 'spinlock', SRC),
+        'epl': (420, yb + 300, 'ep->lock', 'spinlock', EPL),
+        'pl': (540, yb + 368, 'p->lock', 'sleep/wakeup', PL),
+    }
+    BW, BH = 150, 46
+    for k, (x, y, t, sub, c) in N.items():
+        w = 230 if k == 'src' else BW
+        s.rect(x, y, w, BH, fill='#fff', stroke=c, sw=1.8)
+        s.text(x + 8, y + 19, t, size=13, bold=True, mono=True, fill=c)
+        s.text(x + 8, y + 37, sub, size=9.5, fill='#666')
+
+    def edge(a, b, label, color='#555', dash=None, dx=0, dy=0, lx=0, ly=0):
+        xa, ya = N[a][0], N[a][1]
+        xb, yb_ = N[b][0], N[b][1]
+        wa = 230 if a == 'src' else BW
+        wb = 230 if b == 'src' else BW
+        ax, ay = xa + wa / 2, ya + BH / 2
+        bx, by = xb + wb / 2, yb_ + BH / 2
+        # clip to box borders
+        def clip(cx, cy, w, tx, ty):
+            ddx, ddy = tx - cx, ty - cy
+            if ddx == 0 and ddy == 0:
+                return cx, cy
+            sx = (w / 2) / abs(ddx) if ddx else 1e9
+            sy = (BH / 2) / abs(ddy) if ddy else 1e9
+            t = min(sx, sy)
+            return cx + ddx * t, cy + ddy * t
+        x1, y1 = clip(ax + dx, ay + dy, wa, bx, by)
+        x2, y2 = clip(bx + dx, by + dy, wb, ax, ay)
+        s.line(x1, y1, x2, y2, color=color, sw=1.5, dash=dash)
+        s.text((x1 + x2) / 2 + lx, (y1 + y2) / 2 + ly, label, size=10, fill=color, anchor='middle')
+
+    edge('mtx', 'src', 'wait 里 f_op->poll', MTX, lx=-62, ly=-2)
+    edge('mtx', 'eps', 'ctl ADD / ep_remove', MTX, ly=-6)
+    edge('mtx', 'epl', 'ctl / wait 出入队', MTX, lx=10, ly=-8)
+    edge('src', 'eps', '通知（持源锁）', SRCL, lx=48, ly=-2)
+    edge('eps', 'epl', '通知 / rekey', SRC, lx=40)
+    edge('tbl', 'epl', 'epoll_create', SRCL, ly=-6)
+    edge('epl', 'pl', 'wakeup / sleep', EPL, lx=62, ly=0)
+    s.text(34, yb + 404, '没有边指向 ep->mtx：持任何自旋锁时都不拿睡眠锁。', size=11, fill='#444')
+    s.text(34, yb + 424, '源锁和 ep->lock 之间只有一个方向：poll 时只持 ep->mtx，不持 ep->lock。', size=11,
+           fill='#444')
+
+    # -- panel C: key points
+    xc = 740
+    s.rect(xc, yb, 440, 440, fill='#fdf3e6', stroke=KERN, rx=8)
+    s.text(xc + 14, yb + 24, '要点', bold=True, size=14, fill=KERN)
+    pts = [
+        ('只有一个真正的阻塞点', 'sleep(ep, &ep->lock)。睡之前先放 ep->mtx，所以'),
+        ('', '睡着时不持有任何 epoll 的锁，ctl 和 close 照常进行。'),
+        ('不丢唤醒', '检查 nready 和 sleep 都在 ep->lock 下；通知方要拿'),
+        ('', '同一把 ep->lock 才能入队并 wakeup(ep)。'),
+        ('通知从不睡', '只拿自旋锁、搬指针、不分配内存、不调 poll，'),
+        ('', '所以能在 kworker、持源锁甚至中断里调用。'),
+        ('自旋锁关中断', 'acquire 里 push_off：时钟中断里的 epoll_timer_tick'),
+        ('', '不会在同一个核上撞上被打断的 ep->lock 持有者。'),
+        ('mutex 只做两件事', '让 poll 能拿源锁（避开 AB-BA），并保证 poll 时'),
+        ('', 'epitem 和 file 不被 close 释放。'),
+        ('持 mutex 可以睡', 'copyout 缺页时会睡，只挡住同一实例的 ctl / close，'),
+        ('', '不挡通知：通知不拿 mutex，事件照样入队。'),
+        ('select', 'xv6 没有 select；poll() 每 100 ms 轮询一遍。'),
+    ]
+    yy = yb + 50
+    for h, t in pts:
+        if h:
+            yy += 6
+            s.text(xc + 14, yy, h, size=12, bold=True)
+            yy += 18
+        s.text(xc + 14, yy, t, size=11, fill='#333')
+        yy += 17
+
+    # legend
+    yl = yb + 462
+    for i, (c, t) in enumerate([(SLEEP_MAIN, '主阻塞点'), (SLEEP_SHORT, '可能短暂睡（等锁或缺页）'),
+                                (NOSLEEP, '从不睡')]):
+        x = 30 + i * 260
+        s.rect(x, yl, 12, 12, fill=c, stroke=c, rx=6)
+        s.text(x + 18, yl + 11, t, size=12)
+    chip(s, 820, yl - 4, 'ep->mtx', MTX)
+    chip(s, 900, yl - 4, 'ep_src_lock', SRC)
+    chip(s, 1005, yl - 4, 'ep->lock', EPL)
+    chip(s, 1085, yl - 4, '源锁', SRCL)
+    return s.render()
+
+
 def main():
     os.makedirs(IMG, exist_ok=True)
-    figs = {'epoll-structures': structures(), 'epoll-flows': flows()}
+    figs = {'epoll-structures': structures(), 'epoll-flows': flows(),
+            'epoll-blocking-locks': blocking()}
     for name, svg in figs.items():
         path = os.path.join(IMG, name + '.svg')
         with open(path, 'w', encoding='utf-8') as f:
