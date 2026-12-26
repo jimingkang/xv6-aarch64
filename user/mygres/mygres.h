@@ -337,7 +337,7 @@ struct shm_state {
   uint32 version;
   uint32 ready;
   uint32 epoch;                   // changes whenever memory is reloaded
-  uint32 reserved;
+  volatile uint32 trace;          // see utils/trace.c
   uint64 db_txid;                 // newest transaction in pages[]
   uint64 durable_txid;            // newest transaction in the log on disk
   uint64 last_delete_txid;        // newest transaction that removed a row
@@ -362,6 +362,7 @@ struct shm_state {
   int ckpt_sem;
   uint32 active_buf;
   uint32 buf_used[2];
+  volatile uint32 trace_lock;     // one process prints its lines
   int worker_pid[MAX_WORKERS];
   int checkpointer_pid;
   int timer_pid;
@@ -442,6 +443,7 @@ struct rowset {                   // result of a scan, ordered by key
 #define IPC_RECOVER    7U
 #define IPC_PREPARE    8U
 #define IPC_CHECKPOINT 9U
+#define IPC_TRACE      10U
 
 #define IPC_MAX_OPS    32U
 
@@ -526,6 +528,17 @@ struct error {
 extern struct error last_error;
 int fail(char *code, char *format, ...);
 uint format_text(char *out, uint size, char *format, ...);
+uint format_list(char *out, uint size, char *format, __builtin_va_list ap);
+
+// One line of the log that 'mygres trace on' starts.
+#define TRACE(depth, ...) \
+  do { if(trace_enabled()) trace_line(__func__, depth, __VA_ARGS__); } while(0)
+int trace_enabled(void);
+void trace_start(struct database *db, char *name, int number);
+void trace_line(const char *function, uint depth, char *format, ...);
+void trace_flush(void);
+char *trace_row(struct shm_state *s, struct db_row *row);
+char *trace_key(struct shm_state *s, uint32 table, uint32 column, uint64 key);
 
 void *palloc(uint size);
 void preset(void);

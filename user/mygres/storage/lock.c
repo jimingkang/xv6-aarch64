@@ -88,8 +88,10 @@ lock_wait(struct database *db, uint owner)
   w->kind = WAIT_LOCK;
   w->state = WAIT_PENDING;
   w->lock_owner = owner + 1;
+  TRACE(2, "row is locked by staged[%d]: sleep on waiters[%d].sem", owner, db->self);
   while(w->state == WAIT_PENDING){
     shared_unlock(&s->lock);
+    trace_flush();
     int r = sync_wait(w->sem);
     shared_lock(&s->lock);
     if(r < 0)
@@ -98,6 +100,7 @@ lock_wait(struct database *db, uint owner)
   int ok = w->state == WAIT_DONE;
   w->state = WAIT_IDLE;
   w->lock_owner = 0;
+  TRACE(2, "woken: %s", ok ? "the other transaction has ended" : "interrupted");
   return ok ? 0 : fail("57P01", "waiting for a row lock was interrupted");
 }
 
@@ -124,6 +127,8 @@ lock_release_all(struct database *db)
   struct shm_state *s = db->shm;
   if(s->staged[db->self].nops == 0)
     return;
+  TRACE(2, "staged[%d] emptied: %d entries, which were the row locks", db->self,
+        s->staged[db->self].nops);
   s->staged[db->self].nops = 0;
   s->staged[db->self].used = 0;
   for(uint i = 0; i < MAX_BACKENDS; i++){
@@ -133,6 +138,7 @@ lock_release_all(struct database *db)
       w->state = WAIT_DONE;
       // No longer waiting for us, even before it runs again.
       w->lock_owner = 0;
+      TRACE(2, "wake backend %d, which waited for one of them", i);
       sync_signal(w->sem, 1);
     }
   }

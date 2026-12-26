@@ -61,6 +61,7 @@ kv_commit(struct database *db, struct ipc_op *ops, uint nops, int wal_only)
   static struct transaction tx;
   struct db_row *row;
   int r = 0;
+  TRACE(0, "%d changes from the command line", nops);
   tx_begin(db, &tx, ISO_READ_COMMITTED);
   for(uint i = 0; r >= 0 && i < nops; i++){
     r = heap_lock(db, &tx, KV_TABLE, order_key(ops[i].key), &row);

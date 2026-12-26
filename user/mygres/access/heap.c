@@ -426,6 +426,14 @@ heap_scan(struct database *db, struct transaction *tx, struct key_range *range,
   }
   if(merge_rows(out, sorted) < 0)
     return -1;
+  if(trace_enabled()){
+    shared_lock(&s->lock);
+    struct table_def *t = catalog_by_id(s, range->table);
+    TRACE(1, tx->snapshot ? "%s: %d rows from pages[]%s, visible up to tx %l" :
+                            "%s: %d rows from pages[]%s", t ? t->name : "?",
+          out->count, changed ? " and undo[]" : "", snapshot);
+    shared_unlock(&s->lock);
+  }
 
   for(uint b = 0; b < MAX_BACKENDS; b++){
     if(b != db->self &&
@@ -477,6 +485,8 @@ heap_lock(struct database *db, struct transaction *tx, uint32 table, uint64 key,
     }
     if((op = staged_add(db, table, 0, key)) == 0)
       goto failed;
+    TRACE(1, "lock %s: new entry staged[%d].ops[%d]", trace_key(s, table, 0, key),
+          db->self, (int)(op - s->staged[db->self].ops));
   }
   if(op->type == OP_LOCK){
     int tid = btree_lookup(s, table, key);
@@ -490,8 +500,10 @@ heap_lock(struct database *db, struct transaction *tx, uint32 table, uint64 key,
       tx->needs = needs;
   } else if(op->type == OP_PUT)
     found = staged_row(&s->staged[db->self], op);
-  if(found)
+  if(found){
     memmove(newest, found, ROW_SIZE(found));
+    TRACE(1, "row now: %s, xmin=%l", trace_row(s, found), found->xmin);
+  }
   shared_unlock(&s->lock);
   if(found == 0)
     return 0;
@@ -518,8 +530,12 @@ heap_change(struct database *db, uint32 type, struct db_row *row)
     r = fail("XX000", "row is not locked");
   else if(type == OP_PUT)
     r = staged_store(mine, op, row);
-  if(r == 0)
+  if(r == 0){
     op->type = type;
+    TRACE(1, "staged[%d].ops[%d] = %s %s; pages[] unchanged", db->self,
+          (int)(op - mine->ops), type == OP_PUT ? "PUT" : "DELETE",
+          trace_row(s, row));
+  }
   shared_unlock(&s->lock);
   return r;
 }

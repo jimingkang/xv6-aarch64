@@ -81,6 +81,12 @@ wal_path(uint seg)
   return seg == 0 ? WAL_PATH : WAL_PATH1;
 }
 
+static char *
+wal_name(uint seg)
+{
+  return seg == 0 ? "main.wal" : "main.wal.1";
+}
+
 // Cut a segment back to `size` bytes, durably.
 static int
 truncate_wal(uint seg, uint64 size)
@@ -90,6 +96,8 @@ truncate_wal(uint seg, uint64 size)
     return -1;
   int ok = ftruncate(fd, size) == 0 && fsync(fd) == 0;
   close(fd);
+  TRACE(2, "ftruncate(%s, %l) and fsync: %s", wal_name(seg), size,
+        ok ? "done" : "FAILED");
   return ok ? 0 : -1;
 }
 
@@ -110,8 +118,12 @@ append_wal(uint seg, uint64 off, void *data, uint length)
     printf("mygres: WAL changed behind the server\n");
     return -2;
   }
+  TRACE(4, "pwrite(%s, %d bytes, offset %l), then fsync", wal_name(seg), length, off);
+  trace_flush();
+  uint64 trace_from = clock_us();
   int ok = pwrite(fd, data, length, off) == (int)length && fsync(fd) == 0;
   close(fd);
+  TRACE(4, "%s after %l us", ok ? "on the card" : "FAILED", clock_us() - trace_from);
   if(ok)
     return 0;
   return truncate_wal(seg, off) < 0 ? -2 : -1;
@@ -140,6 +152,9 @@ change_page(struct shm_state *s, uint tid, uint offset, struct db_row *row,
             uint64 lsn)
 {
   union page *p = &s->pages[TID_PAGE(tid)];
+  TRACE(4, row ? "page %d slot %d: row at offset %d, %d bytes; page LSN %l -> %l" :
+                 "page %d slot %d: row removed", TID_PAGE(tid), TID_SLOT(tid),
+        offset, row ? ROW_SIZE(row) : 0, p->header.lsn, lsn);
   page_set_slot(s, tid, offset, row ? ROW_SIZE(row) : 0);
   if(row)
     memmove(&p->bytes[offset], row, ROW_SIZE(row));
@@ -161,8 +176,13 @@ apply_record(struct shm_state *s, struct wal_record *w)
     if(s->ready){
       struct table_def *t = catalog_by_id(s, new->table);
       struct db_row *old = op->old == NO_TID ? 0 : row_at(s, op->old);
-      if(old)
+      TRACE(3, "%s %s", op->type == OP_PUT ? "put" : "delete",
+            op->type == OP_PUT || old == 0 ? trace_row(s, new) : trace_row(s, old));
+      if(old){
+        TRACE(3, "undo[] keeps %s for snapshots before tx %l", trace_row(s, old),
+              w->txid);
         undo_push(s, old, w->txid);
+      }
       if(t){
         index_change(s, t, old, op->type == OP_PUT ? new : 0);
         t->last_txid = w->txid;
@@ -184,6 +204,8 @@ apply_record(struct shm_state *s, struct wal_record *w)
     catalog |= new->table == PG_CLASS || new->table == PG_ATTRIBUTE ||
                new->table == PG_INDEX;
   }
+  TRACE(3, "db_txid %l -> %l, rows %l -> %l", s->db_txid, w->txid, s->nrows,
+        w->target_count);
   s->db_txid = w->txid;
   s->nrows = w->target_count;
   if(catalog && s->ready)
@@ -197,6 +219,8 @@ wal_queue(struct shm_state *s, struct wal_record *w)
   uint buf = s->active_buf;
   w->lsn = s->next_lsn;
   seal_wal(w);
+  TRACE(2, "LSN %l..%l: copied to wal_buf[%d] at %d", w->lsn, w->lsn + w->length,
+        buf, s->buf_used[buf]);
   memmove(s->wal_buf[buf] + s->buf_used[buf], w, w->length);
   s->buf_used[buf] += w->length;
   s->next_lsn += w->length;
@@ -217,6 +241,8 @@ wake_flush_waiters(struct database *db, int failed)
       w->state = WAIT_FAILED;
     else if(w->txid <= s->durable_txid)
       w->state = WAIT_DONE;
+    if(i != db->self)
+      TRACE(4, "wake backend %d, which waits for tx %l", i, w->txid);
     if(i != db->self)
       sync_signal(w->sem, 1);
   }
@@ -240,11 +266,15 @@ flush_group(struct database *db, int switch_seg)
   }
   if(length == 0)
     return 0;
+  TRACE(3, "write wal_buf[%d], %d bytes, up to tx %l; new commits use wal_buf[%d]",
+        buf, length, txid, !buf);
   shared_unlock(&s->lock);
   int r = append_wal(seg, off, s->wal_buf[buf], length);
   shared_lock(&s->lock);
   s->buf_used[buf] = 0;
   if(r == 0){
+    TRACE(3, "durable_txid %l -> %l, %s has %l bytes", s->durable_txid, txid,
+          wal_name(seg), off + length);
     s->seg_size[seg] = off + length;
     s->durable_txid = txid;
     s->wal_flushes++;
@@ -286,6 +316,7 @@ wait_durable(struct database *db, uint64 txid)
   int ok = s->ready;
 
   if(ok && txid > s->durable_txid){
+    TRACE(2, "tx %l > durable_txid %l: not on the card yet", txid, s->durable_txid);
     w->kind = WAIT_FLUSH;
     w->txid = txid;
     w->state = WAIT_PENDING;
@@ -296,9 +327,12 @@ wait_durable(struct database *db, uint64 txid)
         release_flush(db);
         continue;
       }
+      TRACE(2, "another process writes the log: sleep on waiters[%d].sem", db->self);
       shared_unlock(&s->lock);
+      trace_flush();
       int r = sync_wait(w->sem);
       shared_lock(&s->lock);
+      TRACE(2, "woken, durable_txid=%l", s->durable_txid);
       if(r < 0)
         w->state = WAIT_FAILED;
     }
@@ -360,6 +394,7 @@ write_checkpoint(union page *heap, uchar *selected, struct bt_meta *index,
   for(uint i = 0; i < HEAP_PAGES; i++){
     if(!selected[i])
       continue;
+    TRACE(2, "pwrite(main.db, page %d, offset %l)", i, heap_page_offset(i));
     if(pwrite(fd, &heap[i], PAGE_SIZE,
               heap_page_offset(i)) != PAGE_SIZE)
       goto fail;
@@ -367,6 +402,7 @@ write_checkpoint(union page *heap, uchar *selected, struct bt_meta *index,
   }
   if(wrote && fsync(fd) < 0)
     goto fail;
+  TRACE(2, "fsync; next the changed pages of main.idx.%d", index_file);
   if(btree_write(index_file, index, index_pages, index_selected, lsn) < 0)
     goto fail;
 
@@ -383,6 +419,7 @@ write_checkpoint(union page *heap, uchar *selected, struct bt_meta *index,
        sizeof(disk_header) || fsync(fd) < 0)
     goto fail;
   close(fd);
+  TRACE(2, "header of main.db on the card: checkpoint_lsn=%l, tx %l", lsn, txid);
   return 0;
 
 fail:
@@ -836,11 +873,15 @@ run_checkpoint(struct database *db)
   uint64 lsn = s->next_lsn, txid = s->db_txid, nrows = s->nrows;
   struct bt_meta index = s->index;
   uint file = !s->index_file;
+  TRACE(1, "start: checkpoint_lsn=%l, next_lsn=%l, up to tx %l", s->checkpoint_lsn,
+        lsn, txid);
   memmove(pages, s->dirty, sizeof(pages));
   memset(s->dirty, 0, sizeof(s->dirty));
   for(uint i = 0; i < HEAP_PAGES; i++)
-    if(pages[i])
+    if(pages[i]){
       copy_heap[i] = s->pages[i];
+      TRACE(1, "dirty page %d copied, page LSN %l", i, s->pages[i].header.lsn);
+    }
   memmove(index_pages, s->index_dirty[file], sizeof(index_pages));
   memset(s->index_dirty[file], 0, BT_PAGES);
   for(uint i = 1; i < index.npages; i++)
@@ -849,6 +890,7 @@ run_checkpoint(struct database *db)
   // If an earlier checkpoint failed, the other segment is still needed; stay
   // in this one until main.db has caught up.
   r = flush_group(db, s->seg_size[other] == 0);
+  TRACE(1, "new commits go to %s; now write without the lock", wal_name(s->cur_seg));
   release_flush(db);
   shared_unlock(&s->lock);
   if(r < 0)
@@ -866,6 +908,8 @@ run_checkpoint(struct database *db)
     return -1;
   }
   shared_lock(&s->lock);
+  TRACE(1, "checkpoint_lsn %l -> %l: older log is not needed", s->checkpoint_lsn,
+        lsn);
   s->checkpoint_lsn = lsn;
   s->index_file = file;
   s->header_unsure = 0;

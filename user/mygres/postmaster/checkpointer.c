@@ -7,6 +7,7 @@ checkpointer_loop(struct database *db)
 {
   struct shm_state *s = db->shm;
   db->self = MAX_BACKENDS;        // no entry in waiters[]
+  trace_start(db, "checkpointer", -1);
   for(;;){
     uint kind[MAX_BACKENDS], any[WAIT_RECOVER + 1];
     int result[WAIT_RECOVER + 1];
@@ -38,6 +39,7 @@ checkpointer_loop(struct database *db)
     }
     if(any[WAIT_CHECK])
       result[WAIT_CHECK] = check_database(db);
+    trace_flush();
 
     shared_lock(&s->lock);
     // Cleared even on failure: the next commit asks again.

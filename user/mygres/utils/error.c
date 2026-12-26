@@ -3,7 +3,7 @@
 
 struct error last_error;
 
-static uint
+uint
 format_list(char *out, uint size, char *format, va_list ap)
 {
   uint n = 0;

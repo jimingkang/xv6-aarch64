@@ -139,6 +139,7 @@ send_row(void *arg, struct value *values, uint count)
 static void
 send_tag(char *tag)
 {
+  TRACE(0, "answer: %s", tag);
   pq_begin('C');
   pq_put_string(tag);
   pq_end();
@@ -159,6 +160,7 @@ send_ready(void)
   pq_begin('Z');
   pq_put_bytes(&status, 1);
   pq_end();
+  trace_flush();
   return pq_flush();
 }
 
@@ -168,6 +170,7 @@ report_error(void)
 {
   struct error e = last_error;
   struct transaction *tx = &session.tx;
+  TRACE(0, "%s: %s", e.code, e.message);
   if(tx->active && !tx->failed){
     // What we complain about must not be undone by a crash.
     tx_statement_end(session.db, tx, 0);
@@ -235,6 +238,14 @@ static int
 set_setting(struct statement *st)
 {
   int current = strcmp(st->setting, "transaction_isolation") == 0;
+  if(strcmp(st->setting, "trace") == 0){      // of the whole server
+    struct value *v = &st->setting_value;
+    int on = v->length == 2 && memcmp(v->text, "on", 2) == 0;
+    if(!on && (v->length != 3 || memcmp(v->text, "off", 3) != 0))
+      return fail("22023", "trace is either on or off");
+    session.db->shm->trace = on;
+    return 0;
+  }
   if(!current && strcmp(st->setting, "default_transaction_isolation") != 0)
     return 0;                     // clients set many that do not matter here
   st->session = !current;
@@ -514,6 +525,7 @@ simple_query(char *sql)
 {
   struct scanner sc;
   int first = 1;
+  TRACE(0, "%s", sql);
   start_scanner(&sc, sql);
   do {
     // Restart at the current token, so that every statement gets fresh memory.
@@ -815,6 +827,7 @@ execute_message(uchar *p, uchar *end)
     return malformed();
   if(portal == 0)
     return fail("34000", "portal \"%s\" does not exist", name);
+  TRACE(0, "%s", portal->sql);
   // A row limit is ignored: the client gets all rows at once.
   return parse_one(portal->sql) < 0 ? -1 :
          run_statement(&statement, &portal->params, portal, 0, 0);
@@ -928,6 +941,7 @@ postgres_main(struct database *db, int fd)
   char type;
   pq_init(fd);
   session.db = db;
+  trace_start(db, "backend", db->self);
   if(start_session(db) < 0)
     return;
   while(pq_message(&type, &body, &length) == 0 && type != 'X'){

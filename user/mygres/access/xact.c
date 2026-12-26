@@ -198,6 +198,9 @@ build_record(struct database *db, struct transaction *tx)
     commit_record.nops++;
   }
   commit_record.length = WAL_HEADER_SIZE + used;
+  if(commit_record.nops)
+    TRACE(2, "log record for tx %l: %d changes, %d bytes", commit_record.txid,
+          commit_record.nops, commit_record.length);
   if(commit_record.nops && reads_changed(s, tx)){
     fail("40001", "could not serialize access due to read/write "
                   "dependencies among transactions; retry the transaction");
@@ -224,6 +227,9 @@ tx_commit(struct database *db, struct transaction *tx, int wal_only)
 {
   struct shm_state *s = db->shm;
   shared_lock(&s->lock);
+  if(s->staged[db->self].nops)
+    TRACE(1, "%d entries in staged[%d], db_txid=%l, durable_txid=%l",
+          s->staged[db->self].nops, db->self, s->db_txid, s->durable_txid);
   if(tx_check(s, tx) < 0 || build_record(db, tx) < 0){
     shared_unlock(&s->lock);
     return -1;
@@ -246,6 +252,8 @@ tx_commit(struct database *db, struct transaction *tx, int wal_only)
                 s->seg_size[s->cur_seg] >= WAL_CHECKPOINT_BYTES;
   if(request)
     s->ckpt_requested = 1;
+  TRACE(1, "tx %l is committed: a power cut cannot undo it%s", commit_record.txid,
+        request ? "; ask for a checkpoint" : "");
   shared_unlock(&s->lock);
   if(request)
     sync_signal(s->ckpt_sem, 1);

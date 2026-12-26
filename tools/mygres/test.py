@@ -129,6 +129,39 @@ def timed_checkpoint():
     check("value", a.get(5), 6)
 
 
+def trace():
+    a, b = pg.Session(), pg.Session()
+    a.q("CREATE TABLE traced (id integer PRIMARY KEY, name text)")
+    a.q("INSERT INTO traced VALUES (1, 'old')")
+    size = os.path.getsize("server.log")
+    check("on", a.q("SET trace = on"), [])
+    a.q("UPDATE traced SET name = 'new' WHERE id = 1")
+    a.q("BEGIN")
+    a.q("DELETE FROM traced WHERE id = 1")
+    b.start("DELETE FROM traced WHERE id = 1")
+    check("b waits", b.waits(), True)
+    a.q("ROLLBACK")
+    b.reply()
+    check("off", a.q("SET trace = off"), [])
+    a.q("SELECT * FROM traced")
+    check("bad value", a.q("SET trace = 5"), "22023")
+    log = open("server.log").read()[size:]
+    lines = [l.split("] ", 1) for l in log.splitlines() if l.startswith("[backend")]
+    update = [l[1].split(None, 1) for l in lines]
+    first = [t.startswith("UPDATE traced") for _, t in update].index(True)
+    update = update[first:[f for f, _ in update].index("send_tag", first)]
+    names = [f for i, (f, _) in enumerate(update) if i == 0 or f != update[i - 1][0]]
+    check("functions", " ".join(names),
+          "simple_query heap_scan heap_lock heap_change tx_commit build_record wal_queue "
+          "apply_record change_page apply_record lock_release_all wait_durable "
+          "flush_group append_wal flush_group tx_commit")
+    text = " ".join(t for _, t in update)
+    for part in ("PUT traced (1, new)", "undo[] keeps traced (1, old)", "is committed"):
+        check(part, part in text, True)
+    check("lock wait", "lock_wait" in log and "wake backend" in log, True)
+    check("nothing after off", "SELECT * FROM traced" in log, False)
+
+
 def login():
     check("passwd", tool("passwd", "ann", input="secret\n").returncode, 0)
     text = open("db/data/pg_auth").read()
@@ -175,7 +208,7 @@ def main():
     try:
         run(isolation.TESTS + sql.TESTS)
         if local:
-            run((whole_server, rows_after_crash, one_process, backend, postmaster, timed_checkpoint, login), sessions=False)
+            run((whole_server, rows_after_crash, one_process, backend, postmaster, timed_checkpoint, trace, login), sessions=False)
     finally:
         if server:
             crash()

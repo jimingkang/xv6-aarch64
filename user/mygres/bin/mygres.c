@@ -343,7 +343,7 @@ usage(void)
   printf("usage: mygres init|server [WORKERS]|status|shell\n");
   printf("              put KEY VALUE|get KEY|delete KEY|scan\n");
   printf("              check|stats|checkpoint|recover|prepare KEY VALUE\n");
-  printf("              passwd USER|dropuser USER\n");
+  printf("              passwd USER|dropuser USER|trace on|off\n");
   printf("              stress [WORKERS [TRANSACTIONS_PER_WORKER]]\n");
 }
 
@@ -413,6 +413,13 @@ main(int argc, char **argv)
              response.recoveries, response.index_hits,
              response.index_misses, response.checkpoints,
              response.wal_flushes, response.next_lsn, response.checkpoint_lsn);
+  } else if(strcmp(argv[1], "trace") == 0 && argc == 3 &&
+            (strcmp(argv[2], "on") == 0 || strcmp(argv[2], "off") == 0)){
+    struct ipc_request request = { IPC_TRACE };
+    request.key = strcmp(argv[2], "on") == 0;
+    r = ipc_submit(&client, &request, &response) < 0 ? -1 : response.status;
+    if(r == 0)
+      printf("mygres: trace is %s\n", argv[2]);
   } else if(strcmp(argv[1], "checkpoint") == 0){
     r = submit_simple(&client, IPC_CHECKPOINT, &response);
   } else if(strcmp(argv[1], "recover") == 0){

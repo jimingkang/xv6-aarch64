@@ -53,6 +53,10 @@ process_request(struct database *db, struct ipc_request *request,
   case IPC_CHECK:
     response->status = ask_checkpointer(db, WAIT_CHECK);
     break;
+  case IPC_TRACE:
+    db->shm->trace = request->key;
+    response->status = 0;
+    break;
   case IPC_CHECKPOINT:
     response->status = ask_checkpointer(db, WAIT_CHECKPOINT);
     break;
@@ -127,6 +131,7 @@ ipc_worker_loop(struct database *db, struct ipc_state *ipc, uint worker)
   static struct ipc_request request;
   struct ipc_response response;
 
+  trace_start(db, "worker", worker);
   slot->worker_pid = getpid();
   __sync_synchronize();
   for(;;){
@@ -136,6 +141,7 @@ ipc_worker_loop(struct database *db, struct ipc_state *ipc, uint worker)
       continue;
     request = slot->request;
     process_request(db, &request, &response);
+    trace_flush();
     slot->response = response;
     atomic_publish(&slot->state, SLOT_RESPONSE);
     if(sync_signal(slot->response_sem, 1) < 0)

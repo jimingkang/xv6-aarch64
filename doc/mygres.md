@@ -31,7 +31,7 @@
 | | `procarray.c` | 快照和旧版本 | `storage/ipc/procarray.c` |
 | | `lock.c` | 行锁、死锁检测 | `storage/lmgr/` |
 | | `ipc.c` | 本机命令行和服务之间的通道 | 无（PostgreSQL 用 Unix 套接字） |
-| `utils/` | `error.c`、`memory.c`、`value.c`、`numeric.c`、`datetime.c`、`float.c` | 错误、语句内存、各种类型的值 | `utils/` |
+| `utils/` | `error.c`、`memory.c`、`value.c`、`numeric.c`、`datetime.c`、`float.c`、`trace.c` | 错误、语句内存、各种类型的值、运行日志 | `utils/` |
 | `bin/` | `mygres.c`、`mygresd.c` | 命令行、服务入口 | `src/bin` |
 
 `mygres.h` 放磁盘和共享内存里的结构，`nodes.h` 放解析器和执行器用的结构。
@@ -76,6 +76,7 @@ postmaster ── mmap(MAP_SHARED | MAP_ANONYMOUS)，然后 fork：
 /bin/mygres shell
 /bin/mygres check         # 检查内存、索引和磁盘是否一致
 /bin/mygres passwd root   # 设置密码，从标准输入读
+/bin/mygres trace on      # 打开运行日志，off 关闭
 ```
 
 ```sh
@@ -87,6 +88,59 @@ psql "host=<rpi-ip> port=5432 user=root dbname=mygres sslmode=disable"
 `mygres passwd 用户名` 之后，所有 SQL 连接都要登录；一个用户都没有时不需要登录。`mygres dropuser 用户名` 删除用户。改动对新连接马上生效，不用重启。
 
 登录用 SCRAM-SHA-256：密码不经过网络，`pg_auth` 里也只有盐和派生的密钥。用户不存在和密码错误的回复相同（`28P01`）。文件读不出来时拒绝所有人。连接本身没有加密（没有 TLS），本机命令行不需要密码。
+
+### 运行日志
+
+打开后，一条 SQL 从执行到提交经过的每个函数都打印一行：哪个进程、哪个函数、改了什么数据。开关对整个服务器有效，马上生效：
+
+- 命令行：`mygres trace on`、`mygres trace off`
+- psql：`SET trace = on`、`SET trace = off`
+
+`UPDATE users SET age = age + 1 WHERE id = 1` 的日志（QEMU 中的真实输出）：
+
+```
+[backend 4]     simple_query              UPDATE users SET age = age + 1 WHERE id = 1
+[backend 4]       heap_scan               users: 1 rows from pages[], visible up to tx 2
+[backend 4]       heap_lock               lock users id=1: new entry staged[4].ops[0]
+[backend 4]       heap_lock               row now: users (1, ann, 30, t), xmin=2
+[backend 4]       heap_change             staged[4].ops[0] = PUT users (1, ann, 31, t); pages[] unchanged
+[backend 4]       tx_commit               1 entries in staged[4], db_txid=2, durable_txid=2
+[backend 4]         build_record          log record for tx 3: 1 changes, 112 bytes
+[backend 4]         wal_queue             LSN 608..720: copied to wal_buf[0] at 0
+[backend 4]           apply_record        put users (1, ann, 31, t)
+[backend 4]           apply_record        undo[] keeps users (1, ann, 30, t) for snapshots before tx 3
+[backend 4]             change_page       page 0 slot 5: row at offset 3744, 43 bytes; page LSN 432 -> 608
+[backend 4]           apply_record        db_txid 2 -> 3, rows 7 -> 7
+[backend 4]         lock_release_all      staged[4] emptied: 1 entries, which were the row locks
+[backend 4]         wait_durable          tx 3 > durable_txid 2: not on the card yet
+[backend 4]           flush_group         write wal_buf[0], 112 bytes, up to tx 3; new commits use wal_buf[1]
+[backend 4]             append_wal        pwrite(main.wal, 112 bytes, offset 608), then fsync
+[backend 4]             append_wal        on the card after 32083 us
+[backend 4]           flush_group         durable_txid 2 -> 3, main.wal has 720 bytes
+[backend 4]       tx_commit               tx 3 is committed: a power cut cannot undo it
+[backend 4]     send_tag                  answer: UPDATE 1
+```
+
+检查点的日志：
+
+```
+[checkpointer]    run_checkpoint          start: checkpoint_lsn=0, next_lsn=944, up to tx 5
+[checkpointer]    run_checkpoint          dirty page 0 copied, page LSN 832
+[checkpointer]    run_checkpoint          new commits go to main.wal.1; now write without the lock
+[checkpointer]      write_checkpoint      pwrite(main.db, page 0, offset 4096)
+[checkpointer]      write_checkpoint      fsync; next the changed pages of main.idx.1
+[checkpointer]      write_checkpoint      header of main.db on the card: checkpoint_lsn=944, tx 5
+[checkpointer]    run_checkpoint          checkpoint_lsn 0 -> 944: older log is not needed
+[checkpointer]      truncate_wal          ftruncate(main.wal, 0) and fsync: done
+```
+
+- 缩进表示调用的层次。`simple_query` 是收到的 SQL，`send_tag` 是给客户端的回复。
+- `heap_change` 只写进自己的暂存区；到 `apply_record` 才改内存里的页；到 `append_wal` 写完，事务才算提交。
+- 没有改动的事务不写日志记录，所以 `SELECT` 只有 `heap_scan` 一行。
+- 日志默认打在控制台上。要存成文件：`mygresd 4 > /mygres.log &`，再用 `cat /mygres.log` 看。文件会一直变大，看完就关掉。
+- 打开时提交会变慢（串口慢），测速度时要关掉。服务器重启后回到关闭。
+- 数据会原样出现在日志里，长的行只显示前面一部分。
+- 代码在 `utils/trace.c`。持有共享内存的锁时，日志只放进本进程的缓冲区，放锁以后才打印。
 
 ## 用 VS Code 调试
 
@@ -102,11 +156,11 @@ mygres put 10 1
 
 | 位置 | 这时 |
 |---|---|
-| `xact.c` 第 231 行 | 日志记录已经做好，内存里的页还没有改 |
-| `xact.c` 第 240 行 | 页已经改了，`db_txid` 变了，`durable_txid` 还没变：断电会丢 |
+| `xact.c` 第 237 行 | 日志记录已经做好，内存里的页还没有改 |
+| `xact.c` 第 246 行 | 页已经改了，`db_txid` 变了，`durable_txid` 还没变：断电会丢 |
 | `xlog.c` 的 `append_wal()` 里的 `pwrite()` | 把日志写进 `main.wal` |
 | 内核的 `xj_commit()`、`sdflush()` | 文件系统日志提交、清空卡的缓存 |
-| `xact.c` 第 243 行 | `durable_txid` 追上了：断电也不会丢 |
+| `xact.c` 第 249 行 | `durable_txid` 追上了：断电也不会丢 |
 
 - `taskset 1` 让 mygres 只用 CPU 0。gdb 单步跟的是 CPU，进程睡眠后换了 CPU，单步就停不下来。
 - xv6 的程序都装在地址 0，同一个地址在别的进程里是别的代码。`tools/mygres/gdb.py` 给用户态断点加了条件，只在 mygres 进程里停。
