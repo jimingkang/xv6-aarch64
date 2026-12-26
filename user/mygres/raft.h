@@ -78,6 +78,7 @@ void raft_sent(struct raft *r, uint peer, uint64 end, uint32 end_term, uint64 no
 int raft_append_reply(struct raft *r, uint from, uint64 term, int ok, uint64 end,
                       uint32 last_term, uint64 my_end, uint64 now);
 void raft_reposition(struct raft *r, uint peer, uint64 lsn, uint32 term);
+void raft_alive(struct raft *r, uint from, uint64 term, uint64 now);
 int raft_won(struct raft *r);
 int raft_resign(struct raft *r, uint64 now);
 uint64 raft_everywhere(struct raft *r, uint64 my_end);

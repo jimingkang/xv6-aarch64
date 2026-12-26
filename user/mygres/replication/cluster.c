@@ -42,10 +42,10 @@
                                   /* the record before, b commit, c everywhere, */
                                   /* z the primary knows all that is committed */
 #define MSG_APPEND_REPLY 5        /* term, x ok, a end, y its term */
-#define MSG_PING         6
+#define MSG_PING         6        /* term, or 0 while it is not on the card */
 
 #define LINK_SILENT  (3UL * RAFT_ELECTION_US)   /* then the link is dead */
-#define PING_US      (RAFT_ELECTION_US / 2)
+#define PING_US      (RAFT_ELECTION_US / 5)
 #define TICK_US      (RAFT_ELECTION_US / 20)
 #define MAX_BATCH    256U         /* records in a message */
 
@@ -351,6 +351,9 @@ static void cluster_promote(struct database *db);
 static void
 cluster_finish(struct database *db, int out)
 {
+  if(out & RAFT_RESIGNED)
+    printf("mygres: node %d is not the primary any more\n",
+           db->shm->cluster.file.self);
   if(out & RAFT_STORE)
     cluster_store(db, 0);
   if(out & RAFT_LEAD)
@@ -762,6 +765,8 @@ link_handle(struct database *db, uint peer, uint generation, struct net_msg *m)
   else if(m->type == MSG_APPEND_REPLY)
     out = raft_append_reply(&c->raft, peer, m->term, m->x, m->a, m->y,
                             c->flushed_lsn, now) | RAFT_ASK;
+  else if(m->type == MSG_PING)
+    raft_alive(&c->raft, peer, m->term, now);
   cluster_react(db, out);
   shared_unlock(&s->lock);
   cluster_finish(db, out);
@@ -920,7 +925,7 @@ link_writer(struct database *db, int fd, uint peer, uint generation,
       m[n++].x = c->last_term;
     }
     int records = open && raft_send_due(r, peer, c->flushed_lsn, now);
-    uint64 term = r->term;
+    uint64 term = r->term, ping_term = open ? r->term : 0;
     shared_unlock(&s->lock);
 
     int ok = 1;
@@ -932,6 +937,7 @@ link_writer(struct database *db, int fd, uint peer, uint generation,
       sent = now;
     else if(ok && now >= sent + PING_US){
       m[0].type = MSG_PING;       // so that the other side knows the link lives
+      m[0].term = ping_term;
       ok = link_send(db, me, fd, &m[0], 0) == 0;
       sent = now;
     }

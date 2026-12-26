@@ -193,6 +193,15 @@ raft_lead(struct raft *r, uint64 my_end, uint32 my_last_term, uint64 now)
   }
 }
 
+// A node of our term says that it is there.  A standby that waits for its card
+// answers no records meanwhile, and that silence is not a lost majority.
+void
+raft_alive(struct raft *r, uint from, uint64 term, uint64 now)
+{
+  if(r->role == RAFT_LEADER && term == r->term)
+    r->heard[from] = now;
+}
+
 // Records or a heartbeat from a leader.  With RAFT_OK the caller goes on with
 // raft_match(); else it answers with its term so that the sender gives up.
 int
