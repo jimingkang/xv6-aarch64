@@ -7,9 +7,10 @@
 
 struct epoll;
 
-// poll() and epoll_wait() with a timeout sleep on this.  The clock wakes them
-// every tick, and a socket or pty as soon as something happens on it, so that
-// they need not wait for the tick (100 ms) to see it.
+// poll() with a timeout sleeps on this.  The clock wakes it every tick, and
+// every epollnotify_*() as soon as something happens on a socket, a pty or a
+// pipe, so that it need not wait for the tick (100 ms) to see it.
+// (epoll_wait() sleeps on its own instance.)
 extern char poll_wait;
 extern volatile uint poll_events;   // counts them: one between looking and sleeping
 

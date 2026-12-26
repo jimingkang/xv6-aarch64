@@ -12,7 +12,9 @@
 #define EPOLL_CTL_DEL 2
 #define EPOLL_CTL_MOD 3
 
-/* Current ABI limit returned/enforced by the compact xv6 epoll object. */
+/* Historical limit of the old fixed-array epoll.  The kernel now keeps
+ * watches in a red-black tree and has no per-instance limit; the macro stays
+ * for programs (epollserver) that size their own tables with it. */
 #define EPOLL_MAX_WATCH 16
 
 typedef union epoll_data {

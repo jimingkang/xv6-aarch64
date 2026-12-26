@@ -419,6 +419,7 @@ sys_listen(void)
   f->socket = handle;
   f->f_op = &socket_file_ops;
   f->socket_backlog = backlog;
+  eventpoll_rekey(f);
   return 0;
 }
 
@@ -446,6 +447,7 @@ sys_connect(void)
   if((handle = net_tcp_connect(ip, net16(address.sin_port))) < 0)
     return -1;
   f->socket = handle;
+  eventpoll_rekey(f);
   return 0;
 }
 
