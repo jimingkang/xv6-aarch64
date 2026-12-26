@@ -28,7 +28,9 @@ struct udp_port {
 };
 
 static struct udp_port ports[NUDPPORT];
-#define NTCP 16
+// mygres takes 13 (its listener and 12 clients); as a node of a cluster it
+// takes one more to listen and one for each other node.
+#define NTCP 24
 #define TCP_BACKLOG_MAX 16
 #define TCP_RX_SIZE 8192
 #define TCP_TXQ_SIZE 8192
