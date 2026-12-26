@@ -80,6 +80,7 @@ MM_OBJS = \
 
 LIB_OBJS = \
   $K/lib/printf.o \
+  $K/lib/rbtree.o \
   $K/lib/rng.o \
   $K/lib/string.o
 
