@@ -28,7 +28,7 @@ struct udp_port {
 };
 
 static struct udp_port ports[NUDPPORT];
-#define NTCP 16
+#define NTCP 48
 #define TCP_BACKLOG_MAX 16
 #define TCP_RX_SIZE 8192
 #define TCP_TXQ_SIZE 8192

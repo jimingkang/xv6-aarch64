@@ -7,7 +7,7 @@
 #include <uapi/limits.h>
 
 #define NPROC_MAX   896  // maximum number of tasks (threads-max)
-#define NOFILE       16  // open files per process
+#define NOFILE       64  // open files per process
 #define NFILE       100  // filesystem-side open/orphan tracking slots
 #define NDEV         10  // maximum major device number
 #define USTACKPAGES   4  // mapped user stack pages, excluding guard page
