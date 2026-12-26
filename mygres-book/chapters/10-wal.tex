@@ -158,6 +158,8 @@ mygres 最早的版本是个反例。它也先写日志，但每次提交还要�
 \end{tabular}
 \end{center}
 
+最后两个成员 \code{term} 和 \code{prev_term} 只在几台机器组成集群时使用（第~\ref{ch:cluster} 章），单机时是 0。本章和后面几章的代码里，以 \code{s->cluster.enabled} 为条件的分支也都属于集群，可以先跳过。
+
 每个操作记下行原来的 tid、新的 tid、在页内的偏移和\textbf{改完之后的整行}。删除时没有新行，只留下行头。记“\code{age} 变成 31”，而不是“\code{age} 加 1”，这一点很关键：重做两遍，结果和做一遍相同。恢复过程本身也可能断电，再来一次就行。这种性质叫\textbf{幂等}。
 
 \subsection{没有单独的提交记录}

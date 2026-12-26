@@ -34,7 +34,8 @@
     日志 & 两个段轮流，每个事务一条 & 许多 16 MiB 的段，每次改动一条 \\
     表锁 & 没有，表消失时报错 & 八种强度\\
     撕裂页 & 日志写明每个字节，靠重做 & 检查点后首次修改时记录整页 \\
-    高可用 & 无 & 流复制、归档、时间点恢复 \\
+    高可用 & Raft 复制日志，多数提交，自动选主；没有归档 & 流复制，选主靠外部工具；归档、时间点恢复 \\
+    分片、并行查询 & 无 & 表分区、单机内的并行查询；跨机器要靠扩展 \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -152,6 +153,8 @@ mygres 参考了 mini\_pg\cite{minipg} 的分层、系统表和行锁表，数�
   \item \textbf{缓冲管理。}让数据库可以大于内存。这是最大的一步，会牵动本书的几乎每一章。
 \end{enumerate}
 
+分布式那一边另有一条路线，见表~\ref{tab:roadmap}：先补上快照传输和成员变更，再做分片和跨分片的事务，最后是并行查询。上面的第 2 项和第 8 项（\code{GROUP BY} 和连接）是并行查询的前提。
+
 \section{对照阅读}
 \label{sec:reading}
 
@@ -181,9 +184,12 @@ mygres 参考了 mini\_pg\cite{minipg} 的分层、系统表和行锁表，数�
     第~\ref{ch:btree}、\ref{ch:otherindex} 章，索引类型 & -- & 第五部分 \\
     \midrule
     第~\ref{ch:fs}、\ref{ch:bytes} 章，文件系统与字节 & -- & -- \\
+    第~\ref{ch:replication}--\ref{ch:distquery} 章，分布式 & 第 11 章（流复制） & -- \\
     \bottomrule
   \end{tabularx}
 \end{table}
+
+分布式的部分两本书都没有。Raft 的论文\cite{raft}本身写得很清楚，值得直接读；Ongaro 的博士论文\cite{ongaro}补全了成员变更、日志压缩和客户端交互。更宽的背景，包括复制、分片、事务和一致性之间的关系，推荐 Kleppmann 的 \emph{Designing Data-Intensive Applications}\cite{ddia}。
 
 \section{结语}
 

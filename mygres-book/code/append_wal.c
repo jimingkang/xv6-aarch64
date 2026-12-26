@@ -1,4 +1,4 @@
-static int
+int
 append_wal(uint seg, uint64 off, void *data, uint length)
 {
   struct stat st;

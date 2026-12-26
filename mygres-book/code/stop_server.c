@@ -11,6 +11,8 @@ stop_server(struct database *db, struct ipc_state *ipc)
   kill_process(s->timer_pid);
   kill_process(s->listener_pid);
   kill_process(s->reaper_pid);
+  kill_process(s->cluster_pid);
+  cluster_stop(s);
   // Connection backends are children of their monitors, which clear the entry
   // once the process is really gone and can no longer touch the files.
   for(int tries = 0, left = 1; left && tries < 200; tries++){

@@ -8,8 +8,8 @@
 \author{Jiming Kang}
 \institute{xv6-aarch64 项目}
 \date{2026 年 12 月}
-\version{2.0}
-\bioinfo{源码}{xv6-aarch64，分支 rpi3-java，目录 user/mygres}
+\version{2.1}
+\bioinfo{源码}{xv6-aarch64，分支 rpi3-mygres，目录 user/mygres}
 \extrainfo{从一条 SQL 的文本，到存储卡上断电也不会丢的字节。}
 
 \setcounter{tocdepth}{2}
@@ -22,7 +22,7 @@
 
 \usepackage{array,tabularx,longtable}
 \usepackage{float,needspace}
-\hyphenation{mygres checkpointer postmaster}
+\hyphenation{mygres checkpointer postmaster raftsim}
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc,backgrounds,matrix,decorations.pathreplacing}
 \addbibresource[location=local]{reference.bib}
 
@@ -88,8 +88,9 @@
 \colorlet{hv}{violet!20}\colorlet{hr}{red!16}\colorlet{hk}{gray!16}
 \newcommand{\hb}[2]{{\setlength{\fboxsep}{1.2pt}\colorbox{#1}{\texttt{\footnotesize\strut #2}}}}
 
-% 不编号的部分，编号的五个部分与 PostgreSQL 14 Internals 一致。
-\newcommand{\frontpart}[1]{\cleardoublepage\phantomsection\part*{\textcolor{structurecolor}{#1}}\addcontentsline{toc}{part}{#1}}
+% 不编号的部分。编号的前五个部分与 PostgreSQL 14 Internals 一致，第六部分（分布式）是那本书没有的。
+% 目录项要在 \part* 之前写：之后写的话，它会落到下一章的第一页，在目录里排到那一章的后面。
+\newcommand{\frontpart}[1]{\cleardoublepage\phantomsection\addcontentsline{toc}{part}{#1}\part*{\textcolor{structurecolor}{#1}}}
 
 \begin{document}
 \maketitle
@@ -129,9 +130,14 @@
 \part{索引类型}
 \include{chapters/25-btree}
 \include{chapters/26-otherindex}
+\part{分布式}
+\include{chapters/27-replication}
+\include{chapters/28-cluster}
+\include{chapters/29-shards}
+\include{chapters/30-distquery}
 \frontpart{验证与展望}
-\include{chapters/27-testing}
-\include{chapters/28-postgres}
+\include{chapters/31-testing}
+\include{chapters/32-postgres}
 \appendix
 \include{chapters/a-reference}
 \nocite{*}

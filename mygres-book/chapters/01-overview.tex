@@ -133,6 +133,8 @@ SELECT * FROM users;
      & \file{upgrade.c} & 转换旧版本的数据文件 & \\
     \file{storage/} & \file{shmem.c}、\file{ipc.c} & 共享内存、本机通道 & \ref{ch:process}、\ref{ch:memlocks} \\
      & \file{procarray.c}、\file{lock.c} & 快照、行锁 & \ref{ch:snapshot}、\ref{ch:rowlocks} \\
+    \file{replication/} & \file{raft.c} & Raft 的规则：选主、比对日志、提交 & \ref{ch:replication} \\
+     & \file{cluster.c} & 集群：连接、收发记录、上任和让位 & \ref{ch:cluster} \\
     \file{utils/} & \file{value.c} & 类型表、行的编码、类型转换 & \ref{ch:data}、\ref{ch:pages} \\
      & \file{numeric.c}、\file{float.c}、\file{datetime.c} & 十进制数、浮点数、日期 & \ref{ch:data} \\
      & \file{memory.c}、\file{error.c} & 语句用的内存、错误 & \ref{ch:process} \\
@@ -140,7 +142,7 @@ SELECT * FROM users;
   \end{tabularx}
 \end{table}
 
-还有两个头文件。\file{mygres.h} 放磁盘和共享内存里的结构，改它就等于改文件格式；\file{nodes.h} 放解析器和执行器用的结构，只存在于一个进程的私有内存里，可以随意改。
+还有三个头文件。\file{mygres.h} 放磁盘和共享内存里的结构，改它就等于改文件格式；\file{nodes.h} 放解析器和执行器用的结构，只存在于一个进程的私有内存里，可以随意改；\file{raft.h} 是 Raft 规则的接口。
 
 分层、页和行的结构、系统表和行锁表参考了 mini\_pg\cite{minipg}。mini\_pg 把数据和锁放在单个进程的私有内存里，多个连接之间无法共享；mygres 把它们全部放进共享内存，这是两者最大的区别，也是第~\ref{ch:process} 章的主题。
 

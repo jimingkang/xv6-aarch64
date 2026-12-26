@@ -1,0 +1,293 @@
+\chapter{复制：同一份日志放在几台机器上}
+\label{ch:replication}
+
+\begin{introduction}
+  \item 用多台机器的三个目的
+  \item 为什么复制日志，而不是复制数据
+  \item 主从复制的两个毛病
+  \item 多数派
+  \item Raft 的三条规则
+  \item 复制以后，读到的是不是最新的
+\end{introduction}
+
+前面二十六章讲的都是一台机器。WAL 保证断电不丢数据，但有一个前提：存储卡还在，还读得出来。卡坏了，或者整台机器坏了，这些保证就全部落空；机器修好之前，服务也是停的。
+
+要过这一关只有一个办法：把数据放到不止一台机器上。这一部分的四章讲怎样做。本章和下一章讲\textbf{复制}，mygres 已经实现；后两章讲分片和分布式查询，mygres 还没有做，只讲原理和打算。
+
+\section{为什么要多台机器}
+
+用多台机器有三个不同的目的，办法也不同：
+
+\begin{table}[htbp]
+  \centering
+  \caption{多台机器的三个目的}
+  \label{tab:whymany}
+  \small
+  \begin{tabularx}{\linewidth}{@{}XXl@{}}
+    \toprule
+    目的 & 办法 & 属于 \\
+    \midrule
+    一台坏了，数据还在，服务不停 & \textbf{复制}：同一份数据放在几台机器上 & 存储 \\
+    一台装不下，或者写不过来 & \textbf{分片}：把数据切成几块，各放各的 & 存储 \\
+    一条大查询，一台算得太慢 & \textbf{并行执行}：把查询拆成几段，各算各的，再合起来 & 计算 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+这三件事互相独立，可以只做其中一件。只做复制，得到的是“不怕坏一台的单机数据库”；加上分片，才能放下更多数据、承受更多写入；加上并行执行，大查询才会变快。
+
+\section{复制日志，不是复制数据}
+
+让几台机器的数据保持相同，靠的是一个简单的道理：
+
+\begin{quote}
+几台机器从同样的起点出发，按同样的顺序，做同样的修改，最后的数据一定相同。
+\end{quote}
+
+所以不需要去比较、同步数据本身，只要让每台机器有\textbf{同一份、顺序相同的修改记录}。这个思路叫\textbf{复制状态机}。
+
+数据库本来就有这样一份记录：WAL。仍用第~\ref{ch:bytes} 章的例子：
+
+\begin{sqlcode}
+UPDATE users SET age = 31 WHERE name = 'ann';     -- 原来是 30
+\end{sqlcode}
+
+提交时在日志里追加一条 112 字节的记录，占 LSN 608 到 720，内容是“事务 3 把页 0 的槽 5 改成这 43 个字节”。把这条记录原样发给别的机器，它们照着改同一页的同一个槽，结果逐字节相同。
+
+复制的是日志记录，也就是\textbf{结果}；不是 SQL 语句，也就是\textbf{命令}。同一条 SQL 在两台机器上各执行一遍，结果可能不同：\code{now()} 返回的时间不同，并发事务的先后也不同。日志记录里已经是算好的结果，重放它没有任何不确定的地方。第~\ref{ch:wal} 章说过重做是幂等的，这里又用上了：一条记录因为网络重发而收到两次，也不要紧。
+
+\section{最简单的做法和它的两个毛病}
+
+最简单的复制是\textbf{主从}：一台主机接受写入，写完日志就发给备机。PostgreSQL 的流复制就是这样。它有两个问题要回答。
+
+\textbf{第一，主机什么时候告诉客户端“提交成功”？}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+  \toprule
+  做法 & 后果 \\
+  \midrule
+  自己写完就回答，不等备机 & 主机这时坏了，最后几个已经回答“成功”的事务，备机上没有：\textbf{丢数据} \\
+  等所有备机都写完再回答 & 任何一台备机坏了，主机就再也提交不了：\textbf{停服务} \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{第二，主机坏了，谁来接替？}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+  \toprule
+  做法 & 后果 \\
+  \midrule
+  等人来指定 & 慢，而且半夜没有人 \\
+  备机发现主机没反应，就自己顶上 & 主机可能只是网络断了，其实还活着。于是两台主机各写各的，数据分成两个版本，合不回去。这叫\textbf{脑裂} \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+\section{多数派}
+
+两个问题的答案是同一个：只等\textbf{多数}。3 台里的 2 台，5 台里的 3 台。
+
+它管用，是因为一个简单的事实：\textbf{任意两个“多数”，至少有一台机器是公共的}（图~\ref{fig:quorum}）。两个多数加起来超过了总数，不可能完全不重叠。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,m/.style={box,minimum width=18mm,minimum height=9mm}]
+    \node[m] (n0) at (0,0) {0 号机};
+    \node[m,fill=structurecolor!30] (n1) at (34,0) {1 号机};
+    \node[m] (n2) at (68,0) {2 号机};
+    \node[draw=green!45!black,dashed,thick,rounded corners=4pt,fit=(n0)(n1),inner sep=4pt] {};
+    \node[draw=red!60!black,dashed,thick,rounded corners=4pt,fit=(n1)(n2),inner sep=7.5pt] {};
+    \node[font=\footnotesize,text=green!35!black] at (4,12) {一个多数：0 号和 1 号};
+    \node[font=\footnotesize,text=red!60!black] at (64,-13) {另一个多数：1 号和 2 号};
+  \end{tikzpicture}
+  \caption{三台里任取两个多数，总有一台同时在两边}
+  \label{fig:quorum}
+\end{figure}
+
+由这一点得到三个结论：
+
+\begin{itemize}
+  \item \textbf{不丢数据。}一条记录被多数机器存下，才算提交。以后不管谁要当新主机，都要得到多数机器的同意，这个多数里至少有一台存着那条记录。
+  \item \textbf{不会脑裂。}两台机器不可能同时各自得到多数的同意。
+  \item \textbf{坏掉少数不影响。}剩下的还是多数，可以继续提交、继续选主。
+\end{itemize}
+
+\begin{table}[htbp]
+  \centering
+  \caption{机器数和能坏几台}
+  \label{tab:majority}
+  \small
+  \begin{tabular}{@{}rrr@{}}
+    \toprule
+    机器数 & 多数 & 能坏几台 \\
+    \midrule
+    1 & 1 & 0 \\
+    2 & 2 & 0 \\
+    3 & 2 & 1 \\
+    4 & 3 & 1 \\
+    5 & 3 & 2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+2 台比 1 台还差：任何一台坏了都停。4 台不比 3 台强。所以集群用奇数，3 台或 5 台。
+
+\section{Raft：把多数派变成具体的规则}
+
+多数派只是一个想法。机器之间到底发什么消息，收到以后怎么办，需要一套完整的规则。最早的一套是 Paxos，出名地难懂；2014 年的 Raft\cite{raft} 做的是同一件事，但特意设计得容易讲清楚，现在的分布式数据库大多用它或它的变种。mygres 用的也是 Raft，规则都在 \file{replication/raft.c} 里，不到四百行。
+
+\subsection{任期}
+
+时间被切成一段一段，每一段有一个编号，只增不减，叫\textbf{任期}（term）。每个任期里最多有一台主机。所有消息都带着任期。一台机器看到比自己大的任期，就知道自己过时了：
+
+\src{raft_other_term}
+
+如果它本来是主机（\code{RAFT_LEADER}），这时立刻让位。被网络隔开的旧主机，回来以后就是这样被“叫醒”的。返回值里的 \code{RAFT_STORE} 告诉调用者：任期变了，先写到卡上，再做别的事。
+
+\subsection{选主}
+
+备机在一段\textbf{随机}长度的时间里没有听到主机的消息，就把任期加一，向大家拉票。收到拉票请求的机器这样决定：
+
+\src{raft_vote_request}
+
+先不看 \code{prevote} 那几行，规则有三条：
+
+\begin{itemize}
+  \item \textbf{一个任期里只投一票}（\code{voted_for}）。所以一个任期最多一台主机。
+  \item \textbf{只投给日志不比自己旧的候选者}（\code{fresh}）。比较的方法是：最后一条记录的任期大的更新；任期相同，日志长的更新。当选的机器因此一定有全部已提交的记录：它的票来自多数，这个多数里至少有一台存着每一条已提交的记录，而它不比那一台旧。
+  \item \textbf{等待的时间是随机的。}很少有两台同时拉票、各得一半的情况；真发生了，这个任期没有主机，各自再等一段随机的时间重来。
+\end{itemize}
+
+\code{prevote} 是论文之外的一个常见改进\cite{ongaro}。一台被隔开的机器听不到主机，会不停地发起选举，任期越加越大。等它回来，别人看到它的大任期，正常工作的主机只好让位，白白换一次主。所以候选者先\textbf{试探}一轮：“如果我用下一个任期拉票，你会投给我吗？”这一轮谁的任期都不改。别的机器只要最近还听到过主机（\code{leaderless} 为假），就回答“不会”。试探得到多数同意，才正式拉票。
+
+另一个改进在 \code{raft_tick()} 里：主机如果一个选举周期里听不到多数机器，就自己让位。这样被隔开的旧主机不会一直以为自己还是主机，继续用旧数据回答查询。
+
+\subsection{复制日志}
+
+主机发记录时，带上“这批记录前面那一条在哪里结束、是哪个任期写的”。备机在自己的日志里找：那个位置上是不是同一个任期的记录？是，就接上；不是，就拒绝，主机往前退一条再试。由此保证：
+
+\begin{quote}
+两份日志只要在某个位置上有同一个任期的记录，这个位置之前就完全相同。
+\end{quote}
+
+论文里日志的位置是“第几条”；mygres 的日志是字节流，位置就用 LSN，其余不变。
+
+图~\ref{fig:logmatch} 是一个例子。0 号机在任期 4 当主机，写了事务 4（LSN 720 到 832），还没发出去就断电了。1 号机当选为任期 5 的主机，在 720 处写了自己的记录。0 号机回来以后，收到的记录“接在 720 结束、任期 4 的那一条后面”，这一条它有；但它自己在 720 开始的记录是任期 4 的，和主机的不同。于是把这段尾巴截掉，接上主机的记录。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      r/.style={draw=structurecolor!70!black,fill=structurecolor!8,font=\footnotesize,align=center,inner sep=0pt,minimum height=10mm,anchor=west},
+      bad/.style={r,draw=red!60!black,fill=red!10},
+      new/.style={r,fill=green!10,draw=green!45!black}]
+    \foreach \x/\l in {30/384,58/496,86/608,114/720,126/768,142/832} \node[lab] at (\x,31) {\l};
+    \foreach \y/\t in {22/{1 号机（新主机）},6/{0 号机，刚回来},-10/{0 号机，接上以后}} \node[font=\footnotesize,anchor=east] at (27,\y) {\t};
+    \foreach \y in {22,6,-10} {
+      \node[r,minimum width=28mm] at (30,\y) {事务 1\\任期 3};
+      \node[r,minimum width=28mm] at (58,\y) {事务 2\\任期 4};
+      \node[r,minimum width=28mm] at (86,\y) {事务 3\\任期 4};
+    }
+    \node[new,minimum width=12mm] at (114,22) {空\\任期 5};
+    \node[bad,minimum width=28mm] at (114,6) {事务 4\\任期 4};
+    \node[new,minimum width=12mm] at (114,-10) {空\\任期 5};
+    \draw[dashed,gray] (114,29)--(114,-17);
+    \node[font=\footnotesize,text=red!60!black,anchor=west] at (128,-10) {事务 4 被截掉};
+    \node[lab,anchor=west] at (30,-21) {720 之前：同一个位置、同一个任期，完全相同\qquad 720 之后：任期不同，以主机为准};
+  \end{tikzpicture}
+  \caption{旧主机留下的尾巴被截掉}
+  \label{fig:logmatch}
+\end{figure}
+
+被截掉的事务 4 从来没有得到过多数，所以 0 号机从来没有告诉客户端“成功”。截掉它，不会丢掉任何答应过别人的东西。
+
+比较两份日志的函数是 \code{raft_match()}：
+
+\src{raft_match}
+
+\code{prev_ok} 是调用者查好的：自己的日志里，是否有一条同一任期的记录在 \code{prev_end} 结束。\code{mine[i]} 是自己日志里和主机第 \code{i} 条记录从同一位置开始的那条记录的任期。函数返回 $-1$ 表示在 \code{prev_end} 就对不上，主机要再往前退；否则说明前 \code{*skip} 条已经有了，日志要在 \code{*cut} 处截断，再接上剩下的。\code{commit} 以下的日志所有机器都相同，所以不比较，也永远不截。
+
+\subsection{提交}
+
+主机看到一条记录已经在多数机器的卡上，就把它算作已提交：
+
+\src{raft_advance}
+
+\code{match[i]} 是“第 \code{i} 台机器的日志在这个位置之前和我的相同”。把它们从大到小排序，第“多数”个就是多数机器都有的位置。3 台机器时，就是第二大的那个。
+
+最后的条件 \code{n <= r->term_start} 是 Raft 里最不显然的一条：\textbf{新主机不能凭“多数都有”就直接提交前任留下的记录}。原因是，一条旧任期的记录即使已经在多数机器上，仍然可能被一个任期更大的主机截掉（论文 5.4.2 节有完整的例子）。只有本任期的记录在多数机器上了，它前面的一切才确定不会再变。所以新主机上任后先写一条\textbf{什么都不改的空记录}，这条记录得到多数确认，前面的记录也就一起提交了。图~\ref{fig:logmatch} 里那条“空，任期 5”就是它。
+
+\subsection{一次提交的全过程}
+
+图~\ref{fig:raftcommit} 把这些规则连起来，画的是 \code{UPDATE users} 这次提交在三台机器上的经过。2 号机的网络慢，晚了一步，不影响提交：0 号和 1 号已经是多数。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      act/.style={box,font=\footnotesize,minimum height=6mm,text width=31mm,fill=white},
+      done/.style={act,fill=green!10,draw=green!45!black}]
+    \node[hbox,text width=20mm] at (12,0) {客户端};
+    \node[hbox,text width=30mm] at (52,0) {0 号机：主机\\任期 4};
+    \node[box,text width=30mm] at (97,0) {1 号机：备机};
+    \node[box,text width=30mm] at (139,0) {2 号机：备机\\网络慢};
+    \foreach \x in {12,52,97,139} \draw[gray!60] (\x,-6.5)--(\x,-112);
+    \draw[arr] (12,-14)--node[lab,above]{\textbf{1} \code{COMMIT}}(52,-14);
+    \node[act] at (52,-21) {排进日志，改内存页};
+    \node[act] at (52,-30) {\textbf{2} 写到卡上，\code{fsync()}};
+    \draw[arr] (52,-40)--node[lab,above]{\textbf{3} 记录 608--720}(97,-40);
+    \node[act] at (97,-47) {\textbf{4} 比对，写到卡上};
+    \draw[arr] (97,-57)--node[lab,above]{写好了，到 720}(52,-57);
+    \node[done] at (52,-64) {\textbf{5} 2 台是多数：已提交};
+    \draw[arr] (52,-74)--node[lab,above]{成功}(12,-74);
+    \draw[arr] (52,-83)--node[lab,above]{\textbf{6} 已提交到 720}(97,-83);
+    \node[act] at (97,-90) {这时才改内存页};
+    \draw[darr] (52,-100)--node[lab,above,pos=0.76]{记录 608--720 这时才到}(139,-100);
+    \node[act] at (139,-107) {写到卡上，应答};
+  \end{tikzpicture}
+  \caption{一次提交在三台机器上：多数机器把日志写到卡上，才算提交}
+  \label{fig:raftcommit}
+\end{figure}
+
+\begin{enumerate}
+  \item 客户端提交。主机把记录排进日志，同时改自己的内存页；别的会话还看不到这一行。
+  \item 主机把记录写到自己的卡上。这还不算提交。
+  \item 主机把记录发给两台备机，带上“前一条记录在 608 结束，任期 4”。
+  \item 备机比对自己的日志，接上记录，写到卡上，再回答主机。
+  \item 主机加上 1 号机是 2 台，3 台里的多数：事务提交，回答客户端。不用等 2 号机。
+  \item 主机在后面的消息里告诉备机“已提交到 720”，备机这时才改内存页。2 号机收到记录后照样补上。
+\end{enumerate}
+
+主机在第 2 步和第 5 步之间坏了会怎样？1 号机如果已经有这条记录，它就可能当选，并把记录提交；如果哪台备机都没有，记录就被截掉。两种情况下客户端都还没有收到“成功”，所以都不算错，只是客户端不知道结果，要自己查一下。主机在第 5 步之后坏了呢？记录在多数机器上，新主机一定有它。
+
+\section{读到的是不是最新的}
+
+复制以后多了一个单机没有的问题：我刚写进去的数据，换一台机器读，读得到吗？
+
+\begin{itemize}
+  \item \textbf{写。}Raft 保证已经确认的写不丢，所有机器看到的顺序相同。
+  \item \textbf{读主机。}读到的是最新的。唯一的例外是一台刚被隔开、自己还不知道的旧主机，在它让位之前（最长一个选举周期）可能回答旧数据。要彻底避免，每次读也得先和多数机器确认一下“我还是主机”，代价是慢。
+  \item \textbf{读备机。}读到的是“过去某一刻”完整、自洽的数据，可能比主机晚一点。
+\end{itemize}
+
+这里绕不开一个取舍，常称为 CAP\cite{cap}。网络把机器分成两半时，
+
+\begin{itemize}
+  \item 要么只让\textbf{多数}那一半继续工作，少数那一半拒绝写入：数据始终只有一个版本；
+  \item 要么两半都继续工作：服务不停，但数据会分成两个版本，事后要想办法合并。
+\end{itemize}
+
+Raft 选的是前一种，数据库一般也选前一种：宁可暂时不能写，也不能有两个互相矛盾的答案。这和第~\ref{ch:postgres} 章结语里的那句话是一回事：可以报错，不能给出错误的答案。mygres 的测试里有这一项：只剩主机一台时，写不进去，旧数据还能读。
+
+这些内容更完整的讲解，可以读 Kleppmann 的 \emph{Designing Data-Intensive Applications}\cite{ddia} 第 5 章和第 9 章。
+
+\begin{problemset}
+  \item 证明：5 台机器里任取两组 3 台，至少有一台重复。把“多数”换成“一半”（4 台里的 2 台）还成立吗？
+  \item 把 \code{raft_vote_request()} 里的 \code{fresh} 改成恒为 1，用下一章介绍的 \file{tools/mygres/raftsim.c} 跑一遍。哪一项检查先报错？为什么？
+  \item 去掉 \code{raft_advance()} 里的 \code{n <= r->term_start}，再跑一遍。对照论文 5.4.2 节的图，说明被改写的是哪一条记录。
+  \item 选举的等待时间在 1 到 2 个 \code{election_us} 之间随机。如果固定为 1 个，三台机器同时启动会发生什么？
+  \item 设计一个办法，让客户端在备机上也能读到自己刚写的数据。提示：提交成功时主机可以告诉客户端这次提交的 LSN。
+\end{problemset}

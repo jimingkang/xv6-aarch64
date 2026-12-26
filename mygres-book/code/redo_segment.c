@@ -20,9 +20,11 @@ redo_segment(struct shm_state *s, struct redo_state *r, uint seg, int last,
     }
     r->started = 1;
     r->lsn = wal_buffer.lsn + wal_buffer.length;
+    r->last_term = wal_buffer.term;
     off += wal_buffer.length;
-    if(wal_buffer.lsn >= s->checkpoint_lsn){
+    if(wal_buffer.lsn >= s->checkpoint_lsn && (!r->cluster || r->lsn <= r->limit)){
       apply_record(s, &wal_buffer);
+      r->applied = r->lsn;
       r->replayed++;
     }
   }
@@ -42,5 +44,11 @@ redo_segment(struct shm_state *s, struct redo_state *r, uint seg, int last,
   if(verbose)
     printf("mygres: discard incomplete WAL tail, %l bytes\n",
            r->size[seg] - off);
+  // A cluster node keeps its log, so the next record must find a clean end.
+  if(r->cluster){
+    if(truncate_wal(seg, off) < 0)
+      return -1;
+    r->size[seg] = off;
+  }
   return 0;
 }

@@ -21,6 +21,7 @@ struct wal_record {
   uint64 target_count;            // live rows after this transaction
   uint32 nops;
   uint32 checksum;                // covers length bytes; proves completeness
-  uint32 reserved[2];
+  uint32 term;                    // cluster: of the leader that wrote it; else 0
+  uint32 prev_term;               // cluster: term of the record before this one
   uchar ops[WAL_BODY];
 };

@@ -1,0 +1,167 @@
+\chapter{分片与跨分片的事务}
+\label{ch:shards}
+
+\begin{introduction}
+  \item 复制没有增加容量
+  \item 分片：每一片是一组独立的 Raft
+  \item 按范围切，还是按哈希切
+  \item 两阶段提交
+  \item 跨机器的快照需要全局的顺序
+  \item 几个现成的系统怎样选
+\end{introduction}
+
+\textbf{这一章讲的东西 mygres 还没有实现。}写在这里，是因为上一章的集群离“分布式数据库”还差这一步，不讲清楚差在哪里，容易高估它。本章只讲原理，最后说明 mygres 要走到这一步得改什么。
+
+\section{复制没有增加容量}
+
+三台机器的复制集群，每台都存着全部数据，所有的写都经过同一台主机。它的容量和写入速度仍然是一台的水平，还略慢一点，因为提交要等网络。复制买到的只有一样东西：坏一台不停、不丢。
+
+要装更多、写更快，得把数据切开，不同的部分放在不同的机器上。
+
+\section{分片}
+
+切出来的每一块叫一个\textbf{分片}。不同的系统里它叫 shard、partition、region、range 或 tablet，是同一个意思。关键的一点是：\textbf{每个分片是一组独立的 Raft}，有自己的主机和备机，自己的任期，自己的日志。
+
+\begin{table}[htbp]
+  \centering
+  \caption{三个分片放在三台机器上}
+  \label{tab:shards}
+  \small
+  \begin{tabular}{@{}llccc@{}}
+    \toprule
+    分片 & 主键的范围 & 机器 A & 机器 B & 机器 C \\
+    \midrule
+    1 & 1 -- 1000 & \textbf{主机} & 备机 & 备机 \\
+    2 & 1001 -- 2000 & 备机 & \textbf{主机} & 备机 \\
+    3 & 2001 -- 3000 & 备机 & 备机 & \textbf{主机} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+常说的“多台机器同时可写”就是表~\ref{tab:shards} 的意思：不同分片的主机在不同的机器上，所以三台都在接受写。但对\textbf{某一行数据}来说，仍然只有一台主机，别的都是它的副本。没有“两台机器同时改同一行”这回事，那样就又回到脑裂了。
+
+所以“分布式数据库”这个词里其实有两层：每一片内部靠复制保证不丢，片与片之间靠切分得到容量。没有分片，只有复制，是高可用的单机数据库；上一章的 mygres 就在这个位置。
+
+\subsection{怎么切}
+
+\begin{table}[htbp]
+  \centering
+  \caption{两种切法}
+  \label{tab:sharding}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXXX@{}}
+    \toprule
+    办法 & 做法 & 好处 & 毛病 \\
+    \midrule
+    按范围 & 主键 1 到 1000 一片，1001 到 2000 一片 & 范围查询只问相邻的几片；一片大了可以从中间分裂 & 主键递增时，新数据全写在最后一片 \\
+    按哈希 & 主键的哈希值除以片数取余 & 写入均匀 & 范围查询要问所有的片；改片数要搬大量数据 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+按范围切和 B-tree 很像（第~\ref{ch:btree} 章）：叶子页满了从中间分裂，分片大了也从中间分裂；B-tree 的内部页记着“哪段键在哪个子页”，分片也需要这样一张表。
+
+\subsection{谁记着哪个键在哪里}
+
+“哪个键在哪一片、哪一片在哪几台机器上”这张路由表，由一个专门的\textbf{元数据组}保管。它自己也是一组 Raft，不然它坏了整个集群就找不到数据了。其他机器把路由表缓存起来，找错了再去问。
+
+分片不是一成不变的：太大了分裂，太小了合并，机器忙闲不均时搬到别的机器上。搬的办法是先在目标机器上加一个副本，等它追上日志，再去掉原来的一个。所以分片要求 Raft 的成员能在运行中改变，这是上一章列出的限制之一。
+
+\section{跨分片的事务}
+
+转账：从 ann 扣 100，给 bob 加 100。ann 在分片 1，bob 在分片 2，是两组不同的 Raft，各有各的日志。第~\ref{ch:wal} 章靠“两处改动在同一条日志记录里”保证要么都做、要么都不做；现在两处改动在两份日志里，这个办法用不上了。
+
+\subsection{两阶段提交}
+
+办法是\textbf{两阶段提交}\cite{gray}（图~\ref{fig:twopc}）：
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      act/.style={box,font=\footnotesize,minimum height=6mm,text width=36mm,fill=white},
+      done/.style={act,fill=green!10,draw=green!45!black}]
+    \node[hbox,text width=30mm] at (22,0) {协调者};
+    \node[box,text width=34mm] at (76,0) {分片 1：ann 在这里};
+    \node[box,text width=34mm] at (128,0) {分片 2：bob 在这里};
+    \foreach \x in {22,76,128} \draw[gray!60] (\x,-5)--(\x,-97);
+    \draw[arr] (22,-13)--node[lab,above]{\textbf{1} 准备：扣 100 行吗}(76,-13);
+    \draw[arr] (22,-21)--node[lab,above,pos=0.76]{\textbf{1} 准备：加 100 行吗}(128,-21);
+    \node[act] at (76,-31) {锁住这一行，\\“准备好了”写进日志};
+    \node[act] at (128,-31) {锁住这一行，\\“准备好了”写进日志};
+    \draw[arr] (76,-43)--node[lab,above]{行}(22,-43);
+    \draw[arr] (128,-50)--node[lab,above,pos=0.24]{行}(22,-50);
+    \node[done] at (22,-59) {\textbf{2} “提交”写进日志};
+    \draw[arr] (22,-69)--node[lab,above]{提交}(76,-69);
+    \draw[arr] (22,-77)--node[lab,above,pos=0.76]{提交}(128,-77);
+    \node[act] at (76,-88) {生效，放开锁};
+    \node[act] at (128,-88) {生效，放开锁};
+  \end{tikzpicture}
+  \caption{两阶段提交。图里的每一份“日志”都是一组 Raft 的日志}
+  \label{fig:twopc}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{准备。}协调者问两个分片“这个修改你能做吗？”。每个分片检查、锁住那一行，把“我准备好了”写进自己的日志，然后回答“行”。回答了“行”，就不能反悔。
+  \item \textbf{提交。}两边都答“行”，协调者把“提交”这个决定记下来，再通知两边真正生效。有一边答“不行”，就通知两边都放弃。
+\end{enumerate}
+
+事务到底提交没有，以协调者记下决定的那一刻为准。这和单机上“日志记录落盘的那一刻”是同一个道理。
+
+老式两阶段提交有一个出名的毛病：协调者在两个阶段之间坏了，参与者就卡在“准备好了”的状态里，拿着锁，既不敢提交也不敢放弃。在这里，每个参与者是一组 Raft，协调者的决定也写进一组 Raft 的日志，所以任何一台机器坏了，接替它的机器都能从日志里知道进行到了哪一步，接着做完。\textbf{Raft 管一片之内，两阶段提交管片与片之间}，两者是叠起来用的。
+
+\subsection{全局的顺序}
+
+另一个问题是\textbf{快照}。单机上，一个事务开始时记下“我只看事务号不超过 N 的改动”（第~\ref{ch:snapshot} 章），事务号是一台机器自己数出来的。跨了机器，各分片的事务号互不相干：分片 1 的事务 50 和分片 2 的事务 50 谁先谁后，没有意义。
+
+要让一条查询在几个分片上看到\textbf{同一时刻}的数据，需要一个全局的先后顺序。有两条路：
+
+\begin{itemize}
+  \item \textbf{专门发号的服务。}每个事务开始和提交时各取一个号，号只增不减。TiDB 的 TSO、OceanBase 的 GTS 是这样，办法来自 Google 的 Percolator\cite{percolator}。简单，代价是每个事务都要问它一次。
+  \item \textbf{带误差范围的时钟。}Spanner 的 TrueTime\cite{spanner} 用原子钟和 GPS 把各机器时钟的误差压到几毫秒，提交时等过这段误差；CockroachDB 的混合逻辑时钟不需要特殊的硬件，代价是偶尔要重试。
+\end{itemize}
+
+每一行的每个版本都带着提交时的号，读的事务只看号不比自己大的版本。这就是把单机的 MVCC 搬到多台机器上。
+
+\section{几个现成的系统}
+
+\begin{table}[htbp]
+  \centering
+  \caption{几个系统的选择}
+  \label{tab:distsystems}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXXll@{}}
+    \toprule
+    系统 & 复制 & 分片 & 跨分片事务 & 全局顺序 \\
+    \midrule
+    PostgreSQL 流复制 & 主从，选主靠外部工具 & 没有，要靠 Citus 之类的扩展 & -- & -- \\
+    TiDB\cite{tidb} & 每个 region 一组 Raft & 按范围，自动分裂 & 两阶段提交 & 发号服务 TSO \\
+    CockroachDB\cite{cockroach} & 每个 range 一组 Raft & 按范围，自动分裂 & 两阶段提交 & 混合逻辑时钟 \\
+    OceanBase\cite{oceanbase} & Paxos，和 Raft 同一类 & 按哈希或范围分区 & 两阶段提交 & 发号服务 GTS \\
+    HDFS & 每个文件块 3 份，只能追加 & 按文件块 & 没有事务 & -- \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+复制用多数派协议，每个分片一组，跨分片用两阶段提交：这是现在分布式数据库的通行做法。HDFS 放在最后一行作对比，它是分布式的文件系统，不是数据库，下一章会说到为什么不能直接拿它来放数据库的文件。
+
+\section{mygres 要改什么}
+
+下面是打算，不是已经做完的事。
+
+\begin{itemize}
+  \item \textbf{一台机器上有几份日志。}现在一个数据目录里只有一份 \file{main.wal}、一个 \code{struct raft}。分片以后，一台机器同时是几个分片的成员，每个分片要有自己的日志、自己的 Raft 状态、自己的一组页。最省事的做法是每个分片一个数据目录，第~\ref{ch:cluster} 章的代码按目录各跑一份。
+  \item \textbf{元数据组和路由。}先做固定的分片：表按主键的范围切成几片，路由表写在配置文件里，不分裂、不迁移。客户端连到的那台机器按路由表把语句转给相应分片的主机。
+  \item \textbf{事务号换成全局的号。}行头里的 \code{xmin} 和快照里的事务号，都要从“本机数出来的”换成“发号服务给的”。发号服务可以放在元数据组的主机上。
+  \item \textbf{两阶段提交。}日志里要增加两种记录：“准备好了”和“决定”。恢复时遇到“准备好了”而没有“决定”的事务，要保留它的锁，去问协调者。这是 mygres 的恢复第一次需要“日志里有、但还不算数”的记录；到现在为止，记录完整就等于已提交（第~\ref{ch:wal} 章）。
+  \item \textbf{成员变更和快照传输。}分片要能搬家，就要先补上第~\ref{ch:cluster} 章的两条限制。
+\end{itemize}
+
+难度大致从上到下增加。前两条做完，就能放下一台机器放不下的数据，但只支持不跨分片的事务；很多系统就停在这里，把跨分片的事交给应用自己处理。
+
+\begin{problemset}
+  \item 表 \code{orders} 的主键是递增的订单号。按范围分片时，所有的写入落在哪一片？按哈希分片可以解决，但“查最近 100 个订单”会变成什么样？
+  \item 两阶段提交中，一个分片回答“行”之后、收到“提交”之前，它的主机坏了。新主机从日志里看到什么？它应该怎样对待那一行上的锁？
+  \item 协调者把“提交”写进日志后立刻坏了，还没有通知任何分片。说明为什么事务仍然算已提交，以及谁来把通知补上。
+  \item 假设用发号服务。事务 A 取了开始号 100，事务 B 随后取号 101 并提交了一行。A 能看到这一行吗？如果 B 的提交号在取出之后、写进日志之前，A 读了这一行所在的页，会出什么问题？
+  \item mygres 的 \code{durable_txid} 在集群里是“多数机器已落盘的最新事务”。有了分片以后，一条跨两个分片的查询应该用什么代替它？
+\end{problemset}

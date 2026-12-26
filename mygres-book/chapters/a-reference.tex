@@ -23,6 +23,8 @@
   \code{mygres stats} & 事务号、提交次数、写日志次数、LSN \\
   \code{mygres passwd 用户名} & 设置密码，从标准输入读 \\
   \code{mygres dropuser 用户名} & 删除用户 \\
+  \code{mygres cluster 编号 地址...} & 把这台机器设成集群的一个节点，在启动服务之前执行。地址是每个节点的 \code{主机:端口}，自己那一项可以只写 \code{:端口} \\
+  \code{mygres cluster} & 查看本机在集群里的角色、任期和三个位置 \\
 \end{longtable}
 
 \section{文件}
@@ -37,8 +39,10 @@
   \midrule
   \file{main.db} & 第 0 页是文件头，之后 1024 页存放行 & 固定 4\,198\,400 字节 \\
   \file{main.idx.0}、\file{main.idx.1} & 第 0 页是索引文件头，之后每页一个 B-tree 页 & 随索引增长 \\
-  \file{main.wal}、\file{main.wal.1} & 首尾相接的日志记录 & 检查点后清空 \\
+  \file{main.wal}、\file{main.wal.1} & 首尾相接的日志记录 & 检查点后清空；集群里要等所有节点都有了才清 \\
   \file{pg_auth} & 每行一个用户 & \\
+  \file{cluster} & 集群的配置：本机的编号，各节点的地址。没有它就是单机 & 116 字节 \\
+  \file{raft} & 本机的任期、投给了谁、日志确定已提交到哪里 & 一个扇区，512 字节 \\
   \bottomrule
 \end{tabularx}
 \end{center}
@@ -102,6 +106,8 @@ SET 参数 = 值      SHOW 参数
   SQL 连接 & 12 & \code{MAX_CONNS} \\
   保留的旧版本 & 512 KiB & \code{UNDO_BYTES} \\
   触发检查点的日志大小 & 64 KiB & \code{WAL_CHECKPOINT_BYTES} \\
+  集群的节点数 & 5 & \code{RAFT_MAX_NODES} \\
+  集群里没有主机多久就选举 & 1 到 2 秒 & \code{RAFT_ELECTION_US} \\
   触发检查点的间隔 & 300 秒 & \code{CHECKPOINT_TIMEOUT} \\
   \bottomrule
 \end{tabular}
@@ -116,6 +122,7 @@ SET 参数 = 值      SHOW 参数
   \endhead
   \bottomrule
   \endfoot
+  \code{08007} & 集群：提交途中这台机器不再是主机，这次提交的结果不明 \\
   \code{08P01} & 客户端发来的消息格式不对 \\
   \code{0A000} & 认得但不支持的功能，如 \code{JOIN}、\code{RETURNING} \\
   \code{22001} & 文本超过 \code{varchar(n)} 或 \code{char(n)} 的长度 \\
@@ -127,7 +134,7 @@ SET 参数 = 值      SHOW 参数
   \code{23502} & \code{NOT NULL} 的列为 NULL \\
   \code{23505} & 主键或唯一索引的值重复 \\
   \code{25001} & 该命令不能在事务中间使用 \\
-  \code{25006} & 在只读事务中修改数据 \\
+  \code{25006} & 在只读事务中修改数据；集群：这台机器是备机 \\
   \code{25P02} & 事务已经失败，只能 \code{ROLLBACK} \\
   \code{28P01} & 用户名或密码错误 \\
   \code{2BP01} & 不能删除主键的索引 \\
@@ -147,7 +154,7 @@ SET 参数 = 值      SHOW 参数
   \code{54000} & 一行太长，或超过事务大小等上限 \\
   \code{54001} & 表达式嵌套太深 \\
   \code{57P01} & 等待被中断，服务正在停止 \\
-  \code{57P03} & 数据库没有就绪 \\
+  \code{57P03} & 数据库没有就绪；集群：这台机器还没有和主机对上 \\
   \code{58030} & 写日志失败 \\
   \code{72000} & 快照太旧，需要的旧版本已经丢弃 \\
 \end{longtable}
@@ -156,7 +163,8 @@ SET 参数 = 值      SHOW 参数
 
 \begin{shcode}
 make                                # 编译内核和用户程序，mygres 在 /bin 下
-tools/mygres/run.sh                 # 开发机上的功能、并发和崩溃测试
+tools/mygres/run.sh                 # 开发机上的功能、并发和崩溃测试，Raft 的模拟，三节点集群
+tools/mygres/qemu3.py /tmp/qemu3    # 三台 QEMU 组成集群，先 make ... qemu-sd-image
 tools/mygres/test.py <板子的 IP> 5432  # 对运行中的 xv6 执行 SQL 部分，会改写表 kv
 tools/powercut/run.sh               # 扇区级断电测试，需要 e2fsprogs
 make qemu-gdb                       # 等待 gdb 连接，配合 tools/mygres/gdb.py 使用

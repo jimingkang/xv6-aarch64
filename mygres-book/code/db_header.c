@@ -7,6 +7,6 @@ struct db_header {
   uint64 nrows;
   uint64 checkpoint_lsn;          // pages contain every record below this LSN
   uint32 checksum;
-  uint32 reserved;
+  uint32 term;                    // cluster: of the last record below that LSN
   uchar pad[PAGE_SIZE - 48];
 };

@@ -1,7 +1,8 @@
 int
 write_checkpoint(union page *heap, uchar *selected, struct bt_meta *index,
                  struct bt_page *index_pages, uchar *index_selected,
-                 uint index_file, uint64 lsn, uint64 txid, uint64 nrows)
+                 uint index_file, uint64 lsn, uint64 txid, uint64 nrows,
+                 uint32 term)
 {
   int wrote = 0;
   int fd = open(DB_PATH, O_RDWR);
@@ -28,6 +29,7 @@ write_checkpoint(union page *heap, uchar *selected, struct bt_meta *index,
   disk_header.txid = txid;
   disk_header.nrows = nrows;
   disk_header.checkpoint_lsn = lsn;
+  disk_header.term = term;
   seal_header(&disk_header);
   if(pwrite(fd, &disk_header, sizeof(disk_header), 0) !=
        sizeof(disk_header) || fsync(fd) < 0)

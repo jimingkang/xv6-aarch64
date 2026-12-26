@@ -1,0 +1,249 @@
+\chapter{分布式查询}
+\label{ch:distquery}
+
+\begin{introduction}
+  \item 下推、重分布、广播
+  \item 两阶段聚合
+  \item 交换算子和 MPP
+  \item 和 Hadoop、Spark 有什么不同
+  \item MPI 放在哪里
+  \item 从这里到那里的路线
+\end{introduction}
+
+前两章讲存储：数据怎样放到几台机器上。这一章讲计算：一条查询要用到几台机器上的数据，怎么算。\textbf{这一章的内容 mygres 也还没有实现}，而且它要先有 \code{GROUP BY} 和 \code{JOIN}（第~\ref{ch:sort} 章），所以排在路线的后面。
+
+\section{查询是一串算子}
+
+\begin{sqlcode}
+SELECT city, sum(amount) FROM orders WHERE year = 2026 GROUP BY city;
+\end{sqlcode}
+
+执行它是三步：\textbf{扫描}表，\textbf{过滤}出 2026 年的行，按 \code{city} \textbf{分组求和}。每一步叫一个算子。单机上，一个进程从头做到尾（第~\ref{ch:executor} 章）。
+
+数据分在三台机器上时，最笨的办法是把三台的 \code{orders} 全部传到一台，再照单机那样算。这样网络上要传整张表。下面的三招都是为了少传。
+
+\section{三招}
+
+\subsection{下推}
+
+\textbf{数据在哪台机器，就在哪台机器上算。}把“扫描、过滤”发到三台机器上各自执行，只把过滤后的行传回来。能在本地先做的都先做：过滤，只取用到的列，先在本地分组求一次和。
+
+\subsection{重分布}
+
+分组的麻烦在于：同一个城市的行散落在三台机器上，谁都没法单独算出这个城市的总和。
+
+办法是：每台机器把自己的每一行，按 \code{city} 的哈希值除以 3 的余数，发给对应的那台机器。发完以后，\textbf{同一个城市的行全在同一台机器上}，三台各自分组求和，三份结果拼在一起就是答案，不需要再合并。
+
+这个动作叫\textbf{重分布}（shuffle 或 redistribute）。连接也靠它：两张表都按连接键重分布，键相同的行到了同一台机器，各台再做本地的哈希连接。它其实就是第~\ref{ch:sort} 章“哈希连接”的思路，只是哈希桶从内存里的数组换成了机器。
+
+\subsection{广播}
+
+连接的两张表里有一张很小时，比如 50 个城市的名字，重分布大表不划算。把小表整个发给每一台机器，大表原地不动，各台直接连接。
+
+\section{两阶段聚合}
+
+把下推和重分布合起来：先在本地聚合一次，每台机器每个城市只剩一行，再重分布，再合并。图~\ref{fig:mpp} 是上面那条查询在三台机器上的经过。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm,
+      d/.style={gbox,font=\footnotesize,text width=36mm,minimum height=17mm},
+      s/.style={box,font=\footnotesize,text width=36mm,minimum height=17mm},
+      g/.style={box,font=\footnotesize,text width=36mm,minimum height=12mm,fill=green!10,draw=green!45!black},
+      l/.style={font=\footnotesize,align=left,anchor=west,text width=19mm}]
+    \foreach \x/\n in {40/A,85/B,130/C} \node[font=\small\bfseries] at (\x,13) {机器 \n};
+    \node[d] (da) at (40,0) {北京\quad 10\quad 2026\\上海\quad 20\quad 2026\\\textcolor{gray}{北京\quad 5\quad 2025}};
+    \node[d] (db) at (85,0) {上海\quad 30\quad 2026\\广州\quad 15\quad 2026\\北京\quad 40\quad 2026};
+    \node[d] (dc) at (130,0) {广州\quad 25\quad 2026\\\textcolor{gray}{上海\quad 5\quad 2025}\\广州\quad 10\quad 2026};
+    \node[s] (la) at (40,-26) {北京\quad 10\\上海\quad 20};
+    \node[s] (lb) at (85,-26) {上海\quad 30\\广州\quad 15\\北京\quad 40};
+    \node[s] (lc) at (130,-26) {广州\quad 35};
+    \node[g] (ma) at (40,-66) {收到北京 10、40\\\textbf{北京\quad 50}};
+    \node[g] (mb) at (85,-66) {收到上海 20、30\\\textbf{上海\quad 50}};
+    \node[g] (mc) at (130,-66) {收到广州 15、35\\\textbf{广州\quad 50}};
+    \node[hbox,font=\footnotesize,text width=126mm,minimum height=9mm] (out) at (85,-88) {发起查询的那台机器：\quad 北京 50\qquad 上海 50\qquad 广州 50\quad 交给客户端};
+    \foreach \a/\b in {da/la,db/lb,dc/lc} \draw[arr] (\a)--(\b);
+    \draw[arr] ($(la.south)+(-6,0)$)--($(ma.north)+(-6,0)$);
+    \draw[arr] ($(la.south)+(6,0)$)--($(mb.north)+(-8,0)$);
+    \draw[arr] ($(lb.south)+(-8,0)$)--($(ma.north)+(6,0)$);
+    \draw[arr] (lb.south)--(mb.north);
+    \draw[arr] ($(lb.south)+(8,0)$)--($(mc.north)+(-6,0)$);
+    \draw[arr] ($(lc.south)+(6,0)$)--($(mc.north)+(6,0)$);
+    \foreach \a in {ma,mb,mc} \draw[arr] (\a.south)--(\a.south |- out.north);
+    \node[l] at (0,0) {\textbf{数据}\\\code{orders} 在每台机器上的一段};
+    \node[l] at (0,-26) {\textbf{1 下推}\\各自过滤，先求一次和};
+    \node[l] at (0,-47) {\textbf{2 重分布}\\按 \code{city} 的哈希，同一个城市到同一台};
+    \node[l] at (0,-66) {\textbf{3 合并}\\把收到的和相加};
+    \node[l] at (0,-88) {\textbf{4 汇总}};
+  \end{tikzpicture}
+  \caption{一条分组查询在三台机器上：灰色的行在第 1 步被过滤掉}
+  \label{fig:mpp}
+\end{figure}
+
+参加重分布的只有 6 行，每台每个城市一行；原表有 9 行。差别看起来不大，但表有几亿行时，重分布的仍然最多是“机器数乘以城市数”行。
+
+先在本地算一次、再合并，要求聚合函数拆得开（表~\ref{tab:twophase}）。\code{avg} 不能直接合并：两台机器的平均值再平均，一般不等于总的平均值，所以本地要算和与个数两个数。
+
+\begin{table}[htbp]
+  \centering
+  \caption{聚合函数怎样分成两步}
+  \label{tab:twophase}
+  \small
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    要算的 & 本地先算 & 合并时 \\
+    \midrule
+    \code{sum(x)} & \code{sum(x)} & 把各台的和再加起来 \\
+    \code{count(*)} & \code{count(*)} & 把各台的个数加起来 \\
+    \code{min}、\code{max} & \code{min}、\code{max} & 再取一次 \code{min}、\code{max} \\
+    \code{avg(x)} & \code{sum(x)} 和 \code{count(x)} & 和加和，个数加个数，最后相除 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{交换算子}
+
+上面三招在执行计划里是同一种东西：一个叫\textbf{交换}（Exchange）的算子\cite{volcano}，插在两段计划之间，负责把行从这些机器送到那些机器。它有三种送法：
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+  \toprule
+  送法 & 作用 \\
+  \midrule
+  重分布 & 按某个键的哈希，每一行送到一台确定的机器 \\
+  广播 & 每一行送到所有机器 \\
+  汇总 & 所有机器的行送到一台，把结果交给客户端之前用 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+交换算子的好处是，其余的算子不需要知道自己在几台机器上运行。扫描、过滤、聚合还是单机时的代码，只是上下游换成了交换算子。优化器的工作多了一项：决定在哪里插交换算子，用哪一种。
+
+这样的执行方式叫 MPP（大规模并行处理）。Greenplum、OceanBase、TiDB 的 TiFlash、CockroachDB 的 DistSQL 都是这样。
+
+\section{和 Hadoop、Spark 有什么不同}
+
+MapReduce\cite{mapreduce} 和 Spark 做的事情一样：下推、shuffle、广播。差别在设计目标（表~\ref{tab:mppspark}）。
+
+\begin{table}[htbp]
+  \centering
+  \caption{MPP 数据库和批处理框架}
+  \label{tab:mppspark}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+     & MPP 数据库 & MapReduce、Spark \\
+    \midrule
+    进程 & 一直开着，查询来了马上执行 & 每个作业申请资源、启动进程 \\
+    两段之间的数据 & 在内存里一边产生一边传 & shuffle 的结果先写到磁盘文件 \\
+    途中一台机器坏了 & 整条查询重来 & 只重算坏掉的那个任务 \\
+    适合 & 几秒以内的查询 & 跑几分钟到几小时的批处理 \\
+    存储 & 自己的：能改一行，有索引，有事务 & HDFS 上的文件，只能整批追加 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+查询只跑几秒，中途坏机器的可能很小，重来一遍也不贵，所以 MPP 不为“只重算一部分”付出写磁盘的代价。作业跑几个小时，就值得了。
+
+\subsection{为什么不拿 HDFS 当数据库的文件系统}
+
+因为数据库要的，它正好不给：
+
+\begin{itemize}
+  \item HDFS 的文件只能追加，不能改中间。数据库的页要在原处改（第~\ref{ch:pages} 章）。
+  \item 一次写入要经过三台机器的管线，延迟大。数据库每次提交都要等日志落盘（第~\ref{ch:walmodes} 章）。
+  \item 它为“顺序读几百兆的大文件”设计。数据库要的是“随机读写几千字节”。
+\end{itemize}
+
+HBase 能建在 HDFS 上，是因为它换了一种只追加的存储结构（LSM 树），代价是读的时候要查好几个文件，后台要不停地合并。所以分布式数据库都自己管本地磁盘，自己做复制，也就是第~\ref{ch:replication} 章的办法。
+
+\section{MPI 放在哪里}
+
+MPI\cite{mpi} 是科学计算里几十上百台机器互相传数据的标准接口。它现成的几个“集合操作”，正好是交换算子要做的事：
+
+\begin{table}[htbp]
+  \centering
+  \caption{查询里的动作和 MPI 的调用}
+  \label{tab:mpi}
+  \small
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    查询里的动作 & MPI 的调用 \\
+    \midrule
+    把计划和参数发给每台机器 & \code{MPI_Bcast} \\
+    重分布：每台给每台发不同数量的行 & \code{MPI_Alltoallv} \\
+    广播小表 & \code{MPI_Bcast} \\
+    把各台的结果收到一台 & \code{MPI_Gatherv} \\
+    没有分组的聚合，如整张表的 \code{sum}、\code{count}、\code{max} & \code{MPI_Reduce} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+这几个调用 xv6 上都已经有了，在 \file{user/mpi.c} 里。它原来是为跑有限元程序写的，能跨机器运行，所以这一层不用从头写。
+
+市面上的分布式数据库都没有用 MPI，各自写了自己的网络层。原因是 MPI 有两个弱点：
+
+\begin{itemize}
+  \item 一组进程在启动时就固定了，\textbf{一个进程死了，整个作业结束}；
+  \item 不能在运行中加减机器。
+\end{itemize}
+
+数据库的存储部分必须在坏掉一台时继续工作，MPI 做不到。所以在 mygres 里的分工是：
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+  \toprule
+  部分 & 要求 & 用什么 \\
+  \midrule
+  复制、选主、事务 & 坏一台不能停，不能丢 & Raft，已经完成 \\
+  一条查询的并行执行 & 坏一台可以整条重来 & MPI \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+一条查询开始时确定由哪几台机器参加；途中有机器坏了，这条查询失败，重新执行。这本来就是 MPP 的做法（表~\ref{tab:mppspark}），MPI 的弱点在这里不碍事。
+
+\section{存储和计算怎么接起来}
+
+\begin{itemize}
+  \item \textbf{读同一时刻的数据。}一条查询在三台机器上执行，三台必须读同一时刻的数据，否则转账的钱可能在一台上已经扣了、在另一台上还没加。查询开始时取一个全局的位置，各台都只看这个位置之前提交的版本。现在只有一组 Raft，用已提交的 LSN 就够；有了分片以后，用第~\ref{ch:shards} 章的全局号。
+  \item \textbf{读哪一台。}读主机最新；读备机可以分担压力，但可能稍旧。大的分析查询通常读备机。
+  \item \textbf{只有复制、没有分片时也能并行。}现在三台机器各有一份完整的数据，可以把一张表按主键分成三段，每台扫一段。这不增加容量，但读可以用上三台的 CPU 和存储卡。这是 mygres 做并行查询的第一步，不需要先有分片。
+\end{itemize}
+
+\section{路线}
+
+表~\ref{tab:roadmap} 是从单机到分布式的顺序，每一步都能单独测试。前三步是第~\ref{ch:replication}、\ref{ch:cluster} 两章，后面的是打算。
+
+\begin{table}[htbp]
+  \centering
+  \caption{mygres 走向分布式的路线}
+  \label{tab:roadmap}
+  \small
+  \begin{tabularx}{\linewidth}{@{}rXl@{}}
+    \toprule
+    步 & 内容 & 状态 \\
+    \midrule
+    0 & Raft 规则的模拟测试 & 完成 \\
+    1 & 一组 Raft 复制 WAL：多数提交，自动选主 & 完成 \\
+    2 & 备机可读 & 完成 \\
+    3 & 把整个数据库传给落后太多的机器 & 未做 \\
+    4 & 元数据组，固定的分片 & 未做 \\
+    5 & 全局号，两阶段提交，支持跨分片的事务 & 未做 \\
+    6 & 查询的下推和并行执行，用 MPI 传数据；要先有 \code{GROUP BY} 和 \code{JOIN} & 未做 \\
+    7 & 分片的分裂和迁移 & 未做 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+先做存储、后做计算，是因为计算建在存储上面：并行查询要读几台机器上同一时刻的数据，这要靠复制和全局的顺序来保证。反过来，没有并行查询，一个复制的集群已经有用了。
+
+\begin{problemset}
+  \item 图~\ref{fig:mpp} 的查询改成 \code{avg(amount)}，每台机器在第 1 步之后要传什么？画出第 3 步每台收到的内容和结果。
+  \item \code{SELECT count(DISTINCT city) FROM orders} 能像 \code{sum} 那样先在本地算一次再相加吗？为什么？应该怎样重分布？
+  \item 两张大表按 \code{user_id} 连接，其中一张已经按 \code{user_id} 分片。哪一张不需要重分布？
+  \item 读 \file{user/mpi.c} 里的 \code{MPI_Alltoallv}。重分布时每台机器要先知道给别的机器各发多少行，这个数从哪里来？
+  \item 一条并行查询执行到一半，三台机器里的一台换了主机。按本章的分工，这条查询会怎样？客户端应该看到什么？
+\end{problemset}

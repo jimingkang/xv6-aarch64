@@ -10,7 +10,9 @@ wait_durable(struct database *db, uint64 txid)
     w->txid = txid;
     w->state = WAIT_PENDING;
     while(w->state == WAIT_PENDING){
-      if(!s->flushing && !s->ckpt_waiting){
+      // In a cluster the record may be on the card and wait for the others.
+      if(!s->flushing && !s->ckpt_waiting &&
+         (!s->cluster.enabled || s->buf_used[s->active_buf])){
         s->flushing = 1;
         flush_group(db, 0);
         release_flush(db);

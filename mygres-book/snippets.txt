@@ -93,3 +93,16 @@ bt_meta | mygres.h
 xj_commit | /kernel/fs/ext2/xjournal.c
 bison_precedence | /mygres-book/example/update.y | %token UPDATE >> '*' '/'
 bison_rules | /mygres-book/example/update.y | UpdateStmt: >> '(' a_expr ')' +1
+raft_other_term | replication/raft.c
+raft_vote_request | replication/raft.c
+raft_match | replication/raft.c
+raft_advance | replication/raft.c
+raft_bits | raft.h | #define RAFT_STORE >> #define RAFT_COMMIT
+raft_file | replication/cluster.c
+standby_check | access/xact.c
+cluster_queued | replication/cluster.c
+cluster_flushed | replication/cluster.c
+cluster_committed | replication/cluster.c
+cluster_promote | replication/cluster.c
+cluster_demote | replication/cluster.c
+link_io | replication/cluster.c

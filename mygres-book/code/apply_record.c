@@ -1,4 +1,4 @@
-static void
+void
 apply_record(struct shm_state *s, struct wal_record *w)
 {
   int catalog = 0;
@@ -37,6 +37,7 @@ apply_record(struct shm_state *s, struct wal_record *w)
   }
   s->db_txid = w->txid;
   s->nrows = w->target_count;
+  s->cluster.applied_term = w->term;
   if(catalog && s->ready)
     catalog_load(s);
 }

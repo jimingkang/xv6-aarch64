@@ -3,7 +3,7 @@ tx_commit(struct database *db, struct transaction *tx, int wal_only)
 {
   struct shm_state *s = db->shm;
   shared_lock(&s->lock);
-  if(tx_check(s, tx) < 0 || build_record(db, tx) < 0){
+  if(tx_check(s, tx) < 0 || standby_check(db) < 0 || build_record(db, tx) < 0){
     shared_unlock(&s->lock);
     return -1;
   }
@@ -17,12 +17,17 @@ tx_commit(struct database *db, struct transaction *tx, int wal_only)
   wal_queue(s, &commit_record);
   lock_release_all(db);
   if(wait_durable(db, commit_record.txid) < 0)
-    return fail("58030", "could not write the log");
+    return s->cluster.enabled && !s->cluster.writable ?
+           fail("08007", "this node stopped being the primary before a majority "
+                         "confirmed the commit; it may or may not have happened") :
+           fail("58030", "could not write the log");
 
   shared_lock(&s->lock);
   s->commits++;
+  // A cluster node may have to keep its log beyond the checkpoint.
   int request = !wal_only && !s->ckpt_requested &&
-                s->seg_size[s->cur_seg] >= WAL_CHECKPOINT_BYTES;
+                (s->cluster.enabled ? s->next_lsn - s->checkpoint_lsn :
+                                      s->seg_size[s->cur_seg]) >= WAL_CHECKPOINT_BYTES;
   if(request)
     s->ckpt_requested = 1;
   shared_unlock(&s->lock);
