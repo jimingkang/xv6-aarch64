@@ -44,6 +44,10 @@ class Svg:
              anchor='start'):
         fam = MONO if mono else FONT
         b = ' font-weight="bold"' if bold else ''
+        if mono:
+            # Browsers ignore xml:space on the root and collapse the
+            # indentation of code; no-break spaces keep it everywhere.
+            s = s.replace(' ', '\u00a0')
         self.add(f'<text x="{x}" y="{y}" font-family="{fam}" font-size="{size}" '
                  f'fill="{fill}" text-anchor="{anchor}"{b}>{esc(s)}</text>')
 

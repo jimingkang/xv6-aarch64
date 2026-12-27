@@ -368,7 +368,9 @@ def figure():
         s.text(28, yy, h, size=11.5, bold=True, fill=TREE if i != 0 else RED)
         s.text(130, yy, t, size=11.5, fill='#333')
     s.h = y + 164
-    return s.render().replace('<svg xmlns=', '<svg xml:space="preserve" xmlns=', 1)
+    # Scale to the window instead of a fixed 1650 px that needs scrolling.
+    return s.render().replace(f'width="{s.w}" height="{s.h}">',
+                              f'width="100%" style="max-width:{s.w}px">', 1)
 
 
 def main():

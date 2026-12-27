@@ -1,4 +1,4 @@
-<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1650 1689" width="1650" height="1689">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1650 1689" width="100%" style="max-width:1650px">
 <defs><marker id="a555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="a1e8449" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1e8449"/></marker><marker id="ab7950b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b7950b"/></marker><marker id="a2c6fb7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c6fb7"/></marker><marker id="ac97a12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c97a12"/></marker><marker id="ac0392b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
 <rect x="0" y="0" width="1650" height="1689" fill="#fff"/>
 <text x="20" y="30" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="17" fill="#222" text-anchor="start" font-weight="bold">两个进程竞争同一个 mutex：mutex_lock / mutex_unlock 每一步，以及 wait_lock、mutex（owner）、P2-&gt;lock 在两个进程之间怎么交替</text>
@@ -21,7 +21,7 @@
 <text x="470" y="180" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#1e8449" text-anchor="middle" font-weight="bold">临界区</text>
 <text x="470" y="200" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#666" text-anchor="middle">CPU0</text>
 <rect x="548" y="138" width="172" height="124" rx="8" fill="#fbf7ff" stroke="#7d5a99" stroke-width="1.3"/>
-<text x="556" y="154" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
+<text x="556" y="154" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
 <rect x="554" y="160" width="160" height="30" rx="4" fill="#ffffff" stroke="#999" stroke-width="1.2"/>
 <path d="M 563 172 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#999" stroke-width="2"/>
 <rect x="560" y="171" width="16" height="12" rx="2" fill="#fff" stroke="#999" stroke-width="1.3"/>
@@ -29,11 +29,11 @@
 <text x="582" y="186" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">自旋锁</text>
 <text x="708" y="180" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#888" text-anchor="end" font-weight="bold">空闲</text>
 <rect x="554" y="196" width="160" height="28" rx="4" fill="#d6e6f7" stroke="#2c6fb7" stroke-width="1.2"/>
-<text x="560" y="209" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P1</text>
+<text x="560" y="209" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P1</text>
 <text x="560" y="220" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">mutex 本身</text>
 <text x="708" y="215" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#2c6fb7" text-anchor="end" font-weight="bold">归 P1</text>
 <rect x="554" y="230" width="160" height="26" rx="4" fill="#fff" stroke="#bbb" stroke-width="1"/>
-<text x="560" y="247" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">head = tail = 0</text>
+<text x="560" y="247" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">head = tail = 0</text>
 <rect x="740" y="138" width="86" height="124" rx="6" fill="#fff" stroke="#999" stroke-width="1" stroke-dasharray="4,3"/>
 <text x="783" y="154" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle" font-weight="bold">P2 内核栈</text>
 <text x="783" y="188" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#999" text-anchor="middle">还没进</text>
@@ -49,11 +49,11 @@
 <text x="886" y="246" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#888" text-anchor="middle" font-weight="bold">空闲</text>
 <line x1="554" y1="210" x2="518" y2="210" stroke="#555" stroke-width="1.3" marker-end="url(#a555)"/>
 <text x="44" y="152" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">mutex_lock(m)</text>
-<text x="44" y="171" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  acquire(&amp;m-&gt;wait_lock)：push_off 关中断</text>
-<text x="44" y="190" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    ldaxrb 读到 0 → stxrb 写 1 成功</text>
-<text x="44" y="209" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  owner == 0 &amp;&amp; head == 0 → owner = P1</text>
-<text x="44" y="228" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  release(&amp;m-&gt;wait_lock)：stlr 0，pop_off</text>
-<text x="44" y="247" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  返回，进入临界区</text>
+<text x="44" y="171" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  acquire(&amp;m-&gt;wait_lock)：push_off 关中断</text>
+<text x="44" y="190" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    ldaxrb 读到 0 → stxrb 写 1 成功</text>
+<text x="44" y="209" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  owner == 0 &amp;&amp; head == 0 → owner = P1</text>
+<text x="44" y="228" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  release(&amp;m-&gt;wait_lock)：stlr 0，pop_off</text>
+<text x="44" y="247" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  返回，进入临界区</text>
 <rect x="14" y="290" width="1622" height="178" fill="#ffffff"/>
 <text x="44" y="308" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">② P2 来拿锁：发现已被占</text>
 <text x="1340" y="308" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">等待者 waiter 放在 P2 自己的内核栈上，</text>
@@ -65,7 +65,7 @@
 <text x="470" y="358" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#1e8449" text-anchor="middle" font-weight="bold">临界区</text>
 <text x="470" y="378" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#666" text-anchor="middle">CPU0</text>
 <rect x="548" y="316" width="172" height="124" rx="8" fill="#fbf7ff" stroke="#7d5a99" stroke-width="1.3"/>
-<text x="556" y="332" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
+<text x="556" y="332" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
 <rect x="554" y="338" width="160" height="30" rx="4" fill="#ecdff4" stroke="#8e44ad" stroke-width="1.2"/>
 <path d="M 563 350 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#8e44ad" stroke-width="2"/>
 <rect x="560" y="349" width="16" height="12" rx="2" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.3"/>
@@ -73,11 +73,11 @@
 <text x="582" y="364" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">自旋锁</text>
 <text x="708" y="358" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8e44ad" text-anchor="end" font-weight="bold">P2 持有</text>
 <rect x="554" y="374" width="160" height="28" rx="4" fill="#d6e6f7" stroke="#2c6fb7" stroke-width="1.2"/>
-<text x="560" y="387" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P1</text>
+<text x="560" y="387" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P1</text>
 <text x="560" y="398" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">mutex 本身</text>
 <text x="708" y="393" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#2c6fb7" text-anchor="end" font-weight="bold">归 P1</text>
 <rect x="554" y="408" width="160" height="26" rx="4" fill="#fff" stroke="#bbb" stroke-width="1"/>
-<text x="560" y="425" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8a6d00" text-anchor="start" font-weight="bold">head = tail = &amp;waiter</text>
+<text x="560" y="425" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8a6d00" text-anchor="start" font-weight="bold">head = tail = &amp;waiter</text>
 <rect x="740" y="316" width="86" height="124" rx="6" fill="#fff" stroke="#999" stroke-width="1" stroke-dasharray="4,3"/>
 <text x="783" y="332" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle" font-weight="bold">P2 内核栈</text>
 <rect x="747" y="342" width="72" height="56" rx="4" fill="#fff3cd" stroke="#b7950b" stroke-width="1"/>
@@ -97,10 +97,10 @@
 <path d="M 714 421 C 732 421, 734 384, 745 384" fill="none" stroke="#555" stroke-width="1.3" marker-end="url(#a555)"/>
 <line x1="819" y1="354" x2="842" y2="354" stroke="#555" stroke-width="1.1" marker-end="url(#a555)"/>
 <text x="970" y="330" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">mutex_lock(m)</text>
-<text x="970" y="349" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  acquire(&amp;m-&gt;wait_lock) 成功</text>
-<text x="970" y="368" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  owner = P1 ≠ 0 → 要排队</text>
-<text x="970" y="387" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  栈上 waiter = {task = P2, granted = 0}</text>
-<text x="970" y="406" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  head = tail = &amp;waiter</text>
+<text x="970" y="349" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  acquire(&amp;m-&gt;wait_lock) 成功</text>
+<text x="970" y="368" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  owner = P1 ≠ 0 → 要排队</text>
+<text x="970" y="387" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  栈上 waiter = {task = P2, granted = 0}</text>
+<text x="970" y="406" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  head = tail = &amp;waiter</text>
 <rect x="14" y="468" width="1622" height="178" fill="#f3f5f8"/>
 <text x="44" y="486" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">③ P1 放锁：撞上 wait_lock，自旋</text>
 <text x="1340" y="486" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">第一层等待：在自旋锁上忙等。</text>
@@ -112,7 +112,7 @@
 <text x="470" y="536" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#c0392b" text-anchor="middle" font-weight="bold">自旋</text>
 <text x="470" y="556" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#666" text-anchor="middle">CPU0</text>
 <rect x="548" y="494" width="172" height="124" rx="8" fill="#fbf7ff" stroke="#7d5a99" stroke-width="1.3"/>
-<text x="556" y="510" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
+<text x="556" y="510" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
 <rect x="554" y="516" width="160" height="30" rx="4" fill="#ecdff4" stroke="#8e44ad" stroke-width="1.2"/>
 <path d="M 563 528 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#8e44ad" stroke-width="2"/>
 <rect x="560" y="527" width="16" height="12" rx="2" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.3"/>
@@ -120,11 +120,11 @@
 <text x="582" y="542" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">自旋锁</text>
 <text x="708" y="536" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8e44ad" text-anchor="end" font-weight="bold">P2 持有</text>
 <rect x="554" y="552" width="160" height="28" rx="4" fill="#d6e6f7" stroke="#2c6fb7" stroke-width="1.2"/>
-<text x="560" y="565" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P1</text>
+<text x="560" y="565" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P1</text>
 <text x="560" y="576" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">mutex 本身</text>
 <text x="708" y="571" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#2c6fb7" text-anchor="end" font-weight="bold">归 P1</text>
 <rect x="554" y="586" width="160" height="26" rx="4" fill="#fff" stroke="#bbb" stroke-width="1"/>
-<text x="560" y="603" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8a6d00" text-anchor="start" font-weight="bold">head = tail = &amp;waiter</text>
+<text x="560" y="603" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8a6d00" text-anchor="start" font-weight="bold">head = tail = &amp;waiter</text>
 <rect x="740" y="494" width="86" height="124" rx="6" fill="#fff" stroke="#999" stroke-width="1" stroke-dasharray="4,3"/>
 <text x="783" y="510" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle" font-weight="bold">P2 内核栈</text>
 <rect x="747" y="520" width="72" height="56" rx="4" fill="#fff3cd" stroke="#b7950b" stroke-width="1"/>
@@ -146,9 +146,9 @@
 <path d="M 516 512 C 532 512, 538 530, 558 530" fill="none" stroke="#c0392b" stroke-width="1.6" marker-end="url(#ac0392b)" stroke-dasharray="4,3"/>
 <text x="424" y="590" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#c0392b" text-anchor="start" font-weight="bold">wfe 自旋，等 wait_lock</text>
 <text x="44" y="508" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">mutex_unlock(m)</text>
-<text x="44" y="527" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  acquire(&amp;m-&gt;wait_lock)：push_off 关中断</text>
+<text x="44" y="527" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  acquire(&amp;m-&gt;wait_lock)：push_off 关中断</text>
 <rect x="40" y="533" width="370" height="17" fill="#fdecea"/>
-<text x="44" y="546" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    ldaxrb 读到 1 → wfe，CPU0 停住</text>
+<text x="44" y="546" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    ldaxrb 读到 1 → wfe，CPU0 停住</text>
 <rect x="14" y="646" width="1622" height="178" fill="#ffffff"/>
 <text x="44" y="664" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">④ P2 去睡：先拿 P2-&gt;lock，再放 wait_lock</text>
 <text x="1340" y="664" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">第二层等待：在 mutex 上睡眠，不占 CPU。</text>
@@ -162,7 +162,7 @@
 <text x="470" y="714" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#5a8f59" text-anchor="middle" font-weight="bold">运行</text>
 <text x="470" y="734" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#666" text-anchor="middle">CPU0</text>
 <rect x="548" y="672" width="172" height="124" rx="8" fill="#fbf7ff" stroke="#7d5a99" stroke-width="1.3"/>
-<text x="556" y="688" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
+<text x="556" y="688" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
 <rect x="554" y="694" width="160" height="30" rx="4" fill="#d6e6f7" stroke="#2c6fb7" stroke-width="1.2"/>
 <path d="M 563 706 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#2c6fb7" stroke-width="2"/>
 <rect x="560" y="705" width="16" height="12" rx="2" fill="#2c6fb7" stroke="#2c6fb7" stroke-width="1.3"/>
@@ -170,11 +170,11 @@
 <text x="582" y="720" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">自旋锁</text>
 <text x="708" y="714" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#2c6fb7" text-anchor="end" font-weight="bold">P1 持有</text>
 <rect x="554" y="730" width="160" height="28" rx="4" fill="#d6e6f7" stroke="#2c6fb7" stroke-width="1.2"/>
-<text x="560" y="743" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P1</text>
+<text x="560" y="743" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P1</text>
 <text x="560" y="754" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">mutex 本身</text>
 <text x="708" y="749" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#2c6fb7" text-anchor="end" font-weight="bold">归 P1</text>
 <rect x="554" y="764" width="160" height="26" rx="4" fill="#fff" stroke="#bbb" stroke-width="1"/>
-<text x="560" y="781" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8a6d00" text-anchor="start" font-weight="bold">head = tail = &amp;waiter</text>
+<text x="560" y="781" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8a6d00" text-anchor="start" font-weight="bold">head = tail = &amp;waiter</text>
 <rect x="740" y="672" width="86" height="124" rx="6" fill="#fff" stroke="#999" stroke-width="1" stroke-dasharray="4,3"/>
 <text x="783" y="688" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle" font-weight="bold">P2 内核栈</text>
 <rect x="747" y="698" width="72" height="56" rx="4" fill="#fff3cd" stroke="#b7950b" stroke-width="1"/>
@@ -194,13 +194,13 @@
 <path d="M 714 777 C 732 777, 734 740, 745 740" fill="none" stroke="#555" stroke-width="1.3" marker-end="url(#a555)"/>
 <line x1="819" y1="710" x2="842" y2="710" stroke="#555" stroke-width="1.1" marker-end="url(#a555)"/>
 <line x1="844" y1="722" x2="821" y2="722" stroke="#b7950b" stroke-width="1.3" marker-end="url(#ab7950b)"/>
-<text x="970" y="686" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  while(!granted) sleep(&amp;waiter, &amp;m-&gt;wait_lock)</text>
-<text x="970" y="705" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    acquire(&amp;P2-&gt;lock)</text>
-<text x="970" y="724" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    release(&amp;m-&gt;wait_lock)：stlr 0 → CPU0 收到事件</text>
-<text x="44" y="743" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    wfe 醒 → ldaxrb 读到 0 → stxrb 1：拿到</text>
-<text x="970" y="762" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    chan = &amp;waiter；state = SLEEPING</text>
-<text x="970" y="781" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    sched() → swtch 到 CPU1 的 scheduler</text>
-<text x="970" y="800" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#555" text-anchor="start">scheduler(CPU1)：swtch 返回 → release(&amp;P2-&gt;lock)</text>
+<text x="970" y="686" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  while(!granted) sleep(&amp;waiter, &amp;m-&gt;wait_lock)</text>
+<text x="970" y="705" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    acquire(&amp;P2-&gt;lock)</text>
+<text x="970" y="724" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    release(&amp;m-&gt;wait_lock)：stlr 0 → CPU0 收到事件</text>
+<text x="44" y="743" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    wfe 醒 → ldaxrb 读到 0 → stxrb 1：拿到</text>
+<text x="970" y="762" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    chan = &amp;waiter；state = SLEEPING</text>
+<text x="970" y="781" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    sched() → swtch 到 CPU1 的 scheduler</text>
+<text x="970" y="800" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#555" text-anchor="start">scheduler(CPU1)：swtch 返回 → release(&amp;P2-&gt;lock)</text>
 <rect x="14" y="824" width="1622" height="205" fill="#f3f5f8"/>
 <text x="44" y="842" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑤ P1 把锁直接交给 P2</text>
 <text x="1340" y="842" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">直接交接：unlock 里就把 owner 设成 P2。</text>
@@ -213,7 +213,7 @@
 <text x="470" y="892" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#5a8f59" text-anchor="middle" font-weight="bold">运行</text>
 <text x="470" y="912" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#666" text-anchor="middle">CPU0</text>
 <rect x="548" y="850" width="172" height="124" rx="8" fill="#fbf7ff" stroke="#7d5a99" stroke-width="1.3"/>
-<text x="556" y="866" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
+<text x="556" y="866" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
 <rect x="554" y="872" width="160" height="30" rx="4" fill="#d6e6f7" stroke="#2c6fb7" stroke-width="1.2"/>
 <path d="M 563 884 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#2c6fb7" stroke-width="2"/>
 <rect x="560" y="883" width="16" height="12" rx="2" fill="#2c6fb7" stroke="#2c6fb7" stroke-width="1.3"/>
@@ -221,11 +221,11 @@
 <text x="582" y="898" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">自旋锁</text>
 <text x="708" y="892" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#2c6fb7" text-anchor="end" font-weight="bold">P1 持有</text>
 <rect x="554" y="908" width="160" height="28" rx="4" fill="#ecdff4" stroke="#8e44ad" stroke-width="1.2"/>
-<text x="560" y="921" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P2</text>
+<text x="560" y="921" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P2</text>
 <text x="560" y="932" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">mutex 本身</text>
 <text x="708" y="927" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8e44ad" text-anchor="end" font-weight="bold">归 P2</text>
 <rect x="554" y="942" width="160" height="26" rx="4" fill="#fff" stroke="#bbb" stroke-width="1"/>
-<text x="560" y="959" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">head = tail = 0</text>
+<text x="560" y="959" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">head = tail = 0</text>
 <rect x="740" y="850" width="86" height="124" rx="6" fill="#fff" stroke="#999" stroke-width="1" stroke-dasharray="4,3"/>
 <text x="783" y="866" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle" font-weight="bold">P2 内核栈</text>
 <rect x="747" y="876" width="72" height="56" rx="4" fill="#fff3cd" stroke="#b7950b" stroke-width="1"/>
@@ -247,15 +247,15 @@
 <path d="M 516 920 H 530 V 990 H 908 V 976" fill="none" stroke="#2c6fb7" stroke-width="1.5" marker-end="url(#a2c6fb7)" stroke-dasharray="5,3"/>
 <text x="424" y="946" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#2c6fb7" text-anchor="start" font-weight="bold">wakeup(&amp;waiter)</text>
 <text x="424" y="960" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#2c6fb7" text-anchor="start" font-weight="bold">→ P2 改为就绪</text>
-<text x="44" y="864" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  owner == P1 ✓（不是就 panic）</text>
-<text x="44" y="883" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  w = head；head = tail = 0</text>
-<text x="44" y="902" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  owner = P2；w-&gt;granted = 1</text>
-<text x="44" y="921" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  wakeup(&amp;waiter)：遍历进程链表</text>
-<text x="44" y="940" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    acquire(&amp;P2-&gt;lock)（CPU1 没放就再自旋）</text>
-<text x="44" y="959" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    SLEEPING &amp;&amp; chan == &amp;waiter → make_runnable</text>
-<text x="44" y="978" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    release(&amp;P2-&gt;lock)</text>
-<text x="44" y="997" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  release(&amp;m-&gt;wait_lock)：stlr 0，pop_off</text>
-<text x="44" y="1016" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  返回，P1 继续做别的</text>
+<text x="44" y="864" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  owner == P1 ✓（不是就 panic）</text>
+<text x="44" y="883" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  w = head；head = tail = 0</text>
+<text x="44" y="902" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  owner = P2；w-&gt;granted = 1</text>
+<text x="44" y="921" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  wakeup(&amp;waiter)：遍历进程链表</text>
+<text x="44" y="940" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    acquire(&amp;P2-&gt;lock)（CPU1 没放就再自旋）</text>
+<text x="44" y="959" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    SLEEPING &amp;&amp; chan == &amp;waiter → make_runnable</text>
+<text x="44" y="978" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    release(&amp;P2-&gt;lock)</text>
+<text x="44" y="997" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  release(&amp;m-&gt;wait_lock)：stlr 0，pop_off</text>
+<text x="44" y="1016" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  返回，P1 继续做别的</text>
 <rect x="14" y="1029" width="1622" height="178" fill="#ffffff"/>
 <text x="44" y="1047" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑥ P2 被调度回来：拿到 mutex</text>
 <text x="1340" y="1047" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">交接空窗：从 ⑤ 到这里，锁已属于 P2，</text>
@@ -269,7 +269,7 @@
 <text x="470" y="1097" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#5a8f59" text-anchor="middle" font-weight="bold">运行</text>
 <text x="470" y="1117" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#666" text-anchor="middle">CPU0</text>
 <rect x="548" y="1055" width="172" height="124" rx="8" fill="#fbf7ff" stroke="#7d5a99" stroke-width="1.3"/>
-<text x="556" y="1071" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
+<text x="556" y="1071" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
 <rect x="554" y="1077" width="160" height="30" rx="4" fill="#ecdff4" stroke="#8e44ad" stroke-width="1.2"/>
 <path d="M 563 1089 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#8e44ad" stroke-width="2"/>
 <rect x="560" y="1088" width="16" height="12" rx="2" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.3"/>
@@ -277,11 +277,11 @@
 <text x="582" y="1103" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">自旋锁</text>
 <text x="708" y="1097" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8e44ad" text-anchor="end" font-weight="bold">P2 持有</text>
 <rect x="554" y="1113" width="160" height="28" rx="4" fill="#ecdff4" stroke="#8e44ad" stroke-width="1.2"/>
-<text x="560" y="1126" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P2</text>
+<text x="560" y="1126" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = P2</text>
 <text x="560" y="1137" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">mutex 本身</text>
 <text x="708" y="1132" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8e44ad" text-anchor="end" font-weight="bold">归 P2</text>
 <rect x="554" y="1147" width="160" height="26" rx="4" fill="#fff" stroke="#bbb" stroke-width="1"/>
-<text x="560" y="1164" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">head = tail = 0</text>
+<text x="560" y="1164" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">head = tail = 0</text>
 <rect x="740" y="1055" width="86" height="124" rx="6" fill="#fff" stroke="#999" stroke-width="1" stroke-dasharray="4,3"/>
 <text x="783" y="1071" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle" font-weight="bold">P2 内核栈</text>
 <rect x="747" y="1081" width="72" height="56" rx="4" fill="#fff3cd" stroke="#b7950b" stroke-width="1"/>
@@ -300,11 +300,11 @@
 <path d="M 714 1127 H 730 V 1189 H 886 V 1181" fill="none" stroke="#555" stroke-width="1.3" marker-end="url(#a555)"/>
 <line x1="819" y1="1093" x2="842" y2="1093" stroke="#555" stroke-width="1.1" marker-end="url(#a555)"/>
 <text x="970" y="1069" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#555" text-anchor="start">scheduler：acquire(&amp;P2-&gt;lock)，RUNNING，swtch</text>
-<text x="970" y="1088" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    sched() 返回 → chan = 0；release(&amp;P2-&gt;lock)</text>
-<text x="970" y="1107" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    acquire(&amp;m-&gt;wait_lock)</text>
-<text x="970" y="1126" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  granted == 1 → 退出循环（owner 已是 P2）</text>
-<text x="970" y="1145" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  release(&amp;m-&gt;wait_lock)</text>
-<text x="970" y="1164" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  返回，进入临界区</text>
+<text x="970" y="1088" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    sched() 返回 → chan = 0；release(&amp;P2-&gt;lock)</text>
+<text x="970" y="1107" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    acquire(&amp;m-&gt;wait_lock)</text>
+<text x="970" y="1126" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  granted == 1 → 退出循环（owner 已是 P2）</text>
+<text x="970" y="1145" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  release(&amp;m-&gt;wait_lock)</text>
+<text x="970" y="1164" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  返回，进入临界区</text>
 <rect x="14" y="1207" width="1622" height="178" fill="#f3f5f8"/>
 <text x="44" y="1225" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑦ P2 放锁：没人在等</text>
 <text x="1340" y="1225" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">队列空：owner 清 0，下一个来的直接拿到。</text>
@@ -314,7 +314,7 @@
 <text x="470" y="1275" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#5a8f59" text-anchor="middle" font-weight="bold">运行</text>
 <text x="470" y="1295" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#666" text-anchor="middle">CPU0</text>
 <rect x="548" y="1233" width="172" height="124" rx="8" fill="#fbf7ff" stroke="#7d5a99" stroke-width="1.3"/>
-<text x="556" y="1249" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
+<text x="556" y="1249" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#5b3f73" text-anchor="start" font-weight="bold">struct mutex m</text>
 <rect x="554" y="1255" width="160" height="30" rx="4" fill="#ffffff" stroke="#999" stroke-width="1.2"/>
 <path d="M 563 1267 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#999" stroke-width="2"/>
 <rect x="560" y="1266" width="16" height="12" rx="2" fill="#fff" stroke="#999" stroke-width="1.3"/>
@@ -322,11 +322,11 @@
 <text x="582" y="1281" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">自旋锁</text>
 <text x="708" y="1275" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#888" text-anchor="end" font-weight="bold">空闲</text>
 <rect x="554" y="1291" width="160" height="28" rx="4" fill="#ffffff" stroke="#999" stroke-width="1.2"/>
-<text x="560" y="1304" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = 0</text>
+<text x="560" y="1304" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">owner = 0</text>
 <text x="560" y="1315" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#666" text-anchor="start">mutex 本身</text>
 <text x="708" y="1310" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#888" text-anchor="end" font-weight="bold">没人拿</text>
 <rect x="554" y="1325" width="160" height="26" rx="4" fill="#fff" stroke="#bbb" stroke-width="1"/>
-<text x="560" y="1342" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">head = tail = 0</text>
+<text x="560" y="1342" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">head = tail = 0</text>
 <rect x="740" y="1233" width="86" height="124" rx="6" fill="#fff" stroke="#999" stroke-width="1" stroke-dasharray="4,3"/>
 <text x="783" y="1249" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="middle" font-weight="bold">P2 内核栈</text>
 <text x="783" y="1283" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#999" text-anchor="middle">mutex_lock</text>
@@ -341,9 +341,9 @@
 <text x="872" y="1312" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#222" text-anchor="start" font-weight="bold">p-&gt;lock</text>
 <text x="886" y="1341" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#888" text-anchor="middle" font-weight="bold">空闲</text>
 <text x="970" y="1247" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">mutex_unlock(m)</text>
-<text x="970" y="1266" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  acquire(&amp;m-&gt;wait_lock)</text>
-<text x="970" y="1285" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  owner == P2 ✓；head == 0 → owner = 0</text>
-<text x="970" y="1304" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  release(&amp;m-&gt;wait_lock)</text>
+<text x="970" y="1266" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  acquire(&amp;m-&gt;wait_lock)</text>
+<text x="970" y="1285" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  owner == P2 ✓；head == 0 → owner = 0</text>
+<text x="970" y="1304" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  release(&amp;m-&gt;wait_lock)</text>
 <rect x="20" y="112" width="12" height="121" fill="#b9dbb8"/>
 <rect x="20" y="233" width="12" height="261" fill="#1e8449"/>
 <rect x="20" y="494" width="12" height="38" fill="#b9dbb8"/>

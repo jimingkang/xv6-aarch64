@@ -9,7 +9,7 @@
 <text x="199" y="86" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#222" text-anchor="start" font-weight="bold">mutex_lock(ep-&gt;mtx)</text>
 <text x="199" y="104" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">和 wait、其他 ctl 互斥</text>
 <rect x="386" y="66" width="182" height="62" rx="5" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
-<text x="395" y="86" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#222" text-anchor="start" font-weight="bold">ep_find(file, fd)</text>
+<text x="395" y="86" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#222" text-anchor="start" font-weight="bold">ep_find(file, fd)</text>
 <text x="395" y="104" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">在树里查 O(log n)</text>
 <text x="395" y="120" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">已存在 → 返回 -1</text>
 <line x1="373" y1="97.0" x2="384" y2="97.0" stroke="#1e8449" stroke-width="1.3" marker-end="url(#a1e8449)"/>
@@ -85,7 +85,7 @@
 <text x="983" y="352" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">到 maxevents 为止</text>
 <line x1="961" y1="329.0" x2="972" y2="329.0" stroke="#b7950b" stroke-width="1.3" marker-end="url(#ab7950b)"/>
 <rect x="974" y="400" width="182" height="62" rx="5" fill="#fff" stroke="#b7950b" stroke-width="1.3"/>
-<text x="983" y="420" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#222" text-anchor="start" font-weight="bold">LT 且仍就绪</text>
+<text x="983" y="420" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#222" text-anchor="start" font-weight="bold">LT 且仍就绪</text>
 <text x="983" y="438" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">放回队尾，下次还会报；</text>
 <text x="983" y="454" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">ET：不放回，等新通知</text>
 <rect x="778" y="400" width="182" height="62" rx="5" fill="#fff" stroke="#b7950b" stroke-width="1.3"/>
@@ -121,7 +121,7 @@
 <text x="34" y="564" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="14" fill="#c97a12" text-anchor="start" font-weight="bold">④ close 最后一个引用</text>
 <text x="34" y="584" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#555" text-anchor="start">fileclose()，可睡眠</text>
 <rect x="190" y="560" width="182" height="62" rx="5" fill="#fff" stroke="#c97a12" stroke-width="1.3"/>
-<text x="199" y="580" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#222" text-anchor="start" font-weight="bold">fileclose：ref → 0</text>
+<text x="199" y="580" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#222" text-anchor="start" font-weight="bold">fileclose：ref → 0</text>
 <text x="199" y="598" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">先不拆 file：</text>
 <text x="199" y="614" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">wait 可能正在 poll 它</text>
 <rect x="386" y="560" width="182" height="62" rx="5" fill="#fff" stroke="#c97a12" stroke-width="1.3"/>
@@ -130,7 +130,7 @@
 <text x="395" y="614" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">file == f 的 epitem</text>
 <line x1="373" y1="591.0" x2="384" y2="591.0" stroke="#c97a12" stroke-width="1.3" marker-end="url(#ac97a12)"/>
 <rect x="582" y="560" width="182" height="62" rx="5" fill="#fff" stroke="#c97a12" stroke-width="1.3"/>
-<text x="591" y="580" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#222" text-anchor="start" font-weight="bold">mutex_lock(它的 mtx)</text>
+<text x="591" y="580" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#222" text-anchor="start" font-weight="bold">mutex_lock(它的 mtx)</text>
 <text x="591" y="598" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">等正在 poll 这个 file</text>
 <text x="591" y="614" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#444" text-anchor="start">的 epoll_wait 用完</text>
 <line x1="569" y1="591.0" x2="580" y2="591.0" stroke="#c97a12" stroke-width="1.3" marker-end="url(#ac97a12)"/>
