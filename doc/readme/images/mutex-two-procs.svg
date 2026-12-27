@@ -1,0 +1,177 @@
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1288" width="1500" height="1288">
+<defs><marker id="a555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="a1e8449" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1e8449"/></marker><marker id="ab7950b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b7950b"/></marker><marker id="a2c6fb7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c6fb7"/></marker><marker id="ac97a12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c97a12"/></marker><marker id="ac0392b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+<rect x="0" y="0" width="1500" height="1288" fill="#fff"/>
+<text x="20" y="30" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="17" fill="#222" text-anchor="start" font-weight="bold">两个进程竞争同一个 mutex：mutex_lock / mutex_unlock 每一步的交互</text>
+<text x="20" y="50" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#555" text-anchor="start">kernel/core/mutex.c、kernel/core/spinlock.c（acquire/release）、kernel/core/proc.c（sleep/wakeup/scheduler）</text>
+<rect x="20" y="66" width="436" height="34" rx="5" fill="#d6e6f7" stroke="#2c6fb7" stroke-width="1.4"/>
+<text x="30" y="88" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#2c6fb7" text-anchor="start" font-weight="bold">P1（在 CPU0 上运行）</text>
+<rect x="474" y="66" width="68" height="34" rx="5" fill="#f4f4f4" stroke="#999" stroke-width="1"/>
+<text x="508.0" y="87" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#333" text-anchor="middle" font-weight="bold">wait_lock</text>
+<rect x="548" y="66" width="68" height="34" rx="5" fill="#f4f4f4" stroke="#999" stroke-width="1"/>
+<text x="582.0" y="87" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#333" text-anchor="middle" font-weight="bold">owner</text>
+<rect x="622" y="66" width="68" height="34" rx="5" fill="#f4f4f4" stroke="#999" stroke-width="1"/>
+<text x="656.0" y="87" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#333" text-anchor="middle" font-weight="bold">head 队列</text>
+<rect x="696" y="66" width="68" height="34" rx="5" fill="#f4f4f4" stroke="#999" stroke-width="1"/>
+<text x="730.0" y="87" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#333" text-anchor="middle" font-weight="bold">P2-&gt;lock</text>
+<rect x="778" y="66" width="384" height="34" rx="5" fill="#ecdff4" stroke="#8e44ad" stroke-width="1.4"/>
+<text x="788" y="88" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#8e44ad" text-anchor="start" font-weight="bold">P2（在 CPU1 上运行）</text>
+<text x="1178" y="88" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#333" text-anchor="start" font-weight="bold">说明</text>
+<rect x="14" y="112" width="1472" height="148" fill="#f3f5f8"/>
+<text x="44" y="130" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">① P1 拿锁：没人竞争</text>
+<text x="1178" y="130" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">wait_lock 只保护 owner / head / tail 几个字段，</text>
+<text x="1178" y="146" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">持有时间只有几条指令。</text>
+<text x="1178" y="162" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">无竞争时一次拿、一次放，不睡眠。</text>
+<text x="44" y="152" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">mutex_lock(m)</text>
+<text x="44" y="171" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  acquire(&amp;m-&gt;wait_lock)：push_off 关中断</text>
+<text x="44" y="190" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    ldaxrb 读到 0 → stxrb 写 1 成功</text>
+<text x="44" y="209" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  owner == 0 &amp;&amp; head == 0 → owner = P1</text>
+<text x="44" y="228" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  release(&amp;m-&gt;wait_lock)：stlr 0，pop_off</text>
+<text x="44" y="247" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  返回，进入临界区</text>
+<rect x="14" y="260" width="1472" height="129" fill="#ffffff"/>
+<text x="44" y="278" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">② P2 来拿锁：发现已被占</text>
+<text x="1178" y="278" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">等待者 waiter 放在 P2 自己的内核栈上，</text>
+<text x="1178" y="294" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">不分配内存。</text>
+<text x="1178" y="310" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">这时 P2 还持着 wait_lock，别人改不了队列。</text>
+<text x="802" y="300" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">mutex_lock(m)</text>
+<text x="802" y="319" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  acquire(&amp;m-&gt;wait_lock) 成功</text>
+<text x="802" y="338" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  owner = P1 ≠ 0 → 要排队</text>
+<text x="802" y="357" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  栈上 waiter = {task = P2, granted = 0}</text>
+<text x="802" y="376" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  head = tail = &amp;waiter</text>
+<rect x="14" y="389" width="1472" height="91" fill="#f3f5f8"/>
+<text x="44" y="407" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">③ P1 放锁：撞上 wait_lock，自旋</text>
+<text x="1178" y="407" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">第一层等待：在自旋锁上忙等。</text>
+<text x="1178" y="423" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">CPU0 关着中断停在 wfe，</text>
+<text x="1178" y="439" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">只等 P2 那几条指令，不会等到 P2 睡醒。</text>
+<text x="44" y="429" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">mutex_unlock(m)</text>
+<text x="44" y="448" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  acquire(&amp;m-&gt;wait_lock)：push_off 关中断</text>
+<rect x="40" y="454" width="440" height="17" fill="#fdecea"/>
+<text x="44" y="467" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    ldaxrb 读到 1 → wfe，CPU0 停住</text>
+<rect x="14" y="480" width="1472" height="167" fill="#ffffff"/>
+<text x="44" y="498" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">④ P2 去睡：先拿 P2-&gt;lock，再放 wait_lock</text>
+<text x="1178" y="498" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">第二层等待：在 mutex 上睡眠，不占 CPU。</text>
+<text x="1178" y="514" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">不丢唤醒：P2 放 wait_lock 之前已拿到 P2-&gt;lock；</text>
+<text x="1178" y="530" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">P1 的 wakeup 必须拿 P2-&gt;lock，这把锁要等</text>
+<text x="1178" y="546" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">P2 已经 SLEEPING、切走之后才由 scheduler 放开。</text>
+<text x="802" y="520" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  while(!granted) sleep(&amp;waiter, &amp;m-&gt;wait_lock)</text>
+<text x="802" y="539" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    acquire(&amp;P2-&gt;lock)</text>
+<text x="802" y="558" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    release(&amp;m-&gt;wait_lock)：stlr 0 → CPU0 收到事件</text>
+<text x="44" y="577" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    wfe 醒 → ldaxrb 读到 0 → stxrb 1：拿到</text>
+<text x="802" y="596" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    chan = &amp;waiter；state = SLEEPING</text>
+<text x="802" y="615" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    sched() → swtch 到 CPU1 的 scheduler</text>
+<text x="802" y="634" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#555" text-anchor="start">scheduler(CPU1)：swtch 返回 → release(&amp;P2-&gt;lock)</text>
+<rect x="14" y="647" width="1472" height="205" fill="#f3f5f8"/>
+<text x="44" y="665" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑤ P1 把锁直接交给 P2</text>
+<text x="1178" y="665" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">直接交接：unlock 里就把 owner 设成 P2。</text>
+<text x="1178" y="681" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">P1 如果马上再 mutex_lock，看到 owner = P2，</text>
+<text x="1178" y="697" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">只能排到队尾，不能插队。</text>
+<text x="1178" y="713" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">wakeup 要扫整个进程链表，全程持着 wait_lock。</text>
+<text x="44" y="687" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  owner == P1 ✓（不是就 panic）</text>
+<text x="44" y="706" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  w = head；head = tail = 0</text>
+<text x="44" y="725" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  owner = P2；w-&gt;granted = 1</text>
+<text x="44" y="744" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  wakeup(&amp;waiter)：遍历进程链表</text>
+<text x="44" y="763" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    acquire(&amp;P2-&gt;lock)（CPU1 没放就再自旋）</text>
+<text x="44" y="782" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    SLEEPING &amp;&amp; chan == &amp;waiter → make_runnable</text>
+<text x="44" y="801" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">    release(&amp;P2-&gt;lock)</text>
+<text x="44" y="820" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  release(&amp;m-&gt;wait_lock)：stlr 0，pop_off</text>
+<text x="44" y="839" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#1d3557" text-anchor="start">  返回，P1 继续做别的</text>
+<rect x="14" y="852" width="1472" height="148" fill="#ffffff"/>
+<text x="44" y="870" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑥ P2 被调度回来：拿到 mutex</text>
+<text x="1178" y="870" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">交接空窗：从 ⑤ 到这里，锁已属于 P2，</text>
+<text x="1178" y="886" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">却没人在临界区里跑，要等调度器挑中 P2。</text>
+<text x="1178" y="902" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">Linux 默认允许正在运行的进程插队，就是为了填这个空窗。</text>
+<text x="1178" y="918" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">granted 挡住假唤醒：没被授予就继续睡。</text>
+<text x="802" y="892" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#555" text-anchor="start">scheduler：acquire(&amp;P2-&gt;lock)，RUNNING，swtch</text>
+<text x="802" y="911" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    sched() 返回 → chan = 0；release(&amp;P2-&gt;lock)</text>
+<text x="802" y="930" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">    acquire(&amp;m-&gt;wait_lock)</text>
+<text x="802" y="949" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  granted == 1 → 退出循环（owner 已是 P2）</text>
+<text x="802" y="968" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  release(&amp;m-&gt;wait_lock)</text>
+<text x="802" y="987" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  返回，进入临界区</text>
+<rect x="14" y="1000" width="1472" height="110" fill="#f3f5f8"/>
+<text x="44" y="1018" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑦ P2 放锁：没人在等</text>
+<text x="1178" y="1018" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">队列空：owner 清 0，下一个来的直接拿到。</text>
+<text x="802" y="1040" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">mutex_unlock(m)</text>
+<text x="802" y="1059" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  acquire(&amp;m-&gt;wait_lock)</text>
+<text x="802" y="1078" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  owner == P2 ✓；head == 0 → owner = 0</text>
+<text x="802" y="1097" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#4a235a" text-anchor="start">  release(&amp;m-&gt;wait_lock)</text>
+<path d="M 798 553.5 C 664 553.5, 492 572.5, 366 572.5" fill="none" stroke="#c0392b" stroke-width="1.6" marker-end="url(#ac0392b)" stroke-dasharray="5,3"/>
+<text x="372" y="566.5" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#c0392b" text-anchor="start" font-weight="bold">事件唤醒 wfe</text>
+<line x1="366" y1="777.5" x2="776" y2="777.5" stroke="#2c6fb7" stroke-width="1.6" marker-end="url(#a2c6fb7)" stroke-dasharray="5,3"/>
+<text x="372" y="771.5" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">唤醒 P2</text>
+<text x="372" y="792.5" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">睡眠 → 就绪</text>
+<rect x="474" y="112" width="68" height="45" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="474" y="157" width="68" height="57" fill="#d6e6f7" stroke="#bbb" stroke-width="0.6"/>
+<text x="508.0" y="170" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#2c6fb7" text-anchor="middle" font-weight="bold">P1</text>
+<rect x="474" y="214" width="68" height="91" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="474" y="305" width="68" height="239" fill="#ecdff4" stroke="#bbb" stroke-width="0.6"/>
+<text x="508.0" y="318" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8e44ad" text-anchor="middle" font-weight="bold">P2</text>
+<rect x="474" y="544" width="68" height="19" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="474" y="563" width="68" height="243" fill="#d6e6f7" stroke="#bbb" stroke-width="0.6"/>
+<text x="508.0" y="576" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#2c6fb7" text-anchor="middle" font-weight="bold">P1</text>
+<rect x="474" y="806" width="68" height="110" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="474" y="916" width="68" height="38" fill="#ecdff4" stroke="#bbb" stroke-width="0.6"/>
+<text x="508.0" y="929" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8e44ad" text-anchor="middle" font-weight="bold">P2</text>
+<rect x="474" y="954" width="68" height="91" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="474" y="1045" width="68" height="38" fill="#ecdff4" stroke="#bbb" stroke-width="0.6"/>
+<text x="508.0" y="1058" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8e44ad" text-anchor="middle" font-weight="bold">P2</text>
+<rect x="474" y="1083" width="68" height="27" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="548" y="112" width="68" height="83" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="548" y="195" width="68" height="516" fill="#d6e6f7" stroke="#bbb" stroke-width="0.6"/>
+<text x="582.0" y="208" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#2c6fb7" text-anchor="middle" font-weight="bold">P1</text>
+<rect x="548" y="711" width="68" height="353" fill="#ecdff4" stroke="#bbb" stroke-width="0.6"/>
+<text x="582.0" y="724" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8e44ad" text-anchor="middle" font-weight="bold">P2</text>
+<rect x="548" y="1064" width="68" height="46" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="622" y="112" width="68" height="250" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="622" y="362" width="68" height="330" fill="#fff3cd" stroke="#bbb" stroke-width="0.6"/>
+<text x="656.0" y="375" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8a6d00" text-anchor="middle" font-weight="bold">[P2]</text>
+<rect x="622" y="692" width="68" height="418" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="696" y="112" width="68" height="413" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="696" y="525" width="68" height="95" fill="#ecdff4" stroke="#bbb" stroke-width="0.6"/>
+<text x="730.0" y="538" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8e44ad" text-anchor="middle" font-weight="bold">P2</text>
+<rect x="696" y="620" width="68" height="129" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="696" y="749" width="68" height="38" fill="#d6e6f7" stroke="#bbb" stroke-width="0.6"/>
+<text x="730.0" y="762" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#2c6fb7" text-anchor="middle" font-weight="bold">P1</text>
+<rect x="696" y="787" width="68" height="91" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="696" y="878" width="68" height="19" fill="#ecdff4" stroke="#bbb" stroke-width="0.6"/>
+<text x="730.0" y="891" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8e44ad" text-anchor="middle" font-weight="bold">P2</text>
+<rect x="696" y="897" width="68" height="213" fill="#ffffff" stroke="#bbb" stroke-width="0.6"/>
+<rect x="20" y="112" width="12" height="121" fill="#b9dbb8"/>
+<rect x="20" y="233" width="12" height="182" fill="#1e8449"/>
+<rect x="20" y="415" width="12" height="38" fill="#b9dbb8"/>
+<rect x="20" y="453" width="12" height="110" fill="#c0392b"/>
+<text x="26" y="508.0" font-size="10" fill="#fff" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 26 508.0)">自旋</text>
+<rect x="20" y="563" width="12" height="547" fill="#b9dbb8"/>
+<rect x="778" y="112" width="12" height="470" fill="#b9dbb8"/>
+<rect x="778" y="582" width="12" height="186" fill="#c8c8c8"/>
+<text x="784" y="675.0" font-size="10" fill="#333" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 784 675.0)">睡眠</text>
+<rect x="778" y="768" width="12" height="110" fill="#e5b73b"/>
+<text x="784" y="823.0" font-size="10" fill="#333" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 784 823.0)">就绪</text>
+<rect x="778" y="878" width="12" height="95" fill="#b9dbb8"/>
+<rect x="778" y="973" width="12" height="53" fill="#1e8449"/>
+<rect x="778" y="1026" width="12" height="84" fill="#b9dbb8"/>
+<rect x="14" y="1124" width="1472" height="150" rx="6" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="28" y="1146" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">图例</text>
+<rect x="70" y="1135" width="12" height="14" fill="#b9dbb8"/>
+<text x="87" y="1146" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">运行</text>
+<rect x="126" y="1135" width="12" height="14" fill="#1e8449"/>
+<text x="143" y="1146" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">临界区</text>
+<rect x="195" y="1135" width="12" height="14" fill="#c0392b"/>
+<text x="212" y="1146" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">自旋</text>
+<rect x="251" y="1135" width="12" height="14" fill="#c8c8c8"/>
+<text x="268" y="1146" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">睡眠</text>
+<rect x="307" y="1135" width="12" height="14" fill="#e5b73b"/>
+<text x="324" y="1146" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">就绪</text>
+<rect x="363" y="1135" width="22" height="14" fill="#d6e6f7" stroke="#bbb"/>
+<text x="391" y="1146" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">格子里是 P1：被 P1 持有</text>
+<rect x="581.5" y="1135" width="22" height="14" fill="#ecdff4" stroke="#bbb"/>
+<text x="609.5" y="1146" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">格子里是 P2：被 P2 持有</text>
+<rect x="800.0" y="1135" width="22" height="14" fill="#fff3cd" stroke="#bbb"/>
+<text x="828.0" y="1146" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">[P2]：队列里有 P2 的 waiter</text>
+<text x="28" y="1174" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#c0392b" text-anchor="start" font-weight="bold">两层等待</text>
+<text x="130" y="1174" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#333" text-anchor="start">在 m-&gt;wait_lock 上自旋（③：关中断、wfe、只等几条指令）；在 mutex 上睡眠（④–⑥：不持 wait_lock，让出 CPU）。</text>
+<text x="28" y="1198" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">不丢唤醒</text>
+<text x="130" y="1198" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#333" text-anchor="start">sleep 先拿 P2-&gt;lock 再放 wait_lock；wakeup 要拿同一把 P2-&gt;lock。P1 拿到 wait_lock 时 P2 一定已经在 sleep 里，wakeup 一定看到 SLEEPING。</text>
+<text x="28" y="1222" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">直接交接</text>
+<text x="130" y="1222" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#333" text-anchor="start">mutex_unlock 替队头设 owner、置 granted，再叫醒它；mutex_lock 醒来不再改 owner。公平（FIFO），代价是 ⑤→⑥ 的空窗。</text>
+<text x="28" y="1246" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">waiter 在栈上</text>
+<text x="130" y="1246" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#333" text-anchor="start">unlock 先把它从队列摘下再置 granted = 1，mutex_lock 返回后队列里不会留着已失效的栈地址。</text>
+</svg>

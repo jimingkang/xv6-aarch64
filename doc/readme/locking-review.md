@@ -94,6 +94,21 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 | 进程表 | `proc.c:870-872` | 只增不减的链表，先写 barrier 再发布，节点永不释放，所以无锁遍历是安全的 | “类型稳定内存”，类似 `SLAB_TYPESAFE_BY_RCU` |
 | per-CPU | `kalloc.c:49-61`（pcp 页表，每个 CPU 一把锁） | 唯一真正按 CPU 分开的数据结构 | `DEFINE_PER_CPU` / `local_lock` |
 
+下图以两个进程在两个 CPU 上竞争同一个 mutex 为例，按时间一行一步画出 `mutex_lock` 和 `mutex_unlock` 的交互。中间四列画的是每一步之后 `wait_lock`、`owner`、等待队列和 `P2->lock` 分别被谁持有。
+
+![两个进程竞争同一个 mutex](images/mutex-two-procs.svg)
+
+图里有两层等待：
+- **在 `m->wait_lock` 上自旋（③）：** 关着中断、停在 `wfe`，只等对方几条指令。
+- **在 mutex 上睡眠（④–⑥）：** 不持 `wait_lock`，让出 CPU。
+
+几个关键点：
+- **不丢唤醒（④）：** `sleep` 先拿 `P2->lock` 再放 `wait_lock`，而 `wakeup` 要拿同一把锁。
+- **直接交接（⑤）：** `mutex_unlock` 替队头设好 `owner`、置 `granted`，再叫醒它。
+- **交接空窗（⑤→⑥）：** 这段时间里锁已经归 P2，却没有人在临界区里运行，要等调度器挑中 P2。
+
+生成脚本是 `tools/mutex_figure.py`。
+
 ### 2.2 没有的原语
 
 | Linux 原语 | xv6 现状 | 影响 |
