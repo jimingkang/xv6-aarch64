@@ -369,8 +369,11 @@ def figure():
         s.text(130, yy, t, size=11.5, fill='#333')
     s.h = y + 164
     # Scale to the window instead of a fixed 1650 px that needs scrolling.
+    # xml:space keeps the indentation for rsvg-convert (the book's PDF);
+    # browsers ignore it and rely on the no-break spaces instead.
     return s.render().replace(f'width="{s.w}" height="{s.h}">',
-                              f'width="100%" style="max-width:{s.w}px">', 1)
+                              f'width="100%" style="max-width:{s.w}px">', 1).replace(
+        '<svg xmlns=', '<svg xml:space="preserve" xmlns=', 1)
 
 
 def main():
