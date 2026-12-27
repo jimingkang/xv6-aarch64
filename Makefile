@@ -720,6 +720,7 @@ UPROGS=\
 	$U/_ps\
 	$U/_syncdemo\
 	$U/_prodcons\
+	$U/_mutexdemo\
 	$U/_pcsched\
 	$U/_nettest\
 	$U/_netdns\
