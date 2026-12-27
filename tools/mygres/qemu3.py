@@ -109,17 +109,40 @@ def check(what, ok, more=""):
     print("%-46s %s %s" % (what, "ok" if ok else "FAIL", more), flush=True)
 
 
-def ask(i, sql):
+def connect(i, gateway=False):
+    """A session with a node.  Without gateway the node does not pass to the
+    primary what it cannot do itself."""
     pg.where = ("127.0.0.1", SQL[i])
+    c = pg.Session(tries=1)
+    c.s.settimeout(20)
+    if not gateway and c.q("SET gateway = off") != []:
+        raise OSError("SET gateway")
+    return c
+
+
+def ask(i, sql):
     try:
-        c = pg.Session(tries=1)
-        c.s.settimeout(20)
+        c = connect(i)
         try:
             return c.q(sql)
         finally:
             c.close()
     except (SystemExit, OSError):
         return None
+
+
+def through(c, keys):
+    """Insert the keys with a session that stays with its node, and look at each
+    with the next query there."""
+    done = 0
+    try:
+        for k in keys:
+            if c.q("INSERT INTO t VALUES (%d, %d)" % (k, k * 7)) == [] and \
+               c.q("SELECT v FROM t WHERE id = %d" % k) == [[str(k * 7)]]:
+                done += 1
+    except OSError:
+        pass
+    return done
 
 
 def primary(vms, seconds=60):
@@ -189,6 +212,17 @@ def main():
         check("all three have 20 rows", *same(vms, 20))
         standby = (p + 1) % N
         check("a standby refuses a write", ask(standby, "INSERT INTO t VALUES (99, 1)") == "25006")
+        g = connect(standby, True)
+        check("with a gateway it is a node for everything",
+              g.q("SHOW transaction_read_only") == [["off"]] and "standby" in g.q("SHOW cluster")[0][0])
+        t = time.time()
+        check("20 writes through the standby, each seen there", through(g, range(21, 41)) == 20,
+              "%.0f ms for a write and a query" % ((time.time() - t) * 50))
+        check("a transaction through the standby",
+              g.q("BEGIN") == [] and g.q("UPDATE t SET v = 0 WHERE id = 40") == [] and
+              g.q("SELECT v FROM t WHERE id = 40") == [["0"]] and g.q("ROLLBACK") == [] and
+              g.q("SELECT v FROM t WHERE id = 40") == [["280"]])
+        check("all three have 40 rows", *same(vms, 40))
 
         print("--- power off the primary, node %d" % p, flush=True)
         vms[p].kill()
@@ -196,12 +230,14 @@ def main():
         t = time.time()
         q = primary(rest)
         check("another primary", q is not None, "node %s, %.1f s" % (q, time.time() - t))
-        check("20 writes with two nodes", *write(rest, range(21, 41), 20))
-        check("both have 40 rows", *same(rest, 40))
+        check("the session with the standby goes on", through(g, [41]) == 1)
+        g.close()
+        check("19 writes with two nodes", *write(rest, range(42, 61), 19))
+        check("both have 60 rows", *same(rest, 60))
         print("--- power on node %d" % p, flush=True)
         vms[p] = VM(p, False)
         vms[p].boot(False)
-        check("all three have 40 rows", *same(vms, 40, 90))
+        check("all three have 60 rows", *same(vms, 60, 90))
         state(vms)
 
         p = primary(vms)
@@ -211,13 +247,13 @@ def main():
         t = time.time()
         q = primary(rest, 120)
         check("another primary", q is not None, "node %s, %.1f s" % (q, time.time() - t))
-        check("20 writes with two nodes", *write(rest, range(41, 61), 20))
-        check("both have 60 rows", *same(rest, 60))
+        check("20 writes with two nodes", *write(rest, range(61, 81), 20))
+        check("both have 80 rows", *same(rest, 80))
         print("--- let node %s run again" % p, flush=True)
         os.kill(vms[p].p.pid, signal.SIGCONT)
-        check("all three have 60 rows", *same(vms, 60, 180))
-        check("10 writes with three nodes", *write(vms, range(61, 71), 10))
-        check("all three have 70 rows", *same(vms, 70))
+        check("all three have 80 rows", *same(vms, 80, 180))
+        check("10 writes with three nodes", *write(vms, range(81, 91), 10))
+        check("all three have 90 rows", *same(vms, 90))
         state(vms)
 
         for v in vms:                           # by the console, not the network

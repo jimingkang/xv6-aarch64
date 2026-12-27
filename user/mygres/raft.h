@@ -43,6 +43,7 @@ struct raft {
   uint64 sent[RAFT_MAX_NODES];    // leader: when the last records or heartbeat left
   uint64 sent_end[RAFT_MAX_NODES];  // and where they ended
   uint32 sent_term[RAFT_MAX_NODES]; // term of the record that ends there
+  uint64 sent_commit[RAFT_MAX_NODES]; // and the commit that went with them
   uint64 heard[RAFT_MAX_NODES];   // when a node last spoke in this term
   uint32 probe[RAFT_MAX_NODES];   // leader: the node refused; its log ends at
   uint32 probe_term[RAFT_MAX_NODES];  // probe_end with a record of probe_term

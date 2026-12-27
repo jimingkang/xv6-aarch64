@@ -2,19 +2,33 @@
 
 // Accept SQL connections and fork a backend for each.
 
+// An entry of conn_pid[] for a new backend, or -1.  The listener is not the only
+// one who asks: see acceptor() in replication/cluster.c.
+int
+connection_claim(struct shm_state *s)
+{
+  for(uint i = 0; i < MAX_CONNS; i++)
+    if(atomic_claim((volatile uint32 *)&s->conn_pid[i], 0, 1))
+      return i;
+  return -1;
+}
+
 // One monitor per connection.  The postmaster cannot wait for a process that
 // is not its child, so the monitor reports a backend that did not exit cleanly
-// by taking the checkpointer down, which restarts the whole server.
-static void
-monitor(struct database *db, int listener, int connection, uint conn)
+// by taking the checkpointer down, which restarts the whole server.  peer: the
+// node whose backend is at the other end, or -1 for a client.
+void
+connection_monitor(struct database *db, int connection, uint conn, int peer)
 {
   struct shm_state *s = db->shm;
   int status = 0;
-  close(listener);
   int pid = s->shutdown ? -1 : fork();
   if(pid == 0){
     db->self = MAX_WORKERS + conn;
-    postgres_main(db, connection);
+    if(peer < 0)
+      postgres_main(db, connection);
+    else
+      postgres_forwarded(db, connection, peer);
     close(connection);
     exit(0);
   }
@@ -48,16 +62,15 @@ listener_loop(struct database *db)
       break;
     while(waitpid(-1, 0, 1) > 0)
       ;
-    uint conn = 0;
-    while(conn < MAX_CONNS && s->conn_pid[conn])
-      conn++;
-    if(conn == MAX_CONNS)
+    int conn = connection_claim(s);
+    if(conn < 0)
       printf("mygres: too many connections\n");
     else {
-      s->conn_pid[conn] = 1;
       int pid = fork();
-      if(pid == 0)
-        monitor(db, listener, connection, conn);
+      if(pid == 0){
+        close(listener);
+        connection_monitor(db, connection, conn, -1);
+      }
       if(pid < 0){
         s->conn_pid[conn] = 0;
         printf("mygres: cannot fork connection monitor\n");

@@ -1,12 +1,15 @@
 #include "user/mygres/libpq/libpq.h"
+#include <uapi/poll.h>
 
 #define FLUSH_AT 8192U
 
 static int connection;
 static int broken;
+static int (*watch)(void);
 static uchar *input, *output;
 static uint input_size, output_size;
 static uint output_used, message_start;
+static uint flushes, held_at, held_flushes;
 
 void
 pq_init(int fd)
@@ -14,11 +17,34 @@ pq_init(int fd)
   connection = fd;
 }
 
+// Whoever is at the other end may disappear without a word; then read() would
+// wait for ever.  With this, the session ends once alive() says no.
+void
+pq_watch(int (*alive)(void))
+{
+  watch = alive;
+}
+
+// Wait until there is something to read, or the connection is over: > 0.
+// 0: not within ms milliseconds.
+int
+socket_wait(int fd, int ms)
+{
+  struct pollfd p;
+  memset(&p, 0, sizeof(p));
+  p.fd = fd;
+  p.events = POLLIN;
+  return poll(&p, 1, ms);
+}
+
 static int
 read_all(void *buffer, uint n)
 {
   uint done = 0;
   while(done < n){
+    while(watch && socket_wait(connection, 500) == 0)
+      if(!watch())
+        return -1;
     int r = read(connection, (char *)buffer + done, n - done);
     if(r <= 0)
       return -1;
@@ -92,7 +118,26 @@ pq_flush(void)
       done += n;
   }
   output_used = 0;
+  flushes++;
   return broken ? -1 : 0;
+}
+
+// Remember where the output is, so that pq_drop() can take back what comes
+// after this.  -1: it cannot, a part has been sent.
+void
+pq_hold(void)
+{
+  held_at = output_used;
+  held_flushes = flushes;
+}
+
+int
+pq_drop(void)
+{
+  if(held_flushes != flushes || output_used < held_at)
+    return -1;
+  output_used = held_at;
+  return 0;
 }
 
 int
@@ -159,6 +204,14 @@ pq_end(void)
     output[message_start + i] = length >> (24 - 8 * i);
   if(output_used >= FLUSH_AT)
     pq_flush();
+}
+
+void
+pq_put_message(char type, void *body, uint n)
+{
+  pq_begin(type);
+  pq_put_bytes(body, n);
+  pq_end();
 }
 
 void

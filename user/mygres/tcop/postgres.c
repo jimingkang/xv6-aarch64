@@ -18,6 +18,8 @@ struct prepared {
   struct params params;
   uint nformats;                  // of the result columns
   uchar formats[MAX_TARGETS];     // 1: binary
+  int remote;                     // gateway: the primary's session has it too
+  int remote_only;                //   and it was never checked here
 };
 
 #define MAX_PREPARED 128U
@@ -30,7 +32,14 @@ static struct {
   struct prepared *prepared;
   uint nprepared;
   int skip;                       // after an error, up to Sync
+  int gateway;                    // SET gateway: the primary does what cannot be done here
+  int forwarded;                  // the client is the backend of another node: this one
+  uint peer;
 } session;
+
+static int gateway_on(void);
+static char gateway_status(void);
+static int handle_message(char type, uchar *body, uchar *end);
 
 static struct statement statement;
 static struct params no_params;
@@ -157,6 +166,13 @@ send_ready(void)
 {
   struct transaction *tx = &session.tx;
   char status = !tx->block ? 'I' : tx->failed ? 'E' : 'T';
+  if(gateway_status())            // the transaction is the primary's
+    status = gateway_status();
+  if(session.forwarded){          // see relay()
+    pq_begin('l');
+    pq_put64(cluster_position(session.db->shm));
+    pq_end();
+  }
   pq_begin('Z');
   pq_put_bytes(&status, 1);
   pq_end();
@@ -238,12 +254,16 @@ static int
 set_setting(struct statement *st)
 {
   int current = strcmp(st->setting, "transaction_isolation") == 0;
-  if(strcmp(st->setting, "trace") == 0){      // of the whole server
+  int trace = strcmp(st->setting, "trace") == 0;      // of the whole server
+  if(trace || strcmp(st->setting, "gateway") == 0){
     struct value *v = &st->setting_value;
     int on = v->length == 2 && memcmp(v->text, "on", 2) == 0;
     if(!on && (v->length != 3 || memcmp(v->text, "off", 3) != 0))
-      return fail("22023", "trace is either on or off");
-    session.db->shm->trace = on;
+      return fail("22023", "%s is either on or off", st->setting);
+    if(trace)
+      session.db->shm->trace = on;
+    else
+      session.gateway = on;
     return 0;
   }
   if(!current && strcmp(st->setting, "default_transaction_isolation") != 0)
@@ -296,10 +316,13 @@ make_show(struct statement *st)
                                                 session.isolation];
   if(strcmp(st->setting, "default_transaction_isolation") == 0)
     value = isolation_names[session.isolation];
+  if(strcmp(st->setting, "gateway") == 0)
+    value = session.gateway ? "on" : "off";
   for(uint i = 0; i < sizeof(fixed) / sizeof(fixed[0]); i++)
     if(strcmp(st->setting, fixed[i].name) == 0)
       value = fixed[i].value;
-  // How a client finds the primary of a cluster.
+  // How a client finds the primary of a cluster.  A session with a gateway
+  // takes changes on every node.
   int cluster = strcmp(st->setting, "cluster") == 0;
   if(cluster || strcmp(st->setting, "transaction_read_only") == 0){
     static char text[160];
@@ -307,7 +330,7 @@ make_show(struct statement *st)
     struct shm_state *s = session.db->shm;
     struct cluster_state *c = &s->cluster;
     shared_lock(&s->lock);
-    value = c->enabled && !c->writable ? "on" : "off";
+    value = c->enabled && !c->writable && !gateway_on() ? "on" : "off";
     if(cluster && c->enabled){
       format_text(text, sizeof(text), "node %d of %d: %s, term %l, primary %d, "
                   "applied %l, committed %l, log end %l", c->file.self,
@@ -879,6 +902,565 @@ sync_message(void)
       p = &(*p)->next;
 }
 
+// ---- a standby as a gateway ----
+//
+// See gateway.c.  In a cluster the messages of the extended protocol are kept
+// until Sync or Flush, and then all of them run here or all of them go to the
+// primary; a query string does one or the other as a whole.
+//
+// Here runs what only reads: SELECT without FOR UPDATE, SHOW, SET, and a
+// transaction that BEGIN READ ONLY opened.  Everything else needs the primary,
+// and so does all that follows a BEGIN that went there, up to its COMMIT.
+//
+// A statement that the primary has changed something for must be visible to
+// the queries that this session runs here afterwards.  The primary says with
+// every answer how far its log is committed (gw.seen), and a query waits until
+// the pages of this node have that.
+
+struct sent {                     // a message that went to the primary
+  char type;
+  int injected;                   // by us: the client is not told the answer
+  uint offset;                    // in segment.data
+  struct prepared *ps;            // an injected Parse: for this statement
+};
+
+static struct {
+  uchar *data;                    // what the client sent since Sync or Flush:
+  uint size, used;                //   type, length, body; and again
+  struct sent *sent;
+  uint nsent, max_sent;
+} segment;
+
+static struct {
+  int in_tx;                      // the primary's session is inside BEGIN
+  int unit;                       // the primary has a part of what the next Sync ends
+  uint connection;                // gw_connection() of what follows
+  uint32 isolation;               // what the primary's session has
+  int read_only;
+  uint64 seen;                    // the log below this has what this session did
+} gw;
+
+#define SEGMENT_MAX (4U * PQ_MAX_MESSAGE)
+#define GW_RETRY_US (3UL * RAFT_ELECTION_US)
+
+#define RELAY_OK     0
+#define RELAY_ERROR  1            /* the primary said no, and the client knows */
+#define RELAY_AGAIN  2            /* nothing was done, and the client knows nothing */
+#define RELAY_LOST   (-1)
+
+static int
+gateway_on(void)
+{
+  return session.db->shm->cluster.enabled && !session.forwarded &&
+         (session.gateway || gw.in_tx || gw.unit);
+}
+
+static int
+this_is_primary(void)
+{
+  struct shm_state *s = session.db->shm;
+  if(cluster_primary(s) != (int)s->cluster.file.self)
+    return 0;
+  gw_close();                     // what another node knew of this session is old
+  return 1;
+}
+
+static int
+statement_local(struct statement *st)
+{
+  switch(st->kind){
+  case S_EMPTY: case S_SHOW: case S_SET: case S_SET_TRANSACTION:
+  case S_COMMIT: case S_ROLLBACK:
+    return 1;
+  case S_SELECT:
+    return !st->for_update;
+  case S_BEGIN:
+    return st->read_only > 0 || (st->read_only < 0 && session.read_only);
+  default:
+    return st->explain != 0;
+  }
+}
+
+#define SCAN_LOCAL 0              /* may all of them run on a standby? */
+#define SCAN_COUNT 1              /* how many are there? */
+#define SCAN_SET   2              /* do here what the SETs say */
+
+// Go through the statements of a query string, as simple_query() does.
+static int
+scan_query(char *sql, int what)
+{
+  struct scanner sc;
+  int first = 1, count = 0;
+  start_scanner(&sc, sql);
+  do {
+    if(!first)
+      start_scanner(&sc, sc.start + sc.token.position - 1);
+    first = 0;
+    if(parse_statement(&sc, &statement) < 0)
+      return what == SCAN_COUNT ? 2 : 1;      // the error is the same on any node
+    count++;
+    if(what == SCAN_LOCAL && !statement_local(&statement))
+      return 0;
+    if(what == SCAN_SET && statement.kind == S_SET)
+      set_setting(&statement);
+    if(what == SCAN_SET && statement.kind == S_SET_TRANSACTION && statement.session)
+      set_transaction(&statement);
+  } while(sc.token.kind != T_END);
+  return what == SCAN_COUNT ? count : 1;
+}
+
+static void
+gateway_lost(void)
+{
+  gw_close();
+  gw.in_tx = gw.unit = 0;
+  fail("08007", "the connection to the primary was lost; whether the transaction "
+                "was committed is not known");
+  TRACE(0, "%s: %s", last_error.code, last_error.message);
+  pq_error("ERROR", &last_error);
+}
+
+// A connection to the primary whose session there has this session's settings.
+// 0, or as gw_open().
+static int
+gateway_connect(void)
+{
+  uchar b[8];
+  int r = gw_open(session.db);
+  if(r)
+    return r;
+  if(gw.connection != gw_connection()){
+    gw.connection = gw_connection();
+    gw.isolation = ~0U;
+    for(struct prepared *p = session.prepared; p; p = p->next)
+      p->remote = 0;
+  }
+  if(gw.isolation != session.isolation || gw.read_only != session.read_only){
+    gw.isolation = session.isolation;
+    gw.read_only = session.read_only;
+    for(uint i = 0; i < 4; i++){
+      b[i] = gw.isolation >> (24 - 8 * i);
+      b[4 + i] = i == 3 && gw.read_only;
+    }
+    gw_put('g', b, 8);
+  }
+  return 0;
+}
+
+// Does the message answer one of this type for good?
+static int
+answers(char sent, char type)
+{
+  switch(sent){
+  case 'P': return type == '1';
+  case 'B': return type == '2';
+  case 'C': return type == '3';
+  case 'D': return type == 'T' || type == 'n';
+  case 'E': return type == 'C' || type == 'I' || type == 's';
+  }
+  return 0;
+}
+
+// The primary has done what a message asked for: keep track of the prepared
+// statements of its session.
+static void
+confirm(struct sent *x)
+{
+  uchar *p = segment.data + x->offset + 5, *end;
+  uint n;
+  char *data;
+  if(x->injected)
+    return;
+  memmove(&n, segment.data + x->offset + 1, 4);
+  end = p + n;
+  if(x->type == 'C' && p < end && *p++ == 'S'){
+    char *name = pq_get_string(&p, end);
+    if(name)
+      drop_prepared(find_prepared(name, 0));
+  }
+  if(x->type == 'P'){
+    char *name = pq_get_string(&p, end), *sql = pq_get_string(&p, end);
+    if(name == 0 || sql == 0 || p + 2 > end)
+      return;
+    drop_prepared(find_prepared(name, 0));
+    struct prepared *ps = add_prepared(name, sql, 0, 0, &data);
+    if(ps == 0)
+      return;
+    ps->remote = ps->remote_only = 1;
+    n = pq_get16(p);
+    for(uint i = 0; i < n && i < MAX_PARAMS && p + 6 + i * 4 <= end; i++){
+      ps->params.types[i] = pq_get32(p + 2 + i * 4);
+      ps->params.count = i + 1;
+    }
+  }
+}
+
+// Pass the primary's answers on to the client: with sync up to its
+// ReadyForQuery, which is not passed on; else those to segment.sent[].  With
+// again, an answer that says "I am not the primary" is kept back if nothing
+// has reached the client yet: *held.
+static int
+relay(int sync, int again, struct error *held)
+{
+  struct sent *x = segment.sent, *end = x + segment.nsent;
+  int failed = 0, retry = 0;
+  char type;
+  uchar *body;
+  uint n;
+  if(again)
+    pq_hold();
+  while(sync || (x < end && !failed)){
+    if(gw_get(&type, &body, &n) < 0)
+      return RELAY_LOST;
+    if(type == 'l'){
+      if(n == 8 && ((uint64)pq_get32(body) << 32 | pq_get32(body + 4)) > gw.seen)
+        gw.seen = (uint64)pq_get32(body) << 32 | pq_get32(body + 4);
+      continue;
+    }
+    if(type == 'Z'){
+      gw.in_tx = n && body[0] != 'I' ? body[0] : 0;
+      break;
+    }
+    if(type == 'E'){
+      gw_error(body, n, held);
+      TRACE(0, "the primary: %s: %s", held->code, held->message);
+      failed = 1;
+      retry = again && (strcmp(held->code, "25006") == 0 ||
+                        strcmp(held->code, "57P03") == 0);
+      if(!retry)
+        pq_put_message(type, body, n);
+      for(; x < end; x++)         // the primary skips the rest
+        if(x->injected && x->ps)
+          x->ps->remote = 0;
+      continue;
+    }
+    if(x == end || !x->injected)
+      pq_put_message(type, body, n);
+    if(x < end && answers(x->type, type))
+      confirm(x++);
+  }
+  if(retry && pq_drop() < 0){     // too late: a part of the answer has left
+    pq_error("ERROR", held);
+    retry = 0;
+  }
+  return retry ? RELAY_AGAIN : failed ? RELAY_ERROR : RELAY_OK;
+}
+
+static int
+segment_room(void **buffer, uint *size, uint used, uint need)
+{
+  if(need <= *size)
+    return 0;
+  uint bigger = *size ? *size : 4096;
+  while(bigger < need)
+    bigger *= 2;
+  void *new = malloc(bigger);
+  if(new == 0)
+    return -1;
+  if(*buffer){
+    memmove(new, *buffer, used);
+    free(*buffer);
+  }
+  *buffer = new;
+  *size = bigger;
+  return 0;
+}
+
+static int
+segment_add(char type, uchar *body, uint length)
+{
+  uint need = segment.used + 5 + length;
+  if(need > SEGMENT_MAX ||
+     segment_room((void **)&segment.data, &segment.size, segment.used, need) < 0)
+    return fail("54000", "too many messages without Sync or Flush");
+  segment.data[segment.used] = type;
+  memmove(segment.data + segment.used + 1, &length, 4);
+  memmove(segment.data + segment.used + 5, body, length);
+  segment.used = need;
+  return 0;
+}
+
+// The prepared statement that a message of the client is about, or 0.
+static char *
+message_statement(char type, uchar *p, uchar *end)
+{
+  if(type == 'B')
+    return pq_get_string(&p, end) ? pq_get_string(&p, end) : 0;
+  if((type == 'D' || type == 'C') && p < end && *p++ == 'S')
+    return pq_get_string(&p, end);
+  return 0;
+}
+
+// Has a message before this one made or removed the statement?
+static int
+touched_before(uint limit, char *name)
+{
+  uint n;
+  for(uint at = 0; at < limit; at += 5 + n){
+    uchar *p = segment.data + at + 5;
+    char type = segment.data[at], *other;
+    memmove(&n, segment.data + at + 1, 4);
+    if(type == 'P')
+      other = pq_get_string(&p, p + n);
+    else if(type == 'C')
+      other = message_statement(type, p, p + n);
+    else
+      continue;
+    if(other && strcmp(other, name) == 0)
+      return 1;
+  }
+  return 0;
+}
+
+// A statement that only the primary's session has had so far is one of this
+// session too once it has been checked here.
+static int
+localize(struct prepared *ps)
+{
+  if(parse_one(ps->sql) < 0 || analyze(session.db, &statement, &ps->params) < 0)
+    return -1;
+  ps->remote_only = 0;
+  return 0;
+}
+
+// May the messages run on this node?
+static int
+segment_local(void)
+{
+  uint n;
+  if(gw.in_tx || gw.unit)
+    return 0;
+  if(segment.used == 0)           // a Sync or Flush with nothing before it
+    return 1;
+  int primary = this_is_primary() || session.tx.block;
+  for(uint at = 0; at < segment.used; at += 5 + n){
+    uchar *p = segment.data + at + 5, *end;
+    char type = segment.data[at];
+    memmove(&n, segment.data + at + 1, 4);
+    end = p + n;
+    if(type == 'P'){
+      char *sql = pq_get_string(&p, end) ? pq_get_string(&p, end) : 0;
+      if(!primary && sql && !scan_query(sql, SCAN_LOCAL))
+        return 0;
+      continue;
+    }
+    char *name = message_statement(type, p, end);
+    struct prepared *ps = name && !touched_before(at, name) ? *find_prepared(name, 0) : 0;
+    if(ps == 0)
+      continue;
+    if(type == 'C'){
+      if(ps->remote && !primary)
+        return 0;                 // the primary has to forget it as well
+    } else if(ps->remote_only &&
+              ((!primary && !scan_query(ps->sql, SCAN_LOCAL)) || localize(ps) < 0)){
+      if(!primary)
+        return 0;
+      drop_prepared(find_prepared(name, 0));  // it is of no use any more
+    }
+  }
+  return primary || cluster_wait_applied(session.db, gw.seen) == 0;
+}
+
+static struct sent *
+segment_sent(char type, uint offset)
+{
+  if(segment_room((void **)&segment.sent, &segment.max_sent,
+                  segment.nsent * sizeof(struct sent),
+                  (segment.nsent + 1) * sizeof(struct sent)) < 0)
+    return 0;
+  struct sent *x = &segment.sent[segment.nsent++];
+  memset(x, 0, sizeof(*x));
+  x->type = type;
+  x->offset = offset;
+  return x;
+}
+
+// The primary's session does not have the statement, or has an old one of this
+// name: give it ours first.
+static void
+inject(struct prepared *ps)
+{
+  uint n = strlen(ps->name) + 1, m = strlen(ps->sql) + 1, count = ps->params.count;
+  uchar *body = malloc(1 + n + m + 2 + count * 4);
+  struct sent *x;
+  if(body == 0)
+    return;
+  if(ps->name[0] && (x = segment_sent('C', 0)) != 0){
+    x->injected = 1;
+    body[0] = 'S';
+    memmove(body + 1, ps->name, n);
+    gw_put('C', body, 1 + n);
+  }
+  if((x = segment_sent('P', 0)) == 0){
+    free(body);
+    return;
+  }
+  x->injected = 1;
+  x->ps = ps;
+  ps->remote = 1;
+  memmove(body, ps->name, n);
+  memmove(body + n, ps->sql, m);
+  uchar *p = body + n + m;
+  *p++ = count >> 8;
+  *p++ = count;
+  for(uint i = 0; i < count; i++, p += 4)
+    for(uint j = 0; j < 4; j++)
+      p[j] = ps->params.types[i] >> (24 - 8 * j);
+  gw_put('P', body, p - body);
+  free(body);
+}
+
+// Send the client's messages to the primary and pass its answers on.  1: this
+// node is the primary now, and they run here.
+static int
+forward_segment(char last)
+{
+  uint64 start = clock_us();
+  uint n, executes;
+  for(;;){
+    int fresh = !gw.in_tx && !gw.unit;        // the primary has nothing of this
+    struct error held;
+    if(fresh){
+      int r = gateway_connect();
+      if(r > 0)
+        return 1;
+      if(r < 0){
+        report_error();
+        session.skip = last != 'S';
+        return 0;
+      }
+    }
+    segment.nsent = executes = 0;
+    for(uint at = 0; at < segment.used; at += 5 + n){
+      uchar *body = segment.data + at + 5;
+      char type = segment.data[at];
+      memmove(&n, segment.data + at + 1, 4);
+      char *name = type == 'C' ? 0 : message_statement(type, body, body + n);
+      struct prepared *ps = name && !touched_before(at, name) ? *find_prepared(name, 0) : 0;
+      if(ps && !ps->remote)
+        inject(ps);
+      executes += type == 'E';
+      segment_sent(type, at);
+      gw_put(type, body, n);
+    }
+    gw_put(last, 0, 0);
+    TRACE(0, "%d messages to the primary", segment.nsent);
+    memset(&held, 0, sizeof(held));
+    strcpy(held.code, "08006");
+    strcpy(held.message, "the primary cannot be reached");
+    gw.unit = 1;
+    int r = gw_send() < 0 ? (fresh ? RELAY_AGAIN : RELAY_LOST) :
+            relay(last == 'S', fresh && last == 'S' && executes <= 1, &held);
+    if(r == RELAY_AGAIN){
+      gw_close();
+      gw.unit = 0;
+      if(clock_us() - start < GW_RETRY_US){
+        usleep(RAFT_ELECTION_US / 20);
+        continue;
+      }
+      pq_error("ERROR", &held);
+      session.skip = last != 'S';
+      return 0;
+    }
+    if(r == RELAY_LOST)
+      gateway_lost();
+    if(r != RELAY_OK && last != 'S')
+      session.skip = 1;
+    if(last == 'S')
+      gw.unit = 0;
+    return 0;
+  }
+}
+
+// The messages up to a Sync ('S') or a Flush ('H') are here.
+static int
+run_segment(char last)
+{
+  int here = 0;
+  uint n;
+  if(!session.skip)
+    here = segment_local() || forward_segment(last);
+  for(uint at = 0; here && at < segment.used && !session.skip; at += 5 + n){
+    uchar *body = segment.data + at + 5;
+    memmove(&n, segment.data + at + 1, 4);
+    if(handle_message(segment.data[at], body, body + n) < 0){
+      report_error();
+      session.skip = 1;
+    }
+  }
+  segment.used = 0;
+  if(last != 'S')
+    return pq_flush();
+  if(gw.unit){                    // the primary has to end its part
+    struct error held;
+    segment.nsent = 0;
+    gw_put('S', 0, 0);
+    if(gw_send() < 0 || relay(1, 0, &held) == RELAY_LOST)
+      gateway_lost();
+    gw.unit = 0;
+  }
+  sync_message();
+  return send_ready();
+}
+
+static void
+gateway_query(char *sql)
+{
+  uint64 start = clock_us();
+  if(!gw.in_tx && !gw.unit &&
+     (this_is_primary() || session.tx.block ||
+      (scan_query(sql, SCAN_LOCAL) &&
+       cluster_wait_applied(session.db, gw.seen) == 0))){
+    simple_query(sql);
+    return;
+  }
+  int one = scan_query(sql, SCAN_COUNT) == 1;
+  for(;;){
+    int fresh = !gw.in_tx && !gw.unit;
+    struct error held;
+    if(fresh){
+      int r = gateway_connect();
+      if(r > 0)
+        simple_query(sql);
+      if(r < 0)
+        report_error();
+      if(r)
+        return;
+    }
+    TRACE(0, "to the primary: %s", sql);
+    segment.nsent = 0;
+    gw_put('Q', sql, strlen(sql) + 1);
+    memset(&held, 0, sizeof(held));
+    strcpy(held.code, "08006");
+    strcpy(held.message, "the primary cannot be reached");
+    int r = gw_send() < 0 ? (fresh ? RELAY_AGAIN : RELAY_LOST) :
+            relay(1, fresh && one, &held);
+    gw.unit = 0;
+    if(r == RELAY_AGAIN){
+      gw_close();
+      if(clock_us() - start < GW_RETRY_US){
+        usleep(RAFT_ELECTION_US / 20);
+        continue;
+      }
+      pq_error("ERROR", &held);
+    }
+    if(r == RELAY_LOST)
+      gateway_lost();
+    if(r == RELAY_OK){            // its session has new settings: so has this one
+      scan_query(sql, SCAN_SET);
+      gw.isolation = session.isolation;
+      gw.read_only = session.read_only;
+    }
+    return;
+  }
+}
+
+static char
+gateway_status(void)
+{
+  return gw.in_tx;
+}
+
 // ---- connection ----
 
 #define SSL_REQUEST    80877103U
@@ -951,19 +1533,39 @@ handle_message(char type, uchar *body, uchar *end)
   return fail("0A000", "message type is not supported");
 }
 
-// Serve one connection until the client leaves.
-void
-postgres_main(struct database *db, int fd)
+// Serve the connection until the client leaves.
+static void
+serve(void)
 {
   uchar *body;
   uint length;
   char type;
-  pq_init(fd);
-  session.db = db;
-  trace_start(db, "backend", db->self);
-  if(start_session(db) < 0)
-    return;
   while(pq_message(&type, &body, &length) == 0 && type != 'X'){
+    if(type == 'g' && session.forwarded){     // gateway_connect()
+      if(length == 8){
+        session.isolation = pq_get32(body) & 3;
+        session.read_only = pq_get32(body + 4) != 0;
+      }
+      continue;
+    }
+    if(gateway_on()){
+      if(type == 'Q'){
+        if(segment.used && run_segment('H') < 0)
+          break;
+        session.skip = 0;
+        gateway_query((char *)body);
+        if(send_ready() < 0)
+          break;
+      } else if(type == 'S' || type == 'H'){
+        if(run_segment(type) < 0)
+          break;
+      } else if(!session.skip && segment_add(type, body, length) < 0){
+        report_error();
+        session.skip = 1;
+        segment.used = 0;
+      }
+      continue;
+    }
     if(type == 'S')
       sync_message();
     if(type == 'Q'){
@@ -981,5 +1583,39 @@ postgres_main(struct database *db, int fd)
       session.skip = 1;
     }
   }
-  tx_end(db, &session.tx);        // a lost connection rolls back
+  tx_end(session.db, &session.tx);  // a lost connection rolls back
+  gw_close();                     // and so does the primary, for its part
+}
+
+void
+postgres_main(struct database *db, int fd)
+{
+  pq_init(fd);
+  session.db = db;
+  session.gateway = 1;
+  trace_start(db, "backend", db->self);
+  if(start_session(db) == 0)
+    serve();
+}
+
+static int
+forwarded_alive(void)
+{
+  return cluster_link_ok(session.db->shm, session.peer);
+}
+
+// Serve the backend of another node that has a client with statements for the
+// primary: gateway.c.  The client has logged in there.  The node may disappear
+// with a transaction open here, so this does not wait for it for ever.
+void
+postgres_forwarded(struct database *db, int fd, uint peer)
+{
+  pq_init(fd);
+  pq_watch(forwarded_alive);
+  session.db = db;
+  session.forwarded = 1;
+  session.peer = peer;
+  trace_start(db, "backend", db->self);
+  if(send_ready() == 0)
+    serve();
 }

@@ -8,8 +8,11 @@ data, as a broken network would.  The tests kill and restart nodes, cut the
 network, and check each time that
   - a write that was confirmed to the client is on every node afterwards
   - all nodes end up with the same rows
+Most of them talk to a node with SET gateway = off, to see what that node itself
+does.  The others leave it on: then a standby passes to the primary what it
+cannot do, and a client can use any node for everything.
 SECONDS is how long the last test goes on at random; default 20."""
-import os, random, shutil, signal, socket, subprocess, sys, threading, time
+import os, random, shutil, signal, socket, struct, subprocess, sys, threading, time
 import pg
 from pg import check
 
@@ -96,8 +99,9 @@ def start(i, new=False):
         os.mkdir("n%d" % i)
         check("init", tool(i, "init").returncode, 0)
         # The own address is where the node listens; the others go through the
-        # proxy of the pair.  Only the node with the higher number connects.
-        addresses = ["127.0.0.1:%d" % (NODE[j] if j >= i else proxies[i, j].port) for j in range(N)]
+        # proxy of the pair.  For the log only the node with the higher number
+        # connects, for a client's statements a standby connects to the primary.
+        addresses = ["127.0.0.1:%d" % (NODE[j] if j == i else proxies[i, j].port) for j in range(N)]
         check("cluster", tool(i, "cluster", str(i), *addresses).returncode, 0)
     nodes[i] = subprocess.Popen(["../server", str(SQL[i])], cwd="n%d" % i, start_new_session=True,
                                 stdout=open("n%d/server.log" % i, "a"), stderr=subprocess.STDOUT)
@@ -113,36 +117,43 @@ def kill(i):
 local, connecting = threading.local(), threading.Lock()
 
 
-def session(i):
-    """This thread's connection to a node, or None."""
+def session(i, gateway=False):
+    """This thread's connection to a node, or None.  Without gateway the node
+    does not pass anything on to the primary."""
     cache = local.__dict__.setdefault("sessions", {})
-    if i not in cache:
+    if (i, gateway) not in cache:
         with connecting:                        # pg.where is one for all threads
             pg.where = ("127.0.0.1", SQL[i])
             try:
-                cache[i] = pg.Session(tries=1)
+                s = pg.Session(tries=1)
             except (SystemExit, OSError):
                 return None
-        cache[i].s.settimeout(8)
-    return cache[i]
+        s.s.settimeout(8)
+        try:
+            if not gateway and s.q("SET gateway = off") != []:
+                return None
+        except OSError:
+            return None
+        cache[i, gateway] = s
+    return cache[i, gateway]
 
 
-def drop(i):
-    s = local.__dict__.setdefault("sessions", {}).pop(i, None)
+def drop(i, gateway=False):
+    s = local.__dict__.setdefault("sessions", {}).pop((i, gateway), None)
     if s:
         s.close()
 
 
-def ask(i, sql):
+def ask(i, sql, gateway=False):
     """The rows, the SQLSTATE, or None if the node does not answer."""
     for attempt in range(2):                    # the node may have been restarted
-        s = session(i)
+        s = session(i, gateway)
         try:
             if s:
                 return s.q(sql)
         except OSError:
             pass
-        drop(i)
+        drop(i, gateway)
     return None
 
 
@@ -160,16 +171,16 @@ def primary(wait=15, among=range(N)):
     return None
 
 
-def write(i, k, v):
+def write(i, k, v, gateway=False):
     """True: confirmed.  False: refused, nothing happened.  None: nobody knows."""
-    s = session(i)
+    s = session(i, gateway)
     if s is None:
         return False
     try:
         r = s.q("INSERT INTO t VALUES (%d, %d)" % (k, v))
     except OSError:
         r = None
-        drop(i)
+        drop(i, gateway)
     if r == []:
         acked[k] = v
         return True
@@ -227,6 +238,133 @@ def replication():
     check("standby is read-only", ask(standby, "INSERT INTO t VALUES (-1, 0)"), "25006")
     check("standby says so", ask(standby, "SHOW transaction_read_only"), [["on"]])
     check("standby does not have it", rows(standby).get(-1), None)
+
+
+def gateway():
+    """A client that knows one node only, and that node is a standby."""
+    p = primary()
+    g = (p + 1) % N
+    s = session(g, True)
+    check("gateway: the session takes changes", s.q("SHOW transaction_read_only"), [["off"]])
+    check("gateway: SHOW runs on the node", "node %d of 3: standby" % g in s.q("SHOW cluster")[0][0], True)
+    # What the primary did for this session is there for its next query here.
+    missing = []
+    for n in range(60):
+        key[0] += 1
+        k = key[0]
+        if write(g, k, k * 7, True) is not True or s.q("SELECT v FROM t WHERE id = %d" % k) != [[str(k * 7)]]:
+            missing.append(k)
+    check("gateway: a query sees the write before it", missing, [])
+    check("gateway: an error of the primary", s.q("INSERT INTO t VALUES (%d, 0)" % key[0]), "23505")
+    check("gateway: state after the error", s.state, "I")
+    # A transaction is the primary's from BEGIN to COMMIT, queries included.
+    key[0] += 2
+    k = key[0]
+    check("gateway: BEGIN", (s.q("BEGIN"), s.state), ([], "T"))
+    check("gateway: INSERT in it", s.q("INSERT INTO t VALUES (%d, 1)" % k), [])
+    check("gateway: its own row", s.q("SELECT v FROM t WHERE id = %d" % k), [["1"]])
+    check("gateway: nobody else", rows(g).get(k), None)
+    check("gateway: a mistake", (s.q("SELECT nothing FROM t"), s.state), ("42703", "E"))
+    check("gateway: ROLLBACK", (s.q("ROLLBACK"), s.state), ([], "I"))
+    check("gateway: gone", s.q("SELECT v FROM t WHERE id = %d" % k), [])
+    check("gateway: SET for later", s.q("SET default_transaction_isolation = 'repeatable read'"), [])
+    check("gateway: several in one string",
+          s.q("BEGIN; INSERT INTO t VALUES (%d, 2); INSERT INTO t VALUES (%d, 3); COMMIT" % (k, k - 1)), [])
+    acked[k], acked[k - 1] = 2, 3
+    check("gateway: BEGIN again", s.q("BEGIN"), [])
+    check("gateway: the primary knows the SET", s.q("SHOW transaction_isolation"), [["repeatable read"]])
+    check("gateway: SET in it", s.q("SET default_transaction_isolation = 'read committed'"), [])
+    check("gateway: COMMIT", (s.q("COMMIT"), s.state), ([], "I"))
+    check("gateway: and the node knows that one", s.q("SHOW default_transaction_isolation"), [["read committed"]])
+    check("gateway: read only stays here", (s.q("BEGIN READ ONLY"), "standby" in s.q("SHOW cluster")[0][0]),
+          ([], True))
+    check("gateway: and takes no change", s.q("INSERT INTO t VALUES (-2, 0)"), "25006")
+    check("gateway: end of it", (s.q("ROLLBACK"), s.state), ([], "I"))
+    # Tables too, and the extended protocol.
+    check("gateway: CREATE TABLE", s.q("CREATE TABLE g (id int PRIMARY KEY, name text)"), [])
+    check("gateway: Parse to Sync", s.extended("INSERT INTO g VALUES ($1, $2)", 1, "one"), "INSERT 0 1")
+    check("gateway: query with a parameter", s.extended("SELECT name FROM g WHERE id = $1", 1), [["one"]])
+    check("gateway: an error there", s.extended("INSERT INTO g VALUES ($1, $2)", 1, "again"), "23505")
+    n = b"w\0"
+    s.send(b"P", n + b"INSERT INTO g VALUES ($1, $2)\0" + struct.pack("!HII", 2, 23, 25))
+    s.send(b"D", b"S" + n)
+    s.send(b"H", b"")                           # no Sync yet: Flush
+    t, b = s.message()
+    t2, b2 = s.message()
+    t3, b3 = s.message()
+    check("gateway: Parse, Describe, Flush", (t, t2, b2, t3), (b"1", b"t", struct.pack("!HII", 2, 23, 25), b"n"))
+    s.send(b"S", b"")
+    check("gateway: Sync", s.reply(), [])
+    for i in range(2, 5):                       # the statement is the primary's
+        value = str(i).encode()
+        s.send(b"B", b"\0" + n + struct.pack("!HHH", 1, 0, 2) + struct.pack("!I", len(value)) + value +
+               struct.pack("!I", 3) + b"row" + struct.pack("!H", 0))
+        s.send(b"E", b"\0" + struct.pack("!I", 0))
+        s.send(b"S", b"")
+        check("gateway: Bind of it", (s.reply(), s.tag), ([], "INSERT 0 1"))
+    check("gateway: all of them", s.q("SELECT count(*) FROM g"), [["4"]])
+    check("gateway: the other standby too", wait_for((g + 1) % N, "SELECT count(*) FROM g", [["4"]]), [["4"]])
+    check("gateway: off", (s.q("SET gateway = off"), s.q("INSERT INTO t VALUES (-3, 0)")), ([], "25006"))
+    check("gateway: on again", (s.q("SET gateway = on"), s.q("SHOW gateway")), ([], [["on"]]))
+    # Without the old primary the node finds the new one, or is that itself.
+    network("silent", p)
+    check("gateway: query without the primary", s.q("SELECT name FROM g WHERE id = 1"), [["one"]])
+    q = primary(among=[i for i in range(N) if i != p])
+    check("gateway: another primary", q is not None, True)
+    key[0] += 1
+    check("gateway: finds the new primary", write(g, key[0], 5, True), True)
+    check("gateway: the statement is there too", s.extended("SELECT name FROM g WHERE id = $1", 2), [["row"]])
+    s.send(b"B", b"\0" + n + struct.pack("!HHH", 1, 0, 2) + struct.pack("!I", 1) + b"9" +
+           struct.pack("!I", 3) + b"row" + struct.pack("!H", 0))
+    s.send(b"E", b"\0" + struct.pack("!I", 0))
+    s.send(b"S", b"")
+    check("gateway: and the prepared one", (s.reply(), s.tag), ([], "INSERT 0 1"))
+    network("ok")
+    drop(g, True)
+    same("gateway")
+
+
+def wait_for(i, sql, want, wait=5):
+    end = time.time() + wait
+    while time.time() < end and ask(i, sql) != want:
+        time.sleep(0.05)
+    return ask(i, sql)
+
+
+def gateway_primary_dies():
+    """Clients that stay with their node while the primary dies under them."""
+    p = primary()
+    stop, counts = threading.Event(), [0] * N
+
+    def client(i):
+        while not stop.is_set():
+            with lock:
+                key[0] += 1
+                k = key[0]
+            if write(i, k, k * 7, True) is True:
+                counts[i] += 1
+            else:
+                time.sleep(0.02)
+
+    lock = threading.Lock()
+    others = [i for i in range(N) if i != p]
+    threads = [threading.Thread(target=client, args=(i,)) for i in others]
+    for t in threads:
+        t.start()
+    time.sleep(1)
+    before = list(counts)
+    check("gateway: writes through both standbys", all(before[i] > 5 for i in others), True)
+    kill(p)
+    time.sleep(3)
+    after = list(counts)
+    start(p)
+    time.sleep(1)
+    stop.set()
+    for t in threads:
+        t.join()
+    check("gateway: they go on with the new primary", all(after[i] - before[i] > 5 for i in others), True)
+    same("gateway, primary dies")
+    return "%d writes" % sum(counts)
 
 
 def primary_dies():
@@ -312,8 +450,19 @@ def chaos(seconds):
                 if write(p, k, k * 7) is not True:
                     break
 
-    lock = threading.Lock()
-    threads = [threading.Thread(target=writer, args=(n,)) for n in range(3)]
+    def client(n):                              # knows its node only
+        while not stop.is_set():
+            with lock:
+                key[0] += 1
+                k = key[0]
+            if write(n, k, k * 7, True) is True:
+                through[0] += 1
+            else:
+                time.sleep(0.05)
+
+    lock, through = threading.Lock(), [0]
+    threads = [threading.Thread(target=writer, args=(n,)) for n in range(3)] + \
+              [threading.Thread(target=client, args=(n,)) for n in range(N)]
     for t in threads:
         t.start()
     rnd, end, before = random.Random(1), time.time() + seconds, len(acked)
@@ -332,22 +481,24 @@ def chaos(seconds):
     for t in threads:
         t.join()
     check("chaos: some writes went through", len(acked) - before > 50, True)
+    check("chaos: some of them through a gateway", through[0] > 20, True)
     same("chaos", 40)
-    return len(acked) - before
+    return "%d writes, %d of them through a gateway" % (len(acked) - before, through[0])
 
 
 def main():
     os.chdir(sys.argv[1])
     seconds = int(sys.argv[2]) if len(sys.argv) > 2 else 20
     for a in range(N):
-        for b in range(a):
-            proxies[a, b] = Proxy(a, b)
+        for b in range(N):
+            if a != b:
+                proxies[a, b] = Proxy(a, b)
     for i in range(N):
         start(i, new=True)
-    tests = [replication, primary_dies, standby_dies, no_majority, lambda: partition("closed"),
-             lambda: partition("silent"), all_die, lambda: chaos(seconds)]
-    names = ["replication", "primary_dies", "standby_dies", "no_majority", "partition_closed",
-             "partition_silent", "all_die", "chaos"]
+    tests = [replication, gateway, gateway_primary_dies, primary_dies, standby_dies, no_majority,
+             lambda: partition("closed"), lambda: partition("silent"), all_die, lambda: chaos(seconds)]
+    names = ["replication", "gateway", "gateway_primary_dies", "primary_dies", "standby_dies",
+             "no_majority", "partition_closed", "partition_silent", "all_die", "chaos"]
     only = os.environ.get("ONLY", "").split()
     try:
         for name, test in zip(names, tests):
@@ -359,7 +510,7 @@ def main():
                 break
             print("%-20s %-8s %.1f s%s" % (name, "FAILED" if pg.failures > before else "ok",
                                            time.time() - start_time,
-                                           "  %d writes" % r if r else ""), flush=True)
+                                           "  " + r if r else ""), flush=True)
     finally:
         for i in range(N):
             kill(i)

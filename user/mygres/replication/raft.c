@@ -189,6 +189,7 @@ raft_lead(struct raft *r, uint64 my_end, uint32 my_last_term, uint64 now)
     r->waiting[i] = 0;
     r->probe[i] = 0;
     r->sent[i] = 0;
+    r->sent_commit[i] = 0;
     r->heard[i] = now;
   }
 }
@@ -262,9 +263,10 @@ raft_follower_commit(struct raft *r, uint64 leader_commit, uint64 end)
   return RAFT_COMMIT;
 }
 
-// Leader: is it time to send to a node?  New records go at once; without any, a
-// heartbeat keeps the node from starting an election; a lost message is sent
-// again.
+// Leader: is it time to send to a node?  New records go at once, and so does a
+// commit that has moved, so that a query on a standby sees what was just
+// committed; without either, a heartbeat keeps the node from starting an
+// election; a lost message is sent again.
 int
 raft_send_due(struct raft *r, uint peer, uint64 my_end, uint64 now)
 {
@@ -273,7 +275,8 @@ raft_send_due(struct raft *r, uint peer, uint64 my_end, uint64 now)
     return 0;
   if(r->waiting[peer])
     return since >= r->election_us / 2;
-  return r->probe[peer] || r->next[peer] < my_end || r->sent[peer] == 0 || since >= r->election_us / 5;
+  return r->probe[peer] || r->next[peer] < my_end || r->sent[peer] == 0 ||
+         r->commit > r->sent_commit[peer] || since >= r->election_us / 5;
 }
 
 // Records up to end, the last one of end_term, have left for a node.
@@ -283,6 +286,7 @@ raft_sent(struct raft *r, uint peer, uint64 end, uint32 end_term, uint64 now)
   r->sent[peer] = now ? now : 1;
   r->sent_end[peer] = end;
   r->sent_term[peer] = end_term;
+  r->sent_commit[peer] = r->commit;
   r->waiting[peer] = 1;
 }
 

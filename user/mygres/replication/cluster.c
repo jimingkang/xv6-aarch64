@@ -1,4 +1,4 @@
-#include "user/mygres/mygres.h"
+#include "user/mygres/libpq/libpq.h"
 
 // The same log on several machines.
 //
@@ -43,6 +43,7 @@
                                   /* z the primary knows all that is committed */
 #define MSG_APPEND_REPLY 5        /* term, x ok, a end, y its term */
 #define MSG_PING         6        /* term, or 0 while it is not on the card */
+#define MSG_SQL          7        /* not a link: a session, see tcop/gateway.c */
 
 #define LINK_SILENT  (3UL * RAFT_ELECTION_US)   /* then the link is dead */
 #define PING_US      (RAFT_ELECTION_US / 5)
@@ -346,6 +347,7 @@ cluster_react(struct database *db, int out)
 }
 
 static void cluster_promote(struct database *db);
+static void wake_applied(struct shm_state *s, int all);
 
 // ... and then without it.
 static void
@@ -514,6 +516,7 @@ cluster_apply(struct database *db, int all)
       s->next_lsn = lsn + link_record.length;
       if(!all)
         s->durable_txid = s->db_txid;   // queries see it from now on
+      wake_applied(s, 0);
       if(s->next_lsn - s->checkpoint_lsn >= WAL_CHECKPOINT_BYTES &&
          !s->ckpt_requested){
         s->ckpt_requested = 1;
@@ -1038,6 +1041,23 @@ dialer(struct database *db, uint peer)
   }
 }
 
+// A backend of another node wants this one to run statements of its client:
+// tcop/gateway.c.  From here on the connection speaks PostgreSQL's protocol, and
+// this process is the monitor of a backend, as the listener's children are.
+static void
+sql_session(struct database *db, int fd, uint peer)
+{
+  int conn = connection_claim(db->shm);
+  if(conn < 0){
+    pq_init(fd);
+    fail("53300", "the primary has no room for another session");
+    pq_error("ERROR", &last_error);
+    pq_flush();
+    exit(0);
+  }
+  connection_monitor(db, fd, conn, peer);
+}
+
 static void
 acceptor(struct database *db)
 {
@@ -1061,11 +1081,13 @@ acceptor(struct database *db)
       close(listener);
       me->pid = getpid();
       int ok = link_io(me, fd, &m, sizeof(m), 0) == 0 && m.magic == NET_MAGIC &&
-               m.type == MSG_HELLO && m.x == f->nnodes && m.from < f->nnodes &&
-               m.from != f->self && m.length == 0;
-      if(ok && run_link(db, fd, m.from) < 0)
+               m.x == f->nnodes && m.from < f->nnodes && m.from != f->self &&
+               m.length == 0;
+      if(ok && m.type == MSG_HELLO && run_link(db, fd, m.from) < 0)
         link_crashed(s);
       proc_free(s, me);
+      if(ok && m.type == MSG_SQL)
+        sql_session(db, fd, m.from);
       exit(0);
     }
     if(pid < 0 && me)
@@ -1119,6 +1141,7 @@ ticker(struct database *db)
     if(everywhere > c->everywhere)
       c->everywhere = everywhere;
     ticker_kill(s, now);
+    wake_applied(s, 1);           // so that they see how long they have waited
     if(!stored(c))
       out |= RAFT_STORE;
     if(raft_won(&c->raft))
@@ -1157,6 +1180,109 @@ cluster_main(struct database *db)
 }
 
 // Runs where stop_server() does, and must not take the lock either.
+// ---- for the backends ----
+
+// The node that takes changes: this one, another one, or -1 while a majority has
+// not agreed on one (or this node has not heard of it).
+int
+cluster_primary(struct shm_state *s)
+{
+  struct cluster_state *c = &s->cluster;
+  if(!c->enabled)
+    return 0;
+  shared_lock(&s->lock);
+  int primary = c->raft.role == RAFT_LEADER ? (c->writable ? (int)c->file.self : -1) :
+                c->raft.leader == (int)c->file.self ? -1 : c->raft.leader;
+  shared_unlock(&s->lock);
+  return primary;
+}
+
+// Has something arrived from the node lately?
+int
+cluster_link_ok(struct shm_state *s, uint peer)
+{
+  struct cluster_link *l = &s->cluster.links[peer];
+  uint64 now = clock_us();
+  shared_lock(&s->lock);
+  int ok = l->alive && (now <= l->heard || now - l->heard < LINK_SILENT);
+  shared_unlock(&s->lock);
+  return ok;
+}
+
+// A connection on which the node runs SQL for us: sql_session().
+int
+cluster_sql_dial(struct database *db, uint peer)
+{
+  struct cluster_file *f = &db->shm->cluster.file;
+  struct net_msg m;
+  int fd = cluster_dial(f->host[peer], f->port[peer]);
+  if(fd < 0)
+    return -1;
+  memset(&m, 0, sizeof(m));
+  m.magic = NET_MAGIC;
+  m.type = MSG_SQL;
+  m.from = f->self;
+  m.x = f->nnodes;
+  for(uint done = 0; done < sizeof(m); ){
+    int n = write(fd, (uchar *)&m + done, sizeof(m) - done);
+    if(n <= 0){
+      close(fd);
+      return -1;
+    }
+    done += n;
+  }
+  return fd;
+}
+
+// The log below this is committed: what a transaction did that has just ended
+// here is below it.
+uint64
+cluster_position(struct shm_state *s)
+{
+  shared_lock(&s->lock);
+  uint64 lsn = s->cluster.raft.commit;
+  shared_unlock(&s->lock);
+  return lsn;
+}
+
+// Those who wait in cluster_wait_applied().  Lock held.
+static void
+wake_applied(struct shm_state *s, int all)
+{
+  for(uint i = 0; i < MAX_BACKENDS; i++){
+    struct waiter *w = &s->waiters[i];
+    if(w->state == WAIT_PENDING && w->kind == WAIT_APPLY &&
+       (all || w->txid <= s->next_lsn))
+      sync_signal(w->sem, 1);
+  }
+}
+
+// Wait until queries on this node see the log below lsn.  -1: they do not, and
+// will not soon; the caller asks the primary instead.
+int
+cluster_wait_applied(struct database *db, uint64 lsn)
+{
+  struct shm_state *s = db->shm;
+  struct waiter *w = &s->waiters[db->self];
+  uint64 start = clock_us();
+  int ok;
+  shared_lock(&s->lock);
+  while(!(ok = s->ready && s->cluster.caught_up && s->next_lsn >= lsn) &&
+        clock_us() - start < RAFT_ELECTION_US){
+    w->kind = WAIT_APPLY;
+    w->txid = lsn;
+    w->state = WAIT_PENDING;
+    shared_unlock(&s->lock);
+    int r = sync_wait(w->sem);
+    shared_lock(&s->lock);
+    if(r < 0)
+      break;
+  }
+  w->state = WAIT_IDLE;
+  shared_unlock(&s->lock);
+  return ok ? 0 : -1;
+}
+
 void
 cluster_stop(struct shm_state *s)
 {

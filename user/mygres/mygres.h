@@ -291,6 +291,7 @@ struct table_def {
 
 #define WAIT_FLUSH      1U        /* until txid is durable */
 #define WAIT_LOCK       2U        /* until some transaction ends */
+#define WAIT_APPLY      3U        /* standby: until the pages have the log below txid */
 #define WAIT_CHECKPOINT 3U        /* the rest are served by the checkpointer */
 #define WAIT_CHECK      4U
 #define WAIT_RECOVER    5U
@@ -745,6 +746,11 @@ void cluster_failed(struct shm_state *s);
 void cluster_main(struct database *db);
 void cluster_stop(struct shm_state *s);
 int cluster_dial(char *host, int port);
+int cluster_primary(struct shm_state *s);
+int cluster_link_ok(struct shm_state *s, uint peer);
+int cluster_sql_dial(struct database *db, uint peer);
+uint64 cluster_position(struct shm_state *s);
+int cluster_wait_applied(struct database *db, uint64 lsn);
 
 // ---- catalog/ ----
 
@@ -773,10 +779,13 @@ void checkpointer_loop(struct database *db);
 void timer_loop(struct database *db);
 int ask_checkpointer(struct database *db, uint32 kind);
 void listener_loop(struct database *db);
+int connection_claim(struct shm_state *s);
+void connection_monitor(struct database *db, int connection, uint conn, int peer);
 int authenticate(struct database *db, char *user);
 int auth_set_password(char *user, char *password);
 int auth_drop_user(char *user);
 void postgres_main(struct database *db, int fd);
+void postgres_forwarded(struct database *db, int fd, uint peer);
 
 int kv_get(struct database *db, int key, int64 *value, uint64 *txid);
 int kv_commit(struct database *db, struct ipc_op *ops, uint nops, int wal_only);
