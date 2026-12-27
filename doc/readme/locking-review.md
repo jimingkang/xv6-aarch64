@@ -94,13 +94,13 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 | 进程表 | `proc.c:870-872` | 只增不减的链表，先写 barrier 再发布，节点永不释放，所以无锁遍历是安全的 | “类型稳定内存”，类似 `SLAB_TYPESAFE_BY_RCU` |
 | per-CPU | `kalloc.c:49-61`（pcp 页表，每个 CPU 一把锁） | 唯一真正按 CPU 分开的数据结构 | `DEFINE_PER_CPU` / `local_lock` |
 
-下图以两个进程在两个 CPU 上竞争同一个 mutex 为例，按时间一行一步画出 `mutex_lock` 和 `mutex_unlock` 的交互。中间一列是每一步之后的数据结构快照：`struct mutex m`、P2 内核栈上的 `waiter`、`proc P2`，以及它们之间的指针。`wait_lock`、mutex 本身（`owner`）和 `P2->lock` 三样东西用颜色标出当前由谁持有。图下方另有一张表，按 ①–⑦ 列出它们在 P1 和 P2 之间怎么交替。
+下图以两个进程在两个 CPU 上竞争同一个 mutex 为例，按时间一行一步画出 `mutex_lock` 和 `mutex_unlock` 的交互。左边一列是 `mutex_lock`、`mutex_unlock`、`sleep`、`wakeup` 的完整源码（去掉注释，保留真实行号），每行前面的标签表示哪个进程在第几步执行这一行。中间一列是每一步之后的数据结构快照：`struct mutex m`、P2 内核栈上的 `waiter`、`proc P2`，以及它们之间的指针。`wait_lock`、mutex 本身（`owner`）和 `P2->lock` 三样东西用颜色标出当前由谁持有。图下方另有一张表，按 ①–⑦ 列出它们在 P1 和 P2 之间怎么交替。
 
 ![两个进程竞争同一个 mutex](images/mutex-two-procs.svg)
 
 图里有两层等待：
 - **在 `m->wait_lock` 上自旋（③）：** 关着中断、停在 `wfe`，只等对方几条指令。
-- **在 mutex 上睡眠（④–⑥）：** 不持 `wait_lock`，让出 CPU。
+- **在 mutex 上睡眠（④–⑥）：** 不持 `wait_lock`，让出 CPU。调用 `sleep()` 不等于马上睡着：`sleep()` 里先拿 `P2->lock`、放 `wait_lock`、设 `chan` 和 `SLEEPING`，这几句都还在 CPU1 上运行，到 `sched()` 切走才让出 CPU。
 
 几个关键点：
 - **不丢唤醒（④）：** `sleep` 先拿 `P2->lock` 再放 `wait_lock`，而 `wakeup` 要拿同一把锁。

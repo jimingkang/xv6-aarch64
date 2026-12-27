@@ -57,19 +57,22 @@ STEPS = [
         (1, '  acquire(&m->wait_lock)：push_off 关中断', {}, ''),
         (1, '    ldaxrb 读到 1 → wfe，CPU0 停住', {'s1': 'spin'}, 'R'),
     ]),
-    ('④ P2 去睡：先拿 P2->lock，再放 wait_lock', [
+    ('④ P2 调 sleep()：到 sched() 才真正睡', [
+        '调用 sleep() 不等于马上睡：sleep() 里这几句',
+        '都还在 CPU1 上运行，到 sched() 切走才让出 CPU。',
         '第二层等待：在 mutex 上睡眠，不占 CPU。',
         '不丢唤醒：P2 放 wait_lock 之前已拿到 P2->lock；',
         'P1 的 wakeup 必须拿 P2->lock，这把锁要等',
         'P2 已经 SLEEPING、切走之后，',
         '才由 scheduler 放开。',
     ], [
-        (2, '  while(!granted) sleep(&waiter, &m->wait_lock)', {}, ''),
+        (2, '  while(!granted) 调 sleep(&waiter, &m->wait_lock)', {}, ''),
+        (2, '  进入 sleep()：仍在 CPU1 上运行，还没睡', {}, ''),
         (2, '    acquire(&P2->lock)', {'pl': 'P2'}, ''),
         (2, '    release(&m->wait_lock)：stlr 0 → CPU0 收到事件', {'wl': ''}, 'EV'),
         (1, '    wfe 醒 → ldaxrb 读到 0 → stxrb 1：拿到', {'wl': 'P1', 's1': 'run'}, 'EVT'),
-        (2, '    chan = &waiter；state = SLEEPING', {'s2': 'sleep'}, ''),
-        (2, '    sched() → swtch 到 CPU1 的 scheduler', {}, ''),
+        (2, '    chan = &waiter；state = SLEEPING（只改字段）', {}, ''),
+        (2, '    sched() → swtch：这时才让出 CPU1，真正睡着', {'s2': 'sleep'}, ''),
         ('s', 'scheduler(CPU1)：swtch 返回 → release(&P2->lock)', {'pl': ''}, ''),
     ]),
     ('⑤ P1 把锁直接交给 P2', [
@@ -133,6 +136,164 @@ SNAPS = [
 ]
 STATE_COL = {'临界区': '#1e8449', '运行': '#5a8f59', '运行（别处）': '#5a8f59',
              '自旋': RED, 'SLEEPING': '#777', '就绪': '#b7860b'}
+
+# The source, statement for statement (comments dropped).  Tags say which
+# process runs the line in which step: (step, 1 | 2).
+A, B = 1, 2
+SOURCE = [
+    ('kernel/core/mutex.c', 'mutex_lock', [
+        (28, 'void', []),
+        (29, 'mutex_lock(struct mutex *m)', [(1, A), (2, B)]),
+        (30, '{', []),
+        (31, '  struct proc *p = myproc();', []),
+        (32, '  struct cpu *boot = p ? 0 : &cpus[cpuid()];', []),
+        (33, '  struct mutex_waiter waiter;', [(2, B)]),
+        (35, '  acquire(&m->wait_lock);', [(1, A), (2, B)]),
+        (36, '  if((p && m->owner == p) || (boot && m->boot_owner == boot))', []),
+        (37, '    panic("mutex_lock: recursive");', []),
+        (38, '  if(m->owner == 0 && m->boot_owner == 0 && m->head == 0){', [(1, A), (2, B)]),
+        (39, '    m->owner = p;', [(1, A)]),
+        (40, '    m->boot_owner = boot;', [(1, A)]),
+        (41, '    release(&m->wait_lock);', [(1, A)]),
+        (42, '    return;', [(1, A)]),
+        (43, '  }', []),
+        (46, '  if(p == 0){', []),
+        (47, '    release(&m->wait_lock);', []),
+        (48, '    panic("mutex_lock: contention without process");', []),
+        (49, '  }', []),
+        (51, '  waiter.next = 0;', [(2, B)]),
+        (52, '  waiter.task = p;', [(2, B)]),
+        (53, '  waiter.granted = 0;', [(2, B)]),
+        (54, '  if(m->tail)', [(2, B)]),
+        (55, '    m->tail->next = &waiter;', []),
+        (56, '  else', []),
+        (57, '    m->head = &waiter;', [(2, B)]),
+        (58, '  m->tail = &waiter;', [(2, B)]),
+        (59, '  while(!waiter.granted)', [(4, B), (6, B)]),
+        (60, '    sleep(&waiter, &m->wait_lock);', [(4, B), (6, B)]),
+        (62, '  release(&m->wait_lock);', [(6, B)]),
+        (63, '}', []),
+    ]),
+    ('kernel/core/mutex.c', 'mutex_unlock', [
+        (82, 'void', []),
+        (83, 'mutex_unlock(struct mutex *m)', [(3, A), (7, B)]),
+        (84, '{', []),
+        (85, '  struct proc *p = myproc();', []),
+        (86, '  struct cpu *boot = p ? 0 : &cpus[cpuid()];', []),
+        (87, '  struct mutex_waiter *w;', []),
+        (89, '  acquire(&m->wait_lock);', [(3, A), (4, A), (7, B)]),
+        (90, '  if((p && m->owner != p) || (boot && m->boot_owner != boot))', [(5, A), (7, B)]),
+        (91, '    panic("mutex_unlock: not owner");', []),
+        (92, '  m->boot_owner = 0;', []),
+        (93, '  w = m->head;', [(5, A), (7, B)]),
+        (94, '  if(w){', [(5, A), (7, B)]),
+        (95, '    m->head = w->next;', [(5, A)]),
+        (96, '    if(m->head == 0)', [(5, A)]),
+        (97, '      m->tail = 0;', [(5, A)]),
+        (98, '    m->owner = w->task;', [(5, A)]),
+        (99, '    w->granted = 1;', [(5, A)]),
+        (100, '    wakeup(w);', [(5, A)]),
+        (101, '  } else {', []),
+        (102, '    m->owner = 0;', [(7, B)]),
+        (103, '  }', []),
+        (104, '  release(&m->wait_lock);', [(5, A), (7, B)]),
+        (105, '}', []),
+    ]),
+    ('kernel/core/proc.c', 'sleep', [
+        (1945, 'void', []),
+        (1946, 'sleep(void *chan, struct spinlock *lk)', [(4, B)]),
+        (1947, '{', []),
+        (1948, '  struct proc *p = myproc();', []),
+        (1957, '  acquire(&p->lock);', [(4, B)]),
+        (1958, '  release(lk);', [(4, B)]),
+        (1961, '  p->chan = chan;', [(4, B)]),
+        (1962, '  p->state = SLEEPING;', [(4, B)]),
+        (1964, '  sched();', [(4, B), (6, B)]),
+        (1967, '  p->chan = 0;', [(6, B)]),
+        (1970, '  release(&p->lock);', [(6, B)]),
+        (1971, '  acquire(lk);', [(6, B)]),
+        (1972, '}', []),
+    ]),
+    ('kernel/core/proc.c', 'wakeup', [
+        (1976, 'void', []),
+        (1977, 'wakeup(void *chan)', [(5, A)]),
+        (1978, '{', []),
+        (1979, '  struct proc *p;', []),
+        (1981, '  for(p = proc_head; p; p = p->next) {', [(5, A)]),
+        (1982, '    if(p != myproc()){', []),
+        (1983, '      acquire(&p->lock);', [(5, A)]),
+        (1984, '      if(p->state == SLEEPING && p->chan == chan) {', [(5, A)]),
+        (1985, '        make_runnable(p, 0);', [(5, A)]),
+        (1986, '      }', []),
+        (1987, '      release(&p->lock);', [(5, A)]),
+        (1988, '    }', []),
+        (1989, '  }', []),
+        (1990, '}', []),
+    ]),
+]
+CIRC = '①②③④⑤⑥⑦'
+NOTES = {
+    ('mutex_lock', 35): '只为改下面的字段',
+    ('mutex_lock', 39): '← 这句才是拿到 mutex',
+    ('mutex_lock', 41): '放的是 wait_lock',
+    ('mutex_lock', 60): '← 调 sleep()，到 sched() 才睡',
+    ('mutex_lock', 62): '醒来时 owner 已是自己',
+    ('mutex_unlock', 89): '③ P1 在这里 wfe 自旋',
+    ('mutex_unlock', 98): '← 直接交给队头',
+    ('mutex_unlock', 100): '持着 wait_lock 叫醒',
+    ('sleep', 1957): '← 先拿 p->lock',
+    ('sleep', 1958): '← 再放 wait_lock',
+    ('sleep', 1962): '只改字段，还在运行',
+    ('sleep', 1964): '← 这里才让出 CPU 睡着',
+    ('sleep', 1971): '重新拿 wait_lock',
+    ('wakeup', 1983): '← 同一把 p->lock',
+}
+CW = 530                  # width of the source column
+LH = 15                   # source line height
+
+
+def source_column(o, top, bottom):
+    x0 = 14
+    o.rect(x0, top, CW - 26, 34, fill='#f4f4f4', stroke='#999', sw=1.2)
+    o.text(x0 + 10, top + 22, '源码（去掉注释，行号是文件里的真实行号）', size=12.5, bold=True,
+           fill='#333')
+    o.rect(x0, top + 46, CW - 26, bottom - top - 46, fill='#fcfcfc', stroke='#ccc', rx=6)
+    y = top + 62
+    o.text(x0 + 10, y, '每行左边的标签：哪个进程在第几步执行这一行', size=10.5, fill='#555')
+    lx = x0 + 300
+    for who, col, name in ((A, P1C, 'P1'), (B, P2C, 'P2')):
+        o.add(f'<rect x="{lx}" y="{y - 11}" width="18" height="14" rx="3" fill="{col}"/>')
+        o.text(lx + 9, y, '①', size=10, fill='#fff', anchor='middle', bold=True)
+        o.text(lx + 22, y, name, size=10.5, fill=col, bold=True)
+        lx += 50
+    y += 14
+    for path, name, lines in SOURCE:
+        y += 10
+        o.add(f'<rect x="{x0 + 6}" y="{y}" width="{CW - 38}" height="20" rx="3" fill="#5b3f73"/>')
+        o.text(x0 + 14, y + 14, f'{name}()', size=11.5, bold=True, fill='#fff', mono=True)
+        o.text(x0 + CW - 40, y + 14, f'{path}:{lines[1][0]}', size=10, fill='#e8dcf2',
+               anchor='end', mono=True)
+        y += 22
+        for no, code, tags in lines:
+            if tags:
+                who = {w for _, w in tags}
+                bg = P1F if who == {A} else P2F if who == {B} else '#eeeeee'
+                o.add(f'<rect x="{x0 + 6}" y="{y + 2}" width="{CW - 38}" height="{LH - 1}" '
+                      f'fill="{bg}"/>')
+            for i, (step, w) in enumerate(tags):
+                tx = x0 + 9 + i * 19
+                col = P1C if w == A else P2C
+                o.add(f'<rect x="{tx}" y="{y + 3}" width="17" height="12" rx="3" fill="{col}"/>')
+                o.text(tx + 8.5, y + 13, CIRC[step - 1], size=9.5, fill='#fff',
+                       anchor='middle', bold=True)
+            o.text(x0 + 94, y + 13, str(no), size=9.5, fill='#999', anchor='end', mono=True)
+            o.text(x0 + 100, y + 13, code, size=10, mono=True, fill='#222')
+            note = NOTES.get((name, no))
+            if note:
+                o.text(x0 + CW - 32, y + 13, note, size=10, bold=True, fill='#b03a2e',
+                       anchor='end')
+            y += LH
+    return y
 
 W = 1650
 X1, X1T = 26, 44          # P1 state bar, P1 text
@@ -242,11 +403,6 @@ def snapshot(s, x, y, d):
 
 def figure():
     s = Svg(W, 100)
-    s.text(20, 30, '两个进程竞争同一个 mutex：mutex_lock / mutex_unlock 每一步，'
-           '以及 wait_lock、mutex（owner）、P2->lock 在两个进程之间怎么交替',
-           size=17, bold=True)
-    s.text(20, 50, 'kernel/core/mutex.c、kernel/core/spinlock.c（acquire/release）、'
-           'kernel/core/proc.c（sleep/wakeup/scheduler）', size=11.5, fill='#555')
 
     hy = 66
     s.rect(X1 - 6, hy, 390, 34, fill=P1F, stroke=P1C, sw=1.4)
@@ -368,11 +524,23 @@ def figure():
         s.text(28, yy, h, size=11.5, bold=True, fill=TREE if i != 0 else RED)
         s.text(130, yy, t, size=11.5, fill='#333')
     s.h = y + 164
-    # Scale to the window instead of a fixed 1650 px that needs scrolling.
+
+    # The source on the left, the steps shifted right by CW.
+    o = Svg(W + CW, s.h)
+    o.text(20, 30, '两个进程竞争同一个 mutex：左边是 mutex_lock / mutex_unlock / sleep / wakeup '
+           '的源码，右边一步一步看 wait_lock、mutex（owner）、P2->lock 在两个进程之间怎么交替',
+           size=17, bold=True)
+    o.text(20, 50, 'kernel/core/mutex.c、kernel/core/proc.c（sleep/wakeup）、'
+           'kernel/core/spinlock.c（acquire/release）', size=11.5, fill='#555')
+    source_column(o, 66, s.h - 14)
+    o.add(f'<g transform="translate({CW},0)">')
+    o.out.extend(s.out)
+    o.add('</g>')
+    # Scale to the window instead of a fixed width that needs scrolling.
     # xml:space keeps the indentation for rsvg-convert (the book's PDF);
     # browsers ignore it and rely on the no-break spaces instead.
-    return s.render().replace(f'width="{s.w}" height="{s.h}">',
-                              f'width="100%" style="max-width:{s.w}px">', 1).replace(
+    return o.render().replace(f'width="{o.w}" height="{o.h}">',
+                              f'width="100%" style="max-width:{o.w}px">', 1).replace(
         '<svg xmlns=', '<svg xml:space="preserve" xmlns=', 1)
 
 

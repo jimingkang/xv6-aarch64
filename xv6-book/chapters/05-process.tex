@@ -945,11 +945,11 @@ xv6 的阻塞机制只有两个函数。\code{sleep(chan, lk)} 原子地释放�
 
 \code{sleep}/\code{wakeup} 唤醒的是同一通道上的所有进程，用它直接做锁会有惊群，也不保证先来先得。所以内核在它之上实现了 FIFO、可睡眠的 \code{struct mutex}。内部 spinlock 只保护 owner 和 waiter 链表；锁忙时 waiter 放在当前进程的内核栈中并 \code{sleep()}，解锁时所有权直接交给队首 waiter，避免惊群和后来者插队。旧 \code{sleeplock} 已成为该 mutex 的兼容包装。
 
-图~\ref{fig:mutex-two-procs} 以 P1（CPU0）和 P2（CPU1）竞争同一个 mutex 为例，一行一步画出 \code{mutex\_lock}/\code{mutex\_unlock} 的交互。中间一列是每一步之后的数据结构：\code{struct mutex m}、P2 内核栈上的 waiter 和 \code{proc P2}，锁的颜色表示由谁持有。要分清两样东西：\code{wait\_lock} 是只保护字段、每次只持几条指令的自旋锁；\code{owner} 才是 mutex 本身。第一步结束时 \code{wait\_lock} 已经放开，mutex 却仍归 P1。
+图~\ref{fig:mutex-two-procs} 以 P1（CPU0）和 P2（CPU1）竞争同一个 mutex 为例，一行一步画出 \code{mutex\_lock}/\code{mutex\_unlock} 的交互。最左边一列是 \code{mutex\_lock}、\code{mutex\_unlock}、\code{sleep}、\code{wakeup} 的完整源码，每行前面的标签表示哪个进程在第几步执行这一行。时序部分的中间一列是每一步之后的数据结构：\code{struct mutex m}、P2 内核栈上的 waiter 和 \code{proc P2}，锁的颜色表示由谁持有。要分清两样东西：\code{wait\_lock} 是只保护字段、每次只持几条指令的自旋锁；\code{owner} 才是 mutex 本身。第一步结束时 \code{wait\_lock} 已经放开，mutex 却仍归 P1。
 
 \begin{figure}[p]
   \centering
-  \includegraphics[width=\linewidth]{mutex-two-procs.pdf}
+  \includegraphics[angle=90,width=\linewidth,height=0.9\textheight,keepaspectratio]{mutex-two-procs.pdf}
   \caption{两个进程竞争同一个 mutex：\code{wait\_lock}、mutex（\code{owner}）和 \code{P2->lock} 在两个进程之间怎么交替}
   \label{fig:mutex-two-procs}
 \end{figure}
@@ -960,7 +960,7 @@ xv6 的阻塞机制只有两个函数。\code{sleep(chan, lk)} 原子地释放�
   \item \textbf{在 mutex 上睡眠}（④–⑥）： 不持 \code{wait\_lock}，让出 CPU。
 \end{itemize}
 
-P2 睡在 \code{while(!waiter.granted) sleep(\&waiter, \&m->wait\_lock)} 里。\code{sleep} 先拿 \code{P2->lock} 再放 \code{wait\_lock}，而 P1 的 \code{wakeup} 要拿同一把 \code{P2->lock}，所以不会丢唤醒。\code{mutex\_unlock} 直接替队头设好 \code{owner}、置 \code{granted}，P2 醒来不再改 \code{owner}。这样排队是公平的，代价是⑤到⑥之间的空窗：锁已经归 P2，却要等调度器挑中它，才有进程在临界区里运行。
+P2 睡在 \code{while(!waiter.granted) sleep(\&waiter, \&m->wait\_lock)} 里，但调用 \code{sleep()} 并不等于马上睡着：\code{sleep()} 里先拿 \code{P2->lock}、放 \code{wait\_lock}、设 \code{chan} 和 \code{SLEEPING}，这几句都还在 CPU1 上运行，直到 \code{sched()} 切换到调度器，P2 才让出 CPU。\code{sleep} 先拿 \code{P2->lock} 再放 \code{wait\_lock}，而 P1 的 \code{wakeup} 要拿同一把 \code{P2->lock}，所以不会丢唤醒。\code{mutex\_unlock} 直接替队头设好 \code{owner}、置 \code{granted}，P2 醒来不再改 \code{owner}。这样排队是公平的，代价是⑤到⑥之间的空窗：锁已经归 P2，却要等调度器挑中它，才有进程在临界区里运行。
 
 被 kill 也只会让 P2 醒一下：\code{granted} 仍为 0，它会继续睡，所以这个 mutex 不可中断。
 
