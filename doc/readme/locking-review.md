@@ -731,10 +731,12 @@ ksync 的 mutex、semaphore 和 atomic 是同一个 `struct ksync`、同一组�
 
 ![PV 原语到生产者消费者](images/pv-prodcons.svg)
 
-- **A，PV 原理：** 把 Dijkstra 的定义、RTOS 单核实现和本内核的 ksync 并排画出来。RTOS 部分参考 Valvano 的《Real-Time Operating Systems for ARM Cortex-M》。RTOS 单核上靠关中断做到不可分割；本内核多核上靠 spinlock `o->lock`，它既关本核中断，又在核之间自旋。等待都靠“没有就睡，对方 V 时叫醒”。
+- **A，PV 原理：** S 在这里叫“变量 S”，以免和后面的 semaphore 混淆。把 Dijkstra 的定义、RTOS 单核实现和本内核的 ksync 并排画出来。RTOS 部分参考 Valvano 的《Real-Time Operating Systems for ARM Cortex-M》。RTOS 单核上靠关中断做到不可分割；本内核多核上靠 spinlock `o->lock`，它既关本核中断，又在核之间自旋。等待都靠“没有就睡，对方 V 时叫醒”。
 - **B，三种工具：** atomic 保证一次 get/set 不被打断；mutex 就是初值为 1、带主人的 P/V，把一组读写变成一个整体；semaphore 是初值为 N 的 P/V，没有资源时睡眠。“只用它会怎样”一行对应 `user/mutexdemo.c` 三轮的结果。
-- **C，完整示例：** `produce()` 和 `consume()` 逐行标出每一句是 sem P、mutex P、atomic、mutex V 还是 sem V。RTOS 书里 FIFO 的 `RoomLeft`、`CurrentSize`、`FIFOmutex` 正好对应这里的 `empty`、`full`、`lock`。先 P(empty) 再 P(lock) 的顺序不能反，反过来会死锁。
-- **D，跑一遍：** 容量为 4 时，进程会睡在三个地方：`full`、`lock`、`empty`。三处都是 `ksync_wait` 里同一个 `while(value == 0) sleep(o, &o->lock)`。
+- **C，互斥和同步：** 都拿生产者和消费者举例，每个例子只用一种工具。
+  - **互斥，只用 mutex：** 即 `mutexdemo` 第 2 轮，生产者 +1、消费者 −1。两个临界区从不重叠，但谁先谁后不确定。P 和 V 在同一个进程里。
+  - **同步，只用 semaphore：** 一格信箱，`empty = 1`，`full = 0`。次序被规定成“放、取、放、取”。生产者 `V(full)` 通知消费者，消费者 `V(empty)` 通知生产者，P 和 V 在不同进程里。只有一个格子时不需要 mutex。
+- **D，完整示例：** `produce()` 和 `consume()` 逐行标出每一句是 sem P、mutex P、atomic、mutex V 还是 sem V。每行旁边的圈号是下方那次运行（容量为 4）的步骤号，在哪一行睡、在哪一行醒、在哪一行叫醒对方都标了出来。进程会睡在三个地方：`full`、`lock`、`empty`，三处都是 `ksync_wait` 里同一个 `while(value == 0) sleep(o, &o->lock)`。RTOS 书里 FIFO 的 `RoomLeft`、`CurrentSize`、`FIFOmutex` 正好对应这里的 `empty`、`full`、`lock`。先 P(empty) 再 P(lock) 的顺序不能反，反过来会死锁。
 
 生成脚本是 `tools/pv_figure.py`。
 
