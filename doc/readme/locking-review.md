@@ -119,6 +119,29 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 
 生成脚本是 `tools/mutex_lifetime.py`。
 
+内核的另一种会睡的锁是 `rw_semaphore`（`kernel/core/rwsem.c`），用在“读多写少、持锁时可能睡眠”的地方：
+- **`ip->i_rwsem`：** `read`、`stat`、目录查找走 `ireadlock` → `down_read`；`write` 和修改元数据走 `ilock` → `down_write`。
+- **`vm->mmap_lock`：** 缺页时 `down_read`；`mmap`、`munmap`、`exit` 时 `down_write`。
+
+下图沿用上面 mutex 图的画法，画两个进程读写同一个文件时 `i_rwsem` 的 8 步：
+1. P1 读，进入；
+2. P2 也读，两个读者共享；
+3. P2 读完离开；
+4. P2 要写，因为 P1 还在读，排队睡下；
+5. P1 读完，`rwsem_grant` 直接把锁交给写者 P2；
+6. P2 去写；P1 又来读，因为有写者，排队睡下；
+7. P2 写完，`up_write` 把队头的读者成串放行；
+8. P1 读完，锁回到全空。
+
+![两个进程共用一个 rw_semaphore](images/rwsem-two-procs.svg)
+
+和 mutex 相同的部分有：`wait_lock` 只保护字段、`waiter` 放在栈上、`sleep(&waiter, &wait_lock)` 不丢唤醒、直接交接。不同的部分有：
+- **读者共享：** `readers` 是一个计数，可以有多个读者同时持有。
+- **写者独占：** `readers` 和 `writer` 不会同时非零。
+- **按 FIFO 排队：** 只要有人在排队，新来的读者也要排队，这样写者不会饿死。代价是读者不能递归 `down_read`。
+
+生成脚本是 `tools/rwsem_figure.py`。
+
 ### 2.2 没有的原语
 
 | Linux 原语 | xv6 现状 | 影响 |
