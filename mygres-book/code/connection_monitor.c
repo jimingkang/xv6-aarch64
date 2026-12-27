@@ -1,13 +1,15 @@
-static void
-monitor(struct database *db, int listener, int connection, uint conn)
+void
+connection_monitor(struct database *db, int connection, uint conn, int peer)
 {
   struct shm_state *s = db->shm;
   int status = 0;
-  close(listener);
   int pid = s->shutdown ? -1 : fork();
   if(pid == 0){
     db->self = MAX_WORKERS + conn;
-    postgres_main(db, connection);
+    if(peer < 0)
+      postgres_main(db, connection);
+    else
+      postgres_forwarded(db, connection, peer);
     close(connection);
     exit(0);
   }

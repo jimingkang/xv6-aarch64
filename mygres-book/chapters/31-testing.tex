@@ -133,8 +133,8 @@ serializable: 400 transfers, 1054 retries
 \end{itemize}
 
 \begin{txtcode}
-raftsim nodes=3 runs=200 confirmed-writes=103582 highest-term=24 ok
-raftsim nodes=5 runs=100 confirmed-writes=60897 highest-term=25 ok
+raftsim nodes=3 runs=200 confirmed-writes=104302 highest-term=27 ok
+raftsim nodes=5 runs=100 confirmed-writes=59739 highest-term=21 ok
 \end{txtcode}
 
 三百段历史用了大约 20 秒。真实的三台机器一天也遇不到这么多次换主。
@@ -143,7 +143,7 @@ raftsim nodes=5 runs=100 confirmed-writes=60897 highest-term=25 ok
 
 \subsection{三个真正的服务进程}
 
-规则对了，搬运的代码还可能错。\file{tools/mygres/cluster.py} 在开发机上启动三套完整的 mygres 服务，各有自己的数据目录。节点之间的连接都经过测试程序里的一个代理，代理可以关掉连接，也可以“连着但不传数据”，后者模拟的是拔掉网线。
+规则对了，搬运的代码还可能错。\file{tools/mygres/cluster.py} 在开发机上启动三套完整的 mygres 服务，各有自己的数据目录。节点之间的连接都经过测试程序里的一个代理，代理可以关掉连接，也可以“连着但不传数据”，后者模拟的是拔掉网线。大多数测试先执行 \code{SET gateway = off}，看的是每台机器自己的行为；名字带 \code{gateway} 的和 \code{chaos} 里的一半客户端不关，看的是转发。
 
 \begin{table}[htbp]
   \centering
@@ -154,13 +154,15 @@ raftsim nodes=5 runs=100 confirmed-writes=60897 highest-term=25 ok
     \toprule
     测试 & 做什么 \\
     \midrule
-    \code{replication} & 主机写 40 行，两台备机都读到；备机拒绝写 \\
+    \code{replication} & 主机写 40 行，两台备机都读到；关掉转发的会话在备机上写被拒绝 \\
+    \code{gateway} & 只连一台备机（第~\ref{sec:gateway} 节）：写 60 行，每写一行马上在同一个会话里查，都查得到；事务的提交、回滚和出错后的状态；一个字符串里多条语句；\code{SET}；建表；扩展协议和预备语句。把主机隔开以后查询照常，写入自己找到新主机，预备语句还能用 \\
+    \code{gateway_primary_dies} & 两个客户端各连一台备机不停地写，中途杀掉主机：它们不用重连，换主以后接着写 \\
     \code{primary_dies} & 杀掉主机，另选出一台，继续写；旧主机回来变成备机并追上 \\
     \code{standby_dies} & 杀掉一台备机，两台继续写，中间做检查点；备机回来追上 \\
     \code{no_majority} & 只剩主机一台：写不进去，旧数据还能读 \\
     \code{partition_closed}、\code{partition_silent} & 把主机和另外两台隔开，连接被关掉，或者连着但不通：多数一侧选出新主机继续写，被隔开的那台上的写入不会被确认；恢复后三台一致 \\
     \code{all_die} & 三台全部杀掉，离线检查每台的文件，全部重启，数据都在 \\
-    \code{chaos} & 三个客户端不停地写，同时随机杀机器、断网，持续 20 秒 \\
+    \code{chaos} & 六个客户端不停地写，三个自己找主机，三个各守着一台机器让它转发；同时随机杀机器、断网，持续 20 秒 \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -168,7 +170,7 @@ raftsim nodes=5 runs=100 confirmed-writes=60897 highest-term=25 ok
 \code{chaos} 用的还是“不变量”和“允许两种答案”的办法。客户端记下每一次写入的结果：成功、失败，或者不知道（错误 \code{08007}，或者连接断了）。结束后三台必须有完全相同的行；成功的一条不能少；失败的一条不能有；不知道的可以有、可以没有，但三台要一致；不能有谁也没写过的行。一次运行的输出是：
 
 \begin{txtcode}
-chaos                ok       22.4 s  93943 writes
+chaos                ok       22.5 s  67827 writes, 31828 of them through a gateway
 \end{txtcode}
 
 为了让测试短一些，开发机上把选举超时从 1 秒改成了 0.3 秒（编译时的 \code{RAFT_ELECTION_US}）。
@@ -178,13 +180,14 @@ chaos                ok       22.4 s  93943 writes
 开发机上的三个进程共用一个内核、一个时钟，网络是本机的回环。\file{tools/mygres/qemu3.py} 再往真实靠一步：启动三台 QEMU，每台运行完整的 xv6，有自己的 SD 卡镜像和自己的网络，互相经过宿主机转发的端口连接。它依次检查：
 
 \begin{enumerate}
-  \item 选出主机；写 20 行，三台都读到；备机拒绝写。
-  \item 关掉主机那台 QEMU，相当于断电：另外两台里选出新主机，再写 20 行；旧主机重新开机后追上。
+  \item 选出主机；写 20 行，三台都读到；关掉转发的会话在备机上写被拒绝。
+  \item 一个会话只连备机：写 20 行，每写一行马上查，都查得到；一个转给主机的事务，回滚后数据不变。
+  \item 关掉主机那台 QEMU，相当于断电：另外两台里选出新主机；连着备机的那个会话不用重连，接着写；再写 19 行；旧主机重新开机后追上。
   \item 冻结主机那台 QEMU，连接还在但没有任何数据，相当于无线网络掉线：换主，写 20 行；放开以后它变成备机并追上，三台再一起写 10 行。
   \item 从串口（不经过网络）问每台的 \code{mygres cluster}，三个位置完全相同。
 \end{enumerate}
 
-在 QEMU 里换主用 1.5 到 6 秒，一次写入 0.35 到 0.4 秒：两次写卡加一次网络往返，而 QEMU 的 SD 卡和 USB 网卡都慢。这些数字只说明模拟器里的情况。
+在 QEMU 里换主用 1 到 6 秒，一次写入 0.13 到 0.4 秒，随开发机当时忙不忙变化：两次写卡加一次网络往返，而 QEMU 的 SD 卡和 USB 网卡都慢。经备机转发并不明显更慢：连着备机的会话“写一行再查一行”，两遍分别用了 0.11 秒和 0.32 秒，同一遍里直接写主机是 0.13 秒和 0.28 秒。这些数字只说明模拟器里的情况。
 
 这个测试跑了十几遍，有两件偶发的事还没有完全弄清，如实记在这里：
 

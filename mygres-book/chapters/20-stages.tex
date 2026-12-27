@@ -34,9 +34,9 @@ PostgreSQL 在语义和计划之间还有一个\textbf{重写}阶段，用来展
 
 \section{简单查询}
 
-主循环收一条消息，处理一条：
+主循环在 \code{serve()} 里，收一条消息，处理一条。循环体是这样的（前面还有一段只在集群里起作用的代码，留到第~\ref{sec:gateway} 节）：
 
-\src{postgres_main}
+\src{main_loop}
 
 \code{Q} 消息里可以有多条用分号隔开的语句，协议规定它们是\textbf{一个}事务，要么全部成功，要么全部不算：
 

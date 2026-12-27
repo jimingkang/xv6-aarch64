@@ -51,6 +51,8 @@ TCP 是字节流，不保留消息边界：一次 \code{read()} 可能只拿到�
 
 \src{read_all}
 
+中间那个 \code{watch} 的循环只在集群里用到（第~\ref{sec:gateway} 节）：对面是另一台机器时，不能无限期地等它。普通客户端的连接上 \code{watch} 是 0，直接进 \code{read()}。
+
 发送时，一条消息的长度要等内容写完才知道。\code{pq_begin()} 先占住 4 个字节的位置，\code{pq_end()} 再回头填上：
 
 \src{pq_begin}

@@ -83,6 +83,7 @@ SET 参数 = 值      SHOW 参数
   \item[运算符，优先级从低到高] \code{OR}；\code{AND}；\code{NOT}；\code{IS NULL}；比较；\code{IN}、\code{BETWEEN}、\code{LIKE}；\code{||}；\code{+ -}；\texttt{* / \%}；负号；\code{::} 类型转换。
   \item[函数] \code{count}、\code{sum}、\code{avg}、\code{min}、\code{max}；\code{length}、\code{octet_length}、\code{lower}、\code{upper}；\code{round}；\code{pg_typeof}、\code{gen_random_uuid}；\code{version}、\code{current_database}、\code{current_schema}、\code{pg_backend_pid}。
   \item[隔离级别] \code{BEGIN ISOLATION LEVEL SERIALIZABLE}，或在 \code{BEGIN} 之后 \code{SET TRANSACTION ISOLATION LEVEL ...}。
+  \item[集群] \code{SHOW cluster} 显示这台机器的角色和三个位置；\code{SET gateway = off} 让这个会话不再把写转给主机（第~\ref{sec:gateway} 节）。
 \end{description}
 
 不支持 JOIN、GROUP BY、子查询、DISTINCT、CASE、DEFAULT、外键、ALTER TABLE、多列索引、RETURNING、SAVEPOINT、\code{now()}，也没有 \code{interval}、\code{json} 和数组类型。\code{CREATE} 和 \code{DROP} 不能放在 \code{BEGIN} 之后。
@@ -122,7 +123,7 @@ SET 参数 = 值      SHOW 参数
   \endhead
   \bottomrule
   \endfoot
-  \code{08007} & 集群：提交途中这台机器不再是主机，这次提交的结果不明 \\
+  \code{08007} & 集群：提交途中这台机器不再是主机，或者语句转给主机以后主机失联，这次提交的结果不明 \\
   \code{08P01} & 客户端发来的消息格式不对 \\
   \code{0A000} & 认得但不支持的功能，如 \code{JOIN}、\code{RETURNING} \\
   \code{22001} & 文本超过 \code{varchar(n)} 或 \code{char(n)} 的长度 \\
@@ -134,7 +135,7 @@ SET 参数 = 值      SHOW 参数
   \code{23502} & \code{NOT NULL} 的列为 NULL \\
   \code{23505} & 主键或唯一索引的值重复 \\
   \code{25001} & 该命令不能在事务中间使用 \\
-  \code{25006} & 在只读事务中修改数据；集群：这台机器是备机 \\
+  \code{25006} & 在只读事务中修改数据；集群：此刻没有主机，或者这台机器是备机而会话关掉了转发 \\
   \code{25P02} & 事务已经失败，只能 \code{ROLLBACK} \\
   \code{28P01} & 用户名或密码错误 \\
   \code{2BP01} & 不能删除主键的索引 \\
@@ -151,6 +152,7 @@ SET 参数 = 值      SHOW 参数
   \code{42P07} & 表或索引已经存在 \\
   \code{53100} & 数据库已满，没有放得下这一行的页，或索引已满 \\
   \code{53200} & 内存不足 \\
+  \code{53300} & 集群：主机上没有空的后端进程来接备机转过去的会话 \\
   \code{54000} & 一行太长，或超过事务大小等上限 \\
   \code{54001} & 表达式嵌套太深 \\
   \code{57P01} & 等待被中断，服务正在停止 \\

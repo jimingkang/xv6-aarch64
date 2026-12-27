@@ -147,9 +147,9 @@ postmaster 的正常状态就是停在 \code{wait(0)} 上。它一返回，就�
 
 backend 不是 postmaster 的直接子进程，postmaster 的 \code{wait()} 等不到它。所以每个连接配一个 monitor，由它等待 backend：
 
-\src{monitor}
+\src{connection_monitor}
 
-backend 正常退出时返回 0，什么都不做。否则 monitor 杀掉 checkpointer，而 checkpointer 是 postmaster 的直接子进程，于是 postmaster 醒来，走重启流程。这是一种很省事的“拉响警报”。
+（\code{peer} 是集群用的：对面不是客户端，而是另一台机器的后端，见第~\ref{sec:gateway} 节。单机时它总是 $-1$。）backend 正常退出时返回 0，什么都不做。否则 monitor 杀掉 checkpointer，而 checkpointer 是 postmaster 的直接子进程，于是 postmaster 醒来，走重启流程。这是一种很省事的“拉响警报”。
 
 \subsection{postmaster 自己死了怎么办}
 

@@ -6,14 +6,14 @@ atomic_claim | storage/shmem.c
 shared_lock | storage/shmem.c
 waiter | mygres.h
 stop_server | postmaster/postmaster.c
-monitor | postmaster/listener.c
+connection_monitor | postmaster/listener.c
 reaper_loop | postmaster/postmaster.c
 run_server_wait | postmaster/postmaster.c | run_server>if(ok){ >> return ok
 restart_loop | postmaster/postmaster.c | run_postmaster
 read_all | libpq/pqcomm.c
 pq_begin | libpq/pqcomm.c
 pq_end | libpq/pqcomm.c
-postgres_main | tcop/postgres.c
+main_loop | tcop/postgres.c | serve>if(type == 'S') >> session.skip = 1; +1
 simple_query | tcop/postgres.c
 tx_fail | access/xact.c
 report_error | tcop/postgres.c
@@ -106,3 +106,6 @@ cluster_committed | replication/cluster.c
 cluster_promote | replication/cluster.c
 cluster_demote | replication/cluster.c
 link_io | replication/cluster.c
+statement_local | tcop/postgres.c
+gw_open | tcop/gateway.c
+cluster_wait_applied | replication/cluster.c

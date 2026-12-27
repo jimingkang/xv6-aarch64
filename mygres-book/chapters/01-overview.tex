@@ -122,6 +122,7 @@ SELECT * FROM users;
      & \file{checkpointer.c} & 检查点进程和定时器 & \ref{ch:checkpoint} \\
     \file{libpq/} & \file{pqcomm.c}、\file{auth.c} & 消息收发、密码登录 & \ref{ch:protocol} \\
     \file{tcop/} & \file{postgres.c} & 查询主循环，管理事务状态 & \ref{ch:stages} \\
+     & \file{gateway.c} & 集群：备机把写转给主机的那条连接 & \ref{ch:cluster} \\
     \file{parser/} & \file{scan.c}、\file{gram.c}、\file{analyze.c} & 词法、语法、语义 & \ref{ch:stages} \\
     \file{executor/} & \file{executor.c}、\file{expr.c} & 选择计划、执行语句、计算表达式 & \ref{ch:plan}--\ref{ch:sort} \\
     \file{catalog/} & \file{catalog.c} & 系统表：有哪些表、列和索引 & \ref{ch:data} \\

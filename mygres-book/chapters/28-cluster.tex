@@ -35,7 +35,7 @@ mygresd 4 &
 mygres: node 1 of 3 is primary, term=4 primary=1 applied-lsn=4944 commit-lsn=4944 log-end=4944
 \end{txtcode}
 
-SQL 客户端可以连任何一台，5432 端口不变（表~\ref{tab:clustersql}）。
+SQL 客户端可以连任何一台，5432 端口不变，读和写都行：备机会把自己做不了的事转给主机（第~\ref{sec:gateway} 节）。表~\ref{tab:clustersql} 是客户端看到的样子。
 
 \begin{table}[htbp]
   \centering
@@ -46,17 +46,18 @@ SQL 客户端可以连任何一台，5432 端口不变（表~\ref{tab:clustersql
     \toprule
     情况 & 结果 \\
     \midrule
-    \code{SHOW transaction_read_only} & 主机返回 \code{off}，备机返回 \code{on}。客户端用它找主机，PostgreSQL 的驱动也是这样找的 \\
-    \code{SHOW cluster} & 一行文字：编号、角色、任期、主机的编号、三个位置 \\
-    在备机上读 & 可以。读到的是已经提交的数据，可能比主机晚一点 \\
-    在备机上写 & 提交时报错 \code{25006}，消息里写着主机是几号 \\
-    主机在提交途中失去了主机的身份 & 错误 \code{08007}：这次提交成没成功不知道，客户端要自己查 \\
-    这台机器刚启动，还没有和主机对上 & 错误 \code{57P03}，读写都不行 \\
+    \code{SHOW cluster} & 一行文字：这台机器的编号、角色、任期、主机的编号、三个位置 \\
+    在备机上读 & 在这台机器上执行。读到的是已经提交的数据，可能比主机晚一点；这个会话自己写过的一定读得到 \\
+    在备机上写 & 转给主机执行 \\
+    集群此刻没有主机，等了三个选举周期还没有 & 错误 \code{25006} \\
+    主机在提交途中失去了主机的身份，或者语句转过去以后主机失联 & 错误 \code{08007}：这次提交成没成功不知道，客户端要自己查 \\
+    这台机器刚启动，还没有和主机对上，主机也找不到 & 错误 \code{57P03} 或 \code{25006} \\
+    \code{SET gateway = off} 之后 & 这个会话不再转发：备机上写得到 \code{25006}，\code{SHOW transaction_read_only} 在备机上是 \code{on}（PostgreSQL 的驱动用它找主机） \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-备机拒绝写的检查在 \code{tx_commit()} 里，和单机时的其他检查排在一起：
+先不管转发，看一台机器自己。备机不能写，这个检查在 \code{tx_commit()} 里，和单机时的其他检查排在一起：
 
 \src{standby_check}
 
@@ -268,12 +269,112 @@ writer 不保存“要发什么”的队列。它每次醒来都看一遍共享�
 
 备机在等存储卡写完的时候不能应答新的记录，而卡慢的时候，一次 \code{fsync()} 可能比心跳的间隔还长。为了不让主机误以为它不见了，writer 每五分之一个选举周期发一个 \code{MSG_PING}，带着自己的任期；主机收到同一任期的 ping，就算听到了这台机器。
 
+\section{网关：每台机器都接所有语句}
+\label{sec:gateway}
+
+到这里为止，客户端得自己找主机：写到备机上得到 \code{25006}，换了主机还要重新找。这件事可以由备机代劳。现在每台机器都是\textbf{网关}：客户端连哪一台都行，读和写都发给它，它来决定每条语句在哪里执行（表~\ref{tab:gatewayroute}）。
+
+\begin{table}[htbp]
+  \centering
+  \caption{客户端连的是备机时，语句在哪里执行}
+  \label{tab:gatewayroute}
+  \small
+  \begin{tabularx}{\linewidth}{@{}Xl@{}}
+    \toprule
+    语句 & 在哪里执行 \\
+    \midrule
+    \code{SELECT}（不带 \code{FOR UPDATE}）、\code{SHOW}、\code{SET}、\code{EXPLAIN} & 这台备机 \\
+    \code{BEGIN READ ONLY} 开始的事务 & 这台备机 \\
+    \code{INSERT}、\code{UPDATE}、\code{DELETE}、建表删表、\code{SELECT ... FOR UPDATE} & 主机 \\
+    \code{BEGIN} 到 \code{COMMIT} 之间的所有语句，包括里面的查询 & 主机 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+所以\textbf{读是分散的}：客户端平均地连到三台机器上，查询就由三台分担。\textbf{写只有主机能做}，备机替客户端转过去。判断一条语句能不能留在本机，只看解析出来的语句种类：
+
+\src{statement_local}
+
+\subsection{转发}
+
+备机上服务这个客户端的后端进程，向主机的节点端口（传日志的那个端口）另开一条 TCP 连接，第一条消息的类型是 \code{MSG_SQL}，意思是“这不是日志连接，是一个会话”。主机的 acceptor 看到它，就像 listener 对待客户端那样，为它起一个后端进程，只是不用登录——客户端已经在备机上登录过了。之后这条连接上跑的就是 PostgreSQL 协议：备机把客户端的消息原样发过去，把主机的回答原样发回客户端（图~\ref{fig:gateway}）。连接一直留着，这个客户端以后的写入都走它。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm,y=1mm]
+    \node[box,text width=22mm] (cl) at (0,4) {客户端};
+    \node[gbox,text width=46mm,minimum height=34mm] (sb) at (58,0) {};
+    \node[lab] at (58,13.5) {1 号机（备机）};
+    \node[hbox,text width=36mm] (be) at (58,4) {后端进程\\决定语句去哪里};
+    \node[box,text width=36mm,fill=white] (pg) at (58,-9.5) {本机的页面};
+    \node[gbox,text width=46mm,minimum height=34mm] (pr) at (128,0) {};
+    \node[lab] at (128,13.5) {0 号机（主机）};
+    \node[hbox,text width=36mm] (fb) at (128,4) {后端进程\\执行、写日志、等多数};
+    \node[box,text width=36mm,fill=white] (pp) at (128,-9.5) {页面和日志};
+    \draw[arr] (cl) -- node[lab,above] {5432} (be);
+    \draw[arr] (be) -- node[lab,above] {5433，写和事务} (fb);
+    \draw[arr] (be) -- node[lab,right] {读} (pg);
+    \draw[arr] (fb) -- (pp);
+    \draw[darr] (pp.south) -- ++(0,-8) -| node[lab,pos=0.25,below] {日志复制过来，备机的页面跟上} (pg.south);
+  \end{tikzpicture}
+  \caption{备机作为网关：读在本机做，写和事务转给主机的一个后端进程}
+  \label{fig:gateway}
+\end{figure}
+
+\code{gw_open()} 负责让这条连接可用。主机可能刚换过，也可能正在选：
+
+\src{gw_open}
+
+返回 1 的情形是：这台机器自己刚刚当上了主机，语句就在本机执行。
+
+\subsection{读到自己刚写的数据}
+
+写在主机上提交了，备机要晚一点才知道。如果客户端紧接着在备机上查询，可能查不到自己刚写的那一行——对用户来说这像是数据丢了。
+
+办法是让会话记住“我看见主机提交到了哪里”。主机那边的后端每次回答完，在 \code{ReadyForQuery} 之前多发一条私有的消息，带着它的 \code{raft.commit}；这个事务的记录一定在这个位置之下。备机上的会话把它记在 \code{gw.seen} 里，下一次要在本机查询之前，先等本机的页面追到这个位置：
+
+\src{cluster_wait_applied}
+
+等待用的还是第~\ref{ch:wal} 章里组提交的那个 \code{waiters[]}，多了一种等的东西。备机的 reader 每应用一条记录就叫醒够数的会话；ticker 每一拍把所有等着的都叫醒一次，让它们看看是不是等得太久了。等了一个选举周期还没追上（这台备机多半和主机断开了），这条查询就也交给主机。
+
+为了让备机追得快，Raft 那边也改了一行：主机的提交位置一前进，就立刻通知备机，而不是等下一批记录或者下一次心跳顺便带过去（\code{raft_send_due()} 里的 \code{sent_commit[]}）。
+
+\subsection{事务、设置和预备语句}
+
+会话有状态，而现在一个会话有两半，一半在备机，一半在主机。三样东西要对齐。
+
+\begin{itemize}
+  \item \textbf{事务。}\code{BEGIN} 转给主机以后，到 \code{COMMIT} 或 \code{ROLLBACK} 为止，所有语句都转过去——事务里的查询要看到这个事务自己没提交的改动，只有主机有。\code{ReadyForQuery} 里那个表示“空闲 / 在事务中 / 事务已失败”的字母，也用主机的。
+  \item \textbf{设置。}\code{SET default_transaction_isolation} 在本机执行。下一次转发之前，备机用一条私有消息把隔离级别和只读设置告诉主机那边的会话。反过来，在转给主机的事务里执行的 \code{SET}，主机回答成功以后本机也照做一遍。
+  \item \textbf{预备语句。}扩展协议的消息（\code{Parse}、\code{Bind}、\code{Execute} 等）先攒着，到 \code{Sync} 或 \code{Flush} 再整批决定去向。预备语句的文本记在备机这一侧，并且标着主机那边的会话有没有它；主机那边没有而这一批又要用，备机就先替客户端补发一个 \code{Parse}，回答不传给客户端。换了主机，新的会话里什么都没有，也是这样补上，客户端不用重新准备。
+\end{itemize}
+
+\subsection{主机换了，或者没了声音}
+
+没有打开的事务时，换主对客户端几乎是透明的：下一条语句发现连接断了或者主机不是原来那台，\code{gw_open()} 就连新的主机；集群正在选主，就等一会儿，最长三个选举周期。
+
+如果语句发到了一台刚刚让位的旧主机，它会回答 \code{25006}：“我已经不是主机了”。这个回答说明那边什么也没提交。当这一批只有一条语句、回答还一个字节都没有发给客户端时，备机把它悄悄丢掉，换到新主机重做一遍。多条语句的字符串里可能夹着 \code{COMMIT}，前一半也许已经提交了，就不能重做，错误原样交给客户端。
+
+最麻烦的是语句已经发出去、回答还没回来，主机没了声音。这时候不知道它提交了没有。备机不会一直等：读主机的回答时每半秒看一次两台机器之间的日志连接，如果它已经被判定为断开（3 个选举周期没有消息），就向客户端报 \code{08007}，和主机自己在提交途中让位时报的一样——结果不明，客户端自己查。
+
+反过来，主机上那个替别人干活的后端也不能一直等。对面的备机断了电，它手里可能还有一个打开的事务，占着行锁。所以它读下一条消息时用同样的办法看着日志连接，对方失联就结束，事务回滚。
+
+这两处都需要“等套接字，但只等一会儿”。xv6 的 \code{poll()} 带超时的时候是睡在时钟上的，每 100 毫秒才看一次，那样每条转发的语句都要多等几十毫秒。所以内核也改了一处：套接字上一有动静就叫醒 \code{poll()}（\file{kernel/fs/epoll.c} 里的 \code{poll_wait}），不用等下一个时钟节拍。
+
+\code{SET gateway = off} 把这个会话的转发关掉。这时备机像本章开头那样自己拒绝写入，问它 \code{SHOW transaction_read_only}，备机回答的是 \code{on}。测试用它来单独检查某一台机器。
+
+\subsection{这还不是按哈希分写}
+
+现在只有一组日志、一个主机，所有写入最终都在同一台机器上提交。网关省掉的是客户端找主机的麻烦，分散的是读。要让写也分散到不同的机器，得先有第~\ref{ch:shards} 章的分片：每个分片有自己的日志和自己的主机，网关算出 \code{哈希(主键) \% 桶数}，查出这个桶属于哪个分片，再转给那个分片的主机。转发这一层到时候可以原样用上，要换的只是“转给谁”这一步。
+
 \section{现在的限制}
 
 \begin{itemize}
   \item \textbf{一台机器的存储卡丢了，不能自动重建。}没有做“把整个 \file{main.db} 传给落后太多的机器”（Raft 论文里的快照）。要恢复它，得停掉一台备机，把它的 \file{data/} 目录整个拷过去，再用 \code{mygres cluster} 写上新的编号。相应地，一台机器长期停机，其他机器的日志会一直增长。
   \item \textbf{成员是固定的。}加减机器要全部停下来重写配置。
   \item \textbf{备机上读到的可能是稍旧的数据。}被隔开的旧主机在让位之前（最长一个选举周期，默认 1 秒）也可能回答旧数据。写入不受影响。
+  \item \textbf{写没有分散。}网关把写转给唯一的主机，分散的只有读。一个经备机写过数据的客户端，在主机上也占一个后端进程；两边加起来每台机器最多 12 个。
+  \item \textbf{节点端口不验证身份。}能连到 5433 端口的机器既能冒充节点，也能不登录就执行 SQL。这个端口只能开在集群内部的网络上。
   \item \textbf{提交更慢。}等的是多数机器的 \code{fsync()}，比单机多一次网络往返。
   \item \textbf{只在模拟器里验证过。}开发机上的三个进程和三台 QEMU 里的 xv6 都测过（第~\ref{ch:testing} 章），树莓派实板上还没有。
 \end{itemize}
