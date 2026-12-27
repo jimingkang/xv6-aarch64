@@ -1,0 +1,286 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 1180 1060" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+    <marker id="arrR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/>
+    </marker>
+    <marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1e8449"/>
+    </marker>
+    <style>
+      text { white-space: pre; }
+      .mono { font-family: Menlo, Consolas, "PingFang SC", monospace; font-size: 11px; }
+      .note { font-size: 11px; fill: #666; }
+      .bold { font-weight: bold; }
+      .red { fill: #c0392b; }
+      .green { fill: #1e8449; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1180" height="1060" fill="#ffffff"/>
+
+  <text x="20" y="30" font-size="17" font-weight="bold" fill="#222">xv6 ksync 与 Linux futex：锁的状态放在哪、什么时候进内核、一次叫醒几个</text>
+
+  <!-- ================= Panel (a) xv6 ksync ================= -->
+  <text x="20" y="58" font-size="15" font-weight="bold" fill="#222">(a) xv6 ksync：整个对象在内核里，每次操作都是系统调用</text>
+
+  <!-- user band -->
+  <rect x="20" y="70" width="560" height="220" rx="8" fill="#eaf2fb" stroke="#2c6fb7"/>
+  <text x="32" y="88" font-weight="bold" fill="#2c6fb7">用户态 EL0</text>
+
+  <rect x="40" y="96" width="252" height="186" rx="6" fill="#ffffff" stroke="#2c6fb7"/>
+  <text x="50" y="114" class="bold">进程 A（pid 7）</text>
+  <text x="50" y="134" class="mono">mutex_t m = 0x0103   // 句柄</text>
+  <text x="50" y="152" class="mono">mutex_lock(&amp;m)</text>
+  <text x="50" y="168" class="mono">  → sync_wait(0x0103)</text>
+  <text x="50" y="184" class="mono">    svc #0  ①</text>
+  <text x="160" y="184" class="red" font-size="11">← 每次都陷入</text>
+  <text x="50" y="204" class="mono" fill="#888">  … 临界区 …</text>
+  <text x="50" y="224" class="mono">mutex_unlock(&amp;m)</text>
+  <text x="50" y="240" class="mono">  → sync_signal(0x0103, 1)</text>
+  <text x="50" y="256" class="mono">    svc #0  ③</text>
+  <text x="50" y="275" class="note">用户内存里只有句柄，没有锁状态</text>
+
+  <rect x="308" y="96" width="252" height="186" rx="6" fill="#ffffff" stroke="#2c6fb7"/>
+  <text x="318" y="114" class="bold">进程 B（pid 8，A fork 出来）</text>
+  <text x="318" y="134" class="mono">mutex_t m = 0x0103   // 继承</text>
+  <text x="318" y="152" class="mono">mutex_lock(&amp;m)</text>
+  <text x="318" y="168" class="mono">  → sync_wait(0x0103)</text>
+  <text x="318" y="184" class="mono">    svc #0  ②</text>
+  <text x="428" y="184" class="red" font-size="11">→ 进内核睡</text>
+  <text x="318" y="204" class="mono" fill="#888">  （值为 0，A 还拿着）</text>
+  <text x="318" y="258" class="note">句柄全局有效：</text>
+  <text x="318" y="275" class="note">任何进程知道这个整数就能操作它</text>
+
+  <!-- boundary -->
+  <line x1="20" y1="298" x2="580" y2="298" stroke="#999" stroke-dasharray="6,4"/>
+  <rect x="184" y="290" width="232" height="16" fill="#ffffff"/>
+  <text x="300" y="302" text-anchor="middle" fill="#c0392b" font-size="11">每次 lock / unlock：svc #0，EL0 → EL1</text>
+  <line x1="120" y1="282" x2="120" y2="316" stroke="#c0392b" stroke-width="1.5" marker-end="url(#arrR)"/>
+  <line x1="440" y1="282" x2="440" y2="316" stroke="#c0392b" stroke-width="1.5" marker-end="url(#arrR)"/>
+
+  <!-- kernel band -->
+  <rect x="20" y="306" width="560" height="334" rx="8" fill="#fdf3e6" stroke="#c97a12"/>
+
+  <rect x="40" y="318" width="520" height="40" rx="5" fill="#ffffff" stroke="#c97a12"/>
+  <text x="50" y="334" class="mono">syscall() 分派 → sys_sync_wait / sys_sync_signal（sysproc.c）</text>
+  <text x="50" y="350" class="mono">  → ksync_wait / ksync_signal（kernel/core/sync.c）</text>
+  <text x="572" y="634" text-anchor="end" font-weight="bold" fill="#c97a12">内核 EL1</text>
+
+  <!-- synctable -->
+  <rect x="40" y="368" width="252" height="248" rx="6" fill="#ffffff" stroke="#c97a12"/>
+  <text x="50" y="388" class="bold">synctable（全局，NSYNC = 64 槽）</text>
+  <g font-size="10" text-anchor="middle">
+    <rect x="52" y="398" width="24" height="20" fill="#f4f4f4" stroke="#999"/><text x="64" y="412">0</text>
+    <rect x="78" y="398" width="24" height="20" fill="#f4f4f4" stroke="#999"/><text x="90" y="412">1</text>
+    <rect x="104" y="398" width="24" height="20" fill="#ffd8a8" stroke="#c97a12" stroke-width="1.5"/><text x="116" y="412" font-weight="bold">2</text>
+    <rect x="130" y="398" width="24" height="20" fill="#f4f4f4" stroke="#999"/><text x="142" y="412">3</text>
+    <rect x="156" y="398" width="24" height="20" fill="#f4f4f4" stroke="#999"/><text x="168" y="412">4</text>
+    <rect x="182" y="398" width="24" height="20" fill="#f4f4f4" stroke="#999"/><text x="194" y="412">5</text>
+    <rect x="208" y="398" width="24" height="20" fill="#f4f4f4" stroke="#999"/><text x="220" y="412">…</text>
+    <rect x="234" y="398" width="24" height="20" fill="#f4f4f4" stroke="#999"/><text x="246" y="412">63</text>
+  </g>
+  <text x="50" y="436" font-size="11">0x0103 → 槽 = 0x03 − 1 = 2，代数 = 1</text>
+
+  <rect x="52" y="446" width="228" height="160" rx="4" fill="#fffaf2" stroke="#c97a12"/>
+  <text x="62" y="464" class="mono bold">struct ksync  o = object[2]</text>
+  <text x="62" y="482" class="mono">lock        spinlock（关中断）</text>
+  <text x="62" y="498" class="mono">type        SYNC_MUTEX</text>
+  <text x="62" y="514" class="mono">value       0（已被拿走）</text>
+  <text x="62" y="530" class="mono">owner       7（pid）</text>
+  <text x="62" y="546" class="mono">waiters     2</text>
+  <text x="62" y="562" class="mono">generation  1</text>
+  <text x="62" y="586" class="note">getobject() 校验代数，</text>
+  <text x="62" y="600" class="note">返回时已持有 o-&gt;lock</text>
+
+  <!-- proc table -->
+  <rect x="308" y="368" width="252" height="248" rx="6" fill="#ffffff" stroke="#c97a12"/>
+  <text x="318" y="388" class="bold">proc[NPROC]：sleep / wakeup</text>
+  <g class="mono">
+    <rect x="318" y="398" width="232" height="20" fill="#f4f4f4" stroke="#bbb"/>
+    <text x="324" y="412">pid 7   RUNNING   （持有者）</text>
+    <rect x="318" y="420" width="232" height="20" fill="#ffd8a8" stroke="#c97a12"/>
+    <text x="324" y="434">pid 8   SLEEPING  chan = o</text>
+    <rect x="318" y="442" width="232" height="20" fill="#ffd8a8" stroke="#c97a12"/>
+    <text x="324" y="456">pid 9   SLEEPING  chan = o</text>
+    <rect x="318" y="464" width="232" height="20" fill="#f4f4f4" stroke="#bbb"/>
+    <text x="324" y="478">pid 12  SLEEPING  chan = &amp;ticks</text>
+    <rect x="318" y="486" width="232" height="20" fill="#f4f4f4" stroke="#bbb"/>
+    <text x="324" y="500">…  共 NPROC 项，逐个看</text>
+  </g>
+  <text x="318" y="526" class="mono">ksync_wait:  while(value == 0)</text>
+  <text x="318" y="542" class="mono">               sleep(o, &amp;o-&gt;lock)</text>
+  <text x="318" y="558" class="mono">ksync_signal: value = 1; wakeup(o)</text>
+  <text x="318" y="584" font-size="11" class="red">wakeup 扫完整张表，chan == o 的</text>
+  <text x="318" y="600" font-size="11" class="red">全部置 RUNNABLE → 惊群，醒来再抢</text>
+
+  <line x1="280" y1="490" x2="316" y2="440" stroke="#c97a12" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- ================= Panel (b) Linux futex ================= -->
+  <text x="600" y="58" font-size="15" font-weight="bold" fill="#222">(b) Linux futex：锁字在用户内存，只有争用才进内核</text>
+
+  <rect x="600" y="70" width="560" height="220" rx="8" fill="#eaf2fb" stroke="#2c6fb7"/>
+  <text x="612" y="88" font-weight="bold" fill="#2c6fb7">用户态 EL0（glibc pthread_mutex）</text>
+
+  <rect x="620" y="96" width="260" height="118" rx="6" fill="#ffffff" stroke="#2c6fb7"/>
+  <text x="630" y="114" class="bold">线程/进程 A（先到）</text>
+  <text x="630" y="134" class="mono">lock:   CAS(&amp;w, 0 → 1)  ✓</text>
+  <text x="630" y="150" class="mono green">        ← 0 次系统调用</text>
+  <text x="630" y="170" class="mono">unlock: xchg(&amp;w, 0)</text>
+  <text x="630" y="186" class="mono">  旧值 1 → 结束，不进内核</text>
+  <text x="630" y="202" class="mono">  旧值 2 → futex(&amp;w, WAKE, 1)</text>
+
+  <rect x="896" y="96" width="244" height="118" rx="6" fill="#ffffff" stroke="#2c6fb7"/>
+  <text x="906" y="114" class="bold">线程/进程 B（后到）</text>
+  <text x="906" y="134" class="mono">lock: CAS(&amp;w, 0 → 1)  ✗</text>
+  <text x="906" y="150" class="mono">      xchg(&amp;w, 2) 标“有人等”</text>
+  <text x="906" y="170" class="mono">      futex(&amp;w, WAIT, 2)</text>
+  <text x="906" y="186" class="mono red">      → 进内核睡</text>
+  <text x="906" y="202" class="mono">醒来：xchg(&amp;w, 2) 再试</text>
+
+  <rect x="660" y="224" width="440" height="58" rx="6" fill="#fffbe6" stroke="#b7950b" stroke-width="1.5"/>
+  <text x="672" y="241" class="bold">锁字 w：用户内存里的一个 int</text>
+  <text x="868" y="241" class="note">线程：同一地址空间；进程：MAP_SHARED</text>
+  <g font-size="11" text-anchor="middle">
+    <rect x="672" y="250" width="100" height="24" fill="#f4f4f4" stroke="#999"/><text x="722" y="266">0  未锁</text>
+    <rect x="780" y="250" width="140" height="24" fill="#f4f4f4" stroke="#999"/><text x="850" y="266">1  已锁，没人等</text>
+    <rect x="928" y="250" width="160" height="24" fill="#ffd8a8" stroke="#c97a12" stroke-width="1.5"/><text x="1008" y="266" font-weight="bold">2  已锁，可能有人等</text>
+  </g>
+  <line x1="700" y1="214" x2="700" y2="223" stroke="#1e8449" stroke-width="1.5" marker-end="url(#arrG)"/>
+  <line x1="1060" y1="214" x2="1060" y2="223" stroke="#1e8449" stroke-width="1.5" marker-end="url(#arrG)"/>
+
+  <!-- boundary -->
+  <line x1="600" y1="298" x2="1160" y2="298" stroke="#999" stroke-dasharray="6,4"/>
+  <rect x="770" y="290" width="220" height="16" fill="#ffffff"/>
+  <text x="880" y="302" text-anchor="middle" fill="#c0392b" font-size="11">只有争用时才 futex()：EL0 → EL1</text>
+  <line x1="1120" y1="214" x2="1120" y2="316" stroke="#c0392b" stroke-width="1.5" marker-end="url(#arrR)"/>
+
+  <!-- kernel band -->
+  <rect x="600" y="306" width="560" height="334" rx="8" fill="#fdf3e6" stroke="#c97a12"/>
+  <rect x="620" y="318" width="520" height="40" rx="5" fill="#ffffff" stroke="#c97a12"/>
+  <text x="630" y="334" class="mono">sys_futex(uaddr, op, val) → futex_wait / futex_wake（kernel/futex/）</text>
+  <text x="630" y="350" font-size="11" fill="#666">内核不存锁的状态，只记录“谁在这个地址上等”；没人等时内核里什么都没有</text>
+  <text x="1152" y="634" text-anchor="end" font-weight="bold" fill="#c97a12">内核 EL1</text>
+
+  <!-- hash table -->
+  <rect x="620" y="368" width="284" height="248" rx="6" fill="#ffffff" stroke="#c97a12"/>
+  <text x="630" y="388" class="bold">futex_queues[]：全局哈希表</text>
+  <text x="630" y="404" font-size="11" fill="#666">key → 桶；每桶一把 spinlock + 等待链</text>
+  <g font-size="11">
+    <rect x="632" y="414" width="60" height="22" fill="#f4f4f4" stroke="#999"/><text x="662" y="429" text-anchor="middle">桶 0</text>
+    <rect x="632" y="442" width="60" height="22" fill="#ffd8a8" stroke="#c97a12" stroke-width="1.5"/><text x="662" y="457" text-anchor="middle" font-weight="bold">桶 h</text>
+    <rect x="632" y="470" width="60" height="22" fill="#f4f4f4" stroke="#999"/><text x="662" y="485" text-anchor="middle">桶 k</text>
+    <rect x="632" y="498" width="60" height="22" fill="#f4f4f4" stroke="#999"/><text x="662" y="513" text-anchor="middle">…</text>
+
+    <rect x="708" y="442" width="86" height="22" rx="3" fill="#ffd8a8" stroke="#c97a12"/><text x="751" y="457" text-anchor="middle" class="mono">futex_q(B)</text>
+    <rect x="808" y="442" width="86" height="22" rx="3" fill="#ffd8a8" stroke="#c97a12"/><text x="851" y="457" text-anchor="middle" class="mono">futex_q(C)</text>
+    <rect x="708" y="470" width="86" height="22" rx="3" fill="#f4f4f4" stroke="#999"/><text x="751" y="485" text-anchor="middle" class="mono">futex_q(D)</text>
+  </g>
+  <line x1="692" y1="453" x2="706" y2="453" stroke="#555" marker-end="url(#arr)"/>
+  <line x1="794" y1="453" x2="806" y2="453" stroke="#555" marker-end="url(#arr)"/>
+  <line x1="692" y1="481" x2="706" y2="481" stroke="#555" marker-end="url(#arr)"/>
+  <text x="802" y="485" class="note">别的地址</text>
+
+  <text x="630" y="544" font-size="11" class="bold">key（选桶，并比对身份）</text>
+  <text x="630" y="562" font-size="11">私有：(mm, 虚拟地址)</text>
+  <text x="630" y="578" font-size="11">共享：(inode 或匿名页, 页内偏移)</text>
+  <text x="630" y="598" class="note">两个进程虚拟地址不同，key 仍相同</text>
+
+  <!-- primitives -->
+  <rect x="916" y="368" width="224" height="248" rx="6" fill="#ffffff" stroke="#c97a12"/>
+  <text x="926" y="388" class="bold">只有两个原语</text>
+  <text x="926" y="410" class="mono bold">FUTEX_WAIT(uaddr, 2)</text>
+  <text x="926" y="428" font-size="11">① 算 key，锁桶</text>
+  <text x="926" y="444" font-size="11">② 在锁里重读 *uaddr：</text>
+  <text x="926" y="460" font-size="11">    ≠ 2 → EAGAIN（不丢唤醒）</text>
+  <text x="926" y="476" font-size="11">③ 挂上 futex_q，放锁，睡</text>
+  <text x="926" y="502" class="mono bold">FUTEX_WAKE(uaddr, 1)</text>
+  <text x="926" y="520" font-size="11">锁桶，在链上找 key 相同的，</text>
+  <text x="926" y="536" font-size="11">只叫醒 1 个</text>
+  <text x="926" y="562" font-size="11" class="green">其余等待者继续睡：不惊群，</text>
+  <text x="926" y="578" font-size="11" class="green">也不用扫进程表</text>
+  <text x="926" y="602" class="note">PI / robust / requeue 是变种</text>
+
+
+  <!-- ================= Panel (c) timeline ================= -->
+  <text x="20" y="664" font-size="15" font-weight="bold" fill="#222">(c) 一次无争用的 lock + unlock，时间花在哪（示意，不按比例）</text>
+
+  <text x="20" y="696" class="bold">xv6 ksync</text>
+  <g font-size="10" text-anchor="middle">
+    <rect x="130" y="680" width="96" height="26" fill="#f5b7b1" stroke="#c0392b"/><text x="178" y="697">svc 陷入、存现场</text>
+    <rect x="226" y="680" width="190" height="26" fill="#ffd8a8" stroke="#c97a12"/><text x="321" y="697">分派 → getobject：acquire(o-&gt;lock)</text>
+    <rect x="416" y="680" width="40" height="26" fill="#f5b7b1" stroke="#c0392b"/><text x="436" y="697">eret</text>
+    <rect x="456" y="680" width="150" height="26" fill="#eeeeee" stroke="#999"/><text x="531" y="697">临界区（用户代码）</text>
+    <rect x="606" y="680" width="66" height="26" fill="#f5b7b1" stroke="#c0392b"/><text x="639" y="697">svc 陷入</text>
+    <rect x="672" y="680" width="230" height="26" fill="#ffd8a8" stroke="#c97a12"/><text x="787" y="697">ksync_signal：加锁 + wakeup 扫 NPROC</text>
+    <rect x="902" y="680" width="40" height="26" fill="#f5b7b1" stroke="#c0392b"/><text x="922" y="697">eret</text>
+  </g>
+  <text x="956" y="698" class="red bold">2 次系统调用</text>
+
+  <text x="20" y="738" class="bold">Linux futex</text>
+  <g font-size="10" text-anchor="middle">
+    <rect x="130" y="722" width="40" height="26" fill="#abebc6" stroke="#1e8449"/><text x="150" y="739">CAS</text>
+    <rect x="170" y="722" width="150" height="26" fill="#eeeeee" stroke="#999"/><text x="245" y="739">临界区（用户代码）</text>
+    <rect x="320" y="722" width="40" height="26" fill="#abebc6" stroke="#1e8449"/><text x="340" y="739">xchg</text>
+  </g>
+  <text x="374" y="740" class="green bold">2 条原子指令，0 次系统调用</text>
+  <text x="20" y="770" class="note">AArch64 上 CAS / xchg 是 ldaxr/stlxr 循环，ARMv8.1 LSE 上是一条 casa / swpal。争用时 futex 也要进内核，但只有等待和唤醒那一下。</text>
+
+  <!-- ================= Panel (d) table ================= -->
+  <text x="20" y="800" font-size="15" font-weight="bold" fill="#222">(d) 逐项对照</text>
+  <g font-size="11">
+    <rect x="20" y="810" width="1140" height="24" fill="#e8e8e8"/>
+    <text x="30" y="827" font-weight="bold">项目</text>
+    <text x="210" y="827" font-weight="bold">xv6 ksync（kernel/core/sync.c）</text>
+    <text x="690" y="827" font-weight="bold">Linux futex + glibc</text>
+
+    <rect x="20" y="834" width="1140" height="24" fill="#ffffff"/>
+    <text x="30" y="851">锁的状态放在哪</text>
+    <text x="210" y="851">内核 synctable[64]，用户只拿一个句柄</text>
+    <text x="690" y="851">用户内存里的一个 int；内核只记等待者</text>
+
+    <rect x="20" y="858" width="1140" height="24" fill="#f7f7f7"/>
+    <text x="30" y="875">无争用 lock + unlock</text>
+    <text x="210" y="875" class="red">2 次系统调用</text>
+    <text x="690" y="875" class="green">2 条原子指令，0 次系统调用</text>
+
+    <rect x="20" y="882" width="1140" height="24" fill="#ffffff"/>
+    <text x="30" y="899">等待者排在哪</text>
+    <text x="210" y="899">进程表里 chan == o 的进程（没有队列）</text>
+    <text x="690" y="899">哈希桶里按 key 挂的 futex_q 链</text>
+
+    <rect x="20" y="906" width="1140" height="24" fill="#f7f7f7"/>
+    <text x="30" y="923">一次叫醒几个</text>
+    <text x="210" y="923" class="red">wakeup(o) 全部叫醒，醒来再抢（惊群，不保证先来先得）</text>
+    <text x="690" y="923">FUTEX_WAKE(n)，mutex 用 n = 1</text>
+
+    <rect x="20" y="930" width="1140" height="24" fill="#ffffff"/>
+    <text x="30" y="947">怎么防丢唤醒</text>
+    <text x="210" y="947">持 o-&gt;lock 检查值；sleep 先拿 p-&gt;lock 再放 o-&gt;lock</text>
+    <text x="690" y="947">持桶锁重读 *uaddr，值变了就不睡</text>
+
+    <rect x="20" y="954" width="1140" height="24" fill="#f7f7f7"/>
+    <text x="30" y="971">跨进程共享</text>
+    <text x="210" y="971">句柄全局有效，fork 前创建即可；无名字、无权限检查</text>
+    <text x="690" y="971">锁字放进 MAP_SHARED / shm_open，key 按页算</text>
+
+    <rect x="20" y="978" width="1140" height="24" fill="#ffffff"/>
+    <text x="30" y="995">持有者死掉</text>
+    <text x="210" y="995">等待者一直睡，直到被 kill；对象也不回收</text>
+    <text x="690" y="995">robust 锁：内核置 OWNER_DIED，下一个加锁者得到 EOWNERDEAD</text>
+
+    <rect x="20" y="1002" width="1140" height="24" fill="#f7f7f7"/>
+    <text x="30" y="1019">优先级反转</text>
+    <text x="210" y="1019">不处理</text>
+    <text x="690" y="1019">PI futex：FUTEX_LOCK_PI → rt_mutex 提升持有者优先级</text>
+
+    <rect x="20" y="1026" width="1140" height="24" fill="#ffffff"/>
+    <text x="30" y="1043">对象数量</text>
+    <text x="210" y="1043">最多 64 个，进程退出不自动释放</text>
+    <text x="690" y="1043">只受内存限制</text>
+  </g>
+  <line x1="200" y1="810" x2="200" y2="1050" stroke="#ccc"/>
+  <line x1="680" y1="810" x2="680" y2="1050" stroke="#ccc"/>
+  <rect x="20" y="810" width="1140" height="240" fill="none" stroke="#999"/>
+</svg>

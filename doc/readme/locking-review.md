@@ -698,6 +698,10 @@ Linux 的做法是：拷贝时禁止缺页（`pagefault_disable` + `copy_from_us
 
 这些对象是给示例程序用的，问题不急，但如果要拿它做 pthread mutex，至少要补上“只唤醒一个”和“持有者退出时释放”。
 
+下图把 ksync 和 Linux futex 并排画出来：
+
+![ksync 与 Linux futex 对比](images/ksync-vs-futex.svg)
+
 ### 7.7 这一轮里做得对的地方
 
 - **`fdget` 和 Linux 一样处理共享的 fd 表**（`kernel/fs/fdtable.c:165-185`）：fd 表只属于自己时直接返回指针，共享时（`CLONE_FILES`）给文件加一个引用，系统调用返回后统一释放。所以一个线程 `read(fd)` 时，另一个线程 `close(fd)` 不会造成 use-after-free。
