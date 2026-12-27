@@ -80,8 +80,8 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 
 | 原语 | 实现 | 语义要点 | 对应 Linux |
 |---|---|---|---|
-| `struct spinlock` | `include/kernel/spinlock.h:5-11`，`kernel/core/spinlock.c` | `acquire` `:21-47`：`push_off` → `holding` 自检，递归就 panic → `sevl; wfe; ldaxrb; stxrb` 的 test-and-set → 记录 `lk->cpu`。`release` `:50-72`：`__sync_lock_release`（stlrb）后 `pop_off` | 相当于处处 `spin_lock_irqsave`。Linux 的 `spin_lock` 只关抢占，`_bh` 关软中断，`_irqsave` 才关硬中断 |
-| `push_off/pop_off` | `spinlock.c:88-110` | 可嵌套地关中断，`intena` 记录最外层进入前的中断状态。`sched()` 要求 `noff == 1`（`proc.c:1865`） | `local_irq_save` 加 `preempt_count` 的混合 |
+| `struct spinlock` | `include/kernel/spinlock.h:5-11`，`kernel/core/spinlock.c` | `acquire` `:21-47`：`push_off` → `holding` 自检，递归就 panic → `sevl; wfe; ldaxrb; stxrb` 的 test-and-set → 记录 `lk->cpu`。`release` `:50-72`：`dmb ish` 后 `__sync_lock_release`（编译成 `stlr wzr`）写 0，再 `pop_off` | 相当于处处 `spin_lock_irqsave`。Linux 的 `spin_lock` 只关抢占，`_bh` 关软中断，`_irqsave` 才关硬中断 |
+| `push_off/pop_off` | `spinlock.c:88-110` | 可嵌套地关中断，`intena` 记录最外层进入前的中断状态。`sched()` 要求 `noff == 1`（`proc.c:1873`） | `local_irq_save` 加 `preempt_count` 的混合 |
 | `holding()` | `spinlock.c:76-82` | `locked && cpu == mycpu()`：只能回答“**本 CPU** 是否持有” | `lockdep_assert_held` / `spin_is_locked` |
 | `struct mutex` | `include/kernel/mutex.h`，`kernel/core/mutex.c` | FIFO；waiter 放在睡眠进程自己的栈上；unlock 时**直接把所有权交给**队头 waiter（`:93-100`）；不可中断；禁止递归；没有乐观自旋 | `struct mutex`（Linux 有 owner 乐观自旋和 handoff 标志） |
 | `struct rw_semaphore` | `kernel/core/rwsem.c` | FIFO；队头连续的读者一起放行，排着队的写者会挡住后来的读者（`:30-56`） | `rw_semaphore` |
@@ -93,6 +93,18 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 | 用户同步对象 | `kernel/core/sync.c` | mutex/sem/event/atomic，句柄带 generation 防止复用 | futex（只是相近） |
 | 进程表 | `proc.c:870-872` | 只增不减的链表，先写 barrier 再发布，节点永不释放，所以无锁遍历是安全的 | “类型稳定内存”，类似 `SLAB_TYPESAFE_BY_RCU` |
 | per-CPU | `kalloc.c:49-61`（pcp 页表，每个 CPU 一把锁） | 唯一真正按 CPU 分开的数据结构 | `DEFINE_PER_CPU` / `local_lock` |
+
+下图画两个 CPU 竞争同一个 spinlock 的 6 步，一条指令一条指令地展开：
+1. CPU0 无竞争拿锁；
+2. CPU1 读到 1，关着中断停在 `wfe`；
+3. CPU0 嵌套拿、放第二把锁，看 `noff` 怎么计数；
+4. CPU0 `release` 用 `stlr` 写 0，清掉 CPU1 的独占标记，CPU1 因此收到 WFE 唤醒事件；
+5. CPU1 醒来再 `ldaxrb`/`stxrb`，拿到锁；
+6. CPU1 放锁，`pop_off` 恢复中断。
+
+左边是 `struct spinlock`、`acquire`、`release`（附编译后的汇编）、`holding`、`push_off`、`pop_off` 的源码，每行标出哪个 CPU 在第几步执行。中间是每一步之后两个 CPU 的中断状态、`noff`、`intena`、event 寄存器、独占监视器，以及内存里的锁。生成脚本是 `tools/spinlock_figure.py`。
+
+![两个 CPU 竞争同一个 spinlock](images/spinlock-two-cpus.svg)
 
 下图以两个进程在两个 CPU 上竞争同一个 mutex 为例，按时间一行一步画出 `mutex_lock` 和 `mutex_unlock` 的交互。左边一列是 `mutex_lock`、`mutex_unlock`、`sleep`、`wakeup` 的完整源码（去掉注释，保留真实行号），每行前面的标签表示哪个进程在第几步执行这一行。中间一列是每一步之后的数据结构快照：`struct mutex m`、P2 内核栈上的 `waiter`、`proc P2`，以及它们之间的指针。`wait_lock`、mutex 本身（`owner`）和 `P2->lock` 三样东西用颜色标出当前由谁持有。图下方另有一张表，按 ①–⑦ 列出它们在 P1 和 P2 之间怎么交替。
 
@@ -153,7 +165,7 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 | RCU | 没有；只有进程表那种“永不释放”的近似 | 设备注销（`unregister_netdev` `net.c:903-920`）和查找之间只能靠一把大锁或者靠运气 |
 | `local_bh_disable` / softirq | 没有软中断层；下半部一律是 workqueue | 没有“线程上下文和下半部共享、但不必关硬中断”的中间档 |
 | threaded IRQ | 没有通用框架；dwc2 手工实现了同样的效果：在中断里屏蔽通道（`HAINTMSK`），再 `schedule_work` | 每个驱动各写一遍，规则不统一 |
-| `might_sleep()` / `in_atomic()` | 没有。`sched()` 里的 `noff != 1` 检查（`proc.c:1865`）只在**真的要睡下去**时才触发 | “持 spinlock 调 mutex”在无争用时不出错，争用时才 panic |
+| `might_sleep()` / `in_atomic()` | 没有。`sched()` 里的 `noff != 1` 检查（`proc.c:1873`）只在**真的要睡下去**时才触发 | “持 spinlock 调 mutex”在无争用时不出错，争用时才 panic |
 | lockdep | 没有。只有 `acquire` 里的同锁递归检查（`spinlock.c:27-28`）和几处“锁顺序”注释 | 锁顺序靠人记，死锁表现为关着中断的整机挂死，没有任何输出 |
 | hardlockup/softlockup 检测 | 没有 | 同上 |
 
