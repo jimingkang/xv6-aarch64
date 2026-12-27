@@ -776,6 +776,8 @@ UPROGS=\
 	$U/_mygresd\
 	$U/_tcpd\
 	$U/_epollserver\
+	$U/_epollweb\
+	$U/_epolltest\
 	$U/_polltest\
 	$U/_ptytest\
 	$U/_sshd\
