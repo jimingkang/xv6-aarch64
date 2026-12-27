@@ -109,6 +109,16 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 
 生成脚本是 `tools/mutex_figure.py`。
 
+上图里的 `struct mutex m` 不在任何进程的栈上，它是某个内核对象的一个字段。下图按三种情况画出锁住在哪里、谁触发创建、什么时候加锁、什么时候消失。每种情况左边是带源码位置的时间线，右边是内存示意：用户空间里只有 fd 或句柄，锁本身都在内核里。
+
+![三种情况下 mutex 的创建与生命周期](images/mutex-lifetime.svg)
+
+- **`f->pos_lock`：** `struct file` 里的 `struct mutex`，`filealloc`（`file.c:88`）时创建，最后一次 `fileclose` 时随 `struct file` 一起 `kmem_cache_free`。`prodcons` 写控制台不锁它，`prodcons > out.txt` 时两个进程才会在 `generic_file_fwrite` 里抢它。
+- **`ep->mtx`：** 静态数组 `epolls[16]` 里的 `struct mutex`，开机时 `epollinit`（`epoll.c:309`）一次建好。`epoll_create` 只借一个空槽，关闭后槽和 mutex 留下来复用，靠 `gen` 区分新旧实例。epollweb 是单线程，从不争抢。
+- **用户的 `mutex_t`：** 不是 `struct mutex`，而是 `synctable.object[64]` 里的一个 ksync 对象（spinlock 加 `sleep`/`wakeup`）。父进程在 fork 之前 `sync_create`，fork 复制的只是整数句柄；`sync_destroy` 时归还槽。
+
+生成脚本是 `tools/mutex_lifetime.py`。
+
 ### 2.2 没有的原语
 
 | Linux 原语 | xv6 现状 | 影响 |

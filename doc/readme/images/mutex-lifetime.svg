@@ -1,0 +1,431 @@
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1560 1689" width="100%" style="max-width:1560px">
+<defs><marker id="a555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="a1e8449" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1e8449"/></marker><marker id="ab7950b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b7950b"/></marker><marker id="a2c6fb7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c6fb7"/></marker><marker id="ac97a12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c97a12"/></marker><marker id="ac0392b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+<rect x="0" y="0" width="1560" height="1689" fill="#fff"/>
+<text x="20" y="34" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="20" fill="#222" text-anchor="start" font-weight="bold">mutex 在哪里、谁创建、什么时候锁、什么时候消失：三种情况</text>
+<text x="20" y="56" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#555" text-anchor="start">左边是时间线（带源码位置），右边是那一刻的内存：用户空间里只有 fd 或句柄，锁本身都在内核里</text>
+<rect x="10" y="76" width="1540" height="30" rx="5" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<text x="22" y="97" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#fff" text-anchor="start" font-weight="bold">① f-&gt;pos_lock：struct file 里的 struct mutex</text>
+<text x="1538" y="96" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="end">例：prodcons &gt; out.txt。打开文件的进程触发创建，归 struct file 所有，跟着引用计数走</text>
+<rect x="34" y="120" width="50" height="21" rx="10" fill="#7f8c8d" stroke="#7f8c8d" stroke-width="1"/>
+<text x="59" y="135" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">开机</text>
+<text x="96" y="135" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">init 打开控制台：pos_lock 已经创建</text>
+<text x="100" y="152" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">init: open("/dev/ttyS0") → sys_open → filealloc()</text>
+<text x="784" y="152" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">sysfile.c:972</text>
+<text x="100" y="169" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">  kmem_cache_alloc(&amp;file_cache)；mutex_init(&amp;f-&gt;pos_lock)</text>
+<text x="784" y="169" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">file.c:88</text>
+<text x="100" y="186" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">dup(0) ×2：fd 0/1/2 是同一个 struct file</text>
+<rect x="34" y="209" width="50" height="21" rx="10" fill="#1e8449" stroke="#1e8449" stroke-width="1"/>
+<text x="59" y="224" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">创建</text>
+<text x="96" y="224" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">sh 处理 &gt; out.txt：又一个 struct file、又一把 pos_lock</text>
+<text x="100" y="241" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">sh 子进程: close(1)；open("out.txt") → filealloc()</text>
+<text x="100" y="258" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">  新 struct file，新 pos_lock：只有这一把会被抢</text>
+<rect x="34" y="281" width="50" height="21" rx="10" fill="#2c6fb7" stroke="#2c6fb7" stroke-width="1"/>
+<text x="59" y="296" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">共享</text>
+<text x="96" y="296" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">exec 和 fork 只加引用，不新建</text>
+<text x="100" y="313" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">exec prodcons：fd 表原样保留</text>
+<text x="100" y="330" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">fork → filedup：ref = 2，不新建 file，也不新建 mutex</text>
+<rect x="34" y="353" width="50" height="21" rx="10" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<text x="59" y="368" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">加锁</text>
+<text x="96" y="368" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">两个进程写同一个文件</text>
+<text x="100" y="385" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">printf → write(1) → filewrite → generic_file_fwrite</text>
+<text x="784" y="385" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">file.c:284</text>
+<text x="100" y="402" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">  mutex_lock(&amp;f-&gt;pos_lock)；写；f-&gt;off += n；mutex_unlock</text>
+<text x="100" y="419" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">写控制台走驱动，不碰 pos_lock：那一把创建了但从不加锁</text>
+<rect x="34" y="442" width="50" height="21" rx="10" fill="#8e44ad" stroke="#8e44ad" stroke-width="1"/>
+<text x="59" y="457" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">释放</text>
+<text x="96" y="457" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">随 struct file 一起消失</text>
+<text x="100" y="474" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">两进程 exit → fileclose：ref 减到 0</text>
+<text x="100" y="491" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">  kmem_cache_free(&amp;file_cache, f)，没有 mutex_destroy</text>
+<text x="784" y="491" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">file.c:144</text>
+<line x1="59" y1="130" x2="59" y2="452" stroke="#ccc" stroke-width="3"/>
+<rect x="34" y="120" width="50" height="21" rx="10" fill="#7f8c8d" stroke="#7f8c8d" stroke-width="1"/>
+<text x="59" y="135" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">开机</text>
+<rect x="34" y="209" width="50" height="21" rx="10" fill="#1e8449" stroke="#1e8449" stroke-width="1"/>
+<text x="59" y="224" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">创建</text>
+<rect x="34" y="281" width="50" height="21" rx="10" fill="#2c6fb7" stroke="#2c6fb7" stroke-width="1"/>
+<text x="59" y="296" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">共享</text>
+<rect x="34" y="353" width="50" height="21" rx="10" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<text x="59" y="368" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">加锁</text>
+<rect x="34" y="442" width="50" height="21" rx="10" fill="#8e44ad" stroke="#8e44ad" stroke-width="1"/>
+<text x="59" y="457" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">释放</text>
+<rect x="810" y="120" width="730" height="104" rx="8" fill="#f3f7fc" stroke="#9fb7d3" stroke-width="1" stroke-dasharray="5,4"/>
+<text x="820" y="137" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#5b7fa6" text-anchor="start" font-weight="bold">用户空间（每个进程一份）</text>
+<rect x="826" y="148" width="330" height="66" rx="5" fill="#fff" stroke="#2c6fb7" stroke-width="1.3"/>
+<text x="836" y="166" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#2c6fb7" text-anchor="start" font-weight="bold">生产者（子进程）</text>
+<text x="836" y="186" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8a8a8a" text-anchor="start">fd 表</text>
+<rect x="980" y="160" width="46" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="1003" y="176" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="middle">0</text>
+<rect x="1034" y="160" width="46" height="24" rx="3" fill="#fff5f5" stroke="#c0392b" stroke-width="1.6"/>
+<text x="1057" y="176" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c0392b" text-anchor="middle">1</text>
+<rect x="1088" y="160" width="46" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="1111" y="176" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="middle">2</text>
+<rect x="1194" y="148" width="330" height="66" rx="5" fill="#fff" stroke="#8e44ad" stroke-width="1.3"/>
+<text x="1204" y="166" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#8e44ad" text-anchor="start" font-weight="bold">消费者（父进程）</text>
+<text x="1204" y="186" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8a8a8a" text-anchor="start">fd 表</text>
+<rect x="1348" y="160" width="46" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="1371" y="176" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="middle">0</text>
+<rect x="1402" y="160" width="46" height="24" rx="3" fill="#fff5f5" stroke="#c0392b" stroke-width="1.6"/>
+<text x="1425" y="176" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c0392b" text-anchor="middle">1</text>
+<rect x="1456" y="160" width="46" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="1479" y="176" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="middle">2</text>
+<rect x="810" y="244" width="730" height="250" rx="8" fill="#fdf8ef" stroke="#d9b77a" stroke-width="1"/>
+<text x="820" y="261" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#a67c2e" text-anchor="start" font-weight="bold">内核空间（所有进程共用一份）</text>
+<rect x="822" y="270" width="706" height="214" rx="6" fill="none" stroke="#b9a06a" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="832" y="476" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8a6d2b" text-anchor="start">slab：file_cache（kmem_cache_alloc 分配，kmem_cache_free 归还）</text>
+<rect x="838" y="282" width="322" height="160" rx="6" fill="#fff" stroke="#7d5a99" stroke-width="1.3"/>
+<text x="848" y="300" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#5b3f73" text-anchor="start" font-weight="bold">struct file</text>
+<text x="942" y="300" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#555" text-anchor="start">/dev/ttyS0（init 打开）</text>
+<text x="850" y="322" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">ref = 3 起（init、sh、prodcons…）</text>
+<text x="850" y="339" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">f_op → 控制台驱动</text>
+<rect x="1190" y="282" width="322" height="160" rx="6" fill="#fff" stroke="#7d5a99" stroke-width="1.3"/>
+<text x="1200" y="300" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#5b3f73" text-anchor="start" font-weight="bold">struct file</text>
+<text x="1294" y="300" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#555" text-anchor="start">out.txt（sh 重定向时打开）</text>
+<text x="1202" y="322" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">ref = 2（生产者、消费者）</text>
+<text x="1202" y="339" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">off：共享的文件偏移</text>
+<text x="1202" y="356" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">f_op → generic_file_fread/fwrite</text>
+<rect x="848" y="390" width="302" height="40" rx="4" fill="#fff" stroke="#8a8a8a" stroke-width="1.4"/>
+<path d="M 859 407 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#8a8a8a" stroke-width="2"/>
+<rect x="856" y="406" width="16" height="12" rx="2" fill="#fff" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="880" y="407" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">pos_lock  struct mutex</text>
+<text x="880" y="423" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8a8a8a" text-anchor="start">创建了，但写控制台从不加锁</text>
+<rect x="1200" y="390" width="302" height="40" rx="4" fill="#fff5f5" stroke="#c0392b" stroke-width="1.4"/>
+<path d="M 1211 407 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#c0392b" stroke-width="2"/>
+<rect x="1208" y="406" width="16" height="12" rx="2" fill="#c0392b" stroke="#c0392b" stroke-width="1.3"/>
+<text x="1232" y="407" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">pos_lock  struct mutex</text>
+<text x="1232" y="423" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#c0392b" text-anchor="start">两个进程在这里抢（mutex-two-procs 图）</text>
+<line x1="1003" y1="184" x2="958" y2="282" stroke="#555" stroke-width="1" marker-end="url(#a555)" stroke-dasharray="4,3"/>
+<line x1="1111" y1="184" x2="1038" y2="282" stroke="#555" stroke-width="1" marker-end="url(#a555)" stroke-dasharray="4,3"/>
+<line x1="1371" y1="184" x2="1098" y2="282" stroke="#555" stroke-width="1" marker-end="url(#a555)" stroke-dasharray="4,3"/>
+<line x1="1479" y1="184" x2="1138" y2="282" stroke="#555" stroke-width="1" marker-end="url(#a555)" stroke-dasharray="4,3"/>
+<line x1="1057" y1="184" x2="1250" y2="282" stroke="#c0392b" stroke-width="1.8" marker-end="url(#ac0392b)"/>
+<line x1="1425" y1="184" x2="1370" y2="282" stroke="#c0392b" stroke-width="1.8" marker-end="url(#ac0392b)"/>
+<line x1="796" y1="120" x2="796" y2="514" stroke="#e3e3e3" stroke-width="1.5"/>
+<rect x="10" y="536" width="1540" height="30" rx="5" fill="#2c6fb7" stroke="#2c6fb7" stroke-width="1"/>
+<text x="22" y="557" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#fff" text-anchor="start" font-weight="bold">② ep-&gt;mtx：静态数组 epolls[16] 里的 struct mutex</text>
+<text x="1538" y="556" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="end">例：epollweb。内核开机时创建，和任何进程无关；epoll_create 只借一个槽</text>
+<rect x="34" y="580" width="50" height="21" rx="10" fill="#7f8c8d" stroke="#7f8c8d" stroke-width="1"/>
+<text x="59" y="595" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">开机</text>
+<text x="96" y="595" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">内核自己创建，只做一次</text>
+<text x="100" y="612" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">main → fileinit → epollinit</text>
+<text x="784" y="612" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">epoll.c:309</text>
+<text x="100" y="629" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">  16 个槽: initlock(&amp;ep-&gt;lock)；mutex_init(&amp;ep-&gt;mtx)</text>
+<rect x="34" y="652" width="50" height="21" rx="10" fill="#1e8449" stroke="#1e8449" stroke-width="1"/>
+<text x="59" y="667" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">分配</text>
+<text x="96" y="667" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">epoll_create 借一个空槽</text>
+<text x="100" y="684" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">sys_epoll_create → epollalloc()：找 !used 的槽</text>
+<text x="784" y="684" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">epoll.c:320</text>
+<text x="100" y="701" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">  used = 1；gen++；清红黑树和就绪队列，不 mutex_init</text>
+<text x="100" y="718" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">filealloc：FD_EPOLL 的 struct file，f-&gt;epoll = ep</text>
+<rect x="34" y="741" width="50" height="21" rx="10" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<text x="59" y="756" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">加锁</text>
+<text x="96" y="756" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">进程上下文才锁 ep-&gt;mtx</text>
+<text x="100" y="773" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">epoll_ctl / epoll_wait / eventpoll_release → mutex_lock(&amp;ep-&gt;mtx)</text>
+<text x="100" y="790" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">epollweb 单线程：同一时刻只有一个系统调用，从不争抢</text>
+<text x="100" y="807" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">收包 ep_notify（brcmf0_wq）只拿 ep_src_lock 和 ep-&gt;lock</text>
+<rect x="34" y="830" width="50" height="21" rx="10" fill="#8e44ad" stroke="#8e44ad" stroke-width="1"/>
+<text x="59" y="845" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">回收</text>
+<text x="96" y="845" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">最后一次 close(epfd)</text>
+<text x="100" y="862" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">fileclose → epoll_file_release → epollclose</text>
+<text x="784" y="862" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">epoll.c:347</text>
+<text x="100" y="879" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">  mutex_lock；删全部监视项；used = 0；wakeup(ep)；mutex_unlock</text>
+<text x="100" y="896" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">struct file 被 kmem_cache_free；槽和 mtx 留在数组里</text>
+<rect x="34" y="919" width="50" height="21" rx="10" fill="#b7950b" stroke="#b7950b" stroke-width="1"/>
+<text x="59" y="934" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">复用</text>
+<text x="96" y="934" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">下一次 epoll_create</text>
+<text x="100" y="951" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">拿到同一个槽、同一把 mtx，靠 gen 区分新旧实例</text>
+<line x1="59" y1="590" x2="59" y2="929" stroke="#ccc" stroke-width="3"/>
+<rect x="34" y="580" width="50" height="21" rx="10" fill="#7f8c8d" stroke="#7f8c8d" stroke-width="1"/>
+<text x="59" y="595" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">开机</text>
+<rect x="34" y="652" width="50" height="21" rx="10" fill="#1e8449" stroke="#1e8449" stroke-width="1"/>
+<text x="59" y="667" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">分配</text>
+<rect x="34" y="741" width="50" height="21" rx="10" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<text x="59" y="756" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">加锁</text>
+<rect x="34" y="830" width="50" height="21" rx="10" fill="#8e44ad" stroke="#8e44ad" stroke-width="1"/>
+<text x="59" y="845" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">回收</text>
+<rect x="34" y="919" width="50" height="21" rx="10" fill="#b7950b" stroke="#b7950b" stroke-width="1"/>
+<text x="59" y="934" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">复用</text>
+<rect x="810" y="580" width="730" height="104" rx="8" fill="#f3f7fc" stroke="#9fb7d3" stroke-width="1" stroke-dasharray="5,4"/>
+<text x="820" y="597" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#5b7fa6" text-anchor="start" font-weight="bold">用户空间（每个进程一份）</text>
+<rect x="826" y="608" width="360" height="66" rx="5" fill="#fff" stroke="#2c6fb7" stroke-width="1.3"/>
+<text x="836" y="626" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#2c6fb7" text-anchor="start" font-weight="bold">epollweb 进程</text>
+<text x="836" y="646" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8a8a8a" text-anchor="start">fd 表</text>
+<rect x="956" y="620" width="46" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="979" y="636" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="middle">3</text>
+<rect x="1010" y="620" width="46" height="24" rx="3" fill="#eef5fc" stroke="#2c6fb7" stroke-width="1.6"/>
+<text x="1033" y="636" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#2c6fb7" text-anchor="middle">4</text>
+<rect x="1064" y="620" width="46" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="1087" y="636" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="middle">5…</text>
+<text x="979" y="668" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#8a8a8a" text-anchor="middle">监听</text>
+<text x="1033" y="668" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#2c6fb7" text-anchor="middle">epfd</text>
+<text x="1087" y="668" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#8a8a8a" text-anchor="middle">连接</text>
+<rect x="1214" y="608" width="310" height="66" rx="5" fill="#fff" stroke="#999" stroke-width="1.2" stroke-dasharray="5,4"/>
+<text x="1224" y="626" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#777" text-anchor="start" font-weight="bold">假如 fork 后另一个进程也用 epfd</text>
+<text x="1224" y="646" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#c0392b" text-anchor="start">这时两边才会抢 ep-&gt;mtx</text>
+<rect x="1460" y="620" width="46" height="24" rx="3" fill="#eef5fc" stroke="#2c6fb7" stroke-width="1.6"/>
+<text x="1483" y="636" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#2c6fb7" text-anchor="middle">4</text>
+<rect x="810" y="704" width="730" height="256" rx="8" fill="#fdf8ef" stroke="#d9b77a" stroke-width="1"/>
+<text x="820" y="721" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#a67c2e" text-anchor="start" font-weight="bold">内核空间（所有进程共用一份）</text>
+<rect x="822" y="730" width="236" height="218" rx="6" fill="none" stroke="#b9a06a" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="832" y="746" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8a6d2b" text-anchor="start">slab：file_cache</text>
+<rect x="834" y="758" width="212" height="160" rx="6" fill="#fff" stroke="#7d5a99" stroke-width="1.3"/>
+<text x="844" y="776" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#5b3f73" text-anchor="start" font-weight="bold">struct file</text>
+<text x="846" y="798" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">type = FD_EPOLL</text>
+<text x="846" y="815" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">f-&gt;epoll = &amp;epolls[0]</text>
+<text x="846" y="832" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">epoll_create 时分配</text>
+<rect x="842" y="866" width="196" height="40" rx="4" fill="#fff" stroke="#8a8a8a" stroke-width="1.4"/>
+<path d="M 853 883 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#8a8a8a" stroke-width="2"/>
+<rect x="850" y="882" width="16" height="12" rx="2" fill="#fff" stroke="#8a8a8a" stroke-width="1.3"/>
+<text x="874" y="883" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">pos_lock</text>
+<text x="874" y="899" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8a8a8a" text-anchor="start">不加锁（没有读写）</text>
+<rect x="1072" y="730" width="456" height="218" rx="6" fill="none" stroke="#b9a06a" stroke-width="1"/>
+<text x="1082" y="746" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8a6d2b" text-anchor="start">.bss：static struct epoll epolls[16]（开机就在）</text>
+<rect x="1084" y="758" width="222" height="160" rx="6" fill="#fff" stroke="#2c6fb7" stroke-width="1.5"/>
+<text x="1094" y="776" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#2c6fb7" text-anchor="start" font-weight="bold">epolls[0]  used = 1</text>
+<text x="1096" y="798" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">lock   spinlock</text>
+<text x="1096" y="815" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">gen = 3   rbr 红黑树</text>
+<text x="1096" y="832" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">rdllist 就绪队列</text>
+<rect x="1092" y="866" width="206" height="40" rx="4" fill="#eef5fc" stroke="#2c6fb7" stroke-width="1.4"/>
+<path d="M 1103 883 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#2c6fb7" stroke-width="2"/>
+<rect x="1100" y="882" width="16" height="12" rx="2" fill="#2c6fb7" stroke="#2c6fb7" stroke-width="1.3"/>
+<text x="1124" y="883" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#222" text-anchor="start" font-weight="bold">mtx  struct mutex</text>
+<text x="1124" y="899" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#2c6fb7" text-anchor="start">epoll_ctl / epoll_wait 锁</text>
+<rect x="1320" y="758" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1326" y="774" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[1]</text>
+<path d="M 1363 768 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1360" y="767" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1388" y="758" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1394" y="774" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[2]</text>
+<path d="M 1431 768 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1428" y="767" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1456" y="758" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1462" y="774" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[3]</text>
+<path d="M 1499 768 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1496" y="767" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1320" y="788" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1326" y="804" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[4]</text>
+<path d="M 1363 798 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1360" y="797" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1388" y="788" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1394" y="804" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[5]</text>
+<path d="M 1431 798 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1428" y="797" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1456" y="788" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1462" y="804" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[6]</text>
+<path d="M 1499 798 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1496" y="797" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1320" y="818" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1326" y="834" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[7]</text>
+<path d="M 1363 828 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1360" y="827" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1388" y="818" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1394" y="834" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[8]</text>
+<path d="M 1431 828 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1428" y="827" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1456" y="818" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1462" y="834" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[9]</text>
+<path d="M 1499 828 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1496" y="827" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1320" y="848" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1326" y="864" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[10]</text>
+<path d="M 1363 858 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1360" y="857" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1388" y="848" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1394" y="864" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[11]</text>
+<path d="M 1431 858 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1428" y="857" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1456" y="848" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1462" y="864" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[12]</text>
+<path d="M 1499 858 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1496" y="857" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1320" y="878" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1326" y="894" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[13]</text>
+<path d="M 1363 888 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1360" y="887" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1388" y="878" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1394" y="894" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[14]</text>
+<path d="M 1431 888 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1428" y="887" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<rect x="1456" y="878" width="62" height="24" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1462" y="894" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="start">[15]</text>
+<path d="M 1499 888 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="1496" y="887" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<text x="1320" y="926" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="start">16 把 mtx 开机时全部 mutex_init；</text>
+<text x="1320" y="940" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="start">空槽的 mtx 也在，复用时不重建</text>
+<line x1="1033" y1="644" x2="944" y2="758" stroke="#2c6fb7" stroke-width="1.8" marker-end="url(#a2c6fb7)"/>
+<path d="M 1483 644 V 694 H 1014 V 758" fill="none" stroke="#2c6fb7" stroke-width="1.3" marker-end="url(#a2c6fb7)" stroke-dasharray="5,4"/>
+<line x1="1046" y1="815" x2="1084" y2="815" stroke="#2c6fb7" stroke-width="1.8" marker-end="url(#a2c6fb7)"/>
+<line x1="796" y1="580" x2="796" y2="974" stroke="#e3e3e3" stroke-width="1.5"/>
+<rect x="10" y="996" width="1540" height="30" rx="5" fill="#8e44ad" stroke="#8e44ad" stroke-width="1"/>
+<text x="22" y="1017" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#fff" text-anchor="start" font-weight="bold">③ 用户的 mutex_t（ksync）：不是 struct mutex</text>
+<text x="1538" y="1016" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="end">例：prodcons 的 q.lock。父进程在 fork 之前创建；用户手里只有一个整数句柄</text>
+<rect x="34" y="1040" width="50" height="21" rx="10" fill="#7f8c8d" stroke="#7f8c8d" stroke-width="1"/>
+<text x="59" y="1055" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">开机</text>
+<text x="96" y="1055" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">槽在开机时准备好</text>
+<text x="100" y="1072" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">syncinit()：synctable.object[64] 每个槽 initlock</text>
+<text x="784" y="1072" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">sync.c:36</text>
+<rect x="34" y="1095" width="50" height="21" rx="10" fill="#1e8449" stroke="#1e8449" stroke-width="1"/>
+<text x="59" y="1110" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">创建</text>
+<text x="96" y="1110" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">父进程 queue_init，在 fork 之前</text>
+<text x="100" y="1127" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">mutex_init(&amp;q.lock) → sync_create(SYNC_MUTEX, 1)</text>
+<text x="100" y="1144" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">  ksync_create：找 !used 的槽，used = 1，value = 1</text>
+<text x="784" y="1144" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">sync.c:72</text>
+<text x="100" y="1161" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">  返回句柄 = (代数 &lt;&lt; 8) + 槽号 + 1，存进用户栈上的 q.lock</text>
+<rect x="34" y="1184" width="50" height="21" rx="10" fill="#2c6fb7" stroke="#2c6fb7" stroke-width="1"/>
+<text x="59" y="1199" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">共享</text>
+<text x="96" y="1199" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">fork 复制的是句柄</text>
+<text x="100" y="1216" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">子进程复制用户内存：两份 q.lock，值相同</text>
+<text x="100" y="1233" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">指向内核里同一个 ksync 对象</text>
+<rect x="34" y="1256" width="50" height="21" rx="10" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<text x="59" y="1271" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">加锁</text>
+<text x="96" y="1271" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">每次加锁、解锁都是系统调用</text>
+<text x="100" y="1288" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">mutex_lock → sync_wait → ksync_wait</text>
+<text x="784" y="1288" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">sync.c:105</text>
+<text x="100" y="1305" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">  while(value == 0) sleep(o, &amp;o-&gt;lock)；value--；owner = pid</text>
+<text x="100" y="1322" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">mutex_unlock → ksync_signal → wakeup(o)：全叫醒，重新抢</text>
+<text x="784" y="1322" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">sync.c:163</text>
+<rect x="34" y="1345" width="50" height="21" rx="10" fill="#8e44ad" stroke="#8e44ad" stroke-width="1"/>
+<text x="59" y="1360" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">释放</text>
+<text x="96" y="1360" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#222" text-anchor="start" font-weight="bold">显式归还槽</text>
+<text x="100" y="1377" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">queue_destroy → sync_destroy → ksync_destroy</text>
+<text x="784" y="1377" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#8a8a8a" text-anchor="end">sync.c:183</text>
+<text x="100" y="1394" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#333" text-anchor="start">  used = 0；generation++：旧句柄从此无效</text>
+<line x1="59" y1="1050" x2="59" y2="1355" stroke="#ccc" stroke-width="3"/>
+<rect x="34" y="1040" width="50" height="21" rx="10" fill="#7f8c8d" stroke="#7f8c8d" stroke-width="1"/>
+<text x="59" y="1055" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">开机</text>
+<rect x="34" y="1095" width="50" height="21" rx="10" fill="#1e8449" stroke="#1e8449" stroke-width="1"/>
+<text x="59" y="1110" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">创建</text>
+<rect x="34" y="1184" width="50" height="21" rx="10" fill="#2c6fb7" stroke="#2c6fb7" stroke-width="1"/>
+<text x="59" y="1199" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">共享</text>
+<rect x="34" y="1256" width="50" height="21" rx="10" fill="#c0392b" stroke="#c0392b" stroke-width="1"/>
+<text x="59" y="1271" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">加锁</text>
+<rect x="34" y="1345" width="50" height="21" rx="10" fill="#8e44ad" stroke="#8e44ad" stroke-width="1"/>
+<text x="59" y="1360" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold">释放</text>
+<rect x="810" y="1040" width="730" height="128" rx="8" fill="#f3f7fc" stroke="#9fb7d3" stroke-width="1" stroke-dasharray="5,4"/>
+<text x="820" y="1057" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#5b7fa6" text-anchor="start" font-weight="bold">用户空间（每个进程一份）</text>
+<rect x="826" y="1068" width="342" height="90" rx="5" fill="#fff" stroke="#2c6fb7" stroke-width="1.3"/>
+<text x="836" y="1086" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#2c6fb7" text-anchor="start" font-weight="bold">生产者（子进程）</text>
+<text x="956" y="1086" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="start">用户栈：struct shared_queue q</text>
+<rect x="836" y="1098" width="50" height="46" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="861" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="middle">empty</text>
+<text x="861" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#444" text-anchor="middle">h0</text>
+<rect x="891" y="1098" width="50" height="46" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="916" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="middle">full</text>
+<text x="916" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#444" text-anchor="middle">h1</text>
+<rect x="946" y="1098" width="50" height="46" rx="3" fill="#fff5f5" stroke="#c0392b" stroke-width="1.6"/>
+<text x="971" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#c0392b" text-anchor="middle">lock</text>
+<text x="971" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c0392b" text-anchor="middle" font-weight="bold">h2</text>
+<rect x="1001" y="1098" width="50" height="46" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1026" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="middle">put</text>
+<text x="1026" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#444" text-anchor="middle">h3</text>
+<rect x="1056" y="1098" width="50" height="46" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1081" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="middle">get</text>
+<text x="1081" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#444" text-anchor="middle">h4</text>
+<rect x="1111" y="1098" width="50" height="46" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1136" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="middle">slot[]</text>
+<text x="1136" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#444" text-anchor="middle">h5…</text>
+<rect x="1182" y="1068" width="342" height="90" rx="5" fill="#fff" stroke="#8e44ad" stroke-width="1.3"/>
+<text x="1192" y="1086" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#8e44ad" text-anchor="start" font-weight="bold">消费者（父进程）</text>
+<text x="1312" y="1086" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#8a8a8a" text-anchor="start">用户栈：struct shared_queue q</text>
+<rect x="1192" y="1098" width="50" height="46" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1217" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="middle">empty</text>
+<text x="1217" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#444" text-anchor="middle">h0</text>
+<rect x="1247" y="1098" width="50" height="46" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1272" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="middle">full</text>
+<text x="1272" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#444" text-anchor="middle">h1</text>
+<rect x="1302" y="1098" width="50" height="46" rx="3" fill="#fff5f5" stroke="#c0392b" stroke-width="1.6"/>
+<text x="1327" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#c0392b" text-anchor="middle">lock</text>
+<text x="1327" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c0392b" text-anchor="middle" font-weight="bold">h2</text>
+<rect x="1357" y="1098" width="50" height="46" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1382" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="middle">put</text>
+<text x="1382" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#444" text-anchor="middle">h3</text>
+<rect x="1412" y="1098" width="50" height="46" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1437" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="middle">get</text>
+<text x="1437" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#444" text-anchor="middle">h4</text>
+<rect x="1467" y="1098" width="50" height="46" rx="3" fill="#fafafa" stroke="#bbb" stroke-width="1"/>
+<text x="1492" y="1114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#777" text-anchor="middle">slot[]</text>
+<text x="1492" y="1134" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#444" text-anchor="middle">h5…</text>
+<text x="1528" y="1057" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#c0392b" text-anchor="end">fork 复制了 q：两份句柄，值相同</text>
+<rect x="810" y="1188" width="730" height="212" rx="8" fill="#fdf8ef" stroke="#d9b77a" stroke-width="1"/>
+<text x="820" y="1205" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#a67c2e" text-anchor="start" font-weight="bold">内核空间（所有进程共用一份）</text>
+<rect x="822" y="1214" width="706" height="176" rx="6" fill="none" stroke="#b9a06a" stroke-width="1"/>
+<text x="832" y="1382" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#8a6d2b" text-anchor="start">.bss：synctable.object[64]（开机 syncinit 就在）</text>
+<rect x="834" y="1242" width="36" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="852" y="1258" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#666" text-anchor="middle">[0]</text>
+<rect x="874" y="1242" width="36" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="892" y="1258" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#666" text-anchor="middle">[1]</text>
+<rect x="914" y="1242" width="36" height="24" rx="3" fill="#fff5f5" stroke="#c0392b" stroke-width="1.6"/>
+<text x="932" y="1258" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#c0392b" text-anchor="middle">[2]</text>
+<rect x="954" y="1242" width="36" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="972" y="1258" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#666" text-anchor="middle">[3]</text>
+<rect x="994" y="1242" width="36" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="1012" y="1258" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#666" text-anchor="middle">[4]</text>
+<rect x="1034" y="1242" width="36" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="1052" y="1258" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#666" text-anchor="middle">[5]</text>
+<rect x="1074" y="1242" width="36" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="1092" y="1258" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#666" text-anchor="middle">[6]</text>
+<rect x="1114" y="1242" width="36" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="1132" y="1258" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#666" text-anchor="middle">[7]</text>
+<rect x="1154" y="1242" width="36" height="24" rx="3" fill="#fff" stroke="#999" stroke-width="1"/>
+<text x="1172" y="1258" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#666" text-anchor="middle">[8]</text>
+<rect x="1194" y="1242" width="36" height="24" rx="3" fill="#fafafa" stroke="#ccc" stroke-width="1"/>
+<text x="1212" y="1258" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#666" text-anchor="middle">…</text>
+<text x="834" y="1342" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="start">q 的 9 个句柄各占一个槽（设表原来是空的）</text>
+<text x="834" y="1358" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="start">（2 个 SEM、1 个 MUTEX、6 个 ATOMIC）</text>
+<rect x="1250" y="1238" width="272" height="144" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="1260" y="1256" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">struct ksync  object[2]</text>
+<text x="1262" y="1278" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">lock     spinlock</text>
+<text x="1262" y="1295" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">used = 1  type = SYNC_MUTEX</text>
+<text x="1262" y="1312" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">value 1 → 0（拿到）</text>
+<text x="1262" y="1329" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">waiters  等待者个数</text>
+<text x="1262" y="1346" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#444" text-anchor="start">owner = pid</text>
+<text x="1262" y="1370" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#c0392b" text-anchor="start" font-weight="bold">没有 struct mutex，也没有等待队列</text>
+<path d="M 932 1266 V 1312 H 1250" fill="none" stroke="#c0392b" stroke-width="1.3" marker-end="url(#ac0392b)"/>
+<path d="M 971 1144 C 971 1208, 932 1208, 932 1242" fill="none" stroke="#c0392b" stroke-width="1.6" marker-end="url(#ac0392b)"/>
+<path d="M 1327 1144 C 1327 1208, 932 1208, 932 1242" fill="none" stroke="#c0392b" stroke-width="1.6" marker-end="url(#ac0392b)"/>
+<path d="M 1493 1250 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#c0392b" stroke-width="2"/>
+<rect x="1490" y="1249" width="16" height="12" rx="2" fill="#c0392b" stroke="#c0392b" stroke-width="1.3"/>
+<line x1="796" y1="1040" x2="796" y2="1417" stroke="#e3e3e3" stroke-width="1.5"/>
+<text x="20" y="1451" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#222" text-anchor="start" font-weight="bold">对照</text>
+<rect x="20" y="1461" width="1520" height="26" rx="0" fill="#f0f0f0" stroke="#ccc" stroke-width="1"/>
+<text x="30" y="1479" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start" font-weight="bold"></text>
+<text x="180" y="1479" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">f-&gt;pos_lock</text>
+<text x="650" y="1479" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#2c6fb7" text-anchor="start" font-weight="bold">ep-&gt;mtx</text>
+<text x="1060" y="1479" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#8e44ad" text-anchor="start" font-weight="bold">用户的 mutex_t（ksync）</text>
+<text x="30" y="1505" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start" font-weight="bold">类型</text>
+<text x="180" y="1505" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">struct mutex</text>
+<text x="650" y="1505" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">struct mutex</text>
+<text x="1060" y="1505" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">ksync 对象：spinlock + sleep/wakeup</text>
+<rect x="20" y="1513" width="1520" height="26" rx="0" fill="#fafafa" stroke="none" stroke-width="1"/>
+<text x="30" y="1531" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start" font-weight="bold">内存在哪</text>
+<text x="180" y="1531" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">slab file_cache，在 struct file 里</text>
+<text x="650" y="1531" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">静态数组 epolls[16]</text>
+<text x="1060" y="1531" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">静态数组 synctable.object[64]</text>
+<text x="30" y="1557" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start" font-weight="bold">什么时候初始化</text>
+<text x="180" y="1557" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">每次 filealloc：open、pipe、socket、accept、epoll_create</text>
+<text x="650" y="1557" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">开机 epollinit，只做一次</text>
+<text x="1060" y="1557" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">槽在开机 syncinit；sync_create 时占一个槽</text>
+<rect x="20" y="1565" width="1520" height="26" rx="0" fill="#fafafa" stroke="none" stroke-width="1"/>
+<text x="30" y="1583" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start" font-weight="bold">谁触发创建</text>
+<text x="180" y="1583" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">打开这个文件的进程</text>
+<text x="650" y="1583" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">内核自己</text>
+<text x="1060" y="1583" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">调 mutex_init 的进程</text>
+<text x="30" y="1609" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start" font-weight="bold">什么时候消失</text>
+<text x="180" y="1609" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">最后一次 fileclose → kmem_cache_free</text>
+<text x="650" y="1609" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">不消失，槽回收后复用（gen 区分）</text>
+<text x="1060" y="1609" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">sync_destroy 时归还槽（generation++）</text>
+<rect x="20" y="1617" width="1520" height="26" rx="0" fill="#fafafa" stroke="none" stroke-width="1"/>
+<text x="30" y="1635" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start" font-weight="bold">谁会来抢</text>
+<text x="180" y="1635" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">共享 struct file 的进程读写普通文件或 lseek</text>
+<text x="650" y="1635" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">共享同一个 epfd 的进程或线程</text>
+<text x="1060" y="1635" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">持有同一个句柄的进程</text>
+<text x="30" y="1661" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start" font-weight="bold">在示例里</text>
+<text x="180" y="1661" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">写控制台不锁；&gt; out.txt 时两进程抢</text>
+<text x="650" y="1661" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">epollweb 单线程，从不争抢</text>
+<text x="1060" y="1661" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#222" text-anchor="start">prodcons 的生产者和消费者真正在抢的就是它</text>
+<line x1="20" y1="1461" x2="20" y2="1669" stroke="#ccc"/>
+<line x1="170" y1="1461" x2="170" y2="1669" stroke="#ccc"/>
+<line x1="640" y1="1461" x2="640" y2="1669" stroke="#ccc"/>
+<line x1="1050" y1="1461" x2="1050" y2="1669" stroke="#ccc"/>
+<line x1="1540" y1="1461" x2="1540" y2="1669" stroke="#ccc"/>
+<line x1="20" y1="1669" x2="1540" y2="1669" stroke="#ccc"/>
+</svg>
