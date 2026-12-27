@@ -20,6 +20,7 @@ struct net_device;
 struct device;
 struct usb_device;
 struct work_struct;
+struct poll_table;
 
 // bio.c
 void            binit(void);
@@ -74,12 +75,11 @@ void            fileclose(struct file*);
 struct file*    filedup(struct file*);
 void            fileinit(void);
 void            epollinit(void);
-void            epollnotify_socket(int);
-void            epollnotify_pty(struct pty*, int);
-void            epollnotify_file(struct file*);
 void            eventpoll_release(struct file*);
-void            eventpoll_rekey(struct file*);
+void            eventpoll_attach(struct file*);
 void            epoll_timer_tick(void);
+void            pollinit(void);
+void            poll_timer_tick(void);
 struct epoll*   epollalloc(void);
 void            epollclose(struct epoll*);
 int             epollctl(struct epoll*, int, int, struct file*, struct epoll_event*);
@@ -91,13 +91,13 @@ int             filepread(struct file*, uint64, int, uint64);
 int             filepwrite(struct file*, uint64, int, uint64);
 int             filetruncate(struct file*, uint64);
 int             filefsync(struct file*, int);
-int             filepoll(struct file*, int);
+int             filepoll(struct file*, int, struct poll_table*);
 int             fileioctl(struct file*, uint64, uint64);
 int             file_write_at(struct file*, int, uint64, uint64, int);
 int             file_inode_setup(struct file*);
 int             generic_file_fread(struct file*, int, uint64, int);
 int             generic_file_fwrite(struct file*, int, uint64, int);
-int             generic_file_poll(struct file*, int);
+int             generic_file_poll(struct file*, int, struct poll_table*);
 int             file_inode_read_locked(struct inode*, int, uint64, uint64,
                                        uint);
 
@@ -304,7 +304,7 @@ int             ptyalloc(struct file**, struct file**);
 void            ptyclose(struct pty*, int);
 int             ptyread(struct pty*, int, uint64, int);
 int             ptywrite(struct pty*, int, uint64, int);
-int             ptypoll(struct pty*, int, int);
+int             ptypoll(struct pty*, int, int, struct file*, struct poll_table*);
 void            epollfile_setup(struct file*, struct epoll*);
 
 // printf.c
@@ -394,7 +394,7 @@ int             net_tcp_write(int, uint64, int, int);
 int             net_tcp_close(int);
 int             net_tcp_connect(uint32, int);
 uint32          net_dns_server(void);
-int             net_tcp_poll(int, int);
+int             net_tcp_poll(int, int, struct file*, struct poll_table*);
 void            net_tcp_tick(void);
 void            net_rx(void*, int);
 void            net_rx_dev(struct net_device*, void*, int);

@@ -73,6 +73,7 @@ fileinit(void)
   if(kmem_cache_init(&file_cache, "file_cache", sizeof(struct file), 16) < 0)
     panic("file slab cache");
   epollinit();
+  pollinit();
   pipeinit();
 }
 
@@ -290,7 +291,7 @@ generic_file_fwrite(struct file *f, int user_src, uint64 addr, int n)
 }
 
 int
-generic_file_poll(struct file *f, int events)
+generic_file_poll(struct file *f, int events, struct poll_table *pt)
 {
   int ready = 0;
   if(f->readable && (events & EPOLLIN))
@@ -310,9 +311,9 @@ file_inode_setup(struct file *f)
 }
 
 int
-filepoll(struct file *f, int events)
+filepoll(struct file *f, int events, struct poll_table *pt)
 {
-  return f && f->f_op && f->f_op->poll ? f->f_op->poll(f, events) : 0;
+  return f && f->f_op && f->f_op->poll ? f->f_op->poll(f, events, pt) : 0;
 }
 
 int

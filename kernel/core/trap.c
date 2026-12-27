@@ -6,7 +6,6 @@
 #include <kernel/proc.h>
 #include <kernel/defs.h>
 #include <kernel/mm.h>
-#include <kernel/epoll.h>
 /*如果中断发生在进程的内核上下文中，
  比如：中断发生在进程执行系统调用期间，
 usertrap -> syscall -> sys_write -> filewrite ...
@@ -183,9 +182,9 @@ clockintr()
   acquire(&tickslock);
   ticks++;
   wakeup(&ticks);
-  wakeup(&poll_wait);
   release(&tickslock);
   epoll_timer_tick();       // timed epoll_wait()s sleep on their instance
+  poll_timer_tick();        // and timed poll()s on their own wait queues
   // Timed UDP receivers normally wake immediately from udp_rx().  This
   // periodic wake is only for checking an expired receive deadline.
   net_udp_timeout_tick();

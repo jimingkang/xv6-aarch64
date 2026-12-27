@@ -29,6 +29,7 @@ struct vm_area_struct;
 // last reference to that open file description is dropped, and fread() is
 // used in preference to read() so the driver can see its private state and
 // f->flags (O_NONBLOCK).
+struct poll_table;
 struct file_operations {
   int (*read)(int user_dst, uint64 dst, int n);
   int (*write)(int user_src, uint64 src, int n);
@@ -45,7 +46,9 @@ struct file_operations {
   int (*write_at)(struct file *f, int user_src, uint64 src, uint64 off,
                   uint n);
   int (*fsync)(struct file *f, int dataonly);
-  int (*poll)(struct file *f, int events);
+  // The events ready now.  With pt, also put the caller on the file's wait
+  // queue with poll_wait() (see <kernel/wait.h>).
+  int (*poll)(struct file *f, int events, struct poll_table *pt);
   int (*ioctl)(struct file *f, uint64 cmd, uint64 arg);
   // Linux-style mmap: the core has chosen vma->vm_start/vm_end and checked
   // permissions; the driver validates vma->vm_pgoff and the length, then

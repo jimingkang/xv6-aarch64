@@ -6,6 +6,7 @@
 #include <kernel/defs.h>
 #include <kernel/device.h>
 #include <kernel/net.h>
+#include <kernel/wait.h>
 #include <kernel/workqueue.h>
 
 struct udp_dgram {
@@ -110,10 +111,15 @@ static struct {
 static struct net_device *netdevices[NETDEV_MAX];
 static int nnetdev;
 
+// One wait queue for each connection, for poll() and epoll.  Kept beside
+// tcp_connections[] because a slot is cleared when it is taken again.
+static struct wait_queue_head tcp_pollwq[NTCP];
+
+// c's state changed in a way a waiter may care about.
 static void
-tcp_epollnotify(struct tcp_conn *c)
+tcp_wake_poll(struct tcp_conn *c)
 {
-  epollnotify_socket((int)(c - tcp_connections) + 1);
+  wake_up_poll(&tcp_pollwq[c - tcp_connections]);
 }
 static struct net_device *active_netdev;
 static struct route routes[ROUTE_MAX];
@@ -563,7 +569,7 @@ tcp_start_queued_locked(struct tcp_conn *c)
   }
   if(sent){
     wakeup(c);
-    tcp_epollnotify(c);
+    tcp_wake_poll(c);
   }
 }
 
@@ -707,7 +713,7 @@ tcp_rx(struct net_device *dev, struct ethhdr *eth, struct iphdr *ip,
       c->state = TCP_ESTABLISHED;
       tcp_send_locked(c, TCP_ACK, 0, 0);
       wakeup(c);
-      tcp_epollnotify(c);
+      tcp_wake_poll(c);
     }
     release(&c->lock);
     return;
@@ -721,7 +727,7 @@ tcp_rx(struct net_device *dev, struct ethhdr *eth, struct iphdr *ip,
     if(c->state == TCP_ESTABLISHED)
       c->state = TCP_CLOSE_WAIT;
     wakeup(c);
-    tcp_epollnotify(c);
+    tcp_wake_poll(c);
     release(&c->lock);
     return;
   }
@@ -740,7 +746,7 @@ tcp_rx(struct net_device *dev, struct ethhdr *eth, struct iphdr *ip,
         listener->aq_tail = (listener->aq_tail + 1) % TCP_BACKLOG_MAX;
         listener->aq_count++;
         wakeup(listener);
-        tcp_epollnotify(listener);
+        tcp_wake_poll(listener);
       }
       release(&listener->lock);
     }
@@ -753,7 +759,7 @@ tcp_rx(struct net_device *dev, struct ethhdr *eth, struct iphdr *ip,
         c->tx_retries = 0;
         tcp_start_queued_locked(c);
         wakeup(c);
-        tcp_epollnotify(c);
+        tcp_wake_poll(c);
       }
     } else {
       // Cumulative ACK: drop what it covers, then refill the window.
@@ -768,7 +774,7 @@ tcp_rx(struct net_device *dev, struct ethhdr *eth, struct iphdr *ip,
           c->tx_unacked = 0;
         tcp_start_queued_locked(c);
         wakeup(c);
-        tcp_epollnotify(c);
+        tcp_wake_poll(c);
       }
     }
   }
@@ -786,7 +792,7 @@ tcp_rx(struct net_device *dev, struct ethhdr *eth, struct iphdr *ip,
         c->rcv_nxt += n;
         tcp_ooo_merge_locked(c);
         wakeup(c);
-        tcp_epollnotify(c);
+        tcp_wake_poll(c);
       }
     } else if(behind < 0 && -behind < TCP_RX_SIZE && datalen <= TCP_MSS){
       // Ahead of a gap: keep it for later, unless already held.
@@ -820,7 +826,7 @@ tcp_rx(struct net_device *dev, struct ethhdr *eth, struct iphdr *ip,
     c->state = TCP_CLOSE_WAIT;
     tcp_send_locked(c, TCP_ACK, 0, 0);
     wakeup(c);
-    tcp_epollnotify(c);
+    tcp_wake_poll(c);
   }
   release(&c->lock);
 }
@@ -835,8 +841,10 @@ netinit(void)
   initlock(&pingq.lock, "icmp reply");
   for(i = 0; i < NUDPPORT; i++)
     initlock(&ports[i].lock, "udp port");
-  for(i = 0; i < NTCP; i++)
+  for(i = 0; i < NTCP; i++){
     initlock(&tcp_connections[i].lock, "tcp conn");
+    init_waitqueue_head(&tcp_pollwq[i]);
+  }
   memset(netdevices, 0, sizeof(netdevices));
   memset(routes, 0, sizeof(routes));
   memset(arp_cache, 0, sizeof(arp_cache));
@@ -1464,7 +1472,7 @@ net_tcp_accept(int handle, int nonblock)
   if(listener->pending > 0)
     listener->pending--;
   release(&listener->lock);
-  tcp_epollnotify(listener);
+  tcp_wake_poll(listener);
   child = tcp_handle(child_handle);
   if(child == 0)
     return -1;
@@ -1479,13 +1487,14 @@ net_tcp_accept(int handle, int nonblock)
 }
 
 int
-net_tcp_poll(int handle, int events)
+net_tcp_poll(int handle, int events, struct file *f, struct poll_table *pt)
 {
   struct tcp_conn *c = tcp_handle(handle);
   int ready = 0;
   if(c == 0)
     return 0;
   acquire(&c->lock);
+  poll_wait(f, &tcp_pollwq[c - tcp_connections], pt);
   if(c->state == TCP_LISTEN){
     if((events & 1) && c->aq_count)
       ready |= 1;
@@ -1548,7 +1557,7 @@ net_tcp_read(int handle, uint64 uaddr, int maxlen, int nonblock)
   if(was_full && c->state == TCP_ESTABLISHED)
     tcp_send_locked(c, TCP_ACK, 0, 0);
   release(&c->lock);
-  tcp_epollnotify(c);
+  tcp_wake_poll(c);
   return n;
 }
 
@@ -1594,7 +1603,7 @@ net_tcp_write(int handle, uint64 uaddr, int len, int nonblock)
     done += n;
     tcp_start_queued_locked(c);
     release(&c->lock);
-    tcp_epollnotify(c);
+    tcp_wake_poll(c);
     if(nonblock)
       break;
   }
@@ -1622,7 +1631,7 @@ net_tcp_close(int handle)
   c->accepted = 0;
   c->rxlen = 0;
   wakeup(c);
-  tcp_epollnotify(c);
+  tcp_wake_poll(c);
   release(&c->lock);
   // Closing a listener drops only queued/half-open children.  Connections
   // already returned by accept() remain independent, as they do on Linux.
@@ -1660,7 +1669,7 @@ net_tcp_tick(void)
         c->tx_failed = 1;
         printf("tcp: retransmission timeout port=%d\n", c->local_port);
         wakeup(c);
-        tcp_epollnotify(c);
+        tcp_wake_poll(c);
         if(parent){
           c->state = TCP_CLOSED;
           c->owner = 0;

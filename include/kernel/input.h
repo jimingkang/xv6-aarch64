@@ -3,6 +3,7 @@
 
 #include <kernel/spinlock.h>
 #include <kernel/device.h>
+#include <kernel/wait.h>
 
 #define EV_SYN 0
 #define EV_KEY 1
@@ -125,6 +126,7 @@ struct evdev_client {
 struct input_dev {
   struct device dev;
   char devnode[24];
+  struct wait_queue_head pollwq;  // poll() and epoll on any client of it
   struct spinlock lock;           // protects everything below
   char *name;
   char *phys;

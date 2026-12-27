@@ -75,9 +75,10 @@ socket_release(struct file *f)
 }
 
 static int
-socket_poll(struct file *f, int events)
+socket_poll(struct file *f, int events, struct poll_table *pt)
 {
-  return f->socket >= 0 ? net_tcp_poll(f->socket, events) : 0;
+  // Before listen() or connect() there is no connection to wait on.
+  return f->socket >= 0 ? net_tcp_poll(f->socket, events, f, pt) : 0;
 }
 
 static const struct file_operations socket_file_ops = {
@@ -419,7 +420,7 @@ sys_listen(void)
   f->socket = handle;
   f->f_op = &socket_file_ops;
   f->socket_backlog = backlog;
-  eventpoll_rekey(f);
+  eventpoll_attach(f);
   return 0;
 }
 
@@ -447,7 +448,7 @@ sys_connect(void)
   if((handle = net_tcp_connect(ip, net16(address.sin_port))) < 0)
     return -1;
   f->socket = handle;
-  eventpoll_rekey(f);
+  eventpoll_attach(f);
   return 0;
 }
 
@@ -635,67 +636,6 @@ sys_ioctl(void)
      argaddr(2, &arg) < 0)
     return -1;
   return fileioctl(f, cmd, arg);
-}
-
-uint64
-sys_poll(void)
-{
-  struct pollfd pfds[NOFILE];
-  struct file *files[NOFILE];
-  uint64 address;
-  int nfds, timeout_ms;
-  uint start, timeout_ticks;
-
-  if(argaddr(0, &address) < 0 || argint(1, &nfds) < 0 ||
-     argint(2, &timeout_ms) < 0 || nfds < 0 || nfds > NOFILE ||
-     timeout_ms < -1)
-    return -1;
-  if(nfds && copyin(myproc()->vm->pagetable, (char *)pfds, address,
-                    nfds * sizeof(pfds[0])) < 0)
-    return -1;
-  acquire(&tickslock);
-  start = ticks;
-  release(&tickslock);
-  timeout_ticks = timeout_ms < 0 ? 0 : (timeout_ms + 99) / 100;
-
-  for(;;){
-    int ready = 0;
-    uint events = poll_events;
-    memset(files, 0, sizeof(files));
-    for(int i = 0; i < nfds; i++){
-      pfds[i].revents = 0;
-      if(pfds[i].fd < 0)
-        continue;
-      if((files[i] = fget(pfds[i].fd)) == 0){
-        pfds[i].revents = POLLNVAL;
-        ready++;
-        continue;
-      }
-      pfds[i].revents = filepoll(files[i], pfds[i].events);
-      fileclose(files[i]);
-      if(pfds[i].revents)
-        ready++;
-    }
-    if(ready || timeout_ms == 0){
-      if(nfds && copyout(myproc()->vm->pagetable, address, (char *)pfds,
-                         nfds * sizeof(pfds[0])) < 0)
-        return -1;
-      return ready;
-    }
-    if(myproc()->killed)
-      return -1;
-    acquire(&tickslock);
-    if(timeout_ms >= 0 && ticks - start >= timeout_ticks){
-      release(&tickslock);
-      if(nfds && copyout(myproc()->vm->pagetable, address, (char *)pfds,
-                         nfds * sizeof(pfds[0])) < 0)
-        return -1;
-      return 0;
-    }
-    if(poll_events == events)     // else something happened since we looked
-      sleep(&poll_wait, &tickslock);
-    release(&tickslock);
-  }
 }
 
 uint64

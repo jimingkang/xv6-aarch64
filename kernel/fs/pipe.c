@@ -9,6 +9,7 @@
 #include <kernel/file.h>
 #include <kernel/device.h>
 #include <kernel/epoll.h>
+#include <kernel/wait.h>
 #include <kernel/slab.h>
 
 #define PIPESIZE 512
@@ -22,6 +23,7 @@ struct pipe {
   int writeopen;  // write fd is still open
   struct file *readfile;
   struct file *writefile;
+  struct wait_queue_head pollwq;  // poll() and epoll on either end
 };
 
 static struct kmem_cache pipe_cache;
@@ -36,7 +38,7 @@ pipeinit(void)
 static int pipe_fread(struct file *f, int user_dst, uint64 addr, int n);
 static int pipe_fwrite(struct file *f, int user_src, uint64 addr, int n);
 static void pipe_release(struct file *f);
-static int pipe_poll(struct file *f, int events);
+static int pipe_poll(struct file *f, int events, struct poll_table *pt);
 
 static const struct file_operations pipe_file_ops = {
   .fread = pipe_fread,
@@ -61,6 +63,7 @@ pipealloc(struct file **f0, struct file **f1)
   pi->nwrite = 0;
   pi->nread = 0;
   initlock(&pi->lock, "pipe");
+  init_waitqueue_head(&pi->pollwq);
   (*f0)->type = FD_PIPE;
   (*f0)->readable = 1;
   (*f0)->writable = 0;
@@ -88,26 +91,24 @@ pipealloc(struct file **f0, struct file **f1)
 void
 pipeclose(struct pipe *pi, int writable)
 {
-  struct file *notify;
   acquire(&pi->lock);
   if(writable){
     pi->writeopen = 0;
     pi->writefile = 0;
-    notify = pi->readfile;
     wakeup(&pi->nread);
   } else {
     pi->readopen = 0;
     pi->readfile = 0;
-    notify = pi->writefile;
     wakeup(&pi->nwrite);
   }
   if(pi->readopen == 0 && pi->writeopen == 0){
+    // Nobody waits on pollwq: a waiter holds one of the two files open.
     release(&pi->lock);
     kmem_cache_free(&pipe_cache, pi);
   } else {
+    // With the lock, so that the other end cannot close and free pi first.
+    wake_up_poll(&pi->pollwq);
     release(&pi->lock);
-    if(notify)
-      epollnotify_file(notify);
   }
 }
 
@@ -135,9 +136,8 @@ pipewrite(struct pipe *pi, uint64 addr, int n)
     }
   }
   wakeup(&pi->nread);
+  wake_up_poll(&pi->pollwq);
   release(&pi->lock);
-  if(pi->readfile)
-    epollnotify_file(pi->readfile);
 
   return i;
 }
@@ -165,9 +165,8 @@ piperead(struct pipe *pi, uint64 addr, int n)
       break;
   }
   wakeup(&pi->nwrite);  //DOC: piperead-wakeup
+  wake_up_poll(&pi->pollwq);
   release(&pi->lock);
-  if(pi->writefile)
-    epollnotify_file(pi->writefile);
   return i;
 }
 
@@ -194,11 +193,12 @@ pipe_release(struct file *f)
 }
 
 static int
-pipe_poll(struct file *f, int events)
+pipe_poll(struct file *f, int events, struct poll_table *pt)
 {
   struct pipe *pi = f->pipe;
   int ready = 0;
   acquire(&pi->lock);
+  poll_wait(f, &pi->pollwq, pt);
   if(f->readable && (events & EPOLLIN) &&
      (pi->nread != pi->nwrite || !pi->writeopen))
     ready |= EPOLLIN;
