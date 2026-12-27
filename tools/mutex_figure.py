@@ -11,7 +11,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from epoll_figures import Svg, IMG, RED, HASH, TREE  # noqa: E402
+from epoll_figures import Svg, IMG, RED, HASH, TREE, READY  # noqa: E402
 
 P1C, P2C = '#2c6fb7', '#8e44ad'
 P1F, P2F = '#d6e6f7', '#ecdff4'
@@ -61,7 +61,8 @@ STEPS = [
         '第二层等待：在 mutex 上睡眠，不占 CPU。',
         '不丢唤醒：P2 放 wait_lock 之前已拿到 P2->lock；',
         'P1 的 wakeup 必须拿 P2->lock，这把锁要等',
-        'P2 已经 SLEEPING、切走之后才由 scheduler 放开。',
+        'P2 已经 SLEEPING、切走之后，',
+        '才由 scheduler 放开。',
     ], [
         (2, '  while(!granted) sleep(&waiter, &m->wait_lock)', {}, ''),
         (2, '    acquire(&P2->lock)', {'pl': 'P2'}, ''),
@@ -90,7 +91,8 @@ STEPS = [
     ('⑥ P2 被调度回来：拿到 mutex', [
         '交接空窗：从 ⑤ 到这里，锁已属于 P2，',
         '却没人在临界区里跑，要等调度器挑中 P2。',
-        'Linux 默认允许正在运行的进程插队，就是为了填这个空窗。',
+        'Linux 默认允许正在运行的进程插队，',
+        '就是为了填这个空窗。',
         'granted 挡住假唤醒：没被授予就继续睡。',
     ], [
         ('s', 'scheduler：acquire(&P2->lock)，RUNNING，swtch', {'pl': 'P2', 's2': 'run'}, ''),
@@ -110,88 +112,180 @@ STEPS = [
     ]),
 ]
 
-W = 1500
+# One snapshot of the data structures per step, drawn in the middle column:
+# who holds m->wait_lock, who owns the mutex, the waiter on P2's stack, and
+# who holds P2->lock.
+SNAPS = [
+    dict(cap='此刻：wait_lock 已放开，mutex 仍归 P1', wl='', ow='P1', waiter=None,
+         p1='临界区', p2='运行（别处）', pl='', chan=False),
+    dict(cap='此刻：P2 持 wait_lock，挂上 waiter', wl='P2', ow='P1', waiter=0, q=True,
+         p1='临界区', p2='运行', pl='', chan=False),
+    dict(cap='此刻：P1 在 wait_lock 上 wfe 自旋', wl='P2', ow='P1', waiter=0, q=True,
+         p1='自旋', p2='运行', pl='', chan=False, spin=True),
+    dict(cap='此刻：wait_lock 换到 P1，P2->lock 留在 CPU1', wl='P1', ow='P1', waiter=0, q=True,
+         p1='运行', p2='SLEEPING', pl='P2', chan=True),
+    dict(cap='此刻：wakeup 中，P1 同时持两把自旋锁', wl='P1', ow='P2', waiter=1, q=False,
+         p1='运行', p2='就绪', pl='P1', chan=True, wake=True),
+    dict(cap='此刻：P2 重新拿到 wait_lock，granted = 1', wl='P2', ow='P2', waiter=1, q=False,
+         p1='运行', p2='运行', pl='', chan=False),
+    dict(cap='此刻：全部放开，owner = 0', wl='', ow='', waiter=None,
+         p1='运行', p2='运行', pl='', chan=False, gone=True),
+]
+STATE_COL = {'临界区': '#1e8449', '运行': '#5a8f59', '运行（别处）': '#5a8f59',
+             '自旋': RED, 'SLEEPING': '#777', '就绪': '#b7860b'}
+
+W = 1650
 X1, X1T = 26, 44          # P1 state bar, P1 text
-LANES = [('wl', 'wait_lock', 474), ('ow', 'owner', 548),
-         ('q', 'head 队列', 622), ('pl', 'P2->lock', 696)]
-LW = 68
-XL = 372                  # labels of the cross-CPU arrows
-X2, X2T = 784, 802        # P2 state bar, P2 text
-XN = 1178                 # notes
+XS = 424                  # snapshot column
+X2, X2T = 952, 970        # P2 state bar, P2 text
+XN = 1340                 # notes
 ROW, HEAD = 19, 26
+SH = 168                  # snapshot height
 
 
-def lane_fill(key, v):
-    if not v:
-        return '#ffffff', ''
-    if key == 'q':
-        return '#fff3cd', v
-    return (P1F if v == 'P1' else P2F), v
+def holder_fill(v):
+    return {'P1': (P1F, P1C), 'P2': (P2F, P2C)}.get(v, ('#ffffff', '#999'))
+
+
+def padlock(s, x, y, v):
+    """A small padlock at (x, y) (top-left), filled by its holder."""
+    fill, stroke = holder_fill(v)
+    body = stroke if v else '#fff'
+    s.add(f'<path d="M {x + 3} {y + 8} v -3 a 5 5 0 0 1 10 0 v 3" fill="none" '
+          f'stroke="{stroke}" stroke-width="2"/>')
+    s.add(f'<rect x="{x}" y="{y + 7}" width="16" height="12" rx="2" fill="{body}" '
+          f'stroke="{stroke}" stroke-width="1.3"/>')
+
+
+def snapshot(s, x, y, d):
+    s.text(x, y + 13, d['cap'], size=11.5, bold=True, fill='#333')
+    # proc P1
+    s.rect(x, y + 26, 92, 76, fill=P1F, stroke=P1C, sw=1.3)
+    s.text(x + 46, y + 44, 'proc P1', size=11, bold=True, anchor='middle', fill=P1C)
+    s.text(x + 46, y + 64, d['p1'], size=11, bold=True, anchor='middle',
+           fill=STATE_COL[d['p1']])
+    s.text(x + 46, y + 84, 'CPU0', size=10, anchor='middle', fill='#666')
+    # struct mutex m
+    mx = x + 124
+    s.rect(mx, y + 22, 172, 124, fill='#fbf7ff', stroke='#7d5a99', sw=1.3, rx=8)
+    s.text(mx + 8, y + 38, 'struct mutex m', size=10.5, bold=True, fill='#5b3f73', mono=True)
+    fill, stroke = holder_fill(d['wl'])
+    s.rect(mx + 6, y + 44, 160, 30, fill=fill, stroke=stroke, sw=1.2, rx=4)
+    padlock(s, mx + 12, y + 48, d['wl'])
+    s.text(mx + 34, y + 58, 'wait_lock', size=10.5, bold=True, mono=True)
+    s.text(mx + 34, y + 70, '自旋锁', size=9.5, fill='#666')
+    s.text(mx + 160, y + 64, (d['wl'] + ' 持有') if d['wl'] else '空闲', size=11,
+           bold=True, anchor='end', fill=stroke if d['wl'] else '#888')
+    fill, stroke = holder_fill(d['ow'])
+    s.rect(mx + 6, y + 80, 160, 28, fill=fill, stroke=stroke, sw=1.2, rx=4)
+    s.text(mx + 12, y + 93, 'owner = ' + (d['ow'] or '0'), size=10.5, bold=True, mono=True)
+    s.text(mx + 12, y + 104, 'mutex 本身', size=9.5, fill='#666')
+    s.text(mx + 160, y + 99, ('归 ' + d['ow']) if d['ow'] else '没人拿', size=11,
+           bold=True, anchor='end', fill=stroke if d['ow'] else '#888')
+    s.rect(mx + 6, y + 114, 160, 26, fill='#fff', stroke='#bbb', rx=4)
+    q = d.get('q')
+    s.text(mx + 12, y + 131, 'head = tail = ' + ('&waiter' if q else '0'), size=10.5,
+           mono=True, fill='#8a6d00' if q else '#555', bold=bool(q))
+    # P2's kernel stack with the waiter
+    sx = x + 316
+    s.rect(sx, y + 22, 86, 124, fill='#fff', stroke='#999', rx=6, dash='4,3')
+    s.text(sx + 43, y + 38, 'P2 内核栈', size=10.5, bold=True, anchor='middle', fill='#555')
+    if d['waiter'] is not None:
+        s.rect(sx + 7, y + 48, 72, 56, fill='#fff3cd', stroke='#b7950b', rx=4)
+        s.text(sx + 43, y + 64, 'waiter', size=10.5, bold=True, anchor='middle', mono=True)
+        g = d['waiter']
+        s.text(sx + 43, y + 81, f'granted={g}', size=10, anchor='middle', mono=True,
+               fill=TREE if g else '#555', bold=bool(g))
+        s.text(sx + 43, y + 96, 'task=P2', size=10, anchor='middle', mono=True, fill='#555')
+    else:
+        txt = ['mutex_lock', '已返回'] if d.get('gone') else ['还没进', 'mutex_lock']
+        for i, t in enumerate(txt):
+            s.text(sx + 43, y + 72 + i * 15, t, size=10, anchor='middle', fill='#999')
+    # proc P2
+    px = x + 420
+    s.rect(px, y + 22, 84, 124, fill=P2F, stroke=P2C, sw=1.3)
+    s.text(px + 42, y + 38, 'proc P2', size=11, bold=True, anchor='middle', fill=P2C)
+    s.text(px + 42, y + 56, d['p2'], size=10.5, bold=True, anchor='middle',
+           fill=STATE_COL[d['p2']])
+    s.text(px + 42, y + 74, 'chan=' + ('&waiter' if d['chan'] else '0'), size=9.5,
+           anchor='middle', mono=True, fill='#333' if d['chan'] else '#888')
+    fill, stroke = holder_fill(d['pl'])
+    s.rect(px + 4, y + 84, 76, 56, fill=fill, stroke=stroke, sw=1.2, rx=4)
+    padlock(s, px + 8, y + 88, d['pl'])
+    s.text(px + 28, y + 101, 'p->lock', size=10, bold=True, mono=True)
+    s.text(px + 42, y + 130, (d['pl'] + ' 持有') if d['pl'] else '空闲', size=11,
+           bold=True, anchor='middle', fill=stroke if d['pl'] else '#888')
+    # pointers
+    oy = y + 94
+    if d['ow'] == 'P1':
+        s.line(mx + 6, oy, x + 94, oy, color='#555', sw=1.3)
+    elif d['ow'] == 'P2':
+        s.path(f'M {mx + 166} {oy} H {mx + 182} V {y + 156} H {px + 42} V {y + 148}',
+               color='#555', sw=1.3)
+    if q:
+        s.path(f'M {mx + 166} {y + 127} C {mx + 184} {y + 127}, {sx - 6} {y + 90}, '
+               f'{sx + 5} {y + 90}', color='#555', sw=1.3)
+    if d['waiter'] is not None:
+        s.line(sx + 79, y + 60, px - 2, y + 60, color='#555', sw=1.1)
+    if d['chan']:
+        s.line(px, y + 72, sx + 81, y + 72, color=READY, sw=1.3)
+    if d.get('spin'):
+        s.path(f'M {x + 92} {y + 40} C {x + 108} {y + 40}, {mx - 10} {y + 58}, {mx + 10} {y + 58}',
+               color=RED, sw=1.6, dash='4,3')
+        s.text(x, y + 118, 'wfe 自旋，等 wait_lock', size=10, bold=True, fill=RED)
+    if d.get('wake'):
+        s.path(f'M {x + 92} {y + 92} H {x + 106} V {y + 162} H {px + 64} V {y + 148}',
+               color=HASH, sw=1.5, dash='5,3')
+        s.text(x, y + 118, 'wakeup(&waiter)', size=10, bold=True, fill=HASH, mono=True)
+        s.text(x, y + 132, '→ P2 改为就绪', size=10, bold=True, fill=HASH)
 
 
 def figure():
     s = Svg(W, 100)
-    s.text(20, 30, '两个进程竞争同一个 mutex：mutex_lock / mutex_unlock 每一步的交互',
+    s.text(20, 30, '两个进程竞争同一个 mutex：mutex_lock / mutex_unlock 每一步，'
+           '以及 wait_lock、mutex（owner）、P2->lock 在两个进程之间怎么交替',
            size=17, bold=True)
     s.text(20, 50, 'kernel/core/mutex.c、kernel/core/spinlock.c（acquire/release）、'
            'kernel/core/proc.c（sleep/wakeup/scheduler）', size=11.5, fill='#555')
 
-    # column heads
     hy = 66
-    s.rect(X1 - 6, hy, 436, 34, fill=P1F, stroke=P1C, sw=1.4)
+    s.rect(X1 - 6, hy, 390, 34, fill=P1F, stroke=P1C, sw=1.4)
     s.text(X1 + 4, hy + 22, 'P1（在 CPU0 上运行）', size=13, bold=True, fill=P1C)
-    for key, name, x in LANES:
-        s.rect(x, hy, LW, 34, fill='#f4f4f4', stroke='#999')
-        s.text(x + LW / 2, hy + 21, name, size=10, bold=True, anchor='middle', fill='#333')
-    s.rect(X2 - 6, hy, 384, 34, fill=P2F, stroke=P2C, sw=1.4)
+    s.rect(XS - 4, hy, 512, 34, fill='#f6f2fa', stroke='#7d5a99', sw=1.2)
+    s.text(XS + 6, hy + 22, '这一步之后的数据结构：锁的颜色 = 谁持有，箭头 = 指针',
+           size=12.5, bold=True, fill='#5b3f73')
+    s.rect(X2 - 6, hy, 376, 34, fill=P2F, stroke=P2C, sw=1.4)
     s.text(X2 + 4, hy + 22, 'P2（在 CPU1 上运行）', size=13, bold=True, fill=P2C)
     s.text(XN, hy + 22, '说明', size=13, bold=True, fill='#333')
 
-    st = {'wl': '', 'ow': '', 'q': '', 'pl': '', 's1': 'run', 's2': 'run'}
-    rows = []            # (y0, y1, state snapshot)
-    marks = {}
+    st = {'s1': 'run', 's2': 'run'}
+    rows = []
     y = hy + 46
     for si, (title, notes, events) in enumerate(STEPS):
         top = y
-        need = HEAD + len(events) * ROW + 8
-        need = max(need, HEAD + len(notes) * 16 + 10)
+        need = max(HEAD + len(events) * ROW + 8, HEAD + len(notes) * 17 + 10, SH + 10)
         band = '#f3f5f8' if si % 2 == 0 else '#ffffff'
         s.add(f'<rect x="14" y="{top}" width="{W - 28}" height="{need}" fill="{band}"/>')
         s.text(X1T, top + 18, title, size=12.5, bold=True, fill='#222')
         rows.append((top, top + HEAD, dict(st)))
         for i, t in enumerate(notes):
-            s.text(XN, top + 18 + i * 16, t, size=11, fill='#333')
+            s.text(XN, top + 18 + i * 17, t, size=11, fill='#333')
+        snapshot(s, XS, top + 4, SNAPS[si])
         yy = top + HEAD
         for side, text, ch, mark in events:
-            st.update(ch)
+            st.update({k: v for k, v in ch.items() if k in ('s1', 's2')})
             rows.append((yy, yy + ROW, dict(st)))
-            ty = yy + 14
             if side == 1:
                 if mark == 'R':
-                    s.add(f'<rect x="{X1T - 4}" y="{yy + 1}" width="440" height="{ROW - 2}" fill="#fdecea"/>')
-                s.text(X1T, ty, text, size=11, mono=True, fill='#1d3557')
+                    s.add(f'<rect x="{X1T - 4}" y="{yy + 1}" width="370" height="{ROW - 2}" fill="#fdecea"/>')
+                s.text(X1T, yy + 14, text, size=11, mono=True, fill='#1d3557')
             else:
-                tx = X2T
-                col = '#4a235a' if side == 2 else '#555'
-                s.text(tx, ty, text, size=11, mono=True, fill=col)
-            if mark:
-                marks[mark] = (side, yy + ROW / 2)
+                s.text(X2T, yy + 14, text, size=11, mono=True,
+                       fill='#4a235a' if side == 2 else '#555')
             yy += ROW
         rows.append((yy, top + need, dict(st)))
         y = top + need
 
-    # cross-CPU interactions (drawn first: the lane bars cover them)
-    _, ye = marks['EV']
-    _, yt = marks['EVT']
-    s.path(f'M {X2T - 4} {ye} C {X2 - 120} {ye}, {XL + 120} {yt}, {XL - 6} {yt}',
-           color=RED, sw=1.6, dash='5,3')
-    s.text(XL, yt - 6, '事件唤醒 wfe', size=10.5, fill=RED, bold=True)
-    _, yw = marks['WK']
-    s.line(XL - 6, yw, X2 - 8, yw, color=HASH, sw=1.6, dash='5,3')
-    s.text(XL, yw - 6, '唤醒 P2', size=10.5, fill=HASH, bold=True)
-    s.text(XL, yw + 15, '睡眠 → 就绪', size=10.5, fill=HASH, bold=True)
-
-    # lane bars, merged into runs
     def runs(key):
         out = []
         for y0, y1, snap in rows:
@@ -202,15 +296,6 @@ def figure():
                 out.append([y0, y1, v])
         return out
 
-    for key, _, x in LANES:
-        for y0, y1, v in runs(key):
-            fill, label = lane_fill(key, v)
-            s.add(f'<rect x="{x}" y="{y0}" width="{LW}" height="{y1 - y0}" fill="{fill}" '
-                  f'stroke="#bbb" stroke-width="0.6"/>')
-            if label and y1 - y0 >= 14:
-                col = P1C if v == 'P1' else (P2C if v == 'P2' else '#8a6d00')
-                s.text(x + LW / 2, y0 + 13, label, size=10.5, bold=True,
-                       anchor='middle', fill=col, mono=True)
     for key, x in (('s1', X1), ('s2', X2)):
         for y0, y1, v in runs(key):
             col, label = PSTATE[v]
@@ -222,8 +307,35 @@ def figure():
                       f'text-anchor="middle" dominant-baseline="middle" '
                       f'transform="rotate(-90 {cx} {cy})">{label}</text>')
 
-    # legend and key points
+    # the three locks changing hands, then legend and key points
     y += 14
+    s.rect(14, y, W - 28, 112, fill='#fff', stroke='#999', rx=6)
+    s.text(28, y + 24, '三样东西在两个进程之间怎么交替（按步骤 ①–⑦）', size=13, bold=True)
+    seq = [
+        ('wait_lock（自旋锁）', ['P1', '', 'P2', 'P2', 'P1', 'P1', 'P2', '']),
+        ('mutex 本身（owner）', ['P1', 'P1', 'P1', 'P1', 'P1', 'P2', 'P2', '']),
+        ('P2->lock（自旋锁）', ['', '', '', '', 'P2', 'P1', '', '']),
+    ]
+    heads = ['①中', '①后', '②', '③', '④', '⑤', '⑥', '⑦后']
+    cx0, cw = 230, 92
+    for j, h in enumerate(heads):
+        s.text(cx0 + j * cw + cw / 2, y + 46, h, size=10.5, anchor='middle', fill='#555')
+    for i, (name, vals) in enumerate(seq):
+        ry = y + 52 + i * 19
+        s.text(28, ry + 13, name, size=11, bold=True)
+        for j, v in enumerate(vals):
+            fill, stroke = holder_fill(v)
+            s.rect(cx0 + j * cw + 2, ry, cw - 4, 16, fill=fill, stroke=stroke if v else '#ccc', rx=3)
+            s.text(cx0 + j * cw + cw / 2, ry + 12, v or '空闲', size=10, bold=bool(v),
+                   anchor='middle', fill=stroke if v else '#999')
+    s.text(cx0 + 8 * cw + 16, y + 64, 'wait_lock 每次只拿几条指令，在 P1、P2 之间来回换手；',
+           size=11, fill='#333')
+    s.text(cx0 + 8 * cw + 16, y + 82, 'mutex 一直归 P1，直到 ⑤ 由 P1 亲手交给 P2；',
+           size=11, fill='#333')
+    s.text(cx0 + 8 * cw + 16, y + 100, 'P2->lock 把 ④ 的“放 wait_lock”和 ⑤ 的 wakeup 隔开。',
+           size=11, fill='#333')
+
+    y += 126
     s.rect(14, y, W - 28, 150, fill='#fff', stroke='#999', rx=6)
     s.text(28, y + 22, '图例', size=12.5, bold=True)
     lx = 70
@@ -232,11 +344,15 @@ def figure():
         s.add(f'<rect x="{lx}" y="{y + 11}" width="12" height="14" fill="{col}"/>')
         s.text(lx + 17, y + 22, label, size=11)
         lx += 30 + len(label) * 13
-    for fill, label in ((P1F, '格子里是 P1：被 P1 持有'), (P2F, '格子里是 P2：被 P2 持有'),
-                        ('#fff3cd', '[P2]：队列里有 P2 的 waiter')):
-        s.add(f'<rect x="{lx}" y="{y + 11}" width="22" height="14" fill="{fill}" stroke="#bbb"/>')
-        s.text(lx + 28, y + 22, label, size=11)
-        lx += 46 + len(label) * 11.5
+    for v, label in (('P1', 'P1 持有'), ('P2', 'P2 持有'), ('', '空闲')):
+        padlock(s, lx, y + 6, v)
+        s.text(lx + 22, y + 22, label, size=11)
+        lx += 40 + len(label) * 11
+    s.add(f'<rect x="{lx}" y="{y + 11}" width="22" height="14" fill="#fff3cd" stroke="#b7950b"/>')
+    s.text(lx + 28, y + 22, 'waiter：P2 栈上的局部变量', size=11)
+    lx += 210
+    s.line(lx, y + 18, lx + 30, y + 18, color='#555', sw=1.3)
+    s.text(lx + 36, y + 22, '指针', size=11)
     pts = [
         ('两层等待', '在 m->wait_lock 上自旋（③：关中断、wfe、只等几条指令）；'
                    '在 mutex 上睡眠（④–⑥：不持 wait_lock，让出 CPU）。'),
