@@ -658,6 +658,7 @@ sys_poll(void)
 
   for(;;){
     int ready = 0;
+    uint events = poll_events;
     memset(files, 0, sizeof(files));
     for(int i = 0; i < nfds; i++){
       pfds[i].revents = 0;
@@ -689,7 +690,8 @@ sys_poll(void)
         return -1;
       return 0;
     }
-    sleep(&ticks, &tickslock);
+    if(poll_events == events)     // else something happened since we looked
+      sleep(&poll_wait, &tickslock);
     release(&tickslock);
   }
 }

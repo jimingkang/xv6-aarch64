@@ -106,9 +106,14 @@ epoll_remove_queued_locked(struct epoll *ep, int slot)
   ep->watch[slot].queued = 0;
 }
 
+char poll_wait;
+volatile uint poll_events;
+
 static void
 epollnotify_source(int type, int socket, struct pty *pty, int pty_master)
 {
+  poll_events++;
+  wakeup(&poll_wait);
   for(int i = 0; i < NEPOLL; i++){
     struct epoll *ep = &epolls[i];
     acquire(&ep->lock);
@@ -292,6 +297,7 @@ epollwait(struct epoll *ep, uint64 address, int maxevents, int timeout_ms)
     uint32 versions[EPOLL_MAX_WATCH];
     uint64 data[EPOLL_MAX_WATCH];
     int count = 0, n = 0, more_ready;
+    uint seen = poll_events;
 
     acquire(&ep->lock);
     if(!ep->used){
@@ -366,7 +372,8 @@ epollwait(struct epoll *ep, uint64 address, int maxevents, int timeout_ms)
         release(&tickslock);
         return 0;
       }
-      sleep(&ticks, &tickslock);
+      if(poll_events == seen)     // else something happened since we looked
+        sleep(&poll_wait, &tickslock);
       release(&tickslock);
     }
   }
