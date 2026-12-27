@@ -629,11 +629,12 @@ def webserver():
         s.text(720, yy, c, size=11.5, fill=XV6)
     y += 250
 
-    # -- sequence diagram
+    # -- sequence diagram, with the kernel call chain of each stage beside it
     py = y
     panel_idx = len(s.out)
-    s.text(32, py + 24, '很多客户同时连进来：一次完整的通信过程（xv6，Linux 的顺序相同）', bold=True, size=14)
-    L = {'cli': 95, 'tcp': 295, 'ep': 545, 'proc': 830}
+    s.text(32, py + 24, '很多客户同时连进来：一次完整的通信过程（xv6，Linux 的顺序相同）'
+           '——右边是每一步在内核里实际走的函数', bold=True, size=14)
+    L = {'cli': 104, 'tcp': 288, 'ep': 522, 'proc': 786}
     heads = [('cli', '客户端 × N', 'curl，keep-alive', '#555'),
              ('tcp', '内核 TCP', 'net.c，kworker 里收包', '#555'),
              ('ep', 'epoll 实例', '源哈希 / 就绪队列 / 红黑树', READY),
@@ -643,7 +644,18 @@ def webserver():
         s.rect(x - 78, py + 36, 156, 40, fill='#fff', stroke=c, sw=1.4)
         s.text(x, py + 53, t, size=12, bold=True, anchor='middle', fill=c)
         s.text(x, py + 69, sub, size=10, anchor='middle', fill='#666')
+    CX, CW = 948, 424          # call-chain column
+    s.text(CX, py + 53, '函数调用链', size=12.5, bold=True, fill='#333')
+    lx = CX + 76
+    for label, col in [('查树', TREE), ('阻塞', RED), ('ep_src_lock', HASH),
+                       ('ep->lock', READY), ('非阻塞返回', '#777')]:
+        s.add(f'<rect x="{lx}" y="{py + 44}" width="9" height="9" fill="{col}"/>')
+        s.text(lx + 13, py + 53, label, size=10, fill=col)
+        lx += 24 + sum(13 if ord(ch) > 127 else 6.2 for ch in label)
+    s.text(CX, py + 70, 'kernel/net/net.c、kernel/fs/epoll.c、kernel/fs/sysfile.c',
+           size=10, fill='#666', mono=True)
     life_idx = len(s.out)
+    bands = []
 
     def arrow(a, b, yy, label, color='#555'):
         xa, xb = L[a], L[b]
@@ -668,24 +680,91 @@ def webserver():
             for i, t in enumerate(sub):
                 s.text(x + 12, y1 + 31 + i * 15, t, size=10.5, fill='#444')
 
-    c = py + 92
-    t0 = c
-    arrow('cli', 'tcp', c + 12, '① N 个连接同时 SYN')
-    c += 18 + note('tcp', c + 18, ['握手完成，排进监听 socket', '的 accept 队列（backlog）'], '#999', w=200)
+    def chain(yy, title, ctx, lines):
+        """One stage's call chain; lines are (text, mark, markcolor)."""
+        h = 28 + 15 * len(lines) + 4
+        s.rect(CX, yy, CW, h, fill='#fff', stroke='#aaa', rx=5)
+        s.text(CX + 8, yy + 17, title, size=11.5, bold=True, fill='#222')
+        s.text(CX + CW - 8, yy + 17, ctx, size=10, fill='#777', anchor='end')
+        for i, (t, mark, mc) in enumerate(lines):
+            ly = yy + 34 + i * 15
+            if mc in (RED, TREE):
+                bg = '#fdecea' if mc == RED else '#eaf6ee'
+                s.add(f'<rect x="{CX + 3}" y="{ly - 11}" width="{CW - 6}" height="14" fill="{bg}"/>')
+            s.text(CX + 8, ly, t, size=10.3, mono=True)
+            if mark:
+                s.text(CX + CW - 8, ly, mark, size=10, fill=mc, bold=True, anchor='end')
+        return yy + h
+
+    stage = {}
+
+    def begin(yy, title, ctx, lines):
+        stage['top'] = yy - 16
+        stage['end'] = chain(yy - 12, title, ctx, lines)
+
+    def end(cur):
+        """Close the stage: leave room for its chain box, record its band."""
+        cur = max(cur, stage['end'] + 6)
+        bands.append((stage['top'], cur - 4))
+        return cur + 12
+
+    c = py + 104
+    t0 = c - 12
+    # ① handshake completes: the listener becomes readable
+    begin(c, '① 握手完成 → 通知监听 socket', 'kworker 上下文', [
+        ('dwc2_irq → schedule_work(&cdc_rx_work)', '中断', '#777'),
+        ('dwc2_cdc_rx_work → dwc2_cdc_poll', '', ''),
+        ('  → usbnet_rx → net_rx_dev → tcp_rx', '', ''),
+        ('    SYN_RCVD 收到 ACK → 进 acceptq', '', ''),
+        ('  → tcp_epollnotify(listener)', '', ''),
+        ('    → epollnotify_socket → ep_notify', 'ep_src_lock', HASH),
+        ('      → ep_queue_locked → wakeup(ep)', 'ep->lock', READY),
+    ])
+    arrow('cli', 'tcp', c, '① N 个连接同时 SYN')
+    c += 6 + note('tcp', c + 6, ['握手完成，排进监听 socket', '的 accept 队列（backlog）'], '#999', w=200)
     c += 18
     arrow('tcp', 'ep', c, 'tcp_epollnotify(监听)', HASH)
     c += 6 + note('ep', c + 6, ['源哈希找到 lfd 的 epitem', '→ 就绪队列 [lfd] → wakeup(ep)'], READY, '#fffbe6')
-    c += 20
+    c = end(c + 10)
+    # ② epoll_wait wakes up and returns lfd
+    begin(c, '② epoll_wait 醒来，返回 lfd', '进程上下文', [
+        ('usertrap → syscall → sys_epoll_wait', '', ''),
+        ('  → epollwait：mutex_lock(&ep->mtx)', '', ''),
+        ('    rdllist 空 → mutex_unlock', '', ''),
+        ('    → sleep(ep, &ep->lock)', '阻塞', RED),
+        ('    ← wakeup(ep)；再 mutex_lock，摘 rdllist', '不查树', READY),
+        ('    → filepoll → socket_poll → net_tcp_poll', '', ''),
+        ('    → copyout(events) → 返回 1', '', ''),
+    ])
     arrow('ep', 'proc', c, '② 返回 1 个事件：lfd', READY)
     bar(t0, c, RED, '睡在 epoll_wait(-1)')
     t0 = c
-    c += 40
+    c = end(c + 8)
+    # accept_all: accept until -1, ADD each new fd
+    begin(c, 'accept_all()：接受 + epoll_ctl(ADD)', '进程上下文', [
+        ('sys_socket_accept → net_tcp_accept(h, 1)', '', ''),
+        ('  acceptq 空 → 返回 -1，不 sleep', '非阻塞', '#777'),
+        ('  → filealloc → fdalloc：新 fd', '', ''),
+        ('sys_epoll_ctl(ADD) → fdget → epollctl', '', ''),
+        ('  mutex_lock(&ep->mtx) → ep_find', '查重', TREE),
+        ('  kmalloc → ep_rb_insert → rb_insert_color', '插入', TREE),
+        ('  src_key → src_link', 'ep_src_lock', HASH),
+        ('  ep_queue_locked：先报一次当前状态', 'ep->lock', READY),
+    ])
     arrow('proc', 'ep', c, 'socket_accept × N 直到 -1，每个 epoll_ctl(ADD)', TREE)
     c += 6 + note('ep', c + 6, ['红黑树插入 N 次，每次 O(log n)', '同时挂进源哈希，入队一次'], TREE, '#eaf6ee')
     c += 12
     bar(t0, c, TREE, 'accept_all()')
     t0 = c
-    c += 20
+    c = end(c)
+    # ③④ requests arrive, one epoll_wait returns k of them
+    begin(c, '③④ 请求到达 → 一次返回 k 个', 'kworker → 进程', [
+        ('kworker：… → tcp_rx：数据拷进 c->rx', '', ''),
+        ('  → tcp_epollnotify(c) → ep_notify', '按哈希找', HASH),
+        ('    → ep_queue_locked → wakeup(ep)', 'ep->lock', READY),
+        ('epollwait 同 ②：每项 filepoll 一次', '不查树', READY),
+        ('  LT 项仍就绪 → 重新挂回 rdllist 尾部', '', ''),
+    ])
     arrow('cli', 'tcp', c, '③ 若干连接发 GET')
     c += 24
     arrow('tcp', 'ep', c, 'tcp_epollnotify(c) × k', HASH)
@@ -694,7 +773,17 @@ def webserver():
     arrow('ep', 'proc', c, '④ 一次返回 k 个（实测最多 39）', READY)
     bar(t0, c, RED, '睡在 epoll_wait(-1)')
     t0 = c
-    c += 30
+    c = end(c + 8)
+    # ⑤ service: read, write, and MOD to EPOLLOUT when the send queue is full
+    begin(c, '⑤ service()：读、写、MOD', '进程上下文', [
+        ('sys_read → fileread → socket_fread', '', ''),
+        ('  → net_tcp_read(…, nonblock)：没数据 -1', '非阻塞', '#777'),
+        ('sys_write → filewrite → socket_fwrite', '', ''),
+        ('  → net_tcp_write：copyin 进 txq', '', ''),
+        ('    → tcp_start_queued_locked；满了 -1', '非阻塞', '#777'),
+        ('sys_epoll_ctl(MOD) → epollctl → ep_find', '查树', TREE),
+        ('  改 events → ep_queue_locked', 'ep->lock', READY),
+    ])
     arrow('proc', 'tcp', c, 'read 到 -1 → parse → write → 发送队列', '#555')
     c += 22
     arrow('tcp', 'cli', c, 'HTTP/1.1 200 OK', '#555')
@@ -705,7 +794,14 @@ def webserver():
     c += 8
     bar(t0, c, TREE, 'service() × k', ['read / parse / write'])
     t0 = c
-    c += 22
+    c = end(c)
+    # the peer ACKs: EPOLLOUT, write the rest, MOD back to EPOLLIN
+    begin(c, '对端 ACK → EPOLLOUT → 写完 MOD 回去', 'kworker → 进程', [
+        ('kworker：… → tcp_rx：累计 ACK，txq 腾出', '', ''),
+        ('  → tcp_epollnotify(c) → … → wakeup(ep)', '', ''),
+        ('epollwait 返回 EPOLLOUT', '', ''),
+        ('write 剩下的；sys_epoll_ctl(MOD) → ep_find', '查树', TREE),
+    ])
     arrow('tcp', 'ep', c, '对端 ACK，队列腾出空间 → notify', HASH)
     c += 22
     arrow('ep', 'proc', c, 'EPOLLOUT', READY)
@@ -716,7 +812,18 @@ def webserver():
     c += 8
     bar(t0, c, TREE)
     t0 = c
-    c += 22
+    c = end(c)
+    # ⑥ the client closes: read returns 0, DEL + close
+    begin(c, '⑥ 客户端关闭：DEL + close', 'kworker → 进程', [
+        ('kworker：tcp_rx 收到 FIN → tcp_epollnotify(c)', '', ''),
+        ('sys_read → … → net_tcp_read 返回 0', '', ''),
+        ('sys_epoll_ctl(DEL) → epollctl → ep_find', '查树', TREE),
+        ('  → ep_remove：src_unlink', 'ep_src_lock', HASH),
+        ('    → ep_unqueue_locked', 'ep->lock', READY),
+        ('    → rb_erase → kfree', '删除', TREE),
+        ('sys_close → fileclose → eventpoll_release', '已无监视项', '#777'),
+        ('  → socket_release → net_tcp_close：发 FIN', '', ''),
+    ])
     arrow('cli', 'tcp', c, '⑥ 客户端关闭：FIN')
     c += 22
     arrow('tcp', 'ep', c, 'notify', HASH)
@@ -730,32 +837,40 @@ def webserver():
     c += 6
     bar(t0, c, TREE)
     bar(c, c + 26, RED, '回到 epoll_wait(-1)')
-    c += 40
+    c = max(c + 34, stage['end'] + 6)
+    bands.append((stage['top'], c - 4))
+    c += 10
     ph = c - py
     for k in L:
         s.out.insert(life_idx, f'<line x1="{L[k]}" y1="{py + 76}" x2="{L[k]}" y2="{c - 8}" '
                                f'stroke="#bbb" stroke-width="1" stroke-dasharray="3,3"/>')
-    s.out.insert(panel_idx, f'<rect x="20" y="{py}" width="930" height="{ph}" rx="8" '
+    for i, (b1, b2) in reversed(list(enumerate(bands))):
+        fill = '#eef2f6' if i % 2 == 0 else '#fafafa'
+        s.out.insert(panel_idx, f'<rect x="24" y="{b1}" width="1352" height="{b2 - b1}" '
+                                f'rx="4" fill="{fill}"/>')
+    s.out.insert(panel_idx, f'<rect x="20" y="{py}" width="1360" height="{ph}" rx="8" '
                             f'fill="#fafafa" stroke="#999" stroke-width="1"/>')
 
-    # -- red-black tree panel
-    x0 = 970
-    s.rect(x0, py, 410, ph, fill='#f1f9f3', stroke=TREE, rx=8)
-    s.text(x0 + 14, py + 24, '红黑树在这里做什么', bold=True, size=14, fill=TREE)
-    s.text(x0 + 14, py + 44, '接受 6 个连接后的树（键 = (file, fd)）', size=11, fill='#444')
-    nodes = [(x0 + 205, py + 60, 'fd 7', 'B'),
-             (x0 + 105, py + 118, 'fd 3 lfd', 'B'), (x0 + 305, py + 118, 'fd 9', 'B'),
-             (x0 + 55, py + 176, 'fd 5', 'R'), (x0 + 155, py + 176, 'fd 6', 'R'),
-             (x0 + 255, py + 176, 'fd 8', 'R'), (x0 + 355, py + 176, 'fd 10', 'R')]
+    # -- red-black tree panel, below the sequence
+    x0, ty = 20, py + ph + 16
+    th = 266
+    s.rect(x0, ty, 1360, th, fill='#f1f9f3', stroke=TREE, rx=8)
+    s.text(x0 + 14, ty + 24, '红黑树在这里做什么', bold=True, size=14, fill=TREE)
+    s.text(x0 + 14, ty + 44, '接受 6 个连接后的树（键 = (file, fd)）', size=11, fill='#444')
+    tx, ty2 = x0 + 10, ty + 4
+    nodes = [(tx + 205, ty2 + 60, 'fd 7', 'B'),
+             (tx + 105, ty2 + 118, 'fd 3 lfd', 'B'), (tx + 305, ty2 + 118, 'fd 9', 'B'),
+             (tx + 55, ty2 + 176, 'fd 5', 'R'), (tx + 155, ty2 + 176, 'fd 6', 'R'),
+             (tx + 255, ty2 + 176, 'fd 8', 'R'), (tx + 355, ty2 + 176, 'fd 10', 'R')]
     for (xa, ya, _, _), (xb, yb2, _, _) in [(nodes[0], nodes[1]), (nodes[0], nodes[2]),
                                             (nodes[1], nodes[3]), (nodes[1], nodes[4]),
                                             (nodes[2], nodes[5]), (nodes[2], nodes[6])]:
         s.line(xa, ya + 30, xb, yb2, color=TREE, arrow=False, sw=1.5)
-    for xn, yn, t, c in nodes:
-        col = '#2b2b2b' if c == 'B' else RED
-        s.rect(xn - 40, yn, 80, 30, fill=col, stroke=col, rx=15)
+    for xn, yn, t, col in nodes:
+        fc = '#2b2b2b' if col == 'B' else RED
+        s.rect(xn - 40, yn, 80, 30, fill=fc, stroke=fc, rx=15)
         s.text(xn, yn + 20, t, size=11, fill='#fff', bold=True, anchor='middle', mono=True)
-    s.text(x0 + 14, py + 230, '图中按 fd 排只是示意；实际按 file 指针，再按 fd。', size=10.5, fill='#666')
+    s.text(x0 + 14, ty + 238, '图中按 fd 排只是示意；实际按 file 指针，再按 fd。', size=10.5, fill='#666')
 
     items = [
         ('用到树', TREE, [
@@ -786,17 +901,19 @@ def webserver():
             '和内核的树无关；Linux 程序常用 data.ptr 省掉这一步',
         ]),
     ]
-    yy = py + 256
-    for h, c, ls in items:
-        s.text(x0 + 14, yy, h, size=12.5, bold=True, fill=c)
-        yy += 18
-        for t in ls:
-            s.text(x0 + 22, yy, '· ' + t, size=10.8, fill='#333')
-            yy += 17
-        yy += 8
+    for col, group in enumerate((items[:3], items[3:])):
+        gx = x0 + 450 + col * 460
+        yy = ty + 30
+        for h, c, ls in group:
+            s.text(gx, yy, h, size=12.5, bold=True, fill=c)
+            yy += 18
+            for t in ls:
+                s.text(gx + 8, yy, '· ' + t, size=10.8, fill='#333')
+                yy += 17
+            yy += 8
 
     # -- blocking strip
-    y = py + ph + 16
+    y = ty + th + 16
     s.rect(20, y, 1360, 150, fill='#fdecea', stroke=RED, rx=8)
     s.text(32, y + 24, '哪里阻塞', bold=True, size=14, fill=RED)
     cols3 = [

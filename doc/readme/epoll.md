@@ -305,6 +305,16 @@ epoll 不限数量之后，瓶颈变成了别处的定长表：
 4. `service()` 读到 -1、解析、写到 -1；发送队列（8 KiB）满了就 `watch(c, EPOLLOUT)`，即 `epoll_ctl(MOD)`：**红黑树查找**；对端 ACK 后收到 `EPOLLOUT`，写完再 MOD 回 `EPOLLIN`。
 5. 客户关闭，`read` 返回 0，`drop()` 做 `epoll_ctl(DEL)`（**rb_erase**）再 `close`。
 
+时序图右边一列是每个阶段在内核里实际走的函数，和左边的箭头对齐，用同一条底色带连起来。
+
+- **收包一侧：** 跑在 kworker 里，`dwc2_irq → schedule_work → dwc2_cdc_rx_work → dwc2_cdc_poll → usbnet_rx → net_rx_dev → tcp_rx → tcp_epollnotify → ep_notify → ep_queue_locked → wakeup(ep)`。
+- **进程一侧：** 从 `usertrap → syscall` 进来。
+  - `epoll_wait` 只在 `sleep(ep, &ep->lock)` 处阻塞。
+  - `epoll_ctl` 的 ADD/MOD/DEL 经过 `ep_find`、`ep_rb_insert`、`rb_erase`。
+  - `read`/`write`/`accept` 走到 `net_tcp_*` 时都是非阻塞返回。
+
+调用链里标出了查树、阻塞的位置，以及 `ep_src_lock`、`ep->lock` 在哪一步拿。
+
 红黑树只在 `epoll_ctl` 的 ADD / MOD / DEL（以及 close 时自动摘除）里用到，用来按 `(file, fd)` 查重、查找和删除；事件到达走源哈希，`epoll_wait` 只看就绪队列。Linux 也一样：`ep_find()` 只在 `epoll_ctl` 里查树，事件由 `ep_poll_callback` 挂进 `rdllist`。整个服务器只阻塞在 `epoll_wait(-1)`，`accept`、`read`、`write` 都是非阻塞的。
 
 `make qemu` 的网络（`QEMUNETOPTS`）没有端口转发。测试时在同样的 QEMU 命令行里把 `-netdev` 改成
