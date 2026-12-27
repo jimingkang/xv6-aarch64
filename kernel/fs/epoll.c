@@ -4,14 +4,16 @@
 // (ep->rbr), so EPOLL_CTL_* lookups are O(log n) and there is no per-instance
 // watch limit.  A watch is a heap-allocated struct epitem.
 //
-// Readiness is pushed, not scanned.  Every epitem is also hashed by its event
-// source -- the struct file for pipes and devices, the TCP handle for sockets,
-// the (pty, end) pair for ptys -- and a driver that changes a source's state
-// calls epollnotify_*(), which visits only the epitems of that source and
-// moves them onto their instance's ready list (ep->rdllist).  epoll_wait()
-// takes items off the ready list, asks the file's f_op->poll() for the
-// current state and reports it; a level-triggered item that is still ready
-// goes back on the list, an edge-triggered one waits for the next notify.
+// Readiness is pushed, not scanned.  EPOLL_CTL_ADD asks the file's
+// f_op->poll() with a poll_table, which puts the epitem's wait entry on the
+// file's wait queue (<kernel/wait.h>), where it stays for as long as the
+// watch exists.  When the file's state changes, whoever owns that queue calls
+// wake_up_poll() and knows nothing about epoll; the entry's function,
+// ep_poll_callback(), moves the epitem onto its instance's ready list
+// (ep->rdllist).  epoll_wait() takes items off the ready list, asks the
+// file's f_op->poll() for the current state and reports it; a level-triggered
+// item that is still ready goes back on the list, an edge-triggered one waits
+// for the next wake-up.
 //
 // An epitem holds no reference to its file.  When a file's last reference
 // goes away, fileclose() calls eventpoll_release(), which unlinks the file
@@ -19,17 +21,22 @@
 // of the last descriptor removes the watch, and a registered pipe end that is
 // closed really closes.
 //
+// Every epitem is also hashed by its file, which is how fileclose() finds
+// the watches of a file.
+//
 // Locks, outermost first:
-//   ep->mtx       mutex.  The tree, the items' fields, and the lifetime of
-//                 items: held by epoll_ctl, by epoll_wait while it polls
-//                 files and copies events out, by eventpoll_release.
-//   ep_src_lock   spinlock.  The source hash.  Notifiers take it in any
-//                 context, possibly with their own source lock held.
+//   ep->mtx       mutex.  The tree, the items' fields, whether an item's wait
+//                 entry is queued, and the lifetime of items: held by
+//                 epoll_ctl, by epoll_wait while it polls files and copies
+//                 events out, by eventpoll_release and eventpoll_attach.
+//   (the file's own lock, then its wait queue's lock)
+//   ep_file_lock  spinlock.  The file hash.
 //   ep->lock      spinlock.  The ready list, nready, timed_waiters, used.
-//                 epoll_wait sleeps on ep with it.
-// f_op->poll() is always called with only ep->mtx held, so a notifier that
-// holds its source lock (e.g. a TCP connection's lock) never inverts against
-// the poll path, which takes that source lock.
+//                 epoll_wait sleeps on ep with it.  ep_poll_callback() takes
+//                 it with a wait queue's lock held.
+// f_op->poll() is always called with only ep->mtx held, and a wait entry is
+// queued and taken off with only ep->mtx held, so a file that wakes its
+// queue with its own lock held never inverts against these paths.
 
 #include <kernel/types.h>
 #include <kernel/param.h>
@@ -45,20 +52,18 @@
 #include <kernel/device.h>
 #include <kernel/page.h>
 #include <kernel/rbtree.h>
+#include <kernel/wait.h>
 
-#define EP_HASH  64     // source hash buckets
+#define EP_HASH  64     // file hash buckets
 #define EP_BATCH 16     // events copied out per copyout()
-
-enum { EPS_FILE = 1, EPS_SOCKET, EPS_PTY };
 
 struct epitem {
   struct rb_node rbn;           // ep->rbr, ordered by (file, fd)
   struct list_head rdllink;     // ep->rdllist while on_ready
   int on_ready;
-  struct epitem *hnext;         // source hash chain
+  struct epitem *hnext;         // file hash chain
   struct epitem **hpprev;
-  int srctype;                  // EPS_*: what epollnotify_*() names it by
-  uint64 srcval;
+  struct wait_queue_entry wait; // on the file's wait queue while wait.head
   struct epoll *ep;
   struct file *file;            // not a reference; see eventpoll_release()
   int fd;
@@ -76,46 +81,34 @@ struct epoll {
   struct list_head rdllist;
   int nready;
   int timed_waiters;            // epoll_wait()s with a timeout asleep here
+  struct wait_queue_head pollwq; // poll() on the epoll descriptor itself
 };
 
 static struct epoll epolls[NEPOLL];
 static struct spinlock epoll_table_lock;
-static struct spinlock ep_src_lock;
-static struct epitem *ep_src_hash[EP_HASH];
-static int ep_total_items;      // under ep_src_lock; fast path for fileclose
+static struct spinlock ep_file_lock;
+static struct epitem *ep_file_hash[EP_HASH];
+static int ep_total_items;      // under ep_file_lock; fast path for fileclose
 
 extern uint ticks;
 
 // ---------------------------------------------------------------------------
-// Event sources
-
-static void
-src_key(struct file *f, int *type, uint64 *val)
-{
-  if(f->type == FD_SOCKET){
-    *type = EPS_SOCKET;
-    *val = (uint)f->socket;
-  } else if(f->type == FD_PTY){
-    *type = EPS_PTY;
-    *val = (uint64)f->pty | (f->pty_master ? 1 : 0);
-  } else {
-    *type = EPS_FILE;
-    *val = (uint64)f;
-  }
-}
+// The file hash (ep_file_lock held)
 
 static int
-src_bucket(uint64 val)
+file_bucket(struct file *f)
 {
+  uint64 val = (uint64)f;
+
   val ^= val >> 17;
   val ^= val >> 7;
   return val % EP_HASH;
 }
 
 static void
-src_link(struct epitem *it)
+file_link(struct epitem *it)
 {
-  struct epitem **head = &ep_src_hash[src_bucket(it->srcval)];
+  struct epitem **head = &ep_file_hash[file_bucket(it->file)];
 
   it->hnext = *head;
   if(*head)
@@ -125,7 +118,7 @@ src_link(struct epitem *it)
 }
 
 static void
-src_unlink(struct epitem *it)
+file_unlink(struct epitem *it)
 {
   *it->hpprev = it->hnext;
   if(it->hnext)
@@ -146,6 +139,7 @@ ep_queue_locked(struct epoll *ep, struct epitem *it)
     ep->nready++;
   }
   wakeup(ep);
+  wake_up_poll(&ep->pollwq);
 }
 
 static void
@@ -158,48 +152,55 @@ ep_unqueue_locked(struct epoll *ep, struct epitem *it)
   }
 }
 
-// poll() with a timeout sleeps on poll_wait (sys_poll); poll_events counts
-// the changes, so that one between its look and its sleep is not lost.
-char poll_wait;
-volatile uint poll_events;
+// ---------------------------------------------------------------------------
+// The wait queue of the watched file
+
+// The file's wait queue was woken.  Called with that queue's lock held, and
+// maybe the file's own lock, from any context.
+static void
+ep_poll_callback(struct wait_queue_entry *e)
+{
+  struct epitem *it = e->private;
+  struct epoll *ep = it->ep;
+
+  acquire(&ep->lock);
+  ep_queue_locked(ep, it);
+  release(&ep->lock);
+}
+
+struct ep_pqueue {
+  struct poll_table pt;         // must be first
+  struct epitem *it;
+};
 
 static void
-ep_notify(int type, uint64 val)
+ep_ptable_queue_proc(struct file *f, struct wait_queue_head *wq,
+                     struct poll_table *pt)
 {
-  struct epitem *it;
+  struct epitem *it = ((struct ep_pqueue*)pt)->it;
 
-  poll_events++;
-  wakeup(&poll_wait);
-  acquire(&ep_src_lock);
-  for(it = ep_src_hash[src_bucket(val)]; it; it = it->hnext){
-    if(it->srctype != type || it->srcval != val)
-      continue;
-    acquire(&it->ep->lock);
-    ep_queue_locked(it->ep, it);
-    release(&it->ep->lock);
-  }
-  release(&ep_src_lock);
+  if(it->wait.head == 0)          // one queue for each file
+    add_wait_queue(wq, &it->wait);
 }
 
-void
-epollnotify_socket(int handle)
+// Put it on its file's wait queue (ep->mtx held).  Does nothing for a file
+// that has no queue: a socket before listen() or connect(), which
+// eventpoll_attach() comes back for, or a driver without one, whose watch
+// is then only looked at when epoll_ctl() queues it.  An epoll descriptor
+// watched by another is left alone too, so that two instances that watch
+// each other cannot wake each other for ever.
+static void
+ep_attach(struct epitem *it)
 {
-  ep_notify(EPS_SOCKET, (uint)handle);
-}
+  struct ep_pqueue pq;
 
-void
-epollnotify_pty(struct pty *pty, int master)
-{
-  ep_notify(EPS_PTY, (uint64)pty | (master ? 1 : 0));
-}
-
-// file is only a key here: it is never dereferenced, so a caller may pass a
-// pointer it no longer holds a reference to.
-void
-epollnotify_file(struct file *file)
-{
-  if(file)
-    ep_notify(EPS_FILE, (uint64)file);
+  if(it->wait.head || it->file->type == FD_EPOLL)
+    return;
+  pq.pt.qproc = ep_ptable_queue_proc;
+  pq.it = it;
+  it->wait.func = ep_poll_callback;
+  it->wait.private = it;
+  filepoll(it->file, it->events, &pq.pt);
 }
 
 // ---------------------------------------------------------------------------
@@ -260,14 +261,17 @@ ep_rb_insert(struct epoll *ep, struct epitem *it)
   ep->nitems++;
 }
 
-// Unlink it from the source hash, the ready list and the tree, and free it.
+// Take it off its file's wait queue, the file hash, the ready list and the
+// tree, and free it.
 static void
 ep_remove(struct epoll *ep, struct epitem *it)
 {
-  acquire(&ep_src_lock);
-  src_unlink(it);
+  remove_wait_queue(&it->wait);   // after this nothing queues it again
+
+  acquire(&ep_file_lock);
+  file_unlink(it);
   ep_total_items--;
-  release(&ep_src_lock);
+  release(&ep_file_lock);
 
   acquire(&ep->lock);
   ep_unqueue_locked(ep, it);
@@ -282,12 +286,13 @@ ep_remove(struct epoll *ep, struct epitem *it)
 // The epoll file
 
 static int
-epoll_file_poll(struct file *f, int events)
+epoll_file_poll(struct file *f, int events, struct poll_table *pt)
 {
   int ready = 0;
   struct epoll *ep = f->epoll;
 
   acquire(&ep->lock);
+  poll_wait(f, &ep->pollwq, pt);
   if((events & EPOLLIN) && ep->nready)
     ready |= EPOLLIN;
   release(&ep->lock);
@@ -316,9 +321,10 @@ void
 epollinit(void)
 {
   initlock(&epoll_table_lock, "epoll table");
-  initlock(&ep_src_lock, "epoll sources");
+  initlock(&ep_file_lock, "epoll files");
   for(int i = 0; i < NEPOLL; i++){
     initlock(&epolls[i].lock, "epoll");
+    init_waitqueue_head(&epolls[i].pollwq);
     mutex_init(&epolls[i].mtx, "epoll mtx");
   }
 }
@@ -374,21 +380,18 @@ eventpoll_release(struct file *f)
   for(;;){
     struct epitem *it;
     struct epoll *ep = 0;
-    int type;
-    uint64 val;
 
-    acquire(&ep_src_lock);
+    acquire(&ep_file_lock);
     if(ep_total_items == 0){
-      release(&ep_src_lock);
+      release(&ep_file_lock);
       return;
     }
-    src_key(f, &type, &val);
-    for(it = ep_src_hash[src_bucket(val)]; it; it = it->hnext)
+    for(it = ep_file_hash[file_bucket(f)]; it; it = it->hnext)
       if(it->file == f){
         ep = it->ep;                  // epolls[] is static: stays valid
         break;
       }
-    release(&ep_src_lock);
+    release(&ep_file_lock);
     if(ep == 0)
       return;
 
@@ -400,37 +403,28 @@ eventpoll_release(struct file *f)
   }
 }
 
-// A socket file got its TCP handle (listen/connect): its epitems are hashed
-// under the old handle, so move them, and queue them in case the event that
-// made the socket ready came before the new key was in place.
+// A socket file got its connection (listen/connect).  A watch that was added
+// before had no wait queue to go on: put it on the connection's now, and
+// queue it once in case the connection became ready in between.
 void
-eventpoll_rekey(struct file *f)
+eventpoll_attach(struct file *f)
 {
-  int type;
-  uint64 val;
+  for(int i = 0; i < NEPOLL; i++){
+    struct epoll *ep = &epolls[i];
+    struct rb_node *n;
 
-  acquire(&ep_src_lock);
-  if(ep_total_items){
-    src_key(f, &type, &val);
-    for(int b = 0; b < EP_HASH; b++){
-      struct epitem *it = ep_src_hash[b], *next;
-      for(; it; it = next){
-        next = it->hnext;
-        if(it->file != f)
-          continue;
-        if(it->srctype != type || it->srcval != val){
-          src_unlink(it);
-          it->srctype = type;
-          it->srcval = val;
-          src_link(it);
-        }
-        acquire(&it->ep->lock);
-        ep_queue_locked(it->ep, it);
-        release(&it->ep->lock);
-      }
+    mutex_lock(&ep->mtx);
+    for(n = rb_first(&ep->rbr); n; n = rb_next(n)){
+      struct epitem *it = rb_entry(n, struct epitem, rbn);
+      if(it->file != f)
+        continue;
+      ep_attach(it);
+      acquire(&ep->lock);
+      ep_queue_locked(ep, it);
+      release(&ep->lock);
     }
+    mutex_unlock(&ep->mtx);
   }
-  release(&ep_src_lock);
 }
 
 // ---------------------------------------------------------------------------
@@ -462,11 +456,11 @@ epollctl(struct epoll *ep, int op, int fd, struct file *file,
       it->events = event->events;
       it->data = event->data.u64;
       ep_rb_insert(ep, it);
-      acquire(&ep_src_lock);
-      src_key(file, &it->srctype, &it->srcval);
-      src_link(it);
+      acquire(&ep_file_lock);
+      file_link(it);
       ep_total_items++;
-      release(&ep_src_lock);
+      release(&ep_file_lock);
+      ep_attach(it);
       // Let the next epoll_wait() look at its current state once.
       acquire(&ep->lock);
       ep_queue_locked(ep, it);
@@ -554,7 +548,7 @@ epollwait(struct epoll *ep, uint64 address, int maxevents, int timeout_ms)
       release(&ep->lock);
 
       // ep->mtx keeps it, and therefore it->file, alive here.
-      current = filepoll(it->file, it->events);
+      current = filepoll(it->file, it->events, 0);
       if(current){
         out[nout].events = current;
         out[nout].pad = 0;

@@ -1170,9 +1170,11 @@ fmt_out:
 }
 
 static int
-campoll(struct file *f, int events)
+campoll(struct file *f, int events, struct poll_table *pt)
 {
   int ready = 0;
+
+  // No wait queue yet: nothing is queued, so poll() looks again every tick.
 
   if(f->private_data == 0)
     return POLLERR;

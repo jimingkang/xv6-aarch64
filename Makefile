@@ -137,6 +137,7 @@ FS_OBJS = \
   $K/fs/log.o \
   $K/fs/file.o \
   $K/fs/epoll.o \
+  $K/fs/poll.o \
   $K/fs/pipe.o \
   $K/fs/exec.o \
   $K/fs/sysfile.o \
@@ -775,6 +776,7 @@ UPROGS=\
 	$U/_mygresd\
 	$U/_tcpd\
 	$U/_epollserver\
+	$U/_polltest\
 	$U/_ptytest\
 	$U/_sshd\
 	$U/_ext2ls\

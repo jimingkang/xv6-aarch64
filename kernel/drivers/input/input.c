@@ -78,7 +78,7 @@ evdev_pass_event(struct evdev_client *client, uint16 type, uint16 code,
   if(type == EV_SYN && code == SYN_REPORT){
     client->packet_head = client->head;
     wakeup(client);
-    epollnotify_file(client->file);
+    wake_up_poll(&client->dev->pollwq);
   }
 }
 
@@ -175,7 +175,7 @@ evdev_read(struct file *f, int user_dst, uint64 dst, int n)
 }
 
 static int
-evdev_poll(struct file *f, int events)
+evdev_poll(struct file *f, int events, struct poll_table *pt)
 {
   struct evdev_client *client = f->private_data;
   int ready = 0;
@@ -183,6 +183,7 @@ evdev_poll(struct file *f, int events)
     return POLLERR;
   struct input_dev *dev = client->dev;
   acquire(&dev->lock);
+  poll_wait(f, &dev->pollwq, pt);
   if((events & POLLIN) && client->packet_head != client->tail)
     ready |= POLLIN;
   if(dev->disconnected)
@@ -223,6 +224,7 @@ input_allocate_device(void)
   if(dev == 0)
     return 0;
   initlock(&dev->lock, "input-device");
+  init_waitqueue_head(&dev->pollwq);
   dev->refs = 1;            // the driver's reference
   dev->event_number = -1;
   return dev;
@@ -319,6 +321,7 @@ input_unregister_device(struct input_dev *dev)
   dev->event_number = -1;
   for(struct evdev_client *c = dev->clients; c; c = c->next)
     wakeup(c);
+  wake_up_poll(&dev->pollwq);      // POLLERR
   release(&dev->lock);
   release(&input_devices_lock);
   printf("input: %s event%d disconnected\n", dev->name, event_number);

@@ -8,6 +8,7 @@
 #include <kernel/sleeplock.h>
 #include <kernel/file.h>
 #include <kernel/epoll.h>
+#include <kernel/wait.h>
 #include <kernel/device.h>
 
 // A PTY contains two independent byte streams:
@@ -37,12 +38,13 @@ struct pty {
   int escape_state;
   int saw_input_cr;
   int saw_output_cr;
+  struct wait_queue_head pollwq;  // poll() and epoll on either end
 };
 
 static int pty_fread(struct file *f, int user_dst, uint64 addr, int n);
 static int pty_fwrite(struct file *f, int user_src, uint64 addr, int n);
 static void pty_release(struct file *f);
-static int pty_file_poll(struct file *f, int events);
+static int pty_file_poll(struct file *f, int events, struct poll_table *wait);
 
 static const struct file_operations pty_file_ops = {
   .fread = pty_fread,
@@ -51,11 +53,11 @@ static const struct file_operations pty_file_ops = {
   .poll = pty_file_poll,
 };
 
+// Something changed that either end may be waiting for.
 static void
-pty_epollnotify(struct pty *pt)
+pty_wake_poll(struct pty *pt)
 {
-  epollnotify_pty(pt, 0);
-  epollnotify_pty(pt, 1);
+  wake_up_poll(&pt->pollwq);
 }
 
 // Caller holds pt->lock. Queue one byte, sleeping only while the peer exists.
@@ -200,6 +202,7 @@ ptyalloc(struct file **master, struct file **slave)
   if((pt = (struct pty *)kmalloc(sizeof(*pt))) == 0)  // zeroed
     goto bad;
   initlock(&pt->lock, "pty");
+  init_waitqueue_head(&pt->pollwq);
   pt->masteropen = pt->slaveopen = 1;
 
   (*master)->type = FD_PTY;
@@ -236,7 +239,7 @@ ptyclose(struct pty *pt, int master)
   wakeup(&pt->input.nwrite);
   wakeup(&pt->output.nread);
   wakeup(&pt->output.nwrite);
-  pty_epollnotify(pt);
+  pty_wake_poll(pt);
   if(!pt->masteropen && !pt->slaveopen){
     release(&pt->lock);
     kfree(pt);
@@ -268,7 +271,7 @@ ptyread(struct pty *pt, int master, uint64 addr, int n)
   }
   wakeup(&q->nwrite);
   release(&pt->lock);
-  pty_epollnotify(pt);
+  pty_wake_poll(pt);
   return i;
 }
 
@@ -306,18 +309,20 @@ ptywrite(struct pty *pt, int master, uint64 addr, int n)
   wakeup(&pt->input.nread);
   wakeup(&pt->output.nread);
   release(&pt->lock);
-  pty_epollnotify(pt);
+  pty_wake_poll(pt);
   return i;
 }
 
 int
-ptypoll(struct pty *pt, int master, int events)
+ptypoll(struct pty *pt, int master, int events, struct file *f,
+        struct poll_table *wait)
 {
   struct pty_queue *readq = master ? &pt->output : &pt->input;
   struct pty_queue *writeq = master ? &pt->input : &pt->output;
   int peeropen, ready = 0;
 
   acquire(&pt->lock);
+  poll_wait(f, &pt->pollwq, wait);
   peeropen = master ? pt->slaveopen : pt->masteropen;
   if((events & EPOLLIN) && (readq->nread != readq->nwrite || !peeropen))
     ready |= EPOLLIN;
@@ -353,7 +358,7 @@ pty_release(struct file *f)
 }
 
 static int
-pty_file_poll(struct file *f, int events)
+pty_file_poll(struct file *f, int events, struct poll_table *wait)
 {
-  return ptypoll(f->pty, f->pty_master, events);
+  return ptypoll(f->pty, f->pty_master, events, f, wait);
 }
