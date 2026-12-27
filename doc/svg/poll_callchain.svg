@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" role="img"><title>poll() 的调用链：从用户程序到每种文件自己的 .poll，以及数据到了以后怎样被叫醒</title><desc>左边是调用：用户程序的 poll() 经 svc 陷入内核，syscall() 查表到 sys_poll()，sys_poll() 对名单上每一项调用 filepoll()，filepoll() 经函数指针 f_op-&gt;poll 走到套接字、管道、终端、磁盘文件各自的函数。右边是叫醒：网卡收到数据，放进连接的接收缓冲，tcp_epollnotify() 到 ep_notify()，后者叫醒睡在 poll_wait 上的 sys_poll()；时钟中断每 100 毫秒也叫醒一次。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge{stroke:#B4B2A9}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1280" height="820"/>
+<text x="14" y="34" class="k">poll() 的调用链：一路向下问“就绪了吗”，数据到了再被叫醒</text>
+
+<!-- column headers -->
+<text x="40" y="68" class="h">调用：从上往下</text>
+<line x1="150" y1="63" x2="196" y2="63" class="call" marker-end="url(#ablue)"/>
+<text x="760" y="68" class="h">叫醒：数据到了以后</text>
+<line x1="900" y1="63" x2="946" y2="63" class="wake" marker-end="url(#aamber)"/>
+
+<!-- user program -->
+<g class="c-gray"><rect x="40" y="82" width="640" height="64" rx="6" stroke-width="0.8"/></g>
+<text x="56" y="106" class="t">用户程序</text>
+<text x="124" y="106" class="f">poll(&amp;p, 1, 500)</text>
+<text x="56" y="130" class="s">user/usys.S：调用号 SYS_poll (91) 放进 x7，执行 svc #0</text>
+
+<!-- user / kernel boundary -->
+<line x1="14" y1="164" x2="700" y2="164" class="edge"/>
+<text x="610" y="158" class="n">用户态</text>
+<text x="610" y="177" class="n">内核态</text>
+<line x1="360" y1="146" x2="360" y2="180" class="call" marker-end="url(#ablue)"/>
+<text x="372" y="158" class="s">陷入内核</text>
+
+<!-- syscall dispatch -->
+<g class="c-blue"><rect x="40" y="182" width="640" height="54" rx="6" stroke-width="0.8"/></g>
+<text x="56" y="205" class="f">syscall()</text>
+<text x="666" y="205" class="s" text-anchor="end">kernel/core/trap.c:127 → syscall.c:301</text>
+<text x="56" y="226" class="p">按调用号查表：<tspan class="c">syscalls[SYS_poll]()</tspan></text>
+<line x1="360" y1="236" x2="360" y2="262" class="call" marker-end="url(#ablue)"/>
+
+<!-- sys_poll -->
+<g class="c-teal"><rect x="40" y="264" width="640" height="220" rx="8" stroke-width="0.8"/></g>
+<text x="56" y="290" class="f">sys_poll()</text>
+<text x="666" y="290" class="s" text-anchor="end">kernel/fs/sysfile.c:641</text>
+<text x="68" y="320" class="p">① <tspan class="c">copyin</tspan>：把用户传来的名单（<tspan class="c">struct pollfd</tspan> 数组）拷进内核</text>
+<text x="68" y="348" class="p">② 对名单上每一项：<tspan class="c">fget(fd)</tspan> 找到 <tspan class="c">struct file *f</tspan>，再调用 <tspan class="c">filepoll(f, events)</tspan></text>
+<text x="68" y="376" class="p">③ 有就绪的，或者 timeout 是 0 → <tspan class="c">copyout</tspan> 写回 <tspan class="c">revents</tspan>，返回就绪的个数</text>
+<text x="68" y="404" class="p">④ 超时到了 → 返回 0</text>
+<text x="68" y="448" class="p">⑤ 都不是 → <tspan class="c">sleep(&amp;poll_wait)</tspan>；被叫醒后回到 ②</text>
+<path d="M62 444 H50 V344 H62" class="loop" marker-end="url(#agray)"/>
+<line x1="360" y1="484" x2="360" y2="522" class="call" marker-end="url(#ablue)"/>
+<text x="372" y="508" class="s">② 里的每一项都走一次</text>
+
+<!-- filepoll -->
+<g class="c-purple"><rect x="40" y="524" width="640" height="56" rx="6" stroke-width="0.8"/></g>
+<text x="56" y="547" class="f">filepoll(f, events)</text>
+<text x="666" y="547" class="s" text-anchor="end">kernel/fs/file.c:313</text>
+<text x="56" y="569" class="c">return f-&gt;f_op-&gt;poll(f, events);</text>
+<text x="666" y="569" class="s" text-anchor="end">f_op：这个文件创建时填好的函数表</text>
+
+<!-- fan-out -->
+<path d="M360 580 V608 M114 608 H606" class="call"/>
+<line x1="114" y1="608" x2="114" y2="638" class="call" marker-end="url(#ablue)"/>
+<line x1="278" y1="608" x2="278" y2="638" class="call" marker-end="url(#ablue)"/>
+<line x1="442" y1="608" x2="442" y2="638" class="call" marker-end="url(#ablue)"/>
+<line x1="606" y1="608" x2="606" y2="638" class="call" marker-end="url(#ablue)"/>
+<text x="372" y="600" class="s">f_op 指向哪张表，就走到哪个函数</text>
+
+<g class="c-amber"><rect x="40" y="640" width="148" height="122" rx="6" stroke-width="0.8"/></g>
+<text x="114" y="660" class="t" text-anchor="middle">套接字</text>
+<text x="114" y="680" class="c" text-anchor="middle">socket_poll</text>
+<text x="114" y="694" class="n" text-anchor="middle">sysfile.c:78</text>
+<text x="114" y="714" class="c" text-anchor="middle">↓ net_tcp_poll</text>
+<text x="114" y="728" class="n" text-anchor="middle">net.c:1484</text>
+<text x="114" y="750" class="s" text-anchor="middle">接收缓冲里有字节吗</text>
+
+<g class="c-gray"><rect x="204" y="640" width="148" height="122" rx="6" stroke-width="0.8"/></g>
+<text x="278" y="660" class="t" text-anchor="middle">管道</text>
+<text x="278" y="680" class="c" text-anchor="middle">pipe_poll</text>
+<text x="278" y="694" class="n" text-anchor="middle">pipe.c:197</text>
+<text x="278" y="750" class="s" text-anchor="middle">管道里有数据吗</text>
+
+<g class="c-gray"><rect x="368" y="640" width="148" height="122" rx="6" stroke-width="0.8"/></g>
+<text x="442" y="660" class="t" text-anchor="middle">终端</text>
+<text x="442" y="680" class="c" text-anchor="middle">pty_file_poll</text>
+<text x="442" y="694" class="n" text-anchor="middle">pty.c:356</text>
+<text x="442" y="750" class="s" text-anchor="middle">有输入吗</text>
+
+<g class="c-green"><rect x="532" y="640" width="148" height="122" rx="6" stroke-width="0.8"/></g>
+<text x="606" y="660" class="t" text-anchor="middle">磁盘文件</text>
+<text x="606" y="680" class="c" text-anchor="middle">generic_file_poll</text>
+<text x="606" y="694" class="n" text-anchor="middle">file.c:293</text>
+<text x="606" y="750" class="s" text-anchor="middle">永远回答：就绪</text>
+
+<text x="40" y="794" class="s">每个 .poll 只是拿着锁看一眼，返回就绪的位，自己不睡；睡和醒都由 sys_poll() 管。</text>
+
+<!-- wake-up path -->
+<g class="c-coral"><rect x="760" y="182" width="480" height="54" rx="6" stroke-width="0.8"/></g>
+<text x="776" y="205" class="t">网卡收到一个 TCP 包</text>
+<text x="776" y="226" class="s">驱动的中断 → 协议栈 kernel/net/net.c</text>
+<line x1="1000" y1="236" x2="1000" y2="262" class="wake" marker-end="url(#aamber)"/>
+
+<g class="c-amber"><rect x="760" y="264" width="480" height="54" rx="6" stroke-width="0.8"/></g>
+<text x="776" y="287" class="t">数据放进这条连接的接收缓冲</text>
+<text x="776" y="308" class="s">net_tcp_poll() 看的就是这里</text>
+<line x1="1000" y1="318" x2="1000" y2="344" class="wake" marker-end="url(#aamber)"/>
+
+<g class="c-amber"><rect x="760" y="346" width="480" height="54" rx="6" stroke-width="0.8"/></g>
+<text x="776" y="369" class="f">tcp_epollnotify(c)</text>
+<text x="1226" y="369" class="s" text-anchor="end">kernel/net/net.c:116</text>
+<text x="776" y="390" class="s">通知 epoll 的同一条路</text>
+<line x1="1000" y1="400" x2="1000" y2="420" class="wake" marker-end="url(#aamber)"/>
+
+<g class="c-amber"><rect x="760" y="422" width="480" height="62" rx="6" stroke-width="0.8"/></g>
+<text x="776" y="445" class="f">ep_notify()</text>
+<text x="1226" y="445" class="s" text-anchor="end">kernel/fs/epoll.c:167</text>
+<text x="776" y="469" class="c">poll_events++;  wakeup(&amp;poll_wait);</text>
+<line x1="760" y1="444" x2="682" y2="444" class="wake" marker-end="url(#aamber)"/>
+<text x="720" y="436" class="t" text-anchor="middle">叫醒</text>
+
+<!-- clock -->
+<g class="c-gray"><rect x="760" y="540" width="480" height="62" rx="6" stroke-width="0.8"/></g>
+<text x="776" y="563" class="f">clockintr()</text>
+<text x="1226" y="563" class="s" text-anchor="end">kernel/core/trap.c:181</text>
+<text x="776" y="587" class="p">每 100 ms 也 <tspan class="c">wakeup(&amp;poll_wait)</tspan> 一次，超时才能到期</text>
+<path d="M760 571 H720 V470 H682" class="wake" marker-end="url(#aamber)"/>
+
+<!-- notes on the right -->
+<text x="760" y="646" class="t">为什么要有 poll_events 这个计数</text>
+<text x="760" y="668" class="s">sys_poll() 在 ② 之前记下它，在 ⑤ 睡下之前再比一次。</text>
+<text x="760" y="688" class="s">如果数据恰好在“查完”和“睡下”之间到达，计数已经变了，</text>
+<text x="760" y="708" class="s">就不睡，直接回到 ② 再查一遍。</text>
+<text x="760" y="742" class="t">和 Linux 不同的地方</text>
+<text x="760" y="764" class="s">这里所有 poll() 共用一个 poll_wait：任何套接字、终端、管道</text>
+<text x="760" y="784" class="s">有动静，所有睡着的 poll() 都醒来重查。Linux 是每个文件自己</text>
+<text x="760" y="804" class="s">一个等待队列，只叫醒等这个文件的进程。</text>
+</svg>
