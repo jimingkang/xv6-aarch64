@@ -363,7 +363,7 @@ def code(s, x, y, w, title, rows, steps, who):
     h = 30 + len(rows) * 23 + 8
     s.rect(x, y, w, h, fill='#fbfbfb', stroke='#bbb', rx=6)
     s.text(x + 10, y + 20, title, size=13, bold=True, fill=who)
-    s.text(x + w - 12, y + 20, '圈号 = 下表的步骤', size=11, fill=GREY, anchor='end')
+    s.text(x + w - 12, y + 20, '圈号 = 下面的步骤', size=11, fill=GREY, anchor='end')
     for i, (tag, ln) in enumerate(rows):
         yy = y + 32 + i * 23
         if tag:
@@ -387,99 +387,298 @@ def code(s, x, y, w, title, rows, steps, who):
     return h
 
 
-RUN = [
-    ('', '初始：sem_init(empty, 4)；sem_init(full, 0)；mutex_init(lock)', 4, 0,
-     [None] * 4, 0, 0, '运行', '运行'),
-    ('C', 'P(full)：value = 0 → 在 ksync_wait 里 sleep(o_full)', 4, 0,
-     [None] * 4, 0, 0, '运行', 'zz full'),
-    ('P', '放 1：P(empty) 4→3；lock；slot[0]=1，put=1；unlock；V(full) 0→1，wakeup(o_full)', 3, 1,
-     [1, None, None, None], 1, 0, '运行', '就绪'),
-    ('C', '醒，while 再看 full=1 → 0；mutex_lock 拿到 lock', 3, 0,
-     [1, None, None, None], 1, 0, '运行', '持 lock'),
-    ('P', '放 2：P(empty) 3→2；mutex_lock：lock 被占 → sleep(o_lock)', 2, 0,
-     [1, None, None, None], 1, 0, 'zz lock', '持 lock'),
-    ('C', '取 slot[0]=1，get=1；unlock：V(lock)，wakeup(o_lock)；V(empty) 2→3', 3, 0,
-     [None] * 4, 1, 1, '就绪', '运行'),
-    ('P', '醒，拿到 lock；slot[1]=2，put=2；unlock；V(full) 0→1', 3, 1,
-     [None, 2, None, None], 2, 1, '运行', '运行'),
-    ('P', '消费者暂时没被调度，整个 produce 跑 3 遍，放 3、4、5：empty 3→0，full 1→4', 0, 4,
-     [5, 2, 3, 4], 1, 1, '运行', '就绪'),
-    ('P', '放 6：P(empty)：value = 0 → sleep(o_empty)（缓冲区满）', 0, 4,
-     [5, 2, 3, 4], 1, 1, 'zz empty', '就绪'),
-    ('C', 'P(full) 4→3；lock；取 slot[1]=2，get=2；unlock；V(empty) 0→1，wakeup(o_empty)', 1, 3,
-     [5, None, 3, 4], 1, 2, '就绪', '运行'),
-    ('P', '醒，empty 1→0；lock；slot[1]=6，put=2；unlock；V(full) 3→4', 0, 4,
-     [5, 6, 3, 4], 2, 2, '运行', '运行'),
+PC, CC = '#2c6fb7', '#8e44ad'          # producer, consumer
+PF, CF = '#d6e6f7', '#ecdff4'
+PSTATE = {
+    'run': ('#b9dbb8', '运行'),
+    'crit': ('#1e8449', '临界区'),
+    'sleep': ('#c8c8c8', '睡眠'),
+    'runnable': ('#e5b73b', '就绪'),
+}
+
+# (title, notes, events); event = (side, text, state changes, mark)
+# side 1 = producer (child), 2 = consumer (parent); mark 'W' = wakes the other
+STEPS_D = [
+    ('⓪ 父进程建好对象，再 fork 出生产者', [
+        '10 个 ksync 对象都在 fork 之前建好，',
+        'fork 只复制句柄：两边指向同一批对象。',
+        'prodcons 里父进程是消费者，子进程是生产者。',
+    ], [
+        (2, 'queue_init(&q)', {}, ''),
+        (2, '  sem_init(&empty, 4)：空格子 4 个', {}, ''),
+        (2, '  sem_init(&full, 0)：数据 0 个', {}, ''),
+        (2, '  mutex_init(&lock)：value = 1，空闲', {}, ''),
+        (2, '  katomic_init(put、get、slot[4])', {}, ''),
+        (1, 'fork() 出来，句柄和父进程相同', {}, ''),
+    ]),
+    ('① 消费者先到：没有数据，睡在 full', [
+        '同步：消费者要等生产者先 V(full)。',
+        '睡之前先放 o_full->lock（sleep 里），',
+        '不持锁睡觉。',
+    ], [
+        (2, 'consume()', {}, ''),
+        (2, '  sem_wait(&full) → ksync_wait', {}, ''),
+        (2, '    full.value == 0', {}, ''),
+        (2, '    sleep(o_full, &o_full->lock) → sched()', {'c': 'sleep'}, ''),
+    ]),
+    ('② 生产者放 1，V(full) 叫醒消费者', [
+        'P(empty) 4→3：拿到一个空格子，不睡。',
+        'lock 包住“读 put → 写 slot → 推进 put”。',
+        'V(full) 把消费者变成就绪；',
+        '它要等调度器挑中才运行。',
+    ], [
+        (1, 'produce(1)', {}, ''),
+        (1, '  sem_wait(&empty)：value 4 → 3，通过', {}, ''),
+        (1, '  mutex_lock(&lock)：value 1 → 0，owner = 生产者', {'p': 'crit'}, ''),
+        (1, '  pos = katomic_load(&put) = 0', {}, ''),
+        (1, '  katomic_store(&slot[0], 1)', {}, ''),
+        (1, '  katomic_store(&put, 1)', {}, ''),
+        (1, '  mutex_unlock(&lock)：value = 1，owner = 0', {'p': 'run'}, ''),
+        (1, '  sem_post(&full)：value 0 → 1，wakeup(o_full)', {'c': 'runnable'}, 'W'),
+    ]),
+    ('③ 消费者醒来，拿到 full 和 lock', [
+        '醒来回到 while 再看 value：',
+        'wakeup 叫醒全部，可能被别人抢先。',
+        '这次 full = 1，减成 0，往下走。',
+    ], [
+        (2, '    醒来，回到 while：full.value = 1 → 0', {'c': 'run'}, ''),
+        (2, '  mutex_lock(&lock)：value 1 → 0，owner = 消费者', {'c': 'crit'}, ''),
+    ]),
+    ('④ 生产者放 2：empty 通过，lock 被占，睡在 lock', [
+        '互斥：等消费者出临界区。',
+        '它已经拿到一个空格子（empty = 2），',
+        '只差 lock。',
+    ], [
+        (1, 'produce(2)', {}, ''),
+        (1, '  sem_wait(&empty)：value 3 → 2，通过', {}, ''),
+        (1, '  mutex_lock(&lock)：value == 0，owner = 消费者', {}, ''),
+        (1, '    sleep(o_lock, &o_lock->lock) → sched()', {'p': 'sleep'}, ''),
+    ]),
+    ('⑤ 消费者取 1，V(lock) 叫醒生产者，V(empty)', [
+        'unlock 置 value = 1 再 wakeup：',
+        '生产者醒来还要自己再抢一次。',
+        'V(empty) 还回空格子，这时没人等 empty。',
+    ], [
+        (2, '  pos = katomic_load(&get) = 0', {}, ''),
+        (2, '  value = katomic_load(&slot[0]) = 1', {}, ''),
+        (2, '  katomic_store(&get, 1)', {}, ''),
+        (2, '  mutex_unlock(&lock)：value = 1，wakeup(o_lock)', {'c': 'run', 'p': 'runnable'}, 'W'),
+        (2, '  sem_post(&empty)：value 2 → 3', {}, ''),
+        (2, '  return 1', {}, ''),
+    ]),
+    ('⑥ 生产者醒来拿到 lock，放 2', [
+        '从 ④ 的 sleep 返回，回到 while：',
+        'lock.value = 1 → 0，记 owner。',
+        'V(full) 0→1：消费者没在等，只是记一笔。',
+    ], [
+        (1, '    醒来，回到 while：lock.value = 1 → 0', {'p': 'crit'}, ''),
+        (1, '  slot[1] = 2；put = 2', {}, ''),
+        (1, '  mutex_unlock(&lock)', {'p': 'run'}, ''),
+        (1, '  sem_post(&full)：value 0 → 1，没人在等', {}, ''),
+    ]),
+    ('⑦ 消费者没被调度，生产者连放 3、4、5', [
+        '每放一个：empty -1，full +1。',
+        '放完缓冲区满：empty = 0，full = 4。',
+        'put 绕回 slot[0]：环形缓冲区。',
+    ], [
+        (2, '（就绪，暂时没被调度）', {'c': 'runnable'}, ''),
+        (1, 'produce(3)、produce(4)、produce(5)', {}, ''),
+        (1, '  每次 P(empty)、lock、放、unlock、V(full)', {}, ''),
+        (1, '  slot[2]=3，slot[3]=4，slot[0]=5，put = 1', {}, ''),
+        (1, '  empty 3 → 0，full 1 → 4', {}, ''),
+    ]),
+    ('⑧ 生产者放 6：缓冲区满，睡在 empty', [
+        '同步：等消费者腾出格子再 V(empty)。',
+        '它在 lock 之前就睡下，不持 lock：',
+        '消费者仍能进临界区取数据。',
+    ], [
+        (1, 'produce(6)', {}, ''),
+        (1, '  sem_wait(&empty)：value == 0', {}, ''),
+        (1, '    sleep(o_empty, &o_empty->lock) → sched()', {'p': 'sleep'}, ''),
+    ]),
+    ('⑨ 消费者取 2，V(empty) 叫醒生产者', [
+        '这就是“先 P(empty) 再 P(lock)”的好处：',
+        '睡在 empty 的生产者不挡消费者的 lock。',
+        '反过来就会死锁。',
+    ], [
+        (2, 'consume()', {'c': 'run'}, ''),
+        (2, '  sem_wait(&full)：value 4 → 3，通过', {}, ''),
+        (2, '  mutex_lock(&lock)：value 1 → 0', {'c': 'crit'}, ''),
+        (2, '  取 slot[1] = 2；get = 2', {}, ''),
+        (2, '  mutex_unlock(&lock)', {'c': 'run'}, ''),
+        (2, '  sem_post(&empty)：value 0 → 1，wakeup(o_empty)', {'p': 'runnable'}, 'W'),
+    ]),
+    ('⑩ 生产者醒来，把 6 放进刚腾出的 slot[1]', [
+        '读出顺序 1、2、3、4、5、6：先进先出。',
+        '三次睡眠（①full、④lock、⑧empty）',
+        '都是 ksync_wait 里同一个 sleep。',
+    ], [
+        (1, '    醒来，回到 while：empty.value = 1 → 0', {'p': 'run'}, ''),
+        (1, '  mutex_lock(&lock)：value 1 → 0', {'p': 'crit'}, ''),
+        (1, '  slot[1] = 6；put = 2', {}, ''),
+        (1, '  mutex_unlock(&lock)', {'p': 'run'}, ''),
+        (1, '  sem_post(&full)：value 3 → 4', {}, ''),
+    ]),
 ]
 
+# after each step: empty, full, lock value, owner, sleepers {obj: who}, slots, put, get
+SNAP_D = [
+    (4, 0, 1, '', {}, [None] * 4, 0, 0),
+    (4, 0, 1, '', {'full': 'C'}, [None] * 4, 0, 0),
+    (3, 1, 1, '', {}, [1, None, None, None], 1, 0),
+    (3, 0, 0, 'C', {}, [1, None, None, None], 1, 0),
+    (2, 0, 0, 'C', {'lock': 'P'}, [1, None, None, None], 1, 0),
+    (3, 0, 1, '', {}, [None] * 4, 1, 1),
+    (3, 1, 1, '', {}, [None, 2, None, None], 2, 1),
+    (0, 4, 1, '', {}, [5, 2, 3, 4], 1, 1),
+    (0, 4, 1, '', {'empty': 'P'}, [5, 2, 3, 4], 1, 1),
+    (1, 3, 1, '', {}, [5, None, 3, 4], 1, 2),
+    (0, 4, 1, '', {}, [5, 6, 3, 4], 2, 2),
+]
+WHO = {'P': ('生产者', PC, PF), 'C': ('消费者', CC, CF)}
 
-def run_table(s, y):
-    cols = [20, 60, 96, 760, 830, 900, 1210, 1390, W - 20]
-    heads = ['步', '谁', '做了什么', 'empty', 'full', 'slot[0..3]　（▲p = put，▲g = get）',
-             '生产者', '消费者']
-    rh = 34
-    s.rect(cols[0], y, cols[-1] - cols[0], 26, fill='#eef1f4', stroke='#ccc', rx=0)
-    for c, hd in enumerate(heads):
-        s.text(cols[c] + 8, y + 18, hd, size=12, bold=True, fill=PVC)
-    y0 = y + 26
-    for r, (who, what, em, fu, slots, put, get, ps, cs) in enumerate(RUN):
-        yy = y0 + r * rh
-        if r % 2:
-            s.rect(cols[0], yy, cols[-1] - cols[0], rh, fill='#fafafa', stroke='none', rx=0)
-        s.text(cols[0] + 20, yy + 22, CIRC[r], size=15, fill=PVC, anchor='middle')
-        wc = '#2c6fb7' if who == 'P' else '#8e44ad' if who == 'C' else '#666'
-        s.text(cols[1] + 8, yy + 21, who, size=12.5, bold=True, fill=wc)
-        s.text(cols[2] + 8, yy + 21, what, size=11.5, fill='#222')
-        for c, v in ((3, em), (4, fu)):
-            s.text(cols[c] + 30, yy + 21, str(v), size=13, mono=True, bold=True,
-                   fill=SEMA if v else GREY, anchor='middle')
-        for k in range(4):
-            cx = cols[5] + 10 + k * 44
-            v = slots[k]
-            s.rect(cx, yy + 5, 38, 20, fill=LIGHT[ATOM] if v else '#fff', stroke=ATOM, rx=3)
-            if v:
-                s.text(cx + 19, yy + 19, str(v), size=11.5, mono=True, bold=True, fill=ATOM,
-                       anchor='middle')
-        s.text(cols[5] + 10 + put * 44 + 10, yy + 33, '▲p', size=8.5, fill=ATOM,
-               anchor='middle')
-        s.text(cols[5] + 10 + get * 44 + 29, yy + 33, '▲g', size=8.5, fill='#8e44ad',
-               anchor='middle')
-        for c, st in ((6, ps), (7, cs)):
-            sleep = st.startswith('zz')
-            col = SEMA if sleep and 'lock' not in st else MUTX if sleep else '#333'
-            if sleep:
-                s.rect(cols[c] + 6, yy + 6, 110, 22, fill=LIGHT[col], stroke=col, rx=11)
-                s.text(cols[c] + 61, yy + 21, '睡在 ' + st[3:], size=11.5, bold=True, fill=col,
-                       anchor='middle')
-            else:
-                s.text(cols[c] + 10, yy + 21, st, size=12, fill=col)
-    yb = y0 + len(RUN) * rh
-    for cx in cols:
-        s.add(f'<line x1="{cx}" y1="{y}" x2="{cx}" y2="{yb}" stroke="#ddd"/>')
-    s.add(f'<line x1="{cols[0]}" y1="{yb}" x2="{cols[-1]}" y2="{yb}" stroke="#ccc"/>')
-    return yb
+XP, XPT = 26, 44          # producer state bar, text
+XS = 448                  # snapshot
+XC, XCT = 958, 976        # consumer state bar, text
+XN = 1336                 # notes
+ROWD, HEADD, SHD = 19, 26, 132
+
+
+def snapshot_d(s, x, y, d):
+    empty, full, lv, owner, sleepers, slots, put, get = d
+    objs = (('empty', 'SEM', empty, SEMA), ('full', 'SEM', full, SEMA),
+            ('lock', 'MUTEX', lv, MUTX))
+    for i, (name, typ, v, col) in enumerate(objs):
+        bx = x + i * 160
+        s.rect(bx, y, 150, 70, fill='#fff', stroke=col, sw=1.3, rx=6)
+        s.text(bx + 8, y + 16, name, size=12, mono=True, bold=True, fill=col)
+        s.text(bx + 142, y + 16, typ, size=9.5, fill=GREY, anchor='end')
+        if name == 'lock':
+            who = WHO.get(owner)
+            lock(s, bx + 8, y + 20, who[1] if who else '#aaa', bool(who))
+            s.text(bx + 30, y + 36, f'value={v}', size=11.5, mono=True, bold=True,
+                   fill=MUTX if v == 0 else GREY)
+            s.text(bx + 8, y + 50, f'owner = {who[0] if who else "无"}', size=10.5,
+                   fill=who[1] if who else GREY)
+        else:
+            for k in range(4):
+                s.add(f'<circle cx="{bx + 14 + k * 17}" cy="{y + 31}" r="6" '
+                      f'fill="{col if k < v else "#fff"}" stroke="{col}" stroke-width="1.2"/>')
+            s.text(bx + 88, y + 36, f'value={v}', size=11.5, mono=True, bold=True,
+                   fill=col if v else GREY)
+        sl = sleepers.get(name)
+        if sl:
+            nm, c, f = WHO[sl]
+            s.rect(bx + 6, y + 54 if name != 'lock' else y + 56, 138, 12 if name == 'lock' else 14,
+                   fill=f, stroke=c, rx=6)
+            s.text(bx + 75, y + 65, f'睡着：{nm}', size=10, bold=True, fill=c, anchor='middle')
+        elif name != 'lock':
+            s.text(bx + 8, y + 63, '没人睡在这里', size=10, fill='#bbb')
+    # ring buffer
+    ry = y + 82
+    s.text(x, ry + 15, 'slot', size=11, mono=True, bold=True, fill=ATOM)
+    for k in range(4):
+        cx = x + 40 + k * 50
+        v = slots[k]
+        s.rect(cx, ry, 44, 22, fill=LIGHT[ATOM] if v else '#fff', stroke=ATOM, rx=3)
+        if v:
+            s.text(cx + 22, ry + 16, str(v), size=12, mono=True, bold=True, fill=ATOM,
+                   anchor='middle')
+    s.text(x + 40 + put * 50 + 11, ry + 34, '▲p', size=9, fill=ATOM, anchor='middle')
+    s.text(x + 40 + get * 50 + 33, ry + 34, '▲g', size=9, fill=CC, anchor='middle')
+    s.text(x + 250, ry + 15, f'put(▲p) = {put}　get(▲g) = {get}', size=11, mono=True, fill=ATOM)
+    s.text(x + 250, ry + 33, '（atomic 对象，每次读写一次系统调用）', size=10, fill=GREY)
 
 
 def section_d(s, y):
-    y = band(s, y, 'D  完整示例：user/prodcons.c，代码旁的圈号就是下表这次运行的步骤',
+    y = band(s, y, 'D  完整示例：user/prodcons.c 两个进程一步一步怎么交互',
              'RTOS 书里的 FIFO 同一结构：RoomLeft = empty，CurrentSize = full，FIFOmutex = lock', PVC)
-    h = code(s, 20, y, 774, '生产者 produce()', PRODUCE, P_STEPS, '#2c6fb7')
-    code(s, 806, y, 774, '消费者 consume()', CONSUME, C_STEPS, '#8e44ad')
-    y += h + 10
-    s.text(20, y + 14, '实心圈号是在这一行睡下（⑧睡、④睡、①睡），浅色是在这一行醒来或叫醒对方；'
-           '③④⑤ 是 mutex 的互斥，①②⑧⑨⑩ 是 semaphore 的同步，每一行 get/set 由 atomic 保证。',
-           size=12, fill='#333')
-    y += 26
-    yb = run_table(s, y)
-    y = yb + 12
+    h = code(s, 20, y, 774, '生产者 produce()（子进程）', PRODUCE, P_STEPS, PC)
+    code(s, 806, y, 774, '消费者 consume()（父进程）', CONSUME, C_STEPS, CC)
+    y += h + 14
+
+    hy = y
+    s.rect(XP - 6, hy, 400, 32, fill=PF, stroke=PC, sw=1.4)
+    s.text(XP + 4, hy + 21, '生产者（子进程）执行的语句', size=13, bold=True, fill=PC)
+    s.rect(XS - 4, hy, 496, 32, fill='#f6f6f6', stroke='#999', sw=1.2)
+    s.text(XS + 6, hy + 21, '这一步之后的对象：value、谁持有 lock、谁睡在哪', size=12.5,
+           bold=True, fill='#333')
+    s.rect(XC - 6, hy, 366, 32, fill=CF, stroke=CC, sw=1.4)
+    s.text(XC + 4, hy + 21, '消费者（父进程）执行的语句', size=13, bold=True, fill=CC)
+    s.text(XN, hy + 21, '说明', size=13, bold=True, fill='#333')
+
+    st = {'p': 'run', 'c': 'run'}
+    rows = []
+    y = hy + 42
+    for si, (title, notes, events) in enumerate(STEPS_D):
+        top = y
+        need = max(HEADD + len(events) * ROWD + 8, HEADD + len(notes) * 17 + 10, SHD + 8)
+        bg = '#f3f5f8' if si % 2 == 0 else '#ffffff'
+        s.add(f'<rect x="14" y="{top}" width="{W - 28}" height="{need}" fill="{bg}"/>')
+        s.text(XPT, top + 18, title, size=12.5, bold=True, fill='#222')
+        rows.append((top, top + HEADD, dict(st)))
+        for i, t in enumerate(notes):
+            s.text(XN, top + 18 + i * 17, t, size=11, fill='#333')
+        snapshot_d(s, XS, top + 22, SNAP_D[si])
+        yy = top + HEADD
+        for side, text, ch, mark in events:
+            st.update(ch)
+            rows.append((yy, yy + ROWD, dict(st)))
+            tx = XPT if side == 1 else XCT
+            if mark == 'W':
+                s.add(f'<rect x="{tx - 4}" y="{yy + 1}" width="{372 if side == 1 else 352}" '
+                      f'height="{ROWD - 2}" fill="{LIGHT[SEMA] if "sem" in text else LIGHT[MUTX]}"/>')
+            s.text(tx, yy + 14, text, size=10.8, mono=True, fill='#1d3557' if side == 1 else '#4a235a')
+            yy += ROWD
+        rows.append((yy, top + need, dict(st)))
+        y = top + need
+
+    def runs(key):
+        out = []
+        for y0, y1, snap in rows:
+            v = snap[key]
+            if out and out[-1][2] == v and abs(out[-1][1] - y0) < 0.5:
+                out[-1][1] = y1
+            else:
+                out.append([y0, y1, v])
+        return out
+
+    for key, x in (('p', XP), ('c', XC)):
+        for y0, y1, v in runs(key):
+            col, label = PSTATE[v]
+            s.add(f'<rect x="{x - 6}" y="{y0}" width="12" height="{y1 - y0}" fill="{col}"/>')
+            if y1 - y0 >= 40 and v != 'run':
+                cx, cy = x, (y0 + y1) / 2
+                tc = '#fff' if v == 'crit' else '#333'
+                s.add(f'<text x="{cx}" y="{cy}" font-family="PingFang SC, sans-serif" '
+                      f'font-size="10" fill="{tc}" font-weight="bold" text-anchor="middle" '
+                      f'dominant-baseline="middle" transform="rotate(-90 {cx} {cy})">{label}</text>')
+
+    # legend + order note
+    y += 12
+    lx = 26
+    for k in ('run', 'crit', 'sleep', 'runnable'):
+        col, label = PSTATE[k]
+        s.add(f'<rect x="{lx}" y="{y + 3}" width="12" height="14" fill="{col}"/>')
+        s.text(lx + 17, y + 14, label, size=11)
+        lx += 34 + len(label) * 13
+    s.rect(lx, y + 2, 40, 16, fill=LIGHT[SEMA], stroke='none', rx=0)
+    s.text(lx + 46, y + 14, '底色 = 这一句叫醒了对方', size=11)
+    lx += 220
+    for c, label in ((PC, '生产者持有 lock'), (CC, '消费者持有 lock'), ('#aaa', 'lock 空闲')):
+        lock(s, lx, y - 2, c, c != '#aaa')
+        s.text(lx + 22, y + 14, label, size=11)
+        lx += 40 + len(label) * 12
+    y += 30
     s.rect(20, y, W - 40, 50, fill='#fff8e6', stroke=KERN, rx=6)
     s.text(32, y + 20, '顺序：先 P(empty) 再 P(lock)，不能反。', size=12.5, bold=True, fill=KERN)
-    s.text(300, y + 20, '反过来，缓冲区满时生产者拿着 lock 睡在 empty 上；消费者要先拿 lock 才能取数据、'
-           'V(empty)，于是两边都睡死（死锁）。', size=12, fill='#333')
-    s.text(32, y + 40, '读出来的顺序是 1、2、3、4、5、6，先进先出。睡在 full / empty 是等条件（同步），'
-           '睡在 lock 是等别人出临界区（互斥），三处都是 while(value == 0) sleep(o, &o->lock)。',
+    s.text(300, y + 20, '反过来，⑧ 里生产者会拿着 lock 睡在 empty 上；消费者在 ⑨ 拿不到 lock，'
+           '也就不能 V(empty)，两边都睡死（死锁）。', size=12, fill='#333')
+    s.text(32, y + 40, '睡在 full / empty（①⑧）是等条件：同步；睡在 lock（④）是等别人出临界区：互斥；'
+           '三处都是 while(value == 0) sleep(o, &o->lock)。每一次 get/set 由 atomic 保证不被打断。',
            size=12, fill='#333')
     return y + 50 + 20
+
 
 
 def figure():

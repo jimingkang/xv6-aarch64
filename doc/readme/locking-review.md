@@ -736,7 +736,7 @@ ksync 的 mutex、semaphore 和 atomic 是同一个 `struct ksync`、同一组�
 - **C，互斥和同步：** 都拿生产者和消费者举例，每个例子只用一种工具。
   - **互斥，只用 mutex：** 即 `mutexdemo` 第 2 轮，生产者 +1、消费者 −1。两个临界区从不重叠，但谁先谁后不确定。P 和 V 在同一个进程里。
   - **同步，只用 semaphore：** 一格信箱，`empty = 1`，`full = 0`。次序被规定成“放、取、放、取”。生产者 `V(full)` 通知消费者，消费者 `V(empty)` 通知生产者，P 和 V 在不同进程里。只有一个格子时不需要 mutex。
-- **D，完整示例：** `produce()` 和 `consume()` 逐行标出每一句是 sem P、mutex P、atomic、mutex V 还是 sem V。每行旁边的圈号是下方那次运行（容量为 4）的步骤号，在哪一行睡、在哪一行醒、在哪一行叫醒对方都标了出来。进程会睡在三个地方：`full`、`lock`、`empty`，三处都是 `ksync_wait` 里同一个 `while(value == 0) sleep(o, &o->lock)`。RTOS 书里 FIFO 的 `RoomLeft`、`CurrentSize`、`FIFOmutex` 正好对应这里的 `empty`、`full`、`lock`。先 P(empty) 再 P(lock) 的顺序不能反，反过来会死锁。
+- **D，完整示例：** 仿照上面 `mutex-two-procs.svg` 的画法。上方是 `produce()` 和 `consume()` 的源码，每行标出它是 sem P、mutex P、atomic、mutex V 还是 sem V，旁边的圈号是步骤号；实心圈表示在这一行睡下，浅色圈表示在这一行醒来或叫醒对方。下方按 ⓪–⑩ 一步一行：左边是生产者执行的语句，右边是消费者执行的语句，两侧的色条表示进程状态（运行、临界区、睡眠、就绪）。中间是这一步之后的对象快照：`empty`、`full` 的值（画成令牌）、`lock` 的值和持有者、谁睡在哪个对象上，以及 `slot[4]` 和 `put`、`get`。进程先后睡在三个地方：① `full`、④ `lock`、⑧ `empty`，三处都是 `ksync_wait` 里同一个 `while(value == 0) sleep(o, &o->lock)`。RTOS 书里 FIFO 的 `RoomLeft`、`CurrentSize`、`FIFOmutex` 正好对应这里的 `empty`、`full`、`lock`。先 P(empty) 再 P(lock) 的顺序不能反，反过来在 ⑧ 就会死锁。
 
 生成脚本是 `tools/pv_figure.py`。
 

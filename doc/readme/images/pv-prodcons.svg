@@ -1,6 +1,6 @@
-<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 2115" width="100%" style="max-width:1600px">
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 3375" width="100%" style="max-width:1600px">
 <defs><marker id="a555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="a1e8449" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1e8449"/></marker><marker id="ab7950b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b7950b"/></marker><marker id="a2c6fb7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c6fb7"/></marker><marker id="ac97a12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c97a12"/></marker><marker id="ac0392b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
-<rect x="0" y="0" width="1600" height="2115" fill="#fff"/>
+<rect x="0" y="0" width="1600" height="3375" fill="#fff"/>
 <text x="20" y="34" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="21" fill="#222" text-anchor="start" font-weight="bold">PV 原语 → atomic、mutex、semaphore → 生产者 / 消费者</text>
 <text x="20" y="56" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#555" text-anchor="start">三样东西各管一件事：atomic 管一次 get/set 不被打断，mutex 管一组读写不被同时进入，semaphore 管“有没有”并在没有时睡眠</text>
 <rect x="10" y="74" width="1580" height="30" rx="5" fill="#34495e" stroke="#34495e" stroke-width="1"/>
@@ -246,11 +246,11 @@
 <text x="820" y="1230" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#1e8449" text-anchor="start">一个格子、一对一时不要 mutex：empty + full = 1，同一时刻只有一方能碰 box。</text>
 <text x="820" y="1248" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#1e8449" text-anchor="start">格子多了、生产者多了，才要再加 mutex 管下标 —— 就是下面 D 的完整示例。</text>
 <rect x="10" y="1308" width="1580" height="30" rx="5" fill="#34495e" stroke="#34495e" stroke-width="1"/>
-<text x="22" y="1329" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15.5" fill="#fff" text-anchor="start" font-weight="bold">D  完整示例：user/prodcons.c，代码旁的圈号就是下表这次运行的步骤</text>
+<text x="22" y="1329" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15.5" fill="#fff" text-anchor="start" font-weight="bold">D  完整示例：user/prodcons.c 两个进程一步一步怎么交互</text>
 <text x="1578" y="1328" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#fff" text-anchor="end">RTOS 书里的 FIFO 同一结构：RoomLeft = empty，CurrentSize = full，FIFOmutex = lock</text>
 <rect x="20" y="1352" width="774" height="245" rx="6" fill="#fbfbfb" stroke="#bbb" stroke-width="1"/>
-<text x="30" y="1372" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#2c6fb7" text-anchor="start" font-weight="bold">生产者 produce()</text>
-<text x="782" y="1372" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#888" text-anchor="end">圈号 = 下表的步骤</text>
+<text x="30" y="1372" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#2c6fb7" text-anchor="start" font-weight="bold">生产者 produce()（子进程）</text>
+<text x="782" y="1372" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#888" text-anchor="end">圈号 = 下面的步骤</text>
 <text x="98" y="1397" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.2" fill="#222" text-anchor="start">static void produce(struct shared_queue *q, int value){</text>
 <rect x="28" y="1407" width="62" height="18" rx="9" fill="#e8f5ec" stroke="#1e8449" stroke-width="1"/>
 <text x="59" y="1420" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#1e8449" text-anchor="middle" font-weight="bold">sem P</text>
@@ -335,8 +335,8 @@
 <text x="649.0" y="1559" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#333" text-anchor="middle">⑩</text>
 <text x="98" y="1581" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.2" fill="#222" text-anchor="start">}</text>
 <rect x="806" y="1352" width="774" height="245" rx="6" fill="#fbfbfb" stroke="#bbb" stroke-width="1"/>
-<text x="816" y="1372" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#8e44ad" text-anchor="start" font-weight="bold">消费者 consume()</text>
-<text x="1568" y="1372" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#888" text-anchor="end">圈号 = 下表的步骤</text>
+<text x="816" y="1372" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#8e44ad" text-anchor="start" font-weight="bold">消费者 consume()（父进程）</text>
+<text x="1568" y="1372" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#888" text-anchor="end">圈号 = 下面的步骤</text>
 <text x="884" y="1397" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.2" fill="#222" text-anchor="start">static int consume(struct shared_queue *q){</text>
 <rect x="814" y="1407" width="62" height="18" rx="9" fill="#e8f5ec" stroke="#1e8449" stroke-width="1"/>
 <text x="845" y="1420" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#1e8449" text-anchor="middle" font-weight="bold">sem P</text>
@@ -390,198 +390,574 @@
 <rect x="1300" y="1544" width="70" height="20" rx="10" fill="#e8f5ec" stroke="#1e8449" stroke-width="1"/>
 <text x="1335.0" y="1559" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#1e8449" text-anchor="middle" font-weight="bold">⑨叫醒对方</text>
 <text x="884" y="1581" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.2" fill="#222" text-anchor="start">  return value;  }</text>
-<text x="20" y="1621" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">实心圈号是在这一行睡下（⑧睡、④睡、①睡），浅色是在这一行醒来或叫醒对方；③④⑤ 是 mutex 的互斥，①②⑧⑨⑩ 是 semaphore 的同步，每一行 get/set 由 atomic 保证。</text>
-<rect x="20" y="1633" width="1560" height="26" rx="0" fill="#eef1f4" stroke="#ccc" stroke-width="1"/>
-<text x="28" y="1651" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#34495e" text-anchor="start" font-weight="bold">步</text>
-<text x="68" y="1651" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#34495e" text-anchor="start" font-weight="bold">谁</text>
-<text x="104" y="1651" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#34495e" text-anchor="start" font-weight="bold">做了什么</text>
-<text x="768" y="1651" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#34495e" text-anchor="start" font-weight="bold">empty</text>
-<text x="838" y="1651" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#34495e" text-anchor="start" font-weight="bold">full</text>
-<text x="908" y="1651" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#34495e" text-anchor="start" font-weight="bold">slot[0..3]　（▲p = put，▲g = get）</text>
-<text x="1218" y="1651" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#34495e" text-anchor="start" font-weight="bold">生产者</text>
-<text x="1398" y="1651" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#34495e" text-anchor="start" font-weight="bold">消费者</text>
-<text x="40" y="1681" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#34495e" text-anchor="middle">⓪</text>
-<text x="68" y="1680" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#666" text-anchor="start" font-weight="bold"></text>
-<text x="104" y="1680" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">初始：sem_init(empty, 4)；sem_init(full, 0)；mutex_init(lock)</text>
-<text x="790" y="1680" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">4</text>
-<text x="860" y="1680" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#888" text-anchor="middle" font-weight="bold">0</text>
-<rect x="910" y="1664" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="954" y="1664" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="998" y="1664" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="1042" y="1664" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<text x="920" y="1692" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#c97a12" text-anchor="middle">▲p</text>
-<text x="939" y="1692" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#8e44ad" text-anchor="middle">▲g</text>
-<text x="1220" y="1680" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<text x="1400" y="1680" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<rect x="20" y="1693" width="1560" height="34" rx="0" fill="#fafafa" stroke="none" stroke-width="1"/>
-<text x="40" y="1715" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#34495e" text-anchor="middle">①</text>
-<text x="68" y="1714" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#8e44ad" text-anchor="start" font-weight="bold">C</text>
-<text x="104" y="1714" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">P(full)：value = 0 → 在 ksync_wait 里 sleep(o_full)</text>
-<text x="790" y="1714" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">4</text>
-<text x="860" y="1714" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#888" text-anchor="middle" font-weight="bold">0</text>
-<rect x="910" y="1698" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="954" y="1698" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="998" y="1698" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="1042" y="1698" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<text x="920" y="1726" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#c97a12" text-anchor="middle">▲p</text>
-<text x="939" y="1726" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#8e44ad" text-anchor="middle">▲g</text>
-<text x="1220" y="1714" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<rect x="1396" y="1699" width="110" height="22" rx="11" fill="#e8f5ec" stroke="#1e8449" stroke-width="1"/>
-<text x="1451" y="1714" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#1e8449" text-anchor="middle" font-weight="bold">睡在 full</text>
-<text x="40" y="1749" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#34495e" text-anchor="middle">②</text>
-<text x="68" y="1748" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">P</text>
-<text x="104" y="1748" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">放 1：P(empty) 4→3；lock；slot[0]=1，put=1；unlock；V(full) 0→1，wakeup(o_full)</text>
-<text x="790" y="1748" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">3</text>
-<text x="860" y="1748" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">1</text>
-<rect x="910" y="1732" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="929" y="1746" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">1</text>
-<rect x="954" y="1732" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="998" y="1732" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="1042" y="1732" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<text x="964" y="1760" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#c97a12" text-anchor="middle">▲p</text>
-<text x="939" y="1760" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#8e44ad" text-anchor="middle">▲g</text>
-<text x="1220" y="1748" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<text x="1400" y="1748" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">就绪</text>
-<rect x="20" y="1761" width="1560" height="34" rx="0" fill="#fafafa" stroke="none" stroke-width="1"/>
-<text x="40" y="1783" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#34495e" text-anchor="middle">③</text>
-<text x="68" y="1782" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#8e44ad" text-anchor="start" font-weight="bold">C</text>
-<text x="104" y="1782" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">醒，while 再看 full=1 → 0；mutex_lock 拿到 lock</text>
-<text x="790" y="1782" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">3</text>
-<text x="860" y="1782" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#888" text-anchor="middle" font-weight="bold">0</text>
-<rect x="910" y="1766" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="929" y="1780" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">1</text>
-<rect x="954" y="1766" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="998" y="1766" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="1042" y="1766" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<text x="964" y="1794" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#c97a12" text-anchor="middle">▲p</text>
-<text x="939" y="1794" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#8e44ad" text-anchor="middle">▲g</text>
-<text x="1220" y="1782" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<text x="1400" y="1782" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">持 lock</text>
-<text x="40" y="1817" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#34495e" text-anchor="middle">④</text>
-<text x="68" y="1816" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">P</text>
-<text x="104" y="1816" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">放 2：P(empty) 3→2；mutex_lock：lock 被占 → sleep(o_lock)</text>
-<text x="790" y="1816" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">2</text>
-<text x="860" y="1816" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#888" text-anchor="middle" font-weight="bold">0</text>
-<rect x="910" y="1800" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="929" y="1814" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">1</text>
-<rect x="954" y="1800" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="998" y="1800" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="1042" y="1800" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<text x="964" y="1828" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#c97a12" text-anchor="middle">▲p</text>
-<text x="939" y="1828" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#8e44ad" text-anchor="middle">▲g</text>
-<rect x="1216" y="1801" width="110" height="22" rx="11" fill="#fdecea" stroke="#c0392b" stroke-width="1"/>
-<text x="1271" y="1816" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#c0392b" text-anchor="middle" font-weight="bold">睡在 lock</text>
-<text x="1400" y="1816" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">持 lock</text>
-<rect x="20" y="1829" width="1560" height="34" rx="0" fill="#fafafa" stroke="none" stroke-width="1"/>
-<text x="40" y="1851" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#34495e" text-anchor="middle">⑤</text>
-<text x="68" y="1850" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#8e44ad" text-anchor="start" font-weight="bold">C</text>
-<text x="104" y="1850" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">取 slot[0]=1，get=1；unlock：V(lock)，wakeup(o_lock)；V(empty) 2→3</text>
-<text x="790" y="1850" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">3</text>
-<text x="860" y="1850" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#888" text-anchor="middle" font-weight="bold">0</text>
-<rect x="910" y="1834" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="954" y="1834" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="998" y="1834" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="1042" y="1834" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<text x="964" y="1862" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#c97a12" text-anchor="middle">▲p</text>
-<text x="983" y="1862" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#8e44ad" text-anchor="middle">▲g</text>
-<text x="1220" y="1850" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">就绪</text>
-<text x="1400" y="1850" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<text x="40" y="1885" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#34495e" text-anchor="middle">⑥</text>
-<text x="68" y="1884" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">P</text>
-<text x="104" y="1884" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">醒，拿到 lock；slot[1]=2，put=2；unlock；V(full) 0→1</text>
-<text x="790" y="1884" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">3</text>
-<text x="860" y="1884" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">1</text>
-<rect x="910" y="1868" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="954" y="1868" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="973" y="1882" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">2</text>
-<rect x="998" y="1868" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="1042" y="1868" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<text x="1008" y="1896" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#c97a12" text-anchor="middle">▲p</text>
-<text x="983" y="1896" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#8e44ad" text-anchor="middle">▲g</text>
-<text x="1220" y="1884" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<text x="1400" y="1884" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<rect x="20" y="1897" width="1560" height="34" rx="0" fill="#fafafa" stroke="none" stroke-width="1"/>
-<text x="40" y="1919" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#34495e" text-anchor="middle">⑦</text>
-<text x="68" y="1918" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">P</text>
-<text x="104" y="1918" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">消费者暂时没被调度，整个 produce 跑 3 遍，放 3、4、5：empty 3→0，full 1→4</text>
-<text x="790" y="1918" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#888" text-anchor="middle" font-weight="bold">0</text>
-<text x="860" y="1918" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">4</text>
-<rect x="910" y="1902" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="929" y="1916" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">5</text>
-<rect x="954" y="1902" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="973" y="1916" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">2</text>
-<rect x="998" y="1902" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="1017" y="1916" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">3</text>
-<rect x="1042" y="1902" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="1061" y="1916" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">4</text>
-<text x="964" y="1930" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#c97a12" text-anchor="middle">▲p</text>
-<text x="983" y="1930" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#8e44ad" text-anchor="middle">▲g</text>
-<text x="1220" y="1918" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<text x="1400" y="1918" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">就绪</text>
-<text x="40" y="1953" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#34495e" text-anchor="middle">⑧</text>
-<text x="68" y="1952" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">P</text>
-<text x="104" y="1952" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">放 6：P(empty)：value = 0 → sleep(o_empty)（缓冲区满）</text>
-<text x="790" y="1952" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#888" text-anchor="middle" font-weight="bold">0</text>
-<text x="860" y="1952" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">4</text>
-<rect x="910" y="1936" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="929" y="1950" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">5</text>
-<rect x="954" y="1936" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="973" y="1950" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">2</text>
-<rect x="998" y="1936" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="1017" y="1950" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">3</text>
-<rect x="1042" y="1936" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="1061" y="1950" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">4</text>
-<text x="964" y="1964" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#c97a12" text-anchor="middle">▲p</text>
-<text x="983" y="1964" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#8e44ad" text-anchor="middle">▲g</text>
-<rect x="1216" y="1937" width="110" height="22" rx="11" fill="#e8f5ec" stroke="#1e8449" stroke-width="1"/>
-<text x="1271" y="1952" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#1e8449" text-anchor="middle" font-weight="bold">睡在 empty</text>
-<text x="1400" y="1952" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">就绪</text>
-<rect x="20" y="1965" width="1560" height="34" rx="0" fill="#fafafa" stroke="none" stroke-width="1"/>
-<text x="40" y="1987" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#34495e" text-anchor="middle">⑨</text>
-<text x="68" y="1986" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#8e44ad" text-anchor="start" font-weight="bold">C</text>
-<text x="104" y="1986" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">P(full) 4→3；lock；取 slot[1]=2，get=2；unlock；V(empty) 0→1，wakeup(o_empty)</text>
-<text x="790" y="1986" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">1</text>
-<text x="860" y="1986" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">3</text>
-<rect x="910" y="1970" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="929" y="1984" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">5</text>
-<rect x="954" y="1970" width="38" height="20" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
-<rect x="998" y="1970" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="1017" y="1984" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">3</text>
-<rect x="1042" y="1970" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="1061" y="1984" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">4</text>
-<text x="964" y="1998" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#c97a12" text-anchor="middle">▲p</text>
-<text x="1027" y="1998" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#8e44ad" text-anchor="middle">▲g</text>
-<text x="1220" y="1986" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">就绪</text>
-<text x="1400" y="1986" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<text x="40" y="2021" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" fill="#34495e" text-anchor="middle">⑩</text>
-<text x="68" y="2020" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">P</text>
-<text x="104" y="2020" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#222" text-anchor="start">醒，empty 1→0；lock；slot[1]=6，put=2；unlock；V(full) 3→4</text>
-<text x="790" y="2020" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#888" text-anchor="middle" font-weight="bold">0</text>
-<text x="860" y="2020" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="13" fill="#1e8449" text-anchor="middle" font-weight="bold">4</text>
-<rect x="910" y="2004" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="929" y="2018" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">5</text>
-<rect x="954" y="2004" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="973" y="2018" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">6</text>
-<rect x="998" y="2004" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="1017" y="2018" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">3</text>
-<rect x="1042" y="2004" width="38" height="20" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
-<text x="1061" y="2018" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c97a12" text-anchor="middle" font-weight="bold">4</text>
-<text x="1008" y="2032" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#c97a12" text-anchor="middle">▲p</text>
-<text x="1027" y="2032" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="8.5" fill="#8e44ad" text-anchor="middle">▲g</text>
-<text x="1220" y="2020" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<text x="1400" y="2020" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">运行</text>
-<line x1="20" y1="1633" x2="20" y2="2033" stroke="#ddd"/>
-<line x1="60" y1="1633" x2="60" y2="2033" stroke="#ddd"/>
-<line x1="96" y1="1633" x2="96" y2="2033" stroke="#ddd"/>
-<line x1="760" y1="1633" x2="760" y2="2033" stroke="#ddd"/>
-<line x1="830" y1="1633" x2="830" y2="2033" stroke="#ddd"/>
-<line x1="900" y1="1633" x2="900" y2="2033" stroke="#ddd"/>
-<line x1="1210" y1="1633" x2="1210" y2="2033" stroke="#ddd"/>
-<line x1="1390" y1="1633" x2="1390" y2="2033" stroke="#ddd"/>
-<line x1="1580" y1="1633" x2="1580" y2="2033" stroke="#ddd"/>
-<line x1="20" y1="2033" x2="1580" y2="2033" stroke="#ccc"/>
-<rect x="20" y="2045" width="1560" height="50" rx="6" fill="#fff8e6" stroke="#c97a12" stroke-width="1"/>
-<text x="32" y="2065" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#c97a12" text-anchor="start" font-weight="bold">顺序：先 P(empty) 再 P(lock)，不能反。</text>
-<text x="300" y="2065" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">反过来，缓冲区满时生产者拿着 lock 睡在 empty 上；消费者要先拿 lock 才能取数据、V(empty)，于是两边都睡死（死锁）。</text>
-<text x="32" y="2085" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">读出来的顺序是 1、2、3、4、5、6，先进先出。睡在 full / empty 是等条件（同步），睡在 lock 是等别人出临界区（互斥），三处都是 while(value == 0) sleep(o, &amp;o-&gt;lock)。</text>
+<rect x="20" y="1611" width="400" height="32" rx="5" fill="#d6e6f7" stroke="#2c6fb7" stroke-width="1.4"/>
+<text x="30" y="1632" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#2c6fb7" text-anchor="start" font-weight="bold">生产者（子进程）执行的语句</text>
+<rect x="444" y="1611" width="496" height="32" rx="5" fill="#f6f6f6" stroke="#999" stroke-width="1.2"/>
+<text x="454" y="1632" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#333" text-anchor="start" font-weight="bold">这一步之后的对象：value、谁持有 lock、谁睡在哪</text>
+<rect x="952" y="1611" width="366" height="32" rx="5" fill="#ecdff4" stroke="#8e44ad" stroke-width="1.4"/>
+<text x="962" y="1632" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#8e44ad" text-anchor="start" font-weight="bold">消费者（父进程）执行的语句</text>
+<text x="1336" y="1632" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="13" fill="#333" text-anchor="start" font-weight="bold">说明</text>
+<rect x="14" y="1653" width="1572" height="148" fill="#f3f5f8"/>
+<text x="44" y="1671" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⓪ 父进程建好对象，再 fork 出生产者</text>
+<text x="1336" y="1671" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">10 个 ksync 对象都在 fork 之前建好，</text>
+<text x="1336" y="1688" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">fork 只复制句柄：两边指向同一批对象。</text>
+<text x="1336" y="1705" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">prodcons 里父进程是消费者，子进程是生产者。</text>
+<rect x="448" y="1675" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="456" y="1691" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">empty</text>
+<text x="590" y="1691" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="462" cy="1706" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="479" cy="1706" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="496" cy="1706" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="513" cy="1706" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<text x="536" y="1711" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=4</text>
+<text x="456" y="1738" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="608" y="1675" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="616" y="1691" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">full</text>
+<text x="750" y="1691" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="622" cy="1706" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="639" cy="1706" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="656" cy="1706" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="673" cy="1706" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="696" y="1711" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=0</text>
+<text x="616" y="1738" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="768" y="1675" width="150" height="70" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.3"/>
+<text x="776" y="1691" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">lock</text>
+<text x="910" y="1691" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">MUTEX</text>
+<path d="M 779 1703 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="776" y="1702" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<text x="798" y="1711" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=1</text>
+<text x="776" y="1725" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#888" text-anchor="start">owner = 无</text>
+<text x="448" y="1772" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">slot</text>
+<rect x="488" y="1757" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="538" y="1757" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="588" y="1757" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="638" y="1757" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<text x="499" y="1791" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#c97a12" text-anchor="middle">▲p</text>
+<text x="521" y="1791" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#8e44ad" text-anchor="middle">▲g</text>
+<text x="698" y="1772" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start">put(▲p) = 0　get(▲g) = 0</text>
+<text x="698" y="1790" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#888" text-anchor="start">（atomic 对象，每次读写一次系统调用）</text>
+<text x="976" y="1693" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">queue_init(&amp;q)</text>
+<text x="976" y="1712" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  sem_init(&amp;empty, 4)：空格子 4 个</text>
+<text x="976" y="1731" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  sem_init(&amp;full, 0)：数据 0 个</text>
+<text x="976" y="1750" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  mutex_init(&amp;lock)：value = 1，空闲</text>
+<text x="976" y="1769" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  katomic_init(put、get、slot[4])</text>
+<text x="44" y="1788" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">fork() 出来，句柄和父进程相同</text>
+<rect x="14" y="1801" width="1572" height="140" fill="#ffffff"/>
+<text x="44" y="1819" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">① 消费者先到：没有数据，睡在 full</text>
+<text x="1336" y="1819" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">同步：消费者要等生产者先 V(full)。</text>
+<text x="1336" y="1836" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">睡之前先放 o_full-&gt;lock（sleep 里），</text>
+<text x="1336" y="1853" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">不持锁睡觉。</text>
+<rect x="448" y="1823" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="456" y="1839" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">empty</text>
+<text x="590" y="1839" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="462" cy="1854" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="479" cy="1854" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="496" cy="1854" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="513" cy="1854" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<text x="536" y="1859" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=4</text>
+<text x="456" y="1886" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="608" y="1823" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="616" y="1839" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">full</text>
+<text x="750" y="1839" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="622" cy="1854" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="639" cy="1854" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="656" cy="1854" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="673" cy="1854" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="696" y="1859" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=0</text>
+<rect x="614" y="1877" width="138" height="14" rx="6" fill="#ecdff4" stroke="#8e44ad" stroke-width="1"/>
+<text x="683" y="1888" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#8e44ad" text-anchor="middle" font-weight="bold">睡着：消费者</text>
+<rect x="768" y="1823" width="150" height="70" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.3"/>
+<text x="776" y="1839" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">lock</text>
+<text x="910" y="1839" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">MUTEX</text>
+<path d="M 779 1851 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="776" y="1850" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<text x="798" y="1859" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=1</text>
+<text x="776" y="1873" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#888" text-anchor="start">owner = 无</text>
+<text x="448" y="1920" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">slot</text>
+<rect x="488" y="1905" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="538" y="1905" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="588" y="1905" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="638" y="1905" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<text x="499" y="1939" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#c97a12" text-anchor="middle">▲p</text>
+<text x="521" y="1939" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#8e44ad" text-anchor="middle">▲g</text>
+<text x="698" y="1920" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start">put(▲p) = 0　get(▲g) = 0</text>
+<text x="698" y="1938" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#888" text-anchor="start">（atomic 对象，每次读写一次系统调用）</text>
+<text x="976" y="1841" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">consume()</text>
+<text x="976" y="1860" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  sem_wait(&amp;full) → ksync_wait</text>
+<text x="976" y="1879" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">    full.value == 0</text>
+<text x="976" y="1898" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">    sleep(o_full, &amp;o_full-&gt;lock) → sched()</text>
+<rect x="14" y="1941" width="1572" height="186" fill="#f3f5f8"/>
+<text x="44" y="1959" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">② 生产者放 1，V(full) 叫醒消费者</text>
+<text x="1336" y="1959" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">P(empty) 4→3：拿到一个空格子，不睡。</text>
+<text x="1336" y="1976" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">lock 包住“读 put → 写 slot → 推进 put”。</text>
+<text x="1336" y="1993" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">V(full) 把消费者变成就绪；</text>
+<text x="1336" y="2010" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">它要等调度器挑中才运行。</text>
+<rect x="448" y="1963" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="456" y="1979" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">empty</text>
+<text x="590" y="1979" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="462" cy="1994" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="479" cy="1994" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="496" cy="1994" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="513" cy="1994" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="536" y="1999" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=3</text>
+<text x="456" y="2026" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="608" y="1963" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="616" y="1979" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">full</text>
+<text x="750" y="1979" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="622" cy="1994" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="639" cy="1994" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="656" cy="1994" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="673" cy="1994" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="696" y="1999" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=1</text>
+<text x="616" y="2026" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="768" y="1963" width="150" height="70" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.3"/>
+<text x="776" y="1979" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">lock</text>
+<text x="910" y="1979" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">MUTEX</text>
+<path d="M 779 1991 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="776" y="1990" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<text x="798" y="1999" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=1</text>
+<text x="776" y="2013" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#888" text-anchor="start">owner = 无</text>
+<text x="448" y="2060" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">slot</text>
+<rect x="488" y="2045" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="510" y="2061" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">1</text>
+<rect x="538" y="2045" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="588" y="2045" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="638" y="2045" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<text x="549" y="2079" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#c97a12" text-anchor="middle">▲p</text>
+<text x="521" y="2079" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#8e44ad" text-anchor="middle">▲g</text>
+<text x="698" y="2060" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start">put(▲p) = 1　get(▲g) = 0</text>
+<text x="698" y="2078" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#888" text-anchor="start">（atomic 对象，每次读写一次系统调用）</text>
+<text x="44" y="1981" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">produce(1)</text>
+<text x="44" y="2000" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  sem_wait(&amp;empty)：value 4 → 3，通过</text>
+<text x="44" y="2019" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  mutex_lock(&amp;lock)：value 1 → 0，owner = 生产者</text>
+<text x="44" y="2038" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  pos = katomic_load(&amp;put) = 0</text>
+<text x="44" y="2057" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  katomic_store(&amp;slot[0], 1)</text>
+<text x="44" y="2076" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  katomic_store(&amp;put, 1)</text>
+<text x="44" y="2095" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  mutex_unlock(&amp;lock)：value = 1，owner = 0</text>
+<rect x="40" y="2101" width="372" height="17" fill="#e8f5ec"/>
+<text x="44" y="2114" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  sem_post(&amp;full)：value 0 → 1，wakeup(o_full)</text>
+<rect x="14" y="2127" width="1572" height="140" fill="#ffffff"/>
+<text x="44" y="2145" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">③ 消费者醒来，拿到 full 和 lock</text>
+<text x="1336" y="2145" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">醒来回到 while 再看 value：</text>
+<text x="1336" y="2162" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">wakeup 叫醒全部，可能被别人抢先。</text>
+<text x="1336" y="2179" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">这次 full = 1，减成 0，往下走。</text>
+<rect x="448" y="2149" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="456" y="2165" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">empty</text>
+<text x="590" y="2165" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="462" cy="2180" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="479" cy="2180" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="496" cy="2180" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="513" cy="2180" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="536" y="2185" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=3</text>
+<text x="456" y="2212" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="608" y="2149" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="616" y="2165" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">full</text>
+<text x="750" y="2165" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="622" cy="2180" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="639" cy="2180" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="656" cy="2180" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="673" cy="2180" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="696" y="2185" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=0</text>
+<text x="616" y="2212" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="768" y="2149" width="150" height="70" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.3"/>
+<text x="776" y="2165" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">lock</text>
+<text x="910" y="2165" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">MUTEX</text>
+<path d="M 779 2177 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#8e44ad" stroke-width="2"/>
+<rect x="776" y="2176" width="16" height="12" rx="2" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.3"/>
+<text x="798" y="2185" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c0392b" text-anchor="start" font-weight="bold">value=0</text>
+<text x="776" y="2199" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#8e44ad" text-anchor="start">owner = 消费者</text>
+<text x="448" y="2246" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">slot</text>
+<rect x="488" y="2231" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="510" y="2247" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">1</text>
+<rect x="538" y="2231" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="588" y="2231" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="638" y="2231" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<text x="549" y="2265" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#c97a12" text-anchor="middle">▲p</text>
+<text x="521" y="2265" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#8e44ad" text-anchor="middle">▲g</text>
+<text x="698" y="2246" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start">put(▲p) = 1　get(▲g) = 0</text>
+<text x="698" y="2264" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#888" text-anchor="start">（atomic 对象，每次读写一次系统调用）</text>
+<text x="976" y="2167" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">    醒来，回到 while：full.value = 1 → 0</text>
+<text x="976" y="2186" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  mutex_lock(&amp;lock)：value 1 → 0，owner = 消费者</text>
+<rect x="14" y="2267" width="1572" height="140" fill="#f3f5f8"/>
+<text x="44" y="2285" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">④ 生产者放 2：empty 通过，lock 被占，睡在 lock</text>
+<text x="1336" y="2285" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">互斥：等消费者出临界区。</text>
+<text x="1336" y="2302" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">它已经拿到一个空格子（empty = 2），</text>
+<text x="1336" y="2319" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">只差 lock。</text>
+<rect x="448" y="2289" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="456" y="2305" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">empty</text>
+<text x="590" y="2305" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="462" cy="2320" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="479" cy="2320" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="496" cy="2320" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="513" cy="2320" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="536" y="2325" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=2</text>
+<text x="456" y="2352" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="608" y="2289" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="616" y="2305" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">full</text>
+<text x="750" y="2305" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="622" cy="2320" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="639" cy="2320" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="656" cy="2320" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="673" cy="2320" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="696" y="2325" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=0</text>
+<text x="616" y="2352" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="768" y="2289" width="150" height="70" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.3"/>
+<text x="776" y="2305" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">lock</text>
+<text x="910" y="2305" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">MUTEX</text>
+<path d="M 779 2317 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#8e44ad" stroke-width="2"/>
+<rect x="776" y="2316" width="16" height="12" rx="2" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.3"/>
+<text x="798" y="2325" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#c0392b" text-anchor="start" font-weight="bold">value=0</text>
+<text x="776" y="2339" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#8e44ad" text-anchor="start">owner = 消费者</text>
+<rect x="774" y="2345" width="138" height="12" rx="6" fill="#d6e6f7" stroke="#2c6fb7" stroke-width="1"/>
+<text x="843" y="2354" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#2c6fb7" text-anchor="middle" font-weight="bold">睡着：生产者</text>
+<text x="448" y="2386" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">slot</text>
+<rect x="488" y="2371" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="510" y="2387" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">1</text>
+<rect x="538" y="2371" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="588" y="2371" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="638" y="2371" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<text x="549" y="2405" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#c97a12" text-anchor="middle">▲p</text>
+<text x="521" y="2405" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#8e44ad" text-anchor="middle">▲g</text>
+<text x="698" y="2386" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start">put(▲p) = 1　get(▲g) = 0</text>
+<text x="698" y="2404" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#888" text-anchor="start">（atomic 对象，每次读写一次系统调用）</text>
+<text x="44" y="2307" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">produce(2)</text>
+<text x="44" y="2326" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  sem_wait(&amp;empty)：value 3 → 2，通过</text>
+<text x="44" y="2345" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  mutex_lock(&amp;lock)：value == 0，owner = 消费者</text>
+<text x="44" y="2364" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">    sleep(o_lock, &amp;o_lock-&gt;lock) → sched()</text>
+<rect x="14" y="2407" width="1572" height="148" fill="#ffffff"/>
+<text x="44" y="2425" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑤ 消费者取 1，V(lock) 叫醒生产者，V(empty)</text>
+<text x="1336" y="2425" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">unlock 置 value = 1 再 wakeup：</text>
+<text x="1336" y="2442" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">生产者醒来还要自己再抢一次。</text>
+<text x="1336" y="2459" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">V(empty) 还回空格子，这时没人等 empty。</text>
+<rect x="448" y="2429" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="456" y="2445" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">empty</text>
+<text x="590" y="2445" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="462" cy="2460" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="479" cy="2460" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="496" cy="2460" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="513" cy="2460" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="536" y="2465" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=3</text>
+<text x="456" y="2492" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="608" y="2429" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="616" y="2445" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">full</text>
+<text x="750" y="2445" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="622" cy="2460" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="639" cy="2460" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="656" cy="2460" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="673" cy="2460" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="696" y="2465" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=0</text>
+<text x="616" y="2492" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="768" y="2429" width="150" height="70" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.3"/>
+<text x="776" y="2445" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">lock</text>
+<text x="910" y="2445" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">MUTEX</text>
+<path d="M 779 2457 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="776" y="2456" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<text x="798" y="2465" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=1</text>
+<text x="776" y="2479" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#888" text-anchor="start">owner = 无</text>
+<text x="448" y="2526" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">slot</text>
+<rect x="488" y="2511" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="538" y="2511" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="588" y="2511" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="638" y="2511" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<text x="549" y="2545" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#c97a12" text-anchor="middle">▲p</text>
+<text x="571" y="2545" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#8e44ad" text-anchor="middle">▲g</text>
+<text x="698" y="2526" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start">put(▲p) = 1　get(▲g) = 1</text>
+<text x="698" y="2544" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#888" text-anchor="start">（atomic 对象，每次读写一次系统调用）</text>
+<text x="976" y="2447" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  pos = katomic_load(&amp;get) = 0</text>
+<text x="976" y="2466" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  value = katomic_load(&amp;slot[0]) = 1</text>
+<text x="976" y="2485" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  katomic_store(&amp;get, 1)</text>
+<rect x="972" y="2491" width="352" height="17" fill="#fdecea"/>
+<text x="976" y="2504" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  mutex_unlock(&amp;lock)：value = 1，wakeup(o_lock)</text>
+<text x="976" y="2523" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  sem_post(&amp;empty)：value 2 → 3</text>
+<text x="976" y="2542" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  return 1</text>
+<rect x="14" y="2555" width="1572" height="140" fill="#f3f5f8"/>
+<text x="44" y="2573" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑥ 生产者醒来拿到 lock，放 2</text>
+<text x="1336" y="2573" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">从 ④ 的 sleep 返回，回到 while：</text>
+<text x="1336" y="2590" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">lock.value = 1 → 0，记 owner。</text>
+<text x="1336" y="2607" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">V(full) 0→1：消费者没在等，只是记一笔。</text>
+<rect x="448" y="2577" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="456" y="2593" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">empty</text>
+<text x="590" y="2593" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="462" cy="2608" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="479" cy="2608" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="496" cy="2608" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="513" cy="2608" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="536" y="2613" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=3</text>
+<text x="456" y="2640" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="608" y="2577" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="616" y="2593" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">full</text>
+<text x="750" y="2593" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="622" cy="2608" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="639" cy="2608" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="656" cy="2608" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="673" cy="2608" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="696" y="2613" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=1</text>
+<text x="616" y="2640" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="768" y="2577" width="150" height="70" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.3"/>
+<text x="776" y="2593" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">lock</text>
+<text x="910" y="2593" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">MUTEX</text>
+<path d="M 779 2605 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="776" y="2604" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<text x="798" y="2613" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=1</text>
+<text x="776" y="2627" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#888" text-anchor="start">owner = 无</text>
+<text x="448" y="2674" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">slot</text>
+<rect x="488" y="2659" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="538" y="2659" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="560" y="2675" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">2</text>
+<rect x="588" y="2659" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="638" y="2659" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<text x="599" y="2693" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#c97a12" text-anchor="middle">▲p</text>
+<text x="571" y="2693" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#8e44ad" text-anchor="middle">▲g</text>
+<text x="698" y="2674" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start">put(▲p) = 2　get(▲g) = 1</text>
+<text x="698" y="2692" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#888" text-anchor="start">（atomic 对象，每次读写一次系统调用）</text>
+<text x="44" y="2595" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">    醒来，回到 while：lock.value = 1 → 0</text>
+<text x="44" y="2614" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  slot[1] = 2；put = 2</text>
+<text x="44" y="2633" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  mutex_unlock(&amp;lock)</text>
+<text x="44" y="2652" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  sem_post(&amp;full)：value 0 → 1，没人在等</text>
+<rect x="14" y="2695" width="1572" height="140" fill="#ffffff"/>
+<text x="44" y="2713" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑦ 消费者没被调度，生产者连放 3、4、5</text>
+<text x="1336" y="2713" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">每放一个：empty -1，full +1。</text>
+<text x="1336" y="2730" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">放完缓冲区满：empty = 0，full = 4。</text>
+<text x="1336" y="2747" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">put 绕回 slot[0]：环形缓冲区。</text>
+<rect x="448" y="2717" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="456" y="2733" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">empty</text>
+<text x="590" y="2733" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="462" cy="2748" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="479" cy="2748" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="496" cy="2748" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="513" cy="2748" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="536" y="2753" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=0</text>
+<text x="456" y="2780" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="608" y="2717" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="616" y="2733" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">full</text>
+<text x="750" y="2733" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="622" cy="2748" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="639" cy="2748" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="656" cy="2748" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="673" cy="2748" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<text x="696" y="2753" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=4</text>
+<text x="616" y="2780" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="768" y="2717" width="150" height="70" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.3"/>
+<text x="776" y="2733" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">lock</text>
+<text x="910" y="2733" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">MUTEX</text>
+<path d="M 779 2745 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="776" y="2744" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<text x="798" y="2753" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=1</text>
+<text x="776" y="2767" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#888" text-anchor="start">owner = 无</text>
+<text x="448" y="2814" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">slot</text>
+<rect x="488" y="2799" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="510" y="2815" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">5</text>
+<rect x="538" y="2799" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="560" y="2815" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">2</text>
+<rect x="588" y="2799" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="610" y="2815" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">3</text>
+<rect x="638" y="2799" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="660" y="2815" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">4</text>
+<text x="549" y="2833" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#c97a12" text-anchor="middle">▲p</text>
+<text x="571" y="2833" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#8e44ad" text-anchor="middle">▲g</text>
+<text x="698" y="2814" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start">put(▲p) = 1　get(▲g) = 1</text>
+<text x="698" y="2832" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#888" text-anchor="start">（atomic 对象，每次读写一次系统调用）</text>
+<text x="976" y="2735" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">（就绪，暂时没被调度）</text>
+<text x="44" y="2754" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">produce(3)、produce(4)、produce(5)</text>
+<text x="44" y="2773" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  每次 P(empty)、lock、放、unlock、V(full)</text>
+<text x="44" y="2792" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  slot[2]=3，slot[3]=4，slot[0]=5，put = 1</text>
+<text x="44" y="2811" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  empty 3 → 0，full 1 → 4</text>
+<rect x="14" y="2835" width="1572" height="140" fill="#f3f5f8"/>
+<text x="44" y="2853" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑧ 生产者放 6：缓冲区满，睡在 empty</text>
+<text x="1336" y="2853" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">同步：等消费者腾出格子再 V(empty)。</text>
+<text x="1336" y="2870" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">它在 lock 之前就睡下，不持 lock：</text>
+<text x="1336" y="2887" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">消费者仍能进临界区取数据。</text>
+<rect x="448" y="2857" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="456" y="2873" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">empty</text>
+<text x="590" y="2873" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="462" cy="2888" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="479" cy="2888" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="496" cy="2888" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="513" cy="2888" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="536" y="2893" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=0</text>
+<rect x="454" y="2911" width="138" height="14" rx="6" fill="#d6e6f7" stroke="#2c6fb7" stroke-width="1"/>
+<text x="523" y="2922" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#2c6fb7" text-anchor="middle" font-weight="bold">睡着：生产者</text>
+<rect x="608" y="2857" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="616" y="2873" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">full</text>
+<text x="750" y="2873" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="622" cy="2888" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="639" cy="2888" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="656" cy="2888" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="673" cy="2888" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<text x="696" y="2893" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=4</text>
+<text x="616" y="2920" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="768" y="2857" width="150" height="70" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.3"/>
+<text x="776" y="2873" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">lock</text>
+<text x="910" y="2873" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">MUTEX</text>
+<path d="M 779 2885 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="776" y="2884" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<text x="798" y="2893" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=1</text>
+<text x="776" y="2907" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#888" text-anchor="start">owner = 无</text>
+<text x="448" y="2954" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">slot</text>
+<rect x="488" y="2939" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="510" y="2955" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">5</text>
+<rect x="538" y="2939" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="560" y="2955" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">2</text>
+<rect x="588" y="2939" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="610" y="2955" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">3</text>
+<rect x="638" y="2939" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="660" y="2955" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">4</text>
+<text x="549" y="2973" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#c97a12" text-anchor="middle">▲p</text>
+<text x="571" y="2973" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#8e44ad" text-anchor="middle">▲g</text>
+<text x="698" y="2954" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start">put(▲p) = 1　get(▲g) = 1</text>
+<text x="698" y="2972" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#888" text-anchor="start">（atomic 对象，每次读写一次系统调用）</text>
+<text x="44" y="2875" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">produce(6)</text>
+<text x="44" y="2894" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  sem_wait(&amp;empty)：value == 0</text>
+<text x="44" y="2913" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">    sleep(o_empty, &amp;o_empty-&gt;lock) → sched()</text>
+<rect x="14" y="2975" width="1572" height="148" fill="#ffffff"/>
+<text x="44" y="2993" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑨ 消费者取 2，V(empty) 叫醒生产者</text>
+<text x="1336" y="2993" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">这就是“先 P(empty) 再 P(lock)”的好处：</text>
+<text x="1336" y="3010" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">睡在 empty 的生产者不挡消费者的 lock。</text>
+<text x="1336" y="3027" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">反过来就会死锁。</text>
+<rect x="448" y="2997" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="456" y="3013" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">empty</text>
+<text x="590" y="3013" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="462" cy="3028" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="479" cy="3028" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="496" cy="3028" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="513" cy="3028" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="536" y="3033" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=1</text>
+<text x="456" y="3060" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="608" y="2997" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="616" y="3013" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">full</text>
+<text x="750" y="3013" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="622" cy="3028" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="639" cy="3028" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="656" cy="3028" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="673" cy="3028" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="696" y="3033" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=3</text>
+<text x="616" y="3060" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="768" y="2997" width="150" height="70" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.3"/>
+<text x="776" y="3013" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">lock</text>
+<text x="910" y="3013" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">MUTEX</text>
+<path d="M 779 3025 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="776" y="3024" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<text x="798" y="3033" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=1</text>
+<text x="776" y="3047" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#888" text-anchor="start">owner = 无</text>
+<text x="448" y="3094" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">slot</text>
+<rect x="488" y="3079" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="510" y="3095" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">5</text>
+<rect x="538" y="3079" width="44" height="22" rx="3" fill="#fff" stroke="#c97a12" stroke-width="1"/>
+<rect x="588" y="3079" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="610" y="3095" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">3</text>
+<rect x="638" y="3079" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="660" y="3095" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">4</text>
+<text x="549" y="3113" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#c97a12" text-anchor="middle">▲p</text>
+<text x="621" y="3113" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#8e44ad" text-anchor="middle">▲g</text>
+<text x="698" y="3094" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start">put(▲p) = 1　get(▲g) = 2</text>
+<text x="698" y="3112" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#888" text-anchor="start">（atomic 对象，每次读写一次系统调用）</text>
+<text x="976" y="3015" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">consume()</text>
+<text x="976" y="3034" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  sem_wait(&amp;full)：value 4 → 3，通过</text>
+<text x="976" y="3053" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  mutex_lock(&amp;lock)：value 1 → 0</text>
+<text x="976" y="3072" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  取 slot[1] = 2；get = 2</text>
+<text x="976" y="3091" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  mutex_unlock(&amp;lock)</text>
+<rect x="972" y="3097" width="352" height="17" fill="#e8f5ec"/>
+<text x="976" y="3110" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#4a235a" text-anchor="start">  sem_post(&amp;empty)：value 0 → 1，wakeup(o_empty)</text>
+<rect x="14" y="3123" width="1572" height="140" fill="#f3f5f8"/>
+<text x="44" y="3141" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#222" text-anchor="start" font-weight="bold">⑩ 生产者醒来，把 6 放进刚腾出的 slot[1]</text>
+<text x="1336" y="3141" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">读出顺序 1、2、3、4、5、6：先进先出。</text>
+<text x="1336" y="3158" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">三次睡眠（①full、④lock、⑧empty）</text>
+<text x="1336" y="3175" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#333" text-anchor="start">都是 ksync_wait 里同一个 sleep。</text>
+<rect x="448" y="3145" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="456" y="3161" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">empty</text>
+<text x="590" y="3161" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="462" cy="3176" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="479" cy="3176" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="496" cy="3176" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="513" cy="3176" r="6" fill="#fff" stroke="#1e8449" stroke-width="1.2"/>
+<text x="536" y="3181" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=0</text>
+<text x="456" y="3208" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="608" y="3145" width="150" height="70" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.3"/>
+<text x="616" y="3161" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#1e8449" text-anchor="start" font-weight="bold">full</text>
+<text x="750" y="3161" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">SEM</text>
+<circle cx="622" cy="3176" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="639" cy="3176" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="656" cy="3176" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<circle cx="673" cy="3176" r="6" fill="#1e8449" stroke="#1e8449" stroke-width="1.2"/>
+<text x="696" y="3181" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">value=4</text>
+<text x="616" y="3208" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#bbb" text-anchor="start">没人睡在这里</text>
+<rect x="768" y="3145" width="150" height="70" rx="6" fill="#fff" stroke="#c0392b" stroke-width="1.3"/>
+<text x="776" y="3161" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c0392b" text-anchor="start" font-weight="bold">lock</text>
+<text x="910" y="3161" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9.5" fill="#888" text-anchor="end">MUTEX</text>
+<path d="M 779 3173 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="776" y="3172" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<text x="798" y="3181" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11.5" fill="#888" text-anchor="start" font-weight="bold">value=1</text>
+<text x="776" y="3195" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#888" text-anchor="start">owner = 无</text>
+<text x="448" y="3242" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">slot</text>
+<rect x="488" y="3227" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="510" y="3243" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">5</text>
+<rect x="538" y="3227" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="560" y="3243" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">6</text>
+<rect x="588" y="3227" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="610" y="3243" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">3</text>
+<rect x="638" y="3227" width="44" height="22" rx="3" fill="#fdf3e4" stroke="#c97a12" stroke-width="1"/>
+<text x="660" y="3243" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="12" fill="#c97a12" text-anchor="middle" font-weight="bold">4</text>
+<text x="599" y="3261" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#c97a12" text-anchor="middle">▲p</text>
+<text x="621" y="3261" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="9" fill="#8e44ad" text-anchor="middle">▲g</text>
+<text x="698" y="3242" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="11" fill="#c97a12" text-anchor="start">put(▲p) = 2　get(▲g) = 2</text>
+<text x="698" y="3260" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#888" text-anchor="start">（atomic 对象，每次读写一次系统调用）</text>
+<text x="44" y="3163" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">    醒来，回到 while：empty.value = 1 → 0</text>
+<text x="44" y="3182" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  mutex_lock(&amp;lock)：value 1 → 0</text>
+<text x="44" y="3201" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  slot[1] = 6；put = 2</text>
+<text x="44" y="3220" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  mutex_unlock(&amp;lock)</text>
+<text x="44" y="3239" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.8" fill="#1d3557" text-anchor="start">  sem_post(&amp;full)：value 3 → 4</text>
+<rect x="20" y="1653" width="12" height="352" fill="#b9dbb8"/>
+<rect x="20" y="2005" width="12" height="76" fill="#1e8449"/>
+<text x="26" y="2043.0" font-family="PingFang SC, sans-serif" font-size="10" fill="#fff" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 26 2043.0)">临界区</text>
+<rect x="20" y="2081" width="12" height="269" fill="#b9dbb8"/>
+<rect x="20" y="2350" width="12" height="140" fill="#c8c8c8"/>
+<text x="26" y="2420.0" font-family="PingFang SC, sans-serif" font-size="10" fill="#333" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 26 2420.0)">睡眠</text>
+<rect x="20" y="2490" width="12" height="91" fill="#e5b73b"/>
+<text x="26" y="2535.5" font-family="PingFang SC, sans-serif" font-size="10" fill="#333" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 26 2535.5)">就绪</text>
+<rect x="20" y="2581" width="12" height="38" fill="#1e8449"/>
+<rect x="20" y="2619" width="12" height="280" fill="#b9dbb8"/>
+<rect x="20" y="2899" width="12" height="197" fill="#c8c8c8"/>
+<text x="26" y="2997.5" font-family="PingFang SC, sans-serif" font-size="10" fill="#333" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 26 2997.5)">睡眠</text>
+<rect x="20" y="3096" width="12" height="53" fill="#e5b73b"/>
+<text x="26" y="3122.5" font-family="PingFang SC, sans-serif" font-size="10" fill="#333" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 26 3122.5)">就绪</text>
+<rect x="20" y="3149" width="12" height="19" fill="#b9dbb8"/>
+<rect x="20" y="3168" width="12" height="38" fill="#1e8449"/>
+<rect x="20" y="3206" width="12" height="57" fill="#b9dbb8"/>
+<rect x="952" y="1653" width="12" height="231" fill="#b9dbb8"/>
+<rect x="952" y="1884" width="12" height="216" fill="#c8c8c8"/>
+<text x="958" y="1992.0" font-family="PingFang SC, sans-serif" font-size="10" fill="#333" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 958 1992.0)">睡眠</text>
+<rect x="952" y="2100" width="12" height="53" fill="#e5b73b"/>
+<text x="958" y="2126.5" font-family="PingFang SC, sans-serif" font-size="10" fill="#333" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 958 2126.5)">就绪</text>
+<rect x="952" y="2153" width="12" height="19" fill="#b9dbb8"/>
+<rect x="952" y="2172" width="12" height="318" fill="#1e8449"/>
+<text x="958" y="2331.0" font-family="PingFang SC, sans-serif" font-size="10" fill="#fff" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 958 2331.0)">临界区</text>
+<rect x="952" y="2490" width="12" height="231" fill="#b9dbb8"/>
+<rect x="952" y="2721" width="12" height="280" fill="#e5b73b"/>
+<text x="958" y="2861.0" font-family="PingFang SC, sans-serif" font-size="10" fill="#333" font-weight="bold" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 958 2861.0)">就绪</text>
+<rect x="952" y="3001" width="12" height="38" fill="#b9dbb8"/>
+<rect x="952" y="3039" width="12" height="38" fill="#1e8449"/>
+<rect x="952" y="3077" width="12" height="186" fill="#b9dbb8"/>
+<rect x="26" y="3278" width="12" height="14" fill="#b9dbb8"/>
+<text x="43" y="3289" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">运行</text>
+<rect x="86" y="3278" width="12" height="14" fill="#1e8449"/>
+<text x="103" y="3289" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">临界区</text>
+<rect x="159" y="3278" width="12" height="14" fill="#c8c8c8"/>
+<text x="176" y="3289" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">睡眠</text>
+<rect x="219" y="3278" width="12" height="14" fill="#e5b73b"/>
+<text x="236" y="3289" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">就绪</text>
+<rect x="279" y="3277" width="40" height="16" rx="0" fill="#e8f5ec" stroke="none" stroke-width="1"/>
+<text x="325" y="3289" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">底色 = 这一句叫醒了对方</text>
+<path d="M 502 3281 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#2c6fb7" stroke-width="2"/>
+<rect x="499" y="3280" width="16" height="12" rx="2" fill="#2c6fb7" stroke="#2c6fb7" stroke-width="1.3"/>
+<text x="521" y="3289" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">生产者持有 lock</text>
+<path d="M 662 3281 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#8e44ad" stroke-width="2"/>
+<rect x="659" y="3280" width="16" height="12" rx="2" fill="#8e44ad" stroke="#8e44ad" stroke-width="1.3"/>
+<text x="681" y="3289" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">消费者持有 lock</text>
+<path d="M 822 3281 v -3 a 5 5 0 0 1 10 0 v 3" fill="none" stroke="#aaa" stroke-width="2"/>
+<rect x="819" y="3280" width="16" height="12" rx="2" fill="#fff" stroke="#aaa" stroke-width="1.3"/>
+<text x="841" y="3289" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#222" text-anchor="start">lock 空闲</text>
+<rect x="20" y="3305" width="1560" height="50" rx="6" fill="#fff8e6" stroke="#c97a12" stroke-width="1"/>
+<text x="32" y="3325" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#c97a12" text-anchor="start" font-weight="bold">顺序：先 P(empty) 再 P(lock)，不能反。</text>
+<text x="300" y="3325" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">反过来，⑧ 里生产者会拿着 lock 睡在 empty 上；消费者在 ⑨ 拿不到 lock，也就不能 V(empty)，两边都睡死（死锁）。</text>
+<text x="32" y="3345" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12" fill="#333" text-anchor="start">睡在 full / empty（①⑧）是等条件：同步；睡在 lock（④）是等别人出临界区：互斥；三处都是 while(value == 0) sleep(o, &amp;o-&gt;lock)。每一次 get/set 由 atomic 保证不被打断。</text>
 </svg>
