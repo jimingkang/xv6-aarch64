@@ -158,11 +158,18 @@ ep_unqueue_locked(struct epoll *ep, struct epitem *it)
   }
 }
 
+// poll() with a timeout sleeps on poll_wait (sys_poll); poll_events counts
+// the changes, so that one between its look and its sleep is not lost.
+char poll_wait;
+volatile uint poll_events;
+
 static void
 ep_notify(int type, uint64 val)
 {
   struct epitem *it;
 
+  poll_events++;
+  wakeup(&poll_wait);
   acquire(&ep_src_lock);
   for(it = ep_src_hash[src_bucket(val)]; it; it = it->hnext){
     if(it->srctype != type || it->srcval != val)
