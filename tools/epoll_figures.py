@@ -636,7 +636,7 @@ def webserver():
            '——右边是每一步在内核里实际走的函数', bold=True, size=14)
     L = {'cli': 104, 'tcp': 288, 'ep': 522, 'proc': 786}
     heads = [('cli', '客户端 × N', 'curl，keep-alive', '#555'),
-             ('tcp', '内核 TCP', 'net.c，kworker 里收包', '#555'),
+             ('tcp', '内核 TCP', 'net.c，NAPI 里收包', '#555'),
              ('ep', 'epoll 实例', '源哈希 / 就绪队列 / 红黑树', READY),
              ('proc', 'epollweb 进程', '单线程', XV6)]
     for k, t, sub, c in heads:
@@ -652,8 +652,8 @@ def webserver():
         s.add(f'<rect x="{lx}" y="{py + 44}" width="9" height="9" fill="{col}"/>')
         s.text(lx + 13, py + 53, label, size=10, fill=col)
         lx += 24 + sum(13 if ord(ch) > 127 else 6.2 for ch in label)
-    s.text(CX, py + 70, 'kernel/net/net.c、kernel/fs/epoll.c、kernel/fs/sysfile.c',
-           size=10, fill='#666', mono=True)
+    s.text(CX, py + 70, '收包按实板的 SDIO Wi-Fi（brcmfmac）；QEMU 用 usb-net，'
+           'net_rx_dev 之后相同', size=10, fill='#666')
     life_idx = len(s.out)
     bands = []
 
@@ -711,10 +711,13 @@ def webserver():
     c = py + 104
     t0 = c - 12
     # ① handshake completes: the listener becomes readable
-    begin(c, '① 握手完成 → 通知监听 socket', 'kworker 上下文', [
-        ('dwc2_irq → schedule_work(&cdc_rx_work)', '中断', '#777'),
-        ('dwc2_cdc_rx_work → dwc2_cdc_poll', '', ''),
-        ('  → usbnet_rx → net_rx_dev → tcp_rx', '', ''),
+    begin(c, '① 握手完成 → 通知监听 socket', '中断 → brcmf0_wq', [
+        ('IRQ 62：devintr → arasan_sdio_irq', '中断', '#777'),
+        ('  关 CARD_INT → brcmfmac_sdio_irq', '', ''),
+        ('  → napi_schedule → queue_work(brcmf0_wq)', '', ''),
+        ('brcmf0_wq：napi_workfn → brcmf_napi_poll', '', ''),
+        ('  → brcmf_rx_dispatch_locked：SDPCM 读帧', 'brcmf_bus.lock', '#777'),
+        ('  放锁 → net_rx_dev → tcp_rx', '', ''),
         ('    SYN_RCVD 收到 ACK → 进 acceptq', '', ''),
         ('  → tcp_epollnotify(listener)', '', ''),
         ('    → epollnotify_socket → ep_notify', 'ep_src_lock', HASH),
@@ -758,8 +761,8 @@ def webserver():
     t0 = c
     c = end(c)
     # ③④ requests arrive, one epoll_wait returns k of them
-    begin(c, '③④ 请求到达 → 一次返回 k 个', 'kworker → 进程', [
-        ('kworker：… → tcp_rx：数据拷进 c->rx', '', ''),
+    begin(c, '③④ 请求到达 → 一次返回 k 个', 'brcmf0_wq → 进程', [
+        ('brcmf0_wq：同 ① … → tcp_rx：数据进 c->rx', '', ''),
         ('  → tcp_epollnotify(c) → ep_notify', '按哈希找', HASH),
         ('    → ep_queue_locked → wakeup(ep)', 'ep->lock', READY),
         ('epollwait 同 ②：每项 filepoll 一次', '不查树', READY),
@@ -796,8 +799,8 @@ def webserver():
     t0 = c
     c = end(c)
     # the peer ACKs: EPOLLOUT, write the rest, MOD back to EPOLLIN
-    begin(c, '对端 ACK → EPOLLOUT → 写完 MOD 回去', 'kworker → 进程', [
-        ('kworker：… → tcp_rx：累计 ACK，txq 腾出', '', ''),
+    begin(c, '对端 ACK → EPOLLOUT → 写完 MOD 回去', 'brcmf0_wq → 进程', [
+        ('brcmf0_wq：… → tcp_rx：累计 ACK，txq 腾出', '', ''),
         ('  → tcp_epollnotify(c) → … → wakeup(ep)', '', ''),
         ('epollwait 返回 EPOLLOUT', '', ''),
         ('write 剩下的；sys_epoll_ctl(MOD) → ep_find', '查树', TREE),
@@ -814,8 +817,8 @@ def webserver():
     t0 = c
     c = end(c)
     # ⑥ the client closes: read returns 0, DEL + close
-    begin(c, '⑥ 客户端关闭：DEL + close', 'kworker → 进程', [
-        ('kworker：tcp_rx 收到 FIN → tcp_epollnotify(c)', '', ''),
+    begin(c, '⑥ 客户端关闭：DEL + close', 'brcmf0_wq → 进程', [
+        ('brcmf0_wq：tcp_rx 收到 FIN → tcp_epollnotify(c)', '', ''),
         ('sys_read → … → net_tcp_read 返回 0', '', ''),
         ('sys_epoll_ctl(DEL) → epollctl → ep_find', '查树', TREE),
         ('  → ep_remove：src_unlink', 'ep_src_lock', HASH),

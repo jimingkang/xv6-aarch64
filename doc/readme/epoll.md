@@ -307,7 +307,10 @@ epoll 不限数量之后，瓶颈变成了别处的定长表：
 
 时序图右边一列是每个阶段在内核里实际走的函数，和左边的箭头对齐，用同一条底色带连起来。
 
-- **收包一侧：** 跑在 kworker 里，`dwc2_irq → schedule_work → dwc2_cdc_rx_work → dwc2_cdc_poll → usbnet_rx → net_rx_dev → tcp_rx → tcp_epollnotify → ep_notify → ep_queue_locked → wakeup(ep)`。
+- **收包一侧：** 按实板的 SDIO Wi-Fi（brcmfmac）画。
+  - 中断里只做一件事：`devintr → arasan_sdio_irq` 关掉 CARD_INT，`brcmfmac_sdio_irq → napi_schedule` 把收包排进 `brcmf0_wq`。
+  - 收包在 `brcmf0_wq` 里：`napi_workfn → brcmf_napi_poll → brcmf_rx_dispatch_locked`（持 `brcmf_bus.lock` 从 SDIO 读 SDPCM 帧），放锁后 `net_rx_dev → tcp_rx → tcp_epollnotify → ep_notify → ep_queue_locked → wakeup(ep)`。
+  - QEMU 测试用的是 usb-net，收包从 `dwc2_irq` 经 `dwc2_cdc_rx_work → usbnet_rx` 进来，`net_rx_dev` 之后完全相同。
 - **进程一侧：** 从 `usertrap → syscall` 进来。
   - `epoll_wait` 只在 `sleep(ep, &ep->lock)` 处阻塞。
   - `epoll_ctl` 的 ADD/MOD/DEL 经过 `ep_find`、`ep_rb_insert`、`rb_erase`。
