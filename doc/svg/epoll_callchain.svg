@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1110" role="img"><title>xv6 里 epoll 的调用链，以及它和 poll 的区别</title><desc>上半部分左边是三个系统调用：epoll_create 在内核里建一个 struct epoll，epoll_ctl 在它的红黑树里找到或插入一项 struct epitem，epoll_wait 从就绪链表的表头取项，只对取出的项调用 filepoll 确认，再把就绪的拷给用户。右边是数据到达：tcp_epollnotify 到 epollnotify_socket 到 ep_notify，按事件来源查哈希表，只对这个来源的项调用 ep_queue_locked，把它接到就绪链表并叫醒等这个 epoll 的进程；时钟每 100 毫秒叫醒带超时的等待者。下半部分是一张表，逐项对比 poll 和 epoll。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1110" role="img"><title>xv6 里 epoll 的调用链，以及它和 poll 的区别</title><desc>上半部分左边是三个系统调用：epoll_create 在内核里建一个 struct epoll；epoll_ctl 把一项 struct epitem 插进红黑树，并经文件的 f_op-&gt;poll 把它挂到文件自己的等待队列上；epoll_wait 从就绪链表的表头取项，只对取出的项调用 filepoll 确认，再把就绪的拷给用户。右边是数据到达：tcp_wake_poll 调用 wake_up_poll 唤醒这条连接的等待队列，挂在上面的 ep_poll_callback 被调用，ep_queue_locked 把这一项接到就绪链表并叫醒等这个 epoll 的进程；时钟每 100 毫秒叫醒带超时的等待者。下半部分是一张表，逐项对比 poll 和 epoll。</desc>
 <style><![CDATA[
 svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
 .bg{fill:var(--bg)}
@@ -70,28 +70,28 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 <!-- kernel entry row -->
 <g class="c-blue"><rect x="40" y="182" width="242" height="70" rx="6" stroke-width="0.8"/></g>
 <text x="52" y="204" class="f">sys_epoll_create()</text>
-<text x="52" y="222" class="s">kernel/fs/sysfile.c:573</text>
-<text x="52" y="242" class="c">→ epollalloc()  epoll.c:327</text>
+<text x="52" y="222" class="s">kernel/fs/sysfile.c:574</text>
+<text x="52" y="242" class="c">→ epollalloc()  epoll.c:333</text>
 <g class="c-blue"><rect x="299" y="182" width="242" height="70" rx="6" stroke-width="0.8"/></g>
 <text x="311" y="204" class="f">sys_epoll_ctl()</text>
-<text x="311" y="222" class="s">kernel/fs/sysfile.c:595</text>
-<text x="311" y="242" class="c">→ epollctl()  epoll.c:440</text>
+<text x="311" y="222" class="s">kernel/fs/sysfile.c:596</text>
+<text x="311" y="242" class="c">→ epollctl()  epoll.c:434</text>
 <g class="c-blue"><rect x="558" y="182" width="242" height="70" rx="6" stroke-width="0.8"/></g>
 <text x="570" y="204" class="f">sys_epoll_wait()</text>
-<text x="570" y="222" class="s">kernel/fs/sysfile.c:617</text>
-<text x="570" y="242" class="c">→ epollwait()  epoll.c:515</text>
+<text x="570" y="222" class="s">kernel/fs/sysfile.c:618</text>
+<text x="570" y="242" class="c">→ epollwait()  epoll.c:509</text>
 
 <line x1="161" y1="252" x2="161" y2="284" class="call" marker-end="url(#ablue)"/>
 <text x="173" y="273" class="s">建对象</text>
 <line x1="420" y1="252" x2="420" y2="284" class="call" marker-end="url(#ablue)"/>
-<text x="432" y="273" class="s">在树里找、插入</text>
+<text x="432" y="273" class="s">插进树，挂到文件的等待队列</text>
 <line x1="679" y1="252" x2="679" y2="284" class="call" marker-end="url(#ablue)"/>
 <text x="691" y="273" class="s">从表头取</text>
 
 <!-- struct epoll -->
 <g class="c-teal"><rect x="40" y="286" width="760" height="200" rx="8" stroke-width="0.8"/></g>
 <text x="56" y="311" class="f">struct epoll</text>
-<text x="786" y="311" class="s" text-anchor="end">kernel/fs/epoll.c:69 · 内核里的对象，每个 epoll 描述符一个</text>
+<text x="786" y="311" class="s" text-anchor="end">kernel/fs/epoll.c:74 · 内核里的对象，每个 epoll 描述符一个</text>
 
 <text x="56" y="340" class="t">rbr：红黑树（名单）</text>
 <path d="M278 378 L178 394 M278 378 L378 394 M378 420 L328 436" class="tree"/>
@@ -126,9 +126,9 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 <!-- epollwait steps -->
 <g class="c-blue"><rect x="40" y="526" width="760" height="188" rx="8" stroke-width="0.8"/></g>
 <text x="56" y="551" class="f">epollwait()</text>
-<text x="786" y="551" class="s" text-anchor="end">kernel/fs/epoll.c:515</text>
+<text x="786" y="551" class="s" text-anchor="end">kernel/fs/epoll.c:509</text>
 <text x="68" y="580" class="p">① 从就绪链表的表头一项一项取；树上其他的项不看</text>
-<text x="68" y="608" class="p">② 只对取出的项调用 <tspan class="c">filepoll(it-&gt;file, it-&gt;events)</tspan>，再确认一次</text>
+<text x="68" y="608" class="p">② 只对取出的项调用 <tspan class="c">filepoll(it-&gt;file, it-&gt;events, 0)</tspan>，再确认一次</text>
 <text x="68" y="636" class="p">③ 就绪 → 记进结果；水平触发的接回表尾，边沿触发 <tspan class="c">EPOLLET</tspan> 的不接回，等下一次通知</text>
 <text x="68" y="664" class="p">④ 有结果 → <tspan class="c">copyout</tspan>（每 16 项拷一批），返回个数</text>
 <text x="68" y="694" class="p">⑤ 没有 → <tspan class="c">sleep(ep)</tspan>：带不带超时，都睡在这个 epoll 自己身上；醒来回到 ①</text>
@@ -138,9 +138,9 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 
 <!-- filepoll -->
 <g class="c-purple"><rect x="40" y="752" width="760" height="56" rx="6" stroke-width="0.8"/></g>
-<text x="56" y="775" class="f">filepoll(f, events)</text>
-<text x="786" y="775" class="s" text-anchor="end">kernel/fs/file.c:313</text>
-<text x="56" y="797" class="c">return f-&gt;f_op-&gt;poll(f, events);</text>
+<text x="56" y="775" class="f">filepoll(f, events, pt)</text>
+<text x="786" y="775" class="s" text-anchor="end">kernel/fs/file.c:314</text>
+<text x="56" y="797" class="c">return f-&gt;f_op-&gt;poll(f, events, pt);</text>
 <text x="786" y="797" class="s" text-anchor="end">和 poll() 走的是同一个 .poll：socket_poll、pipe_poll …</text>
 
 <!-- wake path -->
@@ -150,22 +150,22 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 <line x1="1070" y1="252" x2="1070" y2="278" class="wake" marker-end="url(#aamber)"/>
 
 <g class="c-amber"><rect x="900" y="280" width="340" height="68" rx="6" stroke-width="0.8"/></g>
-<text x="914" y="304" class="f">tcp_epollnotify(c)</text>
-<text x="1226" y="304" class="s" text-anchor="end">net.c:116</text>
-<text x="914" y="330" class="c">→ epollnotify_socket()</text>
-<text x="1226" y="330" class="s" text-anchor="end">epoll.c:185</text>
+<text x="914" y="304" class="f">tcp_wake_poll(c)</text>
+<text x="1226" y="304" class="s" text-anchor="end">net.c:122</text>
+<text x="914" y="330" class="c">→ wake_up_poll(&amp;队列)</text>
+<text x="1226" y="330" class="s" text-anchor="end">poll.c:62</text>
 <line x1="1070" y1="348" x2="1070" y2="376" class="wake" marker-end="url(#aamber)"/>
 
 <g class="c-amber"><rect x="900" y="378" width="340" height="84" rx="6" stroke-width="0.8"/></g>
-<text x="914" y="402" class="f">ep_notify()</text>
-<text x="1226" y="402" class="s" text-anchor="end">epoll.c:167</text>
-<text x="914" y="426" class="p">按事件来源查哈希表（64 个桶）</text>
-<text x="914" y="448" class="p">只对等这个套接字的项调用下面的函数</text>
+<text x="914" y="402" class="f">ep_poll_callback()</text>
+<text x="1226" y="402" class="s" text-anchor="end">epoll.c:161</text>
+<text x="914" y="426" class="p">名单里这一项挂在连接的等待队列上；</text>
+<text x="914" y="448" class="p">队列被唤醒，它的这个函数就被调用</text>
 <line x1="1070" y1="462" x2="1070" y2="490" class="wake" marker-end="url(#aamber)"/>
 
 <g class="c-amber"><rect x="900" y="492" width="340" height="84" rx="6" stroke-width="0.8"/></g>
 <text x="914" y="516" class="f">ep_queue_locked()</text>
-<text x="1226" y="516" class="s" text-anchor="end">epoll.c:141</text>
+<text x="1226" y="516" class="s" text-anchor="end">epoll.c:134</text>
 <text x="914" y="540" class="p">① 把这一项接到就绪链表的表尾</text>
 <text x="914" y="562" class="p">② <tspan class="c">wakeup(ep)</tspan>：叫醒等这个 epoll 的进程</text>
 
@@ -176,16 +176,16 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 
 <g class="c-gray"><rect x="900" y="606" width="340" height="66" rx="6" stroke-width="0.8"/></g>
 <text x="914" y="630" class="f">epoll_timer_tick()</text>
-<text x="1226" y="630" class="s" text-anchor="end">epoll.c:498</text>
+<text x="1226" y="630" class="s" text-anchor="end">epoll.c:492</text>
 <text x="914" y="654" class="p">每 100 ms：叫醒有带超时等待者的 epoll</text>
 <path d="M900 640 H860" class="wake"/>
 
 <text x="900" y="708" class="t">和 Linux 的 epoll 比</text>
-<text x="900" y="730" class="s">红黑树（rbr）和就绪链表（rdllist）和 Linux 一样。</text>
-<text x="900" y="750" class="s">不同的是通知：Linux 把回调挂在文件自己的</text>
-<text x="900" y="770" class="s">等待队列上；这里是驱动调用 epollnotify_*()，</text>
-<text x="900" y="790" class="s">再按来源查哈希表，找到要通知的项。</text>
-<text x="900" y="816" class="s">文件关闭时 fileclose() 自动把它从 epoll 注销。</text>
+<text x="900" y="730" class="s">红黑树、就绪链表、通知的办法都和 Linux 一样：</text>
+<text x="900" y="750" class="s">epoll_ctl 经 .poll 把这一项挂到文件自己的等待</text>
+<text x="900" y="770" class="s">队列上；驱动只管唤醒队列，不知道 epoll 的存在。</text>
+<text x="900" y="796" class="s">文件关闭时 fileclose() 自动把它从 epoll 注销，</text>
+<text x="900" y="816" class="s">顺便把这一项从等待队列上摘掉。</text>
 
 <!-- comparison table -->
 <text x="40" y="856" class="h">poll 和 epoll 在这个内核里的区别</text>
@@ -205,13 +205,13 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 <line x1="40" y1="952" x2="1240" y2="952" class="rule"/>
 
 <text x="56" y="971" class="t">数据到了内核做什么</text>
-<text x="226" y="971" class="p">只 <tspan class="c">wakeup(&amp;poll_wait)</tspan>；谁就绪要醒来重查一遍才知道</text>
-<text x="741" y="971" class="p">查哈希表找到那一项，接到就绪链表，再 <tspan class="c">wakeup(ep)</tspan></text>
+<text x="226" y="971" class="p">叫醒挂在这个文件队列上的 poll()；它醒来把名单重查一遍</text>
+<text x="741" y="971" class="p">队列上的回调把这一项接到就绪链表，再 <tspan class="c">wakeup(ep)</tspan></text>
 <line x1="40" y1="980" x2="1240" y2="980" class="rule"/>
 
-<text x="56" y="999" class="t">睡在哪</text>
-<text x="226" y="999" class="p">所有 poll() 共用的 <tspan class="c">poll_wait</tspan>，别人的数据也会把它吵醒</text>
-<text x="741" y="999" class="p">这个 epoll 自己，只有它名单上的项有动静才醒</text>
+<text x="56" y="999" class="t">什么时候挂到等待队列</text>
+<text x="226" y="999" class="p">每次调用都把名单上每个文件挂一遍，返回前再全摘掉</text>
+<text x="741" y="999" class="p"><tspan class="c">epoll_ctl</tspan> 登记时挂一次，一直挂到删除或文件关闭</text>
 <line x1="40" y1="1008" x2="1240" y2="1008" class="rule"/>
 
 <text x="56" y="1027" class="t">返回给用户什么</text>
@@ -225,5 +225,5 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 <line x1="40" y1="1064" x2="1240" y2="1064" class="rule"/>
 
 <text x="56" y="1083" class="t">相同的地方</text>
-<text x="226" y="1083" class="p">最底下问“就绪了吗”的是同一个函数指针 <tspan class="c">f-&gt;f_op-&gt;poll</tspan>；带超时的等待都靠时钟中断到期。</text>
+<text x="226" y="1083" class="p">问“就绪了吗”的是同一个 <tspan class="c">f-&gt;f_op-&gt;poll</tspan>，等的是同一个等待队列；带超时的等待都靠时钟中断到期。</text>
 </svg>
