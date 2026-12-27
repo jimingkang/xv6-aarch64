@@ -727,6 +727,17 @@ Linux 的做法是：拷贝时禁止缺页（`pagefault_disable` + `copy_from_us
 
 ![ksync 与 Linux futex 对比](images/ksync-vs-futex.svg)
 
+ksync 的 mutex、semaphore 和 atomic 是同一个 `struct ksync`、同一组函数，只是 `type` 不同。下图从 PV 原语讲起，最后落到 `user/prodcons.c`。
+
+![PV 原语到生产者消费者](images/pv-prodcons.svg)
+
+- **A，PV 原理：** 把 Dijkstra 的定义、RTOS 单核实现和本内核的 ksync 并排画出来。RTOS 部分参考 Valvano 的《Real-Time Operating Systems for ARM Cortex-M》。RTOS 单核上靠关中断做到不可分割；本内核多核上靠 spinlock `o->lock`，它既关本核中断，又在核之间自旋。等待都靠“没有就睡，对方 V 时叫醒”。
+- **B，三种工具：** atomic 保证一次 get/set 不被打断；mutex 就是初值为 1、带主人的 P/V，把一组读写变成一个整体；semaphore 是初值为 N 的 P/V，没有资源时睡眠。“只用它会怎样”一行对应 `user/mutexdemo.c` 三轮的结果。
+- **C，完整示例：** `produce()` 和 `consume()` 逐行标出每一句是 sem P、mutex P、atomic、mutex V 还是 sem V。RTOS 书里 FIFO 的 `RoomLeft`、`CurrentSize`、`FIFOmutex` 正好对应这里的 `empty`、`full`、`lock`。先 P(empty) 再 P(lock) 的顺序不能反，反过来会死锁。
+- **D，跑一遍：** 容量为 4 时，进程会睡在三个地方：`full`、`lock`、`empty`。三处都是 `ksync_wait` 里同一个 `while(value == 0) sleep(o, &o->lock)`。
+
+生成脚本是 `tools/pv_figure.py`。
+
 ### 7.7 这一轮里做得对的地方
 
 - **`fdget` 和 Linux 一样处理共享的 fd 表**（`kernel/fs/fdtable.c:165-185`）：fd 表只属于自己时直接返回指针，共享时（`CLONE_FILES`）给文件加一个引用，系统调用返回后统一释放。所以一个线程 `read(fd)` 时，另一个线程 `close(fd)` 不会造成 use-after-free。
