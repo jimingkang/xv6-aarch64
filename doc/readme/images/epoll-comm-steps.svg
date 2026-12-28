@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="5352" viewBox="0 0 1400 5352" font-family="WenQuanYi Zen Hei, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="13">
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="5846" viewBox="0 0 1400 5846" font-family="WenQuanYi Zen Hei, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="13">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0969da"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cf222e"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1a7f37"/></marker><marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9a6700"/></marker><marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8250df"/></marker><marker id="agr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#57606a"/></marker></defs>
-<rect width="1400" height="5352" fill="#fff"/>
+<rect width="1400" height="5846" fill="#fff"/>
 <text x="700" y="30" font-size="20" fill="#24292f" font-weight="bold" text-anchor="middle">xv6 epoll 通信图：谁在什么上下文里调用 epoll.c，0–11 号消息，每条路径上的锁</text>
 <text x="700" y="52" font-size="13" fill="#57606a" text-anchor="middle">蓝框 = 进程（用户进程 / kworker 线程），黄框 = 中断上下文，紫框 = 内核数据（没有自己的线程），灰框 = 硬件；🔒 = 自旋锁（持有期间关中断），💤 = 睡眠锁</text>
 <rect x="40" y="90" width="260" height="210" rx="8" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
@@ -123,650 +123,726 @@
 <text x="60" y="888" font-size="13" fill="#24292f" font-weight="bold">上下文</text>
 <text x="140" y="888" font-size="12.5" fill="#24292f">epoll.c 跑在 4 种上下文里：① 进程 1 的系统调用（1 2 3 6 8 9 10）② 网络 kworker（4 5）③ 定时器中断（7）④ 进程 2 的 poll（11）；0 只在启动时跑一次。</text>
 <text x="140" y="912" font-size="12.5" fill="#57606a">它没有自己的 kthread，也不轮询：不调用就不运行，事件全靠驱动的 wake_up_poll 回调进来。</text>
-<text x="40" y="980" font-size="18" fill="#24292f" font-weight="bold">0–11 号消息逐步说明（函数按调用链逐行缩进，右侧是源码位置和说明）</text>
-<rect x="40" y="1000" width="1320" height="245" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="1025" r="14" fill="#0969da"/>
-<text x="68" y="1030" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">0</text>
-<text x="94" y="1024" font-size="15" fill="#24292f" font-weight="bold">启动：建好 16 个空实例</text>
-<text x="1345" y="1024" font-size="12" fill="#9a6700" text-anchor="end">锁：只做 initlock，不拿锁</text>
-<text x="94" y="1044" font-size="12" fill="#0969da">启动（main，单核）→ epolls[16]</text>
-<text x="94" y="1064" font-size="12.5" fill="#24292f">epolls[] 是 .bss 里的静态数组；启动时给每个实例初始化两把锁和一个等待队列头。之后 epoll_create 只是在这 16 个里找一个空槽，不再分配 struct epoll。</text>
-<text x="94" y="1095" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="1095" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">main</text>
-<line x1="217" y1="1091" x2="832" y2="1091" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1095" font-size="11.5" fill="#57606a">kernel/init/main.c</text>
-<path d="M187 1099V1109H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="1113" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">fileinit()</text>
-<line x1="282" y1="1109" x2="832" y2="1109" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1113" font-size="11.5" fill="#57606a">file.c:70</text>
-<path d="M209 1117V1127H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="1131" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollinit()</text>
-<line x1="311" y1="1127" x2="832" y2="1127" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1131" font-size="11.5" fill="#57606a">epoll.c:321</text>
-<path d="M231 1135V1145H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="1149" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">initlock(&amp;epoll_table_lock) / initlock(&amp;ep_file_lock)</text>
-<path d="M231 1153V1163H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="1167" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">for i in 0..NEPOLL-1:</text>
-<line x1="405" y1="1163" x2="832" y2="1163" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1167" font-size="11.5" fill="#57606a">NEPOLL = 16</text>
-<path d="M253 1171V1181H264" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="268" y="1185" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">initlock(&amp;ep-&gt;lock, "epoll")</text>
-<line x1="478" y1="1181" x2="832" y2="1181" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1185" font-size="11.5" fill="#57606a">自旋锁</text>
-<path d="M253 1189V1199H264" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="268" y="1203" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">init_waitqueue_head(&amp;ep-&gt;pollwq)</text>
-<line x1="506" y1="1199" x2="832" y2="1199" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1203" font-size="11.5" fill="#57606a">给 poll(epfd) 用</text>
-<path d="M253 1207V1217H264" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="268" y="1221" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_init(&amp;ep-&gt;mtx, "epoll mtx")</text>
-<line x1="514" y1="1217" x2="832" y2="1217" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1221" font-size="11.5" fill="#57606a">睡眠锁</text>
-<rect x="40" y="1259" width="1320" height="450" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="1284" r="14" fill="#0969da"/>
-<text x="68" y="1289" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">1</text>
-<text x="94" y="1283" font-size="15" fill="#24292f" font-weight="bold">epoll_create：占一个静态槽，配一个 file</text>
-<text x="1345" y="1283" font-size="12" fill="#9a6700" text-anchor="end">锁：epoll_table_lock · ep-&gt;lock · ftable.lock</text>
-<text x="94" y="1303" font-size="12" fill="#0969da">用户进程 → epolls[i]</text>
-<text x="94" y="1323" font-size="12.5" fill="#24292f">epollalloc 持 epoll_table_lock，逐个看 used；找到空槽后清空树和就绪表，gen 加 1（让还睡在旧实例上的 epoll_wait 知道换了主人）。file 的 f_op 换成 epoll_file_ops，于是 epfd 自己也能被 poll，</text>
-<text x="94" y="1342" font-size="12.5" fill="#24292f">也能在 close 时收尾。</text>
-<text x="94" y="1373" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="1373" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epoll_create()</text>
-<line x1="289" y1="1369" x2="832" y2="1369" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1373" font-size="11.5" fill="#57606a">用户进程</text>
-<path d="M187 1377V1387H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="1391" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sys_epoll_create</text>
-<line x1="325" y1="1387" x2="832" y2="1387" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1391" font-size="11.5" fill="#57606a">sysfile.c:574</text>
-<path d="M209 1395V1405H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="1409" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollalloc()</text>
-<line x1="318" y1="1405" x2="832" y2="1405" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1409" font-size="11.5" fill="#57606a">epoll.c:333，持 epoll_table_lock</text>
-<path d="M231 1413V1423H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="1427" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;ep-&gt;lock); if(!ep-&gt;used)</text>
-<line x1="492" y1="1423" x2="832" y2="1423" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1427" font-size="11.5" fill="#57606a">逐个槽看</text>
-<path d="M231 1431V1441H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="1445" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">used = 1; gen++; rbr = RB_ROOT</text>
-<path d="M231 1449V1459H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="1463" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">list_init(&amp;rdllist); nready = timed_waiters = 0</text>
-<path d="M209 1467V1477H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="1481" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">filealloc(); f-&gt;type = FD_EPOLL</text>
-<line x1="455" y1="1477" x2="832" y2="1477" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1481" font-size="11.5" fill="#57606a">ftable.lock</text>
-<path d="M209 1485V1495H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="1499" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollfile_setup(f, ep)</text>
-<line x1="390" y1="1495" x2="832" y2="1495" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1499" font-size="11.5" fill="#57606a">epoll.c:314</text>
-<path d="M231 1503V1513H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="1517" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">f-&gt;epoll = ep; f-&gt;f_op = &amp;epoll_file_ops</text>
-<line x1="542" y1="1513" x2="832" y2="1513" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1517" font-size="11.5" fill="#57606a">.poll / .release</text>
-<path d="M209 1521V1531H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="1535" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">fdalloc(f)</text>
-<line x1="304" y1="1531" x2="832" y2="1531" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1535" font-size="11.5" fill="#57606a">返回 epfd</text>
-<text x="94" y="1567" font-size="12.5" fill="#bc4c00" font-weight="bold">数据结构</text>
-<text x="180" y="1567" font-size="12.5" fill="#bc4c00" font-weight="bold">▸ struct epoll（epolls[i]，.bss）</text>
-<rect x="180" y="1579" width="110" height="36" rx="0" fill="#ffebe9" stroke="#57606a" stroke-width="1"/>
-<text x="235" y="1595" font-size="11.5" fill="#24292f" text-anchor="middle">lock</text>
-<text x="235" y="1609" font-size="9.5" fill="#57606a" text-anchor="middle">spinlock</text>
-<rect x="290" y="1579" width="110" height="36" rx="0" fill="#fff8c5" stroke="#57606a" stroke-width="1"/>
-<text x="345" y="1595" font-size="11.5" fill="#24292f" text-anchor="middle">mtx</text>
-<text x="345" y="1609" font-size="9.5" fill="#57606a" text-anchor="middle">mutex</text>
-<rect x="400" y="1579" width="60" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
-<text x="430" y="1595" font-size="11.5" fill="#24292f" text-anchor="middle">used</text>
-<text x="430" y="1609" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
-<rect x="460" y="1579" width="60" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
-<text x="490" y="1595" font-size="11.5" fill="#24292f" text-anchor="middle">gen</text>
-<text x="490" y="1609" font-size="9.5" fill="#57606a" text-anchor="middle">uint</text>
-<rect x="520" y="1579" width="90" height="36" rx="0" fill="#dafbe1" stroke="#57606a" stroke-width="1"/>
-<text x="565" y="1595" font-size="11.5" fill="#24292f" text-anchor="middle">rbr</text>
-<text x="565" y="1609" font-size="9.5" fill="#57606a" text-anchor="middle">rb_root</text>
-<rect x="610" y="1579" width="70" height="36" rx="0" fill="#dafbe1" stroke="#57606a" stroke-width="1"/>
-<text x="645" y="1595" font-size="11.5" fill="#24292f" text-anchor="middle">nitems</text>
-<text x="645" y="1609" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
-<rect x="680" y="1579" width="100" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
-<text x="730" y="1595" font-size="11.5" fill="#24292f" text-anchor="middle">rdllist</text>
-<text x="730" y="1609" font-size="9.5" fill="#57606a" text-anchor="middle">list_head</text>
-<rect x="780" y="1579" width="70" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
-<text x="815" y="1595" font-size="11.5" fill="#24292f" text-anchor="middle">nready</text>
-<text x="815" y="1609" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
-<rect x="850" y="1579" width="110" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
-<text x="905" y="1595" font-size="11.5" fill="#24292f" text-anchor="middle">timed_waiters</text>
-<text x="905" y="1609" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
-<rect x="960" y="1579" width="140" height="36" rx="0" fill="#fbefff" stroke="#57606a" stroke-width="1"/>
-<text x="1030" y="1595" font-size="11.5" fill="#24292f" text-anchor="middle">pollwq</text>
-<text x="1030" y="1609" font-size="9.5" fill="#57606a" text-anchor="middle">wait_queue_head</text>
-<text x="180" y="1635" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">used / gen</text>
-<text x="310" y="1635" font-size="11.5" fill="#24292f">槽是否占用；每次分配 gen + 1</text>
-<text x="770" y="1635" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">rbr / nitems</text>
-<text x="900" y="1635" font-size="11.5" fill="#24292f">红黑树：所有 epitem，按 (file, fd)</text>
-<text x="180" y="1653" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">rdllist / nready</text>
-<text x="310" y="1653" font-size="11.5" fill="#24292f">就绪表：可能有事件的 epitem</text>
-<text x="770" y="1653" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">timed_waiters</text>
-<text x="900" y="1653" font-size="11.5" fill="#24292f">带超时睡着的 epoll_wait 数</text>
-<text x="180" y="1671" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">pollwq</text>
-<text x="310" y="1671" font-size="11.5" fill="#24292f">epfd 被 poll 时挂在这里（步骤 11）</text>
-<rect x="40" y="1723" width="1320" height="540" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="1748" r="14" fill="#0969da"/>
-<text x="68" y="1753" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">2</text>
-<text x="94" y="1747" font-size="15" fill="#24292f" font-weight="bold">epoll_ctl(ADD)：建 epitem，挂到四个地方</text>
-<text x="1345" y="1747" font-size="12" fill="#9a6700" text-anchor="end">锁：💤 ep-&gt;mtx · ep_file_lock · c-&gt;lock · wq-&gt;lock · ep-&gt;lock</text>
-<text x="94" y="1767" font-size="12" fill="#0969da">用户进程 → epoll 实例 → tcp_pollwq[i]</text>
-<text x="94" y="1787" font-size="12.5" fill="#24292f">先在红黑树上查重，再 kmalloc 一个 epitem，依次挂上：① 红黑树、文件哈希、② 被监视文件的等待队列（通过它自己的 .poll 和 poll_wait 挂上）、③ 就绪表（先排一次，让下次 epoll_wait 看一眼当前状态）。</text>
-<text x="94" y="1806" font-size="12.5" fill="#24292f">挂 ② 时 epoll 并不认识 TCP，只是调用 filepoll，由 net_tcp_poll 告诉它队列在哪。</text>
-<text x="94" y="1837" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="1837" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sys_epoll_ctl</text>
-<line x1="282" y1="1833" x2="832" y2="1833" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1837" font-size="11.5" fill="#57606a">sysfile.c:596，copyin ev，fdget(fd)</text>
-<path d="M187 1841V1851H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="1855" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollctl(ep, ADD, fd, file, &amp;ev)</text>
-<line x1="440" y1="1851" x2="832" y2="1851" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1855" font-size="11.5" fill="#57606a">epoll.c:434</text>
-<path d="M209 1859V1869H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="1873" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_lock(&amp;ep-&gt;mtx)</text>
-<line x1="376" y1="1869" x2="832" y2="1869" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1873" font-size="11.5" fill="#57606a">💤 整个 ctl 期间持有</text>
-<path d="M209 1877V1887H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="1891" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_find(ep, file, fd)</text>
-<line x1="383" y1="1887" x2="832" y2="1887" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1891" font-size="11.5" fill="#57606a">:218，ep_cmp 比 (file 地址, fd)</text>
-<path d="M209 1895V1905H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="1909" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">it = kmalloc(sizeof(struct epitem))</text>
-<line x1="484" y1="1905" x2="832" y2="1905" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1909" font-size="11.5" fill="#57606a">内核堆</text>
-<path d="M209 1913V1923H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="1927" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_rb_insert(ep, it)</text>
-<line x1="376" y1="1923" x2="832" y2="1923" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1927" font-size="11.5" fill="#57606a">① rbn 进红黑树</text>
-<path d="M209 1931V1941H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="1945" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">file_link(it)</text>
-<line x1="326" y1="1941" x2="832" y2="1941" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1945" font-size="11.5" fill="#57606a">持 ep_file_lock，挂文件哈希</text>
-<path d="M209 1949V1959H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="1963" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_attach(it)</text>
-<line x1="326" y1="1959" x2="832" y2="1959" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1963" font-size="11.5" fill="#57606a">:193，wait.func = ep_poll_callback</text>
-<path d="M231 1967V1977H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="1981" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">filepoll(file, events, &amp;pq.pt)</text>
-<line x1="470" y1="1977" x2="832" y2="1977" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1981" font-size="11.5" fill="#57606a">file.c:314，pt.qproc 有值</text>
-<path d="M253 1985V1995H264" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="268" y="1999" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">socket_poll → net_tcp_poll</text>
-<line x1="463" y1="1995" x2="832" y2="1995" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="1999" font-size="11.5" fill="#57606a">net.c:1490，持 c-&gt;lock</text>
-<path d="M275 2003V2013H286" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="290" y="2017" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">poll_wait(f, &amp;tcp_pollwq[i], pt)</text>
-<line x1="528" y1="2013" x2="832" y2="2013" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2017" font-size="11.5" fill="#57606a">驱动交出自己的队列</text>
-<path d="M297 2021V2031H308" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="312" y="2035" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_ptable_queue_proc</text>
-<line x1="464" y1="2031" x2="832" y2="2031" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2035" font-size="11.5" fill="#57606a">epoll.c:177</text>
-<path d="M319 2039V2049H330" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="334" y="2053" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">add_wait_queue(wq, &amp;it-&gt;wait)</text>
-<line x1="551" y1="2049" x2="832" y2="2049" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2053" font-size="11.5" fill="#57606a">② 持 wq-&gt;lock 挂上</text>
-<path d="M209 2057V2067H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="2071" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_queue_locked(ep, it)</text>
-<line x1="398" y1="2067" x2="832" y2="2067" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2071" font-size="11.5" fill="#57606a">③ 持 ep-&gt;lock，先排一次</text>
-<path d="M209 2075V2085H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="2089" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_unlock(&amp;ep-&gt;mtx)</text>
-<text x="94" y="2121" font-size="12.5" fill="#bc4c00" font-weight="bold">数据结构</text>
-<text x="180" y="2121" font-size="12.5" fill="#bc4c00" font-weight="bold">▸ struct epitem（kmalloc，内核堆）</text>
-<rect x="180" y="2133" width="100" height="36" rx="0" fill="#dafbe1" stroke="#57606a" stroke-width="1"/>
-<text x="230" y="2149" font-size="11.5" fill="#24292f" text-anchor="middle">rbn ①</text>
-<text x="230" y="2163" font-size="9.5" fill="#57606a" text-anchor="middle">rb_node</text>
-<rect x="280" y="2133" width="100" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
-<text x="330" y="2149" font-size="11.5" fill="#24292f" text-anchor="middle">rdllink ③</text>
-<text x="330" y="2163" font-size="9.5" fill="#57606a" text-anchor="middle">list_head</text>
-<rect x="380" y="2133" width="70" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
-<text x="415" y="2149" font-size="11.5" fill="#24292f" text-anchor="middle">on_ready</text>
-<text x="415" y="2163" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
-<rect x="450" y="2133" width="110" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
-<text x="505" y="2149" font-size="11.5" fill="#24292f" text-anchor="middle">hnext/hpprev</text>
-<text x="505" y="2163" font-size="9.5" fill="#57606a" text-anchor="middle">哈希链</text>
-<rect x="560" y="2133" width="150" height="36" rx="0" fill="#ffebe9" stroke="#57606a" stroke-width="1"/>
-<text x="635" y="2149" font-size="11.5" fill="#24292f" text-anchor="middle">wait ②</text>
-<text x="635" y="2163" font-size="9.5" fill="#57606a" text-anchor="middle">wait_queue_entry</text>
-<rect x="710" y="2133" width="70" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
-<text x="745" y="2149" font-size="11.5" fill="#24292f" text-anchor="middle">ep</text>
-<text x="745" y="2163" font-size="9.5" fill="#57606a" text-anchor="middle">epoll*</text>
-<rect x="780" y="2133" width="70" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
-<text x="815" y="2149" font-size="11.5" fill="#24292f" text-anchor="middle">file</text>
-<text x="815" y="2163" font-size="9.5" fill="#57606a" text-anchor="middle">file*</text>
-<rect x="850" y="2133" width="50" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
-<text x="875" y="2149" font-size="11.5" fill="#24292f" text-anchor="middle">fd</text>
-<text x="875" y="2163" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
-<rect x="900" y="2133" width="70" height="36" rx="0" fill="#fff8c5" stroke="#57606a" stroke-width="1"/>
-<text x="935" y="2149" font-size="11.5" fill="#24292f" text-anchor="middle">events</text>
-<text x="935" y="2163" font-size="9.5" fill="#57606a" text-anchor="middle">uint32</text>
-<rect x="970" y="2133" width="70" height="36" rx="0" fill="#fff8c5" stroke="#57606a" stroke-width="1"/>
-<text x="1005" y="2149" font-size="11.5" fill="#24292f" text-anchor="middle">data</text>
-<text x="1005" y="2163" font-size="9.5" fill="#57606a" text-anchor="middle">uint64</text>
-<text x="180" y="2189" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">rbn</text>
-<text x="310" y="2189" font-size="11.5" fill="#24292f">① 挂在 ep-&gt;rbr；查找和去重</text>
-<text x="770" y="2189" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">wait</text>
-<text x="900" y="2189" font-size="11.5" fill="#24292f">② 挂在 tcp_pollwq[i]；func 回调</text>
-<text x="180" y="2207" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">rdllink</text>
-<text x="310" y="2207" font-size="11.5" fill="#24292f">③ 挂在 ep-&gt;rdllist；on_ready 标记</text>
-<text x="770" y="2207" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">hnext</text>
-<text x="900" y="2207" font-size="11.5" fill="#24292f">文件哈希；close 时反查实例</text>
-<text x="180" y="2225" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">file</text>
-<text x="310" y="2225" font-size="11.5" fill="#24292f">不持引用，靠 fileclose 回调清理</text>
-<text x="770" y="2225" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">events/data</text>
-<text x="900" y="2225" font-size="11.5" fill="#24292f">用户的 ev，原样还给用户</text>
-<rect x="40" y="2277" width="1320" height="330" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="2302" r="14" fill="#0969da"/>
-<text x="68" y="2307" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">3</text>
-<text x="94" y="2301" font-size="15" fill="#24292f" font-weight="bold">epoll_wait：没有就绪项，放开 mtx 睡下</text>
-<text x="1345" y="2301" font-size="12" fill="#9a6700" text-anchor="end">锁：💤 ep-&gt;mtx（睡前放开）· ep-&gt;lock</text>
-<text x="94" y="2321" font-size="12" fill="#0969da">用户进程 → sleep(ep)</text>
-<text x="94" y="2341" font-size="12.5" fill="#24292f">rdllist 为空，又不是 timeout = 0，就睡。睡前先放开 ep-&gt;mtx，让别的线程的 epoll_ctl、close 能进来。xv6 的 epoll_wait 没有等待队列，sleep 的通道就是实例地址 ep；醒来后要重新检查 used 和 gen，</text>
-<text x="94" y="2360" font-size="12.5" fill="#24292f">实例可能已经被关掉或换了主人。</text>
-<text x="94" y="2391" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="2391" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sys_epoll_wait</text>
-<line x1="289" y1="2387" x2="832" y2="2387" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2391" font-size="11.5" fill="#57606a">sysfile.c:618</text>
-<path d="M187 2395V2405H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="2409" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollwait(ep, evs, 64, -1)</text>
-<line x1="397" y1="2405" x2="832" y2="2405" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2409" font-size="11.5" fill="#57606a">epoll.c:509</text>
-<path d="M209 2413V2423H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="2427" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_lock(&amp;ep-&gt;mtx); gen = ep-&gt;gen</text>
-<path d="M209 2431V2441H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="2445" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">budget = nready = 0</text>
-<line x1="369" y1="2441" x2="832" y2="2441" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2445" font-size="11.5" fill="#57606a">没有可取的</text>
-<path d="M209 2449V2459H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="2463" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">timeout == 0 ? return 0</text>
-<line x1="398" y1="2459" x2="832" y2="2459" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2463" font-size="11.5" fill="#57606a">不等就直接返回</text>
-<path d="M209 2467V2477H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="2481" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_unlock(&amp;ep-&gt;mtx)</text>
-<line x1="390" y1="2477" x2="832" y2="2477" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2481" font-size="11.5" fill="#57606a">睡前放开</text>
-<path d="M209 2485V2495H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="2499" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;ep-&gt;lock); timed_waiters++</text>
-<line x1="484" y1="2495" x2="832" y2="2495" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2499" font-size="11.5" fill="#57606a">只在有超时时 ++</text>
-<path d="M209 2503V2513H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="2517" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">for(;;) 检查 used / gen / nready / killed / 超时</text>
-<path d="M231 2521V2531H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="2535" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sleep(ep, &amp;ep-&gt;lock)</text>
-<line x1="398" y1="2531" x2="832" y2="2531" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2535" font-size="11.5" fill="#57606a">通道 = ep 的地址</text>
-<rect x="94" y="2557" width="1250" height="32" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-<text x="108" y="2575" font-size="12" fill="#1a7f37">叫醒它的有三个地方：步骤 5 的 wakeup(ep)（有事件）、步骤 7 的定时器（超时）、步骤 10 的 epollclose（实例被关）。</text>
-<rect x="40" y="2621" width="1320" height="330" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="2646" r="14" fill="#0969da"/>
-<text x="68" y="2651" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">4</text>
-<text x="94" y="2645" font-size="15" fill="#24292f" font-weight="bold">包到达：kworker 改连接状态，叫等待队列</text>
-<text x="1345" y="2645" font-size="12" fill="#9a6700" text-anchor="end">锁：c-&gt;lock</text>
-<text x="94" y="2665" font-size="12" fill="#0969da">网卡 → 网络 kworker → tcp_connections[i] → tcp_pollwq[i]</text>
-<text x="94" y="2685" font-size="12.5" fill="#24292f">网卡中断只把工作排进工作队列，协议栈在 kworker 线程里跑。tcp_rx 持 c-&gt;lock 改 rxlen / state / aq_count，凡是等待者可能关心的变化都调 tcp_wake_poll。net.c 里共有 14 处调用：tcp_rx 的各个分</text>
-<text x="94" y="2704" font-size="12.5" fill="#24292f">支、net_tcp_tick 的重传超时，以及 accept / read / write / close 系统调用本身。</text>
-<text x="94" y="2735" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="2735" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">dwc2 IRQ → schedule_work(&amp;cdc_rx_work)</text>
-<line x1="462" y1="2731" x2="832" y2="2731" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2735" font-size="11.5" fill="#57606a">dwc2.c:2174</text>
-<path d="M187 2739V2749H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="2753" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">dwc2_cdc_rx_work → dwc2_cdc_poll</text>
-<line x1="440" y1="2749" x2="832" y2="2749" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2753" font-size="11.5" fill="#57606a">system_wq 线程</text>
-<path d="M209 2757V2767H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="2771" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">usbnet_rx(packet, len)</text>
-<line x1="390" y1="2767" x2="832" y2="2767" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2771" font-size="11.5" fill="#57606a">usbnet.c:130</text>
-<path d="M231 2775V2785H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="2789" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">net_rx_dev(dev, packet, len)</text>
-<line x1="456" y1="2785" x2="832" y2="2785" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2789" font-size="11.5" fill="#57606a">net.c:1250</text>
-<path d="M253 2793V2803H264" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="268" y="2807" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">tcp_rx(dev, eth, ip, …)</text>
-<line x1="442" y1="2803" x2="832" y2="2803" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2807" font-size="11.5" fill="#57606a">net.c:603</text>
-<path d="M275 2811V2821H286" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="290" y="2825" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;c-&gt;lock)</text>
-<path d="M275 2829V2839H286" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="290" y="2843" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">改 c-&gt;rxlen / state / aq_count</text>
-<path d="M275 2847V2857H286" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="290" y="2861" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">tcp_wake_poll(c)</text>
-<line x1="413" y1="2857" x2="832" y2="2857" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="2861" font-size="11.5" fill="#57606a">net.c:120 → 步骤 5</text>
-<path d="M275 2865V2875H286" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="290" y="2879" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">release(&amp;c-&gt;lock)</text>
-<rect x="94" y="2901" width="1250" height="32" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-<text x="108" y="2919" font-size="12" fill="#1a7f37">Wi-Fi 走 brcmf0_wq：brcmf_napi_poll → net_rx_dev → tcp_rx；重传走 net_wq：net_tcp_tick → tcp_wake_poll。</text>
-<rect x="40" y="2965" width="1320" height="450" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="2990" r="14" fill="#0969da"/>
-<text x="68" y="2995" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">5</text>
-<text x="94" y="2989" font-size="15" fill="#24292f" font-weight="bold">wake_up_poll → ep_poll_callback：驱动叫回 epoll</text>
-<text x="1345" y="2989" font-size="12" fill="#9a6700" text-anchor="end">锁：c-&gt;lock → wq-&gt;lock → ep-&gt;lock → ep-&gt;pollwq.lock</text>
-<text x="94" y="3009" font-size="12" fill="#0969da">tcp_pollwq[i] → epoll 实例 → 叫醒进程 1</text>
-<text x="94" y="3029" font-size="12.5" fill="#24292f">wake_up_poll 不知道队列上是谁，只是挨个调用每一项的 func。epitem.wait 的 func 是 ep_poll_callback：它从 e-&gt;private 拿回 epitem，再从 it-&gt;ep 拿回实例，把 epitem 放进就绪表尾部，然后</text>
-<text x="94" y="3048" font-size="12.5" fill="#24292f">wakeup(ep)。整个过程不查红黑树。</text>
-<text x="94" y="3079" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="3079" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">tcp_wake_poll(c)</text>
-<line x1="303" y1="3075" x2="832" y2="3075" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3079" font-size="11.5" fill="#57606a">net.c:120，kworker 里</text>
-<path d="M187 3083V3093H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="3097" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">wake_up_poll(&amp;tcp_pollwq[i])</text>
-<line x1="412" y1="3093" x2="832" y2="3093" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3097" font-size="11.5" fill="#57606a">poll.c:62，持 wq-&gt;lock</text>
-<path d="M209 3101V3111H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="3115" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">for each e on wq: e-&gt;func(e)</text>
-<line x1="434" y1="3111" x2="832" y2="3111" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3115" font-size="11.5" fill="#57606a">每一项都调</text>
-<path d="M231 3119V3129H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="3133" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_poll_callback(e)</text>
-<line x1="391" y1="3129" x2="832" y2="3129" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3133" font-size="11.5" fill="#57606a">epoll.c:161</text>
-<path d="M253 3137V3147H264" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="268" y="3151" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">it = e-&gt;private; ep = it-&gt;ep</text>
-<line x1="478" y1="3147" x2="832" y2="3147" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3151" font-size="11.5" fill="#57606a">不查树</text>
-<path d="M253 3155V3165H264" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="268" y="3169" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;ep-&gt;lock)</text>
-<line x1="406" y1="3165" x2="832" y2="3165" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3169" font-size="11.5" fill="#57606a">只能拿自旋锁</text>
-<path d="M253 3173V3183H264" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="268" y="3187" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_queue_locked(ep, it)</text>
-<line x1="442" y1="3183" x2="832" y2="3183" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3187" font-size="11.5" fill="#57606a">epoll.c:134</text>
-<path d="M275 3191V3201H286" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="290" y="3205" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">list_add(&amp;it-&gt;rdllink, rdllist 尾)</text>
-<line x1="540" y1="3201" x2="832" y2="3201" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3205" font-size="11.5" fill="#57606a">已在表上就跳过</text>
-<path d="M275 3209V3219H286" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="290" y="3223" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">wakeup(ep)</text>
-<line x1="370" y1="3219" x2="832" y2="3219" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3223" font-size="11.5" fill="#57606a">叫醒步骤 3 睡着的进程</text>
-<path d="M275 3227V3237H286" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="290" y="3241" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">wake_up_poll(&amp;ep-&gt;pollwq)</text>
-<line x1="478" y1="3237" x2="832" y2="3237" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3241" font-size="11.5" fill="#57606a">有人 poll(epfd) → 步骤 11</text>
-<path d="M231 3245V3255H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="3259" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">pollwake(e)</text>
-<line x1="333" y1="3255" x2="832" y2="3255" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3259" font-size="11.5" fill="#57606a">若这一项是 poll() 的 entry</text>
-<text x="94" y="3291" font-size="12.5" fill="#bc4c00" font-weight="bold">数据结构</text>
-<text x="180" y="3291" font-size="12.5" fill="#bc4c00" font-weight="bold">▸ struct wait_queue_entry（epitem 里的 wait 字段）</text>
-<rect x="180" y="3303" width="190" height="36" rx="0" fill="#ffebe9" stroke="#57606a" stroke-width="1"/>
-<text x="275" y="3319" font-size="11.5" fill="#24292f" text-anchor="middle">func</text>
-<text x="275" y="3333" font-size="9.5" fill="#57606a" text-anchor="middle">= ep_poll_callback</text>
-<rect x="370" y="3303" width="150" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
-<text x="445" y="3319" font-size="11.5" fill="#24292f" text-anchor="middle">private</text>
-<text x="445" y="3333" font-size="9.5" fill="#57606a" text-anchor="middle">= it（epitem）</text>
-<rect x="520" y="3303" width="160" height="36" rx="0" fill="#fbefff" stroke="#57606a" stroke-width="1"/>
-<text x="600" y="3319" font-size="11.5" fill="#24292f" text-anchor="middle">head</text>
-<text x="600" y="3333" font-size="9.5" fill="#57606a" text-anchor="middle">= &amp;tcp_pollwq[i]</text>
-<rect x="680" y="3303" width="120" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
-<text x="740" y="3319" font-size="11.5" fill="#24292f" text-anchor="middle">link</text>
-<text x="740" y="3333" font-size="9.5" fill="#57606a" text-anchor="middle">list_head</text>
-<text x="180" y="3359" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">func</text>
-<text x="310" y="3359" font-size="11.5" fill="#24292f">wake_up_poll 调的就是它</text>
-<text x="770" y="3359" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">private</text>
-<text x="900" y="3359" font-size="11.5" fill="#24292f">回调里拿回 epitem，再到 ep</text>
-<text x="180" y="3377" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">head</text>
-<text x="310" y="3377" font-size="11.5" fill="#24292f">挂在哪条队列；0 = 没挂</text>
-<text x="770" y="3377" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">link</text>
-<text x="900" y="3377" font-size="11.5" fill="#24292f">链在 wq-&gt;list 上</text>
-<rect x="40" y="3429" width="1320" height="414" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="3454" r="14" fill="#0969da"/>
-<text x="68" y="3459" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">6</text>
-<text x="94" y="3453" font-size="15" fill="#24292f" font-weight="bold">epoll_wait 醒来：只对就绪项再问一次</text>
-<text x="1345" y="3453" font-size="12" fill="#9a6700" text-anchor="end">锁：💤 ep-&gt;mtx · ep-&gt;lock · c-&gt;lock</text>
-<text x="94" y="3473" font-size="12" fill="#0969da">epoll 实例 → 用户进程（并查询 tcp_connections[i]）</text>
-<text x="94" y="3493" font-size="12.5" fill="#24292f">醒来后重新拿 mtx，确认实例没换主人。budget = nready：每个就绪项最多看一次。逐个从 rdllist 头取下，用 filepoll(…, 0) 问它现在的状态：pt = 0，所以 poll_wait 什么都不做，不会重复挂队列。没设</text>
-<text x="94" y="3512" font-size="12.5" fill="#24292f">EPOLLET 的项有事件就放回表尾，这就是水平触发。</text>
-<text x="94" y="3543" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="3543" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sleep(ep) 返回</text>
-<line x1="284" y1="3539" x2="832" y2="3539" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3543" font-size="11.5" fill="#57606a">nready &gt; 0</text>
-<path d="M187 3547V3557H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="3561" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">release(&amp;ep-&gt;lock); mutex_lock(&amp;ep-&gt;mtx)</text>
-<line x1="498" y1="3557" x2="832" y2="3557" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3561" font-size="11.5" fill="#57606a">检查 used / gen</text>
-<path d="M187 3565V3575H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="3579" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">budget = ep-&gt;nready</text>
-<line x1="347" y1="3575" x2="832" y2="3575" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3579" font-size="11.5" fill="#57606a">每项最多看一次</text>
-<path d="M187 3583V3593H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="3597" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">it = rdllist 头; ep_unqueue_locked</text>
-<line x1="452" y1="3593" x2="832" y2="3593" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3597" font-size="11.5" fill="#57606a">epoll.c:146</text>
-<path d="M187 3601V3611H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="3615" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">filepoll(it-&gt;file, it-&gt;events, 0)</text>
-<line x1="448" y1="3611" x2="832" y2="3611" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3615" font-size="11.5" fill="#57606a">pt = 0：只问不挂</text>
-<path d="M209 3619V3629H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="3633" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">socket_poll → net_tcp_poll</text>
-<line x1="419" y1="3629" x2="832" y2="3629" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3633" font-size="11.5" fill="#57606a">持 c-&gt;lock 读状态</text>
-<path d="M187 3637V3647H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="3651" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">out[nout++] = {current, it-&gt;data}</text>
-<line x1="448" y1="3647" x2="832" y2="3647" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3651" font-size="11.5" fill="#57606a">有事件才记</text>
-<path d="M187 3655V3665H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="3669" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">nout == 16 ? copyout 一批</text>
-<line x1="385" y1="3665" x2="832" y2="3665" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3669" font-size="11.5" fill="#57606a">EP_BATCH = 16</text>
-<path d="M187 3673V3683H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="3687" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">!(events &amp; EPOLLET) ? ep_queue_locked</text>
-<line x1="476" y1="3683" x2="832" y2="3683" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3687" font-size="11.5" fill="#57606a">放回表尾：水平触发</text>
-<path d="M187 3691V3701H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="3705" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">copyout 剩余; mutex_unlock; return total</text>
-<text x="94" y="3737" font-size="12.5" fill="#bc4c00" font-weight="bold">数据结构</text>
-<text x="180" y="3737" font-size="12.5" fill="#bc4c00" font-weight="bold">▸ struct epoll_event（copyout 给用户，16 B）</text>
-<rect x="180" y="3749" width="130" height="36" rx="0" fill="#fff8c5" stroke="#57606a" stroke-width="1"/>
-<text x="245" y="3765" font-size="11.5" fill="#24292f" text-anchor="middle">events</text>
-<text x="245" y="3779" font-size="9.5" fill="#57606a" text-anchor="middle">uint32</text>
-<rect x="310" y="3749" width="100" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
-<text x="360" y="3765" font-size="11.5" fill="#24292f" text-anchor="middle">pad</text>
-<text x="360" y="3779" font-size="9.5" fill="#57606a" text-anchor="middle">uint32</text>
-<rect x="410" y="3749" width="260" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
-<text x="540" y="3765" font-size="11.5" fill="#24292f" text-anchor="middle">data</text>
-<text x="540" y="3779" font-size="9.5" fill="#57606a" text-anchor="middle">epoll_data_t（u64）</text>
-<text x="180" y="3805" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">events</text>
-<text x="310" y="3805" font-size="11.5" fill="#24292f">net_tcp_poll 返回的位</text>
-<text x="770" y="3805" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">data</text>
-<text x="900" y="3805" font-size="11.5" fill="#24292f">ADD 时用户给的 ev.data，原样</text>
-<rect x="40" y="3857" width="1320" height="228" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="3882" r="14" fill="#0969da"/>
-<text x="68" y="3887" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">7</text>
-<text x="94" y="3881" font-size="15" fill="#24292f" font-weight="bold">定时器：让带超时的 epoll_wait 醒来检查</text>
-<text x="1345" y="3881" font-size="12" fill="#9a6700" text-anchor="end">锁：tickslock · ep-&gt;lock</text>
-<text x="94" y="3901" font-size="12" fill="#0969da">定时器中断 → epoll 实例</text>
-<text x="94" y="3921" font-size="12.5" fill="#24292f">带超时的 epoll_wait 也睡在 ep 上，没有自己的定时器。时钟中断每 tick 看一遍 16 个实例，对 timed_waiters 不为 0 的实例 wakeup(ep)；醒来的进程比较 ticks - start，到了就返回 0。超时按 100 ms</text>
-<text x="94" y="3940" font-size="12.5" fill="#24292f">向上取整。</text>
-<text x="94" y="3971" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="3971" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">clockintr()</text>
-<line x1="267" y1="3967" x2="832" y2="3967" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="3971" font-size="11.5" fill="#57606a">trap.c:180，中断上下文</text>
-<path d="M187 3975V3985H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="3989" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;tickslock); ticks++; wakeup(&amp;ticks)</text>
-<path d="M187 3993V4003H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="4007" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epoll_timer_tick()</text>
-<line x1="340" y1="4003" x2="832" y2="4003" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4007" font-size="11.5" fill="#57606a">epoll.c:492</text>
-<path d="M209 4011V4021H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="4025" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">for i in 0..15: timed_waiters == 0 ? 跳过</text>
-<line x1="522" y1="4021" x2="832" y2="4021" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4025" font-size="11.5" fill="#57606a">不加锁偷看</text>
-<path d="M209 4029V4039H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="4043" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;ep-&gt;lock); wakeup(ep)</text>
-<path d="M187 4047V4057H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="4061" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">poll_timer_tick()</text>
-<line x1="332" y1="4057" x2="832" y2="4057" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4061" font-size="11.5" fill="#57606a">poll() 的超时，另一套</text>
-<rect x="40" y="4099" width="1320" height="264" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="4124" r="14" fill="#0969da"/>
-<text x="68" y="4129" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">8</text>
-<text x="94" y="4123" font-size="15" fill="#24292f" font-weight="bold">listen / connect：给早先加的 epitem 补挂队列</text>
-<text x="1345" y="4123" font-size="12" fill="#9a6700" text-anchor="end">锁：💤 ep-&gt;mtx（16 个依次）· c-&gt;lock · wq-&gt;lock · ep-&gt;lock</text>
-<text x="94" y="4143" font-size="12" fill="#0969da">用户进程 → epoll 实例 → tcp_pollwq[i]</text>
-<text x="94" y="4163" font-size="12.5" fill="#24292f">socket 在 listen / connect 之前还没有连接，net_tcp_poll 没有队列可给，步骤 2 的 ep_attach 什么也没挂上。拿到连接后，eventpoll_attach 把所有监视这个 file 的 epitem 补挂上，并各排一次，防止</text>
-<text x="94" y="4182" font-size="12.5" fill="#24292f">中间已经就绪却没人叫。</text>
-<text x="94" y="4213" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="4213" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sys_listen / sys_connect</text>
-<line x1="361" y1="4209" x2="832" y2="4209" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4213" font-size="11.5" fill="#57606a">sysfile.c:410 / :429</text>
-<path d="M187 4217V4227H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="4231" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">net_tcp_listen / net_tcp_connect</text>
-<line x1="440" y1="4227" x2="832" y2="4227" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4231" font-size="11.5" fill="#57606a">拿到 handle</text>
-<path d="M187 4235V4245H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="4249" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">f-&gt;socket = handle</text>
-<path d="M187 4253V4263H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="4267" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">eventpoll_attach(f)</text>
-<line x1="347" y1="4263" x2="832" y2="4263" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4267" font-size="11.5" fill="#57606a">epoll.c:410</text>
-<path d="M209 4271V4281H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="4285" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">for i in 0..15: mutex_lock(&amp;ep-&gt;mtx)</text>
-<path d="M231 4289V4299H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="4303" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">rb_first … rb_next：it-&gt;file == f</text>
-<line x1="489" y1="4299" x2="832" y2="4299" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4303" font-size="11.5" fill="#57606a">中序遍历</text>
-<path d="M253 4307V4317H264" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="268" y="4321" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_attach(it)</text>
-<line x1="370" y1="4317" x2="832" y2="4317" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4321" font-size="11.5" fill="#57606a">这次挂得上 ②</text>
-<path d="M253 4325V4335H264" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="268" y="4339" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_queue_locked(ep, it)</text>
-<line x1="442" y1="4335" x2="832" y2="4335" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4339" font-size="11.5" fill="#57606a">③ 排一次</text>
-<rect x="40" y="4377" width="1320" height="372" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="4402" r="14" fill="#0969da"/>
-<text x="68" y="4407" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">9</text>
-<text x="94" y="4401" font-size="15" fill="#24292f" font-weight="bold">close(cfd)：拆掉监视它的 epitem</text>
-<text x="1345" y="4401" font-size="12" fill="#9a6700" text-anchor="end">锁：ftable.lock · ep_file_lock · 💤 ep-&gt;mtx · wq-&gt;lock · ep-&gt;lock</text>
-<text x="94" y="4421" font-size="12" fill="#0969da">用户进程 → epoll 实例 → tcp_pollwq[i]</text>
-<text x="94" y="4441" font-size="12.5" fill="#24292f">epoll 不持有 file 的引用，所以 file 的最后一个引用消失时，由 fileclose 回调 eventpoll_release，在 file 还完整时把它从每个实例里摘掉。先用文件哈希找到实例，再在该实例的树上按 file 地址查，</text>
-<text x="94" y="4460" font-size="12.5" fill="#24292f">ep_remove 把四处全拆掉再 kfree。</text>
-<text x="94" y="4491" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="4491" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">close(cfd) → sys_close → fileclose(f)</text>
-<line x1="454" y1="4487" x2="832" y2="4487" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4491" font-size="11.5" fill="#57606a">file.c:107</text>
-<path d="M187 4495V4505H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="4509" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">--f-&gt;ref == 0</text>
-<line x1="304" y1="4505" x2="832" y2="4505" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4509" font-size="11.5" fill="#57606a">ftable.lock</text>
-<path d="M187 4513V4523H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="4527" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">eventpoll_release(f)</text>
-<line x1="354" y1="4523" x2="832" y2="4523" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4527" font-size="11.5" fill="#57606a">epoll.c:378</text>
-<path d="M209 4531V4541H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="4545" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_total_items == 0 ? return</text>
-<line x1="434" y1="4541" x2="832" y2="4541" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4545" font-size="11.5" fill="#57606a">没人用 epoll：快速路径</text>
-<path d="M209 4549V4559H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="4563" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_file_hash[file_bucket(f)] → ep</text>
-<line x1="470" y1="4559" x2="832" y2="4559" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4563" font-size="11.5" fill="#57606a">持 ep_file_lock</text>
-<path d="M209 4567V4577H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="4581" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_lock(&amp;ep-&gt;mtx)</text>
-<path d="M209 4585V4595H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="4599" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_find_file(ep, f)</text>
-<line x1="369" y1="4595" x2="832" y2="4595" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4599" font-size="11.5" fill="#57606a">:234，只比 file 地址</text>
-<path d="M209 4603V4613H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="4617" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_remove(ep, it)</text>
-<line x1="354" y1="4613" x2="832" y2="4613" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4617" font-size="11.5" fill="#57606a">epoll.c:267</text>
-<path d="M231 4621V4631H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="4635" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">remove_wait_queue(&amp;it-&gt;wait)</text>
-<line x1="456" y1="4631" x2="832" y2="4631" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4635" font-size="11.5" fill="#57606a">摘 ②，之后不会再被回调</text>
-<path d="M231 4639V4649H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="4653" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">file_unlink(it)</text>
-<line x1="362" y1="4649" x2="832" y2="4649" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4653" font-size="11.5" fill="#57606a">摘哈希</text>
-<path d="M231 4657V4667H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="4671" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_unqueue_locked(ep, it)</text>
-<line x1="434" y1="4667" x2="832" y2="4667" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4671" font-size="11.5" fill="#57606a">摘 ③</text>
-<path d="M231 4675V4685H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="4689" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">rb_erase(&amp;it-&gt;rbn, &amp;ep-&gt;rbr)</text>
-<line x1="456" y1="4685" x2="832" y2="4685" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4689" font-size="11.5" fill="#57606a">摘 ①</text>
-<path d="M231 4693V4703H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="4707" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">kfree(it)</text>
+<rect x="40" y="964" width="1320" height="470" rx="6" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<text x="60" y="992" font-size="15" fill="#24292f" font-weight="bold">.poll 的调用时机：只有 filepoll() 调 f_op-&gt;poll，一共 3 个调用者、4 种情况；事件到来时驱动不调 .poll</text>
+<text x="60" y="1012" font-size="12" fill="#57606a">“问”的方向（左 → 右）：谁调 .poll，传什么 pt；“推”的方向（右下）：驱动改完状态只 wake_up_poll，叫醒的一方再回头调 .poll</text>
+<rect x="60" y="1034" width="330" height="68" rx="6" fill="#fff" stroke="#0969da" stroke-width="2"/>
+<text x="74" y="1054" font-size="13" fill="#24292f" font-weight="bold">A  sys_poll 第一轮</text>
+<text x="74" y="1073" font-size="11.5" fill="#57606a">poll.c:235，每次调用 poll()</text>
+<text x="74" y="1092" font-size="12" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">pt-&gt;qproc = __pollwait</text>
+<line x1="390" y1="1068" x2="468" y2="1058" stroke="#0969da" stroke-width="1.6" marker-end="url(#ab)"/>
+<rect x="60" y="1116" width="330" height="68" rx="6" fill="#fff" stroke="#57606a" stroke-width="2"/>
+<text x="74" y="1136" font-size="13" fill="#24292f" font-weight="bold">B  sys_poll 被叫醒后的各轮</text>
+<text x="74" y="1155" font-size="11.5" fill="#57606a">poll.c:239 把 pt 清成 0；所有 fd 重问</text>
+<text x="74" y="1174" font-size="12" fill="#57606a" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">pt = 0</text>
+<line x1="390" y1="1150" x2="468" y2="1065" stroke="#57606a" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#agr)"/>
+<rect x="60" y="1198" width="330" height="68" rx="6" fill="#fff" stroke="#cf222e" stroke-width="2"/>
+<text x="74" y="1218" font-size="13" fill="#24292f" font-weight="bold">C  ep_attach</text>
+<text x="74" y="1237" font-size="11.5" fill="#57606a">epoll_ctl(ADD)；listen/connect 时 eventpoll_attach</text>
+<text x="74" y="1256" font-size="12" fill="#cf222e" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">pt-&gt;qproc = ep_ptable_queue_proc</text>
+<line x1="390" y1="1232" x2="468" y2="1072" stroke="#cf222e" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="60" y="1280" width="330" height="68" rx="6" fill="#fff" stroke="#1a7f37" stroke-width="2"/>
+<text x="74" y="1300" font-size="13" fill="#24292f" font-weight="bold">D  epollwait</text>
+<text x="74" y="1319" font-size="11.5" fill="#57606a">epoll.c:551，只问 rdllist 上的项</text>
+<text x="74" y="1338" font-size="12" fill="#1a7f37" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">pt = 0</text>
+<line x1="390" y1="1314" x2="468" y2="1079" stroke="#1a7f37" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ag)"/>
+<rect x="470" y="1040" width="300" height="58" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1"/>
+<text x="482" y="1062" font-size="12.5" fill="#24292f" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">filepoll(f, events, pt)</text>
+<text x="482" y="1084" font-size="11.5" fill="#57606a">file.c:314 → f-&gt;f_op-&gt;poll</text>
+<line x1="620" y1="1098" x2="620" y2="1124" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+<rect x="470" y="1126" width="300" height="58" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1"/>
+<text x="482" y="1148" font-size="12.5" fill="#24292f" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">socket_poll</text>
+<text x="580" y="1148" font-size="11.5" fill="#57606a">sysfile.c:78，socket 的 .poll</text>
+<text x="482" y="1170" font-size="11.5" fill="#cf222e">f-&gt;socket &lt; 0 → return 0：没调 poll_wait</text>
+<line x1="620" y1="1184" x2="620" y2="1210" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+<rect x="470" y="1212" width="300" height="104" rx="6" fill="#fbefff" stroke="#8250df" stroke-width="2"/>
+<text x="482" y="1234" font-size="12.5" fill="#24292f" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">net_tcp_poll</text>
+<text x="586" y="1234" font-size="11.5" fill="#57606a">net.c:1490，持 c-&gt;lock</text>
+<text x="482" y="1258" font-size="12" fill="#cf222e" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">① poll_wait(f, &amp;tcp_pollwq[i], pt)</text>
+<text x="500" y="1276" font-size="11.5" fill="#57606a">交出自己的队列，挂不挂、挂什么看 pt</text>
+<text x="482" y="1298" font-size="12" fill="#24292f" font-family="Menlo, SFMono-Regular, Consolas, monospace">② 看 aq_count / rxlen / state</text>
+<text x="500" y="1314" font-size="11.5" fill="#57606a">→ 返回 1 | 4 | 8（IN / OUT / 出错）</text>
+<rect x="850" y="1034" width="300" height="72" rx="6" fill="#fff" stroke="#0969da" stroke-width="2"/>
+<text x="862" y="1055" font-size="12.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">__pollwait</text>
+<text x="862" y="1076" font-size="11.5" fill="#24292f">挂一个 pollwake 项（poll 的栈上数组）</text>
+<text x="862" y="1094" font-size="11.5" fill="#57606a">poll() 返回前全部摘掉；下次再挂</text>
+<line x1="770" y1="1254" x2="848" y2="1070" stroke="#0969da" stroke-width="1.6" marker-end="url(#ab)"/>
+<rect x="850" y="1126" width="300" height="72" rx="6" fill="#fff" stroke="#cf222e" stroke-width="2"/>
+<text x="862" y="1147" font-size="12.5" fill="#cf222e" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_ptable_queue_proc</text>
+<text x="862" y="1168" font-size="11.5" fill="#24292f">挂 epitem.wait，func = ep_poll_callback</text>
+<text x="862" y="1186" font-size="11.5" fill="#57606a">只挂一次（wait.head 判重），DEL / close 才摘</text>
+<line x1="770" y1="1254" x2="848" y2="1162" stroke="#cf222e" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="850" y="1218" width="300" height="72" rx="6" fill="#fff" stroke="#1a7f37" stroke-width="2"/>
+<text x="862" y="1239" font-size="12.5" fill="#1a7f37" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">pt = 0</text>
+<text x="862" y="1260" font-size="11.5" fill="#24292f">什么都不做，只回答状态</text>
+<text x="862" y="1278" font-size="11.5" fill="#57606a">B、D：被叫醒后回头来问</text>
+<line x1="770" y1="1254" x2="848" y2="1254" stroke="#1a7f37" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ag)"/>
+<rect x="1190" y="1034" width="170" height="164" rx="6" fill="#fbefff" stroke="#8250df" stroke-width="2"/>
+<text x="1275" y="1056" font-size="13" fill="#24292f" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">tcp_pollwq[i]</text>
+<text x="1202" y="1078" font-size="11.5" fill="#24292f">🔒 wq-&gt;lock</text>
+<text x="1202" y="1100" font-size="11.5" fill="#57606a">链着：</text>
+<text x="1202" y="1120" font-size="11.5" fill="#0969da">pollwake 项（A 挂）</text>
+<text x="1202" y="1140" font-size="11.5" fill="#cf222e">epitem.wait（C 挂）</text>
+<text x="1202" y="1164" font-size="11.5" fill="#57606a">一个连接一条</text>
+<text x="1202" y="1182" font-size="11.5" fill="#57606a">NTCP = 48</text>
+<line x1="1150" y1="1070" x2="1188" y2="1094" stroke="#0969da" stroke-width="1.6" marker-end="url(#ab)"/>
+<line x1="1150" y1="1162" x2="1188" y2="1134" stroke="#cf222e" stroke-width="1.6" marker-end="url(#ar)"/>
+<rect x="1190" y="1230" width="170" height="128" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="2"/>
+<text x="1275" y="1252" font-size="13" fill="#24292f" font-weight="bold" text-anchor="middle">推：驱动这边</text>
+<text x="1202" y="1274" font-size="11.5" fill="#24292f">tcp_rx 等 14 处</text>
+<text x="1202" y="1291" font-size="11.5" fill="#24292f">改 rxlen / state 后</text>
+<text x="1202" y="1308" font-size="11.5" fill="#24292f" font-family="Menlo, SFMono-Regular, Consolas, monospace">tcp_wake_poll(c)</text>
+<text x="1202" y="1325" font-size="11.5" fill="#24292f">→ wake_up_poll</text>
+<text x="1202" y="1342" font-size="11.5" fill="#24292f">→ 每项 e-&gt;func(e)</text>
+<line x1="1275" y1="1230" x2="1275" y2="1200" stroke="#9a6700" stroke-width="2" marker-end="url(#ay)"/>
+<text x="1283" y="1220" font-size="11.5" fill="#cf222e" font-weight="bold">不调 .poll</text>
+<text x="60" y="1374" font-size="12.5" fill="#24292f" font-weight="bold">一句话：.poll 是“被问”的接口，顺带把问的人挂到队列上（A、C）；wake_up_poll 是“推”的接口，只叫醒，不传数据，也不调 .poll。epoll_ctl(MOD / DEL) 不调 .poll。</text>
+<text x="60" y="1396" font-size="12" fill="#57606a">Linux 按键驱动的时机相同：ep_insert → ep_item_poll（带 qproc，= C）；do_poll 第一轮带 _qproc、之后清 NULL（= A、B）；ep_send_events 用 NULL（= D）；中断 → 去抖定时器 → wake_up 也不调 .poll。</text>
+<text x="60" y="1416" font-size="12" fill="#57606a">唯一的不同在 socket：listen / connect 之前还没有连接，socket_poll 不调 poll_wait，C 什么也没挂上，要等 eventpoll_attach 再调一次 .poll 补挂（步骤 8）；按键驱动从 probe 起就有 k-&gt;wq。</text>
+<text x="40" y="1474" font-size="18" fill="#24292f" font-weight="bold">0–11 号消息逐步说明（函数按调用链逐行缩进，右侧是源码位置和说明）</text>
+<rect x="40" y="1494" width="1320" height="245" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="1519" r="14" fill="#0969da"/>
+<text x="68" y="1524" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">0</text>
+<text x="94" y="1518" font-size="15" fill="#24292f" font-weight="bold">启动：建好 16 个空实例</text>
+<text x="1345" y="1518" font-size="12" fill="#9a6700" text-anchor="end">锁：只做 initlock，不拿锁</text>
+<text x="94" y="1538" font-size="12" fill="#0969da">启动（main，单核）→ epolls[16]</text>
+<text x="94" y="1558" font-size="12.5" fill="#24292f">epolls[] 是 .bss 里的静态数组；启动时给每个实例初始化两把锁和一个等待队列头。之后 epoll_create 只是在这 16 个里找一个空槽，不再分配 struct epoll。</text>
+<text x="94" y="1589" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="1589" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">main</text>
+<line x1="217" y1="1585" x2="832" y2="1585" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1589" font-size="11.5" fill="#57606a">kernel/init/main.c</text>
+<path d="M187 1593V1603H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="1607" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">fileinit()</text>
+<line x1="282" y1="1603" x2="832" y2="1603" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1607" font-size="11.5" fill="#57606a">file.c:70</text>
+<path d="M209 1611V1621H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="1625" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollinit()</text>
+<line x1="311" y1="1621" x2="832" y2="1621" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1625" font-size="11.5" fill="#57606a">epoll.c:321</text>
+<path d="M231 1629V1639H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="1643" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">initlock(&amp;epoll_table_lock) / initlock(&amp;ep_file_lock)</text>
+<path d="M231 1647V1657H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="1661" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">for i in 0..NEPOLL-1:</text>
+<line x1="405" y1="1657" x2="832" y2="1657" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1661" font-size="11.5" fill="#57606a">NEPOLL = 16</text>
+<path d="M253 1665V1675H264" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="268" y="1679" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">initlock(&amp;ep-&gt;lock, "epoll")</text>
+<line x1="478" y1="1675" x2="832" y2="1675" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1679" font-size="11.5" fill="#57606a">自旋锁</text>
+<path d="M253 1683V1693H264" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="268" y="1697" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">init_waitqueue_head(&amp;ep-&gt;pollwq)</text>
+<line x1="506" y1="1693" x2="832" y2="1693" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1697" font-size="11.5" fill="#57606a">给 poll(epfd) 用</text>
+<path d="M253 1701V1711H264" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="268" y="1715" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_init(&amp;ep-&gt;mtx, "epoll mtx")</text>
+<line x1="514" y1="1711" x2="832" y2="1711" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1715" font-size="11.5" fill="#57606a">睡眠锁</text>
+<rect x="40" y="1753" width="1320" height="450" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="1778" r="14" fill="#0969da"/>
+<text x="68" y="1783" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">1</text>
+<text x="94" y="1777" font-size="15" fill="#24292f" font-weight="bold">epoll_create：占一个静态槽，配一个 file</text>
+<text x="1345" y="1777" font-size="12" fill="#9a6700" text-anchor="end">锁：epoll_table_lock · ep-&gt;lock · ftable.lock</text>
+<text x="94" y="1797" font-size="12" fill="#0969da">用户进程 → epolls[i]</text>
+<text x="94" y="1817" font-size="12.5" fill="#24292f">epollalloc 持 epoll_table_lock，逐个看 used；找到空槽后清空树和就绪表，gen 加 1（让还睡在旧实例上的 epoll_wait 知道换了主人）。file 的 f_op 换成 epoll_file_ops，于是 epfd 自己也能被 poll，</text>
+<text x="94" y="1836" font-size="12.5" fill="#24292f">也能在 close 时收尾。</text>
+<text x="94" y="1867" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="1867" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epoll_create()</text>
+<line x1="289" y1="1863" x2="832" y2="1863" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1867" font-size="11.5" fill="#57606a">用户进程</text>
+<path d="M187 1871V1881H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="1885" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sys_epoll_create</text>
+<line x1="325" y1="1881" x2="832" y2="1881" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1885" font-size="11.5" fill="#57606a">sysfile.c:574</text>
+<path d="M209 1889V1899H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="1903" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollalloc()</text>
+<line x1="318" y1="1899" x2="832" y2="1899" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1903" font-size="11.5" fill="#57606a">epoll.c:333，持 epoll_table_lock</text>
+<path d="M231 1907V1917H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="1921" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;ep-&gt;lock); if(!ep-&gt;used)</text>
+<line x1="492" y1="1917" x2="832" y2="1917" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1921" font-size="11.5" fill="#57606a">逐个槽看</text>
+<path d="M231 1925V1935H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="1939" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">used = 1; gen++; rbr = RB_ROOT</text>
+<path d="M231 1943V1953H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="1957" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">list_init(&amp;rdllist); nready = timed_waiters = 0</text>
+<path d="M209 1961V1971H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="1975" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">filealloc(); f-&gt;type = FD_EPOLL</text>
+<line x1="455" y1="1971" x2="832" y2="1971" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1975" font-size="11.5" fill="#57606a">ftable.lock</text>
+<path d="M209 1979V1989H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="1993" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollfile_setup(f, ep)</text>
+<line x1="390" y1="1989" x2="832" y2="1989" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="1993" font-size="11.5" fill="#57606a">epoll.c:314</text>
+<path d="M231 1997V2007H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="2011" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">f-&gt;epoll = ep; f-&gt;f_op = &amp;epoll_file_ops</text>
+<line x1="542" y1="2007" x2="832" y2="2007" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2011" font-size="11.5" fill="#57606a">.poll / .release</text>
+<path d="M209 2015V2025H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2029" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">fdalloc(f)</text>
+<line x1="304" y1="2025" x2="832" y2="2025" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2029" font-size="11.5" fill="#57606a">返回 epfd</text>
+<text x="94" y="2061" font-size="12.5" fill="#bc4c00" font-weight="bold">数据结构</text>
+<text x="180" y="2061" font-size="12.5" fill="#bc4c00" font-weight="bold">▸ struct epoll（epolls[i]，.bss）</text>
+<rect x="180" y="2073" width="110" height="36" rx="0" fill="#ffebe9" stroke="#57606a" stroke-width="1"/>
+<text x="235" y="2089" font-size="11.5" fill="#24292f" text-anchor="middle">lock</text>
+<text x="235" y="2103" font-size="9.5" fill="#57606a" text-anchor="middle">spinlock</text>
+<rect x="290" y="2073" width="110" height="36" rx="0" fill="#fff8c5" stroke="#57606a" stroke-width="1"/>
+<text x="345" y="2089" font-size="11.5" fill="#24292f" text-anchor="middle">mtx</text>
+<text x="345" y="2103" font-size="9.5" fill="#57606a" text-anchor="middle">mutex</text>
+<rect x="400" y="2073" width="60" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
+<text x="430" y="2089" font-size="11.5" fill="#24292f" text-anchor="middle">used</text>
+<text x="430" y="2103" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
+<rect x="460" y="2073" width="60" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
+<text x="490" y="2089" font-size="11.5" fill="#24292f" text-anchor="middle">gen</text>
+<text x="490" y="2103" font-size="9.5" fill="#57606a" text-anchor="middle">uint</text>
+<rect x="520" y="2073" width="90" height="36" rx="0" fill="#dafbe1" stroke="#57606a" stroke-width="1"/>
+<text x="565" y="2089" font-size="11.5" fill="#24292f" text-anchor="middle">rbr</text>
+<text x="565" y="2103" font-size="9.5" fill="#57606a" text-anchor="middle">rb_root</text>
+<rect x="610" y="2073" width="70" height="36" rx="0" fill="#dafbe1" stroke="#57606a" stroke-width="1"/>
+<text x="645" y="2089" font-size="11.5" fill="#24292f" text-anchor="middle">nitems</text>
+<text x="645" y="2103" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
+<rect x="680" y="2073" width="100" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
+<text x="730" y="2089" font-size="11.5" fill="#24292f" text-anchor="middle">rdllist</text>
+<text x="730" y="2103" font-size="9.5" fill="#57606a" text-anchor="middle">list_head</text>
+<rect x="780" y="2073" width="70" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
+<text x="815" y="2089" font-size="11.5" fill="#24292f" text-anchor="middle">nready</text>
+<text x="815" y="2103" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
+<rect x="850" y="2073" width="110" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
+<text x="905" y="2089" font-size="11.5" fill="#24292f" text-anchor="middle">timed_waiters</text>
+<text x="905" y="2103" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
+<rect x="960" y="2073" width="140" height="36" rx="0" fill="#fbefff" stroke="#57606a" stroke-width="1"/>
+<text x="1030" y="2089" font-size="11.5" fill="#24292f" text-anchor="middle">pollwq</text>
+<text x="1030" y="2103" font-size="9.5" fill="#57606a" text-anchor="middle">wait_queue_head</text>
+<text x="180" y="2129" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">used / gen</text>
+<text x="310" y="2129" font-size="11.5" fill="#24292f">槽是否占用；每次分配 gen + 1</text>
+<text x="770" y="2129" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">rbr / nitems</text>
+<text x="900" y="2129" font-size="11.5" fill="#24292f">红黑树：所有 epitem，按 (file, fd)</text>
+<text x="180" y="2147" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">rdllist / nready</text>
+<text x="310" y="2147" font-size="11.5" fill="#24292f">就绪表：可能有事件的 epitem</text>
+<text x="770" y="2147" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">timed_waiters</text>
+<text x="900" y="2147" font-size="11.5" fill="#24292f">带超时睡着的 epoll_wait 数</text>
+<text x="180" y="2165" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">pollwq</text>
+<text x="310" y="2165" font-size="11.5" fill="#24292f">epfd 被 poll 时挂在这里（步骤 11）</text>
+<rect x="40" y="2217" width="1320" height="540" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="2242" r="14" fill="#0969da"/>
+<text x="68" y="2247" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">2</text>
+<text x="94" y="2241" font-size="15" fill="#24292f" font-weight="bold">epoll_ctl(ADD)：建 epitem，挂到四个地方</text>
+<text x="1345" y="2241" font-size="12" fill="#9a6700" text-anchor="end">锁：💤 ep-&gt;mtx · ep_file_lock · c-&gt;lock · wq-&gt;lock · ep-&gt;lock</text>
+<text x="94" y="2261" font-size="12" fill="#0969da">用户进程 → epoll 实例 → tcp_pollwq[i]</text>
+<text x="94" y="2281" font-size="12.5" fill="#24292f">先在红黑树上查重，再 kmalloc 一个 epitem，依次挂上：① 红黑树、文件哈希、② 被监视文件的等待队列（通过它自己的 .poll 和 poll_wait 挂上）、③ 就绪表（先排一次，让下次 epoll_wait 看一眼当前状态）。</text>
+<text x="94" y="2300" font-size="12.5" fill="#24292f">挂 ② 时 epoll 并不认识 TCP，只是调用 filepoll，由 net_tcp_poll 告诉它队列在哪。</text>
+<text x="94" y="2331" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="2331" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sys_epoll_ctl</text>
+<line x1="282" y1="2327" x2="832" y2="2327" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2331" font-size="11.5" fill="#57606a">sysfile.c:596，copyin ev，fdget(fd)</text>
+<path d="M187 2335V2345H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="2349" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollctl(ep, ADD, fd, file, &amp;ev)</text>
+<line x1="440" y1="2345" x2="832" y2="2345" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2349" font-size="11.5" fill="#57606a">epoll.c:434</text>
+<path d="M209 2353V2363H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2367" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_lock(&amp;ep-&gt;mtx)</text>
+<line x1="376" y1="2363" x2="832" y2="2363" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2367" font-size="11.5" fill="#57606a">💤 整个 ctl 期间持有</text>
+<path d="M209 2371V2381H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2385" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_find(ep, file, fd)</text>
+<line x1="383" y1="2381" x2="832" y2="2381" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2385" font-size="11.5" fill="#57606a">:218，ep_cmp 比 (file 地址, fd)</text>
+<path d="M209 2389V2399H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2403" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">it = kmalloc(sizeof(struct epitem))</text>
+<line x1="484" y1="2399" x2="832" y2="2399" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2403" font-size="11.5" fill="#57606a">内核堆</text>
+<path d="M209 2407V2417H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2421" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_rb_insert(ep, it)</text>
+<line x1="376" y1="2417" x2="832" y2="2417" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2421" font-size="11.5" fill="#57606a">① rbn 进红黑树</text>
+<path d="M209 2425V2435H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2439" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">file_link(it)</text>
+<line x1="326" y1="2435" x2="832" y2="2435" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2439" font-size="11.5" fill="#57606a">持 ep_file_lock，挂文件哈希</text>
+<path d="M209 2443V2453H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2457" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_attach(it)</text>
+<line x1="326" y1="2453" x2="832" y2="2453" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2457" font-size="11.5" fill="#57606a">:193，wait.func = ep_poll_callback</text>
+<path d="M231 2461V2471H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="2475" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">filepoll(file, events, &amp;pq.pt)</text>
+<line x1="470" y1="2471" x2="832" y2="2471" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2475" font-size="11.5" fill="#57606a">file.c:314，pt.qproc 有值</text>
+<path d="M253 2479V2489H264" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="268" y="2493" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">socket_poll → net_tcp_poll</text>
+<line x1="463" y1="2489" x2="832" y2="2489" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2493" font-size="11.5" fill="#57606a">net.c:1490，持 c-&gt;lock</text>
+<path d="M275 2497V2507H286" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="290" y="2511" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">poll_wait(f, &amp;tcp_pollwq[i], pt)</text>
+<line x1="528" y1="2507" x2="832" y2="2507" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2511" font-size="11.5" fill="#57606a">驱动交出自己的队列</text>
+<path d="M297 2515V2525H308" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="312" y="2529" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_ptable_queue_proc</text>
+<line x1="464" y1="2525" x2="832" y2="2525" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2529" font-size="11.5" fill="#57606a">epoll.c:177</text>
+<path d="M319 2533V2543H330" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="334" y="2547" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">add_wait_queue(wq, &amp;it-&gt;wait)</text>
+<line x1="551" y1="2543" x2="832" y2="2543" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2547" font-size="11.5" fill="#57606a">② 持 wq-&gt;lock 挂上</text>
+<path d="M209 2551V2561H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2565" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_queue_locked(ep, it)</text>
+<line x1="398" y1="2561" x2="832" y2="2561" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2565" font-size="11.5" fill="#57606a">③ 持 ep-&gt;lock，先排一次</text>
+<path d="M209 2569V2579H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2583" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_unlock(&amp;ep-&gt;mtx)</text>
+<text x="94" y="2615" font-size="12.5" fill="#bc4c00" font-weight="bold">数据结构</text>
+<text x="180" y="2615" font-size="12.5" fill="#bc4c00" font-weight="bold">▸ struct epitem（kmalloc，内核堆）</text>
+<rect x="180" y="2627" width="100" height="36" rx="0" fill="#dafbe1" stroke="#57606a" stroke-width="1"/>
+<text x="230" y="2643" font-size="11.5" fill="#24292f" text-anchor="middle">rbn ①</text>
+<text x="230" y="2657" font-size="9.5" fill="#57606a" text-anchor="middle">rb_node</text>
+<rect x="280" y="2627" width="100" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
+<text x="330" y="2643" font-size="11.5" fill="#24292f" text-anchor="middle">rdllink ③</text>
+<text x="330" y="2657" font-size="9.5" fill="#57606a" text-anchor="middle">list_head</text>
+<rect x="380" y="2627" width="70" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
+<text x="415" y="2643" font-size="11.5" fill="#24292f" text-anchor="middle">on_ready</text>
+<text x="415" y="2657" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
+<rect x="450" y="2627" width="110" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
+<text x="505" y="2643" font-size="11.5" fill="#24292f" text-anchor="middle">hnext/hpprev</text>
+<text x="505" y="2657" font-size="9.5" fill="#57606a" text-anchor="middle">哈希链</text>
+<rect x="560" y="2627" width="150" height="36" rx="0" fill="#ffebe9" stroke="#57606a" stroke-width="1"/>
+<text x="635" y="2643" font-size="11.5" fill="#24292f" text-anchor="middle">wait ②</text>
+<text x="635" y="2657" font-size="9.5" fill="#57606a" text-anchor="middle">wait_queue_entry</text>
+<rect x="710" y="2627" width="70" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
+<text x="745" y="2643" font-size="11.5" fill="#24292f" text-anchor="middle">ep</text>
+<text x="745" y="2657" font-size="9.5" fill="#57606a" text-anchor="middle">epoll*</text>
+<rect x="780" y="2627" width="70" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
+<text x="815" y="2643" font-size="11.5" fill="#24292f" text-anchor="middle">file</text>
+<text x="815" y="2657" font-size="9.5" fill="#57606a" text-anchor="middle">file*</text>
+<rect x="850" y="2627" width="50" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
+<text x="875" y="2643" font-size="11.5" fill="#24292f" text-anchor="middle">fd</text>
+<text x="875" y="2657" font-size="9.5" fill="#57606a" text-anchor="middle">int</text>
+<rect x="900" y="2627" width="70" height="36" rx="0" fill="#fff8c5" stroke="#57606a" stroke-width="1"/>
+<text x="935" y="2643" font-size="11.5" fill="#24292f" text-anchor="middle">events</text>
+<text x="935" y="2657" font-size="9.5" fill="#57606a" text-anchor="middle">uint32</text>
+<rect x="970" y="2627" width="70" height="36" rx="0" fill="#fff8c5" stroke="#57606a" stroke-width="1"/>
+<text x="1005" y="2643" font-size="11.5" fill="#24292f" text-anchor="middle">data</text>
+<text x="1005" y="2657" font-size="9.5" fill="#57606a" text-anchor="middle">uint64</text>
+<text x="180" y="2683" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">rbn</text>
+<text x="310" y="2683" font-size="11.5" fill="#24292f">① 挂在 ep-&gt;rbr；查找和去重</text>
+<text x="770" y="2683" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">wait</text>
+<text x="900" y="2683" font-size="11.5" fill="#24292f">② 挂在 tcp_pollwq[i]；func 回调</text>
+<text x="180" y="2701" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">rdllink</text>
+<text x="310" y="2701" font-size="11.5" fill="#24292f">③ 挂在 ep-&gt;rdllist；on_ready 标记</text>
+<text x="770" y="2701" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">hnext</text>
+<text x="900" y="2701" font-size="11.5" fill="#24292f">文件哈希；close 时反查实例</text>
+<text x="180" y="2719" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">file</text>
+<text x="310" y="2719" font-size="11.5" fill="#24292f">不持引用，靠 fileclose 回调清理</text>
+<text x="770" y="2719" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">events/data</text>
+<text x="900" y="2719" font-size="11.5" fill="#24292f">用户的 ev，原样还给用户</text>
+<rect x="40" y="2771" width="1320" height="330" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="2796" r="14" fill="#0969da"/>
+<text x="68" y="2801" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">3</text>
+<text x="94" y="2795" font-size="15" fill="#24292f" font-weight="bold">epoll_wait：没有就绪项，放开 mtx 睡下</text>
+<text x="1345" y="2795" font-size="12" fill="#9a6700" text-anchor="end">锁：💤 ep-&gt;mtx（睡前放开）· ep-&gt;lock</text>
+<text x="94" y="2815" font-size="12" fill="#0969da">用户进程 → sleep(ep)</text>
+<text x="94" y="2835" font-size="12.5" fill="#24292f">rdllist 为空，又不是 timeout = 0，就睡。睡前先放开 ep-&gt;mtx，让别的线程的 epoll_ctl、close 能进来。xv6 的 epoll_wait 没有等待队列，sleep 的通道就是实例地址 ep；醒来后要重新检查 used 和 gen，</text>
+<text x="94" y="2854" font-size="12.5" fill="#24292f">实例可能已经被关掉或换了主人。</text>
+<text x="94" y="2885" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="2885" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sys_epoll_wait</text>
+<line x1="289" y1="2881" x2="832" y2="2881" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2885" font-size="11.5" fill="#57606a">sysfile.c:618</text>
+<path d="M187 2889V2899H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="2903" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollwait(ep, evs, 64, -1)</text>
+<line x1="397" y1="2899" x2="832" y2="2899" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2903" font-size="11.5" fill="#57606a">epoll.c:509</text>
+<path d="M209 2907V2917H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2921" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_lock(&amp;ep-&gt;mtx); gen = ep-&gt;gen</text>
+<path d="M209 2925V2935H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2939" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">budget = nready = 0</text>
+<line x1="369" y1="2935" x2="832" y2="2935" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2939" font-size="11.5" fill="#57606a">没有可取的</text>
+<path d="M209 2943V2953H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2957" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">timeout == 0 ? return 0</text>
+<line x1="398" y1="2953" x2="832" y2="2953" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2957" font-size="11.5" fill="#57606a">不等就直接返回</text>
+<path d="M209 2961V2971H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2975" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_unlock(&amp;ep-&gt;mtx)</text>
+<line x1="390" y1="2971" x2="832" y2="2971" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2975" font-size="11.5" fill="#57606a">睡前放开</text>
+<path d="M209 2979V2989H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="2993" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;ep-&gt;lock); timed_waiters++</text>
+<line x1="484" y1="2989" x2="832" y2="2989" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="2993" font-size="11.5" fill="#57606a">只在有超时时 ++</text>
+<path d="M209 2997V3007H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="3011" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">for(;;) 检查 used / gen / nready / killed / 超时</text>
+<path d="M231 3015V3025H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="3029" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sleep(ep, &amp;ep-&gt;lock)</text>
+<line x1="398" y1="3025" x2="832" y2="3025" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3029" font-size="11.5" fill="#57606a">通道 = ep 的地址</text>
+<rect x="94" y="3051" width="1250" height="32" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="108" y="3069" font-size="12" fill="#1a7f37">叫醒它的有三个地方：步骤 5 的 wakeup(ep)（有事件）、步骤 7 的定时器（超时）、步骤 10 的 epollclose（实例被关）。</text>
+<rect x="40" y="3115" width="1320" height="330" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="3140" r="14" fill="#0969da"/>
+<text x="68" y="3145" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">4</text>
+<text x="94" y="3139" font-size="15" fill="#24292f" font-weight="bold">包到达：kworker 改连接状态，叫等待队列</text>
+<text x="1345" y="3139" font-size="12" fill="#9a6700" text-anchor="end">锁：c-&gt;lock</text>
+<text x="94" y="3159" font-size="12" fill="#0969da">网卡 → 网络 kworker → tcp_connections[i] → tcp_pollwq[i]</text>
+<text x="94" y="3179" font-size="12.5" fill="#24292f">网卡中断只把工作排进工作队列，协议栈在 kworker 线程里跑。tcp_rx 持 c-&gt;lock 改 rxlen / state / aq_count，凡是等待者可能关心的变化都调 tcp_wake_poll。net.c 里共有 14 处调用：tcp_rx 的各个分</text>
+<text x="94" y="3198" font-size="12.5" fill="#24292f">支、net_tcp_tick 的重传超时，以及 accept / read / write / close 系统调用本身。</text>
+<text x="94" y="3229" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="3229" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">dwc2 IRQ → schedule_work(&amp;cdc_rx_work)</text>
+<line x1="462" y1="3225" x2="832" y2="3225" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3229" font-size="11.5" fill="#57606a">dwc2.c:2174</text>
+<path d="M187 3233V3243H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="3247" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">dwc2_cdc_rx_work → dwc2_cdc_poll</text>
+<line x1="440" y1="3243" x2="832" y2="3243" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3247" font-size="11.5" fill="#57606a">system_wq 线程</text>
+<path d="M209 3251V3261H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="3265" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">usbnet_rx(packet, len)</text>
+<line x1="390" y1="3261" x2="832" y2="3261" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3265" font-size="11.5" fill="#57606a">usbnet.c:130</text>
+<path d="M231 3269V3279H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="3283" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">net_rx_dev(dev, packet, len)</text>
+<line x1="456" y1="3279" x2="832" y2="3279" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3283" font-size="11.5" fill="#57606a">net.c:1250</text>
+<path d="M253 3287V3297H264" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="268" y="3301" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">tcp_rx(dev, eth, ip, …)</text>
+<line x1="442" y1="3297" x2="832" y2="3297" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3301" font-size="11.5" fill="#57606a">net.c:603</text>
+<path d="M275 3305V3315H286" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="290" y="3319" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;c-&gt;lock)</text>
+<path d="M275 3323V3333H286" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="290" y="3337" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">改 c-&gt;rxlen / state / aq_count</text>
+<path d="M275 3341V3351H286" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="290" y="3355" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">tcp_wake_poll(c)</text>
+<line x1="413" y1="3351" x2="832" y2="3351" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3355" font-size="11.5" fill="#57606a">net.c:120 → 步骤 5</text>
+<path d="M275 3359V3369H286" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="290" y="3373" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">release(&amp;c-&gt;lock)</text>
+<rect x="94" y="3395" width="1250" height="32" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="108" y="3413" font-size="12" fill="#1a7f37">Wi-Fi 走 brcmf0_wq：brcmf_napi_poll → net_rx_dev → tcp_rx；重传走 net_wq：net_tcp_tick → tcp_wake_poll。</text>
+<rect x="40" y="3459" width="1320" height="450" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="3484" r="14" fill="#0969da"/>
+<text x="68" y="3489" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">5</text>
+<text x="94" y="3483" font-size="15" fill="#24292f" font-weight="bold">wake_up_poll → ep_poll_callback：驱动叫回 epoll</text>
+<text x="1345" y="3483" font-size="12" fill="#9a6700" text-anchor="end">锁：c-&gt;lock → wq-&gt;lock → ep-&gt;lock → ep-&gt;pollwq.lock</text>
+<text x="94" y="3503" font-size="12" fill="#0969da">tcp_pollwq[i] → epoll 实例 → 叫醒进程 1</text>
+<text x="94" y="3523" font-size="12.5" fill="#24292f">wake_up_poll 不知道队列上是谁，只是挨个调用每一项的 func。epitem.wait 的 func 是 ep_poll_callback：它从 e-&gt;private 拿回 epitem，再从 it-&gt;ep 拿回实例，把 epitem 放进就绪表尾部，然后</text>
+<text x="94" y="3542" font-size="12.5" fill="#24292f">wakeup(ep)。整个过程不查红黑树。</text>
+<text x="94" y="3573" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="3573" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">tcp_wake_poll(c)</text>
+<line x1="303" y1="3569" x2="832" y2="3569" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3573" font-size="11.5" fill="#57606a">net.c:120，kworker 里</text>
+<path d="M187 3577V3587H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="3591" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">wake_up_poll(&amp;tcp_pollwq[i])</text>
+<line x1="412" y1="3587" x2="832" y2="3587" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3591" font-size="11.5" fill="#57606a">poll.c:62，持 wq-&gt;lock</text>
+<path d="M209 3595V3605H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="3609" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">for each e on wq: e-&gt;func(e)</text>
+<line x1="434" y1="3605" x2="832" y2="3605" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3609" font-size="11.5" fill="#57606a">每一项都调</text>
+<path d="M231 3613V3623H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="3627" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_poll_callback(e)</text>
+<line x1="391" y1="3623" x2="832" y2="3623" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3627" font-size="11.5" fill="#57606a">epoll.c:161</text>
+<path d="M253 3631V3641H264" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="268" y="3645" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">it = e-&gt;private; ep = it-&gt;ep</text>
+<line x1="478" y1="3641" x2="832" y2="3641" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3645" font-size="11.5" fill="#57606a">不查树</text>
+<path d="M253 3649V3659H264" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="268" y="3663" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;ep-&gt;lock)</text>
+<line x1="406" y1="3659" x2="832" y2="3659" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3663" font-size="11.5" fill="#57606a">只能拿自旋锁</text>
+<path d="M253 3667V3677H264" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="268" y="3681" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_queue_locked(ep, it)</text>
+<line x1="442" y1="3677" x2="832" y2="3677" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3681" font-size="11.5" fill="#57606a">epoll.c:134</text>
+<path d="M275 3685V3695H286" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="290" y="3699" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">list_add(&amp;it-&gt;rdllink, rdllist 尾)</text>
+<line x1="540" y1="3695" x2="832" y2="3695" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3699" font-size="11.5" fill="#57606a">已在表上就跳过</text>
+<path d="M275 3703V3713H286" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="290" y="3717" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">wakeup(ep)</text>
+<line x1="370" y1="3713" x2="832" y2="3713" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3717" font-size="11.5" fill="#57606a">叫醒步骤 3 睡着的进程</text>
+<path d="M275 3721V3731H286" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="290" y="3735" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">wake_up_poll(&amp;ep-&gt;pollwq)</text>
+<line x1="478" y1="3731" x2="832" y2="3731" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3735" font-size="11.5" fill="#57606a">有人 poll(epfd) → 步骤 11</text>
+<path d="M231 3739V3749H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="3753" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">pollwake(e)</text>
+<line x1="333" y1="3749" x2="832" y2="3749" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="3753" font-size="11.5" fill="#57606a">若这一项是 poll() 的 entry</text>
+<text x="94" y="3785" font-size="12.5" fill="#bc4c00" font-weight="bold">数据结构</text>
+<text x="180" y="3785" font-size="12.5" fill="#bc4c00" font-weight="bold">▸ struct wait_queue_entry（epitem 里的 wait 字段）</text>
+<rect x="180" y="3797" width="190" height="36" rx="0" fill="#ffebe9" stroke="#57606a" stroke-width="1"/>
+<text x="275" y="3813" font-size="11.5" fill="#24292f" text-anchor="middle">func</text>
+<text x="275" y="3827" font-size="9.5" fill="#57606a" text-anchor="middle">= ep_poll_callback</text>
+<rect x="370" y="3797" width="150" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
+<text x="445" y="3813" font-size="11.5" fill="#24292f" text-anchor="middle">private</text>
+<text x="445" y="3827" font-size="9.5" fill="#57606a" text-anchor="middle">= it（epitem）</text>
+<rect x="520" y="3797" width="160" height="36" rx="0" fill="#fbefff" stroke="#57606a" stroke-width="1"/>
+<text x="600" y="3813" font-size="11.5" fill="#24292f" text-anchor="middle">head</text>
+<text x="600" y="3827" font-size="9.5" fill="#57606a" text-anchor="middle">= &amp;tcp_pollwq[i]</text>
+<rect x="680" y="3797" width="120" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
+<text x="740" y="3813" font-size="11.5" fill="#24292f" text-anchor="middle">link</text>
+<text x="740" y="3827" font-size="9.5" fill="#57606a" text-anchor="middle">list_head</text>
+<text x="180" y="3853" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">func</text>
+<text x="310" y="3853" font-size="11.5" fill="#24292f">wake_up_poll 调的就是它</text>
+<text x="770" y="3853" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">private</text>
+<text x="900" y="3853" font-size="11.5" fill="#24292f">回调里拿回 epitem，再到 ep</text>
+<text x="180" y="3871" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">head</text>
+<text x="310" y="3871" font-size="11.5" fill="#24292f">挂在哪条队列；0 = 没挂</text>
+<text x="770" y="3871" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">link</text>
+<text x="900" y="3871" font-size="11.5" fill="#24292f">链在 wq-&gt;list 上</text>
+<rect x="40" y="3923" width="1320" height="414" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="3948" r="14" fill="#0969da"/>
+<text x="68" y="3953" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">6</text>
+<text x="94" y="3947" font-size="15" fill="#24292f" font-weight="bold">epoll_wait 醒来：只对就绪项再问一次</text>
+<text x="1345" y="3947" font-size="12" fill="#9a6700" text-anchor="end">锁：💤 ep-&gt;mtx · ep-&gt;lock · c-&gt;lock</text>
+<text x="94" y="3967" font-size="12" fill="#0969da">epoll 实例 → 用户进程（并查询 tcp_connections[i]）</text>
+<text x="94" y="3987" font-size="12.5" fill="#24292f">醒来后重新拿 mtx，确认实例没换主人。budget = nready：每个就绪项最多看一次。逐个从 rdllist 头取下，用 filepoll(…, 0) 问它现在的状态：pt = 0，所以 poll_wait 什么都不做，不会重复挂队列。没设</text>
+<text x="94" y="4006" font-size="12.5" fill="#24292f">EPOLLET 的项有事件就放回表尾，这就是水平触发。</text>
+<text x="94" y="4037" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="4037" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sleep(ep) 返回</text>
+<line x1="284" y1="4033" x2="832" y2="4033" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4037" font-size="11.5" fill="#57606a">nready &gt; 0</text>
+<path d="M187 4041V4051H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4055" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">release(&amp;ep-&gt;lock); mutex_lock(&amp;ep-&gt;mtx)</text>
+<line x1="498" y1="4051" x2="832" y2="4051" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4055" font-size="11.5" fill="#57606a">检查 used / gen</text>
+<path d="M187 4059V4069H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4073" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">budget = ep-&gt;nready</text>
+<line x1="347" y1="4069" x2="832" y2="4069" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4073" font-size="11.5" fill="#57606a">每项最多看一次</text>
+<path d="M187 4077V4087H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4091" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">it = rdllist 头; ep_unqueue_locked</text>
+<line x1="452" y1="4087" x2="832" y2="4087" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4091" font-size="11.5" fill="#57606a">epoll.c:146</text>
+<path d="M187 4095V4105H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4109" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">filepoll(it-&gt;file, it-&gt;events, 0)</text>
+<line x1="448" y1="4105" x2="832" y2="4105" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4109" font-size="11.5" fill="#57606a">pt = 0：只问不挂</text>
+<path d="M209 4113V4123H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="4127" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">socket_poll → net_tcp_poll</text>
+<line x1="419" y1="4123" x2="832" y2="4123" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4127" font-size="11.5" fill="#57606a">持 c-&gt;lock 读状态</text>
+<path d="M187 4131V4141H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4145" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">out[nout++] = {current, it-&gt;data}</text>
+<line x1="448" y1="4141" x2="832" y2="4141" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4145" font-size="11.5" fill="#57606a">有事件才记</text>
+<path d="M187 4149V4159H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4163" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">nout == 16 ? copyout 一批</text>
+<line x1="385" y1="4159" x2="832" y2="4159" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4163" font-size="11.5" fill="#57606a">EP_BATCH = 16</text>
+<path d="M187 4167V4177H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4181" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">!(events &amp; EPOLLET) ? ep_queue_locked</text>
+<line x1="476" y1="4177" x2="832" y2="4177" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4181" font-size="11.5" fill="#57606a">放回表尾：水平触发</text>
+<path d="M187 4185V4195H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4199" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">copyout 剩余; mutex_unlock; return total</text>
+<text x="94" y="4231" font-size="12.5" fill="#bc4c00" font-weight="bold">数据结构</text>
+<text x="180" y="4231" font-size="12.5" fill="#bc4c00" font-weight="bold">▸ struct epoll_event（copyout 给用户，16 B）</text>
+<rect x="180" y="4243" width="130" height="36" rx="0" fill="#fff8c5" stroke="#57606a" stroke-width="1"/>
+<text x="245" y="4259" font-size="11.5" fill="#24292f" text-anchor="middle">events</text>
+<text x="245" y="4273" font-size="9.5" fill="#57606a" text-anchor="middle">uint32</text>
+<rect x="310" y="4243" width="100" height="36" rx="0" fill="#f6f8fa" stroke="#57606a" stroke-width="1"/>
+<text x="360" y="4259" font-size="11.5" fill="#24292f" text-anchor="middle">pad</text>
+<text x="360" y="4273" font-size="9.5" fill="#57606a" text-anchor="middle">uint32</text>
+<rect x="410" y="4243" width="260" height="36" rx="0" fill="#ddf4ff" stroke="#57606a" stroke-width="1"/>
+<text x="540" y="4259" font-size="11.5" fill="#24292f" text-anchor="middle">data</text>
+<text x="540" y="4273" font-size="9.5" fill="#57606a" text-anchor="middle">epoll_data_t（u64）</text>
+<text x="180" y="4299" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">events</text>
+<text x="310" y="4299" font-size="11.5" fill="#24292f">net_tcp_poll 返回的位</text>
+<text x="770" y="4299" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">data</text>
+<text x="900" y="4299" font-size="11.5" fill="#24292f">ADD 时用户给的 ev.data，原样</text>
+<rect x="40" y="4351" width="1320" height="228" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="4376" r="14" fill="#0969da"/>
+<text x="68" y="4381" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">7</text>
+<text x="94" y="4375" font-size="15" fill="#24292f" font-weight="bold">定时器：让带超时的 epoll_wait 醒来检查</text>
+<text x="1345" y="4375" font-size="12" fill="#9a6700" text-anchor="end">锁：tickslock · ep-&gt;lock</text>
+<text x="94" y="4395" font-size="12" fill="#0969da">定时器中断 → epoll 实例</text>
+<text x="94" y="4415" font-size="12.5" fill="#24292f">带超时的 epoll_wait 也睡在 ep 上，没有自己的定时器。时钟中断每 tick 看一遍 16 个实例，对 timed_waiters 不为 0 的实例 wakeup(ep)；醒来的进程比较 ticks - start，到了就返回 0。超时按 100 ms</text>
+<text x="94" y="4434" font-size="12.5" fill="#24292f">向上取整。</text>
+<text x="94" y="4465" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="4465" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">clockintr()</text>
+<line x1="267" y1="4461" x2="832" y2="4461" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4465" font-size="11.5" fill="#57606a">trap.c:180，中断上下文</text>
+<path d="M187 4469V4479H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4483" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;tickslock); ticks++; wakeup(&amp;ticks)</text>
+<path d="M187 4487V4497H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4501" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epoll_timer_tick()</text>
+<line x1="340" y1="4497" x2="832" y2="4497" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4501" font-size="11.5" fill="#57606a">epoll.c:492</text>
+<path d="M209 4505V4515H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="4519" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">for i in 0..15: timed_waiters == 0 ? 跳过</text>
+<line x1="522" y1="4515" x2="832" y2="4515" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4519" font-size="11.5" fill="#57606a">不加锁偷看</text>
+<path d="M209 4523V4533H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="4537" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;ep-&gt;lock); wakeup(ep)</text>
+<path d="M187 4541V4551H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4555" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">poll_timer_tick()</text>
+<line x1="332" y1="4551" x2="832" y2="4551" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4555" font-size="11.5" fill="#57606a">poll() 的超时，另一套</text>
+<rect x="40" y="4593" width="1320" height="264" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="4618" r="14" fill="#0969da"/>
+<text x="68" y="4623" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">8</text>
+<text x="94" y="4617" font-size="15" fill="#24292f" font-weight="bold">listen / connect：给早先加的 epitem 补挂队列</text>
+<text x="1345" y="4617" font-size="12" fill="#9a6700" text-anchor="end">锁：💤 ep-&gt;mtx（16 个依次）· c-&gt;lock · wq-&gt;lock · ep-&gt;lock</text>
+<text x="94" y="4637" font-size="12" fill="#0969da">用户进程 → epoll 实例 → tcp_pollwq[i]</text>
+<text x="94" y="4657" font-size="12.5" fill="#24292f">socket 在 listen / connect 之前还没有连接，net_tcp_poll 没有队列可给，步骤 2 的 ep_attach 什么也没挂上。拿到连接后，eventpoll_attach 把所有监视这个 file 的 epitem 补挂上，并各排一次，防止</text>
+<text x="94" y="4676" font-size="12.5" fill="#24292f">中间已经就绪却没人叫。</text>
+<text x="94" y="4707" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="4707" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sys_listen / sys_connect</text>
+<line x1="361" y1="4703" x2="832" y2="4703" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4707" font-size="11.5" fill="#57606a">sysfile.c:410 / :429</text>
 <path d="M187 4711V4721H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="4725" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ff.f_op-&gt;release(&amp;ff)</text>
-<line x1="361" y1="4721" x2="832" y2="4721" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4725" font-size="11.5" fill="#57606a">file.c:134，之后才拆 file</text>
-<rect x="40" y="4763" width="1320" height="245" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="4788" r="14" fill="#0969da"/>
-<text x="68" y="4793" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">10</text>
-<text x="94" y="4787" font-size="15" fill="#24292f" font-weight="bold">close(epfd)：关掉整个实例</text>
-<text x="1345" y="4787" font-size="12" fill="#9a6700" text-anchor="end">锁：💤 ep-&gt;mtx · ep-&gt;lock</text>
-<text x="94" y="4807" font-size="12" fill="#0969da">用户进程 → epoll 实例</text>
-<text x="94" y="4827" font-size="12.5" fill="#24292f">epfd 的 f_op-&gt;release 是 epoll_file_release。epollclose 把树上的 epitem 一个个 ep_remove，再把 used 清 0 并 wakeup(ep)：还睡在这个实例上的 epoll_wait 醒来，看到 used = 0 就返回 -1。</text>
-<text x="94" y="4858" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="4858" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">fileclose(epfile)</text>
-<line x1="310" y1="4854" x2="832" y2="4854" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4858" font-size="11.5" fill="#57606a">file.c:107</text>
-<path d="M187 4862V4872H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="4876" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">eventpoll_release(epfile)</text>
-<line x1="390" y1="4872" x2="832" y2="4872" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4876" font-size="11.5" fill="#57606a">没人监视 epfd，直接返回</text>
-<path d="M187 4880V4890H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="4894" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">f_op-&gt;release = epoll_file_release</text>
-<line x1="455" y1="4890" x2="832" y2="4890" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4894" font-size="11.5" fill="#57606a">epoll.c:303</text>
-<path d="M209 4898V4908H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="4912" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollclose(ep)</text>
-<line x1="333" y1="4908" x2="832" y2="4908" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4912" font-size="11.5" fill="#57606a">epoll.c:360</text>
-<path d="M231 4916V4926H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="4930" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_lock(&amp;ep-&gt;mtx)</text>
-<path d="M231 4934V4944H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="4948" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">while(rbr.node) ep_remove(根)</text>
-<line x1="460" y1="4944" x2="832" y2="4944" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4948" font-size="11.5" fill="#57606a">同步骤 9</text>
-<path d="M231 4952V4962H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="4966" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;ep-&gt;lock); used = 0; wakeup(ep)</text>
-<line x1="542" y1="4962" x2="832" y2="4962" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="4966" font-size="11.5" fill="#57606a">睡着的 epoll_wait 返回 -1</text>
-<path d="M231 4970V4980H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="4984" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_unlock(&amp;ep-&gt;mtx)</text>
-<rect x="40" y="5022" width="1320" height="282" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
-<circle cx="68" cy="5047" r="14" fill="#0969da"/>
-<text x="68" y="5052" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">11</text>
-<text x="94" y="5046" font-size="15" fill="#24292f" font-weight="bold">另一个进程 poll(epfd)：epoll 自己也有等待队列</text>
-<text x="1345" y="5046" font-size="12" fill="#9a6700" text-anchor="end">锁：ep-&gt;lock · ep-&gt;pollwq.lock · pwq.lock</text>
-<text x="94" y="5066" font-size="12" fill="#0969da">进程 2 → epoll 实例 → 进程 2</text>
-<text x="94" y="5086" font-size="12.5" fill="#24292f">epfd 也是文件，它的 .poll 是 epoll_file_poll：把调用者的 entry 挂到 ep-&gt;pollwq，nready &gt; 0 就报 POLLIN。步骤 5 的 ep_queue_locked 最后会 wake_up_poll(&amp;ep-&gt;pollwq)，把这个 poll 叫醒。</text>
-<text x="94" y="5105" font-size="12.5" fill="#24292f">ep_attach 不给 FD_EPOLL 的文件挂队列，所以两个 epoll 互相监视时不会互相无限叫醒。</text>
-<text x="94" y="5136" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
-<text x="180" y="5136" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sys_poll</text>
-<line x1="246" y1="5132" x2="832" y2="5132" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="5136" font-size="11.5" fill="#57606a">poll.c:180，pt.qproc = __pollwait</text>
-<path d="M187 5140V5150H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="5154" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">filepoll(epfile, POLLIN, &amp;pt)</text>
-<path d="M209 5158V5168H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="5172" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epoll_file_poll</text>
-<line x1="340" y1="5168" x2="832" y2="5168" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="5172" font-size="11.5" fill="#57606a">epoll.c:289，持 ep-&gt;lock</text>
-<path d="M231 5176V5186H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="5190" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">poll_wait(f, &amp;ep-&gt;pollwq, pt) → __pollwait</text>
-<line x1="556" y1="5186" x2="832" y2="5186" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="5190" font-size="11.5" fill="#57606a">挂上 pollwake</text>
-<path d="M231 5194V5204H242" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="246" y="5208" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">nready ? POLLIN : 0</text>
-<path d="M187 5212V5222H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="5226" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sleep(&amp;pwq, &amp;pwq.lock)</text>
-<line x1="368" y1="5222" x2="832" y2="5222" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="5226" font-size="11.5" fill="#57606a">睡在自己的 pwq 上</text>
-<text x="180" y="5244" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">…步骤 5：ep_queue_locked</text>
-<path d="M187 5248V5258H198" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="202" y="5262" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">wake_up_poll(&amp;ep-&gt;pollwq)</text>
-<path d="M209 5266V5276H220" fill="none" stroke="#8c959f" stroke-width="1"/>
-<text x="224" y="5280" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">pollwake(e)</text>
-<line x1="311" y1="5276" x2="832" y2="5276" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
-<text x="840" y="5280" font-size="11.5" fill="#57606a">poll.c:117，triggered = 1，wakeup</text>
-<text x="700" y="5334" font-size="11.5" fill="#57606a" text-anchor="middle">源码：kernel/fs/epoll.c · kernel/fs/poll.c · kernel/fs/file.c · kernel/fs/sysfile.c · kernel/net/net.c · kernel/core/trap.c；生成：tools/epoll_comm_figure.py</text>
+<text x="202" y="4725" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">net_tcp_listen / net_tcp_connect</text>
+<line x1="440" y1="4721" x2="832" y2="4721" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4725" font-size="11.5" fill="#57606a">拿到 handle</text>
+<path d="M187 4729V4739H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4743" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">f-&gt;socket = handle</text>
+<path d="M187 4747V4757H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="4761" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">eventpoll_attach(f)</text>
+<line x1="347" y1="4757" x2="832" y2="4757" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4761" font-size="11.5" fill="#57606a">epoll.c:410</text>
+<path d="M209 4765V4775H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="4779" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">for i in 0..15: mutex_lock(&amp;ep-&gt;mtx)</text>
+<path d="M231 4783V4793H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="4797" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">rb_first … rb_next：it-&gt;file == f</text>
+<line x1="489" y1="4793" x2="832" y2="4793" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4797" font-size="11.5" fill="#57606a">中序遍历</text>
+<path d="M253 4801V4811H264" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="268" y="4815" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_attach(it)</text>
+<line x1="370" y1="4811" x2="832" y2="4811" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4815" font-size="11.5" fill="#57606a">这次挂得上 ②</text>
+<path d="M253 4819V4829H264" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="268" y="4833" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_queue_locked(ep, it)</text>
+<line x1="442" y1="4829" x2="832" y2="4829" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4833" font-size="11.5" fill="#57606a">③ 排一次</text>
+<rect x="40" y="4871" width="1320" height="372" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="4896" r="14" fill="#0969da"/>
+<text x="68" y="4901" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">9</text>
+<text x="94" y="4895" font-size="15" fill="#24292f" font-weight="bold">close(cfd)：拆掉监视它的 epitem</text>
+<text x="1345" y="4895" font-size="12" fill="#9a6700" text-anchor="end">锁：ftable.lock · ep_file_lock · 💤 ep-&gt;mtx · wq-&gt;lock · ep-&gt;lock</text>
+<text x="94" y="4915" font-size="12" fill="#0969da">用户进程 → epoll 实例 → tcp_pollwq[i]</text>
+<text x="94" y="4935" font-size="12.5" fill="#24292f">epoll 不持有 file 的引用，所以 file 的最后一个引用消失时，由 fileclose 回调 eventpoll_release，在 file 还完整时把它从每个实例里摘掉。先用文件哈希找到实例，再在该实例的树上按 file 地址查，</text>
+<text x="94" y="4954" font-size="12.5" fill="#24292f">ep_remove 把四处全拆掉再 kfree。</text>
+<text x="94" y="4985" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="4985" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">close(cfd) → sys_close → fileclose(f)</text>
+<line x1="454" y1="4981" x2="832" y2="4981" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="4985" font-size="11.5" fill="#57606a">file.c:107</text>
+<path d="M187 4989V4999H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="5003" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">--f-&gt;ref == 0</text>
+<line x1="304" y1="4999" x2="832" y2="4999" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5003" font-size="11.5" fill="#57606a">ftable.lock</text>
+<path d="M187 5007V5017H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="5021" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">eventpoll_release(f)</text>
+<line x1="354" y1="5017" x2="832" y2="5017" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5021" font-size="11.5" fill="#57606a">epoll.c:378</text>
+<path d="M209 5025V5035H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="5039" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_total_items == 0 ? return</text>
+<line x1="434" y1="5035" x2="832" y2="5035" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5039" font-size="11.5" fill="#57606a">没人用 epoll：快速路径</text>
+<path d="M209 5043V5053H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="5057" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_file_hash[file_bucket(f)] → ep</text>
+<line x1="470" y1="5053" x2="832" y2="5053" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5057" font-size="11.5" fill="#57606a">持 ep_file_lock</text>
+<path d="M209 5061V5071H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="5075" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_lock(&amp;ep-&gt;mtx)</text>
+<path d="M209 5079V5089H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="5093" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_find_file(ep, f)</text>
+<line x1="369" y1="5089" x2="832" y2="5089" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5093" font-size="11.5" fill="#57606a">:234，只比 file 地址</text>
+<path d="M209 5097V5107H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="5111" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_remove(ep, it)</text>
+<line x1="354" y1="5107" x2="832" y2="5107" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5111" font-size="11.5" fill="#57606a">epoll.c:267</text>
+<path d="M231 5115V5125H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="5129" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">remove_wait_queue(&amp;it-&gt;wait)</text>
+<line x1="456" y1="5125" x2="832" y2="5125" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5129" font-size="11.5" fill="#57606a">摘 ②，之后不会再被回调</text>
+<path d="M231 5133V5143H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="5147" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">file_unlink(it)</text>
+<line x1="362" y1="5143" x2="832" y2="5143" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5147" font-size="11.5" fill="#57606a">摘哈希</text>
+<path d="M231 5151V5161H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="5165" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ep_unqueue_locked(ep, it)</text>
+<line x1="434" y1="5161" x2="832" y2="5161" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5165" font-size="11.5" fill="#57606a">摘 ③</text>
+<path d="M231 5169V5179H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="5183" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">rb_erase(&amp;it-&gt;rbn, &amp;ep-&gt;rbr)</text>
+<line x1="456" y1="5179" x2="832" y2="5179" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5183" font-size="11.5" fill="#57606a">摘 ①</text>
+<path d="M231 5187V5197H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="5201" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">kfree(it)</text>
+<path d="M187 5205V5215H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="5219" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">ff.f_op-&gt;release(&amp;ff)</text>
+<line x1="361" y1="5215" x2="832" y2="5215" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5219" font-size="11.5" fill="#57606a">file.c:134，之后才拆 file</text>
+<rect x="40" y="5257" width="1320" height="245" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="5282" r="14" fill="#0969da"/>
+<text x="68" y="5287" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">10</text>
+<text x="94" y="5281" font-size="15" fill="#24292f" font-weight="bold">close(epfd)：关掉整个实例</text>
+<text x="1345" y="5281" font-size="12" fill="#9a6700" text-anchor="end">锁：💤 ep-&gt;mtx · ep-&gt;lock</text>
+<text x="94" y="5301" font-size="12" fill="#0969da">用户进程 → epoll 实例</text>
+<text x="94" y="5321" font-size="12.5" fill="#24292f">epfd 的 f_op-&gt;release 是 epoll_file_release。epollclose 把树上的 epitem 一个个 ep_remove，再把 used 清 0 并 wakeup(ep)：还睡在这个实例上的 epoll_wait 醒来，看到 used = 0 就返回 -1。</text>
+<text x="94" y="5352" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="5352" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">fileclose(epfile)</text>
+<line x1="310" y1="5348" x2="832" y2="5348" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5352" font-size="11.5" fill="#57606a">file.c:107</text>
+<path d="M187 5356V5366H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="5370" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">eventpoll_release(epfile)</text>
+<line x1="390" y1="5366" x2="832" y2="5366" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5370" font-size="11.5" fill="#57606a">没人监视 epfd，直接返回</text>
+<path d="M187 5374V5384H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="5388" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">f_op-&gt;release = epoll_file_release</text>
+<line x1="455" y1="5384" x2="832" y2="5384" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5388" font-size="11.5" fill="#57606a">epoll.c:303</text>
+<path d="M209 5392V5402H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="5406" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollclose(ep)</text>
+<line x1="333" y1="5402" x2="832" y2="5402" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5406" font-size="11.5" fill="#57606a">epoll.c:360</text>
+<path d="M231 5410V5420H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="5424" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_lock(&amp;ep-&gt;mtx)</text>
+<path d="M231 5428V5438H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="5442" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">while(rbr.node) ep_remove(根)</text>
+<line x1="460" y1="5438" x2="832" y2="5438" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5442" font-size="11.5" fill="#57606a">同步骤 9</text>
+<path d="M231 5446V5456H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="5460" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;ep-&gt;lock); used = 0; wakeup(ep)</text>
+<line x1="542" y1="5456" x2="832" y2="5456" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5460" font-size="11.5" fill="#57606a">睡着的 epoll_wait 返回 -1</text>
+<path d="M231 5464V5474H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="5478" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_unlock(&amp;ep-&gt;mtx)</text>
+<rect x="40" y="5516" width="1320" height="282" rx="8" fill="#fff" stroke="#8c959f" stroke-width="1"/>
+<circle cx="68" cy="5541" r="14" fill="#0969da"/>
+<text x="68" y="5546" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">11</text>
+<text x="94" y="5540" font-size="15" fill="#24292f" font-weight="bold">另一个进程 poll(epfd)：epoll 自己也有等待队列</text>
+<text x="1345" y="5540" font-size="12" fill="#9a6700" text-anchor="end">锁：ep-&gt;lock · ep-&gt;pollwq.lock · pwq.lock</text>
+<text x="94" y="5560" font-size="12" fill="#0969da">进程 2 → epoll 实例 → 进程 2</text>
+<text x="94" y="5580" font-size="12.5" fill="#24292f">epfd 也是文件，它的 .poll 是 epoll_file_poll：把调用者的 entry 挂到 ep-&gt;pollwq，nready &gt; 0 就报 POLLIN。步骤 5 的 ep_queue_locked 最后会 wake_up_poll(&amp;ep-&gt;pollwq)，把这个 poll 叫醒。</text>
+<text x="94" y="5599" font-size="12.5" fill="#24292f">ep_attach 不给 FD_EPOLL 的文件挂队列，所以两个 epoll 互相监视时不会互相无限叫醒。</text>
+<text x="94" y="5630" font-size="12.5" fill="#0969da" font-weight="bold">函数</text>
+<text x="180" y="5630" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sys_poll</text>
+<line x1="246" y1="5626" x2="832" y2="5626" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5630" font-size="11.5" fill="#57606a">poll.c:180，pt.qproc = __pollwait</text>
+<path d="M187 5634V5644H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="5648" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">filepoll(epfile, POLLIN, &amp;pt)</text>
+<path d="M209 5652V5662H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="5666" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">epoll_file_poll</text>
+<line x1="340" y1="5662" x2="832" y2="5662" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5666" font-size="11.5" fill="#57606a">epoll.c:289，持 ep-&gt;lock</text>
+<path d="M231 5670V5680H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="5684" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">poll_wait(f, &amp;ep-&gt;pollwq, pt) → __pollwait</text>
+<line x1="556" y1="5680" x2="832" y2="5680" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5684" font-size="11.5" fill="#57606a">挂上 pollwake</text>
+<path d="M231 5688V5698H242" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="246" y="5702" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">nready ? POLLIN : 0</text>
+<path d="M187 5706V5716H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="5720" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">sleep(&amp;pwq, &amp;pwq.lock)</text>
+<line x1="368" y1="5716" x2="832" y2="5716" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5720" font-size="11.5" fill="#57606a">睡在自己的 pwq 上</text>
+<text x="180" y="5738" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">…步骤 5：ep_queue_locked</text>
+<path d="M187 5742V5752H198" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="202" y="5756" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">wake_up_poll(&amp;ep-&gt;pollwq)</text>
+<path d="M209 5760V5770H220" fill="none" stroke="#8c959f" stroke-width="1"/>
+<text x="224" y="5774" font-size="12" fill="#8250df" font-family="Menlo, SFMono-Regular, Consolas, monospace">pollwake(e)</text>
+<line x1="311" y1="5770" x2="832" y2="5770" stroke="#d0d7de" stroke-width="1" stroke-dasharray="1 3"/>
+<text x="840" y="5774" font-size="11.5" fill="#57606a">poll.c:117，triggered = 1，wakeup</text>
+<text x="700" y="5828" font-size="11.5" fill="#57606a" text-anchor="middle">源码：kernel/fs/epoll.c · kernel/fs/poll.c · kernel/fs/file.c · kernel/fs/sysfile.c · kernel/net/net.c · kernel/core/trap.c；生成：tools/epoll_comm_figure.py</text>
 </svg>

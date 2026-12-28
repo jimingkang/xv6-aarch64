@@ -307,6 +307,123 @@ def overview(s):
 
 
 # ---------------------------------------------------------------------------
+# When the driver's .poll runs
+
+def poll_panel(s, py):
+    """Who calls f_op->poll, with which poll_table, and what poll_wait then
+    does; and the other direction, where the driver wakes the queue without
+    calling .poll at all."""
+    PH = 470
+    s.rect(40, py, W - 80, PH, '#fff', '#8c959f', rx=6)
+    s.text(60, py + 28, '.poll 的调用时机：只有 filepoll() 调 f_op->poll，'
+           '一共 3 个调用者、4 种情况；事件到来时驱动不调 .poll', size=15,
+           bold=True)
+    s.text(60, py + 48, '“问”的方向（左 → 右）：谁调 .poll，传什么 pt；'
+           '“推”的方向（右下）：驱动改完状态只 wake_up_poll，叫醒的一方再回头调 .poll',
+           size=12, fill=GRAY)
+
+    # the four cases
+    cases = [
+        ('A  sys_poll 第一轮', 'poll.c:235，每次调用 poll()', 'pt->qproc = __pollwait', BLUE, 'ab'),
+        ('B  sys_poll 被叫醒后的各轮', 'poll.c:239 把 pt 清成 0；所有 fd 重问', 'pt = 0', GRAY, 'agr'),
+        ('C  ep_attach', 'epoll_ctl(ADD)；listen/connect 时 eventpoll_attach',
+         'pt->qproc = ep_ptable_queue_proc', RED, 'ar'),
+        ('D  epollwait', 'epoll.c:551，只问 rdllist 上的项', 'pt = 0', GREEN, 'ag'),
+    ]
+    fx, fy = 470, py + 76                    # filepoll box
+    for k, (t, w, ptv, c, m) in enumerate(cases):
+        y = py + 70 + k * 82
+        s.rect(60, y, 330, 68, '#fff', c, sw=2, rx=6)
+        s.text(74, y + 20, t, size=13, bold=True)
+        s.text(74, y + 39, w, size=11.5, fill=GRAY)
+        s.text(74, y + 58, ptv, size=12, fill=c, bold=True, mono=True)
+        s.line(390, y + 34, fx - 2, fy + 18 + k * 7, c, m, sw=1.6,
+               dash='5 4' if ptv == 'pt = 0' else None)
+
+    # the chain into the driver
+    s.rect(fx, fy, 300, 58, BLUEF, BLUE, rx=6)
+    s.text(fx + 12, fy + 22, 'filepoll(f, events, pt)', size=12.5, bold=True,
+           mono=True)
+    s.text(fx + 12, fy + 44, 'file.c:314 → f->f_op->poll', size=11.5, fill=GRAY)
+    s.line(fx + 150, fy + 58, fx + 150, fy + 84, '#333', 'a')
+    s.rect(fx, fy + 86, 300, 58, BLUEF, BLUE, rx=6)
+    s.text(fx + 12, fy + 108, 'socket_poll', size=12.5, bold=True, mono=True)
+    s.text(fx + 110, fy + 108, 'sysfile.c:78，socket 的 .poll', size=11.5,
+           fill=GRAY)
+    s.text(fx + 12, fy + 130, 'f->socket < 0 → return 0：没调 poll_wait',
+           size=11.5, fill=RED)
+    s.line(fx + 150, fy + 144, fx + 150, fy + 170, '#333', 'a')
+    s.rect(fx, fy + 172, 300, 104, PURF, PUR, sw=2, rx=6)
+    s.text(fx + 12, fy + 194, 'net_tcp_poll', size=12.5, bold=True, mono=True)
+    s.text(fx + 116, fy + 194, 'net.c:1490，持 c->lock', size=11.5, fill=GRAY)
+    s.text(fx + 12, fy + 218, '① poll_wait(f, &tcp_pollwq[i], pt)', size=12,
+           fill=RED, bold=True, mono=True)
+    s.text(fx + 30, fy + 236, '交出自己的队列，挂不挂、挂什么看 pt', size=11.5,
+           fill=GRAY)
+    s.text(fx + 12, fy + 258, '② 看 aq_count / rxlen / state', size=12,
+           mono=True)
+    s.text(fx + 30, fy + 274, '→ 返回 1 | 4 | 8（IN / OUT / 出错）', size=11.5,
+           fill=GRAY)
+
+    # what poll_wait does, by pt
+    bx = 850
+    outs = [
+        ('__pollwait', '挂一个 pollwake 项（poll 的栈上数组）',
+         'poll() 返回前全部摘掉；下次再挂', BLUE, 'ab'),
+        ('ep_ptable_queue_proc', '挂 epitem.wait，func = ep_poll_callback',
+         '只挂一次（wait.head 判重），DEL / close 才摘', RED, 'ar'),
+        ('pt = 0', '什么都不做，只回答状态',
+         'B、D：被叫醒后回头来问', GREEN, 'ag'),
+    ]
+    for k, (t, a, b, c, m) in enumerate(outs):
+        y = py + 70 + k * 92
+        s.rect(bx, y, 300, 72, '#fff', c, sw=2, rx=6)
+        s.text(bx + 12, y + 21, t, size=12.5, bold=True, mono=True, fill=c)
+        s.text(bx + 12, y + 42, a, size=11.5)
+        s.text(bx + 12, y + 60, b, size=11.5, fill=GRAY)
+        s.line(fx + 300, fy + 214, bx - 2, y + 36, c, m, sw=1.6,
+               dash='5 4' if k == 2 else None)
+
+    # the queue, and the push side
+    qx = 1190
+    s.rect(qx, py + 70, 170, 164, PURF, PUR, sw=2, rx=6)
+    s.text(qx + 85, py + 92, 'tcp_pollwq[i]', size=13, bold=True, mono=True,
+           anchor='middle')
+    s.text(qx + 12, py + 114, f'{LOCK} wq->lock', size=11.5)
+    s.text(qx + 12, py + 136, '链着：', size=11.5, fill=GRAY)
+    s.text(qx + 12, py + 156, 'pollwake 项（A 挂）', size=11.5, fill=BLUE)
+    s.text(qx + 12, py + 176, 'epitem.wait（C 挂）', size=11.5, fill=RED)
+    s.text(qx + 12, py + 200, '一个连接一条', size=11.5, fill=GRAY)
+    s.text(qx + 12, py + 218, 'NTCP = 48', size=11.5, fill=GRAY)
+    s.line(bx + 300, py + 106, qx - 2, py + 130, BLUE, 'ab', sw=1.6)
+    s.line(bx + 300, py + 198, qx - 2, py + 170, RED, 'ar', sw=1.6)
+
+    s.rect(qx, py + 266, 170, 128, YELF, YEL, sw=2, rx=6)
+    s.text(qx + 85, py + 288, '推：驱动这边', size=13, bold=True, anchor='middle')
+    for k, t in enumerate(['tcp_rx 等 14 处', '改 rxlen / state 后', 'tcp_wake_poll(c)',
+                           '→ wake_up_poll', '→ 每项 e->func(e)']):
+        s.text(qx + 12, py + 310 + k * 17, t, size=11.5,
+               mono=k in (2,), fill='#24292f')
+    s.line(qx + 85, py + 266, qx + 85, py + 236, YEL, 'ay', sw=2)
+    s.text(qx + 93, py + 256, '不调 .poll', size=11.5, fill=RED, bold=True)
+
+    # notes
+    ny = py + 410
+    s.text(60, ny, '一句话：.poll 是“被问”的接口，顺带把问的人挂到队列上（A、C）；'
+           'wake_up_poll 是“推”的接口，只叫醒，不传数据，也不调 .poll。'
+           'epoll_ctl(MOD / DEL) 不调 .poll。', size=12.5, bold=True)
+    s.text(60, ny + 22, 'Linux 按键驱动的时机相同：ep_insert → ep_item_poll（带 qproc，'
+           '= C）；do_poll 第一轮带 _qproc、之后清 NULL（= A、B）；ep_send_events '
+           '用 NULL（= D）；中断 → 去抖定时器 → wake_up 也不调 .poll。', size=12,
+           fill=GRAY)
+    s.text(60, ny + 42, '唯一的不同在 socket：listen / connect 之前还没有连接，'
+           'socket_poll 不调 poll_wait，C 什么也没挂上，要等 eventpoll_attach '
+           '再调一次 .poll 补挂（步骤 8）；按键驱动从 probe 起就有 k->wq。',
+           size=12, fill=GRAY)
+    return py + PH
+
+
+# ---------------------------------------------------------------------------
 # Bottom half: one card per message
 
 STEPS = [
@@ -618,7 +735,7 @@ def card(s, y, st):
 
 def figure():
     s = Svg()
-    y = overview(s) + 40
+    y = poll_panel(s, overview(s) + 24) + 40
     s.text(40, y, '0–11 号消息逐步说明（函数按调用链逐行缩进，右侧是源码位置和说明）',
            size=18, bold=True)
     y += 20

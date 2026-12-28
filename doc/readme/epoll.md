@@ -101,6 +101,16 @@ epitem 里的 `file` 不加引用计数。这和 Linux 相同，但需要在文�
   - 调用链，按深度缩进，右侧标源码行号；
   - 用到的锁；
   - 涉及的结构体字段。
+- **中间一块：驱动的 `.poll` 什么时候被调用。** 只有 `filepoll()` 会调 `f_op->poll`，一共 4 种情况，区别在于传进去的 `pt`：
+
+  | 情况 | 调用者 | `pt` | `poll_wait` 的效果 |
+  |---|---|---|---|
+  | A | `poll()` 第一轮 | `__pollwait` | 挂上 `pollwake` 项 |
+  | B | `poll()` 被叫醒后的各轮 | 0 | 只问状态，不挂 |
+  | C | `ep_attach`，即 `epoll_ctl(ADD)`，以及 listen/connect 时补挂 | `ep_ptable_queue_proc` | 挂上 `epitem.wait`，只挂一次 |
+  | D | `epoll_wait` 收集事件 | 0 | 只问状态，不挂 |
+
+  另一个方向是驱动这一侧：`tcp_wake_poll` → `wake_up_poll`，它不调 `.poll`。Linux 按键驱动的调用时机和这里相同。
 
 epoll 没有自己的线程，每个函数都跑在调用者的上下文里，这张图主要就是为了把这一点画清楚。生成脚本是 `tools/epoll_comm_figure.py`。
 
