@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1568" viewBox="0 0 1400 1568" font-family="WenQuanYi Zen Hei, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="13">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0969da"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cf222e"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1a7f37"/></marker><marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9a6700"/></marker><marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8250df"/></marker><marker id="agr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#57606a"/></marker></defs>
+<rect width="1400" height="1568" fill="#fff"/>
+<line x1="105" y1="122" x2="105" y2="1314" stroke="#0969da" stroke-width="1" stroke-dasharray="3 4" opacity="0.6"/>
+<line x1="255" y1="122" x2="255" y2="1314" stroke="#57606a" stroke-width="1" stroke-dasharray="3 4" opacity="0.6"/>
+<line x1="405" y1="122" x2="405" y2="1314" stroke="#8250df" stroke-width="1" stroke-dasharray="3 4" opacity="0.6"/>
+<line x1="555" y1="122" x2="555" y2="1314" stroke="#cf222e" stroke-width="1" stroke-dasharray="3 4" opacity="0.6"/>
+<line x1="705" y1="122" x2="705" y2="1314" stroke="#8250df" stroke-width="1" stroke-dasharray="3 4" opacity="0.6"/>
+<line x1="855" y1="122" x2="855" y2="1314" stroke="#9a6700" stroke-width="1" stroke-dasharray="3 4" opacity="0.6"/>
+<text x="700" y="30" font-size="19" fill="#24292f" font-weight="bold" text-anchor="middle">网络 epoll 怎样通知等待的进程：包到达 → kworker → tcp_pollwq[i] → ep_poll_callback → wakeup(ep) → 进程 1 醒来自己去问</text>
+<text x="700" y="52" font-size="13" fill="#57606a" text-anchor="middle">纵向是时间；箭头颜色 = 在谁的上下文里执行：蓝 = 进程 1（系统调用），橙 = 网络 kworker，红 = kworker 里调到 epoll 的回调，灰 = 调度器</text>
+<rect x="35" y="70" width="140" height="52" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="105" y="92" font-size="13" fill="#24292f" font-weight="bold" text-anchor="middle">进程 1</text>
+<text x="105" y="111" font-size="11" fill="#57606a" text-anchor="middle">epollweb：epoll_wait</text>
+<rect x="185" y="70" width="140" height="52" rx="6" fill="#f6f8fa" stroke="#57606a" stroke-width="2"/>
+<text x="255" y="92" font-size="13" fill="#24292f" font-weight="bold" text-anchor="middle">调度器 / 进程表</text>
+<text x="255" y="111" font-size="11" fill="#57606a" text-anchor="middle">p-&gt;state，p-&gt;chan</text>
+<rect x="335" y="70" width="140" height="52" rx="6" fill="#fbefff" stroke="#8250df" stroke-width="2"/>
+<text x="405" y="92" font-size="13" fill="#24292f" font-weight="bold" text-anchor="middle">epoll 实例 ep</text>
+<text x="405" y="111" font-size="11" fill="#57606a" text-anchor="middle">ep-&gt;lock，rdllist</text>
+<rect x="485" y="70" width="140" height="52" rx="6" fill="#ffebe9" stroke="#cf222e" stroke-width="2"/>
+<text x="555" y="92" font-size="13" fill="#24292f" font-weight="bold" text-anchor="middle">tcp_pollwq[i]</text>
+<text x="555" y="111" font-size="11" fill="#57606a" text-anchor="middle">wq-&gt;lock，epitem.wait</text>
+<rect x="635" y="70" width="140" height="52" rx="6" fill="#fbefff" stroke="#8250df" stroke-width="2"/>
+<text x="705" y="92" font-size="13" fill="#24292f" font-weight="bold" text-anchor="middle">tcp_connections[i]</text>
+<text x="705" y="111" font-size="11" fill="#57606a" text-anchor="middle">c-&gt;lock，rxlen</text>
+<rect x="785" y="70" width="140" height="52" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="2"/>
+<text x="855" y="92" font-size="13" fill="#24292f" font-weight="bold" text-anchor="middle">网络 kworker</text>
+<text x="855" y="111" font-size="11" fill="#57606a" text-anchor="middle">网卡中断排的工作</text>
+<rect x="933" y="70" width="427" height="52" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="947" y="92" font-size="13" fill="#24292f" font-weight="bold">每一步做什么</text>
+<text x="947" y="111" font-size="11" fill="#57606a">代码（kernel/fs/epoll.c、net.c、core/proc.c）与说明</text>
+<rect x="30" y="134" width="1340" height="28" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="153" font-size="13.5" fill="#24292f" font-weight="bold">① 等待：epoll_wait 没有就绪项，进程 1 睡在通道 ep 上</text>
+<line x1="105" y1="184" x2="396" y2="184" stroke="#0969da" stroke-width="1.8" marker-end="url(#ab)"/>
+<text x="250" y="179" font-size="11" fill="#0969da" font-weight="bold" text-anchor="middle">1</text>
+<circle cx="933" cy="180" r="10" fill="#0969da"/>
+<text x="933" y="184" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">1</text>
+<text x="949" y="184" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">epollwait：mutex_lock(&amp;ep-&gt;mtx)；nready == 0</text>
+<text x="949" y="202" font-size="12" fill="#24292f">rdllist 是空的，没有可报的事件。</text>
+<line x1="30" y1="219" x2="1370" y2="219" stroke="#eaeef2" stroke-width="1"/>
+<line x1="105" y1="235" x2="396" y2="235" stroke="#0969da" stroke-width="1.8" marker-end="url(#ab)"/>
+<text x="250" y="230" font-size="11" fill="#0969da" font-weight="bold" text-anchor="middle">2</text>
+<circle cx="933" cy="231" r="10" fill="#0969da"/>
+<text x="933" y="235" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">2</text>
+<text x="949" y="235" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">mutex_unlock(&amp;ep-&gt;mtx)；acquire(&amp;ep-&gt;lock)</text>
+<text x="949" y="253" font-size="12" fill="#24292f">睡前放开 mtx，让 epoll_ctl / close 能进来。再查一次 nready，</text>
+<text x="949" y="270" font-size="12" fill="#24292f">查和睡都在 ep-&gt;lock 下。</text>
+<line x1="30" y1="287" x2="1370" y2="287" stroke="#eaeef2" stroke-width="1"/>
+<line x1="105" y1="303" x2="246" y2="303" stroke="#0969da" stroke-width="1.8" marker-end="url(#ab)"/>
+<text x="176" y="298" font-size="11" fill="#0969da" font-weight="bold" text-anchor="middle">3</text>
+<rect x="193" y="313" width="124" height="32" rx="4" fill="#fff" stroke="#57606a" stroke-width="1"/>
+<text x="255" y="327" font-size="11" fill="#cf222e" font-weight="bold" text-anchor="middle">进程 1：SLEEPING</text>
+<text x="255" y="340" font-size="10.5" fill="#57606a" text-anchor="middle">chan = ep</text>
+<circle cx="933" cy="299" r="10" fill="#0969da"/>
+<text x="933" y="303" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">3</text>
+<text x="949" y="303" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">sleep(ep, &amp;ep-&gt;lock)</text>
+<text x="949" y="321" font-size="12" fill="#24292f">acquire(&amp;p-&gt;lock) → release(&amp;ep-&gt;lock) → p-&gt;chan = ep，</text>
+<text x="949" y="338" font-size="12" fill="#24292f">p-&gt;state = SLEEPING → sched() 切走。</text>
+<line x1="30" y1="355" x2="1370" y2="355" stroke="#eaeef2" stroke-width="1"/>
+<rect x="30" y="363" width="1340" height="28" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="382" font-size="13.5" fill="#24292f" font-weight="bold">② 通知：包到达，kworker 一路调用到 wakeup(ep)</text>
+<rect x="848" y="401" width="14" height="24" rx="2" fill="#9a6700" stroke="#9a6700" stroke-width="1"/>
+<text x="867" y="417" font-size="11" fill="#9a6700" font-weight="bold">4</text>
+<circle cx="933" cy="409" r="10" fill="#9a6700"/>
+<text x="933" y="413" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">4</text>
+<text x="949" y="413" font-size="11.5" fill="#7d4e00" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">网卡中断 → schedule_work → dwc2_cdc_rx_work</text>
+<text x="949" y="431" font-size="12" fill="#24292f">→ usbnet_rx → net_rx_dev → tcp_rx。跑在 system_wq kworker</text>
+<text x="949" y="448" font-size="12" fill="#24292f">（Wi-Fi 是 brcmf0_wq），不是进程 1，也不是中断。</text>
+<line x1="30" y1="465" x2="1370" y2="465" stroke="#eaeef2" stroke-width="1"/>
+<line x1="855" y1="481" x2="714" y2="481" stroke="#9a6700" stroke-width="1.8" marker-end="url(#ay)"/>
+<text x="784" y="476" font-size="11" fill="#9a6700" font-weight="bold" text-anchor="middle">5</text>
+<circle cx="933" cy="477" r="10" fill="#9a6700"/>
+<text x="933" y="481" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">5</text>
+<text x="949" y="481" font-size="11.5" fill="#7d4e00" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">tcp_rx：acquire(&amp;c-&gt;lock)；rxlen += len</text>
+<text x="949" y="499" font-size="12" fill="#24292f">数据进连接 i 的接收缓冲，之后就待在这里，等 read 来拿。</text>
+<line x1="30" y1="516" x2="1370" y2="516" stroke="#eaeef2" stroke-width="1"/>
+<line x1="705" y1="532" x2="564" y2="532" stroke="#9a6700" stroke-width="1.8" marker-end="url(#ay)"/>
+<text x="634" y="527" font-size="11" fill="#9a6700" font-weight="bold" text-anchor="middle">6</text>
+<circle cx="933" cy="528" r="10" fill="#9a6700"/>
+<text x="933" y="532" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">6</text>
+<text x="949" y="532" font-size="11.5" fill="#7d4e00" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">tcp_wake_poll(c) → wake_up_poll(&amp;tcp_pollwq[i])</text>
+<text x="949" y="550" font-size="12" fill="#24292f">下标 i = c - tcp_connections。持 wq-&gt;lock，遍历队列上每一项，</text>
+<text x="949" y="567" font-size="12" fill="#24292f">调 e-&gt;func(e)。</text>
+<line x1="30" y1="584" x2="1370" y2="584" stroke="#eaeef2" stroke-width="1"/>
+<line x1="555" y1="600" x2="414" y2="600" stroke="#cf222e" stroke-width="2.4" marker-end="url(#ar)"/>
+<text x="484" y="595" font-size="11" fill="#cf222e" font-weight="bold" text-anchor="middle">7</text>
+<circle cx="933" cy="596" r="10" fill="#cf222e"/>
+<text x="933" y="600" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">7</text>
+<text x="949" y="600" font-size="11.5" fill="#cf222e" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">e-&gt;func = ep_poll_callback(e)</text>
+<text x="949" y="618" font-size="12" fill="#24292f">it = e-&gt;private；ep = it-&gt;ep。挂上时就存好了，不查红黑树。</text>
+<line x1="30" y1="635" x2="1370" y2="635" stroke="#eaeef2" stroke-width="1"/>
+<rect x="398" y="639" width="14" height="24" rx="2" fill="#9a6700" stroke="#9a6700" stroke-width="1"/>
+<text x="417" y="655" font-size="11" fill="#9a6700" font-weight="bold">8</text>
+<circle cx="933" cy="647" r="10" fill="#9a6700"/>
+<text x="933" y="651" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">8</text>
+<text x="949" y="651" font-size="11.5" fill="#7d4e00" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">acquire(&amp;ep-&gt;lock)；ep_queue_locked(ep, it)</text>
+<text x="949" y="669" font-size="12" fill="#24292f">it-&gt;rdllink 进 rdllist 尾，on_ready = 1，nready++；已在表</text>
+<text x="949" y="686" font-size="12" fill="#24292f">上就不重复入队。</text>
+<line x1="30" y1="703" x2="1370" y2="703" stroke="#eaeef2" stroke-width="1"/>
+<line x1="405" y1="719" x2="264" y2="719" stroke="#cf222e" stroke-width="2.4" marker-end="url(#ar)"/>
+<text x="334" y="714" font-size="11" fill="#cf222e" font-weight="bold" text-anchor="middle">9</text>
+<rect x="193" y="729" width="124" height="32" rx="4" fill="#fff" stroke="#57606a" stroke-width="1"/>
+<text x="255" y="743" font-size="11" fill="#9a6700" font-weight="bold" text-anchor="middle">进程 1：RUNNABLE</text>
+<text x="255" y="756" font-size="10.5" fill="#57606a" text-anchor="middle">进运行队列</text>
+<circle cx="933" cy="715" r="10" fill="#cf222e"/>
+<text x="933" y="719" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">9</text>
+<text x="949" y="719" font-size="11.5" fill="#cf222e" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">wakeup(ep)</text>
+<text x="949" y="737" font-size="12" fill="#24292f">遍历进程链表 proc_head：对每个进程拿 p-&gt;lock，p-&gt;state ==</text>
+<text x="949" y="754" font-size="12" fill="#24292f">SLEEPING &amp;&amp; p-&gt;chan == ep → make_runnable(p)。</text>
+<line x1="30" y1="771" x2="1370" y2="771" stroke="#eaeef2" stroke-width="1"/>
+<rect x="398" y="775" width="14" height="24" rx="2" fill="#9a6700" stroke="#9a6700" stroke-width="1"/>
+<text x="417" y="791" font-size="11" fill="#9a6700" font-weight="bold">10</text>
+<circle cx="933" cy="783" r="10" fill="#9a6700"/>
+<text x="933" y="787" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">10</text>
+<text x="949" y="787" font-size="11.5" fill="#7d4e00" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">wake_up_poll(&amp;ep-&gt;pollwq)</text>
+<text x="949" y="805" font-size="12" fill="#24292f">只有别的进程 poll(epfd) 时队列上才有项；没人就空跑一遍。</text>
+<line x1="30" y1="822" x2="1370" y2="822" stroke="#eaeef2" stroke-width="1"/>
+<rect x="848" y="826" width="14" height="24" rx="2" fill="#9a6700" stroke="#9a6700" stroke-width="1"/>
+<text x="867" y="842" font-size="11" fill="#9a6700" font-weight="bold">11</text>
+<circle cx="933" cy="834" r="10" fill="#9a6700"/>
+<text x="933" y="838" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">11</text>
+<text x="949" y="838" font-size="11.5" fill="#7d4e00" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">依次放开 ep-&gt;lock、wq-&gt;lock、c-&gt;lock</text>
+<text x="949" y="856" font-size="12" fill="#24292f">kworker 接着处理下一个包。它不等进程 1，也不把数据交给它。</text>
+<line x1="30" y1="873" x2="1370" y2="873" stroke="#eaeef2" stroke-width="1"/>
+<rect x="30" y="881" width="1340" height="28" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="44" y="900" font-size="13.5" fill="#24292f" font-weight="bold">③ 醒来：进程 1 自己去问、自己去拿</text>
+<line x1="255" y1="931" x2="114" y2="931" stroke="#57606a" stroke-width="1.8" marker-end="url(#agr)"/>
+<text x="184" y="926" font-size="11" fill="#57606a" font-weight="bold" text-anchor="middle">12</text>
+<rect x="193" y="941" width="124" height="32" rx="4" fill="#fff" stroke="#57606a" stroke-width="1"/>
+<text x="255" y="955" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="middle">进程 1：RUNNING</text>
+<circle cx="933" cy="927" r="10" fill="#57606a"/>
+<text x="933" y="931" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">12</text>
+<text x="949" y="931" font-size="11.5" fill="#57606a" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">scheduler 选中进程 1 → swtch → sched() 返回</text>
+<text x="949" y="949" font-size="12" fill="#24292f">可能在另一个 CPU 上；make_runnable 里的 resched_hint 让它尽</text>
+<text x="949" y="966" font-size="12" fill="#24292f">快被调度。</text>
+<line x1="30" y1="983" x2="1370" y2="983" stroke="#eaeef2" stroke-width="1"/>
+<rect x="98" y="987" width="14" height="24" rx="2" fill="#0969da" stroke="#0969da" stroke-width="1"/>
+<text x="117" y="1003" font-size="11" fill="#0969da" font-weight="bold">13</text>
+<circle cx="933" cy="995" r="10" fill="#0969da"/>
+<text x="933" y="999" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">13</text>
+<text x="949" y="999" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">sleep 收尾：p-&gt;chan = 0；放开 p-&gt;lock</text>
+<text x="949" y="1017" font-size="12" fill="#24292f">再 acquire(&amp;ep-&gt;lock)：从 sleep 返回时又拿着 ep-&gt;lock。</text>
+<line x1="30" y1="1034" x2="1370" y2="1034" stroke="#eaeef2" stroke-width="1"/>
+<line x1="105" y1="1050" x2="396" y2="1050" stroke="#0969da" stroke-width="1.8" marker-end="url(#ab)"/>
+<text x="250" y="1045" font-size="11" fill="#0969da" font-weight="bold" text-anchor="middle">14</text>
+<circle cx="933" cy="1046" r="10" fill="#0969da"/>
+<text x="933" y="1050" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">14</text>
+<text x="949" y="1050" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">used、gen 没变；nready &gt; 0 → 跳出；mutex_lock(&amp;ep-&gt;mtx)</text>
+<text x="949" y="1068" font-size="12" fill="#24292f">叫醒也可能来自 kill、超时或 close(epfd)，所以醒来要重查条件。</text>
+<line x1="30" y1="1085" x2="1370" y2="1085" stroke="#eaeef2" stroke-width="1"/>
+<line x1="105" y1="1101" x2="396" y2="1101" stroke="#0969da" stroke-width="1.8" marker-end="url(#ab)"/>
+<text x="250" y="1096" font-size="11" fill="#0969da" font-weight="bold" text-anchor="middle">15</text>
+<circle cx="933" cy="1097" r="10" fill="#0969da"/>
+<text x="933" y="1101" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">15</text>
+<text x="949" y="1101" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">取 rdllist 头 → ep_unqueue_locked(ep, it)</text>
+<text x="949" y="1119" font-size="12" fill="#24292f">只看就绪表上的项，不扫描全部监视项。</text>
+<line x1="30" y1="1136" x2="1370" y2="1136" stroke="#eaeef2" stroke-width="1"/>
+<line x1="105" y1="1152" x2="696" y2="1152" stroke="#0969da" stroke-width="1.8" marker-end="url(#ab)"/>
+<text x="400" y="1147" font-size="11" fill="#0969da" font-weight="bold" text-anchor="middle">16</text>
+<circle cx="933" cy="1148" r="10" fill="#0969da"/>
+<text x="933" y="1152" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">16</text>
+<text x="949" y="1152" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">filepoll(it-&gt;file, events, 0) → net_tcp_poll</text>
+<text x="949" y="1170" font-size="12" fill="#24292f">pt = 0：只问不挂。持 c-&gt;lock 看到 rxlen &gt; 0 → 返回 EPOLLIN。</text>
+<line x1="30" y1="1187" x2="1370" y2="1187" stroke="#eaeef2" stroke-width="1"/>
+<rect x="98" y="1191" width="14" height="24" rx="2" fill="#0969da" stroke="#0969da" stroke-width="1"/>
+<text x="117" y="1207" font-size="11" fill="#0969da" font-weight="bold">17</text>
+<circle cx="933" cy="1199" r="10" fill="#0969da"/>
+<text x="933" y="1203" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">17</text>
+<text x="949" y="1203" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">out[0] = {EPOLLIN, data}；放回 rdllist；copyout；返回 1</text>
+<text x="949" y="1221" font-size="12" fill="#24292f">没设 EPOLLET，所以放回表尾（水平触发），下次 epoll_wait 还会</text>
+<text x="949" y="1238" font-size="12" fill="#24292f">再问一次。</text>
+<line x1="30" y1="1255" x2="1370" y2="1255" stroke="#eaeef2" stroke-width="1"/>
+<line x1="105" y1="1271" x2="696" y2="1271" stroke="#0969da" stroke-width="1.8" marker-end="url(#ab)"/>
+<text x="400" y="1266" font-size="11" fill="#0969da" font-weight="bold" text-anchor="middle">18</text>
+<circle cx="933" cy="1267" r="10" fill="#0969da"/>
+<text x="933" y="1271" font-size="10.5" fill="#fff" font-weight="bold" text-anchor="middle">18</text>
+<text x="949" y="1271" font-size="11.5" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">用户态 read(cfd) → net_tcp_read</text>
+<text x="949" y="1289" font-size="12" fill="#24292f">数据到这里才离开内核；读完再 tcp_wake_poll 一次。</text>
+<line x1="30" y1="1306" x2="1370" y2="1306" stroke="#eaeef2" stroke-width="1"/>
+<rect x="40" y="1330" width="430" height="194" rx="8" fill="#fff" stroke="#cf222e" stroke-width="2"/>
+<text x="54" y="1354" font-size="14" fill="#cf222e" font-weight="bold">为什么不会丢通知（xv6 用锁，不用等待队列）</text>
+<text x="56" y="1378" font-size="12" fill="#cf222e">•</text>
+<text x="68" y="1378" font-size="12" fill="#24292f">进程 1 查 nready 和调 sleep 都持 ep-&gt;lock；sleep 先拿</text>
+<text x="68" y="1396" font-size="12" fill="#24292f">p-&gt;lock，再放 ep-&gt;lock。</text>
+<text x="56" y="1420" font-size="12" fill="#cf222e">•</text>
+<text x="68" y="1420" font-size="12" fill="#24292f">回调要入队必须拿 ep-&gt;lock；wakeup 要改进程状态必须拿 p-&gt;lock。</text>
+<text x="56" y="1444" font-size="12" fill="#cf222e">•</text>
+<text x="68" y="1444" font-size="12" fill="#24292f">回调早于进程 1 查 nready → 看到 nready &gt; 0，不睡。</text>
+<text x="56" y="1468" font-size="12" fill="#cf222e">•</text>
+<text x="68" y="1468" font-size="12" fill="#24292f">回调晚于它 → 要等 sleep 放开 ep-&gt;lock 才进得来，那时进程 1 已</text>
+<text x="68" y="1486" font-size="12" fill="#24292f">是 SLEEPING，wakeup 一定找得到。</text>
+<rect x="485" y="1330" width="430" height="194" rx="8" fill="#fff" stroke="#0969da" stroke-width="2"/>
+<text x="499" y="1354" font-size="14" fill="#0969da" font-weight="bold">通知里带了什么</text>
+<text x="501" y="1378" font-size="12" fill="#0969da">•</text>
+<text x="513" y="1378" font-size="12" fill="#24292f">只带“这个 epitem 可能就绪”：它被挂进了 rdllist。</text>
+<text x="501" y="1402" font-size="12" fill="#0969da">•</text>
+<text x="513" y="1402" font-size="12" fill="#24292f">没有数据，也没有事件掩码：xv6 的 wake_up_poll 不带 key。</text>
+<text x="501" y="1426" font-size="12" fill="#0969da">•</text>
+<text x="513" y="1426" font-size="12" fill="#24292f">数据一直在 tcp_connections[i] 的接收缓冲里；epoll_wait 再问</text>
+<text x="513" y="1444" font-size="12" fill="#24292f">net_tcp_poll 确认，用户 read 才拿走。</text>
+<text x="501" y="1468" font-size="12" fill="#0969da">•</text>
+<text x="513" y="1468" font-size="12" fill="#24292f">所以 kworker 只负责“叫”，进程 1 负责“问”和“拿”。</text>
+<rect x="930" y="1330" width="430" height="194" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="2"/>
+<text x="944" y="1354" font-size="14" fill="#1a7f37" font-weight="bold">和 Linux 对比</text>
+<text x="946" y="1378" font-size="12" fill="#1a7f37">•</text>
+<text x="958" y="1378" font-size="12" fill="#24292f">Linux：epoll_wait 的进程挂在 ep-&gt;wq 等待队列上（</text>
+<text x="958" y="1396" font-size="12" fill="#24292f">ep_autoremove_wake_function，独占）；回调 wake_up(&amp;ep-&gt;wq)</text>
+<text x="958" y="1414" font-size="12" fill="#24292f">只叫醒这条队列上的项。</text>
+<text x="946" y="1438" font-size="12" fill="#1a7f37">•</text>
+<text x="958" y="1438" font-size="12" fill="#24292f">xv6：sleep(ep) 只是在进程上记 chan = ep；wakeup(ep) 扫描整个</text>
+<text x="958" y="1456" font-size="12" fill="#24292f">进程链表找它。</text>
+<text x="946" y="1480" font-size="12" fill="#1a7f37">•</text>
+<text x="958" y="1480" font-size="12" fill="#24292f">Linux 的 wake_up 带 key，回调先比掩码再入队；xv6 一律入队，</text>
+<text x="958" y="1498" font-size="12" fill="#24292f">epoll_wait 再问时过滤。</text>
+<text x="700" y="1550" font-size="11" fill="#57606a" text-anchor="middle">源码：kernel/fs/epoll.c（epollwait :509，ep_poll_callback :161，ep_queue_locked :134）· kernel/net/net.c（tcp_wake_poll :120，net_tcp_poll :1490）· kernel/core/proc.c（sleep :1946，wakeup :1977）；生成：tools/epoll_net_notify_figure.py</text>
+</svg>

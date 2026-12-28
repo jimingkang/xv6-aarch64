@@ -56,6 +56,15 @@ int n = epoll_wait(epfd, events, MAXEVENTS, -1);   // the only block
 
 ### 等待队列
 
+网络的 `tcp_pollwq[i]` 和键盘的 `dev->pollwq` 都不在硬件驱动里，挂在 fd 所代表的对象上：
+
+- `tcp_pollwq[i]` 在 TCP 协议层，每条连接一条。一块网卡承载所有连接，只有 `tcp_rx` 查出包属于哪条连接，才知道该叫醒谁。
+- `dev->pollwq` 在输入核心的 `input_dev` 里，每个设备一条，所有打开这个设备的文件共用。
+
+下图把两条队列逐层画在一起，并附一张逐项对比表。生成脚本是 `tools/pollwq_compare_figure.py`。
+
+![tcp_pollwq 和 dev->pollwq 的对比](images/pollwq-tcp-vs-evdev.svg)
+
 能被等待的对象各有一个 `struct wait_queue_head`（`include/kernel/wait.h`）。状态变化时，对象的主人调 `wake_up_poll(&wq)`，它不知道谁在等：
 
 | 对象 | 等待队列 | 谁调 `wake_up_poll` |
@@ -134,6 +143,16 @@ mutex_unlock
 ADD 调 `f_op->poll` 只是为了挂队列，不看返回值；之后无条件入队：如果当前已经就绪，下一次 `epoll_wait` 会报告；如果没有，它出队一次就丢掉，等下一次唤醒。`ep_attach` 不挂被监视的 epoll 实例（见第 9 节）。
 
 ### 4.2 事件到达
+
+下图按时间顺序，从头到尾画出一次通知：
+
+1. **等待**：`epoll_wait` 没有就绪项，进程 `sleep(ep, &ep->lock)`。
+2. **通知**：包到达后，kworker 依次走过 `tcp_rx`、`tcp_wake_poll`、`wake_up_poll(&tcp_pollwq[i])`、`ep_poll_callback`、`ep_queue_locked`，最后 `wakeup(ep)`，遍历进程链表，把进程改成 RUNNABLE。
+3. **醒来**：进程重新检查条件，再用 `filepoll(…, 0)` 问一次 `net_tcp_poll`，然后报出 EPOLLIN。
+
+箭头颜色表示这一步在谁的上下文里执行。下方三块分别说明：为什么不会丢通知，通知里带了什么，以及和 Linux `ep->wq` 的对比。生成脚本是 `tools/epoll_net_notify_figure.py`。
+
+![网络 epoll 怎样通知等待的进程](images/epoll-net-notify.svg)
 
 ```c
 // net.c，持着 c->lock
