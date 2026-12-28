@@ -61,7 +61,14 @@ int n = epoll_wait(epfd, events, MAXEVENTS, -1);   // the only block
 - `tcp_pollwq[i]` 在 TCP 协议层，每条连接一条。一块网卡承载所有连接，只有 `tcp_rx` 查出包属于哪条连接，才知道该叫醒谁。
 - `dev->pollwq` 在输入核心的 `input_dev` 里，每个设备一条，所有打开这个设备的文件共用。
 
-下图把两条队列逐层画在一起，并附一张逐项对比表。生成脚本是 `tools/pollwq_compare_figure.py`。
+下图把两条队列逐层画在一起，并附一张逐项对比表。"队列所在对象"一行还画出了事件到达时怎样逐项遍历队列：
+
+- **左边**：包到达 c2，只遍历 `tcp_pollwq[2]`。
+  - ① pollwake 项：`pollwake` → `poll_trigger` 置 `triggered` → `wakeup(pwq)`，叫醒 `poll(c2)` 的进程 2。
+  - ② epitem：`ep_poll_callback` 把它挂进 rdllist → `wakeup(ep)`，叫醒 epoll_wait 的进程 1。
+- **右边**：按一次键，遍历同一条 `dev->pollwq`，回调链与左边相同；而且每个打开者各遍历一次。
+
+两边的进程都是被 `wakeup` 改成 RUNNABLE，等调度器选中后才运行，醒来再调 `.poll` 确认。阻塞在 `read` 里的进程不在 pollwq 上，它睡在连接或 client 的通道上，由另一个 `wakeup` 叫醒。生成脚本是 `tools/pollwq_compare_figure.py`。
 
 ![tcp_pollwq 和 dev->pollwq 的对比](images/pollwq-tcp-vs-evdev.svg)
 

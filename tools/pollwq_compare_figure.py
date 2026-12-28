@@ -91,7 +91,7 @@ def figure():
 
     # row 2: where the queue lives
     y = 312
-    H = 262
+    H = 728
     row_label(s, y, H, '队列\n所在对象')
     # network: one queue per connection
     s.rect(LX, y, LW, H, PURF, PUR, sw=2, rx=8)
@@ -117,26 +117,130 @@ def figure():
         for j, (t, sub, c) in enumerate(ents):
             chip(s, x + 10, y + 158 + j * 42, 148, t, sub, c)
 
-    # keyboard: one queue per device
+    # network: a packet on c2 walks tcp_pollwq[2], item by item
+    ny = y + 262
+    s.line(LX + 458, y + 250, LX + 458, ny + 22, RED, 'ar', sw=2)
+    s.rect(LX + 14, ny + 24, LW - 28, 270, REDF, RED, sw=2, rx=4)
+    s.text(LX + 24, ny + 44, '包到达 c2：tcp_rx → tcp_wake_poll(c) → wake_up_poll(&tcp_pollwq[2])',
+           size=11.5, fill=RED, bold=True)
+    s.text(LX + 24, ny + 62, f'{LOCK} 持 wq->lock，从队头逐项调 e->func(e)；'
+           '[0]、[1] 两条这次不动', size=11, fill=GRAY)
+    ncy = ny + 74
+    nchains = [
+        (LX + 24, BLUE, '① pollwake 项（进程 2 poll(c2)）',
+         ['e->func = pollwake(e)', 'poll_trigger(pwq = e->private)',
+          'pwq->lock：triggered = 1', 'wakeup(pwq)：扫描进程链表',
+          'chan == pwq 且 SLEEPING → RUNNABLE']),
+        (LX + 286, RED, '② epitem（进程 1 epoll 等 c2）',
+         ['e->func = ep_poll_callback(e)', 'it = e->private；ep = it->ep',
+          'ep->lock：it 进 rdllist，nready++', 'wakeup(ep)：扫描进程链表',
+          'chan == ep 且 SLEEPING → RUNNABLE']),
+    ]
+    for x, c, head, steps in nchains:
+        s.rect(x, ncy, 250, 26, '#fff', c, sw=2, rx=4)
+        s.text(x + 125, ncy + 17, head, size=11.5, fill=c, bold=True, anchor='middle')
+        yy = ncy + 36
+        for k, t in enumerate(steps):
+            s.line(x + 125, yy - 9, x + 125, yy - 1, c, None, sw=1.4)
+            s.rect(x, yy, 250, 24, '#fff', c, rx=4)
+            s.text(x + 125, yy + 16, t, size=11, fill=c if k == 0 else INK,
+                   bold=k in (0, 4), anchor='middle', mono=k == 0)
+            yy += 32
+    s.line(LX + 276, ncy + 13, LX + 284, ncy + 13, RED, 'ar', sw=2)
+    npy = ny + 306
+    nprocs = [
+        (LX + 14, BLUE, '进程 2：poll(c2)', ['睡在 sleep(&pwq, &pwq.lock)',
+                                          '醒来：triggered 已置 → 再问每个 fd',
+                                          'socket_poll → net_tcp_poll → POLLIN']),
+        (LX + 284, RED, '进程 1：epollweb 的 epoll_wait', ['睡在 sleep(ep, &ep->lock)',
+                                                      '醒来：重查 nready → 取 rdllist 头',
+                                                      'net_tcp_poll(pt = 0) → EPOLLIN']),
+    ]
+    for x, c, t, ls in nprocs:
+        s.line(x + 135, ny + 294, x + 135, npy - 2, c, 'ar' if c == RED else 'ab', sw=2)
+        s.rect(x, npy, 262, 86, BLUEF, c, sw=2, rx=6)
+        s.text(x + 12, npy + 20, t, size=12.5, bold=True, fill=c)
+        for k, l in enumerate(ls):
+            s.text(x + 12, npy + 40 + k * 17, l, size=11.5)
+    s.text(LX + 160, ny + 303, '调度器选中后运行', size=10.5, fill=GRAY)
+    s.text(LX + 430, ny + 303, '调度器选中后运行', size=10.5, fill=GRAY)
+    s.text(LX + 14, npy + 108, '三个 epitem 都属于进程 1 的同一个 ep：包到 c1 只遍历 [1]、新连接只遍历 [0]，',
+           size=11.5, fill=RED)
+    s.text(LX + 14, npy + 126, '回调链和 ② 一样，最后都是 wakeup(ep) 叫醒进程 1；一个事件只遍历一条、一次。',
+           size=11.5, fill=RED)
+    s.text(LX + 14, npy + 144, 'read(cfd) 阻塞的进程不在 pollwq：睡在 sleep(c)，由 wakeup(c) 叫醒。',
+           size=11.5, fill=GRAY)
+
+    # keyboard: one queue per device, and a key press walking it
     s.rect(RX, y, RW, H, PURF, PUR, sw=2, rx=8)
     s.text(RX + 14, y + 22, '输入核心：struct input_dev（event0，slab）', size=13.5,
            bold=True)
     s.text(RX + 14, y + 42, 'input_allocate_device 时建；不是 usbkbd 驱动自己的结构',
            size=11.5, fill=GRAY)
-    s.rect(RX + 14, y + 54, RW - 28, 100, REDF, RED, sw=2, rx=4)
-    s.text(RX + 24, y + 74, 'dev->pollwq：一个设备一条，所有打开者共用', size=12.5,
+    qy = y + 54
+    s.rect(RX + 14, qy, RW - 28, 300, REDF, RED, sw=2, rx=4)
+    s.text(RX + 24, qy + 20, 'dev->pollwq：一个设备一条，所有打开者共用', size=12.5,
            bold=True, fill=RED)
-    s.text(RX + 24, y + 92, f'{LOCK} wq->lock', size=10.5, fill=GRAY)
-    chip(s, RX + 24, y + 104, 250, 'epitem', '进程 1 的 epoll，经 client A 的 file', RED)
-    chip(s, RX + 286, y + 104, 250, 'pollwake', '进程 2 poll(fd)，经 client B 的 file',
+    s.text(RX + 24, qy + 38, f'{LOCK} wq->lock', size=10.5, fill=GRAY)
+    s.text(RX + 120, qy + 38, '按键时 wake_up_poll(&dev->pollwq)：持 wq->lock，'
+           '从队头逐项调 e->func(e)', size=11, fill=RED, bold=True)
+    cy = qy + 50
+    chip(s, RX + 24, cy, 250, '① epitem', '进程 1 的 epoll，经 client A 的 file', RED)
+    chip(s, RX + 286, cy, 250, '② pollwake 项', '进程 2 poll(fd)，经 client B 的 file',
          BLUE)
+    s.line(RX + 16, cy + 18, RX + 22, cy + 18, RED, 'ar', sw=2)
+    s.line(RX + 274, cy + 18, RX + 284, cy + 18, RED, 'ar', sw=2)
+    chains = [
+        (RX + 24, RED, ['e->func = ep_poll_callback(e)',
+                        'it = e->private；ep = it->ep',
+                        'ep->lock：it 进 rdllist，nready++',
+                        'wakeup(ep)：扫描进程链表',
+                        'chan == ep 且 SLEEPING → RUNNABLE']),
+        (RX + 286, BLUE, ['e->func = pollwake(e)',
+                          'poll_trigger(pwq = e->private)',
+                          'pwq->lock：triggered = 1',
+                          'wakeup(pwq)：扫描进程链表',
+                          'chan == pwq 且 SLEEPING → RUNNABLE']),
+    ]
+    for x, c, steps in chains:
+        yy = cy + 46
+        for k, t in enumerate(steps):
+            s.line(x + 125, yy - 9, x + 125, yy - 1, c, None, sw=1.4)
+            s.rect(x, yy, 250, 26, '#fff', c, rx=4)
+            s.text(x + 125, yy + 17, t, size=11, fill=c if k == 0 else INK,
+                   bold=k in (0, 4), anchor='middle', mono=k == 0)
+            yy += 36
+    # the two processes
+    py = qy + 312
+    procs = [
+        (RX + 14, RED, '进程 1：epoll_wait', ['睡在 sleep(ep, &ep->lock)',
+                                            '醒来：重查 nready → evdev_poll(pt = 0)',
+                                            '→ packet_head != tail → EPOLLIN']),
+        (RX + 284, BLUE, '进程 2：poll(fd)', ['睡在 sleep(&pwq, &pwq.lock)',
+                                            '醒来：triggered = 1 → 每个 fd',
+                                            '重新 evdev_poll → POLLIN']),
+    ]
+    for x, c, t, ls in procs:
+        s.line(x + 135, qy + 300, x + 135, py - 2, c, 'ar' if c == RED else 'ab', sw=2)
+        s.rect(x, py, 262, 86, BLUEF, c, sw=2, rx=6)
+        s.text(x + 12, py + 20, t, size=12.5, bold=True, fill=c)
+        for k, l in enumerate(ls):
+            s.text(x + 12, py + 40 + k * 17, l, size=11.5)
+    s.text(RX + 160, qy + 309, '调度器选中后运行', size=10.5, fill=GRAY)
+    s.text(RX + 430, qy + 309, '调度器选中后运行', size=10.5, fill=GRAY)
+    # clients and notes
+    ky = py + 98
     for k, (t, sub) in enumerate([('client A（进程 1 的 kfd）', 'buffer[256]，没有自己的队列'),
                                    ('client B（进程 2 的 fd）', 'buffer[256]，没有自己的队列')]):
         x = RX + 14 + k * 270
-        s.rect(x, y + 166, 262, 56, '#fff', PUR, rx=4)
-        s.text(x + 10, y + 186, t, size=12, bold=True)
-        s.text(x + 10, y + 206, sub, size=11, fill=GRAY)
-    s.text(RX + 14, y + 246, f'{LOCK} dev->lock（"input-device"）保护 clients、buffer、grab',
+        s.rect(x, ky, 262, 46, '#fff', PUR, rx=4)
+        s.text(x + 10, ky + 19, t, size=12, bold=True)
+        s.text(x + 10, ky + 37, sub, size=11, fill=GRAY)
+    s.text(RX + 14, ky + 64, '每个 client 的 SYN_REPORT 各遍历一次整条队列：A、B 两个打开者 → 遍历 2 次；',
+           size=11.5, fill=RED)
+    s.text(RX + 14, ky + 82, '第二次 ① 已在 rdllist（on_ready），只多一次 wakeup(ep)；② 再置一次 triggered。',
+           size=11.5, fill=RED)
+    s.text(RX + 14, ky + 100, 'read 阻塞的进程不在 pollwq：睡在 client 通道，由前一行 wakeup(client) 叫醒。',
            size=11.5, fill=GRAY)
 
     # poll_wait arrows, file -> queue
@@ -148,7 +252,7 @@ def figure():
            mono=True, anchor='end')
 
     # callback lanes up to the epoll box
-    for xl, yq in ((LANE_L, y + 200), (LANE_R, y + 120)):
+    for xl, yq in ((LANE_L, y + 200), (LANE_R, y + 122)):
         s.path(f'M{xl - 26} {yq} H{xl} V136', RED, sw=2)
         s.line(xl, 150, xl, 136, RED, 'ar', sw=2)
     for xl in (LANE_L, LANE_R):
