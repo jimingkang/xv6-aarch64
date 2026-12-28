@@ -52,7 +52,7 @@ tty 子系统里**全部是 spinlock**，没有 sleeplock 或 mutex。需要等�
 | `pt->lock` | 一对 pty 的两条队列、编辑行、历史、`masteropen/slaveopen` | pty.c 各入口 | 进程 |
 | `kbd->lock` | `active/disconnected/irq_urb/irq_count` | usbkbd.c | 中断、工作队列 |
 | `p->lock` | 进程 `state/chan/killed/pgid` | `sleep`/`wakeup`/`signal_pgrp` | 任意 |
-| `ep->lock` | epoll 就绪队列 | `epollnotify_pty` | 进程 |
+| `ep->lock` | epoll 就绪队列 | `pty_wake_poll` → `wake_up_poll(&pt->pollwq)` → `ep_poll_callback` | 进程 |
 
 **嵌套顺序**（见图 u，A → B 表示持 A 再拿 B）：
 
@@ -83,13 +83,13 @@ ttyfg_lock, kbd->lock：叶子锁，锁内不再拿别的锁
 ## 4. 发现的问题（按严重程度）
 
 1. **PTY 回显会让 sshd 自己等自己，导致死锁**（图 v-b）
-   `ptyecho` 把回显写进与 slave 输出共用的 512 B `output` 队列。`ptyqput`（pty.c:63）发现队列满就 `sleep(&q->nwrite)`。master 一侧的写者 sshd 恰好又是 `output` 唯一的读者，而且 sshd 是单线程 epoll 循环（`user/sshd.c` relay_shell）。
+   `ptyecho` 把回显写进与 slave 输出共用的 512 B `output` 队列。`ptyqput`（pty.c:65）发现队列满就 `sleep(&q->nwrite)`。master 一侧的写者 sshd 恰好又是 `output` 唯一的读者，而且 sshd 是单线程 epoll 循环（`user/sshd.c` relay_shell）。
    触发方式：`cat` 大文件把 output 写满，或者 `remote_window==0` 导致 sshd 跳过 `read(master)`；这时用户敲任意一个键，sshd 就在 `writen(master)` 里永久睡眠，只有 kill 能解开。
-   epoll 也挡不住：`ptypoll` 对 master 的 EPOLLOUT 只检查 input 队列（pty.c:325）。
+   epoll 也挡不住：`ptypoll` 对 master 的 EPOLLOUT 只检查 input 队列（pty.c:330）。
    修复建议：回显改为非阻塞（output 满就丢掉回显，或者给回显单独一个小环）；或者在 master 侧把回显的 `ptyqput` 改成满了直接返回。Linux 的 n_tty 用独立的 `echo_buf`，由 `process_echoes()` 按 `tty_write_room()` 尽力写出，写不下就留到下次。
 
 2. **PTY 行规程丢掉所有控制字符**（不是锁的问题，但影响很直接）
-   `ptyinput` 只接受 `ch >= ' '` 的字符（pty.c:185），所以 ^C(0x03)、^D(0x04)、Tab(0x09) 都被静默丢弃。sshd 在收到 `CHANNEL_EOF` 时写入 `eof=4`，这一步实际没有效果。
+   `ptyinput` 只接受 `ch >= ' '` 的字符（pty.c:187），所以 ^C(0x03)、^D(0x04)、Tab(0x09) 都被静默丢弃。sshd 在收到 `CHANNEL_EOF` 时写入 `eof=4`，这一步实际没有效果。
    另外 `signal_pgrp` 只给 `ctty==TTYS0` 的进程发信号，所以 ssh 会话里没有 ^C 打断能力。
 
 3. **`consoleintr` 持 `cons.lock` 并关中断，同时忙等串口**
@@ -102,10 +102,10 @@ ttyfg_lock, kbd->lock：叶子锁，锁内不再拿别的锁
 5. **`ttyattach` 不加 `p->lock` 就写 `sid/pgid/ctty`**（tty.c:43-45）
    `signal_pgrp`、`ttysetforeground` 在其它核上是持 `p->lock` 读这几个字段的，所以这里是一个数据竞争。目前影响基本无害，但规则不统一。`ttysetforeground` 先在 `p->lock` 下确认目标进程，放锁后才发布 `ttyfg_pgid`（tty.c:79），中间目标进程可能已经退出，后果只是向一个空进程组发信号。
 
-6. **`ptyclose` 在持 `pt->lock` 时调 `pty_epollnotify`**（pty.c:240）
-   `ptyread`/`ptywrite` 都是放锁之后才通知，只有这里多出一条 pt → ep 边（图 u 的红色虚线）。现在因为 `epollwait` 放掉 `ep->lock` 再 poll，所以是安全的；但只要以后有人在 `ep->lock` 下调 `filepoll`，就会形成 ABBA 死锁。建议挪到放锁之后、`kfree` 之前。
+6. **`ptyclose` 在持 `pt->lock` 时调 `pty_wake_poll`**（pty.c:242）
+   `ptyread`/`ptywrite` 都是放锁之后才唤醒，只有这里多出一条 pt → `pt->pollwq.lock` → ep 边（图 u 的红色虚线）。现在因为 `epollwait` 放掉 `ep->lock` 再 poll，所以是安全的；但只要以后有人在 `ep->lock` 下调 `filepoll`，就会形成 ABBA 死锁。建议挪到放锁之后、`kfree` 之前。
 
-7. **在 spinlock 下做 copyout/copyin**（console.c:184，pty.c:267、290）
+7. **在 spinlock 下做 copyout/copyin**（console.c:184，pty.c:269、292）
    mmap 加入按需调页之后，目标页可能还没缺页进来。`uva2ka_fault()` 发现调用者持有自旋锁就直接失败（返回 -1），不会睡眠，所以不会死锁；而 `sys_read`/`sys_write` 在进入驱动之前已经用 `fault_in_user_range()` 把整个缓冲区缺页进来，正常的 `read(0, buf, n)` 不受影响。更彻底的做法仍是先拷到内核缓冲区、放锁后再拷给用户。Linux 的 n_tty 读路径用的是 `atomic_read_lock` 这个 mutex。
 
 8. **小问题**

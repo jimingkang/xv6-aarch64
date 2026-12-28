@@ -37,7 +37,7 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 | 1 | `dwc2_irq` 不持锁，就对 `dwc2_irq_pending` 和 `HAINTMSK` 做读改写；其他 CPU 的 kworker 在 `usb_lock` 下也在改这两个值 | `kernel/drivers/usb/host/dwc2.c:2056-2057` | 更新丢失 → 某个通道的完成事件丢掉、通道永远被屏蔽 → 键盘或 Wi-Fi 收包卡死 |
 | 2 | `workqueue_timer_tick` 先放掉 `delayed_lock`，再沿 `dwork->next` 遍历到期链表；此时 `mod_delayed_work` 可能正在用同一个 `next` 字段把它插回 `delayed_head` | `kernel/core/workqueue.c:258-264` vs `:218-231` | 定时链表被截断或损坏 → 重试、重传定时器丢失；`cancel_delayed_work_sync` 不再保证同步 |
 | 3 | `control()` 完全不加锁，却共享硬件通道 0 和静态缓冲区 `setup_buf/ctrl_buf/ctrl_bounce/cfg_cache`；hub kworker 和 mt7601u kworker 会同时调它 | `dwc2.c:582-664`, `:194-205` | 控制传输互相覆盖 → 枚举失败或寄存器读到错值 |
-| 4 | 在 spinlock 里调用可能睡眠或缺页的代码：`brcmfmac_xmit` 持 `brcmf_bus.lock` 时走到 `mmc_request_sync` 里的 `acquiresleep`；`net_tcp_write/read` 持 `c->lock` 时做 `copyin/copyout` | `brcmfmac.c:1678` → `sdio.c:221`；`net.c:1588`, `:1534` | 前者一旦争用就 `panic("sched locks")`；后者在用户页还没映射时直接返回 EFAULT |
+| 4 | 在 spinlock 里调用可能睡眠或缺页的代码：`brcmfmac_xmit` 持 `brcmf_bus.lock` 时走到 `mmc_request_sync` 里的 `acquiresleep`；`net_tcp_write/read` 持 `c->lock` 时做 `copyin/copyout` | `brcmfmac.c:1678` → `sdio.c:221`；`net.c:1597`, `:1543` | 前者一旦争用就 `panic("sched locks")`；后者在用户页还没映射时直接返回 EFAULT |
 | 5 | 在关中断的 spinlock 里长时间忙等：`dwc2_cdc_xmit`（≤100 ms）、mt7601u bulk（≤1 s）、`sdsector`（每扇区，≤3 s）、`printf`（≈7 ms/行）、dwc2 硬中断快速路径（≤500 µs） | 见 §4 | cpu0 上所有中断的最坏延迟到秒级；另一个 CPU 抢同一把锁时也关着中断空转 |
 
 ---
@@ -88,7 +88,7 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 | `sleeplock` | `kernel/core/sleeplock.c` | mutex 的兼容包装（`:12-34`） | — |
 | `sleep/wakeup` | `proc.c:1938-1964` / `:1969-1982` | 拿 `p->lock` 后再放条件锁，不会丢唤醒；`wakeup` **遍历全部进程槽**，逐个拿 `p->lock`，把 `chan` 匹配的全部唤醒 | 大致等于 `wait_event` 加一个全局的 `wake_up_all`，但没有 per-event 的等待队列 |
 | workqueue | `kernel/core/workqueue.c` | `pending/running/rerun` 三个标志合并重复提交（`:102-117`），同一个 work 不会并发执行；delayed work 是按到期时间排序的单链表，由 cpu0 每 10 ms 推进（`:244-265`） | 和 CMWQ 相比，缺 worker pool 并发管理、per-dwork timer 和 PENDING 位抢占协议 |
-| NAPI | `kernel/net/net.c:138-234` | 每个 napi 一把 spinlock，`scheduled/missed` 两个标志合并中断，poll 放在 workqueue 里跑 | NAPI + `NET_RX_SOFTIRQ` |
+| NAPI | `kernel/net/net.c:144-240` | 每个 napi 一把 spinlock，`scheduled/missed` 两个标志合并中断，poll 放在 workqueue 里跑 | NAPI + `NET_RX_SOFTIRQ` |
 | URB 状态机 | `kernel/drivers/usb/core/usb.c:203-301` | 每个 URB 一把 spinlock；`state/killed/completing` 三个字段；`usb_kill_urb` 用 `sleep(urb)` 等回调结束 | `urb->use_count` + `usb_kill_urb_queue` |
 | 用户同步对象 | `kernel/core/sync.c` | mutex/sem/event/atomic，句柄带 generation 防止复用 | futex（只是相近） |
 | 进程表 | `proc.c:870-872` | 只增不减的链表，先写 barrier 再发布，节点永不释放，所以无锁遍历是安全的 | “类型稳定内存”，类似 `SLAB_TYPESAFE_BY_RCU` |
@@ -126,7 +126,7 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 ![三种情况下 mutex 的创建与生命周期](images/mutex-lifetime.svg)
 
 - **`f->pos_lock`：** `struct file` 里的 `struct mutex`，`filealloc`（`file.c:88`）时创建，最后一次 `fileclose` 时随 `struct file` 一起 `kmem_cache_free`。`prodcons` 写控制台不锁它，`prodcons > out.txt` 时两个进程才会在 `generic_file_fwrite` 里抢它。
-- **`ep->mtx`：** 静态数组 `epolls[16]` 里的 `struct mutex`，开机时 `epollinit`（`epoll.c:309`）一次建好。`epoll_create` 只借一个空槽，关闭后槽和 mutex 留下来复用，靠 `gen` 区分新旧实例。epollweb 是单线程，从不争抢。
+- **`ep->mtx`：** 静态数组 `epolls[16]` 里的 `struct mutex`，开机时 `epollinit`（`epoll.c:321`）一次建好。`epoll_create` 只借一个空槽，关闭后槽和 mutex 留下来复用，靠 `gen` 区分新旧实例。epollweb 是单线程，从不争抢。
 - **用户的 `mutex_t`：** 不是 `struct mutex`，而是 `synctable.object[64]` 里的一个 ksync 对象（spinlock 加 `sleep`/`wakeup`）。父进程在 fork 之前 `sync_create`，fork 复制的只是整数句柄；`sync_destroy` 时归还槽。
 
 生成脚本是 `tools/mutex_lifetime.py`。
@@ -160,9 +160,9 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 |---|---|---|
 | `atomic_t` / `set_bit` / `test_and_clear_bit` | 没有。只有调试用的一个 LL/SC 帮助函数 `proc_sched_atomic_inc`（`proc.c:109-124`）和 `kalloc.c:82` 一处 `__atomic_fetch_add`。`rq_counter` 为了自增一次要拿一把锁（`proc.c:577`，`:589-591`） | 中断和线程共享的位图只能裸写（见 #1）；统计计数器靠“丢了也无所谓”（`blkdev.c:419`） |
 | `completion` | 没有。都用“`sleep(&x, lock)` 循环检查条件”代替（unicam `:727-732`，`usb_kill_urb`，`flush_work`） | 能用，但每次 `wakeup` 都要扫全部进程 |
-| `wait_queue_head` / `wait_event` | 没有，`sleep/wakeup` 以通道地址为键 | 唤醒开销是 O(进程槽数)，在硬中断里也一样（`clockintr` `trap.c:184`、`net_udp_timeout_tick` `net.c:2290-2299`） |
-| `rwlock_t` / `seqlock_t` | 没有（rwsem 会睡眠，不能在中断里用） | ARP/路由表这类“读多写少、中断里也要读”的数据没有合适的锁可用，目前干脆不加锁（`net.c:325-350`） |
-| RCU | 没有；只有进程表那种“永不释放”的近似 | 设备注销（`unregister_netdev` `net.c:903-920`）和查找之间只能靠一把大锁或者靠运气 |
+| `wait_queue_head` / `wait_event` | 只有 poll/epoll 用的 `wait_queue_head`（`include/kernel/wait.h`：`poll_wait`、`wake_up_poll`，项带回调）；没有 `wait_event`，其余等待仍是 `sleep/wakeup` 以通道地址为键 | 唤醒开销是 O(进程槽数)，在硬中断里也一样（`clockintr` `trap.c:184`、`net_udp_timeout_tick` `net.c:2299-2308`） |
+| `rwlock_t` / `seqlock_t` | 没有（rwsem 会睡眠，不能在中断里用） | ARP/路由表这类“读多写少、中断里也要读”的数据没有合适的锁可用，目前干脆不加锁（`net.c:331-356`） |
+| RCU | 没有；只有进程表那种“永不释放”的近似 | 设备注销（`unregister_netdev` `net.c:911-928`）和查找之间只能靠一把大锁或者靠运气 |
 | `local_bh_disable` / softirq | 没有软中断层；下半部一律是 workqueue | 没有“线程上下文和下半部共享、但不必关硬中断”的中间档 |
 | threaded IRQ | 没有通用框架；dwc2 手工实现了同样的效果：在中断里屏蔽通道（`HAINTMSK`），再 `schedule_work` | 每个驱动各写一遍，规则不统一 |
 | `might_sleep()` / `in_atomic()` | 没有。`sched()` 里的 `noff != 1` 检查（`proc.c:1873`）只在**真的要睡下去**时才触发 | “持 spinlock 调 mutex”在无争用时不出错，争用时才 panic |
@@ -183,10 +183,10 @@ xv6 的锁模型很简单：**每个 spinlock 都关本 CPU 的中断**，相当
 从代码里推出来、但没写成文字的顺序：
 
 - `tcp c->lock` → `usb_lock` / `mt7601u.lock` / `brcmf_bus.lock` → `host->request_lock`(mutex!) 。
-  TCP 发送在持有 `c->lock` 时一路调到驱动的 `start_xmit`：`net.c:488` → `netdev_xmit_on`。
+  TCP 发送在持有 `c->lock` 时一路调到驱动的 `start_xmit`：`net.c:494` → `netdev_xmit_on`。
 - `delayed_lock` 和 `wq->lock` 从不嵌套，因为 `workqueue_timer_tick` 先放掉一把再拿另一把。
   这样做避开了锁嵌套，却带来了 #2 的竞争。
-- `napi->lock` → `wq->lock`（`net.c:155-158`，`:230-231`）。
+- `napi->lock` → `wq->lock`（`net.c:161-164`，`:236-237`）。
 - `usb_lock` → `wq->lock` / `delayed_lock`。`dwc2_interrupt_schedule_locked` 持着 `usb_lock`
   调 `mod_delayed_work`（`dwc2.c:1019`）。
 
@@ -274,7 +274,7 @@ RX 方向，dwc2 和 mt7601u 都会**先放掉驱动锁，再把包交给协议�
    `delayed_head` 里的后续节点，接着用 `due->next = 0` 把那条链截断，再把不该到期的项提前
    `queue_work`。dwc2 的 ch6 完成 work 跑在 system_wq 上（任意 CPU），每个 bInterval 都对
    `dwc2_periodic_wq` 上的 `retry_work` 做 `mod_delayed_work`（`dwc2.c:1452`、`:1466`）；
-   TCP 重传也是（`net.c:1696`，跑在 `net_wq`）。所以这个窗口确实会被碰到。窗口里还包括每次 `queue_work` → `wakeup` 扫进程表的时间。
+   TCP 重传也是（`net.c:1705`，跑在 `net_wq`）。所以这个窗口确实会被碰到。窗口里还包括每次 `queue_work` → `wakeup` 扫进程表的时间。
    同一个窗口也让 `cancel_delayed_work_sync`（`:234-241`）失去同步保证：项已经在 `due` 里，
    cancel 看到 `delayed == 0`，`pending == 0`，于是直接返回，随后 cpu0 才把它 queue 出去。
 2. **回调返回后还在访问 work。** `kworker` 在 `work->func(work)` 之后写 `work->running` 并
@@ -305,27 +305,27 @@ RX 方向，dwc2 和 mt7601u 都会**先放掉驱动锁，再把包交给协议�
 
 ### 4.4 网络栈（`kernel/net/net.c`）
 
-- **每连接一把 spinlock**（`tcp_conn.lock`，`:52-53`）。用户的 `write/read` 持锁时做
-  `copyin/copyout`（`:1588`、`:1534`）。`copyin` 遇到还没映射的页会调 `uva2ka_fault`，
+- **每连接一把 spinlock**（`tcp_conn.lock`，`:53-54`）。用户的 `write/read` 持锁时做
+  `copyin/copyout`（`:1597`、`:1543`）。`copyin` 遇到还没映射的页会调 `uva2ka_fault`，
   而它发现 `noff > 1` 就**拒绝处理缺页**，直接返回 0（`kernel/mm/vm.c:885-890`）。结果是：
   如果用户缓冲区是刚 `malloc`、还没碰过的 brk 页，或者是 mmap 的文件页，`write` 会返回 -1。
   这就是 Linux 里 `copy_from_user` 在原子上下文中的经典问题。Linux 用 `lock_sock()` 解决：
   socket 的 owner 位是可睡眠的，再配一个 `spin_lock_bh`；用户持有 socket 时，软中断收到的包
   先挂到 backlog 队列，等 `release_sock` 时再处理。
-- **持 `c->lock` 一路发到驱动**（`tcp_send_at_locked` `:438-492` → `netdev_xmit_on`），驱动又在
+- **持 `c->lock` 一路发到驱动**（`tcp_send_at_locked` `:444-498` → `netdev_xmit_on`），驱动又在
   关中断的锁里同步完成 USB/SDIO 传输。于是一个 TCP 发送可以让本 CPU 关中断长达 1 s（mt7601u）。
   Linux 的发送路径是 `dev_queue_xmit` → qdisc，再到驱动的 `ndo_start_xmit`。驱动只把 skb 挂进
   硬件队列就返回，完成由中断或 NAPI 回收，期间不睡眠，也不忙等。
-- **全局表不加锁**：`arp_cache`（`:120`，`arp_update` `:335-350` 会改写 MAC）、`routes`（`:119`）、
-  `ip_id`（`:124`，`++ip_id` 出现在 `:463` 等 5 处）、`netdevices/active_netdev`。
-  `net_output_path`（`:1866-1890`）返回的是 `entry->mac` **指针**，指向随时可能被覆盖的 ARP
+- **全局表不加锁**：`arp_cache`（`:126`，`arp_update` `:341-356` 会改写 MAC）、`routes`（`:125`）、
+  `ip_id`（`:130`，`++ip_id` 出现在 `:469` 等 5 处）、`netdevices/active_netdev`。
+  `net_output_path`（`:1875-1899`）返回的是 `entry->mac` **指针**，指向随时可能被覆盖的 ARP
   表项，并且最多忙等 1 s 等 ARP 回应。Linux 的邻居子系统用 RCU 查找 `neighbour`，MAC 地址由
   `neigh->ha_lock`（seqlock）保护，读的时候拷贝出来；未解析的包挂在 `arp_queue` 上，不忙等。
 - **NAPI** 用 workqueue 代替 `NET_RX_SOFTIRQ`，`weight` 预算和 `missed` 重排的逻辑都对
-  （`:138-234`）。差别在于 Linux 的 `net_rx_action` 每轮有总预算（`netdev_budget`，按时间也
+  （`:144-240`）。差别在于 Linux 的 `net_rx_action` 每轮有总预算（`netdev_budget`，按时间也
   有上限），超出后才交给 ksoftirqd；这里各个 NAPI 只受各自 workqueue 的调度约束。
-- **UDP 超时唤醒**在硬中断里遍历所有端口（`net_udp_timeout_tick` `:2290-2299`，由 `clockintr`
-  每 100 ms 调用，`trap.c:188`）。每个有等待者的端口都要做一次全进程表扫描的 `wakeup`。
+- **UDP 超时唤醒**在硬中断里遍历所有端口（`net_udp_timeout_tick` `:2299-2308`，由 `clockintr`
+  每 100 ms 调用，`trap.c:190`）。每个有等待者的端口都要做一次全进程表扫描的 `wakeup`。
 
 ### 4.5 块设备 / SD / VFS / buf cache
 
@@ -527,7 +527,7 @@ xv6 把软中断换成了 workqueue，这本身没有问题（PREEMPT_RT 下软�
 #### P0-4　在原子上下文里睡眠或缺页　【M】
 - **问题 A**：`brcmfmac_xmit`（`brcmfmac.c:1678`）和 NAPI poll（`:1713`）持 `brcmf_bus.lock`，一路调到
   `mmc_request_sync` 里的 `acquiresleep`（`sdio.c:221`）。
-- **问题 B**：`net_tcp_write/read` 持 `c->lock` 时做 `copyin/copyout`（`net.c:1588`、`:1534`），
+- **问题 B**：`net_tcp_write/read` 持 `c->lock` 时做 `copyin/copyout`（`net.c:1597`、`:1543`），
   `uva2ka_fault` 因为 `noff > 1` 拒绝处理缺页（`vm.c:885-890`）。
 - **风险**：A 只要发生争用就 `panic("sched locks")`；B 对没碰过的 brk 页或 mmap 页返回 EFAULT，
   程序看到的是间歇性的 `write` 失败。
@@ -612,6 +612,9 @@ xv6 把软中断换成了 workqueue，这本身没有问题（PREEMPT_RT 下软�
 - 只在 `LOCKDEP=1` 时编译进去，默认零开销。
 
 #### P2-3　等待队列与 completion　【M】
+- 已有一部分：`894bce6` 给 poll/epoll 加了 `wait_queue_head`（`include/kernel/wait.h`、`kernel/fs/poll.c`），
+  项带回调函数，TCP 连接、管道、pty、evdev、epoll 实例各有一个，见 `epoll.md`。下面说的
+  `wait_event`、独占唤醒和 completion 还没有。
 - 实现 `struct wait_queue_head { struct spinlock lock; struct waiter *head; }`，waiter 放在栈上
   （和 `mutex_waiter` 一样），支持独占唤醒；`wait_event(wq, cond)` 和 `wait_event_timeout` 用宏实现。
   `struct completion { int done; struct wait_queue_head wq; }`。
@@ -658,7 +661,7 @@ xv6 把软中断换成了 workqueue，这本身没有问题（PREEMPT_RT 下软�
 - 先给 `arp_cache/routes/netdevices` 各加一把 spinlock，`net_output_path` 改成**拷出** MAC
   （而不是返回指针）；`ip_id` 改成原子自增。
 - 之后用 seqlock 保护每个 ARP 项的 MAC（读多写少，读者在 NAPI 和系统调用里都有）。
-- 等 RCU 有了再把查找改成无锁。ARP 未解析时挂队列，不忙等 1 s（`net.c:1877-1884`）。
+- 等 RCU 有了再把查找改成无锁。ARP 未解析时挂队列，不忙等 1 s（`net.c:1886-1893`）。
 
 #### P3-2　调度器从全局链表扫描改为 per-CPU 运行队列　【L】
 - `pick_next`（`proc.c:1779-1799`）、`wakeup`（`:1969-1982`）、`kill`（`:1988-2007`）都要遍历

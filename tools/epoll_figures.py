@@ -18,7 +18,7 @@ MONO = 'Menlo, Consolas, PingFang SC, monospace'
 
 TREE = '#1e8449'      # red-black tree links
 READY = '#b7950b'     # ready list
-HASH = '#2c6fb7'      # source hash
+HASH = '#2c6fb7'      # wait queues
 KERN = '#c97a12'
 RED = '#c0392b'
 
@@ -79,18 +79,18 @@ class Svg:
 
 def structures():
     s = Svg(1200, 800)
-    s.text(20, 30, 'epoll 的数据结构：每个 epitem 同时挂在三处——红黑树、就绪队列、事件源哈希',
+    s.text(20, 30, 'epoll 的数据结构：每个 epitem 挂在红黑树、就绪队列，以及被监视文件自己的等待队列上',
            size=17, bold=True)
 
     # -- left: fd table and struct epoll
     s.rect(20, 50, 310, 222, fill='#eaf2fb', stroke=HASH)
     s.text(32, 70, '进程的 fd 表（files_struct，NOFILE = 64）', bold=True, fill=HASH)
     rows = [('3', 'epfd', '→ struct file (FD_EPOLL)', True),
-            ('4', '监听 socket', 'TCP 句柄 1', False),
-            ('5', '客户端 socket', 'TCP 句柄 2', False),
+            ('4', '监听 socket', 'tcp_conn 0', False),
+            ('5', '客户端 socket', 'tcp_conn 1', False),
             ('6', '管道读端', 'struct pipe', False),
             ('7', 'pty 主端', 'struct pty', False),
-            ('8', '客户端 socket', 'TCP 句柄 3', False)]
+            ('8', '客户端 socket', 'tcp_conn 2', False)]
     for i, (fd, what, obj, hl) in enumerate(rows):
         y = 80 + i * 30
         s.rect(32, y, 286, 26, fill='#ffd8a8' if hl else '#fff',
@@ -159,7 +159,7 @@ def structures():
         s.line(x1 + 2, 409, x2 - 2, 409, color=READY)
         s.line(x2 - 2, 421, x1 + 2, 421, color=READY)
     s.path('M 734 432 C 734 452, 416 452, 416 434', color=READY)
-    s.text(580, 472, '通知挂到队尾，epoll_wait 从队头摘；on_ready 防止重复入队', size=11,
+    s.text(580, 472, 'ep_poll_callback 挂到队尾，epoll_wait 从队头摘；on_ready 防重复', size=11,
            fill='#555', anchor='middle')
 
     # -- struct epitem
@@ -167,8 +167,8 @@ def structures():
     s.text(362, 510, 'struct epitem（kmalloc，每个监视项一个）', bold=True)
     ef = [(TREE, 'rbn', 'parent / left / right / color：挂在 ep->rbr'),
           (READY, 'rdllink, on_ready', '挂在 ep->rdllist'),
-          (HASH, 'hnext, hpprev', '挂在 ep_src_hash 的一个桶'),
-          (HASH, 'srctype, srcval', '事件源：SOCKET 句柄 / PTY 端 / FILE 指针'),
+          (HASH, 'wait', '挂在文件的等待队列，func = ep_poll_callback'),
+          ('#888', 'hnext, hpprev', '挂在 ep_file_hash：close 时按 file 找'),
           ('#888', 'ep, file, fd', 'file 不持引用：最后一次 close 时自动摘除'),
           ('#888', 'events, data', 'ADD / MOD 给的掩码和用户数据')]
     for i, (c, f, d) in enumerate(ef):
@@ -177,65 +177,63 @@ def structures():
         s.text(376, y - 2, f, mono=True, size=11)
         s.text(512, y - 2, d, size=11, fill='#444')
 
-    # -- right: sources and hash
+    # -- right: objects and their wait queues
     s.rect(830, 50, 350, 150, fill='#f4f4f4', stroke='#999')
-    s.text(842, 70, '事件源 → 通知函数（驱动在状态变化时调用）', bold=True)
-    srcs = [('TCP 连接', 'epollnotify_socket(句柄)', 'net.c tcp_epollnotify'),
-            ('管道一端', 'epollnotify_file(file)', 'pipewrite / piperead / close'),
-            ('pty 一端', 'epollnotify_pty(pt, master)', 'pty.c'),
-            ('evdev 客户端', 'epollnotify_file(file)', 'input.c，一帧报告结束')]
+    s.text(842, 70, '对象 → 等待队列 → 谁调 wake_up_poll', bold=True)
+    srcs = [('TCP 连接', 'tcp_pollwq[i]', 'net.c tcp_wake_poll'),
+            ('管道', 'pi->pollwq', 'pipewrite / piperead / close'),
+            ('pty', 'pt->pollwq', 'pty.c pty_wake_poll'),
+            ('evdev', 'dev->pollwq', 'input.c，一帧报告结束')]
     for i, (a, f, w) in enumerate(srcs):
         y = 92 + i * 27
         s.text(842, y, a, size=12)
         s.text(930, y, f, size=11, mono=True, fill=HASH)
         s.text(930, y + 12, w, size=9, fill='#777')
     s.line(1005, 200, 1005, 226, color=HASH)
-    s.text(1012, 218, '按 (srctype, srcval) 选桶', size=11, fill=HASH)
+    s.text(1012, 218, 'wake_up_poll：逐个调 func', size=11, fill=HASH)
 
     s.rect(830, 228, 350, 300, fill='#eef4fb', stroke=HASH)
-    s.text(842, 248, 'ep_src_hash[64]：全局，ep_src_lock 保护', bold=True, fill=HASH)
-    buckets = [('7', [('A', 'SOCKET 1')]),
-               ('19', [('B', 'SOCKET 2')]),
-               ('33', [('C', 'FILE f_pipe'), ('X', '另一个 epoll')]),
-               ('41', []),
-               ('50', [('D', 'PTY pt|1')]),
-               ('58', [('E', 'SOCKET 3')])]
-    for i, (b, chain) in enumerate(buckets):
-        y = 262 + i * 38
-        s.rect(842, y, 46, 28, fill='#fff', stroke=HASH, rx=3)
-        s.text(865, y + 19, '[' + b + ']', size=11, mono=True, anchor='middle')
-        x = 902
-        prev = 888
+    s.text(842, 248, '各对象的等待队列（每个一把 wq->lock）', bold=True, fill=HASH)
+    queues = [('tcp_pollwq[0]', [('A', 'A 的 wait')]),
+              ('tcp_pollwq[1]', [('B', 'B 的 wait'), ('P', 'poll() 的项')]),
+              ('pipe pollwq', [('C', 'C 的 wait'), ('X', '另一个 epoll')]),
+              ('pty pollwq', [('D', 'D 的 wait')]),
+              ('tcp_pollwq[2]', [('E', 'E 的 wait')])]
+    for i, (b, chain) in enumerate(queues):
+        y = 262 + i * 44
+        s.rect(842, y, 112, 28, fill='#fff', stroke=HASH, rx=3)
+        s.text(898, y + 19, b, size=10.5, mono=True, anchor='middle')
+        x = 966
+        prev = 954
         for k, lab in chain:
             s.line(prev, y + 14, x - 2, y + 14, color=HASH)
-            fill = '#fff3c4' if k in ready else ('#eee' if k == 'X' else '#fff')
-            s.rect(x, y, 118, 28, fill=fill, stroke=HASH, rx=3)
-            s.text(x + 8, y + 18, k + '  ' + lab, size=11)
-            prev = x + 118
-            x += 136
-        if not chain:
-            s.text(902, y + 19, '空', size=11, fill='#999')
-    s.text(842, 498, '通知只走一个桶，不再扫描全部 epoll 的全部监视项；', size=11, fill='#444')
-    s.text(842, 516, '同一个源可以被多个 epoll 实例监视（C 和 X）。', size=11, fill='#444')
+            fill = '#fff3c4' if k in ready else ('#eee' if k in 'XP' else '#fff')
+            s.rect(x, y, 96, 28, fill=fill, stroke=HASH, rx=3)
+            s.text(x + 8, y + 18, lab, size=11)
+            prev = x + 96
+            x += 106
+    s.text(842, 486, '唤醒只走这一个对象的队列，不扫描红黑树，也不查表；', size=11, fill='#444')
+    s.text(842, 504, '一个对象可以被多个 epoll、poll() 同时等（B、C）。', size=11, fill='#444')
 
     # -- bottom: locks and legend
     s.rect(20, 660, 1160, 126, fill='#fafafa', stroke='#999')
-    s.text(32, 682, '三把锁，从外到内（A → B 表示持 A 再拿 B）', bold=True)
-    chain = [('ep->mtx', 'mutex', '树、epitem 的字段与寿命；', 'ctl、wait、release 持有', TREE),
-             ('ep_src_lock', 'spinlock', '事件源哈希；', '通知可在中断里拿', HASH),
+    s.text(32, 682, '锁，从外到内（A → B 表示持 A 再拿 B）', bold=True)
+    chain = [('ep->mtx', 'mutex', '树、epitem 寿命；', 'ctl、wait、release', TREE),
+             ('对象锁', 'spinlock', 'c->lock、pi->lock…', 'f_op->poll 里拿', '#888'),
+             ('wq->lock', 'spinlock', '队列上的项；', 'wake_up_poll 持着', HASH),
              ('ep->lock', 'spinlock', '就绪队列、nready；', 'wait 睡在 ep 上', READY),
              ('p->lock', 'spinlock', 'sleep / wakeup', '', '#888')]
     for i, (n, t, d1, d2, c) in enumerate(chain):
-        x = 40 + i * 285
-        s.rect(x, 694, 230, 64, fill='#fff', stroke=c, sw=1.5)
-        s.text(x + 10, 714, n, mono=True, bold=True, fill=c, size=13)
-        s.text(x + 120, 714, t, size=11, fill='#777')
+        x = 40 + i * 228
+        s.rect(x, 694, 190, 64, fill='#fff', stroke=c, sw=1.5)
+        s.text(x + 10, 714, n, mono=n.isascii(), bold=True, fill=c, size=13)
+        s.text(x + 180, 714, t, size=11, fill='#777', anchor='end')
         s.text(x + 10, 734, d1, size=11)
         s.text(x + 10, 750, d2, size=11, fill='#555')
-        if i < 3:
-            s.line(x + 232, 726, x + 283, 726, color='#555')
-    s.text(32, 778, '源自己的锁（TCP 的 c->lock、pi->lock、pt->lock）→ ep_src_lock → ep->lock；'
-           'f_op->poll() 只在持 ep->mtx 时调用，它去拿源锁时不持任何 epoll 自旋锁，所以不会和通知路径反向。',
+        if i < 4:
+            s.line(x + 192, 726, x + 226, 726, color='#555')
+    s.text(32, 778, '唤醒路径从对象锁开始：对象锁 → wq->lock → ep->lock，不拿 ep->mtx、不调 poll；'
+           'f_op->poll() 只在持 ep->mtx 时调用（ADD 挂队列、wait 只问），所以不会和唤醒路径反向。',
            size=11, fill='#444')
     return s.render()
 
@@ -276,7 +274,7 @@ def flows():
     row(66, [('mutex_lock(ep->mtx)', '和 wait、其他 ctl 互斥'),
              ('ep_find(file, fd)', '在树里查 O(log n)', '已存在 → 返回 -1'),
              ('kmalloc(epitem)', 'rb_link_node +', 'rb_insert_color 再平衡'),
-             ('ep_src_lock', 'src_key(file) 算出源，', '挂进对应的哈希桶'),
+             ('ep_attach', 'f_op->poll(f, ev, &pt)：', 'wait 挂到文件的队列'),
              ('ep->lock：入队尾', '下一次 wait 先看一次', '它的当前状态')], TREE)
     s.text(1170, 140, 'MOD 改 events/data 后也入队；DEL = ep_remove', size=11, fill='#555',
            anchor='end')
@@ -284,11 +282,11 @@ def flows():
     # 2 notify
     lane(s, 162, 104, '② 事件到达', '任意上下文：中断、', HASH, '#eef4fb')
     s.text(34, 222, 'kworker；可能持着', size=11, fill='#555')
-    s.text(34, 238, '源自己的锁', size=11, fill='#555')
-    row(182, [('源状态改变', 'TCP 收到段 / 连接建立、', '管道读写、pty 输出、按键'),
-              ('epollnotify_*(源)', 'socket → 句柄', 'pty → (pt, 端)，其余 → file'),
-              ('ep_src_lock', '只看一个桶里', 'srctype、srcval 都相同的'),
-              ('it->ep->lock', '不在队列 → 挂到队尾', 'wakeup(ep)')], HASH)
+    s.text(34, 238, '对象自己的锁', size=11, fill='#555')
+    row(182, [('对象状态改变', 'TCP 收到段 / 连接建立、', '管道读写、pty 输出、按键'),
+              ('wake_up_poll(&wq)', '对象只认得自己的队列，', '不知道谁在等'),
+              ('wq->lock', '逐个调项的 func：', 'ep_poll_callback(e)'),
+              ('ep->lock', '不在队列 → 挂到队尾', 'wakeup(ep)')], HASH)
     step(s, X0 + 4 * (W + G), 182, W, H, '只搬指针', '不调 f_op->poll、', HASH,
          '#fffbe6', '不分配内存、不睡眠')
 
@@ -297,12 +295,12 @@ def flows():
     row(298, [('mutex_lock(ep->mtx)', '持有期间 epitem 不会被', '释放，file 也还活着'),
               ('预算 = nready', '每个就绪项最多看一次，', 'LT 放回的不会无限循环'),
               ('ep->lock：摘队头', 'on_ready = 0', '放 ep->lock'),
-              ('f_op->poll(file)', '只持 ep->mtx；poll 会拿', 'c->lock、pi->lock'),
+              ('f_op->poll(f, ev, 0)', '只问不挂；只持 ep->mtx，', 'poll 会拿 c->lock 等'),
               ('有事件 → out[]', '攒满 16 个 copyout 一次', '到 maxevents 为止')], READY)
     y2 = 400
     cx = [X0 + i * (W + G) for i in range(5)]
     step(s, cx[4], y2, W, H, 'LT 且仍就绪', '放回队尾，下次还会报；', READY, '#fff',
-         'ET：不放回，等新通知')
+         'ET：不放回，等新唤醒')
     step(s, cx[3], y2, W, H, '预算用完或队列空？', '否：摘下一个', READY, '#fff',
          '是：看有没有结果')
     step(s, cx[2], y2, W, H, '有结果', 'mutex_unlock，', READY, '#fff', '返回个数')
@@ -332,24 +330,24 @@ def flows():
     # 4 close
     lane(s, 540, 104, '④ close 最后一个引用', 'fileclose()，可睡眠', KERN, '#fdf3e6')
     row(560, [('fileclose：ref → 0', '先不拆 file：', 'wait 可能正在 poll 它'),
-              ('eventpoll_release(f)', 'ep_src_lock 下找', 'file == f 的 epitem'),
+              ('eventpoll_release(f)', 'ep_file_lock 下找', 'file == f 的 epitem'),
               ('mutex_lock(它的 mtx)', '等正在 poll 这个 file', '的 epoll_wait 用完'),
-              ('ep_remove', '出哈希、出就绪队列、', 'rb_erase、kfree'),
+              ('ep_remove', '摘 wait 项、出哈希、', '出就绪队列、rb_erase'),
               ('f_op->release', '真正关闭管道端 / socket', '对端读到 EOF')], KERN)
 
     # bottom: old vs new
     s.rect(20, 660, 1160, 210, fill='#fafafa', stroke='#999')
     s.text(34, 682, '与旧实现对照', bold=True, size=14)
-    cols = [(34, '项目'), (230, '旧：定长数组'), (700, '新：红黑树 + 源哈希')]
+    cols = [(34, '项目'), (230, '旧：定长数组'), (700, '新：红黑树 + 等待队列')]
     for x, t in cols:
         s.text(x, 706, t, bold=True, size=12)
     rows = [('监视项', '每个 epoll 16 个槽，按 fd 线性查找', '红黑树，键 (file, fd)，数量只受内存限制'),
-            ('事件通知', '扫描全部 16 个 epoll × 16 个槽，拿 16 次锁', '按源选一个桶，只看相关 epitem'),
+            ('事件通知', '扫描全部 16 个 epoll × 16 个槽，拿 16 次锁', 'wake_up_poll 只走这个对象的等待队列'),
             ('就绪队列', '16 项数组，出队时整体前移', '循环双链表，O(1) 入队、出队、删除'),
             ('带超时等待', '睡在 &ticks，最迟 100 ms 后才发现事件', '睡在 ep，事件入队立即唤醒（实测 20 ms 事件 21 ms 返回）'),
             ('kill', 'epoll_wait(-1) 醒了又睡，杀不掉', '睡前检查 killed，返回 -1'),
             ('文件引用', 'filedup 持引用：close(fd) 关不掉管道和 socket', '不持引用；最后一次 close 自动摘除'),
-            ('ET', '只在 poll 掩码变化时报', '每次通知后再报一次（与 Linux 相同）')]
+            ('ET', '只在 poll 掩码变化时报', '每次唤醒后再报一次（与 Linux 相同）')]
     for i, (a, o, n) in enumerate(rows):
         y = 728 + i * 20
         s.text(34, y, a, size=11)
@@ -373,7 +371,7 @@ def blocking():
     s.text(20, 30, 'epoll 的阻塞点与锁：每条路径在什么上下文、按什么顺序拿哪些锁、会不会睡',
            size=17, bold=True)
 
-    MTX, SRC, EPL, SRCL, PL = TREE, HASH, READY, KERN, '#777'
+    MTX, SRC, EPL, SRCL, PL, EFL = TREE, HASH, READY, KERN, '#777', '#5d6d7e'
     SLEEP_MAIN, SLEEP_SHORT, NOSLEEP = RED, '#d68910', TREE
 
     # -- panel A: table
@@ -391,16 +389,16 @@ def blocking():
         ('epoll_create', '进程', [('epoll_table_lock', SRCL), ('ep->lock', EPL)], None,
          (NOSLEEP, '从不睡'), '在静态表 epolls[16] 里找空槽'),
         ('epoll_ctl', '进程',
-         [('ep->mtx', MTX), ('ep_src_lock', SRC), ('ep->lock', EPL)],
-         'fdget 先在 files->lock 下钉住目标 file（多线程时）',
+         [('ep->mtx', MTX), ('对象锁', SRCL), ('wq->lock', SRC)],
+         'ADD 的 ep_attach 经 f_op->poll 挂队列；另在 mtx 下各拿一次 ep_file_lock、ep->lock',
          (SLEEP_SHORT, '可能短暂睡'), '等 ep->mtx（别的线程在 ctl / 扫描）；copyin 缺页'),
-        ('事件通知', 'kworker / 进程',
-         [('源锁', SRCL), ('ep_src_lock', SRC), ('ep->lock', EPL), ('p->lock', PL)],
-         '源锁：TCP c->lock、evdev dev->lock、ptyclose pt->lock；管道放锁后才通知',
+        ('唤醒', 'kworker / 进程',
+         [('对象锁', SRCL), ('wq->lock', SRC), ('ep->lock', EPL), ('p->lock', PL)],
+         '对象锁：TCP c->lock、管道 pi->lock、evdev dev->lock；回调 ep_poll_callback',
          (NOSLEEP, '从不睡'), '只搬指针 + wakeup(ep)；可在任何上下文调用'),
         ('epoll_wait 扫描', '进程',
          [('ep->mtx', MTX), ('ep->lock', EPL)],
-         '放 ep->lock 后 poll：ep->mtx → c->lock / pi->lock / pt->lock / dev->lock',
+         '放 ep->lock 后 poll（pt = 0）：ep->mtx → c->lock / pi->lock / pt->lock / dev->lock',
          (SLEEP_SHORT, '可能短暂睡'), '等 ep->mtx；持 mtx 时 copyout 缺页'),
         ('epoll_wait 等待', '进程',
          [('ep->lock', EPL), ('p->lock', PL)],
@@ -411,8 +409,8 @@ def blocking():
          'epoll_timer_tick：每 100 ms，只看 timed_waiters > 0 的实例',
          (NOSLEEP, '从不睡'), '叫醒带超时的等待者去检查期限'),
         ('close 最后引用', '进程',
-         [('ep_src_lock', SRC), ('ep->mtx', MTX), ('ep_src_lock', SRC), ('ep->lock', EPL)],
-         '不持 ftable.lock；先在 ep_src_lock 下找，放掉，再拿 ep->mtx',
+         [('ep_file_lock', EFL), ('ep->mtx', MTX), ('wq->lock', SRC), ('ep->lock', EPL)],
+         '不持 ftable.lock；先在 ep_file_lock 下找，放掉，再拿 ep->mtx；ep_remove 先摘 wait 项',
          (SLEEP_SHORT, '可能短暂睡'), '等正在 poll 这个 file 的 epoll_wait 放 ep->mtx'),
     ]
     RH = 58
@@ -423,7 +421,7 @@ def blocking():
         s.text(220, y + 24, ctx, size=12)
         x = 370
         if name == 'close 最后引用':
-            x = chip(s, x, y + 8, 'ep_src_lock', SRC)
+            x = chip(s, x, y + 8, 'ep_file_lock', EFL)
             s.text(x + 6, y + 22, '放', size=11, fill='#777')
             x += 24
             locks = locks[1:]
@@ -449,8 +447,9 @@ def blocking():
     N = {
         'mtx': (40, yb + 170, 'ep->mtx', 'mutex（睡眠锁）', MTX),
         'tbl': (40, yb + 300, 'epoll_table_lock', 'spinlock', SRCL),
-        'src': (240, yb + 56, '源锁', 'c->lock pi->lock pt->lock dev->lock', SRCL),
-        'eps': (420, yb + 170, 'ep_src_lock', 'spinlock', SRC),
+        'efl': (40, yb + 56, 'ep_file_lock', 'spinlock，文件哈希', EFL),
+        'src': (240, yb + 56, '对象锁', 'c->lock pi->lock pt->lock dev->lock', SRCL),
+        'eps': (420, yb + 170, 'wq->lock', 'spinlock，每个等待队列一把', SRC),
         'epl': (420, yb + 300, 'ep->lock', 'spinlock', EPL),
         'pl': (540, yb + 368, 'p->lock', 'sleep/wakeup', PL),
     }
@@ -458,7 +457,7 @@ def blocking():
     for k, (x, y, t, sub, c) in N.items():
         w = 230 if k == 'src' else BW
         s.rect(x, y, w, BH, fill='#fff', stroke=c, sw=1.8)
-        s.text(x + 8, y + 19, t, size=13, bold=True, mono=True, fill=c)
+        s.text(x + 8, y + 19, t, size=13, bold=True, mono=t.isascii(), fill=c)
         s.text(x + 8, y + 37, sub, size=9.5, fill='#666')
 
     def edge(a, b, label, color='#555', dash=None, dx=0, dy=0, lx=0, ly=0):
@@ -482,15 +481,16 @@ def blocking():
         s.line(x1, y1, x2, y2, color=color, sw=1.5, dash=dash)
         s.text((x1 + x2) / 2 + lx, (y1 + y2) / 2 + ly, label, size=10, fill=color, anchor='middle')
 
-    edge('mtx', 'src', 'wait 里 f_op->poll', MTX, lx=-62, ly=-2)
-    edge('mtx', 'eps', 'ctl ADD / ep_remove', MTX, ly=-6)
+    edge('mtx', 'src', 'f_op->poll', MTX, lx=-40, ly=-2)
+    edge('mtx', 'efl', 'ADD / ep_remove', MTX, lx=-48)
+    edge('mtx', 'eps', 'remove_wait_queue', MTX, ly=-6)
     edge('mtx', 'epl', 'ctl / wait 出入队', MTX, lx=10, ly=-8)
-    edge('src', 'eps', '通知（持源锁）', SRCL, lx=48, ly=-2)
-    edge('eps', 'epl', '通知 / rekey', SRC, lx=40)
+    edge('src', 'eps', 'poll_wait / wake_up_poll', SRCL, lx=70, ly=-2)
+    edge('eps', 'epl', 'ep_poll_callback', SRC, lx=52)
     edge('tbl', 'epl', 'epoll_create', SRCL, ly=-6)
     edge('epl', 'pl', 'wakeup / sleep', EPL, lx=62, ly=0)
     s.text(34, yb + 404, '没有边指向 ep->mtx：持任何自旋锁时都不拿睡眠锁。', size=11, fill='#444')
-    s.text(34, yb + 424, '源锁和 ep->lock 之间只有一个方向：poll 时只持 ep->mtx，不持 ep->lock。', size=11,
+    s.text(34, yb + 424, '对象锁和 ep->lock 之间只有一个方向：poll 时只持 ep->mtx，不持 ep->lock。', size=11,
            fill='#444')
 
     # -- panel C: key points
@@ -500,17 +500,17 @@ def blocking():
     pts = [
         ('只有一个真正的阻塞点', 'sleep(ep, &ep->lock)。睡之前先放 ep->mtx，所以'),
         ('', '睡着时不持有任何 epoll 的锁，ctl 和 close 照常进行。'),
-        ('不丢唤醒', '检查 nready 和 sleep 都在 ep->lock 下；通知方要拿'),
-        ('', '同一把 ep->lock 才能入队并 wakeup(ep)。'),
-        ('通知从不睡', '只拿自旋锁、搬指针、不分配内存、不调 poll，'),
-        ('', '所以能在 kworker、持源锁甚至中断里调用。'),
+        ('不丢唤醒', '检查 nready 和 sleep 都在 ep->lock 下；ep_poll_callback'),
+        ('', '要拿同一把 ep->lock 才能入队并 wakeup(ep)。'),
+        ('唤醒从不睡', '只拿自旋锁、搬指针、不分配内存、不调 poll，'),
+        ('', '所以能在 kworker、持对象锁甚至中断里调用。'),
         ('自旋锁关中断', 'acquire 里 push_off：时钟中断里的 epoll_timer_tick'),
         ('', '不会在同一个核上撞上被打断的 ep->lock 持有者。'),
-        ('mutex 只做两件事', '让 poll 能拿源锁（避开 AB-BA），并保证 poll 时'),
+        ('mutex 只做两件事', '让 poll 能拿对象锁（避开 AB-BA），并保证 poll 时'),
         ('', 'epitem 和 file 不被 close 释放。'),
         ('持 mutex 可以睡', 'copyout 缺页时会睡，只挡住同一实例的 ctl / close，'),
-        ('', '不挡通知：通知不拿 mutex，事件照样入队。'),
-        ('select', 'xv6 没有 select；poll() 每 100 ms 轮询一遍。'),
+        ('', '不挡唤醒：唤醒不拿 mutex，事件照样入队。'),
+        ('select', 'xv6 没有 select；poll() 也挂等待队列，但每次 O(n)。'),
     ]
     yy = yb + 50
     for h, t in pts:
@@ -529,9 +529,9 @@ def blocking():
         s.rect(x, yl, 12, 12, fill=c, stroke=c, rx=6)
         s.text(x + 18, yl + 11, t, size=12)
     chip(s, 820, yl - 4, 'ep->mtx', MTX)
-    chip(s, 900, yl - 4, 'ep_src_lock', SRC)
-    chip(s, 1005, yl - 4, 'ep->lock', EPL)
-    chip(s, 1085, yl - 4, '源锁', SRCL)
+    chip(s, 900, yl - 4, 'wq->lock', SRC)
+    chip(s, 985, yl - 4, 'ep->lock', EPL)
+    chip(s, 1065, yl - 4, '对象锁', SRCL)
     return s.render()
 
 
@@ -641,7 +641,7 @@ def webserver():
     L = {'cli': 104, 'tcp': 288, 'ep': 522, 'proc': 786}
     heads = [('cli', '客户端 × N', 'curl，keep-alive', '#555'),
              ('tcp', '内核 TCP', 'net.c，NAPI 里收包', '#555'),
-             ('ep', 'epoll 实例', '源哈希 / 就绪队列 / 红黑树', READY),
+             ('ep', 'epoll 实例', '等待队列项 / 就绪队列 / 红黑树', READY),
              ('proc', 'epollweb 进程', '单线程', XV6)]
     for k, t, sub, c in heads:
         x = L[k]
@@ -651,7 +651,7 @@ def webserver():
     CX, CW = 948, 424          # call-chain column
     s.text(CX, py + 53, '函数调用链', size=12.5, bold=True, fill='#333')
     lx = CX + 76
-    for label, col in [('查树', TREE), ('阻塞', RED), ('ep_src_lock', HASH),
+    for label, col in [('查树', TREE), ('阻塞', RED), ('wq->lock', HASH),
                        ('ep->lock', READY), ('非阻塞返回', '#777')]:
         s.add(f'<rect x="{lx}" y="{py + 44}" width="9" height="9" fill="{col}"/>')
         s.text(lx + 13, py + 53, label, size=10, fill=col)
@@ -723,15 +723,15 @@ def webserver():
         ('  → brcmf_rx_dispatch_locked：SDPCM 读帧', 'brcmf_bus.lock', '#777'),
         ('  放锁 → net_rx_dev → tcp_rx', '', ''),
         ('    SYN_RCVD 收到 ACK → 进 acceptq', '', ''),
-        ('  → tcp_epollnotify(listener)', '', ''),
-        ('    → epollnotify_socket → ep_notify', 'ep_src_lock', HASH),
+        ('  → tcp_wake_poll(listener) → wake_up_poll', 'wq->lock', HASH),
+        ('    → ep_poll_callback(lfd 的 wait 项)', '', ''),
         ('      → ep_queue_locked → wakeup(ep)', 'ep->lock', READY),
     ])
     arrow('cli', 'tcp', c, '① N 个连接同时 SYN')
     c += 6 + note('tcp', c + 6, ['握手完成，排进监听 socket', '的 accept 队列（backlog）'], '#999', w=200)
     c += 18
-    arrow('tcp', 'ep', c, 'tcp_epollnotify(监听)', HASH)
-    c += 6 + note('ep', c + 6, ['源哈希找到 lfd 的 epitem', '→ 就绪队列 [lfd] → wakeup(ep)'], READY, '#fffbe6')
+    arrow('tcp', 'ep', c, 'wake_up_poll(监听连接的队列)', HASH)
+    c += 6 + note('ep', c + 6, ['队列上 lfd 的项回调 ep_poll_callback', '→ 就绪队列 [lfd] → wakeup(ep)'], READY, '#fffbe6')
     c = end(c + 10)
     # ② epoll_wait wakes up and returns lfd
     begin(c, '② epoll_wait 醒来，返回 lfd', '进程上下文', [
@@ -740,7 +740,7 @@ def webserver():
         ('    rdllist 空 → mutex_unlock', '', ''),
         ('    → sleep(ep, &ep->lock)', '阻塞', RED),
         ('    ← wakeup(ep)；再 mutex_lock，摘 rdllist', '不查树', READY),
-        ('    → filepoll → socket_poll → net_tcp_poll', '', ''),
+        ('    → filepoll(…, 0) → socket_poll → net_tcp_poll', '只问', '#777'),
         ('    → copyout(events) → 返回 1', '', ''),
     ])
     arrow('ep', 'proc', c, '② 返回 1 个事件：lfd', READY)
@@ -755,11 +755,11 @@ def webserver():
         ('sys_epoll_ctl(ADD) → fdget → epollctl', '', ''),
         ('  mutex_lock(&ep->mtx) → ep_find', '查重', TREE),
         ('  kmalloc → ep_rb_insert → rb_insert_color', '插入', TREE),
-        ('  src_key → src_link', 'ep_src_lock', HASH),
+        ('  ep_attach → net_tcp_poll → poll_wait', 'wq->lock', HASH),
         ('  ep_queue_locked：先报一次当前状态', 'ep->lock', READY),
     ])
     arrow('proc', 'ep', c, 'socket_accept × N 直到 -1，每个 epoll_ctl(ADD)', TREE)
-    c += 6 + note('ep', c + 6, ['红黑树插入 N 次，每次 O(log n)', '同时挂进源哈希，入队一次'], TREE, '#eaf6ee')
+    c += 6 + note('ep', c + 6, ['红黑树插入 N 次，每次 O(log n)', 'wait 项挂到新连接的队列，入队一次'], TREE, '#eaf6ee')
     c += 12
     bar(t0, c, TREE, 'accept_all()')
     t0 = c
@@ -767,15 +767,15 @@ def webserver():
     # ③④ requests arrive, one epoll_wait returns k of them
     begin(c, '③④ 请求到达 → 一次返回 k 个', 'brcmf0_wq → 进程', [
         ('brcmf0_wq：同 ① … → tcp_rx：数据进 c->rx', '', ''),
-        ('  → tcp_epollnotify(c) → ep_notify', '按哈希找', HASH),
+        ('  → tcp_wake_poll(c) → ep_poll_callback', '这条连接的队列', HASH),
         ('    → ep_queue_locked → wakeup(ep)', 'ep->lock', READY),
         ('epollwait 同 ②：每项 filepoll 一次', '不查树', READY),
         ('  LT 项仍就绪 → 重新挂回 rdllist 尾部', '', ''),
     ])
     arrow('cli', 'tcp', c, '③ 若干连接发 GET')
     c += 24
-    arrow('tcp', 'ep', c, 'tcp_epollnotify(c) × k', HASH)
-    c += 6 + note('ep', c + 6, ['就绪队列 [c7, c3, c12, …]', '不查树：通知走源哈希'], READY, '#fffbe6')
+    arrow('tcp', 'ep', c, 'wake_up_poll(c 的队列) × k', HASH)
+    c += 6 + note('ep', c + 6, ['就绪队列 [c7, c3, c12, …]', '不查树：唤醒走连接的等待队列'], READY, '#fffbe6')
     c += 20
     arrow('ep', 'proc', c, '④ 一次返回 k 个（实测最多 39）', READY)
     bar(t0, c, RED, '睡在 epoll_wait(-1)')
@@ -805,11 +805,11 @@ def webserver():
     # the peer ACKs: EPOLLOUT, write the rest, MOD back to EPOLLIN
     begin(c, '对端 ACK → EPOLLOUT → 写完 MOD 回去', 'brcmf0_wq → 进程', [
         ('brcmf0_wq：… → tcp_rx：累计 ACK，txq 腾出', '', ''),
-        ('  → tcp_epollnotify(c) → … → wakeup(ep)', '', ''),
+        ('  → tcp_wake_poll(c) → … → wakeup(ep)', '', ''),
         ('epollwait 返回 EPOLLOUT', '', ''),
         ('write 剩下的；sys_epoll_ctl(MOD) → ep_find', '查树', TREE),
     ])
-    arrow('tcp', 'ep', c, '对端 ACK，队列腾出空间 → notify', HASH)
+    arrow('tcp', 'ep', c, '对端 ACK，队列腾出空间 → wake_up_poll', HASH)
     c += 22
     arrow('ep', 'proc', c, 'EPOLLOUT', READY)
     bar(t0, c, RED, '睡')
@@ -822,10 +822,10 @@ def webserver():
     c = end(c)
     # ⑥ the client closes: read returns 0, DEL + close
     begin(c, '⑥ 客户端关闭：DEL + close', 'brcmf0_wq → 进程', [
-        ('brcmf0_wq：tcp_rx 收到 FIN → tcp_epollnotify(c)', '', ''),
+        ('brcmf0_wq：tcp_rx 收到 FIN → tcp_wake_poll(c)', '', ''),
         ('sys_read → … → net_tcp_read 返回 0', '', ''),
         ('sys_epoll_ctl(DEL) → epollctl → ep_find', '查树', TREE),
-        ('  → ep_remove：src_unlink', 'ep_src_lock', HASH),
+        ('  → ep_remove：remove_wait_queue', 'wq->lock', HASH),
         ('    → ep_unqueue_locked', 'ep->lock', READY),
         ('    → rb_erase → kfree', '删除', TREE),
         ('sys_close → fileclose → eventpoll_release', '已无监视项', '#777'),
@@ -833,14 +833,14 @@ def webserver():
     ])
     arrow('cli', 'tcp', c, '⑥ 客户端关闭：FIN')
     c += 22
-    arrow('tcp', 'ep', c, 'notify', HASH)
+    arrow('tcp', 'ep', c, 'wake_up_poll', HASH)
     c += 22
     arrow('ep', 'proc', c, 'EPOLLIN', READY)
     bar(t0, c, RED, '睡')
     t0 = c
     c += 22
     arrow('proc', 'ep', c, 'read 返回 0 → drop()：epoll_ctl(DEL) + close', TREE)
-    c += 6 + note('ep', c + 6, ['rb_erase、出源哈希、kfree'], TREE, '#eaf6ee', w=200)
+    c += 6 + note('ep', c + 6, ['摘 wait 项、rb_erase、kfree'], TREE, '#eaf6ee', w=200)
     c += 6
     bar(t0, c, TREE)
     bar(c, c + 26, RED, '回到 epoll_wait(-1)')
@@ -886,7 +886,7 @@ def webserver():
             'DEL：drop() 里 rb_erase；只 close 也会查树摘除',
         ]),
         ('不用树', READY, [
-            '事件到达：按源哈希找 epitem，挂就绪队列',
+            '事件到达：连接的等待队列回调 ep_poll_callback，挂就绪队列',
             'epoll_wait：只摘就绪队列，259 次 wait 没碰过树',
         ]),
         ('为什么要树', KERN, [
@@ -895,7 +895,7 @@ def webserver():
             'ctl 要按 (file, fd) 查重、查找、删除，树让它不随 n 线性变慢',
         ]),
         ('Linux 相同', LNX, [
-            'ep_find() 只在 epoll_ctl 里查红黑树；事件由源的 wait queue',
+            'ep_find() 只在 epoll_ctl 里查红黑树；事件由文件的 wait queue',
             '回调 ep_poll_callback 挂进 rdllist，epoll_wait 也只看 rdllist',
         ]),
         ('测试里树的大小', '#555', [
@@ -939,7 +939,7 @@ def webserver():
             '忘了 O_NONBLOCK：accept_all 最后一次 socket_accept',
             '会睡住，整个单线程服务器卡死，别的连接都没人管',
             'ET 没读到 EAGAIN：剩下的数据不会再通知',
-            'xv6 没有 select；poll() 每 100 ms 轮询一遍',
+            'xv6 没有 select；poll() 每次调用都要挂、摘全部 fd 的队列',
         ]),
     ]
     for x, c, h, ls in cols3:

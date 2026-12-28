@@ -104,7 +104,7 @@
   <text x="976" y="534" class="m">master 写 → ptyinput()：ESC[A/B 历史、退格</text>
   <text x="976" y="554" class="m">slave 写  → ONLCR 后进 output</text>
   <text x="976" y="574" class="m">满则 sleep(&amp;q-&gt;nwrite)，空则 sleep(&amp;q-&gt;nread)</text>
-  <text x="976" y="596" class="s">每次读/写后 epollnotify_pty() → 🔒 ep-&gt;lock</text>
+  <text x="976" y="596" class="s">每次读/写后 wake_up_poll(&amp;pt-&gt;pollwq) → 🔒 ep-&gt;lock</text>
 
   <!-- uart.c -->
   <rect x="80" y="670" width="560" height="160" rx="8" fill="#fff" stroke="#1f2328" stroke-width="1.5"/>

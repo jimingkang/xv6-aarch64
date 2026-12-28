@@ -63,21 +63,21 @@ CASES = [
     ('② ep->mtx：静态数组 epolls[16] 里的 struct mutex', HASH,
      '例：epollweb。内核开机时创建，和任何进程无关；epoll_create 只借一个槽', [
          ('开机', '内核自己创建，只做一次', [
-             'main → fileinit → epollinit|epoll.c:309',
+             'main → fileinit → epollinit|epoll.c:321',
              '  16 个槽: initlock(&ep->lock)；mutex_init(&ep->mtx)',
          ]),
          ('分配', 'epoll_create 借一个空槽', [
-             'sys_epoll_create → epollalloc()：找 !used 的槽|epoll.c:320',
+             'sys_epoll_create → epollalloc()：找 !used 的槽|epoll.c:333',
              '  used = 1；gen++；清红黑树和就绪队列，不 mutex_init',
              'filealloc：FD_EPOLL 的 struct file，f->epoll = ep',
          ]),
          ('加锁', '进程上下文才锁 ep->mtx', [
              'epoll_ctl / epoll_wait / eventpoll_release → mutex_lock(&ep->mtx)',
              'epollweb 单线程：同一时刻只有一个系统调用，从不争抢',
-             '收包 ep_notify（brcmf0_wq）只拿 ep_src_lock 和 ep->lock',
+             '收包 ep_poll_callback（brcmf0_wq）只拿队列锁和 ep->lock',
          ]),
          ('回收', '最后一次 close(epfd)', [
-             'fileclose → epoll_file_release → epollclose|epoll.c:347',
+             'fileclose → epoll_file_release → epollclose|epoll.c:360',
              '  mutex_lock；删全部监视项；used = 0；wakeup(ep)；mutex_unlock',
              'struct file 被 kmem_cache_free；槽和 mtx 留在数组里',
          ]),
