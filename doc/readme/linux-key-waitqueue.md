@@ -279,3 +279,35 @@ GPIO 中断（硬中断）  wqkey_isr → mod_timer(+20ms)
 | 唤醒 | `wake_up_interruptible_poll(&wq, 掩码)`，带事件掩码，回调先比较掩码再决定是否入队 | `wake_up_poll(&wq)`，不带掩码，一律入队，`epoll_wait` 时再查询过滤 |
 | 阻塞 `read` | 也挂在同一个队列上（`wait_event` 挂项 A），驱动只调一次 `wake_up` | 用另一套 `sleep(chan)` / `wakeup(chan)`，所以驱动里 `wakeup` 和 `wake_up_poll` 两行挨着写 |
 | 独占唤醒 | `WQ_FLAG_EXCLUSIVE`、`EPOLLEXCLUSIVE` | 没有 |
+
+## xv6 的键盘 evdev：epoll 怎样挂到 `dev->pollwq`
+
+xv6 的 USB 键盘也有 evdev 接口（`kernel/drivers/input/input.c`）。用 epoll 监视 `/dev/input/event0` 时，epoll 一侧走的代码和监视 TCP socket 时完全一样：
+
+```text
+epoll_ctl(ADD) → ep_attach → filepoll → f_op->poll → poll_wait → ep_ptable_queue_proc → add_wait_queue
+```
+
+驱动一侧换了三样东西：
+
+- **`.poll`**：换成 `evdev_poll`。它持 `dev->lock` 调 `poll_wait(f, &dev->pollwq, pt)`。
+- **交出的队列**：换成 `dev->pollwq`。它在 `struct input_dev` 里，一个设备一条，所有打开者共用；Linux 是每个 client 各一条 `client->wait`。
+- **叫醒的地方**：换成 `evdev_pass_event`。它在 `usbkbd_wq` kworker 里运行，收到 `SYN_REPORT` 时先 `wakeup(client)` 叫醒阻塞在 `read` 的进程，再 `wake_up_poll(&dev->pollwq)` 叫醒 poll/epoll。每个打开者都会叫一次同一条队列。
+
+`poll_wait` 不是把队列交给某个进程，而是交给 `pt` 的主人，有三种情况：
+
+| 调用方 | 传入的 `pt` | 结果 |
+|---|---|---|
+| epoll | `ep_ptable_queue_proc` | 挂上 `epitem.wait` |
+| `poll()` | `__pollwait` | 挂上 `pollwake` 项 |
+| 其他 | 0 | 不挂，只回答状态 |
+
+下图画了完整流程：
+
+- 上半部分：0–11 号消息；
+- 中间两块："poll_wait 交给谁"，以及与网络 epoll 的逐项对比；
+- 下半部分：每条消息一张卡片，包含调用链和锁。
+
+生成脚本是 `tools/evdev_epoll_figure.py`。xv6 里目前还没有哪个用户程序会用 epoll 监视 evdev（`evtest` 用的是阻塞 `read`），所以这张图是按源码画的，没有实际跑过。
+
+![xv6 键盘 evdev 的 epoll 挂队列流程](images/evdev-epoll-steps.svg)
