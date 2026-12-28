@@ -394,6 +394,17 @@ epoll 不限数量之后，瓶颈变成了别处的定长表：
   - `wait.link` 就是 `tcp_pollwq[1]` 链表上的那一项。`tcp_pollwq[NTCP]` 是 `net.c:116` 的静态数组，和 `tcp_connections[]` 下标相同。它没有放进 `tcp_conn`，因为连接槽重用时会被清零。
   - `rdllink` 挂在就绪链表上。
 
+  颜色表示内存归属，每个框顶上的标签写着这块内存属于谁：
+  - **橙色**：epitem 本身，由 `epollctl` 用 `kmalloc` 从内核堆上分配（epoll.c:449），归 epoll。
+  - **绿色**：`struct epoll`（静态数组 `epolls[]`），里面放红黑树的根指针和就绪链表的头。
+  - **紫色**：`net.c` 的静态数组 `tcp_pollwq[]`、`tcp_connections[]`，永不释放。
+
+  三条链的头分在三处，节点却都在同一块 epitem 里：树上的每个圆、net 队列上的每个 wait 项、就绪链表上的每一格，都是 epitem 内部的字段。所以 net 的 `list` 指针是指进 epoll 堆内存里的。
+
+  epitem 框右边一列写着保护每个字段的锁。`wait.link` 归 net 队列的锁，`rdllink` 归 `ep->lock`，`hnext` 归 `ep_file_lock`，其余归 `ep->mtx`。
+
+  epitem 框下方的虚线框写这块内存的一生：`ep_remove` 先 `remove_wait_queue`（:269），再出 hash、出就绪链表、`rb_erase`，最后 `kfree`（:282）。这个顺序不能反：如果 net 的 `list` 还指着它时就释放，下一次 `wake_up_poll` 会调到已释放内存里的 `func`。
+
   栏下方的文字写事件到来时的路径：`wake_up_poll` 遍历队列 → `e->func` → `e->private` → `rdllink`，全程不碰 `rbn`。
 
   右边写红黑树什么时候查、比较什么：
