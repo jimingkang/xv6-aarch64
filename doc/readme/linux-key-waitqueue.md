@@ -257,6 +257,36 @@ for (;;) {
 }
 ```
 
+## `wait_event` 展开与三种回调
+
+`read` 里的 `wait_event_interruptible(k->wq, wqkey_has_event(k))` 是一个宏。`wqkey_has_event(k)` 不是回调：宏把它原样抄进一个循环，由睡着的进程 P1 自己求值。项 A 真正的回调是 `autoremove_wake_function`，它由宏展开后的 `init_wait_entry` 填进 `__wq_entry.func`，同时 `private = current`。
+
+`autoremove_wake_function` 做两件事：
+
+1. **叫醒 P1**：调 `default_wake_function`，再到 `try_to_wake_up`，把 P1 从 `TASK_INTERRUPTIBLE` 改回 `TASK_RUNNING`，放回运行队列。
+2. **把项 A 从队列上摘下**：只在第 1 步真的叫醒了 P1 时才摘。
+
+摘下有三个用处：
+
+- 同一队列再次 `wake_up` 时不会再调到 A。
+- A 在 P1 的栈上。`finish_wait` 一旦看到 A 已被摘下，就不再拿锁，也不再碰这块栈。
+- 醒来后如果条件仍不满足，下一轮 `prepare_to_wait_event` 会把 A 重新挂上。
+
+A 的回调不看事件掩码 key。B 的 `pollwake` 和 C 的 `ep_poll_callback` 会先比较掩码，再决定是否继续。
+
+宏里的顺序是：先挂队列并改状态，再查条件，最后 `schedule()`。所以按键即使恰好落在“查条件”和 `schedule()` 之间，P1 也已经被改回 RUNNING，`schedule()` 会很快返回，不会丢掉这次唤醒。
+
+下图画了四部分：
+
+- 宏展开，以及 `k->wq` 上的三个项；
+- `__wake_up_common` 的遍历循环；
+- 三个回调的代码；
+- `autoremove_wake_function` 的作用，以及上面所说情况的时间线。
+
+生成脚本是 `tools/linux_wait_event_figure.py`。
+
+![wait_event 展开与三种回调](images/linux-wait-event-callbacks.svg)
+
 ## 按一次键的完整路径
 
 ```
@@ -264,7 +294,7 @@ GPIO 中断（硬中断）  wqkey_isr → mod_timer(+20ms)
         ↓ 20 ms 后
 定时器软中断        wqkey_debounce_fn：事件写进 k->buf
                     wake_up_interruptible_poll(&k->wq, EPOLLIN)
-                      → __wake_up_common：持 k->wq.lock 遍历，每项调 e->func(e, key)
+                      → __wake_up_common：持 k->wq.lock 遍历，每项调 curr->func(curr, mode, wake_flags, key)
                          ├ A 阻塞读者：autoremove_wake_function → 叫醒 P1，摘下 A
                          ├ B poll()：pollwake → key 与 entry->key 相交 → triggered = 1，叫醒 P2
                          └ C epoll：ep_poll_callback → key 与 events 相交 → epitem 进 rdllist，叫醒 P3
