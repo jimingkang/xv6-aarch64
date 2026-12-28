@@ -339,9 +339,9 @@ epoll 不限数量之后，瓶颈变成了别处的定长表：
 | 客户端全部关闭 | 一次 `epoll_wait` 返回 39 个事件（max batch 39） |
 | `/quit` | 返回 "bye"，服务器打印 peak 40 connections、169 requests、259 waits 后退出 |
 
-下图用 `mutex-two-procs.svg` 的画法，一步一步画两个客户连进来、发请求、断开时，`epollweb`（W，CPU0）和 Wi-Fi 收包线程 `brcmf0_wq`（K，CPU1）怎样共用一个 epoll 实例：
+下图用 `mutex-two-procs.svg` 的画法，一步一步画三个客户（C1、C2、C3）连进来、发请求、断开时，`epollweb`（W，CPU0）和 Wi-Fi 收包线程 `brcmf0_wq`（K，CPU1）怎样共用一个 epoll 实例：
 
-![epollweb 和多个客户连接的通信流程](images/epoll-webserver-flow.svg)
+![epollweb 和三个客户连接的通信流程](images/epoll-webserver-flow.svg)
 
 - **左边一列：** 摘出 `epollweb.c`、`epollctl`、`ep_remove`、`epollwait`、`socket_poll`、`net_tcp_poll`、`tcp_rx`、`ep_notify` 的相关行，每行标出 W 或 K 在第几步执行它。
 - **中间每一行：** 是这一步之后的 `proc W`、`struct epoll`（`ep->mtx`、`nready`、`rdllist`）、红黑树和 TCP 连接。
@@ -353,9 +353,9 @@ epoll 不限数量之后，瓶颈变成了别处的定长表：
 4. W 醒来，对 lfd 调 `.poll` 再确认一次，返回 1 个事件；
 5. W `accept` C1，`epoll_ctl(ADD)` 把它插进红黑树；
 6. W 再次 `epoll_wait`，链表里的两项都白查，W 又睡下；
-7. K 一批处理 C1 的请求和 C2 的握手；
-8. W 一次拿到两个事件，答复 C1，并 accept C2，树里变成 3 个节点；
-9. C1 断开，W 读到 0，`epoll_ctl(DEL)` 把它从树、hash 和链表里删掉。
+7. K 一批处理三帧：C1 的请求、C2 和 C3 的握手。C2、C3 两次通知 lfd，但 `on_ready` 去重，lfd 只进链表一次；
+8. W 一次拿到 c1、lfd 两个事件：答复 C1，`accept_all` 从 lfd 的一个事件里 accept 出 C2、C3 两个连接，树里变成 4 个节点（插入 c2 时旋转一次，插入 c3 时只变色）；
+9. C1 的 FIN 和 C3 的请求在同一批到达：W 一次 `epoll_wait` 拿到两个事件。c1 读到 0，`epoll_ctl(DEL)` 把它从树、hash 和链表里删掉；c3 读到请求后写回答复。
 
 图下方说明了几件事：
 - 红黑树由内核 mutex `ep->mtx` 保护，和用户态 ksync 无关；
