@@ -388,7 +388,7 @@ epoll 不限数量之后，瓶颈变成了别处的定长表：
 ![epollweb 和三个客户连接的通信流程](images/epoll-webserver-flow.svg)
 
 - **左边一列：** 摘出 `epollweb.c`、`epollctl`、`ep_attach`、`ep_remove`、`epollwait`、`socket_poll`、`net_tcp_poll`、`tcp_rx`、`tcp_wake_poll`、`wake_up_poll`、`ep_poll_callback` 的相关行，每行标出 W 或 K 在第几步执行它。
-- **中间每一行：** 是这一步之后的 `proc W`、`struct epoll`（`ep->mtx`、`nready`、`rdllist`）、红黑树和 TCP 连接；连接上的 `wq▸ep` 表示它的等待队列上挂着 epoll 的项。C1、C2、C3 的 fd 是 5、6、7（0–2 是控制台，3 是 `lfd`，4 是 `epfd`）。
+- **中间每一行：** 是这一步之后的 `proc W`、`struct epoll`（`ep->mtx`、`nready`、`rdllist`）、红黑树和 TCP 连接。TCP 框每行分三格，下标都是 i：`tcp_connections[i]` 是连接本身（`struct tcp_conn`，状态和收包缓冲）；`tcp_pollwq[i]` 是这条连接的等待队列（`wait_queue_head`，一把锁加一条链表）；第三格是挂在这条链表上的 epitem，它的 `wait.func` 是 `ep_poll_callback`。蓝色加粗的格子表示这一步 K 调了 `tcp_wake_poll` → `wake_up_poll(&tcp_pollwq[i])`，链表上这一项的回调被调用，把 epitem 放进 `rdllist`（第 ③ 步 lfd，第 ⑦ 步 lfd 和 c1，第 ⑨ 步 c3）。还没 accept 的连接，等待队列是空的。C1、C2、C3 的 fd 是 5、6、7（0–2 是控制台，3 是 `lfd`，4 是 `epfd`）。
 - **下方“三个挂钩”一栏：** 画第 ⑧ 步之后 c1 的 epitem 本身，包括它的 `rbn`、`wait`（`func`、`private`、`link`）、`rdllink`、`hnext` 等字段，以及每个字段挂在哪里：
   - `rbn` 挂在红黑树上。节点的键是 `(file 指针, fd)`。
   - `wait.link` 就是 `tcp_pollwq[1]` 链表上的那一项。`tcp_pollwq[NTCP]` 是 `net.c:116` 的静态数组，和 `tcp_connections[]` 下标相同。它没有放进 `tcp_conn`，因为连接槽重用时会被清零。

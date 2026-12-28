@@ -203,7 +203,7 @@ SNAPS = [
          conns=[('lfd', 'LISTEN', 'aq = 0')]),
     dict(cap='此刻：W 睡在 ep 上，ep->mtx 空闲', w='sleep', chan=1, tree=T1, rd=[],
          conns=[('lfd', 'LISTEN', 'aq = 0')]),
-    dict(cap='此刻：lfd 已在链表里，W 就绪', w='ready', chan=1, tree=T1, rd=['lfd'],
+    dict(fire=('lfd',), cap='此刻：lfd 已在链表里，W 就绪', w='ready', chan=1, tree=T1, rd=['lfd'],
          conns=[('lfd', 'LISTEN', 'aq = 1'), ('C1', 'ESTAB', '在 acceptq')], wake=True),
     dict(cap='此刻：返回 1 个事件，lfd 又在链表里', w='run', chan=0, tree=T1, rd=['lfd'],
          conns=[('lfd', 'LISTEN', 'aq = 1'), ('C1', 'ESTAB', '在 acceptq')]),
@@ -211,14 +211,14 @@ SNAPS = [
          conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd5', 'ESTAB', 'rxlen = 0')]),
     dict(cap='此刻：链表空，W 又睡了', w='sleep', chan=1, tree=T2, rd=[],
          conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd5', 'ESTAB', 'rxlen = 0')]),
-    dict(cap='此刻：链表里 c1、lfd，W 就绪', w='ready', chan=1, tree=T2, rd=['c1', 'lfd'],
+    dict(fire=('lfd', 'c1'), cap='此刻：链表里 c1、lfd，W 就绪', w='ready', chan=1, tree=T2, rd=['c1', 'lfd'],
          conns=[('lfd', 'LISTEN', 'aq = 2'), ('c1 fd5', 'ESTAB', 'rxlen > 0'),
                 ('C2', 'ESTAB', '在 acceptq'), ('C3', 'ESTAB', '在 acceptq')], wake=True),
     dict(cap='此刻：树里 4 项，链表里 4 项', w='run', chan=0, tree=T4,
          rd=['c1', 'lfd', 'c2', 'c3'],
          conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd5', 'ESTAB', 'rxlen = 0'),
                 ('c2 fd6', 'ESTAB', 'rxlen = 0'), ('c3 fd7', 'ESTAB', 'rxlen = 0')]),
-    dict(cap='此刻：c1 已删除，树里 3 项', w='run', chan=0, tree=T5, rd=['c3'],
+    dict(fire=('c3',), cap='此刻：c1 已删除，树里 3 项', w='run', chan=0, tree=T5, rd=['c3'],
          conns=[('lfd', 'LISTEN', 'aq = 0'), ('c2 fd6', 'ESTAB', 'rxlen = 0'),
                 ('c3 fd7', 'ESTAB', 'rxlen = 0')]),
 ]
@@ -414,11 +414,12 @@ def source_column(o, top, bottom):
     return y
 
 
-W = 1780
+W = 1974
 X1, X1T = 26, 44
 XS = 452
-X2, X2T = 1046, 1064
-XN = 1462
+X2, X2T = 1240, 1258
+TW = 326                 # tcp box width
+XN = 1656
 ROW, HEAD = 19, 26
 SH = 192
 BH = 160                  # snapshot box height
@@ -491,30 +492,48 @@ def snapshot(s, x, y, d):
             s.line(cx - 8, top + 113, cx - 1, top + 113, color=READY, sw=1.1)
     # tree
     tree(s, x + 304, top, d['tree'])
-    # tcp connections
+    # tcp connections: tcp_connections[i], tcp_pollwq[i], the epitem on it
     cx = x + 444
-    s.rect(cx, top, 150, BH, fill='#fafafa', stroke='#999', rx=6)
-    s.text(cx + 8, top + 15, 'tcp_conn（net.c）', size=10.5, bold=True, fill='#555')
+    s.rect(cx, top, TW, BH, fill='#fafafa', stroke='#999', rx=6)
+    s.text(cx + 8, top + 15, 'tcp_connections[i]', size=9.5, bold=True, mono=True, fill='#555')
+    s.text(cx + 140, top + 15, 'tcp_pollwq[i]', size=9.5, bold=True, mono=True, fill=HASH)
+    s.text(cx + 222, top + 15, '队列上的 epitem', size=9.5, bold=True, fill=EPC)
+    fire = d.get('fire', ())
     for i, (name, state, v) in enumerate(d['conns']):
         yy = top + 22 + i * 34
+        idx = 0 if name == 'lfd' else int(name[1])
         hot = '>' in v or (v.startswith('aq') and v != 'aq = 0') or 'acceptq' in v
-        s.rect(cx + 6, yy, 138, 31, fill='#fff', stroke=READY if hot else '#ccc',
+        s.rect(cx + 6, yy, 128, 31, fill='#fff', stroke=READY if hot else '#ccc',
                sw=1.4 if hot else 1, rx=4)
-        s.text(cx + 12, yy + 13, name, size=10.5, bold=True, mono=True, fill='#333')
-        s.text(cx + 138, yy + 13, state, size=9.5, mono=True, anchor='end', fill='#777')
-        s.text(cx + 12, yy + 26, v, size=10.5, mono=True, bold=hot,
+        s.text(cx + 11, yy + 13, f'[{idx}] {name}', size=10, bold=True, mono=True, fill='#333')
+        s.text(cx + 130, yy + 13, state, size=9, mono=True, anchor='end', fill='#777')
+        s.text(cx + 11, yy + 26, v, size=10, mono=True, bold=hot,
                fill='#8a6d00' if hot else '#555')
-        if name == 'lfd' or ' fd' in name:      # an epitem hangs on its wait queue
-            s.rect(cx + 100, yy + 17, 40, 12, fill=EPF, stroke=EPC, rx=3)
-            s.text(cx + 120, yy + 26.5, 'wq▸ep', size=8.5, mono=True, bold=True,
-                   anchor='middle', fill=EPC)
+        # the wait queue head beside it, same index
+        s.rect(cx + 138, yy, 72, 31, fill='#fff', stroke=HASH, rx=3)
+        s.text(cx + 174, yy + 13, f'pollwq[{idx}]', size=9.5, bold=True, mono=True,
+               fill=HASH, anchor='middle')
+        s.text(cx + 174, yy + 26, 'lock│list', size=9, mono=True, fill='#555', anchor='middle')
+        it = 'lfd' if name == 'lfd' else name.split()[0] if ' fd' in name else None
+        on = it in fire
+        if it:
+            s.line(cx + 210, yy + 15.5, cx + 219, yy + 15.5, color=HASH, sw=2.2 if on else 1.2)
+            s.rect(cx + 220, yy, 102, 31, fill='#dbe9fb' if on else EPF,
+                   stroke=HASH if on else EPC, sw=2.2 if on else 1.1, rx=4)
+            s.text(cx + 226, yy + 13, f'epitem {it}', size=9.5, bold=True, mono=True, fill=EPC)
+            if on:
+                s.text(cx + 318, yy + 13, '被调', size=9, bold=True, fill=HASH, anchor='end')
+            s.text(cx + 226, yy + 26, 'ep_poll_callback', size=9, mono=True, bold=on, fill=HASH)
+        else:
+            s.rect(cx + 220, yy, 102, 31, fill='#fff', stroke='#bbb', rx=4, dash='3,2')
+            s.text(cx + 271, yy + 13, '空', size=9.5, fill='#999', anchor='middle')
+            s.text(cx + 271, yy + 26, '还没 accept', size=9, fill='#999', anchor='middle')
     if d.get('wake'):
-        s.path(f'M {cx + 75} {top + BH} V {top + BH + 10} H {x + 42} V {top + BH + 2}',
+        s.path(f'M {cx + 271} {top + BH} V {top + BH + 10} H {x + 42} V {top + BH + 2}',
                color=HASH, sw=1.5, dash='5,3')
-        s.text(x + 300, top + BH + 20, 'K：wake_up_poll → ep_poll_callback → wakeup(ep) → W 就绪',
-               size=10,
-               bold=True, fill=HASH, anchor='middle')
-
+        s.text(x + 380, top + BH + 20, 'K：tcp_wake_poll → wake_up_poll(&tcp_pollwq[i]) → 队列上每项 '
+               'e->func(e) = ep_poll_callback → rdllist、wakeup(ep) → W 就绪',
+               size=10, bold=True, fill=HASH, anchor='middle')
 
 def epitem_panel(s, py):
     """One epitem and the three lists it hangs on; where the tree is searched."""
@@ -678,8 +697,8 @@ def figure():
     hy = 66
     s.rect(X1 - 6, hy, 412, 34, fill=WF, stroke=WC, sw=1.4)
     s.text(X1 + 4, hy + 22, 'W：epollweb 进程（CPU0）', size=13, bold=True, fill=WC)
-    s.rect(XS - 4, hy, 586, 34, fill=EPF, stroke=EPC, sw=1.2)
-    s.text(XS + 6, hy + 22, '这一步之后：ep->mtx、就绪链表、红黑树、TCP 连接', size=12.5,
+    s.rect(XS - 4, hy, 774, 34, fill=EPF, stroke=EPC, sw=1.2)
+    s.text(XS + 6, hy + 22, '这一步之后：ep->mtx、就绪链表、红黑树、TCP 连接和它的等待队列', size=12.5,
            bold=True, fill=EPC)
     s.rect(X2 - 6, hy, 404, 34, fill=KF, stroke=KC, sw=1.4)
     s.text(X2 + 4, hy + 22, 'K：Wi-Fi 收包线程 brcmf0_wq（CPU1）', size=13, bold=True, fill=KC)
@@ -762,7 +781,7 @@ def figure():
                    anchor='middle', fill='#333' if v else '#999')
     tx = cx0 + 9 * cw + 18
     s.text(tx, y + 64, '树里是“在监视谁”，只有 epoll_ctl 改它；树里每一项', size=11, fill='#333')
-    s.text(tx, y + 82, '都在文件的等待队列上挂着 wait 项（wq▸ep）。链表里是', size=11, fill='#333')
+    s.text(tx, y + 82, '都把 wait 项挂在连接的 tcp_pollwq[i] 上（右框第三格）。链表里是', size=11, fill='#333')
     s.text(tx, y + 100, '“可能就绪、该去问一下的”：K 经 wake_up_poll 放，W 取。', size=11,
            fill='#333')
 
@@ -787,9 +806,11 @@ def figure():
     s.add(f'<circle cx="{lx + 25}" cy="{y + 18}" r="7" fill="{RED}"/>')
     s.text(lx + 38, y + 22, '红黑树的黑 / 红节点', size=11)
     lx += 160
-    s.rect(lx, y + 11, 40, 14, fill=EPF, stroke=EPC, rx=3)
-    s.text(lx + 20, y + 21.5, 'wq▸ep', size=8.5, mono=True, bold=True, anchor='middle', fill=EPC)
-    s.text(lx + 48, y + 22, '这条连接的等待队列上挂着 epitem 的 wait 项', size=11)
+    s.rect(lx, y + 11, 26, 14, fill=EPF, stroke=EPC, rx=3)
+    s.text(lx + 32, y + 22, '挂在 tcp_pollwq[i] 上的 epitem', size=11)
+    lx += 210
+    s.rect(lx, y + 11, 26, 14, fill='#dbe9fb', stroke=HASH, sw=2, rx=3)
+    s.text(lx + 32, y + 22, '这一步 K 经 wake_up_poll 调了它的 ep_poll_callback', size=11)
     pts = [
         ('用的是哪个 mutex', '内核 mutex：struct epoll 里的 ep->mtx（kernel/core/mutex.c，epollinit 里 '
                           'mutex_init）。和用户态 ksync 无关；epollweb 是单线程，用户态不加任何锁。'),
