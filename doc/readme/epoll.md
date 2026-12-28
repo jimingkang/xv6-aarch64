@@ -411,6 +411,18 @@ epoll 不限数量之后，瓶颈变成了别处的定长表：
   - `ep_cmp` 先比 file 地址，再比 fd；
   - 两个例子：⑧ ADD c3 比 2 次，⑨ DEL c1 比 1 次；
   - 哪些路径走树（ctl、close、attach），哪些不走（TCP 事件、`epoll_wait`）。
+- **“wake_up_poll 在哪一层”一栏：** 分三层画：
+  - **上层**是拥有队列的五种对象：TCP 连接、管道、pty、evdev，以及 epoll 实例本身。它们各自的队列头分别是 `tcp_pollwq[i]`、`pi->pollwq`、`pt->pollwq`、`dev->pollwq`、`ep->pollwq`。图里标出了谁在源码哪一行调 `wake_up_poll`。
+  - **中层**是通用的等待队列层（`include/kernel/wait.h`、`kernel/fs/poll.c`），有四个函数：`poll_wait`、`add_wait_queue`、`remove_wait_queue`、`wake_up_poll`。`wake_up_poll` 只做一件事：持着 `wq->lock`，把队列上每一项的 `e->func(e)` 调一遍。它不认识 TCP，也不认识 epoll。
+  - **下层**是在队列上等的两种调用者：epoll 和 `poll()`。图里写了它们怎么经 `f_op->poll` 挂项（`ep_ptable_queue_proc`、`__pollwait`），各自的回调是什么（`ep_poll_callback`、`pollwake`），什么时候摘下，以及挂多久（epoll 从 ADD 到 DEL；`poll()` 只挂一次调用）。
+
+  所以 `wake_up_poll` 不属于 epoll。epoll 用这一层，并提供回调。
+
+  右边对比 `894bce6` 前后：
+  - **之前**：驱动要分别调 `epollnotify_*`，epoll 再去查 `ep_src_hash`；`poll()` 每个时钟节拍被叫醒一次（原 trap.c:186 的 `wakeup(&poll_wait)`），把所有 fd 重新问一遍。
+  - **现在**：驱动只认自己的队列。
+
+  Linux 也是同样的分层：`__wake_up` 在 `kernel/sched/wait.c`。
 
 图里的 9 步依次是：
 1. W 用 `epoll_ctl(ADD)` 注册监听 socket：插进红黑树，`ep_attach` 经 `socket_poll → net_tcp_poll → poll_wait` 把 wait 项挂到监听连接的 `tcp_pollwq[0]`；

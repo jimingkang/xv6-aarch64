@@ -736,6 +736,135 @@ def epitem_panel(s, py):
     return PH
 
 
+def layer_panel(s, py):
+    """wake_up_poll is the wait-queue layer between owners and waiters."""
+    PH = 486
+    s.rect(14, py, W - 28, PH, fill='#fff', stroke='#999', rx=6)
+    s.text(28, py + 24, 'wake_up_poll 在哪一层：对象只叫醒自己的队列，等待者挂项时自带回调；wake_up_poll 属于通用的'
+           '等待队列层（kernel/fs/poll.c），不属于 epoll', size=13, bold=True, fill=HASH)
+    X0, X1_ = 28, 1270
+
+    # band 1: owners
+    y1 = py + 44
+    s.text(X0, y1 + 12, '① 拥有队列的对象：状态变了，就调 wake_up_poll(&自己的队列)，不知道谁在等',
+           size=11.5, bold=True, fill=KC)
+    owners = [
+        ('TCP 连接', 'tcp_pollwq[i]（net.c:116）', 'tcp_wake_poll（net.c:122）',
+         '收数据、建连、FIN、accept 取走'),
+        ('管道', 'pi->pollwq', 'pipe.c:110、139、168', 'pipewrite、piperead、pipeclose'),
+        ('pty', 'pt->pollwq', 'pty_wake_poll（pty.c:60）', '读、写、关闭'),
+        ('evdev', 'dev->pollwq', 'input.c:81、377', '一帧 SYN_REPORT、设备拔掉'),
+        ('epoll 实例本身', 'ep->pollwq', 'ep_queue_locked（epoll.c:142）', '有就绪项：叫醒监视 epfd 的人'),
+    ]
+    bw, gap = 238, 13
+    for i, (name, q, who, when) in enumerate(owners):
+        bx = X0 + i * (bw + gap)
+        s.rect(bx, y1 + 22, bw, 84, fill=KF, stroke=KC, sw=1.2, rx=6)
+        s.text(bx + 10, y1 + 41, name, size=11.5, bold=True, fill=KC)
+        s.text(bx + 10, y1 + 59, '队列：' + q, size=10, fill=HASH, bold=True)
+        s.text(bx + 10, y1 + 76, who, size=10, mono=True, fill='#333')
+        s.text(bx + 10, y1 + 94, when, size=10, fill='#555')
+        s.line(bx + bw / 2, y1 + 106, bx + bw / 2, y1 + 140, color=HASH, sw=1.8)
+    s.text(X0 + bw / 2 + 8, y1 + 127, 'wake_up_poll(&wq)', size=10, mono=True, bold=True, fill=HASH)
+
+    # band 2: the wait-queue layer
+    y2 = py + 186
+    s.rect(X0, y2, X1_ - X0 - 4, 132, fill='#eef4fb', stroke=HASH, sw=1.6, rx=8)
+    s.text(X0 + 12, y2 + 20, '② 等待队列层（通用）：include/kernel/wait.h + kernel/fs/poll.c'
+           '　只管“挂、摘、挨个调 func”，不认识 TCP，也不认识 epoll', size=11.5, bold=True, fill=HASH)
+    cards = [
+        ('poll_wait(f, wq, pt)', 'wait.h:54', ['f_op->poll 在对象锁下调；', 'pt 非 0 就调 pt->qproc 挂项',
+                                               'pt = 0 只问不挂']),
+        ('add_wait_queue(wq, e)', 'poll.c:37', ['拿 wq->lock，e 挂到队尾，', 'e->head = wq']),
+        ('remove_wait_queue(e)', 'poll.c:47', ['拿 wq->lock 摘下；返回后', 'e->func 不在跑，也不会再被调']),
+    ]
+    cw_ = 236
+    for i, (fn, at, lines) in enumerate(cards):
+        cx = X0 + 12 + i * (cw_ + 12)
+        s.rect(cx, y2 + 32, cw_, 88, fill='#fff', stroke=HASH, rx=5)
+        s.text(cx + 8, y2 + 50, fn, size=10.5, bold=True, mono=True, fill=HASH)
+        s.text(cx + cw_ - 8, y2 + 50, at, size=9.5, fill='#999', anchor='end')
+        for j, t in enumerate(lines):
+            s.text(cx + 8, y2 + 70 + j * 16, t, size=10, fill='#333')
+    wx = X0 + 12 + 3 * (cw_ + 12)
+    ww = X1_ - 4 - 12 - wx
+    s.rect(wx, y2 + 32, ww, 88, fill='#fff', stroke=HASH, sw=2.6, rx=5)
+    s.text(wx + 8, y2 + 50, 'wake_up_poll(wq)', size=11, bold=True, mono=True, fill=HASH)
+    s.text(wx + ww - 8, y2 + 50, 'poll.c:62', size=9.5, fill='#999', anchor='end')
+    for j, t in enumerate(['acquire(&wq->lock);',
+                           'for(每个 e)  e->func(e);   // 调它自己的函数',
+                           'release(&wq->lock);']):
+        s.text(wx + 14, y2 + 70 + j * 16, t, size=10.3, mono=True, fill='#222')
+    s.text(wx + ww - 8, y2 + 102, '调用者可以持对象锁，也可以在中断里', size=10, fill='#555',
+           anchor='end')
+
+    # band 3: waiters
+    y3 = py + 344
+    s.text(X0, y3 + 12, '③ 在队列上等的人：经 f_op->poll 挂一项，项里放自己的 func 和 private',
+           size=11.5, bold=True, fill=EPC)
+    half = (X1_ - X0 - 4 - 16) / 2
+    waiters = [
+        ('epoll（kernel/fs/epoll.c）', EPC, EPF, [
+            ('挂', 'epoll_ctl ADD → ep_attach → f_op->poll(f, ev, &pq.pt) → poll_wait'),
+            ('', '  → ep_ptable_queue_proc → add_wait_queue(wq, &it->wait)'),
+            ('func', 'ep_poll_callback：it = e->private → rdllist 尾，wakeup(ep)'),
+            ('摘', 'ep_remove → remove_wait_queue；挂着的时间：ADD 到 DEL / close'),
+        ]),
+        ('poll() 系统调用（kernel/fs/poll.c）', '#555', '#f6f6f6', [
+            ('挂', 'sys_poll：pt.qproc = __pollwait（:214）→ filepoll(f, ev, pt)（:235）'),
+            ('', '  → poll_wait → __pollwait → add_wait_queue(wq, &entries[n])'),
+            ('func', 'pollwake：triggered = 1，wakeup(pwq)，叫醒睡在 :259 的调用者'),
+            ('摘', '返回前每项 remove_wait_queue（:266）；挂着的时间：一次调用'),
+        ]),
+    ]
+    for i, (name, col, bg, rows) in enumerate(waiters):
+        bx = X0 + i * (half + 16)
+        s.rect(bx, y3 + 22, half, 106, fill=bg, stroke=col, sw=1.4, rx=6)
+        s.text(bx + 10, y3 + 41, name, size=11.5, bold=True, fill=col)
+        for j, (k, t) in enumerate(rows):
+            yy = y3 + 60 + j * 18
+            if k:
+                s.text(bx + 10, yy, k, size=10, bold=True, fill=HASH if k == 'func' else col)
+            s.text(bx + 46, yy, t, size=10, mono=True, fill='#222')
+    # wake_up_poll calls down into each waiter's func; waiters hang items up
+    addx = X0 + 12 + cw_ + 12                       # add_wait_queue card
+    ex_ = X0 + half - 14                            # into the epoll box
+    s.path(f'M {wx + 40} {y2 + 120} V {y2 + 134} H {ex_} V {y3 + 22}', color=HASH, sw=1.8)
+    px_ = wx + ww - 80                              # straight down into poll()
+    s.line(px_, y2 + 120, px_, y3 + 22, color=HASH, sw=1.8)
+    s.text(wx + 52, y2 + 150, 'e->func(e)：调到的是谁的函数，就是谁的回调', size=10, bold=True,
+           fill=HASH)
+    s.line(addx + 200, y3 + 22, addx + 200, y2 + 122, color=TREE, sw=1.3, dash='4,3')
+    s.path(f'M {X0 + half + 16 + 50} {y3 + 22} V {y2 + 146} H {addx + 160} V {y2 + 122}',
+           color='#555', sw=1.3, dash='4,3')
+    s.text(addx + 206, y3 + 14, '挂项：add_wait_queue', size=10, bold=True, fill=TREE)
+
+    # right: why the layer
+    rx = 1296
+    s.text(rx, py + 66, '为什么多这一层（894bce6 前后）', size=12.5, bold=True, fill=HASH)
+    s.rect(rx, py + 76, W - 28 - rx + 4, 96, fill='#fdf2f2', stroke='#d5a6a6', rx=5)
+    s.text(rx + 10, py + 94, '之前：驱动要认识每一种等待者', size=11, bold=True, fill='#b03a2e')
+    for j, t in enumerate(['tcp_rx → tcp_epollnotify → epollnotify_socket(h)',
+                           '  → 查 ep_src_hash 找 epitem → 入就绪链表',
+                           'poll()：每个时钟醒一次，把所有 fd 重问一遍',
+                           '管道、pty 各调 epollnotify_file / epollnotify_pty']):
+        s.text(rx + 14, py + 112 + j * 15, t, size=10, mono=(j < 2), fill='#333')
+    s.rect(rx, py + 182, W - 28 - rx + 4, 80, fill='#eef4fb', stroke=HASH, rx=5)
+    s.text(rx + 10, py + 200, '现在：驱动只认自己的队列', size=11, bold=True, fill=HASH)
+    for j, t in enumerate(['tcp_rx → tcp_wake_poll → wake_up_poll(&tcp_pollwq[i])',
+                           '谁挂了项就调谁的 func：epoll 和 poll() 各自处理',
+                           'poll() 有事件才醒；epoll 不查 hash，e->private 就是 epitem']):
+        s.text(rx + 14, py + 218 + j * 15, t, size=10, mono=(j == 0), fill='#333')
+    for j, t in enumerate([
+            '· 五种对象 × 两种等待者，只要一个 wake_up_poll，不是十套通知代码',
+            '· 再加一种等待者（比如 select），挂带自己 func 的项即可，驱动不改',
+            '· 锁的位置：对象锁 → wq->lock → ep->lock（epoll）或 pwq->lock（poll）',
+            '· Linux 一样分层：wait_queue_head、__wake_up 在 kernel/sched/wait.c，',
+            '  epoll 的回调 ep_poll_callback、poll 的回调 pollwake，函数名相同']):
+        s.text(rx, py + 290 + j * 19, t, size=10.5, fill='#333')
+    return PH
+
+
 def figure():
     s = Svg(W, 100)
     hy = 66
@@ -832,6 +961,7 @@ def figure():
     # one epitem, its three hooks, and where the tree is searched
     y += 126
     y += epitem_panel(s, y) + 14
+    y += layer_panel(s, y) + 14
 
     # answers
     box_h = 262
