@@ -161,6 +161,17 @@ ADD 调 `f_op->poll` 只是为了挂队列，不看返回值；之后无条件�
 
 ![网络 epoll 怎样通知等待的进程](images/epoll-net-notify.svg)
 
+下图把其中"epitem 的回调叫醒进程"拆成四步，每步左边是代码，右边是它动到的结构：
+
+1. `epoll_wait` 用 `sleep(ep, &ep->lock)` 在自己的 `struct proc` 上记下 `chan = ep`。
+2. `ep_poll_callback` 从等待项 `e` 经 `e->private` 找到 `it`，再经 `it->ep` 找到 `ep`，把 `it` 挂上 rdllist。
+3. `wakeup(ep)` 扫描整条进程链表，按 `SLEEPING && chan == ep` 把进程改成 RUNNABLE。
+4. 进程被调度，从 `sleep` 返回，重查条件，再用 `filepoll(…, 0)` 问 `net_tcp_poll`。
+
+下方两块分别说明两种先后为什么都不会丢通知，以及和 Linux `ep->wq` 的对比。生成脚本是 `tools/epitem_wake_figure.py`。
+
+![epitem 的回调怎样叫醒 epoll_wait 的进程](images/epitem-wake-steps.svg)
+
 ```c
 // net.c，持着 c->lock
 static void
