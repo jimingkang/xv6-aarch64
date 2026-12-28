@@ -106,7 +106,7 @@ STEPS = [
         (W1, '  copyout 到 events[]；mutex_unlock', {'w': 'run'}),
         (W1, 'epoll_wait 返回 1', {}),
     ]),
-    ('⑤ W accept C1，epoll_ctl(ADD, 4)', [
+    ('⑤ W accept C1，epoll_ctl(ADD, 5)', [
         'lfd 是非阻塞的：accept_all 一直',
         'accept 到返回 -1 为止。',
         '新连接的 epitem 插进红黑树；',
@@ -116,8 +116,8 @@ STEPS = [
     ], [
         (W1, 'fd == lfd → accept_all()', {}),
         (W1, '  socket_accept(lfd) → net_tcp_accept', {}),
-        (W1, '    aq_count = 0；返回 fd 4（C1）', {}),
-        (W1, '  epoll_ctl(epfd, ADD, 4) → mutex_lock', {'w': 'mtx'}),
+        (W1, '    aq_count = 0；返回 fd 5（C1）', {}),
+        (W1, '  epoll_ctl(epfd, ADD, 5) → mutex_lock', {'w': 'mtx'}),
         (W1, '    ep_rb_insert：树里有 lfd、c1', {}),
         (W1, '    ep_attach：wait 项挂到 tcp_pollwq[1]', {}),
         (W1, '    ep_queue_locked → rdllist=[lfd, c1]', {}),
@@ -166,8 +166,8 @@ STEPS = [
         (W1, 'epoll_wait 返回 2', {}),
         (W1, 'service(c1)：read → "GET / HTTP/1.1"', {}),
         (W1, '  write 响应；watch(EPOLLIN) 没变，不调 ctl', {}),
-        (W1, 'accept_all：fd 5（C2）→ epoll_ctl(ADD, 5)', {'w': 'mtx'}),
-        (W1, '  再 accept：fd 6（C3）→ epoll_ctl(ADD, 6)', {}),
+        (W1, 'accept_all：fd 6（C2）→ epoll_ctl(ADD, 6)', {'w': 'mtx'}),
+        (W1, '  再 accept：fd 7（C3）→ epoll_ctl(ADD, 7)', {}),
         (W1, '  再 accept → -1；树里 4 个节点', {'w': 'run'}),
     ]),
     ('⑨ C1 断开、C3 发请求：一次处理两个事件', [
@@ -187,8 +187,8 @@ STEPS = [
         (W1, '醒来：c1 → EPOLLIN（CLOSE_WAIT）；c3 → EPOLLIN', {'w': 'mtx'}),
         (W1, '  c3 放回链表（水平触发）；返回 2', {'w': 'run'}),
         (W1, 'service(c1)：read 返回 0 → drop(c1)', {}),
-        (W1, '  epoll_ctl(DEL, 4)：摘 wait 项、rb_erase、kfree', {'w': 'mtx'}),
-        (W1, '  close(4)', {'w': 'run'}),
+        (W1, '  epoll_ctl(DEL, 5)：摘 wait 项、rb_erase、kfree', {'w': 'mtx'}),
+        (W1, '  close(5)', {'w': 'run'}),
         (W1, 'service(c3)：read "GET /" → write 响应', {}),
     ]),
 ]
@@ -208,19 +208,19 @@ SNAPS = [
     dict(cap='此刻：返回 1 个事件，lfd 又在链表里', w='run', chan=0, tree=T1, rd=['lfd'],
          conns=[('lfd', 'LISTEN', 'aq = 1'), ('C1', 'ESTAB', '在 acceptq')]),
     dict(cap='此刻：树里 2 项', w='run', chan=0, tree=T2, rd=['lfd', 'c1'],
-         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd4', 'ESTAB', 'rxlen = 0')]),
+         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd5', 'ESTAB', 'rxlen = 0')]),
     dict(cap='此刻：链表空，W 又睡了', w='sleep', chan=1, tree=T2, rd=[],
-         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd4', 'ESTAB', 'rxlen = 0')]),
+         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd5', 'ESTAB', 'rxlen = 0')]),
     dict(cap='此刻：链表里 c1、lfd，W 就绪', w='ready', chan=1, tree=T2, rd=['c1', 'lfd'],
-         conns=[('lfd', 'LISTEN', 'aq = 2'), ('c1 fd4', 'ESTAB', 'rxlen > 0'),
+         conns=[('lfd', 'LISTEN', 'aq = 2'), ('c1 fd5', 'ESTAB', 'rxlen > 0'),
                 ('C2', 'ESTAB', '在 acceptq'), ('C3', 'ESTAB', '在 acceptq')], wake=True),
     dict(cap='此刻：树里 4 项，链表里 4 项', w='run', chan=0, tree=T4,
          rd=['c1', 'lfd', 'c2', 'c3'],
-         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd4', 'ESTAB', 'rxlen = 0'),
-                ('c2 fd5', 'ESTAB', 'rxlen = 0'), ('c3 fd6', 'ESTAB', 'rxlen = 0')]),
+         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd5', 'ESTAB', 'rxlen = 0'),
+                ('c2 fd6', 'ESTAB', 'rxlen = 0'), ('c3 fd7', 'ESTAB', 'rxlen = 0')]),
     dict(cap='此刻：c1 已删除，树里 3 项', w='run', chan=0, tree=T5, rd=['c3'],
-         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c2 fd5', 'ESTAB', 'rxlen = 0'),
-                ('c3 fd6', 'ESTAB', 'rxlen = 0')]),
+         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c2 fd6', 'ESTAB', 'rxlen = 0'),
+                ('c3 fd7', 'ESTAB', 'rxlen = 0')]),
 ]
 
 A, B = 'A', 'B'
@@ -516,6 +516,163 @@ def snapshot(s, x, y, d):
                bold=True, fill=HASH, anchor='middle')
 
 
+def epitem_panel(s, py):
+    """One epitem and the three lists it hangs on; where the tree is searched."""
+    PH = 452
+    s.rect(14, py, W - 28, PH, fill='#fff', stroke='#999', rx=6)
+    s.text(28, py + 24, '一个 epitem 的三个挂钩（⑧ 之后，c1 = fd 5）：rbn 挂在红黑树，wait 挂在 c1 的'
+           '等待队列 tcp_pollwq[1]，rdllink 挂在就绪链表；事件来时走 wait → private，不查红黑树',
+           size=13, bold=True, fill=EPC)
+
+    # --- red-black tree, keys (file, fd)
+    tx, ty = 28, py + 44
+    s.rect(tx, ty, 250, 290, fill='#fff', stroke=TREE, sw=1.2, rx=6)
+    s.text(tx + 10, ty + 18, 'ep->rbr 红黑树（struct epoll 里）', size=11, bold=True, fill=TREE)
+    pos = {'c1': (140, py + 104), 'lfd': (80, py + 164), 'c2': (200, py + 164),
+           'c3': (245 - 6, py + 222)}
+    for a, b in (('c1', 'lfd'), ('c1', 'c2'), ('c2', 'c3')):
+        s.add(f'<line x1="{pos[a][0]}" y1="{pos[a][1]}" x2="{pos[b][0]}" y2="{pos[b][1]}" '
+              f'stroke="#777" stroke-width="1.3"/>')
+    for name, red in (('c1', 0), ('lfd', 0), ('c2', 0), ('c3', 1)):
+        cx, cy = pos[name]
+        ring = f' stroke="{HASH}" stroke-width="3.5"' if name == 'c1' else ''
+        s.add(f'<circle cx="{cx}" cy="{cy}" r="17" fill="{RED if red else "#222"}"{ring}/>')
+        s.text(cx, cy + 4, name, size=11, bold=True, fill='#fff', anchor='middle', mono=True)
+    s.text(tx + 10, ty + 222, '每个节点的键 = (file 指针, fd)：', size=10.5, fill='#333')
+    s.text(tx + 10, ty + 240, 'lfd (f_lfd, 3)   c1 (f_c1, 5)', size=10.5, mono=True, fill='#333')
+    s.text(tx + 10, ty + 256, 'c2  (f_c2, 6)    c3 (f_c3, 7)', size=10.5, mono=True, fill='#333')
+    s.text(tx + 10, ty + 278, '左小右大：先比 file 地址，再比 fd', size=10.5, bold=True, fill=TREE)
+
+    # --- the epitem
+    ex, ey = 330, py + 44
+    s.rect(ex, ey, 290, 240, fill=EPF, stroke=EPC, sw=1.4, rx=8)
+    s.text(ex + 10, ey + 18, 'struct epitem（c1，ADD 时 kmalloc 一块）', size=11, bold=True, fill=EPC)
+    fields = [
+        ('rbn', '红黑树节点', TREE, '#e8f5ec'),
+        ('wait.func', '= ep_poll_callback', HASH, '#e8f0fa'),
+        ('wait.private', '= it（指回本 epitem）', HASH, '#e8f0fa'),
+        ('wait.link', '挂在 tcp_pollwq[1].list', HASH, '#e8f0fa'),
+        ('rdllink', 'on_ready = 1 时挂在 rdllist', READY, '#fff3cd'),
+        ('hnext', 'ep_file_hash，只给 close 用', '#888', '#f4f4f4'),
+        ('ep, file, fd', '= epolls[0], f_c1, 5', '#555', '#fff'),
+        ('events, data', '= EPOLLIN, 5', '#555', '#fff'),
+    ]
+    rows = {}
+    for i, (f, v, col, bg) in enumerate(fields):
+        yy = ey + 26 + i * 26
+        s.rect(ex + 8, yy, 274, 23, fill=bg, stroke=col, sw=1.1, rx=3)
+        s.text(ex + 14, yy + 16, f, size=10.5, bold=True, mono=True, fill=col)
+        s.text(ex + 112, yy + 16, v, size=10, mono=('=' in v), fill='#333')
+        rows[f] = yy + 11.5
+    # rbn -> tree node c1
+    s.line(ex + 8, rows['rbn'], pos['c1'][0] + 19, pos['c1'][1] - 4, color=TREE, sw=1.6)
+    # private points back at the epitem itself
+    s.path(f'M {ex + 282} {rows["wait.private"]} C {ex + 304} {rows["wait.private"]} '
+           f'{ex + 304} {ey + 12} {ex + 284} {ey + 12}', color=HASH, sw=1.3)
+
+    # --- net.c: tcp_connections[] and tcp_pollwq[] side by side
+    nx, ny = 646, py + 44
+    s.rect(nx, ny, 426, 252, fill='#fafafa', stroke='#999', rx=6)
+    s.text(nx + 10, ny + 18, 'kernel/net/net.c：两个平行的静态数组，下标相同', size=11, bold=True,
+           fill='#555')
+    s.text(nx + 10, ny + 40, '挂在队列上的项', size=10, fill='#555')
+    s.text(nx + 150, ny + 34, 'tcp_pollwq[NTCP]', size=10, mono=True, bold=True, fill=HASH)
+    s.text(nx + 150, ny + 47, 'wait_queue_head，net.c:116', size=9.5, fill='#555')
+    s.text(nx + 300, ny + 34, 'tcp_connections[]', size=10, mono=True, bold=True, fill='#555')
+    s.text(nx + 300, ny + 47, 'struct tcp_conn', size=9.5, fill='#555')
+    conn = [('lfd 的 wait', 'LISTEN（lfd）'), ('c1 的 wait', 'ESTAB（c1）'),
+            ('c2 的 wait', 'ESTAB（c2）'), ('c3 的 wait', 'ESTAB（c3）')]
+    for i, (item, c) in enumerate(conn):
+        cy = rows['wait.link'] + (i - 1) * 30          # row [1] lines up with wait.link
+        hot = i == 1
+        s.rect(nx + 8, cy - 11, 108, 22, fill='#e8f0fa' if hot else '#fff', stroke=HASH,
+               sw=2 if hot else 1, rx=4)
+        s.text(nx + 62, cy + 4, item, size=10, bold=hot, anchor='middle', fill=HASH)
+        s.rect(nx + 150, cy - 11, 120, 22, fill='#fff', stroke=HASH, rx=3)
+        s.text(nx + 156, cy + 4, f'[{i}] lock │ list', size=10, mono=True, fill='#333')
+        s.line(nx + 150, cy, nx + 118, cy, color=HASH, sw=1.3)
+        s.line(nx + 272, cy, nx + 298, cy, color='#999', sw=1, arrow=False, dash='3,2')
+        s.rect(nx + 300, cy - 11, 118, 22, fill='#fff', stroke='#bbb', rx=3)
+        s.text(nx + 306, cy + 4, f'[{i}] {c}', size=10, mono=True, fill='#555')
+    cy = rows['wait.link'] + 3 * 30
+    s.text(nx + 156, cy + 4, '[NTCP-1] …', size=10, mono=True, fill='#999')
+    s.text(nx + 306, cy + 4, '[NTCP-1] …', size=10, mono=True, fill='#999')
+    s.text(nx + 10, ny + 244, '队列不放进 tcp_conn：连接槽重用时会被清零；下标 = c - tcp_connections',
+           size=9.5, fill='#555')
+    # wait.link is the item on tcp_pollwq[1]: the same memory
+    s.add(f'<line x1="{ex + 282}" y1="{rows["wait.link"]}" x2="{nx + 8}" '
+          f'y2="{rows["wait.link"]}" stroke="{HASH}" stroke-width="2.2" stroke-dasharray="6,3"/>')
+    s.text((ex + 282 + nx + 8) / 2, rows['wait.link'] + 15, '同一块', size=9, anchor='middle',
+           fill=HASH, bold=True)
+
+    # --- ready list
+    ry = py + 306
+    s.rect(nx, ry, 426, 66, fill='#fffdf3', stroke=READY, sw=1.2, rx=6)
+    s.text(nx + 10, ry + 18, 'ep->rdllist（struct epoll 里，ep->lock 保护）', size=11, bold=True,
+           fill='#7a6000')
+    s.rect(nx + 10, ry + 30, 66, 24, fill='#fff', stroke=READY, rx=3)
+    s.text(nx + 43, ry + 46, 'head', size=10, mono=True, anchor='middle', fill='#7a6000')
+    for i, name in enumerate(['c1', 'lfd', 'c2', 'c3']):
+        cx = nx + 100 + i * 70
+        s.line(cx - 22, ry + 42, cx - 2, ry + 42, color=READY, sw=1.2)
+        s.rect(cx, ry + 30, 50, 24, fill='#fff3cd', stroke=READY, sw=2 if name == 'c1' else 1,
+               rx=4)
+        s.text(cx + 25, ry + 46, name, size=10.5, mono=True, bold=True, anchor='middle',
+               fill='#7a6000')
+    s.path(f'M {ex + 282} {rows["rdllink"]} H {ex + 300} V {ry + 70} H {nx + 125} V {ry + 56}',
+           color=READY, sw=1.6)
+
+    # --- what happens on an event
+    fy = py + 400
+    for i, t in enumerate([
+            '事件来时（⑦ C1 的请求）：tcp_rx 收进 c1 → tcp_wake_poll(c1) → wake_up_poll(&tcp_pollwq[1])：'
+            '持队列锁遍历 list，对每项调 e->func(e)',
+            '→ c1 那项是 ep_poll_callback → it = e->private → it->rdllink 挂到 rdllist 尾、wakeup(ep)。'
+            '全程只用 wait 和 rdllink，没碰 rbn。',
+            '别的对象把等待队列放在自己的结构体里：管道 pi->pollwq、pty pt->pollwq、evdev dev->pollwq、'
+            'epoll 实例 ep->pollwq。']):
+        s.text(28, fy + i * 20, t, size=11, fill='#333' if i < 2 else '#555', bold=(i == 0))
+
+    # --- right: where the tree is searched, and what is compared
+    rx = 1100
+    s.text(rx, py + 58, '红黑树什么时候查、比较什么', size=12.5, bold=True, fill=TREE)
+    s.rect(rx, py + 66, 652, 82, fill='#fcfcfc', stroke='#ccc', rx=4)
+    code = [(210, 'ep_cmp(struct file *f1, int fd1, struct epitem *it)', ''),
+            (212, '  if((uint64)f1 != (uint64)it->file)', ''),
+            (213, '    return (uint64)f1 < (uint64)it->file ? -1 : 1;', '先比 file 地址'),
+            (214, '  return fd1 < it->fd ? -1 : fd1 > it->fd;', '同一个 file 再比 fd')]
+    for i, (no, c, note) in enumerate(code):
+        yy = py + 84 + i * 17
+        s.text(rx + 30, yy, str(no), size=9.5, mono=True, fill='#999', anchor='end')
+        s.text(rx + 38, yy, c, size=10.3, mono=True, fill='#222')
+        if note:
+            s.text(rx + 644, yy, note, size=10, bold=True, fill='#b03a2e', anchor='end')
+    for i, t in enumerate([
+            'file 指针是 ftable.file[] 里的地址，按 filealloc 先后递增：f_lfd < f_c1 < f_c2 < f_c3。',
+            '同一个 file 被 dup 成两个 fd，是两个监视项，这时才要比 fd。结果 0 找到，-1 往左，1 往右。']):
+        s.text(rx, py + 168 + i * 17, t, size=10.5, fill='#333')
+    s.text(rx, py + 212, '例子', size=11, bold=True, fill=TREE)
+    for i, t in enumerate([
+            '⑧ ADD 7（c3），树里 c1 / lfd / c2：ep_find 比 c1 → 右，比 c2 → 右，空 = 没有重复；',
+            '    ep_rb_insert 同样走一遍，挂成 c2 的右孩子（红）。查找 2 次比较。',
+            '⑨ DEL 5（c1）：ep_find 比根 c1：地址相同、fd 5 = 5，第 1 次就找到。',
+            '41 项：树高 ≤ 2·log2(42) ≈ 10.8，一次查找最多比较 10 次。']):
+        s.text(rx + 34, py + 212 + i * 17, t, size=10.5, fill='#333')
+    s.text(rx, py + 306, '谁走红黑树', size=11, bold=True, fill=TREE)
+    tab = [('epoll_ctl ADD', '走：ep_find 查重 + ep_rb_insert', 1),
+           ('epoll_ctl MOD / DEL', '走：ep_find 按 (file, fd) 找', 1),
+           ('close → eventpoll_release', '走：ep_find_file，只比 file 地址', 1),
+           ('listen / connect → eventpoll_attach', '中序遍历整棵树，找 it->file == f', 1),
+           ('TCP 事件 → wake_up_poll', '不走：e->private 就是 epitem', 0),
+           ('epoll_wait', '不走：从 rdllist 队头摘', 0)]
+    for i, (a, b, yes) in enumerate(tab):
+        yy = py + 316 + i * 20
+        s.rect(rx, yy, 652, 18, fill='#e8f5ec' if yes else '#e8f0fa', stroke='none', rx=2)
+        s.text(rx + 8, yy + 13, a, size=10.3, mono=True, fill='#222')
+        s.text(rx + 300, yy + 13, b, size=10.5, bold=not yes, fill=TREE if yes else HASH)
+    return PH
+
+
 def figure():
     s = Svg(W, 100)
     hy = 66
@@ -609,8 +766,11 @@ def figure():
     s.text(tx, y + 100, '“可能就绪、该去问一下的”：K 经 wake_up_poll 放，W 取。', size=11,
            fill='#333')
 
-    # answers
+    # one epitem, its three hooks, and where the tree is searched
     y += 126
+    y += epitem_panel(s, y) + 14
+
+    # answers
     box_h = 262
     s.rect(14, y, W - 28, box_h, fill='#fff', stroke='#999', rx=6)
     s.text(28, y + 22, '图例', size=12.5, bold=True)

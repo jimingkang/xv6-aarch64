@@ -388,7 +388,18 @@ epoll 不限数量之后，瓶颈变成了别处的定长表：
 ![epollweb 和三个客户连接的通信流程](images/epoll-webserver-flow.svg)
 
 - **左边一列：** 摘出 `epollweb.c`、`epollctl`、`ep_attach`、`ep_remove`、`epollwait`、`socket_poll`、`net_tcp_poll`、`tcp_rx`、`tcp_wake_poll`、`wake_up_poll`、`ep_poll_callback` 的相关行，每行标出 W 或 K 在第几步执行它。
-- **中间每一行：** 是这一步之后的 `proc W`、`struct epoll`（`ep->mtx`、`nready`、`rdllist`）、红黑树和 TCP 连接；连接上的 `wq▸ep` 表示它的等待队列上挂着 epoll 的项。
+- **中间每一行：** 是这一步之后的 `proc W`、`struct epoll`（`ep->mtx`、`nready`、`rdllist`）、红黑树和 TCP 连接；连接上的 `wq▸ep` 表示它的等待队列上挂着 epoll 的项。C1、C2、C3 的 fd 是 5、6、7（0–2 是控制台，3 是 `lfd`，4 是 `epfd`）。
+- **下方“三个挂钩”一栏：** 画第 ⑧ 步之后 c1 的 epitem 本身，包括它的 `rbn`、`wait`（`func`、`private`、`link`）、`rdllink`、`hnext` 等字段，以及每个字段挂在哪里：
+  - `rbn` 挂在红黑树上。节点的键是 `(file 指针, fd)`。
+  - `wait.link` 就是 `tcp_pollwq[1]` 链表上的那一项。`tcp_pollwq[NTCP]` 是 `net.c:116` 的静态数组，和 `tcp_connections[]` 下标相同。它没有放进 `tcp_conn`，因为连接槽重用时会被清零。
+  - `rdllink` 挂在就绪链表上。
+
+  栏下方的文字写事件到来时的路径：`wake_up_poll` 遍历队列 → `e->func` → `e->private` → `rdllink`，全程不碰 `rbn`。
+
+  右边写红黑树什么时候查、比较什么：
+  - `ep_cmp` 先比 file 地址，再比 fd；
+  - 两个例子：⑧ ADD c3 比 2 次，⑨ DEL c1 比 1 次；
+  - 哪些路径走树（ctl、close、attach），哪些不走（TCP 事件、`epoll_wait`）。
 
 图里的 9 步依次是：
 1. W 用 `epoll_ctl(ADD)` 注册监听 socket：插进红黑树，`ep_attach` 经 `socket_poll → net_tcp_poll → poll_wait` 把 wait 项挂到监听连接的 `tcp_pollwq[0]`；
