@@ -1,0 +1,615 @@
+#!/usr/bin/env python3
+"""Draw doc/readme/images/epoll-webserver-flow.svg: the epollweb server and
+the Wi-Fi RX worker sharing one epoll instance while two clients connect,
+send a request and hang up.  Same layout as mutex-two-procs.svg: the source
+on the left with every line tagged by who runs it in which step; one row per
+step with the webserver W (CPU0) on the left, the RX worker K (brcmf0_wq,
+CPU1) on the right, and in the middle a snapshot of ep->mtx, the red-black
+tree, the ready list and the TCP connections after the step.
+
+Run: python3 tools/epoll_flow_figure.py
+"""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from epoll_figures import Svg, IMG, RED, HASH, TREE, READY, KERN  # noqa: E402
+
+WC, WF = '#2c6fb7', '#d6e6f7'     # webserver W
+KC, KF = '#8e44ad', '#ecdff4'     # RX worker K
+EPC, EPF = '#1e6f50', '#f3faf6'
+PSTATE = {
+    'run': ('#b9dbb8', '运行'),
+    'mtx': (KERN, '持 ep->mtx'),
+    'sleep': ('#c8c8c8', '睡眠'),
+    'ready': ('#f2d16b', '就绪'),
+    'idle': ('#e6e6e6', '空闲'),
+    'rx': (KC, '收包'),
+}
+W_STATE = {'run': ('运行', '#1b5e20'), 'mtx': ('运行', '#1b5e20'), 'sleep': ('睡眠', '#555'),
+           'ready': ('就绪', '#8a6d00')}
+
+# (title, notes, events); event = (side, text, state changes)
+W1, K2 = 1, 2
+STEPS = [
+    ('① W 注册监听：epoll_ctl(ADD, lfd)', [
+        '红黑树归 ep->mtx 管，这是内核 mutex：',
+        'epoll_ctl、epoll_wait、close 都先拿它。',
+        'ADD 先把新 epitem 放进就绪链表，',
+        '让下一次 epoll_wait 查一次它的现状。',
+    ], [
+        (W1, 'epoll_ctl(epfd, ADD, lfd) → sys_epoll_ctl', {}),
+        (W1, '→ epollctl(ep, ADD, lfd, file)', {}),
+        (W1, '  mutex_lock(&ep->mtx)', {'w': 'mtx'}),
+        (W1, '  ep_find：树是空的 → kmalloc 一个 epitem', {}),
+        (W1, '  ep_rb_insert：lfd 成为根', {}),
+        (W1, '  ep_src_lock：src_link，按 TCP 句柄 1 进 hash', {}),
+        (W1, '  ep->lock：ep_queue_locked → rdllist=[lfd]', {}),
+        (W1, '  mutex_unlock(&ep->mtx)', {'w': 'run'}),
+    ]),
+    ('② W 第一次 epoll_wait：查一遍，没事就睡', [
+        '睡之前先放 ep->mtx：睡着时',
+        'epoll_ctl、close 还能进来改树。',
+        '真正睡在 ep->lock（spinlock）上，',
+        'chan = ep：通知方只要 wakeup(ep)。',
+    ], [
+        (W1, 'epoll_wait(epfd, events, 64, -1)', {}),
+        (W1, '→ epollwait：mutex_lock(&ep->mtx)', {'w': 'mtx'}),
+        (W1, '  budget = nready = 1；摘下 lfd', {}),
+        (W1, '  filepoll(lfd) → f_op->poll = socket_poll', {}),
+        (W1, '    → net_tcp_poll：LISTEN，aq_count=0 → 0', {}),
+        (W1, '  current = 0：不上报，也不放回链表', {}),
+        (W1, '  total = 0 → mutex_unlock(&ep->mtx)', {'w': 'run'}),
+        (W1, '  acquire(&ep->lock)；nready == 0', {}),
+        (W1, '  sleep(ep, &ep->lock)：到 sched() 睡着', {'w': 'sleep'}),
+    ]),
+    ('③ K 收包：C1 握手完成，通知 lfd', [
+        '通知方只拿 spinlock（ep_src_lock、',
+        'ep->lock），从不碰 ep->mtx，',
+        '所以收包线程不会睡在 epoll 上。',
+        '不扫描红黑树：按事件源 hash',
+        '直接找到 epitem。',
+    ], [
+        (K2, 'DAT1 中断 → napi_schedule(brcmf0_wq)', {}),
+        (K2, 'brcmf_napi_poll → net_rx_dev → tcp_rx', {'k': 'rx'}),
+        (K2, '  C1 的 ACK：SYN_RCVD → ESTABLISHED', {}),
+        (K2, '  acquire(&listener->lock)', {}),
+        (K2, '  acceptq 放入 C1，aq_count = 1', {}),
+        (K2, '  wakeup(listener)；tcp_epollnotify(listener)', {}),
+        (K2, '  → ep_notify(EPS_SOCKET, 1)：拿 ep_src_lock', {}),
+        (K2, '    hash 桶里找到 lfd 的 epitem', {}),
+        (K2, '    acquire(&ep->lock)；ep_queue_locked', {}),
+        (K2, '    rdllist=[lfd]，nready=1；wakeup(ep)', {'w': 'ready'}),
+        (K2, '  release(&listener->lock)', {'k': 'idle'}),
+    ]),
+    ('④ W 醒来：再问 lfd 一次，返回 1 个事件', [
+        '.poll 只回答“现在怎样”：epoll 不信',
+        '通知本身，取下来再问一次文件。',
+        '水平触发（没有 EPOLLET）：还就绪的',
+        '放回链表，下次 epoll_wait 再问。',
+    ], [
+        (W1, '  sleep 返回、拿回 ep->lock；nready=1 → 跳出', {'w': 'run'}),
+        (W1, '  release(&ep->lock)；mutex_lock(&ep->mtx)', {'w': 'mtx'}),
+        (W1, '  摘下 lfd；filepoll → net_tcp_poll', {}),
+        (W1, '    aq_count = 1 → EPOLLIN', {}),
+        (W1, '  out[0] = {EPOLLIN, lfd}', {}),
+        (W1, '  水平触发：lfd 放回 rdllist', {}),
+        (W1, '  copyout 到 events[]；mutex_unlock', {'w': 'run'}),
+        (W1, 'epoll_wait 返回 1', {}),
+    ]),
+    ('⑤ W accept C1，epoll_ctl(ADD, 4)', [
+        'lfd 是非阻塞的：accept_all 一直',
+        'accept 到返回 -1 为止。',
+        '新连接的 epitem 插进红黑树；',
+        'epoll_ctl 用 (file, fd) 在树里查重，',
+        'O(log n)。',
+    ], [
+        (W1, 'fd == lfd → accept_all()', {}),
+        (W1, '  socket_accept(lfd) → net_tcp_accept', {}),
+        (W1, '    aq_count = 0；返回 fd 4（C1）', {}),
+        (W1, '  epoll_ctl(epfd, ADD, 4) → mutex_lock', {'w': 'mtx'}),
+        (W1, '    ep_rb_insert：树里有 lfd、c1', {}),
+        (W1, '    src_link：按 TCP 句柄 2 进 hash', {}),
+        (W1, '    ep_queue_locked → rdllist=[lfd, c1]', {}),
+        (W1, '    mutex_unlock(&ep->mtx)', {'w': 'run'}),
+        (W1, '  再 socket_accept → -1：没有了', {}),
+    ]),
+    ('⑥ W 第二次 epoll_wait：两项都白查，再睡', [
+        '水平触发和 ADD 的代价：',
+        '链表里的项不一定真的就绪，',
+        '要逐个调 .poll 确认，空的就丢掉。',
+    ], [
+        (W1, 'epoll_wait → mutex_lock(&ep->mtx)', {'w': 'mtx'}),
+        (W1, '  摘下 lfd：aq_count = 0 → 0，丢掉', {}),
+        (W1, '  摘下 c1：net_tcp_poll，rxlen = 0 → 0', {}),
+        (W1, '  total = 0 → mutex_unlock', {'w': 'run'}),
+        (W1, '  sleep(ep, &ep->lock)', {'w': 'sleep'}),
+    ]),
+    ('⑦ K 收包：C1 的请求和 C2 的握手，一批处理', [
+        'wakeup(c1) 叫的是阻塞在 read 上的',
+        '进程（这里没有）；tcp_epollnotify',
+        '叫的是 epoll。',
+        '两次通知、一次唤醒：W 醒来时',
+        '两个事件都已经在链表里。',
+    ], [
+        (K2, 'brcmf_napi_poll：一次取出两帧', {'k': 'rx'}),
+        (K2, 'tcp_rx（C1 的数据 "GET / HTTP/1.1…"）', {}),
+        (K2, '  acquire(&c1->lock)；追加到 rx，rxlen > 0', {}),
+        (K2, '  wakeup(c1)；tcp_epollnotify(c1)', {}),
+        (K2, '  → ep_notify：rdllist=[c1]；wakeup(ep)', {'w': 'ready'}),
+        (K2, 'tcp_rx（C2 的 ACK）：ESTABLISHED', {}),
+        (K2, '  listener：acceptq 放入 C2，aq_count = 1', {}),
+        (K2, '  → ep_notify：rdllist=[c1, lfd]；wakeup(ep)', {}),
+        (K2, '  W 已经就绪，这次 wakeup 不起作用', {'k': 'idle'}),
+    ]),
+    ('⑧ W 一次拿到 2 个事件：答复 C1，accept C2', [
+        '一次 epoll_wait 返回多个事件，',
+        '/stats 里的 max batch 统计的就是它。',
+        '第三个节点插入后红黑树旋转一次',
+        '（假设 file 地址按 lfd、c1、c2 递增）。',
+    ], [
+        (W1, 'sleep 返回 → mutex_lock → 摘下 c1、lfd', {'w': 'mtx'}),
+        (W1, '  c1：rxlen>0 → EPOLLIN；lfd：aq=1 → EPOLLIN', {}),
+        (W1, '  都放回 rdllist；copyout；mutex_unlock', {'w': 'run'}),
+        (W1, 'epoll_wait 返回 2', {}),
+        (W1, 'service(c1)：read → "GET / HTTP/1.1"', {}),
+        (W1, '  write 响应；watch(EPOLLIN) 没变，不调 ctl', {}),
+        (W1, 'accept_all：fd 5（C2）；epoll_ctl(ADD, 5)', {'w': 'mtx'}),
+        (W1, '  树里 3 个节点：旋转后 c1 是根', {'w': 'run'}),
+    ]),
+    ('⑨ C1 断开：K 收到 FIN，W 读到 0，DEL', [
+        'DEL 也要拿 ep->mtx：同时改树、',
+        'hash 和就绪链表。',
+        '不调 DEL 直接 close 也可以：',
+        '最后一个引用关闭时，fileclose →',
+        'eventpoll_release 会替你删掉。',
+    ], [
+        (W1, 'epoll_wait：c1、lfd、c2 都是 0 → 睡', {'w': 'sleep'}),
+        (K2, 'tcp_rx（C1 的 FIN）：进入 CLOSE_WAIT', {'k': 'rx'}),
+        (K2, '  tcp_epollnotify(c1)：rdllist=[c1]；wakeup(ep)', {'k': 'idle', 'w': 'ready'}),
+        (W1, '醒来：c1 的 .poll 看到 CLOSE_WAIT → EPOLLIN', {'w': 'run'}),
+        (W1, 'service(c1)：read 返回 0 → drop(c1)', {}),
+        (W1, '  epoll_ctl(DEL, 4) → mutex_lock(&ep->mtx)', {'w': 'mtx'}),
+        (W1, '  ep_remove：src_unlink、摘出链表、rb_erase、kfree', {}),
+        (W1, '  mutex_unlock；close(4)', {'w': 'run'}),
+    ]),
+]
+
+# Snapshot after each step.  tree = (root, left, right) with colours.
+T1 = (('lfd', 'b'), None, None)
+T2 = (('lfd', 'b'), None, ('c1', 'r'))
+T3 = (('c1', 'b'), ('lfd', 'r'), ('c2', 'r'))
+T4 = (('c2', 'b'), ('lfd', 'r'), None)
+SNAPS = [
+    dict(cap='此刻：树里 1 项，链表里 1 项', w='run', chan=0, tree=T1, rd=['lfd'],
+         conns=[('lfd', 'LISTEN', 'aq = 0')]),
+    dict(cap='此刻：W 睡在 ep 上，ep->mtx 空闲', w='sleep', chan=1, tree=T1, rd=[],
+         conns=[('lfd', 'LISTEN', 'aq = 0')]),
+    dict(cap='此刻：lfd 已在链表里，W 就绪', w='ready', chan=1, tree=T1, rd=['lfd'],
+         conns=[('lfd', 'LISTEN', 'aq = 1'), ('C1', 'ESTAB', '在 acceptq')], wake=True),
+    dict(cap='此刻：返回 1 个事件，lfd 又在链表里', w='run', chan=0, tree=T1, rd=['lfd'],
+         conns=[('lfd', 'LISTEN', 'aq = 1'), ('C1', 'ESTAB', '在 acceptq')]),
+    dict(cap='此刻：树里 2 项', w='run', chan=0, tree=T2, rd=['lfd', 'c1'],
+         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd4', 'ESTAB', 'rxlen = 0')]),
+    dict(cap='此刻：链表空，W 又睡了', w='sleep', chan=1, tree=T2, rd=[],
+         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd4', 'ESTAB', 'rxlen = 0')]),
+    dict(cap='此刻：链表里 c1、lfd，W 就绪', w='ready', chan=1, tree=T2, rd=['c1', 'lfd'],
+         conns=[('lfd', 'LISTEN', 'aq = 1'), ('c1 fd4', 'ESTAB', 'rxlen > 0'),
+                ('C2', 'ESTAB', '在 acceptq')], wake=True),
+    dict(cap='此刻：树里 3 项', w='run', chan=0, tree=T3, rd=['c1', 'lfd', 'c2'],
+         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c1 fd4', 'ESTAB', 'rxlen = 0'),
+                ('c2 fd5', 'ESTAB', 'rxlen = 0')]),
+    dict(cap='此刻：c1 已删除，树里 2 项', w='run', chan=0, tree=T4, rd=[],
+         conns=[('lfd', 'LISTEN', 'aq = 0'), ('c2 fd5', 'ESTAB', 'rxlen = 0')]),
+]
+
+A, B = 'A', 'B'
+SOURCE = [
+    ('user/epollweb.c', 'epollweb（用户态，单线程）', [
+        (116, '  epoll_ctl(epfd, EPOLL_CTL_DEL, c->fd, 0);', [(9, A)]),
+        (117, '  close(c->fd);', [(9, A)]),
+        (128, '    int fd = socket_accept(lfd);', [(5, A), (8, A)]),
+        (142, '    if(epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &ev) < 0){', [(5, A), (8, A)]),
+        (268, '      int n = read(c->fd, c->in + c->inlen, INBUF - c->inlen);', [(8, A), (9, A)]),
+        (270, '        return 0;                       // peer closed', [(9, A)]),
+        (280, '      n = write(c->fd, c->hdr + c->hoff, c->hlen - c->hoff);', [(8, A)]),
+        (302, '  return watch(c, c->hlen ? EPOLLOUT : EPOLLIN) < 0 ? 0 : 1;', [(8, A)]),
+        (331, '  if(epoll_ctl(epfd, EPOLL_CTL_ADD, lfd, &ev) < 0){', [(1, A)]),
+        (339, '    int n = epoll_wait(epfd, events, MAXEVENTS, -1);', [(2, A), (6, A), (9, A)]),
+        (349, '      if(fd == lfd){', [(4, A), (8, A)]),
+        (350, '        accept_all();', [(5, A), (8, A)]),
+        (356, '      int r = service(c, events[i].events);', [(8, A), (9, A)]),
+    ]),
+    ('kernel/fs/epoll.c', 'epollctl', [
+        (441, '  mutex_lock(&ep->mtx);', [(1, A), (5, A), (9, A)]),
+        (446, '  it = ep_find(ep, file, fd);', [(1, A), (5, A), (9, A)]),
+        (448, '    if(it || (it = kmalloc(sizeof(*it))) == 0){', [(1, A), (5, A)]),
+        (457, '      ep_rb_insert(ep, it);', [(1, A), (5, A)]),
+        (458, '      acquire(&ep_src_lock);', [(1, A), (5, A)]),
+        (459, '      src_key(file, &it->srctype, &it->srcval);', [(1, A), (5, A)]),
+        (460, '      src_link(it);', [(1, A), (5, A)]),
+        (462, '      release(&ep_src_lock);', [(1, A), (5, A)]),
+        (464, '      acquire(&ep->lock);', [(1, A), (5, A)]),
+        (465, '      ep_queue_locked(ep, it);', [(1, A), (5, A)]),
+        (466, '      release(&ep->lock);', [(1, A), (5, A)]),
+        (482, '      ep_remove(ep, it);', [(9, A)]),
+        (486, '  mutex_unlock(&ep->mtx);', [(1, A), (5, A), (9, A)]),
+    ]),
+    ('kernel/fs/epoll.c', 'ep_remove', [
+        (260, '  acquire(&ep_src_lock);', [(9, A)]),
+        (261, '  src_unlink(it);', [(9, A)]),
+        (265, '  acquire(&ep->lock);', [(9, A)]),
+        (266, '  ep_unqueue_locked(ep, it);', [(9, A)]),
+        (269, '  rb_erase(&it->rbn, &ep->rbr);', [(9, A)]),
+        (271, '  kfree(it);', [(9, A)]),
+    ]),
+    ('kernel/fs/epoll.c', 'epollwait', [
+        (519, '  mutex_lock(&ep->mtx);', [(2, A), (6, A)]),
+        (533, '    budget = ep->nready;', [(2, A), (4, A), (6, A), (8, A)]),
+        (546, '      ep_unqueue_locked(ep, it);', [(2, A), (4, A), (6, A), (8, A)]),
+        (550, '      current = filepoll(it->file, it->events);', [(2, A), (4, A), (6, A), (8, A)]),
+        (551, '      if(current){', [(4, A), (8, A)]),
+        (552, '        out[nout].events = current;', [(4, A), (8, A)]),
+        (566, '        if(!(it->events & EPOLLET)){', [(4, A), (8, A)]),
+        (568, '          ep_queue_locked(ep, it);', [(4, A), (8, A)]),
+        (574, '      if(nout && copyout(myproc()->vm->pagetable,', [(4, A), (8, A)]),
+        (578, '      mutex_unlock(&ep->mtx);', [(4, A), (8, A)]),
+        (588, '    mutex_unlock(&ep->mtx);', [(2, A), (6, A)]),
+        (589, '    acquire(&ep->lock);', [(2, A), (6, A)]),
+        (598, '      if(ep->nready)', [(2, A), (4, A), (6, A), (8, A)]),
+        (599, '        break;', [(4, A), (8, A)]),
+        (608, '      sleep(ep, &ep->lock);', [(2, A), (6, A)]),
+        (612, '    release(&ep->lock);', [(4, A), (8, A)]),
+        (615, '    mutex_lock(&ep->mtx);', [(4, A), (8, A)]),
+    ]),
+    ('kernel/fs/sysfile.c', 'socket_poll（socket 文件的 f_op->poll）', [
+        (78, 'socket_poll(struct file *f, int events)', [(2, A), (4, A), (6, A), (8, A)]),
+        (80, '  return f->socket >= 0 ? net_tcp_poll(f->socket, events) : 0;',
+         [(2, A), (4, A), (6, A), (8, A)]),
+    ]),
+    ('kernel/net/net.c', 'net_tcp_poll', [
+        (1488, '  acquire(&c->lock);', [(2, A), (4, A), (6, A), (8, A)]),
+        (1490, '    if((events & 1) && c->aq_count)', [(2, A), (4, A), (6, A), (8, A)]),
+        (1493, '    if((events & 1) && (c->rxlen || c->state == TCP_CLOSE_WAIT))',
+         [(6, A), (8, A)]),
+        (1502, '  release(&c->lock);', [(2, A), (4, A), (6, A), (8, A)]),
+    ]),
+    ('kernel/net/net.c', 'tcp_rx（收包线程里）', [
+        (736, '      acquire(&listener->lock);', [(3, B), (7, B)]),
+        (741, '        listener->aq_count++;', [(3, B), (7, B)]),
+        (742, '        wakeup(listener);', [(3, B), (7, B)]),
+        (743, '        tcp_epollnotify(listener);', [(3, B), (7, B)]),
+        (785, '        c->rxlen += n;', [(7, B)]),
+        (789, '        tcp_epollnotify(c);', [(7, B)]),
+        (823, '    tcp_epollnotify(c);', [(9, B)]),
+    ]),
+    ('kernel/fs/epoll.c', 'ep_notify / ep_queue_locked', [
+        (143, '  if(!it->on_ready){', [(1, A), (3, B), (7, B)]),
+        (144, '    list_add(&it->rdllink, ep->rdllist.prev);', [(1, A), (3, B), (7, B)]),
+        (146, '    ep->nready++;', [(1, A), (3, B), (7, B)]),
+        (148, '  wakeup(ep);', [(1, A), (3, B), (7, B)]),
+        (166, '  acquire(&ep_src_lock);', [(3, B), (7, B), (9, B)]),
+        (167, '  for(it = ep_src_hash[src_bucket(val)]; it; it = it->hnext){',
+         [(3, B), (7, B), (9, B)]),
+        (170, '    acquire(&it->ep->lock);', [(3, B), (7, B), (9, B)]),
+        (171, '    ep_queue_locked(it->ep, it);', [(3, B), (7, B), (9, B)]),
+        (174, '  release(&ep_src_lock);', [(3, B), (7, B), (9, B)]),
+    ]),
+]
+CIRC = '①②③④⑤⑥⑦⑧⑨'
+NOTES = {
+    ('epollctl', 441): '内核 mutex',
+    ('epollctl', 457): '← 插入红黑树',
+    ('epollwait', 550): '← 调文件的 .poll',
+    ('epollwait', 588): '睡前放 mtx',
+    ('epollwait', 608): '← W 睡在这里',
+    ('socket_poll（socket 文件的 f_op->poll）', 80): '',
+    ('tcp_rx（收包线程里）', 743): '← 通知 epoll',
+    ('ep_notify / ep_queue_locked', 148): '← 叫醒 W',
+    ('ep_notify / ep_queue_locked', 167): '按事件源找',
+}
+CW = 600
+LH = 15
+
+
+def source_column(o, top, bottom):
+    x0 = 14
+    o.rect(x0, top, CW - 26, 34, fill='#f4f4f4', stroke='#999', sw=1.2)
+    o.text(x0 + 10, top + 22, '源码（只摘相关的行，行号是文件里的真实行号）', size=12.5, bold=True,
+           fill='#333')
+    o.rect(x0, top + 46, CW - 26, bottom - top - 46, fill='#fcfcfc', stroke='#ccc', rx=6)
+    y = top + 62
+    o.text(x0 + 10, y, '每行左边的标签：谁在第几步执行这一行', size=10.5, fill='#555')
+    lx = x0 + 290
+    for col, name in ((WC, 'W 网页服务器'), (KC, 'K 收包线程')):
+        o.add(f'<rect x="{lx}" y="{y - 11}" width="18" height="14" rx="3" fill="{col}"/>')
+        o.text(lx + 9, y, '①', size=10, fill='#fff', anchor='middle', bold=True)
+        o.text(lx + 22, y, name, size=10.5, fill=col, bold=True)
+        lx += 120
+    y += 14
+    for path, name, lines in SOURCE:
+        y += 10
+        user = path.startswith('user/')
+        o.add(f'<rect x="{x0 + 6}" y="{y}" width="{CW - 38}" height="20" rx="3" '
+              f'fill="{"#555" if user else EPC}"/>')
+        o.text(x0 + 14, y + 14, name, size=11.5, bold=True, fill='#fff')
+        o.text(x0 + CW - 40, y + 14, path, size=10, fill='#e6f2ec', anchor='end', mono=True)
+        y += 22
+        prev = None
+        for no, code, tags in lines:
+            if prev is not None and no > prev + 1:
+                o.text(x0 + 126, y + 9, '⋮', size=9, fill='#bbb')
+                y += 9
+            prev = no
+            who = {w for _, w in tags}
+            bg = WF if who == {A} else KF if who == {B} else '#eeeeee'
+            o.add(f'<rect x="{x0 + 6}" y="{y + 2}" width="{CW - 38}" height="{LH - 1}" '
+                  f'fill="{bg}"/>')
+            for i, (step, w) in enumerate(tags):
+                tx = x0 + 9 + i * 19
+                col = WC if w == A else KC
+                o.add(f'<rect x="{tx}" y="{y + 3}" width="17" height="12" rx="3" fill="{col}"/>')
+                o.text(tx + 8.5, y + 13, CIRC[step - 1], size=9.5, fill='#fff',
+                       anchor='middle', bold=True)
+            o.text(x0 + 122, y + 13, str(no), size=9.5, fill='#999', anchor='end', mono=True)
+            o.text(x0 + 128, y + 13, code, size=9.8, mono=True, fill='#222')
+            note = NOTES.get((name, no))
+            if note:
+                o.text(x0 + CW - 32, y + 13, note, size=10, bold=True, fill='#b03a2e',
+                       anchor='end')
+            y += LH
+    return y
+
+
+W = 1780
+X1, X1T = 26, 44
+XS = 452
+X2, X2T = 1046, 1064
+XN = 1462
+ROW, HEAD = 19, 26
+SH = 172
+
+
+def padlock(s, x, y, held):
+    stroke = KERN if held else '#999'
+    s.add(f'<path d="M {x + 3} {y + 8} v -3 a 5 5 0 0 1 10 0 v 3" fill="none" '
+          f'stroke="{stroke}" stroke-width="2"/>')
+    s.add(f'<rect x="{x}" y="{y + 7}" width="16" height="12" rx="2" '
+          f'fill="{stroke if held else "#fff"}" stroke="{stroke}" stroke-width="1.3"/>')
+
+
+def tree(s, x, y, t):
+    s.rect(x, y, 130, 140, fill='#fff', stroke=EPC, sw=1.1, rx=6)
+    s.text(x + 8, y + 15, 'ep->rbr 红黑树', size=10.5, bold=True, fill=EPC)
+    root, left, right = t
+    pos = {'root': (x + 65, y + 50), 'left': (x + 32, y + 104), 'right': (x + 98, y + 104)}
+    for key, node in (('left', left), ('right', right)):
+        if node:
+            s.add(f'<line x1="{pos["root"][0]}" y1="{pos["root"][1]}" x2="{pos[key][0]}" '
+                  f'y2="{pos[key][1]}" stroke="#777" stroke-width="1.3"/>')
+    for key, node in (('root', root), ('left', left), ('right', right)):
+        if not node:
+            continue
+        name, c = node
+        cx, cy = pos[key]
+        fill = '#222' if c == 'b' else RED
+        s.add(f'<circle cx="{cx}" cy="{cy}" r="17" fill="{fill}"/>')
+        s.text(cx, cy + 4, name, size=11, bold=True, fill='#fff', anchor='middle', mono=True)
+
+
+def snapshot(s, x, y, d):
+    s.text(x, y + 13, d['cap'], size=11.5, bold=True, fill='#333')
+    top = y + 22
+    # proc W
+    st, col = W_STATE[d['w']]
+    s.rect(x, top, 84, 140, fill=WF, stroke=WC, sw=1.3)
+    s.text(x + 42, top + 18, 'proc W', size=11, bold=True, anchor='middle', fill=WC)
+    s.text(x + 42, top + 42, st, size=12, bold=True, anchor='middle', fill=col)
+    s.text(x + 42, top + 64, 'chan=' + ('ep' if d['chan'] else '0'), size=10, anchor='middle',
+           mono=True, fill='#333' if d['chan'] else '#888')
+    s.text(x + 42, top + 128, 'CPU0', size=10, anchor='middle', fill='#666')
+    # struct epoll
+    ex = x + 94
+    s.rect(ex, top, 200, 140, fill=EPF, stroke=EPC, sw=1.3, rx=8)
+    s.text(ex + 8, top + 16, 'struct epoll（epolls[0]）', size=10.5, bold=True, fill=EPC)
+    s.rect(ex + 6, top + 22, 188, 24, fill='#fff', stroke='#bbb', rx=4)
+    padlock(s, ex + 10, top + 24, False)
+    s.text(ex + 32, top + 38, 'mtx', size=10.5, bold=True, mono=True)
+    s.text(ex + 188, top + 38, '空闲', size=10.5, bold=True, anchor='end', fill='#888')
+    s.rect(ex + 6, top + 50, 188, 20, fill='#fff', stroke='#bbb', rx=4)
+    n = len(d['rd'])
+    s.text(ex + 12, top + 64, f'nready = {n}', size=10.5, mono=True, bold=bool(n),
+           fill=READY if n else '#777')
+    ni = sum(1 for v in d['tree'] if v)
+    s.text(ex + 110, top + 64, f'nitems = {ni}', size=10.5, mono=True, fill='#333')
+    s.text(ex + 10, top + 88, 'rdllist（FIFO）', size=10, fill='#555')
+    s.rect(ex + 6, top + 94, 188, 38, fill='#fff', stroke='#bbb', rx=4)
+    if not d['rd']:
+        s.text(ex + 100, top + 117, '空', size=10.5, fill='#aaa', anchor='middle')
+    for i, name in enumerate(d['rd']):
+        cx = ex + 12 + i * 60
+        s.rect(cx, top + 103, 52, 20, fill='#fff3cd', stroke=READY, rx=4)
+        s.text(cx + 26, top + 117, name, size=10.5, mono=True, bold=True, anchor='middle',
+               fill='#7a6000')
+        if i:
+            s.line(cx - 8, top + 113, cx - 1, top + 113, color=READY, sw=1.1)
+    # tree
+    tree(s, x + 304, top, d['tree'])
+    # tcp connections
+    cx = x + 444
+    s.rect(cx, top, 150, 140, fill='#fafafa', stroke='#999', rx=6)
+    s.text(cx + 8, top + 15, 'tcp_conn（net.c）', size=10.5, bold=True, fill='#555')
+    for i, (name, state, v) in enumerate(d['conns']):
+        yy = top + 24 + i * 38
+        hot = '>' in v or v == 'aq = 1' or 'acceptq' in v
+        s.rect(cx + 6, yy, 138, 34, fill='#fff', stroke=READY if hot else '#ccc',
+               sw=1.4 if hot else 1, rx=4)
+        s.text(cx + 12, yy + 14, name, size=10.5, bold=True, mono=True, fill='#333')
+        s.text(cx + 138, yy + 14, state, size=9.5, mono=True, anchor='end', fill='#777')
+        s.text(cx + 12, yy + 28, v, size=10.5, mono=True, bold=hot,
+               fill='#8a6d00' if hot else '#555')
+    if d.get('wake'):
+        s.path(f'M {cx + 75} {top + 140} V {top + 150} H {x + 42} V {top + 142}',
+               color=HASH, sw=1.5, dash='5,3')
+        s.text(x + 300, top + 160, 'K：ep_queue_locked → wakeup(ep) → W 就绪', size=10,
+               bold=True, fill=HASH, anchor='middle')
+
+
+def figure():
+    s = Svg(W, 100)
+    hy = 66
+    s.rect(X1 - 6, hy, 412, 34, fill=WF, stroke=WC, sw=1.4)
+    s.text(X1 + 4, hy + 22, 'W：epollweb 进程（CPU0）', size=13, bold=True, fill=WC)
+    s.rect(XS - 4, hy, 586, 34, fill=EPF, stroke=EPC, sw=1.2)
+    s.text(XS + 6, hy + 22, '这一步之后：ep->mtx、就绪链表、红黑树、TCP 连接', size=12.5,
+           bold=True, fill=EPC)
+    s.rect(X2 - 6, hy, 404, 34, fill=KF, stroke=KC, sw=1.4)
+    s.text(X2 + 4, hy + 22, 'K：Wi-Fi 收包线程 brcmf0_wq（CPU1）', size=13, bold=True, fill=KC)
+    s.text(XN, hy + 22, '说明', size=13, bold=True, fill='#333')
+
+    st = {'w': 'run', 'k': 'idle'}
+    rows = []
+    y = hy + 46
+    for si, (title, notes, events) in enumerate(STEPS):
+        top = y
+        extra = 22 if SNAPS[si].get('wake') else 0
+        need = max(HEAD + len(events) * ROW + 8, HEAD + len(notes) * 17 + 10, SH + 10 + extra)
+        bg = '#f3f5f8' if si % 2 == 0 else '#ffffff'
+        s.add(f'<rect x="14" y="{top}" width="{W - 28}" height="{need}" fill="{bg}"/>')
+        k_first = events[0][0] == K2
+        s.text(X2T if k_first else X1T, top + 18, title, size=12.5, bold=True, fill='#222')
+        rows.append((top, top + HEAD, dict(st)))
+        for i, t in enumerate(notes):
+            s.text(XN, top + 18 + i * 17, t, size=11, fill='#333')
+        snapshot(s, XS, top + 4, SNAPS[si])
+        yy = top + HEAD
+        for side, text, ch in events:
+            st.update(ch)
+            rows.append((yy, yy + ROW, dict(st)))
+            s.text(X1T if side == W1 else X2T, yy + 14, text, size=10.8, mono=True,
+                   fill='#1d3557' if side == W1 else '#4a235a')
+            yy += ROW
+        rows.append((yy, top + need, dict(st)))
+        y = top + need
+
+    def runs(key):
+        out = []
+        for y0, y1, snap in rows:
+            v = snap[key]
+            if out and out[-1][2] == v and abs(out[-1][1] - y0) < 0.5:
+                out[-1][1] = y1
+            else:
+                out.append([y0, y1, v])
+        return out
+
+    for key, x in (('w', X1), ('k', X2)):
+        for y0, y1, v in runs(key):
+            col, label = PSTATE[v]
+            s.add(f'<rect x="{x - 6}" y="{y0}" width="12" height="{y1 - y0}" fill="{col}"/>')
+            if y1 - y0 >= 60 and v not in ('run', 'idle'):
+                cx, cy = x, (y0 + y1) / 2
+                tc = '#fff' if v in ('mtx', 'rx') else '#333'
+                s.add(f'<text x="{cx}" y="{cy}" font-family="PingFang SC, sans-serif" '
+                      f'font-size="10" fill="{tc}" font-weight="bold" text-anchor="middle" '
+                      f'dominant-baseline="middle" transform="rotate(-90 {cx} {cy})">{label}</text>')
+
+    # per-step table
+    y += 14
+    s.rect(14, y, W - 28, 112, fill='#fff', stroke='#999', rx=6)
+    s.text(28, y + 24, '按步骤看', size=13, bold=True)
+    seq = [
+        ('红黑树', ['lfd', 'lfd', 'lfd', 'lfd', 'lfd c1', 'lfd c1', 'lfd c1', 'lfd c1 c2',
+                  'lfd c2']),
+        ('rdllist', ['lfd', '', 'lfd', 'lfd', 'lfd c1', '', 'c1 lfd', 'c1 lfd c2', '']),
+        ('W', [SNAPS[i]['w'] for i in range(9)]),
+    ]
+    cx0, cw = 120, 104
+    for j in range(9):
+        s.text(cx0 + j * cw + cw / 2, y + 46, CIRC[j] + ' 之后', size=10.5, anchor='middle',
+               fill='#555')
+    for i, (name, vals) in enumerate(seq):
+        ry = y + 52 + i * 19
+        s.text(28, ry + 13, name, size=11, bold=True, mono=(i == 1))
+        for j, v in enumerate(vals):
+            if i == 2:
+                fill = PSTATE[v][0]
+                label = W_STATE[v][0]
+                s.rect(cx0 + j * cw + 2, ry, cw - 4, 16, fill=fill, stroke='#bbb', rx=3)
+                s.text(cx0 + j * cw + cw / 2, ry + 12, label, size=10, anchor='middle')
+                continue
+            fill, stroke = (('#e8f5ec', TREE) if i == 0 else ('#fff3cd', READY)) if v else \
+                ('#fff', '#ccc')
+            s.rect(cx0 + j * cw + 2, ry, cw - 4, 16, fill=fill, stroke=stroke, rx=3)
+            s.text(cx0 + j * cw + cw / 2, ry + 12, v or '空', size=10, mono=bool(v),
+                   anchor='middle', fill='#333' if v else '#999')
+    tx = cx0 + 9 * cw + 18
+    s.text(tx, y + 64, '树里是“在监视谁”，只有 epoll_ctl 改它；', size=11, fill='#333')
+    s.text(tx, y + 82, '链表里是“可能就绪、该去问一下的”，', size=11, fill='#333')
+    s.text(tx, y + 100, '收包线程往里放，epoll_wait 往外取。', size=11, fill='#333')
+
+    # answers
+    y += 126
+    box_h = 262
+    s.rect(14, y, W - 28, box_h, fill='#fff', stroke='#999', rx=6)
+    s.text(28, y + 22, '图例', size=12.5, bold=True)
+    lx = 70
+    for k in ('run', 'mtx', 'sleep', 'ready', 'rx', 'idle'):
+        col, label = PSTATE[k]
+        s.add(f'<rect x="{lx}" y="{y + 11}" width="12" height="14" fill="{col}"/>')
+        s.text(lx + 17, y + 22, label, size=11)
+        lx += 34 + len(label) * 11
+    s.add(f'<rect x="{lx}" y="{y + 11}" width="26" height="14" fill="#fff3cd" stroke="{READY}"/>')
+    s.text(lx + 32, y + 22, '就绪链表里的 epitem', size=11)
+    lx += 170
+    s.add(f'<circle cx="{lx + 7}" cy="{y + 18}" r="7" fill="#222"/>')
+    s.add(f'<circle cx="{lx + 25}" cy="{y + 18}" r="7" fill="{RED}"/>')
+    s.text(lx + 38, y + 22, '红黑树的黑 / 红节点', size=11)
+    pts = [
+        ('用的是哪个 mutex', '内核 mutex：struct epoll 里的 ep->mtx（kernel/core/mutex.c，epollinit 里 '
+                          'mutex_init）。和用户态 ksync 无关；epollweb 是单线程，用户态不加任何锁。'),
+        ('三把锁的分工', 'ep->mtx（mutex）管红黑树、epitem 字段和生命周期，epoll_wait 调 .poll、copyout '
+                     '时一直拿着；ep_src_lock（spinlock）管事件源 hash；ep->lock（spinlock）管 rdllist、'
+                     'nready，W 睡在它上面。'),
+        ('为什么树用 mutex', '拿着它要做会睡或很慢的事：kmalloc、调文件的 .poll（里面还要拿 c->lock）、'
+                         'copyout（可能缺页）。收包线程只碰两把 spinlock，所以永远不用等 epoll_wait。'),
+        ('和文件 .poll 的关系', 'epitem->file 记着 struct file *（不加引用）；epoll_wait 调 '
+                             'filepoll(it->file, it->events) → f->f_op->poll：socket 是 socket_poll → '
+                             'net_tcp_poll，还有 pipe_poll、pty_file_poll、evdev_poll、epoll_file_poll。'),
+        ('.poll 只查不登记', '.poll 只回答“现在可读/可写吗”，不登记等待。谁来通知靠驱动显式调 '
+                          'epollnotify_socket / _pty / _file，用 src_key 算出的键在 hash 里找 epitem。'),
+        ('和 Linux 比', 'Linux 的 .poll 带一个 poll_table：epoll_ctl(ADD) 时 ep_ptable_queue_proc 把 '
+                     'ep_poll_callback 挂到文件的等待队列上，文件 wake_up 时回调把 epitem 放进 rdllist；'
+                     '这里把这一步换成了驱动直接调 epollnotify。'),
+        ('哪里会阻塞', '整个服务器只在 ② ⑥ ⑨ 的 sleep(ep, &ep->lock) 上睡；accept、read、write 都是非阻塞的。'
+                    'K 从来不睡在 epoll 上。'),
+    ]
+    for i, (h, t) in enumerate(pts):
+        yy = y + 50 + i * 30
+        s.text(28, yy, h, size=11.5, bold=True, fill=EPC)
+        s.text(178, yy, t, size=11.5, fill='#333')
+    s.h = y + box_h + 10
+
+    o = Svg(W + CW, s.h)
+    o.text(20, 30, 'epollweb 和多个客户连接：W 用 epoll_ctl / epoll_wait 管红黑树和就绪链表，'
+           'K 收包后按事件源把 epitem 放进链表、叫醒 W', size=17, bold=True)
+    o.text(20, 50, 'user/epollweb.c、kernel/fs/epoll.c、kernel/net/net.c；画法同 mutex-two-procs.svg；'
+           'C1、C2 是外面的两个 HTTP 客户', size=11.5, fill='#555')
+    source_column(o, 66, s.h - 14)
+    o.add(f'<g transform="translate({CW},0)">')
+    o.out.extend(s.out)
+    o.add('</g>')
+    return o.render().replace(f'width="{o.w}" height="{o.h}">',
+                              f'width="100%" style="max-width:{o.w}px">', 1).replace(
+        '<svg xmlns=', '<svg xml:space="preserve" xmlns=', 1)
+
+
+def main():
+    path = os.path.join(IMG, 'epoll-webserver-flow.svg')
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(figure())
+    print('wrote', os.path.relpath(path, os.path.dirname(IMG)))
+
+
+if __name__ == '__main__':
+    main()

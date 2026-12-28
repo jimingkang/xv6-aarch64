@@ -339,6 +339,32 @@ epoll 不限数量之后，瓶颈变成了别处的定长表：
 | 客户端全部关闭 | 一次 `epoll_wait` 返回 39 个事件（max batch 39） |
 | `/quit` | 返回 "bye"，服务器打印 peak 40 connections、169 requests、259 waits 后退出 |
 
+下图用 `mutex-two-procs.svg` 的画法，一步一步画两个客户连进来、发请求、断开时，`epollweb`（W，CPU0）和 Wi-Fi 收包线程 `brcmf0_wq`（K，CPU1）怎样共用一个 epoll 实例：
+
+![epollweb 和多个客户连接的通信流程](images/epoll-webserver-flow.svg)
+
+- **左边一列：** 摘出 `epollweb.c`、`epollctl`、`ep_remove`、`epollwait`、`socket_poll`、`net_tcp_poll`、`tcp_rx`、`ep_notify` 的相关行，每行标出 W 或 K 在第几步执行它。
+- **中间每一行：** 是这一步之后的 `proc W`、`struct epoll`（`ep->mtx`、`nready`、`rdllist`）、红黑树和 TCP 连接。
+
+图里的 9 步依次是：
+1. W 用 `epoll_ctl(ADD)` 注册监听 socket；
+2. W 第一次 `epoll_wait` 查一遍没事，放掉 `ep->mtx`，睡在 `ep->lock` 上；
+3. K 收到 C1 握手的最后一个 ACK，通过 `tcp_epollnotify` → `ep_notify` 按事件源 hash 找到 lfd 的 epitem，放进就绪链表，`wakeup(ep)`；
+4. W 醒来，对 lfd 调 `.poll` 再确认一次，返回 1 个事件；
+5. W `accept` C1，`epoll_ctl(ADD)` 把它插进红黑树；
+6. W 再次 `epoll_wait`，链表里的两项都白查，W 又睡下；
+7. K 一批处理 C1 的请求和 C2 的握手；
+8. W 一次拿到两个事件，答复 C1，并 accept C2，树里变成 3 个节点；
+9. C1 断开，W 读到 0，`epoll_ctl(DEL)` 把它从树、hash 和链表里删掉。
+
+图下方说明了几件事：
+- 红黑树由内核 mutex `ep->mtx` 保护，和用户态 ksync 无关；
+- 三把锁各管什么；
+- 文件的 `.poll` 只负责查询当前状态，通知靠驱动显式调用 `epollnotify_*`；
+- 和 Linux 的区别：Linux 用 `poll_table` 和 `ep_poll_callback` 把回调挂到文件的等待队列上。
+
+生成脚本是 `tools/epoll_flow_figure.py`。
+
 ### 8.3 回归
 
 用改动前的 `rpi3-lock`（`cb9f75b`）做对照，`forktest`、`clonetest`、`posixtest`、`cowtest`、`ptytest`、`mmaptest`、`pcachetest` 以及一条 shell 管道，在新旧两个内核上的输出完全相同。
