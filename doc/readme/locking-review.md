@@ -762,6 +762,17 @@ Linux 的做法是：拷贝时禁止缺页（`pagefault_disable` + `copy_from_us
 
 ![ksync 与 Linux futex 对比](images/ksync-vs-futex.svg)
 
+下图把用户态 mutex（`type = SYNC_MUTEX` 的 ksync 对象）和内核 mutex 放在一起比较，分五部分：
+1. **调用路径：** 用户态每次都要 `svc` 陷入内核，再由 `getobject` 校验句柄；内核代码直接传指针调用。
+2. **内存布局：** 一边是 `synctable.object[64]` 里只有计数的 `struct ksync`，另一边是 `struct mutex` 加上挂在各进程内核栈上的 `waiter` 队列。
+3. **同一个场景：** P1 放锁时 P2、P3 在等。ksync 用 `wakeup(o)` 把两个都叫醒，后到的 P3 可能插队，P2 白醒一次；内核 mutex 直接交给队头 P2，P3 不受打扰。
+4. **逐项对比：** 列出每一处差别和原因。
+5. **相同的部分：** 两者都是 spinlock + `while` + `sleep`/`wakeup`。
+
+![用户态 mutex 和内核 mutex](images/mutex-user-vs-kernel.svg)
+
+生成脚本是 `tools/mutex_user_kernel.py`。
+
 ksync 的 mutex、semaphore 和 atomic 是同一个 `struct ksync`、同一组函数，只是 `type` 不同。下图从 PV 原语讲起，最后落到 `user/prodcons.c`。
 
 ![PV 原语到生产者消费者](images/pv-prodcons.svg)
