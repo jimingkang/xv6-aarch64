@@ -1,0 +1,141 @@
+<svg xml:space="preserve" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1720 1028" width="100%" style="max-width:1720px">
+<defs><marker id="a555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker><marker id="a1e8449" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1e8449"/></marker><marker id="ab7950b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b7950b"/></marker><marker id="a2c6fb7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2c6fb7"/></marker><marker id="ac97a12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c97a12"/></marker><marker id="ac0392b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+<rect x="0" y="0" width="1720" height="1028" fill="#fff"/>
+<text x="20" y="34" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="18" fill="#222" text-anchor="start" font-weight="bold">Linux 按键驱动的等待队列：按一次键，wake_up 叫醒队列上的每一项；队列只决定“叫醒谁”，事件留在缓冲里，由醒来的进程自己 read</text>
+<text x="20" y="56" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#555" text-anchor="start">示例驱动 wqkey（doc/readme/linux-key-waitqueue.md）；函数名按 Linux 6.x：include/linux/wait.h、kernel/sched/wait.c、fs/select.c、fs/eventpoll.c</text>
+<rect x="20" y="82" width="440" height="96" rx="6" fill="#fdf2e3" stroke="#c97a12" stroke-width="1.4"/>
+<text x="30" y="102" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#c97a12" text-anchor="start" font-weight="bold">① GPIO 中断：wqkey_isr（硬中断）</text>
+<text x="34" y="124" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start">mod_timer(&amp;k-&gt;debounce, jiffies + 20ms);</text>
+<text x="34" y="140" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start">return IRQ_HANDLED;</text>
+<text x="34" y="166" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="start">不碰缓冲，也不叫醒：按键抖动会连来几次中断，只留最后一次</text>
+<line x1="240.0" y1="178" x2="240.0" y2="212" stroke="#c97a12" stroke-width="1.6" marker-end="url(#ac97a12)"/>
+<text x="250.0" y="200" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#c97a12" text-anchor="start">20 ms 后电平稳定</text>
+<rect x="20" y="214" width="440" height="160" rx="6" fill="#fdf2e3" stroke="#c97a12" stroke-width="1.4"/>
+<text x="30" y="234" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#c97a12" text-anchor="start" font-weight="bold">② 消抖定时器：wqkey_debounce_fn（软中断）</text>
+<text x="34" y="256" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start">spin_lock_irqsave(&amp;k-&gt;lock, flags);</text>
+<text x="34" y="272" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start">k-&gt;buf[k-&gt;head % 16] = { pressed, time };</text>
+<text x="34" y="288" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start">k-&gt;head++;</text>
+<text x="34" y="304" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start">spin_unlock_irqrestore(&amp;k-&gt;lock, flags);</text>
+<text x="34" y="320" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">wake_up_interruptible_poll(&amp;k-&gt;wq,</text>
+<text x="34" y="336" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">                EPOLLIN | EPOLLRDNORM);</text>
+<text x="34" y="366" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="start">先把事件放进缓冲，再叫醒；叫醒只带“可读”这个掩码，不带数据</text>
+<rect x="20" y="400" width="440" height="132" rx="6" fill="#eef4fb" stroke="#2c6fb7" stroke-width="1.6"/>
+<text x="30" y="420" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">③ __wake_up_common（持 k-&gt;wq.lock，关中断）</text>
+<text x="34" y="442" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start">list_for_each_entry_safe(curr, next,</text>
+<text x="34" y="458" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start">                         &amp;wq-&gt;head, entry)</text>
+<text x="34" y="474" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">    ret = curr-&gt;func(curr, TASK_INTERRUPTIBLE,</text>
+<text x="34" y="490" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">                     0, key /* EPOLLIN */);</text>
+<text x="34" y="512" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="start">对每一项调它自己的 func；独占项叫醒够数才停</text>
+<text x="34" y="527" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#555" text-anchor="start">（本例三项都不是独占，全部叫醒）</text>
+<line x1="240.0" y1="374" x2="240.0" y2="398" stroke="#2c6fb7" stroke-width="1.6" marker-end="url(#a2c6fb7)"/>
+<rect x="500" y="82" width="560" height="712" rx="8" fill="#fafafa" stroke="#555" stroke-width="1.4"/>
+<text x="512" y="104" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#333" text-anchor="start" font-weight="bold">struct wqkey（probe 里 devm_kzalloc，每个按键一个）</text>
+<text x="516" y="132" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#c97a12" text-anchor="start" font-weight="bold">k-&gt;buf[16]：环形缓冲，k-&gt;lock 保护</text>
+<rect x="516" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="549" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="582" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="615" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="648" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="681" y="142" width="31" height="26" rx="2" fill="#fde3b8" stroke="#c97a12" stroke-width="1.8"/>
+<text x="696.5" y="160" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#c97a12" text-anchor="middle" font-weight="bold">新</text>
+<rect x="714" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="747" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="780" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="813" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="846" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="879" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="912" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="945" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="978" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<rect x="1011" y="142" width="31" height="26" rx="2" fill="#fff" stroke="#bbb" stroke-width="1"/>
+<text x="701.5" y="184" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#555" text-anchor="end">tail↑</text>
+<text x="724.5" y="184" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#555" text-anchor="start">↑head</text>
+<text x="800" y="184" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#555" text-anchor="start">②写入 head；进程 read 时从 tail 取</text>
+<path d="M 460 272 H 482 V 155 H 514" fill="none" stroke="#c97a12" stroke-width="1.5" marker-end="url(#ac97a12)"/>
+<text x="486" y="148" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#c97a12" text-anchor="start" font-weight="bold">写入</text>
+<text x="516" y="214" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11" fill="#555" text-anchor="start" font-weight="bold">k-&gt;wq：wait_queue_head_t（probe 里 init_waitqueue_head）</text>
+<rect x="516" y="224" width="230" height="40" rx="4" fill="#fff" stroke="#555" stroke-width="1.4"/>
+<text x="526" y="249" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start">spinlock_t lock │ list_head head</text>
+<text x="760" y="242" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start" font-weight="bold">队列上每一项 = 此刻正在等的一个等待者</text>
+<text x="760" y="258" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#555" text-anchor="start">不是“所有可能读按键的进程”；没在等就不在队列上</text>
+<line x1="460" y1="318" x2="516" y2="254" stroke="#2c6fb7" stroke-width="1.6" marker-end="url(#a2c6fb7)"/>
+<rect x="546" y="300" width="498" height="128" rx="6" fill="#eaf6ee" stroke="#1e8449" stroke-width="1.6"/>
+<text x="556" y="320" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#1e8449" text-anchor="start" font-weight="bold">A  wait_queue_entry（在 P1 的内核栈上）</text>
+<text x="562" y="342" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">func    = </text>
+<text x="642" y="342" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">autoremove_wake_function</text>
+<text x="562" y="360" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">private = </text>
+<text x="642" y="360" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start">P1 的 task_struct（current）</text>
+<text x="562" y="398" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.3" fill="#333" text-anchor="start">挂：P1 的 read 发现缓冲空 → wait_event_interruptible</text>
+<text x="562" y="416" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.3" fill="#555" text-anchor="start">摘：叫醒时 autoremove 自己摘下；或返回前 finish_wait</text>
+<line x1="530" y1="320" x2="546" y2="320" stroke="#555" stroke-width="1.3" marker-end="url(#a555)"/>
+<path d="M 460 470 H 478 V 414 H 546" fill="none" stroke="#1e8449" stroke-width="1.5" marker-end="url(#a1e8449)" stroke-dasharray="5,3"/>
+<rect x="546" y="462" width="498" height="128" rx="6" fill="#fdf8e4" stroke="#b7950b" stroke-width="1.6"/>
+<text x="556" y="482" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#b7950b" text-anchor="start" font-weight="bold">B  poll_table_entry 里的 wait（P2 的 poll_wqueues，内核栈）</text>
+<text x="562" y="504" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">func    = </text>
+<text x="642" y="504" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">pollwake</text>
+<text x="562" y="522" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">private = </text>
+<text x="642" y="522" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#222" text-anchor="start">P2 的 poll_wqueues；entry-&gt;key = P2 关心的事件</text>
+<text x="562" y="560" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.3" fill="#333" text-anchor="start">挂：P2 的 poll() → wqkey_poll → poll_wait → __pollwait</text>
+<text x="562" y="578" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.3" fill="#555" text-anchor="start">摘：poll() 返回前 poll_freewait 把这次挂的全部摘下</text>
+<line x1="530" y1="482" x2="546" y2="482" stroke="#555" stroke-width="1.3" marker-end="url(#a555)"/>
+<path d="M 460 486 H 484 V 576 H 546" fill="none" stroke="#b7950b" stroke-width="1.5" marker-end="url(#ab7950b)" stroke-dasharray="5,3"/>
+<rect x="546" y="624" width="498" height="128" rx="6" fill="#fbecea" stroke="#c0392b" stroke-width="1.6"/>
+<text x="556" y="644" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="11.5" fill="#c0392b" text-anchor="start" font-weight="bold">C  eppoll_entry 里的 wait（epoll 从 slab 分配，堆上）</text>
+<text x="562" y="666" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">func    = </text>
+<text x="642" y="666" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#222" text-anchor="start" font-weight="bold">ep_poll_callback</text>
+<text x="562" y="684" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10.5" fill="#555" text-anchor="start">base    = </text>
+<text x="642" y="684" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#222" text-anchor="start">epitem（event.events = EPOLLIN）</text>
+<text x="562" y="722" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.3" fill="#333" text-anchor="start">挂：epoll_ctl(ADD) → ep_item_poll → poll_wait → ep_ptable_queue_proc</text>
+<text x="562" y="740" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.3" fill="#555" text-anchor="start">摘：epoll_ctl(DEL) 或 close 时 ep_remove</text>
+<line x1="530" y1="644" x2="546" y2="644" stroke="#555" stroke-width="1.3" marker-end="url(#a555)"/>
+<path d="M 460 502 H 490 V 738 H 546" fill="none" stroke="#c0392b" stroke-width="1.5" marker-end="url(#ac0392b)" stroke-dasharray="5,3"/>
+<line x1="530" y1="264" x2="530" y2="644" stroke="#555" stroke-width="1.3"/>
+<text x="550" y="778" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10" fill="#555" text-anchor="start">链表 next：head → A → B → C（挂的先后，独占项挂在队尾）</text>
+<rect x="1100" y="300.0" width="600" height="128" rx="6" fill="#eaf6ee" stroke="#1e8449" stroke-width="1.6"/>
+<text x="1112" y="322.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#1e8449" text-anchor="start" font-weight="bold">P1：阻塞在 read()</text>
+<text x="1116" y="346.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">autoremove_wake_function → try_to_wake_up(P1)，A 从队列摘下</text>
+<text x="1116" y="365.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">P1 在 wait_event 里醒来，重新检查 head != tail</text>
+<text x="1116" y="384.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">拿 k-&gt;lock，取 buf[tail++]，copy_to_user</text>
+<text x="1116" y="403.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#1e8449" text-anchor="start" font-weight="bold">假设 P1 最先拿到锁：这个事件归 P1</text>
+<line x1="1044" y1="364.0" x2="1100" y2="364.0" stroke="#1e8449" stroke-width="1.8" marker-end="url(#a1e8449)"/>
+<text x="1076.0" y="358.0" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#1e8449" text-anchor="middle" font-weight="bold">func</text>
+<rect x="1100" y="462.0" width="600" height="128" rx="6" fill="#fdf8e4" stroke="#b7950b" stroke-width="1.6"/>
+<text x="1112" y="484.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#b7950b" text-anchor="start" font-weight="bold">P2：poll(fds, n, -1)</text>
+<text x="1116" y="508.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">pollwake：key 里的 EPOLLIN 和 entry-&gt;key 相交</text>
+<text x="1116" y="527.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">  → pwq-&gt;triggered = 1，叫醒 P2</text>
+<text x="1116" y="546.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">P2 重新问一遍所有 fd：wqkey_poll 此时缓冲已空 → 0</text>
+<text x="1116" y="565.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#b7950b" text-anchor="start" font-weight="bold">没有就绪的：poll() 不返回，项还挂着，继续睡</text>
+<line x1="1044" y1="526.0" x2="1100" y2="526.0" stroke="#b7950b" stroke-width="1.8" marker-end="url(#ab7950b)"/>
+<text x="1076.0" y="520.0" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#b7950b" text-anchor="middle" font-weight="bold">func</text>
+<rect x="1100" y="624.0" width="600" height="128" rx="6" fill="#fbecea" stroke="#c0392b" stroke-width="1.6"/>
+<text x="1112" y="646.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#c0392b" text-anchor="start" font-weight="bold">P3：epoll_wait(epfd, …)</text>
+<text x="1116" y="670.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">ep_poll_callback：key &amp; epi-&gt;event.events ≠ 0</text>
+<text x="1116" y="689.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">  → epi 挂进 ep-&gt;rdllist，wake_up(&amp;ep-&gt;wq) 叫醒 P3</text>
+<text x="1116" y="708.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#333" text-anchor="start">ep_send_events：pt = NULL 再调 wqkey_poll，缓冲已空 → 0</text>
+<text x="1116" y="727.0" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.5" fill="#c0392b" text-anchor="start" font-weight="bold">这一项不报告；epoll_wait 没有事件，继续睡</text>
+<line x1="1044" y1="688.0" x2="1100" y2="688.0" stroke="#c0392b" stroke-width="1.8" marker-end="url(#ac0392b)"/>
+<text x="1076.0" y="682.0" font-family="Menlo, Consolas, PingFang SC, monospace" font-size="10" fill="#c0392b" text-anchor="middle" font-weight="bold">func</text>
+<rect x="20.0" y="812" width="549.3333333333334" height="200" rx="6" fill="#fff" stroke="#c97a12" stroke-width="1.4"/>
+<text x="32.0" y="836" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#c97a12" text-anchor="start" font-weight="bold">按键怎么知道把数据给谁？它不知道</text>
+<text x="32.0" y="862" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 等待队列只决定“叫醒谁”：每项的 private / base 指向等的人</text>
+<text x="32.0" y="884" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 唤醒只带一个掩码 EPOLLIN，不带数据；事件留在 k-&gt;buf</text>
+<text x="32.0" y="906" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 醒来的进程自己 read()：谁先拿到 k-&gt;lock，谁取走这个事件</text>
+<text x="32.0" y="928" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 本例只有一个共享缓冲：P1 取走，P2、P3 白醒一次 —— 惊群</text>
+<text x="32.0" y="950" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 所以 read 必须在锁下再查一次缓冲，非阻塞时返回 -EAGAIN</text>
+<rect x="585.3333333333334" y="812" width="549.3333333333334" height="200" rx="6" fill="#fff" stroke="#2c6fb7" stroke-width="1.4"/>
+<text x="597.3333333333334" y="836" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#2c6fb7" text-anchor="start" font-weight="bold">真正的输入子系统 evdev：每个 open() 一份缓冲</text>
+<text x="597.3333333333334" y="862" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· open(/dev/input/eventN) 建一个 evdev_client，file-&gt;private_data 指向它</text>
+<text x="597.3333333333334" y="884" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· input_event → evdev_events：对 client_list 上每个 client，</text>
+<text x="597.3333333333334" y="906" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">  evdev_pass_values 把事件拷进它自己的 buffer</text>
+<text x="597.3333333333334" y="928" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 一帧 SYN_REPORT 凑齐，才叫醒这个 client 的等待队列</text>
+<text x="597.3333333333334" y="950" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· read() 经 private_data 找到自己的 client：每个打开者都拿到全部按键</text>
+<text x="597.3333333333334" y="972" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· xv6 的 input.c 也是每个 client 一份缓冲，队列是 dev-&gt;pollwq</text>
+<rect x="1150.6666666666667" y="812" width="549.3333333333334" height="200" rx="6" fill="#fff" stroke="#1e8449" stroke-width="1.4"/>
+<text x="1162.6666666666667" y="836" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.5" fill="#1e8449" text-anchor="start" font-weight="bold">只想叫醒一个：独占等待</text>
+<text x="1162.6666666666667" y="862" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· wait_event_interruptible_exclusive：项带 WQ_FLAG_EXCLUSIVE，挂到队尾</text>
+<text x="1162.6666666666667" y="884" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· wake_up 叫醒全部非独占项，独占项只叫醒 nr_exclusive（=1）个就停</text>
+<text x="1162.6666666666667" y="906" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· epoll 对应 EPOLLEXCLUSIVE（多个 epoll 实例监视同一个 fd）</text>
+<text x="1162.6666666666667" y="928" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 适合“一个事件只该一个人处理”的场合，比如 accept</text>
+<text x="1162.6666666666667" y="950" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">· 锁：__wake_up 持 k-&gt;wq.lock（irqsave）调每个 func，</text>
+<text x="1162.6666666666667" y="972" font-family="PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.8" fill="#333" text-anchor="start">  func 都在软中断里跑，只能拿自旋锁、做记号、叫醒，不能睡</text>
+</svg>
