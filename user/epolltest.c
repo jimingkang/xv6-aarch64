@@ -8,6 +8,8 @@
 //   5  closing the last descriptor of a watched file unregisters it, so a
 //      watched pipe write end that is closed gives the reader EOF
 //   6  kill() ends a child blocked in epoll_wait(-1)
+//   7  several processes asleep on one instance (its wait queue): a timed one
+//      times out by itself, and one event wakes all that are left
 #include <uapi/types.h>
 #include <uapi/epoll.h>
 #include "user/user.h"
@@ -232,6 +234,44 @@ test_kill(void)
   check(ms < 500, "kill ends epoll_wait(-1)");
 }
 
+// Three children sleep in epoll_wait() on the same instance.  B has a
+// timeout and nothing happens: only B may come back.  Then one byte arrives:
+// A and C, still asleep, both report it (level-triggered, nobody reads).
+static void
+test_sleepers(void)
+{
+  int p[2], ep, a, b, c, st = -1, first;
+  struct epoll_event out[4];
+
+  printf("7: several sleepers on one instance\n");
+  pipe(p);
+  ep = epoll_create();
+  add(ep, p[0], EPOLLIN, 1);
+  if((a = fork()) == 0)
+    exit(epoll_wait(ep, out, 4, -1) == 1 ? 7 : 1);
+  if((b = fork()) == 0)
+    exit(epoll_wait(ep, out, 4, 200) == 0 ? 8 : 1);
+  if((c = fork()) == 0)
+    exit(epoll_wait(ep, out, 4, -1) == 1 ? 9 : 1);
+  first = wait(&st);
+  check(first == b && st == 8, "only the timed sleeper times out");
+
+  write(p[1], "x", 1);
+  int seen_a = 0, seen_c = 0;
+  for(int i = 0; i < 2; i++){
+    int pid = wait(&st);
+    if(pid == a && st == 7)
+      seen_a = 1;
+    if(pid == c && st == 9)
+      seen_c = 1;
+  }
+  check(seen_a && seen_c, "one event wakes every sleeper left");
+  check(epoll_wait(ep, out, 4, 0) == 1, "instance still works afterwards");
+  close(ep);
+  close(p[0]);
+  close(p[1]);
+}
+
 int
 main(void)
 {
@@ -241,6 +281,7 @@ main(void)
   test_timed();
   test_close();
   test_kill();
+  test_sleepers();
   if(failures){
     printf("epolltest: %d FAILED\n", failures);
     exit(1);
