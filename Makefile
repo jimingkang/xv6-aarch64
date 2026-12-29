@@ -777,6 +777,8 @@ UPROGS=\
 	$U/_tcpd\
 	$U/_epollserver\
 	$U/_epollweb\
+	$U/_pollweb\
+	$U/_selectweb\
 	$U/_epolltest\
 	$U/_polltest\
 	$U/_ptytest\
@@ -803,6 +805,7 @@ UPROGS=\
 	$U/_renice\
 	$U/_rtlat\
 	$U/_evtest\
+	$U/_epollkey\
 	$U/_spin\
 	$U/_threadtest\
 	$U/_clonetest\
