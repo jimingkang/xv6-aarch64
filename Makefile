@@ -946,8 +946,11 @@ endif
 # QEMU user-mode NAT uses the host's active route (Wi-Fi on a MacBook) without
 # requiring a tap device or root. raspi3b exposes the NIC as a USB CDC/RNDIS
 # adapter; the guest still needs a DWC2 USB host + USB Ethernet driver.
-QEMUNETOPTS = -netdev user,id=net0,ipv4=on,ipv6=off,net=10.0.2.0/24
-QEMUNETOPTS += -device usb-net,netdev=net0,mac=52:54:00:12:34:56
+# QEMU_HOSTFWD=,hostfwd=tcp:127.0.0.1:18080-:8080 lets the Mac connect to a
+# server in xv6.
+QEMUNETDEV = -netdev user,id=net0,ipv4=on,ipv6=off,net=10.0.2.0/24$(QEMU_HOSTFWD)
+QEMUNETDEV += -device usb-net,netdev=net0,mac=52:54:00:12:34:56
+QEMUNETOPTS = $(QEMUNETDEV)
 QEMUNETOPTS += -object filter-dump,id=netdump,netdev=net0,file=packets.pcap
 
 QEMU_BOOT_FILES = \
@@ -988,7 +991,7 @@ else
 QEMU_SD_DEP = $(KERNEL_IMAGE)
 endif
 
-.PHONY: qemu qemu-net qemu-gdb
+.PHONY: qemu qemu-net qemu-gdb qemu-gdb-net
 qemu: $(QEMU_SD_DEP)
 	$(QEMU) $(QEMUOPTS)
 
@@ -1001,5 +1004,12 @@ qemu-net: $(QEMU_SD_DEP)
 qemu-gdb: $(KERNEL_IMAGE) .gdbinit $(QEMU_SD_DEP)
 	@echo "*** Now run 'gdb' in another window." 1>&2
 	$(QEMU) $(QEMUOPTS) -S $(QEMUGDB)
+
+# With the USB network adapter; port 18080 of the Mac is port 8080 of xv6.
+# For "Debug epoll (QEMU)" in .vscode/launch.json: see tools/epoll_gdb.py.
+qemu-gdb-net: QEMU_HOSTFWD ?= ,hostfwd=tcp:127.0.0.1:18080-:8080
+qemu-gdb-net: $(KERNEL_IMAGE) .gdbinit $(QEMU_SD_DEP)
+	@echo "*** Now run 'gdb' in another window." 1>&2
+	$(QEMU) $(QEMUOPTS) $(QEMUNETDEV) -S $(QEMUGDB)
 
 -include $(wildcard $U/fem/*/*.d $U/fem/*/*/*.d $U/cxx/*.d $U/petsc/*.d $U/libm/*.d)

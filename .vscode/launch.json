@@ -72,6 +72,54 @@
             }
         },
         {
+            // epoll：内核和 epollweb 一起调试，说明见 tools/epoll_gdb.py。启动后在 xv6 终端里登录，输入：
+            //   dhcp usb0
+            //   taskset 1 epollweb &
+            // 然后在 Mac 上：curl http://127.0.0.1:18080/
+            // 停下后在“调试控制台”输入 -exec epshow，打印红黑树、就绪链表和等待队列。
+            "name": "Debug epoll (QEMU)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/kernel/kernel",
+            "cwd": "${workspaceFolder}",
+            "MIMode": "gdb",
+            "miDebuggerPath": "/opt/homebrew/bin/aarch64-elf-gdb",
+            "miDebuggerArgs": "-nx",
+            "miDebuggerServerAddress": "127.0.0.1:25501",
+            "preLaunchTask": "xv6: start QEMU GDB server with network",
+            "stopAtEntry": false,
+            "stopAtConnect": false,
+            "postRemoteConnectCommands": [
+                {
+                    "description": "所有 CPU 在 continue 时都允许运行",
+                    "text": "set scheduler-locking off",
+                    "ignoreFailures": false
+                },
+                {
+                    "description": "加载 epshow、epbreak、epuser 三个命令",
+                    "text": "source ${workspaceFolder}/tools/epoll_gdb.py",
+                    "ignoreFailures": false
+                },
+                {
+                    "description": "加载 epollweb 的符号；用户态断点只在 epollweb 进程里停",
+                    "text": "epuser",
+                    "ignoreFailures": false
+                },
+                {
+                    "description": "断点：登记、门铃回调、epoll_wait 看一眼、epoll_wait 睡下",
+                    "text": "epbreak",
+                    "ignoreFailures": false
+                }
+            ],
+            "launchCompleteCommand": "exec-continue",
+            "externalConsole": false,
+            "logging": {
+                "engineLogging": false,
+                "trace": false,
+                "traceResponse": false
+            }
+        },
+        {
             "name": "Debug xv6-arm64 (stop at kernel main)",
             "type": "cppdbg",
             "request": "launch",

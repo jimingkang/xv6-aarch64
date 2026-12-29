@@ -36,4 +36,5 @@ fi
 ) &
 
 # Keep make/QEMU in the foreground so it owns the VS Code terminal input.
-exec make qemu-gdb
+# Argument: the make target, qemu-gdb (default) or qemu-gdb-net.
+exec make ${1:-qemu-gdb}
