@@ -1989,6 +1989,22 @@ wakeup(void *chan)
   }
 }
 
+// Wake p if it is asleep on chan.  Unlike wakeup() this does not look at any
+// other process, so it suits a wait list that already says who is waiting:
+// the caller found p on such a list and holds the list's lock, which is also
+// the lock p passed to sleep(), so p cannot leave the list or miss this call.
+// Must be called without any p->lock.
+void
+wake_up_process(struct proc *p, void *chan)
+{
+  if(p == myproc())
+    return;
+  acquire(&p->lock);
+  if(p->state == SLEEPING && p->chan == chan)
+    make_runnable(p, 0);
+  release(&p->lock);
+}
+
 // Kill the process with the given pid.
 // The victim won't exit until it tries to return
 // to user space (see usertrap() in trap.c).

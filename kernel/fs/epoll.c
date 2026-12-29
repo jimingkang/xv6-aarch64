@@ -15,6 +15,12 @@
 // item that is still ready goes back on the list, an edge-triggered one waits
 // for the next wake-up.
 //
+// A process with nothing to report sleeps on the instance's own wait queue
+// (ep->wq, Linux's eventpoll.wq): it links a struct ep_waiter from its kernel
+// stack and sleeps on that waiter.  Queueing a ready item wakes exactly the
+// processes on ep->wq with wake_up_process(); nobody walks the process table,
+// and with no sleeper the wake-up is one list_empty() test.
+//
 // An epitem holds no reference to its file.  When a file's last reference
 // goes away, fileclose() calls eventpoll_release(), which unlinks the file
 // from every instance before the file is torn down -- Linux semantics: close()
@@ -31,9 +37,9 @@
 //                 events out, by eventpoll_release and eventpoll_attach.
 //   (the file's own lock, then its wait queue's lock)
 //   ep_file_lock  spinlock.  The file hash.
-//   ep->lock      spinlock.  The ready list, nready, timed_waiters, used.
-//                 epoll_wait sleeps on ep with it.  ep_poll_callback() takes
-//                 it with a wait queue's lock held.
+//   ep->lock      spinlock.  The ready list, nready, the sleepers on wq,
+//                 timed_waiters, used.  epoll_wait sleeps with it.
+//                 ep_poll_callback() takes it with a wait queue's lock held.
 // f_op->poll() is always called with only ep->mtx held, and a wait entry is
 // queued and taken off with only ep->mtx held, so a file that wakes its
 // queue with its own lock held never inverts against these paths.
@@ -71,6 +77,18 @@ struct epitem {
   uint64 data;
 };
 
+// A process asleep in epoll_wait().  Lives on that process's kernel stack and
+// is on ep->wq from before it sleeps until it has woken up for good, all
+// under ep->lock; the sleeper removes it itself.  The sleep channel is the
+// waiter's own address.
+struct ep_waiter {
+  struct list_head link;        // ep->wq
+  struct proc *p;
+  int timed;                    // has a timeout: start and timeout_ticks
+  uint start;
+  uint timeout_ticks;
+};
+
 struct epoll {
   struct spinlock lock;
   struct mutex mtx;
@@ -80,7 +98,8 @@ struct epoll {
   int nitems;
   struct list_head rdllist;
   int nready;
-  int timed_waiters;            // epoll_wait()s with a timeout asleep here
+  struct list_head wq;          // struct ep_waiter: asleep in epoll_wait()
+  int timed_waiters;            // how many of them have a timeout
   struct wait_queue_head pollwq; // poll() on the epoll descriptor itself
 };
 
@@ -128,6 +147,23 @@ file_unlink(struct epitem *it)
 }
 
 // ---------------------------------------------------------------------------
+// Sleepers (ep->lock held)
+
+// Wake every process asleep in epoll_wait() on ep.  Each one looks at the
+// instance again and takes itself off ep->wq.
+static void
+ep_wake_locked(struct epoll *ep)
+{
+  struct list_head *n;
+
+  for(n = ep->wq.next; n != &ep->wq; n = n->next){
+    struct ep_waiter *w = (struct ep_waiter*)
+      ((char*)n - (uint64)&((struct ep_waiter*)0)->link);
+    wake_up_process(w->p, w);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Ready list (ep->lock held)
 
 static void
@@ -138,7 +174,7 @@ ep_queue_locked(struct epoll *ep, struct epitem *it)
     it->on_ready = 1;
     ep->nready++;
   }
-  wakeup(ep);
+  ep_wake_locked(ep);
   wake_up_poll(&ep->pollwq);
 }
 
@@ -325,6 +361,9 @@ epollinit(void)
   for(int i = 0; i < NEPOLL; i++){
     initlock(&epolls[i].lock, "epoll");
     init_waitqueue_head(&epolls[i].pollwq);
+    // Once, not in epollalloc(): a sleeper from the slot's previous use may
+    // still be on its way off the list.
+    list_init(&epolls[i].wq);
     mutex_init(&epolls[i].mtx, "epoll mtx");
   }
 }
@@ -364,7 +403,7 @@ epollclose(struct epoll *ep)
     ep_remove(ep, rb_entry(ep->rbr.node, struct epitem, rbn));
   acquire(&ep->lock);
   ep->used = 0;
-  wakeup(ep);
+  ep_wake_locked(ep);
   release(&ep->lock);
   mutex_unlock(&ep->mtx);
 }
@@ -496,19 +535,25 @@ epoll_timer_tick(void)
     if(ep->timed_waiters == 0)       // racy peek; a miss costs one tick
       continue;
     acquire(&ep->lock);
-    if(ep->timed_waiters)
-      wakeup(ep);
+    for(struct list_head *n = ep->wq.next; n != &ep->wq; n = n->next){
+      struct ep_waiter *w = (struct ep_waiter*)
+        ((char*)n - (uint64)&((struct ep_waiter*)0)->link);
+      // Only the sleepers whose own time is up.
+      if(w->timed && ticks - w->start >= w->timeout_ticks)
+        wake_up_process(w->p, w);
+    }
     release(&ep->lock);
   }
 }
 
-// Report ready items.  Sleeps on ep until an item is queued, the timeout
+// Report ready items.  Sleeps on ep->wq until an item is queued, the timeout
 // (rounded up to 100 ms ticks) expires, the process is killed, or the
 // instance is closed.
 int
 epollwait(struct epoll *ep, uint64 address, int maxevents, int timeout_ms)
 {
   struct epoll_event out[EP_BATCH];
+  struct ep_waiter w;
   uint start, timeout_ticks, gen;
   int total = 0, nout = 0;
 
@@ -588,6 +633,11 @@ epollwait(struct epoll *ep, uint64 address, int maxevents, int timeout_ms)
     // thread and eventpoll_release() can proceed.
     mutex_unlock(&ep->mtx);
     acquire(&ep->lock);
+    w.p = myproc();
+    w.timed = timeout_ms > 0;
+    w.start = start;
+    w.timeout_ticks = timeout_ticks;
+    list_add(&w.link, ep->wq.prev);    // before the tests below: no lost wake-up
     if(timeout_ms > 0)
       ep->timed_waiters++;
     int r = 1;                         // 1: look again
@@ -606,8 +656,9 @@ epollwait(struct epoll *ep, uint64 address, int maxevents, int timeout_ms)
         r = 0;
         break;
       }
-      sleep(ep, &ep->lock);
+      sleep(&w, &ep->lock);
     }
+    list_del(&w.link);
     if(timeout_ms > 0)
       ep->timed_waiters--;
     release(&ep->lock);
