@@ -276,3 +276,140 @@ sys_poll(void)
     kfree(heap);
   return result;
 }
+
+// ---------------------------------------------------------------------------
+// select()
+//
+// The same wait as poll(), with another way to say which descriptors: three
+// sets, one bit per descriptor number, instead of a list.  The kernel walks
+// the numbers 0..nfds-1 and asks the file behind every bit that is set.  It
+// writes the three sets back with only the ready bits left in them, so the
+// caller fills them in again before the next call.
+//
+// A set bit for a number that is not open fails the call.  Nothing in xv6
+// reports an exceptional condition, so exceptfds always comes back empty.
+
+#include <uapi/select.h>
+
+#define SEL_IN  (POLLIN | POLLERR)
+#define SEL_OUT (POLLOUT | POLLERR)
+
+uint64
+sys_select(void)
+{
+  struct file *stack_files[POLL_ON_STACK], **files = stack_files;
+  struct wait_queue_entry stack_entries[POLL_ON_STACK], *entries = stack_entries;
+  pagetable_t pagetable = myproc()->vm->pagetable;
+  void *heap = 0;
+  struct poll_wqueues pwq;
+  struct poll_table *pt = &pwq.pt;
+  uint64 address[3], timeout_address;
+  uint64 want[3] = { 0, 0, 0 }, got[3] = { 0, 0, 0 }, all;
+  struct timeval tv;
+  int nfds, nfiles = 0, timeout_ms = -1, result;
+
+  if(argint(0, &nfds) < 0 || nfds < 0 || nfds > FD_SETSIZE ||
+     argaddr(4, &timeout_address) < 0)
+    return -1;
+  for(int k = 0; k < 3; k++){
+    if(argaddr(1 + k, &address[k]) < 0)
+      return -1;
+    if(address[k] && copyin(pagetable, (char *)&want[k], address[k],
+                            sizeof(want[k])) < 0)
+      return -1;
+    if(nfds < FD_SETSIZE)
+      want[k] &= (1UL << nfds) - 1;       // bits from nfds up do not count
+  }
+  if(timeout_address){
+    if(copyin(pagetable, (char *)&tv, timeout_address, sizeof(tv)) < 0 ||
+       tv.tv_sec < 0 || tv.tv_sec > 1000000 || tv.tv_usec < 0)
+      return -1;
+    timeout_ms = tv.tv_sec * 1000 + (tv.tv_usec + 999) / 1000;
+  }
+  all = want[0] | want[1] | want[2];
+  for(int fd = 0; fd < nfds; fd++)
+    nfiles += (all >> fd) & 1;
+  if(nfiles > POLL_ON_STACK){
+    heap = kmalloc(nfiles * (sizeof(*entries) + sizeof(*files)));
+    if(heap == 0)
+      return -1;
+    entries = heap;
+    files = (struct file**)(entries + nfiles);
+  }
+
+  memset(&pwq, 0, sizeof(pwq));
+  pwq.entries = entries;
+  pwq.max = nfiles;
+  initlock(&pwq.lock, "select");
+  pwq.pt.qproc = __pollwait;
+  pwq.start = ticks;
+  pwq.timeout_ticks = timeout_ms < 0 ? 0 : (timeout_ms + 99) / 100;
+
+  // files[] has one place for every bit that is set, in order of number.
+  result = 0;
+  for(int fd = 0, i = 0; fd < nfds; fd++){
+    if(((all >> fd) & 1) == 0)
+      continue;
+    if((files[i++] = fget(fd)) == 0)
+      result = -1;                        // not open
+  }
+
+  while(result == 0){
+    int ready = 0;
+    got[0] = got[1] = got[2] = 0;
+    for(int fd = 0, i = 0; fd < nfds; fd++){
+      uint64 bit = 1UL << fd;
+      int events = 0, revents, queued = pwq.nentries;
+      if((all & bit) == 0)
+        continue;
+      if(want[0] & bit)
+        events |= POLLIN;
+      if(want[1] & bit)
+        events |= POLLOUT;
+      revents = filepoll(files[i++], events, pt);
+      if((want[0] & bit) && (revents & SEL_IN)){
+        got[0] |= bit;
+        ready++;
+      }
+      if((want[1] & bit) && (revents & SEL_OUT)){
+        got[1] |= bit;
+        ready++;
+      }
+      if(revents == 0 && pt && pwq.nentries == queued)
+        pwq.every_tick = 1;
+    }
+    pt = 0;                       // the entries are queued; from now on only ask
+    if(ready || timeout_ms == 0){
+      result = ready;
+      break;
+    }
+    if(!pwq.timed && (timeout_ms > 0 || pwq.every_tick))
+      poll_timer_add(&pwq);
+    if(myproc()->killed){
+      result = -1;
+      break;
+    }
+    if(timeout_ms > 0 && ticks - pwq.start >= pwq.timeout_ticks)
+      break;                      // nothing became ready: three empty sets
+    acquire(&pwq.lock);
+    if(!pwq.triggered && !myproc()->killed)
+      sleep(&pwq, &pwq.lock);
+    pwq.triggered = 0;
+    release(&pwq.lock);
+  }
+
+  poll_timer_del(&pwq);
+  for(int i = 0; i < pwq.nentries; i++)
+    remove_wait_queue(&pwq.entries[i]);
+  for(int i = 0; i < nfiles; i++)
+    if(files[i])
+      fileclose(files[i]);
+
+  for(int k = 0; k < 3 && result >= 0; k++)
+    if(address[k] && copyout(pagetable, address[k], (char *)&got[k],
+                             sizeof(got[k])) < 0)
+      result = -1;
+  if(heap)
+    kfree(heap);
+  return result;
+}

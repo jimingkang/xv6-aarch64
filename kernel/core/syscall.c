@@ -179,6 +179,7 @@ extern uint64 sys_reboot(void);
 extern uint64 sys_connect(void);
 extern uint64 sys_net_dns(void);
 extern uint64 sys_poll(void);
+extern uint64 sys_select(void);
 extern uint64 sys_ioctl(void);
 
 static uint64 (*syscalls[])(void) = {
@@ -277,6 +278,7 @@ static uint64 (*syscalls[])(void) = {
 [SYS_poll]          sys_poll,
 [SYS_ioctl]         sys_ioctl,
 [SYS_clone_flags]   sys_clone_flags,
+[SYS_select]        sys_select,
 };
 
 void

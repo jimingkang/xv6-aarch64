@@ -11,6 +11,9 @@
 //      of the last descriptor takes the watch away
 //   8  poll() on an epoll descriptor
 //   9  a list too long for the kernel stack: twenty pipes in one poll()
+//  10  select(): the three sets come back with only the ready bits; bits
+//      from nfds up are not looked at; a bit for a closed number fails the
+//      call; it wakes at a write and at its timeout
 //
 // polltest listen PORT   does the same for a TCP socket and needs a client:
 //   a socket that is watched by an epoll before it listens is woken by the
@@ -19,6 +22,7 @@
 #include <uapi/types.h>
 #include <uapi/epoll.h>
 #include <uapi/poll.h>
+#include <uapi/select.h>
 #include <uapi/socket.h>
 #include "user/user.h"
 
@@ -372,6 +376,81 @@ late_listen(int port)
   close(ep);
 }
 
+static void
+selects(void)
+{
+  int a[2], b[2], n, t;
+  fd_set r, w, e;
+  struct timeval tv;
+
+  pipe(a);
+  pipe(b);
+  write(b[1], "x", 1);
+  FD_ZERO(&r); FD_ZERO(&w); FD_ZERO(&e);
+  FD_SET(a[0], &r); FD_SET(b[0], &r); FD_SET(a[1], &w); FD_SET(a[0], &e);
+  n = select(b[1] + 1, &r, &w, &e, 0);
+  check(n == 2 && !FD_ISSET(a[0], &r) && FD_ISSET(b[0], &r) &&
+        FD_ISSET(a[1], &w) && e.fds_bits[0] == 0,
+        "select: one readable and one writable; the sets hold only those");
+
+  FD_ZERO(&r);
+  FD_SET(a[0], &r); FD_SET(b[0], &r);
+  tv.tv_sec = 0; tv.tv_usec = 0;
+  n = select(a[0] + 1, &r, 0, 0, &tv);
+  check(n == 0 && r.fds_bits[0] == 0,
+        "select: a bit from nfds up is not looked at; timeout 0 does not wait");
+
+  FD_ZERO(&r);
+  FD_SET(a[0], &r);
+  tv.tv_sec = 0; tv.tv_usec = 300000;
+  t = uptime();
+  n = select(a[0] + 1, &r, 0, 0, &tv);
+  t = uptime() - t;
+  check(n == 0 && r.fds_bits[0] == 0 && t >= 3 && t <= 6,
+        "select: 300 ms with nothing to read returns 0 with empty sets");
+
+  write_later(a[1], 2);
+  FD_ZERO(&r);
+  FD_SET(a[0], &r);
+  tv.tv_sec = 5; tv.tv_usec = 0;
+  t = uptime();
+  n = select(a[0] + 1, &r, 0, 0, &tv);
+  t = uptime() - t;
+  check(n == 1 && FD_ISSET(a[0], &r) && t < 20,
+        "select: wakes at the write, long before its timeout");
+  drain(a[0]);
+  wait(0);
+
+  FD_ZERO(&r);
+  FD_SET(a[0], &r); FD_SET(60, &r);
+  n = select(61, &r, 0, 0, 0);
+  check(n == -1 && FD_ISSET(60, &r),
+        "select: a bit for a number that is not open fails the call");
+  check(select(65, 0, 0, 0, 0) == -1, "select: nfds above FD_SETSIZE fails");
+
+  close(a[0]); close(a[1]); close(b[0]); close(b[1]);
+
+  // More descriptors than fit on the kernel stack.
+  int p[NMANY][2];
+  int max = 0;
+  FD_ZERO(&r);
+  for(int i = 0; i < NMANY; i++){
+    pipe(p[i]);
+    FD_SET(p[i][0], &r);
+    if(p[i][0] > max)
+      max = p[i][0];
+  }
+  write_later(p[NMANY - 1][1], 2);
+  n = select(max + 1, &r, 0, 0, 0);
+  check(n == 1 && FD_ISSET(p[NMANY - 1][0], &r) && !FD_ISSET(p[0][0], &r),
+        "select: twenty pipes, the last one is written");
+  wait(0);
+  for(int i = 0; i < NMANY; i++){
+    close(p[i][0]);
+    close(p[i][1]);
+  }
+}
+
 int
 main(int argc, char **argv)
 {
@@ -391,6 +470,7 @@ main(int argc, char **argv)
   killed();
   epolls();
   many();
+  selects();
   if(failures)
     printf("polltest: %d FAILED\n", failures);
   else
