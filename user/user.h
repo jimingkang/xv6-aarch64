@@ -8,6 +8,8 @@ struct rtcdate;
 struct ext2_user_dirent;
 struct epoll_event;
 struct pollfd;
+struct fd_set;
+struct timeval;
 
 // system calls
 int fork(void);
@@ -118,6 +120,7 @@ int msync(void*, unsigned long, int);
 int init_module(void*, unsigned long, const char*);
 int delete_module(const char*);
 int poll(struct pollfd*, unsigned long, int);
+int select(int, struct fd_set*, struct fd_set*, struct fd_set*, struct timeval*);
 int ioctl(int, unsigned long, ...);
 
 // ulib.c

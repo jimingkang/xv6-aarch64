@@ -221,6 +221,9 @@ int init_module(void *image, unsigned long size, const char *args)
 int delete_module(const char *name) { return SC1(delete_module, P(name)); }
 int poll(struct pollfd *fds, unsigned long nfds, int timeout)
 { return SC3(poll, P(fds), I(nfds), I(timeout)); }
+int select(int nfds, struct fd_set *r, struct fd_set *w, struct fd_set *e,
+           struct timeval *timeout)
+{ return SC5(select, I(nfds), P(r), P(w), P(e), P(timeout)); }
 int ioctl(int fd, unsigned long request, ...)
 {
   unsigned long argument = 0;
