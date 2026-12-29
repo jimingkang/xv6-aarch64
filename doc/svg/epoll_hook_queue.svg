@@ -1,0 +1,433 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1478" role="img"><title>epoll 怎么挂上网络层的队列</title><desc>四节。第一节是调用链：sys_epoll_ctl、epollctl、ep_attach、filepoll、socket_poll、net_tcp_poll、poll_wait、ep_ptable_queue_proc、add_wait_queue，旁边说明 epoll 的纸条 struct ep_pqueue：第一个成员是 poll_table，后面只有一个 epitem 指针。第二节是五段代码：ep_attach 先把 ep_poll_callback 和 private 写进 epitem 自带的 wait，再写纸条去问文件；net_tcp_poll 用 poll_wait 交出 tcp_pollwq；poll_wait 调纸条上的函数；ep_ptable_queue_proc 把纸条转回 ep_pqueue 拿到 epitem，没挂过才挂；add_wait_queue 把 wait 接到链表表尾。第三节四格图：申请并清零 epitem，写 func 和 private，写纸条 pq，接上表头并记下 head。第四节：挂完以后 epollctl 把这一项先放进就绪链表一次，以及 socket 在 listen 之前登记时由 eventpoll_attach 补挂；右边是和 select、poll 挂法的八行对比表。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.pcall{fill:none;stroke:#534AB7;stroke-width:1.6}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+.pk{fill:none;stroke:#444441;stroke-width:1.6}
+.bb{fill:#D85A5A}.br{fill:#3B8F5A}.bw{fill:#C2680A}
+.fl{font-family:var(--font-mono);font-size:12.5px;font-weight:600;fill:var(--text-primary)}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.pcall{stroke:#AFA9EC}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.pk{stroke:#D3D1C7}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+.w{font-size:11.5px;font-weight:600;fill:#B35C00}
+.cur{fill:#F2B25C;opacity:.4}
+@media (prefers-color-scheme:dark){.w{fill:#EF9F27}.cur{fill:#8a5310}}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="apk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+<marker id="apur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7F77DD"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1400" height="1478"/>
+<text x="14" y="34" class="k" xml:space="preserve">epoll 怎么挂上网络层的队列</text>
+<text x="14" y="58" class="s" xml:space="preserve">和 net_poll_five_places.svg 第四节是同一条路，这里换成 epoll 来走。例子：epoll_ctl(epfd, EPOLL_CTL_ADD, 3, &amp;ev)，fd 3 是监听口，对应槽 0，队列是 tcp_pollwq[0]。</text>
+<text x="14" y="92" class="h" xml:space="preserve">一、调用链：从 epoll_ctl(ADD) 到挂上队列；epoll 的纸条是什么</text>
+<g class="c-white"><rect x="14" y="106" width="1372" height="292" rx="8" stroke-width="0.8"/></g>
+<text x="26" y="128" class="t" xml:space="preserve">调用链</text>
+<text x="858" y="128" class="n" text-anchor="end" xml:space="preserve">缩进一层 = 调用深一层</text>
+<g class="c-teal"><rect x="30" y="142" width="16" height="16" rx="3" stroke-width="0.8"/></g>
+<text x="54" y="154" class="c" xml:space="preserve">sys_epoll_ctl(epfd, ADD, fd, &amp;ev)</text>
+<text x="592" y="154" class="n" xml:space="preserve">sysfile.c:596</text>
+<text x="676" y="154" class="a" xml:space="preserve">找到 epoll 实例和 struct file</text>
+<path d="M38 162 V172 H47" fill="none" stroke="#888780" stroke-width="1.2"/>
+<g class="c-teal"><rect x="50" y="164" width="16" height="16" rx="3" stroke-width="0.8"/></g>
+<text x="74" y="176" class="c" xml:space="preserve">epollctl(ep, op, fd, file, event)</text>
+<text x="592" y="176" class="n" xml:space="preserve">epoll.c:473</text>
+<text x="676" y="176" class="a" xml:space="preserve">kmalloc 一个 epitem，放进红黑树</text>
+<path d="M58 184 V194 H67" fill="none" stroke="#888780" stroke-width="1.2"/>
+<g class="c-purple"><rect x="70" y="186" width="16" height="16" rx="3" stroke-width="0.8"/></g>
+<text x="78" y="198" class="t" text-anchor="middle" xml:space="preserve">0</text>
+<rect x="90" y="185" width="496" height="18" rx="3" class="cur"/>
+<text x="94" y="198" class="c" xml:space="preserve">ep_attach(it)</text>
+<text x="592" y="198" class="n" xml:space="preserve">epoll.c:229</text>
+<text x="676" y="198" class="a" xml:space="preserve">写好回调二，写纸条，带着去问文件</text>
+<path d="M78 206 V216 H87" fill="none" stroke="#888780" stroke-width="1.2"/>
+<g class="c-gray"><rect x="90" y="208" width="16" height="16" rx="3" stroke-width="0.8"/></g>
+<text x="114" y="220" class="c" xml:space="preserve">filepoll(it-&gt;file, it-&gt;events, &amp;pq.pt)</text>
+<text x="592" y="220" class="n" xml:space="preserve">file.c:314</text>
+<text x="676" y="220" class="a" xml:space="preserve">查函数表 f-&gt;f_op-&gt;poll</text>
+<path d="M98 228 V238 H107" fill="none" stroke="#888780" stroke-width="1.2"/>
+<g class="c-gray"><rect x="110" y="230" width="16" height="16" rx="3" stroke-width="0.8"/></g>
+<text x="134" y="242" class="c" xml:space="preserve">socket_poll(f, events, pt)</text>
+<text x="592" y="242" class="n" xml:space="preserve">sysfile.c:78</text>
+<text x="676" y="242" class="a" xml:space="preserve">socket 文件的 .poll</text>
+<path d="M118 250 V260 H127" fill="none" stroke="#888780" stroke-width="1.2"/>
+<g class="c-blue"><rect x="130" y="252" width="16" height="16" rx="3" stroke-width="0.8"/></g>
+<text x="138" y="264" class="t" text-anchor="middle" xml:space="preserve">a</text>
+<text x="154" y="264" class="c" xml:space="preserve">net_tcp_poll(handle, events, f, pt)</text>
+<text x="592" y="264" class="n" xml:space="preserve">net.c:1490</text>
+<text x="676" y="264" class="a" xml:space="preserve">拿 c-&gt;lock</text>
+<path d="M138 272 V282 H147" fill="none" stroke="#888780" stroke-width="1.2"/>
+<g class="c-gray"><rect x="150" y="274" width="16" height="16" rx="3" stroke-width="0.8"/></g>
+<text x="158" y="286" class="t" text-anchor="middle" xml:space="preserve">b</text>
+<text x="174" y="286" class="c" xml:space="preserve">poll_wait(f, &amp;tcp_pollwq[i], pt)</text>
+<text x="592" y="286" class="n" xml:space="preserve">wait.h:54</text>
+<text x="676" y="286" class="a" xml:space="preserve">交出队列的地址 wq</text>
+<path d="M158 294 V304 H167" fill="none" stroke="#888780" stroke-width="1.2"/>
+<g class="c-purple"><rect x="170" y="296" width="16" height="16" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="308" class="t" text-anchor="middle" xml:space="preserve">c</text>
+<rect x="190" y="295" width="396" height="18" rx="3" class="cur"/>
+<text x="194" y="308" class="c" xml:space="preserve">pt-&gt;qproc(…)，就是 ep_ptable_queue_proc</text>
+<text x="592" y="308" class="n" xml:space="preserve">epoll.c:213</text>
+<text x="676" y="308" class="a" xml:space="preserve">纸条转回账，拿到 epitem</text>
+<path d="M178 316 V326 H187" fill="none" stroke="#888780" stroke-width="1.2"/>
+<g class="c-blue"><rect x="190" y="318" width="16" height="16" rx="3" stroke-width="0.8"/></g>
+<text x="198" y="330" class="t" text-anchor="middle" xml:space="preserve">d</text>
+<text x="214" y="330" class="c" xml:space="preserve">add_wait_queue(wq, &amp;it-&gt;wait)</text>
+<text x="592" y="330" class="n" xml:space="preserve">poll.c:37</text>
+<text x="676" y="330" class="a" xml:space="preserve">接到链表表尾</text>
+<text x="30" y="358" class="n" xml:space="preserve">然后 d、c、b、a 依次返回，回到 ep_attach，再回到 epollctl：把这一项先放进就绪链表一次（epoll.c:505）。</text>
+<text x="30" y="376" class="n" xml:space="preserve">和 select / poll 比：中间 filepoll、socket_poll、a、b、d 完全相同；涂了颜色的两行（0 和 c）是 epoll 自己的。</text>
+<line x1="870" y1="118" x2="870" y2="386" class="rule"/>
+<text x="884" y="128" class="t" xml:space="preserve">epoll 的纸条：struct ep_pqueue</text>
+<text x="1374" y="128" class="n" text-anchor="end" xml:space="preserve">epoll.c:207</text>
+<text x="884" y="148" class="a" xml:space="preserve">纸条 struct poll_table 是它的第一个成员，后面只跟着一个指针：</text>
+<text x="884" y="168" class="c" xml:space="preserve">struct ep_pqueue {</text>
+<text x="884" y="184" class="c" xml:space="preserve">  struct poll_table pt;    // 必须在最前面</text>
+<text x="884" y="200" class="c" xml:space="preserve">  struct epitem *it;</text>
+<text x="884" y="216" class="c" xml:space="preserve">};</text>
+<text x="884" y="240" class="a" xml:space="preserve">ep_attach 在自己的栈上放一个 pq，出发前写两样：</text>
+<g class="c-gray"><rect x="884" y="249" width="484" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="892" y="262" class="m" xml:space="preserve">pq.pt.qproc = ep_ptable_queue_proc;</text>
+<text x="1154" y="262" class="n" xml:space="preserve">回调一　epoll.c:235</text>
+<g class="c-gray"><rect x="884" y="269" width="484" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="892" y="282" class="m" xml:space="preserve">pq.it = it;</text>
+<text x="1154" y="282" class="n" xml:space="preserve">这次登记的是哪一项　epoll.c:236</text>
+<text x="884" y="310" class="n" xml:space="preserve">下面几层只认识 &amp;pq.pt。到了 c，把它转回 ep_pqueue，就拿到了 it。</text>
+<text x="884" y="334" class="a" xml:space="preserve">和 select / poll 的账比：</text>
+<text x="884" y="354" class="n" xml:space="preserve">struct poll_wqueues：一次调用管很多 fd，所以里面有 entry 数组和计数。</text>
+<text x="884" y="372" class="n" xml:space="preserve">struct ep_pqueue：一次登记只管一个 fd，entry 就在 epitem 里，所以只要一个指针。</text>
+<text x="14" y="436" class="h" xml:space="preserve">二、五段代码：0 是 epoll 出发前的准备（写回调二、写纸条），a b c d 是挂上的四步（交出队列、照纸条办、只管挂、接上链表）</text>
+<g class="c-white"><rect x="14" y="450" width="280" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-purple"><rect x="14" y="450" width="280" height="28" rx="8" stroke-width="0.8"/></g>
+<text x="26" y="469" class="t" xml:space="preserve">0</text>
+<text x="44" y="469" class="f" xml:space="preserve">ep_attach：准备</text>
+<text x="282" y="469" class="n" text-anchor="end" xml:space="preserve">epoll.c:229</text>
+<text x="26" y="500" class="c" xml:space="preserve">if(it-&gt;wait.head || …) return;</text>
+<text x="26" y="517" class="c" xml:space="preserve">pq.pt.qproc = ep_ptable_queue_proc;</text>
+<text x="26" y="534" class="c" xml:space="preserve">pq.it = it;</text>
+<text x="26" y="551" class="c" xml:space="preserve">it-&gt;wait.func = ep_poll_callback;</text>
+<text x="26" y="568" class="c" xml:space="preserve">it-&gt;wait.private = it;</text>
+<text x="26" y="585" class="c" xml:space="preserve">filepoll(it-&gt;file, it-&gt;events,</text>
+<text x="26" y="602" class="c" xml:space="preserve">         &amp;pq.pt);</text>
+<rect x="22" y="538" width="264" height="34" rx="3" class="cur"/>
+<text x="26" y="628" class="a" xml:space="preserve">回调二不等 c 来写：entry 就长在 epitem 里，</text>
+<text x="26" y="646" class="a" xml:space="preserve">出发前就能写好。</text>
+<text x="26" y="674" class="n" xml:space="preserve">head 不是 0 = 已经挂过：直接返回</text>
+<g class="c-white"><rect x="308" y="450" width="270" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-blue"><rect x="308" y="450" width="270" height="28" rx="8" stroke-width="0.8"/></g>
+<text x="320" y="469" class="t" xml:space="preserve">a</text>
+<text x="338" y="469" class="f" xml:space="preserve">net_tcp_poll：交出队列</text>
+<text x="566" y="469" class="n" text-anchor="end" xml:space="preserve">net.c:1497</text>
+<text x="320" y="500" class="c" xml:space="preserve">poll_wait(f,</text>
+<text x="320" y="517" class="c" xml:space="preserve">  &amp;tcp_pollwq[c - tcp_connections],</text>
+<text x="320" y="534" class="c" xml:space="preserve">  pt);</text>
+<rect x="316" y="504" width="254" height="17" rx="3" class="cur"/>
+<text x="320" y="572" class="a" xml:space="preserve">和 select、poll 来问时是同一行。</text>
+<text x="320" y="590" class="a" xml:space="preserve">网络层只交出“我这条连接的队列”，</text>
+<text x="320" y="608" class="a" xml:space="preserve">不知道来问的是 epoll。</text>
+<text x="320" y="674" class="n" xml:space="preserve">这时手里拿着 c-&gt;lock</text>
+<g class="c-white"><rect x="592" y="450" width="222" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="592" y="450" width="222" height="28" rx="8" stroke-width="0.8"/></g>
+<text x="604" y="469" class="t" xml:space="preserve">b</text>
+<text x="622" y="469" class="f" xml:space="preserve">poll_wait：照办</text>
+<text x="802" y="469" class="n" text-anchor="end" xml:space="preserve">wait.h:54</text>
+<text x="604" y="500" class="c" xml:space="preserve">poll_wait(f, wq, pt)</text>
+<text x="604" y="517" class="c" xml:space="preserve">{</text>
+<text x="604" y="534" class="c" xml:space="preserve">  if(pt &amp;&amp; pt-&gt;qproc &amp;&amp; wq)</text>
+<text x="604" y="551" class="c" xml:space="preserve">    pt-&gt;qproc(f, wq, pt);</text>
+<text x="604" y="568" class="c" xml:space="preserve">}</text>
+<rect x="600" y="538" width="206" height="17" rx="3" class="cur"/>
+<text x="604" y="602" class="a" xml:space="preserve">wq = &amp;tcp_pollwq[0]。</text>
+<text x="604" y="620" class="a" xml:space="preserve">纸条上是谁，就调谁。</text>
+<text x="604" y="674" class="n" xml:space="preserve">这段代码三家共用</text>
+<g class="c-white"><rect x="828" y="450" width="270" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-purple"><rect x="828" y="450" width="270" height="28" rx="8" stroke-width="0.8"/></g>
+<text x="840" y="469" class="t" xml:space="preserve">c</text>
+<text x="858" y="469" class="f" xml:space="preserve">ep_ptable_queue_proc</text>
+<text x="1086" y="469" class="n" text-anchor="end" xml:space="preserve">epoll.c:213</text>
+<text x="840" y="500" class="c" xml:space="preserve">it = ((struct ep_pqueue*)pt)-&gt;it;</text>
+<text x="840" y="517" class="c" xml:space="preserve">if(it-&gt;wait.head == 0)</text>
+<text x="840" y="534" class="c" xml:space="preserve">  add_wait_queue(wq, &amp;it-&gt;wait);</text>
+<rect x="836" y="521" width="254" height="34" rx="3" class="cur"/>
+<text x="840" y="572" class="a" xml:space="preserve">纸条转回 ep_pqueue，拿到 it。</text>
+<text x="840" y="590" class="a" xml:space="preserve">entry 不用取：就是 it-&gt;wait。</text>
+<text x="840" y="608" class="a" xml:space="preserve">func、private 在 0 里已经写好，</text>
+<text x="840" y="626" class="a" xml:space="preserve">这里只剩“挂上”一件事。</text>
+<text x="840" y="674" class="n" xml:space="preserve">select / poll 的 c 是 __pollwait：现取、现写、再挂</text>
+<g class="c-white"><rect x="1112" y="450" width="274" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-blue"><rect x="1112" y="450" width="274" height="28" rx="8" stroke-width="0.8"/></g>
+<text x="1124" y="469" class="t" xml:space="preserve">d</text>
+<text x="1142" y="469" class="f" xml:space="preserve">add_wait_queue：接上链表</text>
+<text x="1374" y="469" class="n" text-anchor="end" xml:space="preserve">poll.c:37</text>
+<text x="1124" y="500" class="c" xml:space="preserve">acquire(&amp;wq-&gt;lock);</text>
+<text x="1124" y="517" class="c" xml:space="preserve">list_add(&amp;e-&gt;link, wq-&gt;list.prev);</text>
+<text x="1124" y="534" class="c" xml:space="preserve">e-&gt;head = wq;</text>
+<text x="1124" y="551" class="c" xml:space="preserve">release(&amp;wq-&gt;lock);</text>
+<rect x="1120" y="504" width="258" height="34" rx="3" class="cur"/>
+<text x="1124" y="588" class="a" xml:space="preserve">e 就是 &amp;it-&gt;wait。</text>
+<text x="1124" y="606" class="a" xml:space="preserve">接在表尾：表头 list → … → wait.link</text>
+<text x="1124" y="624" class="a" xml:space="preserve">e-&gt;head 记住挂在哪条队列。</text>
+<text x="1124" y="674" class="n" xml:space="preserve">和 select / poll 调的是同一个函数</text>
+<path d="M295 464 H305" class="call" marker-end="url(#ablue)"/>
+<path d="M579 464 H589" class="call" marker-end="url(#ablue)"/>
+<path d="M815 464 H825" class="call" marker-end="url(#ablue)"/>
+<path d="M1099 464 H1109" class="call" marker-end="url(#ablue)"/>
+<text x="14" y="706" class="p" xml:space="preserve">五段代码分属三层：0 和 c 在 epoll.c，a 在网络层，b 在等待队列的头文件里，d 是公共的链表操作。epoll.c 里没有出现 tcp_pollwq 这个名字：队列的地址是网络层在 a 里交出来的。</text>
+<text x="14" y="744" class="h" xml:space="preserve">三、epitem 里的 wait 是怎么一步步挂上去的</text>
+<text x="330" y="744" class="a" xml:space="preserve">每一步变了的地方涂了橙色。epitem 在堆上，纸条 pq 在 ep_attach 的栈上</text>
+<g class="c-white"><rect x="14" y="758" width="334" height="322" rx="8" stroke-width="0.8"/></g>
+<g class="c-purple"><rect x="14" y="758" width="334" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="24" y="776" class="t" xml:space="preserve">① 申请登记项，清零，填上是谁</text>
+<text x="338" y="776" class="n" text-anchor="end" xml:space="preserve">epoll.c:488</text>
+<text x="24" y="802" class="m" xml:space="preserve">it = kmalloc(sizeof(*it));</text>
+<text x="24" y="817" class="m" xml:space="preserve">memset(it, 0, …); it-&gt;fd = fd; …</text>
+<text x="24" y="848" class="m" xml:space="preserve">tcp_pollwq[0]</text>
+<g class="c-blue"><rect x="24" y="854" width="92" height="48" rx="4" stroke-width="0.8"/></g>
+<text x="30" y="871" class="m" xml:space="preserve">list</text>
+<text x="110" y="871" class="n" text-anchor="end" xml:space="preserve">空</text>
+<text x="30" y="893" class="m" xml:space="preserve">lock</text>
+<text x="24" y="918" class="n" xml:space="preserve">表头，在 net.c 里</text>
+<text x="24" y="932" class="n" xml:space="preserve">一直都在</text>
+<text x="140" y="848" class="m" xml:space="preserve">epitem</text>
+<text x="336" y="848" class="n" text-anchor="end" xml:space="preserve">堆上，kmalloc 的</text>
+<g class="c-purple"><rect x="140" y="854" width="196" height="140" rx="4" stroke-width="0.8"/></g>
+<rect x="143" y="857" width="190" height="36" rx="3" class="cur"/>
+<text x="148" y="870" class="m" xml:space="preserve">fd = 3  events = EPOLLIN</text>
+<text x="148" y="887" class="m" xml:space="preserve">ep  file  rbn  rdllink</text>
+<text x="148" y="908" class="n" xml:space="preserve">wait：自带的 entry</text>
+<g class="c-white"><rect x="145" y="913" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="151" y="926" class="m" xml:space="preserve">link</text>
+<text x="210" y="926" class="n" xml:space="preserve">0</text>
+<g class="c-white"><rect x="145" y="933" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="151" y="946" class="m" xml:space="preserve">head</text>
+<text x="210" y="946" class="n" xml:space="preserve">0</text>
+<g class="c-white"><rect x="145" y="953" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="151" y="966" class="m" xml:space="preserve">func</text>
+<text x="210" y="966" class="n" xml:space="preserve">0</text>
+<g class="c-white"><rect x="145" y="973" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="151" y="986" class="m" xml:space="preserve">private</text>
+<text x="210" y="986" class="n" xml:space="preserve">0</text>
+<text x="24" y="1014" class="m" xml:space="preserve">pq</text>
+<text x="48" y="1014" class="n" xml:space="preserve">纸条还没有写</text>
+<rect x="24" y="1020" width="314" height="40" rx="4" fill="none" stroke="#888780" stroke-width="0.8" stroke-dasharray="4 3"/>
+<text x="24" y="1070" class="a" xml:space="preserve">wait 的四个字段都是 0：还没有挂</text>
+<g class="c-white"><rect x="360" y="758" width="334" height="322" rx="8" stroke-width="0.8"/></g>
+<g class="c-purple"><rect x="360" y="758" width="334" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="370" y="776" class="t" xml:space="preserve">② 写回调二</text>
+<text x="684" y="776" class="n" text-anchor="end" xml:space="preserve">epoll.c:237</text>
+<text x="370" y="802" class="m" xml:space="preserve">it-&gt;wait.func = ep_poll_callback;</text>
+<text x="370" y="817" class="m" xml:space="preserve">it-&gt;wait.private = it;</text>
+<text x="370" y="848" class="m" xml:space="preserve">tcp_pollwq[0]</text>
+<g class="c-blue"><rect x="370" y="854" width="92" height="48" rx="4" stroke-width="0.8"/></g>
+<text x="376" y="871" class="m" xml:space="preserve">list</text>
+<text x="456" y="871" class="n" text-anchor="end" xml:space="preserve">空</text>
+<text x="376" y="893" class="m" xml:space="preserve">lock</text>
+<text x="370" y="918" class="n" xml:space="preserve">表头，在 net.c 里</text>
+<text x="370" y="932" class="n" xml:space="preserve">一直都在</text>
+<text x="486" y="848" class="m" xml:space="preserve">epitem</text>
+<text x="682" y="848" class="n" text-anchor="end" xml:space="preserve">堆上，kmalloc 的</text>
+<g class="c-purple"><rect x="486" y="854" width="196" height="140" rx="4" stroke-width="0.8"/></g>
+<text x="494" y="870" class="m" xml:space="preserve">fd = 3  events = EPOLLIN</text>
+<text x="494" y="887" class="m" xml:space="preserve">ep  file  rbn  rdllink</text>
+<text x="494" y="908" class="n" xml:space="preserve">wait：自带的 entry</text>
+<g class="c-white"><rect x="491" y="913" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="497" y="926" class="m" xml:space="preserve">link</text>
+<text x="556" y="926" class="n" xml:space="preserve">0</text>
+<g class="c-white"><rect x="491" y="933" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="497" y="946" class="m" xml:space="preserve">head</text>
+<text x="556" y="946" class="n" xml:space="preserve">0</text>
+<g class="c-white"><rect x="491" y="953" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<rect x="492" y="954" width="184" height="16" rx="2" class="cur"/>
+<text x="497" y="966" class="m" xml:space="preserve">func</text>
+<text x="556" y="966" class="w" xml:space="preserve">ep_poll_callback</text>
+<g class="c-white"><rect x="491" y="973" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<rect x="492" y="974" width="184" height="16" rx="2" class="cur"/>
+<text x="497" y="986" class="m" xml:space="preserve">private</text>
+<text x="556" y="986" class="w" xml:space="preserve">it：这个 epitem</text>
+<text x="370" y="1014" class="m" xml:space="preserve">pq</text>
+<text x="394" y="1014" class="n" xml:space="preserve">纸条还没有写</text>
+<rect x="370" y="1020" width="314" height="40" rx="4" fill="none" stroke="#888780" stroke-width="0.8" stroke-dasharray="4 3"/>
+<text x="370" y="1070" class="a" xml:space="preserve">func：响了调谁。private：指回 epitem 自己</text>
+<g class="c-white"><rect x="706" y="758" width="334" height="322" rx="8" stroke-width="0.8"/></g>
+<g class="c-purple"><rect x="706" y="758" width="334" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="716" y="776" class="t" xml:space="preserve">③ 写纸条，带着去问文件</text>
+<text x="1030" y="776" class="n" text-anchor="end" xml:space="preserve">epoll.c:235</text>
+<text x="716" y="802" class="m" xml:space="preserve">pq.pt.qproc = ep_ptable_queue_proc;</text>
+<text x="716" y="817" class="m" xml:space="preserve">pq.it = it;</text>
+<text x="716" y="848" class="m" xml:space="preserve">tcp_pollwq[0]</text>
+<g class="c-blue"><rect x="716" y="854" width="92" height="48" rx="4" stroke-width="0.8"/></g>
+<text x="722" y="871" class="m" xml:space="preserve">list</text>
+<text x="802" y="871" class="n" text-anchor="end" xml:space="preserve">空</text>
+<text x="722" y="893" class="m" xml:space="preserve">lock</text>
+<text x="716" y="918" class="n" xml:space="preserve">表头，在 net.c 里</text>
+<text x="716" y="932" class="n" xml:space="preserve">一直都在</text>
+<text x="832" y="848" class="m" xml:space="preserve">epitem</text>
+<text x="1028" y="848" class="n" text-anchor="end" xml:space="preserve">堆上，kmalloc 的</text>
+<g class="c-purple"><rect x="832" y="854" width="196" height="140" rx="4" stroke-width="0.8"/></g>
+<text x="840" y="870" class="m" xml:space="preserve">fd = 3  events = EPOLLIN</text>
+<text x="840" y="887" class="m" xml:space="preserve">ep  file  rbn  rdllink</text>
+<text x="840" y="908" class="n" xml:space="preserve">wait：自带的 entry</text>
+<g class="c-white"><rect x="837" y="913" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="843" y="926" class="m" xml:space="preserve">link</text>
+<text x="902" y="926" class="n" xml:space="preserve">0</text>
+<g class="c-white"><rect x="837" y="933" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="843" y="946" class="m" xml:space="preserve">head</text>
+<text x="902" y="946" class="n" xml:space="preserve">0</text>
+<g class="c-white"><rect x="837" y="953" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="843" y="966" class="m" xml:space="preserve">func</text>
+<text x="902" y="966" class="a" xml:space="preserve">ep_poll_callback</text>
+<g class="c-white"><rect x="837" y="973" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="843" y="986" class="m" xml:space="preserve">private</text>
+<text x="902" y="986" class="a" xml:space="preserve">it：这个 epitem</text>
+<text x="716" y="1014" class="m" xml:space="preserve">pq</text>
+<text x="740" y="1014" class="n" xml:space="preserve">ep_attach 的栈上</text>
+<g class="c-amber"><rect x="716" y="1020" width="314" height="40" rx="4" stroke-width="0.8"/></g>
+<rect x="719" y="1023" width="308" height="34" rx="3" class="cur"/>
+<text x="722" y="1036" class="m" xml:space="preserve">pt.qproc = ep_ptable_queue_proc</text>
+<text x="722" y="1054" class="m" xml:space="preserve">it</text>
+<text x="746" y="1054" class="n" xml:space="preserve">→ 上面这个 epitem</text>
+<path d="M1008 1020 V996" class="wake" marker-end="url(#aamber)"/>
+<text x="716" y="1070" class="a" xml:space="preserve">&amp;pq.pt 一路传到网络层，再传到 c</text>
+<g class="c-white"><rect x="1052" y="758" width="334" height="322" rx="8" stroke-width="0.8"/></g>
+<g class="c-purple"><rect x="1052" y="758" width="334" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="1062" y="776" class="t" xml:space="preserve">④ add_wait_queue：接上链表</text>
+<text x="1376" y="776" class="n" text-anchor="end" xml:space="preserve">poll.c:37</text>
+<text x="1062" y="802" class="m" xml:space="preserve">list_add(&amp;e-&gt;link, wq-&gt;list.prev);</text>
+<text x="1062" y="817" class="m" xml:space="preserve">e-&gt;head = wq;</text>
+<text x="1062" y="848" class="m" xml:space="preserve">tcp_pollwq[0]</text>
+<g class="c-blue"><rect x="1062" y="854" width="92" height="48" rx="4" stroke-width="0.8"/></g>
+<rect x="1065" y="857" width="86" height="19" rx="3" class="cur"/>
+<text x="1068" y="871" class="m" xml:space="preserve">list</text>
+<text x="1148" y="871" class="w" text-anchor="end" xml:space="preserve">→ link</text>
+<text x="1068" y="893" class="m" xml:space="preserve">lock</text>
+<text x="1062" y="918" class="n" xml:space="preserve">表头，在 net.c 里</text>
+<text x="1062" y="932" class="n" xml:space="preserve">一直都在</text>
+<text x="1178" y="848" class="m" xml:space="preserve">epitem</text>
+<text x="1374" y="848" class="n" text-anchor="end" xml:space="preserve">堆上，kmalloc 的</text>
+<g class="c-purple"><rect x="1178" y="854" width="196" height="140" rx="4" stroke-width="0.8"/></g>
+<text x="1186" y="870" class="m" xml:space="preserve">fd = 3  events = EPOLLIN</text>
+<text x="1186" y="887" class="m" xml:space="preserve">ep  file  rbn  rdllink</text>
+<text x="1186" y="908" class="n" xml:space="preserve">wait：自带的 entry</text>
+<g class="c-white"><rect x="1183" y="913" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<rect x="1184" y="914" width="184" height="16" rx="2" class="cur"/>
+<text x="1189" y="926" class="m" xml:space="preserve">link</text>
+<text x="1248" y="926" class="w" xml:space="preserve">接在表尾</text>
+<g class="c-white"><rect x="1183" y="933" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<rect x="1184" y="934" width="184" height="16" rx="2" class="cur"/>
+<text x="1189" y="946" class="m" xml:space="preserve">head</text>
+<text x="1248" y="946" class="w" xml:space="preserve">&amp;tcp_pollwq[0]</text>
+<g class="c-white"><rect x="1183" y="953" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="1189" y="966" class="m" xml:space="preserve">func</text>
+<text x="1248" y="966" class="a" xml:space="preserve">ep_poll_callback</text>
+<g class="c-white"><rect x="1183" y="973" width="186" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="1189" y="986" class="m" xml:space="preserve">private</text>
+<text x="1248" y="986" class="a" xml:space="preserve">it：这个 epitem</text>
+<text x="1062" y="1014" class="m" xml:space="preserve">pq</text>
+<text x="1086" y="1014" class="n" xml:space="preserve">ep_attach 的栈上</text>
+<g class="c-gray"><rect x="1062" y="1020" width="314" height="40" rx="4" stroke-width="0.8"/></g>
+<text x="1068" y="1036" class="m" xml:space="preserve">pt.qproc = ep_ptable_queue_proc</text>
+<text x="1068" y="1054" class="m" xml:space="preserve">it</text>
+<text x="1092" y="1054" class="n" xml:space="preserve">ep_attach 一返回，pq 就没了</text>
+<path d="M1154 867 H1176" class="wake" marker-end="url(#aamber)"/>
+<path d="M1183 933 H1166 V889 H1156" class="loop" marker-end="url(#agray)"/>
+<text x="1062" y="1070" class="a" xml:space="preserve">表头的 list 接到 wait.link；head 记住挂在哪</text>
+<text x="14" y="1102" class="p" xml:space="preserve">挂上以后每个指针的用处：list → link，门铃响时 wake_up_poll 顺着它找到这一项；func，找到以后调 ep_poll_callback；private，回调靠它拿到 epitem，再从 it-&gt;ep 找到 epoll 实例和就绪链表；</text>
+<text x="14" y="1124" class="p" xml:space="preserve">head，摘的时候用（ep_remove，epoll.c:305），也用来判断“挂过没有”。epitem 在堆上，所以 epoll_ctl 返回以后它还挂着；纸条 pq 在栈上，用完就没了。</text>
+<text x="14" y="1162" class="h" xml:space="preserve">四、挂完以后还有两件事；和 select / poll 的挂法对比</text>
+<g class="c-white"><rect x="14" y="1176" width="520" height="278" rx="8" stroke-width="0.8"/></g>
+<g class="c-amber"><rect x="14" y="1176" width="520" height="28" rx="8" stroke-width="0.8"/></g>
+<text x="26" y="1195" class="t" xml:space="preserve"></text>
+<text x="44" y="1195" class="f" xml:space="preserve">挂完回到 epollctl：先放进就绪链表一次</text>
+<text x="522" y="1195" class="n" text-anchor="end" xml:space="preserve">epoll.c:502 到 506</text>
+<text x="26" y="1226" class="c" xml:space="preserve">ep_attach(it);</text>
+<text x="26" y="1243" class="c" xml:space="preserve">acquire(&amp;ep-&gt;lock);</text>
+<text x="26" y="1260" class="c" xml:space="preserve">ep_queue_locked(ep, it);</text>
+<text x="26" y="1277" class="c" xml:space="preserve">release(&amp;ep-&gt;lock);</text>
+<rect x="22" y="1247" width="504" height="17" rx="3" class="cur"/>
+<text x="26" y="1304" class="a" xml:space="preserve">挂上之前，文件可能已经有事了，那一下门铃没有人听到。</text>
+<text x="26" y="1322" class="a" xml:space="preserve">先放进就绪链表，下一次 epoll_wait 会问它一遍：有事就返回，没事就拿掉。</text>
+<text x="26" y="1340" class="a" xml:space="preserve">select / poll 不用这一步：它挂完当场就拿到 .poll 的返回值，有事直接返回。</text>
+<line x1="26" y1="1364" x2="522" y2="1364" class="rule"/>
+<text x="26" y="1384" class="t" xml:space="preserve">补挂：eventpoll_attach</text>
+<text x="522" y="1384" class="n" text-anchor="end" xml:space="preserve">epoll.c:449，sysfile.c:423、451</text>
+<text x="26" y="1404" class="a" xml:space="preserve">socket 在 listen / connect 之前就被 ADD 了：当时还没有连接槽，没有队列可挂。</text>
+<text x="26" y="1422" class="a" xml:space="preserve">等 listen、connect 做完，文件层回来调 eventpoll_attach(f)：</text>
+<text x="26" y="1440" class="a" xml:space="preserve">找到这个文件的每个登记项，再走一遍 ep_attach，再放进就绪链表一次。</text>
+<g class="c-gray"><rect x="548" y="1176" width="838" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="560" y="1194" class="t" xml:space="preserve"></text>
+<text x="698" y="1194" class="t" xml:space="preserve">select / poll</text>
+<text x="1038" y="1194" class="t" xml:space="preserve">epoll</text>
+<text x="560" y="1220" class="t" xml:space="preserve">什么时候挂</text>
+<text x="698" y="1220" class="a" xml:space="preserve">每次调用，每个 fd 都挂</text>
+<text x="1038" y="1220" class="a" xml:space="preserve">epoll_ctl(ADD) 时挂一次</text>
+<line x1="548" y1="1227" x2="1386" y2="1227" class="rule"/>
+<text x="560" y="1245" class="t" xml:space="preserve">纸条后面的账</text>
+<text x="698" y="1245" class="a" xml:space="preserve">poll_wqueues：entry 数组、计数、锁、triggered</text>
+<text x="1038" y="1245" class="a" xml:space="preserve">ep_pqueue：只有一个 epitem 指针</text>
+<line x1="548" y1="1252" x2="1386" y2="1252" class="rule"/>
+<text x="560" y="1270" class="t" xml:space="preserve">回调一（qproc）</text>
+<text x="698" y="1270" class="a" xml:space="preserve">__pollwait</text>
+<text x="1038" y="1270" class="a" xml:space="preserve">ep_ptable_queue_proc</text>
+<line x1="548" y1="1277" x2="1386" y2="1277" class="rule"/>
+<text x="560" y="1295" class="t" xml:space="preserve">entry 从哪来</text>
+<text x="698" y="1295" class="a" xml:space="preserve">回调一现取：&amp;pwq-&gt;entries[nentries++]</text>
+<text x="1038" y="1295" class="a" xml:space="preserve">epitem 里自带的 wait，不用取</text>
+<line x1="548" y1="1302" x2="1386" y2="1302" class="rule"/>
+<text x="560" y="1320" class="t" xml:space="preserve">回调二（func）谁写</text>
+<text x="698" y="1320" class="a" xml:space="preserve">回调一里写：pollwake</text>
+<text x="1038" y="1320" class="a" xml:space="preserve">出发前 ep_attach 写：ep_poll_callback</text>
+<line x1="548" y1="1327" x2="1386" y2="1327" class="rule"/>
+<text x="560" y="1345" class="t" xml:space="preserve">private 指向</text>
+<text x="698" y="1345" class="a" xml:space="preserve">pwq，在内核栈上</text>
+<text x="1038" y="1345" class="a" xml:space="preserve">epitem，在堆上</text>
+<line x1="548" y1="1352" x2="1386" y2="1352" class="rule"/>
+<text x="560" y="1370" class="t" xml:space="preserve">要不要防重复挂</text>
+<text x="698" y="1370" class="a" xml:space="preserve">不用：每次都是新的 entry</text>
+<text x="1038" y="1370" class="a" xml:space="preserve">要：wait.head == 0 才挂</text>
+<line x1="548" y1="1377" x2="1386" y2="1377" class="rule"/>
+<text x="560" y="1395" class="t" xml:space="preserve">什么时候摘</text>
+<text x="698" y="1395" class="a" xml:space="preserve">每次返回前全摘</text>
+<text x="1038" y="1395" class="a" xml:space="preserve">DEL、关文件、关 epoll 实例时</text>
+<line x1="548" y1="1402" x2="1386" y2="1402" class="rule"/>
+</svg>
