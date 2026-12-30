@@ -1,0 +1,255 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1410" viewBox="0 0 1400 1410" font-family="WenQuanYi Zen Hei, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="13">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0969da"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cf222e"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1a7f37"/></marker><marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9a6700"/></marker><marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8250df"/></marker><marker id="agr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#57606a"/></marker></defs>
+<rect width="1400" height="1410" fill="#fff"/>
+<text x="700" y="32" font-size="20" fill="#24292f" font-weight="bold" text-anchor="middle">fork、vfork、线程创建：同一个 do_clone，flags 决定共享什么</text>
+<text x="700" y="54" font-size="12.5" fill="#57606a" text-anchor="middle">CLONE_VM 共享地址空间 · CLONE_FILES 共享 fd 表 · CLONE_FS 共享 cwd · CLONE_THREAD 进同一个线程组 · CLONE_VFORK 父进程等子进程 exec / exit</text>
+<text x="40" y="90" font-size="16" fill="#24292f" font-weight="bold">一、四个入口，一个 do_clone（kernel/core/proc.c:1222，仿 Linux copy_process）</text>
+<rect x="45" y="106" width="318" height="112" rx="7" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="57" y="128" font-size="13" fill="#0969da" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">fork()</text>
+<text x="57" y="148" font-size="11.5" fill="#24292f">SYS_fork → fork()（proc.c:1468）</text>
+<rect x="53" y="186" width="302" height="24" rx="4" fill="#fff" stroke="#0969da" stroke-width="1"/>
+<text x="204" y="202" font-size="11" fill="#0969da" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">SIGCHLD</text>
+<line x1="204" y1="218" x2="204" y2="252" stroke="#0969da" stroke-width="2" marker-end="url(#ab)"/>
+<rect x="375" y="106" width="318" height="112" rx="7" fill="#ffebe9" stroke="#cf222e" stroke-width="2"/>
+<text x="387" y="128" font-size="13" fill="#cf222e" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">vfork()</text>
+<text x="387" y="148" font-size="11.5" fill="#24292f">usys.S：mov x0, #0x4111</text>
+<text x="387" y="166" font-size="11.5" fill="#24292f">→ SYS_clone_flags</text>
+<rect x="383" y="186" width="302" height="24" rx="4" fill="#fff" stroke="#cf222e" stroke-width="1"/>
+<text x="534" y="202" font-size="11" fill="#cf222e" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">CLONE_VM | CLONE_VFORK | SIGCHLD</text>
+<line x1="534" y1="218" x2="534" y2="252" stroke="#cf222e" stroke-width="2" marker-end="url(#ar)"/>
+<rect x="705" y="106" width="318" height="112" rx="7" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+<text x="717" y="128" font-size="13" fill="#1a7f37" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">thread_create / pthread_create</text>
+<text x="717" y="148" font-size="11.5" fill="#24292f">malloc 栈 → thread_clone(entry, arg, top)</text>
+<text x="717" y="166" font-size="11.5" fill="#24292f">→ SYS_clone → threadclone（:1478）</text>
+<rect x="713" y="186" width="302" height="24" rx="4" fill="#fff" stroke="#1a7f37" stroke-width="1"/>
+<text x="864" y="202" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">VM | FS | FILES | SIGHAND | THREAD</text>
+<line x1="864" y1="218" x2="864" y2="252" stroke="#1a7f37" stroke-width="2" marker-end="url(#ag)"/>
+<rect x="1035" y="106" width="318" height="112" rx="7" fill="#fbefff" stroke="#8250df" stroke-width="2"/>
+<text x="1047" y="128" font-size="13" fill="#8250df" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">clone(fn, stack, flags, arg, …)</text>
+<text x="1047" y="148" font-size="11.5" fill="#24292f">posix.c → __clone → SYS_clone_flags</text>
+<text x="1047" y="166" font-size="11.5" fill="#24292f">子进程：blr fn → exit(fn(arg))</text>
+<rect x="1043" y="186" width="302" height="24" rx="4" fill="#fff" stroke="#8250df" stroke-width="1"/>
+<text x="1194" y="202" font-size="11" fill="#8250df" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">由调用者自己组合</text>
+<line x1="1194" y1="218" x2="1194" y2="252" stroke="#8250df" stroke-width="2" marker-end="url(#ap)"/>
+<rect x="45" y="254" width="1310" height="214" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2.5"/>
+<text x="60" y="278" font-size="13.5" fill="#9a6700" font-weight="bold">do_clone(flags, stack, ptid, ctid, entry, arg)：每个子任务都有自己的 proc 槽、pid、内核栈、trapframe；flags 只决定共享什么、复制什么</text>
+<circle cx="70" cy="304" r="10" fill="#9a6700"/>
+<text x="70" y="308" font-size="11" fill="#fff" font-weight="bold" text-anchor="middle">1</text>
+<text x="88" y="308" font-size="12" fill="#24292f" font-weight="bold">检查 flags</text>
+<text x="88" y="326" font-size="11.5" fill="#24292f">THREAD ⇒ SIGHAND ⇒ VM；CLONE_VM 而不是 VFORK 时 stack 不能为 0</text>
+<circle cx="70" cy="344" r="10" fill="#9a6700"/>
+<text x="70" y="348" font-size="11" fill="#fff" font-weight="bold" text-anchor="middle">2</text>
+<text x="88" y="348" font-size="12" fill="#24292f" font-weight="bold">fd 表、cwd</text>
+<text x="88" y="366" font-size="11.5" fill="#24292f">FILES：files_get 共享 ／ files_dup 复制；FS：fs_get ／ fs_copy</text>
+<circle cx="70" cy="384" r="10" fill="#9a6700"/>
+<text x="70" y="388" font-size="11" fill="#fff" font-weight="bold" text-anchor="middle">3</text>
+<text x="88" y="388" font-size="12" fill="#24292f" font-weight="bold">allocproc()</text>
+<text x="88" y="406" font-size="11.5" fill="#24292f">新 proc 槽、pid、内核栈、trapframe、context</text>
+<circle cx="70" cy="424" r="10" fill="#9a6700"/>
+<text x="70" y="428" font-size="11" fill="#fff" font-weight="bold" text-anchor="middle">4</text>
+<text x="88" y="428" font-size="12" fill="#24292f" font-weight="bold">地址空间</text>
+<text x="88" y="446" font-size="11.5" fill="#24292f">VM：np-&gt;vm = vm，refcount++、users++ ／ 否则 uvmcopy（COW）+ dup_mmap + flush_tlb</text>
+<circle cx="720" cy="304" r="10" fill="#9a6700"/>
+<text x="720" y="308" font-size="11" fill="#fff" font-weight="bold" text-anchor="middle">5</text>
+<text x="738" y="308" font-size="12" fill="#24292f" font-weight="bold">线程组</text>
+<text x="738" y="326" font-size="11.5" fill="#24292f">THREAD：is_thread = 1，tgid = 父 tgid ／ 否则 tgid = 自己的 pid</text>
+<circle cx="720" cy="344" r="10" fill="#9a6700"/>
+<text x="720" y="348" font-size="11" fill="#fff" font-weight="bold" text-anchor="middle">6</text>
+<text x="738" y="348" font-size="12" fill="#24292f" font-weight="bold">用户态起点</text>
+<text x="738" y="366" font-size="11.5" fill="#24292f">复制 trapframe；entry：elr = entry，x0 = arg ／ 否则 x0 = 0；stack：sp = stack</text>
+<circle cx="720" cy="384" r="10" fill="#9a6700"/>
+<text x="720" y="388" font-size="11" fill="#fff" font-weight="bold" text-anchor="middle">7</text>
+<text x="738" y="388" font-size="12" fill="#24292f" font-weight="bold">调度属性</text>
+<text x="738" y="406" font-size="11.5" fill="#24292f">继承 policy、rt_priority、nice、cpumask → make_runnable(np)</text>
+<circle cx="720" cy="424" r="10" fill="#9a6700"/>
+<text x="720" y="428" font-size="11" fill="#fff" font-weight="bold" text-anchor="middle">8</text>
+<text x="738" y="428" font-size="12" fill="#24292f" font-weight="bold">VFORK</text>
+<text x="738" y="446" font-size="11.5" fill="#24292f">父进程 sleep(&amp;np-&gt;vfork_pending) 直到子进程 exec / exit 调 vfork_done</text>
+<text x="40" y="512" font-size="16" fill="#24292f" font-weight="bold">二、共享还是复制：一个宽框 = 父子共用同一个对象；两个框 = 各有一份</text>
+<rect x="45" y="526" width="430" height="660" rx="8" fill="#fff" stroke="#0969da" stroke-width="2"/>
+<rect x="45" y="526" width="430" height="36" rx="8" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="59" y="550" font-size="14" fill="#0969da" font-weight="bold">fork：复制一切，内存写时复制</text>
+<text x="156" y="584" font-size="12" fill="#57606a" font-weight="bold" text-anchor="middle">父</text>
+<text x="364" y="584" font-size="12" fill="#57606a" font-weight="bold" text-anchor="middle">子</text>
+<rect x="59" y="594" width="195" height="48" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="156" y="613" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">父 proc（pid 5）</text>
+<text x="156" y="631" font-size="10.5" fill="#57606a" text-anchor="middle">内核栈 · trapframe · context</text>
+<rect x="266" y="594" width="195" height="48" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="364" y="613" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">子 proc（pid 6）</text>
+<text x="364" y="631" font-size="10.5" fill="#57606a" text-anchor="middle">内核栈 · trapframe · context</text>
+<text x="260" y="658" font-size="10.5" fill="#57606a" text-anchor="middle">↑ 总是各有一份 ↑</text>
+<text x="59" y="682" font-size="11.5" fill="#57606a" font-weight="bold">地址空间 vm</text>
+<rect x="59" y="688" width="195" height="44" rx="5" fill="#fff" stroke="#0969da" stroke-width="1.5"/>
+<text x="156" y="707" font-size="11.5" fill="#0969da" font-weight="bold" text-anchor="middle">vm A · 页表 A</text>
+<text x="156" y="724" font-size="10.5" fill="#57606a" text-anchor="middle">mmap_lock + vm-&gt;lock</text>
+<rect x="266" y="688" width="195" height="44" rx="5" fill="#fff" stroke="#0969da" stroke-width="1.5"/>
+<text x="364" y="707" font-size="11.5" fill="#0969da" font-weight="bold" text-anchor="middle">vm B · 页表 B</text>
+<text x="364" y="724" font-size="10.5" fill="#57606a" text-anchor="middle">uvmcopy + dup_mmap</text>
+<text x="59" y="756" font-size="11.5" fill="#57606a" font-weight="bold">fd 表 files</text>
+<rect x="59" y="762" width="195" height="44" rx="5" fill="#fff" stroke="#8250df" stroke-width="1.5"/>
+<text x="156" y="781" font-size="11.5" fill="#8250df" font-weight="bold" text-anchor="middle">files A</text>
+<text x="156" y="798" font-size="10.5" fill="#57606a" text-anchor="middle"></text>
+<rect x="266" y="762" width="195" height="44" rx="5" fill="#fff" stroke="#8250df" stroke-width="1.5"/>
+<text x="364" y="781" font-size="11.5" fill="#8250df" font-weight="bold" text-anchor="middle">files B</text>
+<text x="364" y="798" font-size="10.5" fill="#57606a" text-anchor="middle">files_dup</text>
+<text x="59" y="830" font-size="11.5" fill="#57606a" font-weight="bold">cwd fs</text>
+<rect x="59" y="836" width="195" height="44" rx="5" fill="#fff" stroke="#8250df" stroke-width="1.5"/>
+<text x="156" y="855" font-size="11.5" fill="#8250df" font-weight="bold" text-anchor="middle">fs A</text>
+<text x="156" y="872" font-size="10.5" fill="#57606a" text-anchor="middle"></text>
+<rect x="266" y="836" width="195" height="44" rx="5" fill="#fff" stroke="#8250df" stroke-width="1.5"/>
+<text x="364" y="855" font-size="11.5" fill="#8250df" font-weight="bold" text-anchor="middle">fs B</text>
+<text x="364" y="872" font-size="10.5" fill="#57606a" text-anchor="middle">fs_copy</text>
+<text x="59" y="904" font-size="11.5" fill="#57606a" font-weight="bold">用户栈</text>
+<rect x="59" y="910" width="195" height="44" rx="5" fill="#fff" stroke="#57606a" stroke-width="1.5"/>
+<text x="156" y="929" font-size="11.5" fill="#57606a" font-weight="bold" text-anchor="middle">栈（RO + COW）</text>
+<text x="156" y="946" font-size="10.5" fill="#57606a" text-anchor="middle">同一物理页，先写先复制</text>
+<rect x="266" y="910" width="195" height="44" rx="5" fill="#fff" stroke="#57606a" stroke-width="1.5"/>
+<text x="364" y="929" font-size="11.5" fill="#57606a" font-weight="bold" text-anchor="middle">栈（RO + COW）</text>
+<text x="364" y="946" font-size="10.5" fill="#57606a" text-anchor="middle">cow_break 时各得一份</text>
+<text x="59" y="978" font-size="11.5" fill="#57606a" font-weight="bold">时间线</text>
+<text x="63" y="1008" font-size="11.5" fill="#24292f" font-weight="bold">父</text>
+<text x="63" y="1054" font-size="11.5" fill="#24292f" font-weight="bold">子</text>
+<line x1="95" y1="1004" x2="459" y2="1004" stroke="#0969da" stroke-width="5"/>
+<line x1="139" y1="1050" x2="357" y2="1050" stroke="#1a7f37" stroke-width="5"/>
+<line x1="139" y1="997" x2="139" y2="1011" stroke="#0969da" stroke-width="2"/>
+<text x="139" y="994" font-size="10.5" fill="#0969da" font-weight="bold" text-anchor="middle">fork 返回 pid</text>
+<line x1="139" y1="1043" x2="139" y2="1057" stroke="#1a7f37" stroke-width="2"/>
+<text x="139" y="1070" font-size="10.5" fill="#1a7f37" font-weight="bold" text-anchor="middle">x0 = 0</text>
+<line x1="357" y1="1043" x2="357" y2="1057" stroke="#1a7f37" stroke-width="2"/>
+<text x="357" y="1070" font-size="10.5" fill="#1a7f37" font-weight="bold" text-anchor="middle">exit</text>
+<line x1="408" y1="997" x2="408" y2="1011" stroke="#0969da" stroke-width="2"/>
+<text x="408" y="994" font-size="10.5" fill="#0969da" font-weight="bold" text-anchor="middle">wait 回收</text>
+<line x1="139" y1="1010" x2="139" y2="1041" stroke="#57606a" stroke-width="1.6" marker-end="url(#agr)"/>
+<line x1="368" y1="1044" x2="368" y2="1013" stroke="#57606a" stroke-width="1.6" marker-end="url(#agr)"/>
+<text x="374" y="1036" font-size="10.5" fill="#57606a">SIGCHLD</text>
+<text x="59" y="1102" font-size="11.5" fill="#24292f">父子各有一张页表；可写私有页两边都改成</text>
+<text x="59" y="1120" font-size="11.5" fill="#24292f">只读 + COW，count++，谁先写谁复制。</text>
+<text x="59" y="1138" font-size="11.5" fill="#57606a">创建开销：走页表、改 PTE、复制 VMA、刷 TLB。</text>
+<text x="59" y="1156" font-size="11.5" fill="#57606a">tgid = 自己的 pid：一个新进程。</text>
+<rect x="485" y="526" width="430" height="660" rx="8" fill="#fff" stroke="#cf222e" stroke-width="2"/>
+<rect x="485" y="526" width="430" height="36" rx="8" fill="#ffebe9" stroke="#cf222e" stroke-width="2"/>
+<text x="499" y="550" font-size="14" fill="#cf222e" font-weight="bold">vfork：借父进程的内存和栈，父进程睡着</text>
+<text x="596" y="584" font-size="12" fill="#57606a" font-weight="bold" text-anchor="middle">父</text>
+<text x="804" y="584" font-size="12" fill="#57606a" font-weight="bold" text-anchor="middle">子</text>
+<rect x="499" y="594" width="195" height="48" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="596" y="613" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">父 proc（pid 5）</text>
+<text x="596" y="631" font-size="10.5" fill="#57606a" text-anchor="middle">内核栈 · trapframe · context</text>
+<rect x="706" y="594" width="195" height="48" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="804" y="613" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">子 proc（pid 6）</text>
+<text x="804" y="631" font-size="10.5" fill="#57606a" text-anchor="middle">内核栈 · trapframe · context</text>
+<text x="700" y="658" font-size="10.5" fill="#57606a" text-anchor="middle">↑ 总是各有一份 ↑</text>
+<text x="499" y="682" font-size="11.5" fill="#57606a" font-weight="bold">地址空间 vm</text>
+<rect x="499" y="688" width="402" height="44" rx="5" fill="#e0f5f7" stroke="#cf222e" stroke-width="2"/>
+<text x="700" y="707" font-size="11.5" fill="#cf222e" font-weight="bold" text-anchor="middle">同一个 vm A（借用）</text>
+<text x="700" y="724" font-size="10.5" fill="#57606a" text-anchor="middle">refcount 2 · users 2 · 不复制页表</text>
+<text x="499" y="756" font-size="11.5" fill="#57606a" font-weight="bold">fd 表 files</text>
+<rect x="499" y="762" width="195" height="44" rx="5" fill="#fff" stroke="#8250df" stroke-width="1.5"/>
+<text x="596" y="781" font-size="11.5" fill="#8250df" font-weight="bold" text-anchor="middle">files A</text>
+<text x="596" y="798" font-size="10.5" fill="#57606a" text-anchor="middle"></text>
+<rect x="706" y="762" width="195" height="44" rx="5" fill="#fff" stroke="#8250df" stroke-width="1.5"/>
+<text x="804" y="781" font-size="11.5" fill="#8250df" font-weight="bold" text-anchor="middle">files B</text>
+<text x="804" y="798" font-size="10.5" fill="#57606a" text-anchor="middle">files_dup</text>
+<text x="499" y="830" font-size="11.5" fill="#57606a" font-weight="bold">cwd fs</text>
+<rect x="499" y="836" width="195" height="44" rx="5" fill="#fff" stroke="#8250df" stroke-width="1.5"/>
+<text x="596" y="855" font-size="11.5" fill="#8250df" font-weight="bold" text-anchor="middle">fs A</text>
+<text x="596" y="872" font-size="10.5" fill="#57606a" text-anchor="middle"></text>
+<rect x="706" y="836" width="195" height="44" rx="5" fill="#fff" stroke="#8250df" stroke-width="1.5"/>
+<text x="804" y="855" font-size="11.5" fill="#8250df" font-weight="bold" text-anchor="middle">fs B</text>
+<text x="804" y="872" font-size="10.5" fill="#57606a" text-anchor="middle">fs_copy</text>
+<text x="499" y="904" font-size="11.5" fill="#57606a" font-weight="bold">用户栈</text>
+<rect x="499" y="910" width="402" height="44" rx="5" fill="#e0f5f7" stroke="#cf222e" stroke-width="2"/>
+<text x="700" y="929" font-size="11.5" fill="#cf222e" font-weight="bold" text-anchor="middle">父进程的栈：子进程直接在上面运行</text>
+<text x="700" y="946" font-size="10.5" fill="#57606a" text-anchor="middle">stack = 0：只有 CLONE_VFORK 允许</text>
+<text x="499" y="978" font-size="11.5" fill="#57606a" font-weight="bold">时间线</text>
+<text x="503" y="1008" font-size="11.5" fill="#24292f" font-weight="bold">父</text>
+<text x="503" y="1054" font-size="11.5" fill="#24292f" font-weight="bold">子</text>
+<line x1="535" y1="1004" x2="579" y2="1004" stroke="#0969da" stroke-width="5"/>
+<line x1="579" y1="1004" x2="761" y2="1004" stroke="#cf222e" stroke-width="3" stroke-dasharray="6 4"/>
+<text x="670" y="996" font-size="10.5" fill="#cf222e" text-anchor="middle">sleep(&amp;vfork_pending)</text>
+<line x1="761" y1="1004" x2="899" y2="1004" stroke="#0969da" stroke-width="5"/>
+<line x1="579" y1="1050" x2="761" y2="1050" stroke="#cf222e" stroke-width="5"/>
+<text x="670" y="1042" font-size="10.5" fill="#cf222e" text-anchor="middle">在父进程栈上跑</text>
+<line x1="761" y1="1050" x2="899" y2="1050" stroke="#1a7f37" stroke-width="5"/>
+<line x1="579" y1="997" x2="579" y2="1011" stroke="#cf222e" stroke-width="2"/>
+<text x="579" y="994" font-size="10.5" fill="#cf222e" font-weight="bold" text-anchor="middle">vfork</text>
+<line x1="761" y1="1043" x2="761" y2="1057" stroke="#1a7f37" stroke-width="2"/>
+<text x="761" y="1070" font-size="10.5" fill="#1a7f37" font-weight="bold" text-anchor="middle">exec（新映像）</text>
+<line x1="579" y1="1010" x2="579" y2="1041" stroke="#57606a" stroke-width="1.6" marker-end="url(#agr)"/>
+<line x1="761" y1="1044" x2="761" y2="1013" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#ag)"/>
+<text x="767" y="1036" font-size="10.5" fill="#1a7f37">vfork_done</text>
+<text x="499" y="1102" font-size="11.5" fill="#24292f">子进程会写父进程的栈，所以父进程必须睡；</text>
+<text x="499" y="1120" font-size="11.5" fill="#24292f">exec 换上新页表（exec.c:559）或 exit</text>
+<text x="499" y="1138" font-size="11.5" fill="#24292f">（proc.c:1592）时 vfork_done 叫醒它。</text>
+<text x="499" y="1156" font-size="11.5" fill="#57606a">用途：马上 exec，连 COW 都省掉。</text>
+<rect x="925" y="526" width="430" height="660" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="2"/>
+<rect x="925" y="526" width="430" height="36" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+<text x="939" y="550" font-size="14" fill="#1a7f37" font-weight="bold">线程：共享内存、fd、cwd，只有自己的栈</text>
+<text x="1036" y="584" font-size="12" fill="#57606a" font-weight="bold" text-anchor="middle">父</text>
+<text x="1244" y="584" font-size="12" fill="#57606a" font-weight="bold" text-anchor="middle">子</text>
+<rect x="939" y="594" width="195" height="48" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="1036" y="613" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">父 proc（pid 5）</text>
+<text x="1036" y="631" font-size="10.5" fill="#57606a" text-anchor="middle">内核栈 · trapframe · context</text>
+<rect x="1146" y="594" width="195" height="48" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="1244" y="613" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">子 proc（pid 6）</text>
+<text x="1244" y="631" font-size="10.5" fill="#57606a" text-anchor="middle">内核栈 · trapframe · context</text>
+<text x="1140" y="658" font-size="10.5" fill="#57606a" text-anchor="middle">↑ 总是各有一份 ↑</text>
+<text x="939" y="682" font-size="11.5" fill="#57606a" font-weight="bold">地址空间 vm</text>
+<rect x="939" y="688" width="402" height="44" rx="5" fill="#e0f5f7" stroke="#1a7f37" stroke-width="2"/>
+<text x="1140" y="707" font-size="11.5" fill="#1a7f37" font-weight="bold" text-anchor="middle">同一个 vm A</text>
+<text x="1140" y="724" font-size="10.5" fill="#57606a" text-anchor="middle">refcount 2 · users 2</text>
+<text x="939" y="756" font-size="11.5" fill="#57606a" font-weight="bold">fd 表 files</text>
+<rect x="939" y="762" width="402" height="44" rx="5" fill="#e0f5f7" stroke="#1a7f37" stroke-width="2"/>
+<text x="1140" y="781" font-size="11.5" fill="#1a7f37" font-weight="bold" text-anchor="middle">同一个 files（CLONE_FILES）</text>
+<text x="1140" y="798" font-size="10.5" fill="#57606a" text-anchor="middle">files_get：ref 2</text>
+<text x="939" y="830" font-size="11.5" fill="#57606a" font-weight="bold">cwd fs</text>
+<rect x="939" y="836" width="402" height="44" rx="5" fill="#e0f5f7" stroke="#1a7f37" stroke-width="2"/>
+<text x="1140" y="855" font-size="11.5" fill="#1a7f37" font-weight="bold" text-anchor="middle">同一个 fs（CLONE_FS）</text>
+<text x="1140" y="872" font-size="10.5" fill="#57606a" text-anchor="middle">fs_get：ref 2</text>
+<text x="939" y="904" font-size="11.5" fill="#57606a" font-weight="bold">用户栈</text>
+<rect x="939" y="910" width="195" height="44" rx="5" fill="#fff" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="1036" y="929" font-size="11.5" fill="#1a7f37" font-weight="bold" text-anchor="middle">主线程的栈</text>
+<text x="1036" y="946" font-size="10.5" fill="#57606a" text-anchor="middle"></text>
+<rect x="1146" y="910" width="195" height="44" rx="5" fill="#fff" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="1244" y="929" font-size="11.5" fill="#1a7f37" font-weight="bold" text-anchor="middle">malloc 的线程栈</text>
+<text x="1244" y="946" font-size="10.5" fill="#57606a" text-anchor="middle">在进程的堆里；sp = top</text>
+<text x="939" y="978" font-size="11.5" fill="#57606a" font-weight="bold">时间线</text>
+<text x="943" y="1008" font-size="11.5" fill="#24292f" font-weight="bold">父</text>
+<text x="943" y="1054" font-size="11.5" fill="#24292f" font-weight="bold">子</text>
+<line x1="975" y1="1004" x2="1339" y2="1004" stroke="#0969da" stroke-width="5"/>
+<line x1="1019" y1="1050" x2="1215" y2="1050" stroke="#1a7f37" stroke-width="5"/>
+<text x="1117" y="1042" font-size="10.5" fill="#1a7f37" text-anchor="middle">fn(arg)</text>
+<line x1="1019" y1="997" x2="1019" y2="1011" stroke="#0969da" stroke-width="2"/>
+<text x="1019" y="994" font-size="10.5" fill="#0969da" font-weight="bold" text-anchor="middle">thread_create</text>
+<line x1="1019" y1="1043" x2="1019" y2="1057" stroke="#1a7f37" stroke-width="2"/>
+<text x="1019" y="1070" font-size="10.5" fill="#1a7f37" font-weight="bold" text-anchor="middle">entry(arg)</text>
+<line x1="1215" y1="1043" x2="1215" y2="1057" stroke="#1a7f37" stroke-width="2"/>
+<text x="1215" y="1070" font-size="10.5" fill="#1a7f37" font-weight="bold" text-anchor="middle">texit</text>
+<line x1="1281" y1="997" x2="1281" y2="1011" stroke="#0969da" stroke-width="2"/>
+<text x="1281" y="994" font-size="10.5" fill="#0969da" font-weight="bold" text-anchor="middle">tjoin</text>
+<line x1="1019" y1="1010" x2="1019" y2="1041" stroke="#57606a" stroke-width="1.6" marker-end="url(#agr)"/>
+<line x1="1226" y1="1044" x2="1226" y2="1013" stroke="#57606a" stroke-width="1.6" marker-end="url(#agr)"/>
+<text x="939" y="1102" font-size="11.5" fill="#24292f">elr = thread_boot，x0 = arg；栈顶先</text>
+<text x="939" y="1120" font-size="11.5" fill="#24292f">fault_in_user_range 实际分配（:1264）。</text>
+<text x="939" y="1138" font-size="11.5" fill="#57606a">is_thread = 1，tgid = 父 tgid：同一个线程组。</text>
+<text x="939" y="1156" font-size="11.5" fill="#57606a">创建开销：几乎只有 allocproc。</text>
+<text x="40" y="1226" font-size="16" fill="#24292f" font-weight="bold">三、线程和线程组怎样结束</text>
+<rect x="45" y="1240" width="430" height="120" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="2"/>
+<text x="57" y="1264" font-size="12.5" fill="#1a7f37" font-weight="bold">一个线程退出：texit → threadexit（proc.c:1488）</text>
+<text x="57" y="1286" font-size="11.2" fill="#24292f">vfork_done → vmspace_leave（users--）</text>
+<text x="57" y="1304" font-size="11.2" fill="#24292f">→ fdput_all、files_put、fs_put：只减自己的引用，</text>
+<text x="57" y="1322" font-size="11.2" fill="#24292f">   最后一个共享者才真正关文件、放 cwd</text>
+<text x="57" y="1340" font-size="11.2" fill="#24292f">→ 变成僵尸，由 tjoin / pthread_join 回收（wait 跳过 is_thread）</text>
+<rect x="485" y="1240" width="430" height="120" rx="8" fill="#fff" stroke="#cf222e" stroke-width="2"/>
+<text x="497" y="1264" font-size="12.5" fill="#cf222e" font-weight="bold">整个进程退出：线程组主任务调 exit（:1581）</text>
+<text x="497" y="1286" font-size="11.2" fill="#24292f">给组内每个线程 killed = 1，睡着的 make_runnable</text>
+<text x="497" y="1304" font-size="11.2" fill="#24292f">→ sleep(p-&gt;vm, &amp;wait_lock) 等它们全部结束，freeproc 收槽</text>
+<text x="497" y="1322" font-size="11.2" fill="#24292f">→ vmspace_leave：写回 MAP_SHARED 脏页 → fdput_all</text>
+<text x="497" y="1340" font-size="11.2" fill="#24292f">→ 自己变僵尸，父进程 wait 回收</text>
+<rect x="925" y="1240" width="430" height="120" rx="8" fill="#fff" stroke="#8250df" stroke-width="2"/>
+<text x="937" y="1264" font-size="12.5" fill="#8250df" font-weight="bold">身份与限制</text>
+<text x="937" y="1286" font-size="11.2" fill="#24292f">每个任务一个 pid（gettid 返回它）；tgid 串起线程组</text>
+<text x="937" y="1304" font-size="11.2" fill="#24292f">vm：refcount = 拿着页表的任务（含僵尸），users = 在上面跑的</text>
+<text x="937" y="1322" font-size="11.2" fill="#24292f">exec 共享 vm 时要求 thread_group_alone（exec.c:344），否则失败</text>
+<text x="937" y="1340" font-size="11.2" fill="#57606a">kthread_create（:971）不经 do_clone：只 allocproc，无用户空间</text>
+<text x="700" y="1390" font-size="11" fill="#57606a" text-anchor="middle">源码：kernel/core/proc.c（do_clone :1222，fork :1468，threadclone :1478，vfork_done :1434，exit :1581）· kernel/core/sysproc.c · user/usys.S · user/thread.c · user/posix.c · 生成：tools/clone_figure.py</text>
+</svg>

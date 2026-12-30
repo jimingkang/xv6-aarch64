@@ -51,6 +51,16 @@ flowchart TB
 
 ## 2. fork 的入口与统一实现
 
+`fork`、`vfork`、线程创建（`thread_create` / `pthread_create`）和 Linux 风格的 `clone` 都调用 `do_clone`，区别只在 flags。下图分三部分：
+
+1. 四个入口各自传哪些 flags，以及 `do_clone` 的八个步骤。
+2. 三种情况下，地址空间、fd 表、cwd 和用户栈是共享还是复制，以及父子两边的时间线。
+3. 一个线程如何退出，整个线程组又如何退出。
+
+生成脚本是 `tools/clone_figure.py`。
+
+![fork、vfork、线程创建：同一个 do_clone](images/fork-vfork-thread.svg)
+
 用户态 `fork()` 发起 `SYS_fork`；内核入口是
 `sys_fork()` → `fork()`。`fork()` 实际调用：
 
