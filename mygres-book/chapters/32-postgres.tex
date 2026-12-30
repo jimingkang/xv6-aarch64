@@ -145,7 +145,6 @@ mygres 参考了 mini\_pg\cite{minipg} 的分层、系统表和行锁表，数�
   \item \textbf{预先分配日志段。}第~\ref{ch:fs} 章分析过，每次提交从 28 个扇区减到 8 个，刷盘从 5 次减到 1 次。改动集中在 \file{xlog.c}，断电测试已经准备好了。
   \item \textbf{GROUP BY 和 DISTINCT。}排序和聚合都有了，只需组合起来。
   \item \textbf{拆分共享锁。}先把日志缓冲和行数据分开，再测量多核上的提升。
-  \item \textbf{页内整理。}把行挤到一起，合并页内碎片，见第~\ref{ch:pages} 章的练习。
   \item \textbf{更多的类型。}\code{interval}、数组和 \code{json}。\code{serial} 和 \code{DEFAULT} 也在这一类里，要先有序列。
   \item \textbf{统计信息。}先从行数和不同值的个数开始，让计划的选择有依据。
   \item \textbf{多列索引，以及利用索引的顺序。}见第~\ref{sec:pgbtree} 节。
@@ -153,7 +152,7 @@ mygres 参考了 mini\_pg\cite{minipg} 的分层、系统表和行锁表，数�
   \item \textbf{缓冲管理。}让数据库可以大于内存。这是最大的一步，会牵动本书的几乎每一章。
 \end{enumerate}
 
-分布式那一边另有一条路线，见表~\ref{tab:roadmap}：先补上快照传输和成员变更，再做分片和跨分片的事务，最后是并行查询。上面的第 2 项和第 8 项（\code{GROUP BY} 和连接）是并行查询的前提。
+分布式那一边另有一条路线，见表~\ref{tab:roadmap}：先补上快照传输和成员变更，再做分片和跨分片的事务，最后是并行查询。上面的第 2 项和第 7 项（\code{GROUP BY} 和连接）是并行查询的前提。
 
 \section{对照阅读}
 \label{sec:reading}

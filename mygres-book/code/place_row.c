@@ -12,5 +12,5 @@ place_row(struct shm_state *s, struct table_def *t, uint length, int old,
       return old;
   }
   int tid = page_allocate(s, length, offset);
-  return tid < 0 ? fail("53100", "the database is full") : tid;
+  return tid < 0 ? NO_ROOM : tid;
 }

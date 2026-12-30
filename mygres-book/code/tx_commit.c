@@ -3,7 +3,7 @@ tx_commit(struct database *db, struct transaction *tx, int wal_only)
 {
   struct shm_state *s = db->shm;
   shared_lock(&s->lock);
-  if(tx_check(s, tx) < 0 || standby_check(db) < 0 || build_record(db, tx) < 0){
+  if(tx_check(s, tx) < 0 || standby_check(db) < 0 || prepare_record(db, tx) < 0){
     shared_unlock(&s->lock);
     return -1;
   }

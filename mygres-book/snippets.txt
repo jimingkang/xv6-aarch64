@@ -127,3 +127,6 @@ tx_savepoint | access/xact.c
 tx_rollback_to | access/xact.c
 staged_restore | storage/lock.c
 row_values | executor/executor.c
+page_compact | access/heap.c
+prepare_record | access/xact.c
+wal_compact | access/xlog.c

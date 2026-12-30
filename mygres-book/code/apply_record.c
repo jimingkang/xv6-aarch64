@@ -7,6 +7,11 @@ apply_record(struct shm_state *s, struct wal_record *w)
     struct wal_op *op = (struct wal_op *)&w->ops[used];
     struct db_row *new = &op->row;
     struct bt_key key = { new->table, 0, new->key, 0 };
+    if(op->type == OP_PAGE){
+      page_restore(s, TID_PAGE(op->tid), &op->row, w->lsn);
+      used += WAL_PAGE_OP;
+      continue;
+    }
     used += WAL_OP_SIZE(op);
     if(s->ready){
       struct table_def *t = catalog_by_id(s, new->table);
