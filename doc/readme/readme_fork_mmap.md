@@ -61,6 +61,18 @@ flowchart TB
 
 ![fork、vfork、线程创建：同一个 do_clone](images/fork-vfork-thread.svg)
 
+下图按使用场景，从用户程序、libc 桩、`svc` 寄存器、内核入口，一路追到 `do_clone` 走的分支，以及之后父子进程各做什么。共五种用法：
+
+1. vfork + exec；
+2. `clone(CLONE_VM | CLONE_VFORK)` 配独立的栈，即 posix_spawn 的做法；
+3. 用线程 flags 调 `clone`；
+4. 线程库的 `thread_create` / `pthread_create`，走 `SYS_clone` → `threadclone`；
+5. 只共享 fd 表的 `clone`。
+
+底部两块分别说明：vfork 为什么不能用来建线程，以及用 clone 建线程需要满足什么。生成脚本是 `tools/vfork_clone_usage_figure.py`。
+
+![vfork 与 clone 的使用场景](images/vfork-clone-usage.svg)
+
 用户态 `fork()` 发起 `SYS_fork`；内核入口是
 `sys_fork()` → `fork()`。`fork()` 实际调用：
 
