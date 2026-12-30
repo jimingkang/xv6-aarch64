@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1264" viewBox="0 0 1400 1264" font-family="WenQuanYi Zen Hei, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="13">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#0969da"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#cf222e"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1a7f37"/></marker><marker id="ay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#9a6700"/></marker><marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8250df"/></marker><marker id="agr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#57606a"/></marker></defs>
+<rect width="1400" height="1264" fill="#fff"/>
+<text x="700" y="32" font-size="20" fill="#24292f" font-weight="bold" text-anchor="middle">块缓存与页缓存：用在哪里，以及 exec / fork 怎样写时复制页缓存页</text>
+<text x="700" y="54" font-size="12.5" fill="#57606a" text-anchor="middle">块缓存缓存磁盘块，给文件系统自己用；页缓存缓存文件页，给 read、mmap、exec 用，可直接映射进进程地址空间</text>
+<text x="40" y="92" font-size="16" fill="#24292f" font-weight="bold">一、两层缓存：页缓存在上，块缓存在下</text>
+<rect x="45" y="108" width="310" height="74" rx="7" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+<text x="57" y="130" font-size="12.5" fill="#0969da" font-weight="bold">read(fd)</text>
+<text x="57" y="150" font-size="11.5" fill="#24292f">generic_file_fread</text>
+<text x="57" y="168" font-size="11.5" fill="#24292f">→ ireadlock → pcache_read</text>
+<line x1="200" y1="182" x2="200" y2="226" stroke="#0969da" stroke-width="2" marker-end="url(#ab)"/>
+<rect x="375" y="108" width="310" height="74" rx="7" fill="#fbefff" stroke="#8250df" stroke-width="2"/>
+<text x="387" y="130" font-size="12.5" fill="#8250df" font-weight="bold">mmap 文件</text>
+<text x="387" y="150" font-size="11.5" fill="#24292f">缺页 handle_mm_fault：SHARED 映射</text>
+<text x="387" y="168" font-size="11.5" fill="#24292f">缓存页；PRIVATE 映射成 RO+COW</text>
+<line x1="530" y1="182" x2="530" y2="226" stroke="#8250df" stroke-width="2" marker-end="url(#ap)"/>
+<rect x="705" y="108" width="310" height="74" rx="7" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+<text x="717" y="130" font-size="12.5" fill="#1a7f37" font-weight="bold">exec</text>
+<text x="717" y="150" font-size="11.5" fill="#24292f">PT_LOAD 的整页</text>
+<text x="717" y="168" font-size="11.5" fill="#24292f">→ pcache_exec_page → RO+COW</text>
+<line x1="860" y1="182" x2="860" y2="226" stroke="#1a7f37" stroke-width="2" marker-end="url(#ag)"/>
+<text x="210" y="208" font-size="11" fill="#0969da">命中：直接拷给用户</text>
+<text x="540" y="208" font-size="11" fill="#8250df">映射同一个物理页</text>
+<text x="870" y="208" font-size="11" fill="#1a7f37">所有运行者共享</text>
+<rect x="1080" y="108" width="275" height="74" rx="7" fill="#ffebe9" stroke="#cf222e" stroke-width="2"/>
+<text x="1092" y="130" font-size="12.5" fill="#cf222e" font-weight="bold">write(fd)</text>
+<text x="1092" y="150" font-size="11.5" fill="#24292f">file_write_at：begin_op</text>
+<text x="1092" y="168" font-size="11.5" fill="#24292f">→ ilock → writei（直写）</text>
+<rect x="1080" y="212" width="275" height="92" rx="7" fill="#fff8c5" stroke="#9a6700" stroke-width="2"/>
+<text x="1092" y="234" font-size="12.5" fill="#9a6700" font-weight="bold">文件系统自己</text>
+<text x="1092" y="254" font-size="11.5" fill="#24292f">balloc 位图、inode 块、目录、</text>
+<text x="1092" y="272" font-size="11.5" fill="#24292f">间接块、超级块、日志</text>
+<text x="1092" y="290" font-size="11.5" fill="#57606a">只走块缓存，不进页缓存</text>
+<rect x="45" y="228" width="970" height="190" rx="8" fill="#e0f5f7" stroke="#0a7d8c" stroke-width="2.5"/>
+<text x="60" y="252" font-size="14" fill="#0a7d8c" font-weight="bold">页缓存 pcache（kernel/mm/mmap.c）：文件里的一页，4 KiB，可以直接映射给进程</text>
+<text x="60" y="272" font-size="11.5" fill="#57606a">🔒 pcache.lock（spinlock，管哈希表）· 填页时不持它，持 inode 的 i_rwsem，填完再查一次 · 1024 个哈希桶，键 (key, index)</text>
+<rect x="60" y="286" width="226" height="42" rx="5" fill="#fff" stroke="#0a7d8c" stroke-width="1.5"/>
+<text x="173" y="303" font-size="11" fill="#0a7d8c" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">(dev&lt;&lt;32|inum, 3)</text>
+<text x="173" y="320" font-size="10.5" fill="#57606a" text-anchor="middle">sh 的第 3 页 · mapcount 2</text>
+<rect x="298" y="286" width="226" height="42" rx="5" fill="#fff" stroke="#57606a" stroke-width="1.5"/>
+<text x="411" y="303" font-size="11" fill="#57606a" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">(dev&lt;&lt;32|inum, 0)</text>
+<text x="411" y="320" font-size="10.5" fill="#57606a" text-anchor="middle">ls 的第 0 页 · idle</text>
+<rect x="536" y="286" width="226" height="42" rx="5" fill="#fff" stroke="#0a7d8c" stroke-width="1.5"/>
+<text x="649" y="303" font-size="11" fill="#0a7d8c" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">(dev&lt;&lt;32|inum, 7)</text>
+<text x="649" y="320" font-size="10.5" fill="#57606a" text-anchor="middle">data.db · read 缓存的</text>
+<rect x="774" y="286" width="226" height="42" rx="5" fill="#fff" stroke="#8250df" stroke-width="1.5"/>
+<text x="887" y="303" font-size="11" fill="#8250df" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">(shm_object, 0)</text>
+<text x="887" y="320" font-size="10.5" fill="#57606a" text-anchor="middle">共享匿名 / /dev/zero</text>
+<text x="60" y="354" font-size="11.5" fill="#24292f">idle 页：最后一个映射没了还留着；write 是直写、脏页在 munmap 时写回，所以它一定干净。</text>
+<text x="60" y="374" font-size="11.5" fill="#24292f">kalloc 分不到页 → pcache_reclaim 丢 idle 页（kalloc.c:307）；truncate、unlink、umount 主动清掉。</text>
+<text x="60" y="394" font-size="11.5" fill="#57606a">不进页缓存：目录；FAT32、procfs、netfs 的 read（没有稳定 inode 号）。</text>
+<line x1="300" y1="418" x2="300" y2="496" stroke="#0a7d8c" stroke-width="2.4" marker-end="url(#ab)"/>
+<text x="312" y="440" font-size="11.5" fill="#0a7d8c" font-weight="bold">未命中才往下：file_fill_locked / pcache_get_pinned</text>
+<text x="312" y="458" font-size="11.5" fill="#0a7d8c">→ f_op-&gt;read_at → readi / ext2 读 → bread → memmove 到缓存页</text>
+<text x="312" y="476" font-size="11" fill="#57606a">同一段文件数据在两层里各有一份</text>
+<path d="M1080 145 H1045 V538 H1018" fill="none" stroke="#cf222e" stroke-width="2"/>
+<line x1="1030" y1="538" x2="1018" y2="538" stroke="#cf222e" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1036" y="458" font-size="11" fill="#cf222e" text-anchor="middle" font-family="PingFang SC, sans-serif" transform="rotate(-90 1036 458)">writei → log_write</text>
+<path d="M1045 378 H1018" fill="none" stroke="#cf222e" stroke-width="1.6" stroke-dasharray="5 3"/>
+<line x1="1026" y1="378" x2="1017" y2="378" stroke="#cf222e" stroke-width="1.6" marker-end="url(#ar)"/>
+<text x="1010" y="414" font-size="11" fill="#cf222e" text-anchor="end">← write 之后 pcache_write_refresh：重新 read_at 盖掉缓存页</text>
+<path d="M1217 304 V598 H1018" fill="none" stroke="#9a6700" stroke-width="2"/>
+<line x1="1030" y1="598" x2="1018" y2="598" stroke="#9a6700" stroke-width="2" marker-end="url(#ay)"/>
+<rect x="45" y="498" width="970" height="150" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2.5"/>
+<text x="60" y="522" font-size="14" fill="#9a6700" font-weight="bold">块缓存 bcache（kernel/fs/bio.c）：一个磁盘块，NBUF = 64 个，共 256 KiB，只在内核里用</text>
+<text x="60" y="542" font-size="11.5" fill="#57606a">🔒 bcache.lock（spinlock：LRU 链表、refcnt，短）· 🔒 b-&gt;lock（sleeplock：块内容，持着它睡等 I/O）</text>
+<text x="60" y="582" font-size="11.5" fill="#24292f" font-weight="bold" font-family="Menlo, SFMono-Regular, Consolas, monospace">head →</text>
+<rect x="112" y="558" width="116" height="42" rx="5" fill="#fff" stroke="#9a6700" stroke-width="1.5"/>
+<text x="170" y="575" font-size="11" fill="#9a6700" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">blk 1</text>
+<text x="170" y="592" font-size="10.5" fill="#57606a" text-anchor="middle">超级块</text>
+<rect x="242" y="558" width="116" height="42" rx="5" fill="#fff" stroke="#9a6700" stroke-width="1.5"/>
+<text x="300" y="575" font-size="11" fill="#9a6700" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">blk 58</text>
+<text x="300" y="592" font-size="10.5" fill="#57606a" text-anchor="middle">位图</text>
+<line x1="228" y1="579" x2="240" y2="579" stroke="#57606a" stroke-width="1.2" marker-end="url(#agr)"/>
+<rect x="372" y="558" width="116" height="42" rx="5" fill="#fff" stroke="#9a6700" stroke-width="1.5"/>
+<text x="430" y="575" font-size="11" fill="#9a6700" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">blk 32</text>
+<text x="430" y="592" font-size="10.5" fill="#57606a" text-anchor="middle">inode 块</text>
+<line x1="358" y1="579" x2="370" y2="579" stroke="#57606a" stroke-width="1.2" marker-end="url(#agr)"/>
+<rect x="502" y="558" width="116" height="42" rx="5" fill="#fff" stroke="#9a6700" stroke-width="1.5"/>
+<text x="560" y="575" font-size="11" fill="#9a6700" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">blk 812</text>
+<text x="560" y="592" font-size="10.5" fill="#57606a" text-anchor="middle">目录</text>
+<line x1="488" y1="579" x2="500" y2="579" stroke="#57606a" stroke-width="1.2" marker-end="url(#agr)"/>
+<rect x="632" y="558" width="116" height="42" rx="5" fill="#fff" stroke="#9a6700" stroke-width="1.5"/>
+<text x="690" y="575" font-size="11" fill="#9a6700" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">blk 2077</text>
+<text x="690" y="592" font-size="10.5" fill="#57606a" text-anchor="middle">文件数据</text>
+<line x1="618" y1="579" x2="630" y2="579" stroke="#57606a" stroke-width="1.2" marker-end="url(#agr)"/>
+<rect x="762" y="558" width="116" height="42" rx="5" fill="#fff" stroke="#cf222e" stroke-width="1.5"/>
+<text x="820" y="575" font-size="11" fill="#cf222e" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">log 3</text>
+<text x="820" y="592" font-size="10.5" fill="#57606a" text-anchor="middle">日志 · bpin</text>
+<line x1="748" y1="579" x2="760" y2="579" stroke="#57606a" stroke-width="1.2" marker-end="url(#agr)"/>
+<text x="900" y="576" font-size="11" fill="#57606a">← 最近用的</text>
+<text x="900" y="594" font-size="11" fill="#57606a">LRU 尾回收</text>
+<text x="60" y="624" font-size="11.5" fill="#24292f">bread(dev, blockno)：命中 refcnt++；未命中从 LRU 尾找 refcnt == 0 的回收 → blk_rw 读盘 → brelse 移到头部</text>
+<text x="60" y="642" font-size="11.5" fill="#57606a">日志：log_write 用 bpin 钉住改过的块，end_op 提交（先写日志区，再写回原处）后才放开</text>
+<line x1="300" y1="648" x2="300" y2="696" stroke="#9a6700" stroke-width="2.4" marker-end="url(#ay)"/>
+<text x="312" y="676" font-size="11.5" fill="#9a6700">blk_rw：持 b-&gt;lock 睡着等 I/O 完成</text>
+<rect x="45" y="698" width="970" height="50" rx="8" fill="#f6f8fa" stroke="#57606a" stroke-width="2"/>
+<text x="60" y="728" font-size="12.5" fill="#24292f" font-weight="bold">块设备驱动：blkdev → virtio_disk / sdhost / sd（spinlock，与中断共享）→ 磁盘、SD 卡</text>
+<rect x="1080" y="678" width="275" height="70" rx="7" fill="#fbefff" stroke="#8250df" stroke-width="2"/>
+<text x="1092" y="700" font-size="12.5" fill="#8250df" font-weight="bold">FAT32（fat32.c）</text>
+<text x="1092" y="720" font-size="11.5" fill="#24292f">sdsector 直接读写，自带暂存页，</text>
+<text x="1092" y="738" font-size="11.5" fill="#57606a">两层缓存都不经过</text>
+<line x1="1080" y1="723" x2="1018" y2="723" stroke="#8250df" stroke-width="2" marker-end="url(#ap)"/>
+<text x="40" y="798" font-size="16" fill="#24292f" font-weight="bold">二、进程创建里的写时复制：同一个缓存页经过 exec → fork → 写</text>
+<text x="40" y="820" font-size="12" fill="#57606a">count = 物理页的引用数（struct page-&gt;refcount）；mapcount = 映射它的 PTE 数（pcache_page-&gt;mapcount）</text>
+<rect x="45" y="834" width="320" height="380" rx="8" fill="#fff" stroke="#1a7f37" stroke-width="2"/>
+<text x="57" y="858" font-size="13" fill="#1a7f37" font-weight="bold">① exec 装载（exec.c:256）</text>
+<rect x="57" y="876" width="120" height="52" rx="5" fill="#e0f5f7" stroke="#0a7d8c" stroke-width="1.5"/>
+<text x="117" y="896" font-size="11.5" fill="#0a7d8c" font-weight="bold" text-anchor="middle">页缓存</text>
+<text x="117" y="914" font-size="10.5" fill="#57606a" text-anchor="middle">(sh, 3) 持 1 个</text>
+<line x1="177" y1="902" x2="223" y2="902" stroke="#0a7d8c" stroke-width="1.6" marker-end="url(#ab)"/>
+<rect x="225" y="876" width="128" height="52" rx="5" fill="#fff" stroke="#0a7d8c" stroke-width="2.2"/>
+<text x="289" y="896" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">物理页 P</text>
+<text x="289" y="916" font-size="11" fill="#0a7d8c" font-weight="bold" text-anchor="middle">count 2 · map 1</text>
+<rect x="57" y="954" width="120" height="46" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="117" y="973" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">进程 A</text>
+<text x="117" y="990" font-size="10.5" fill="#cf222e" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">RO + COW</text>
+<line x1="177" y1="977" x2="223" y2="922" stroke="#0969da" stroke-width="1.6" marker-end="url(#ab)"/>
+<text x="57" y="1096" font-size="11.5" fill="#24292f">pcache_exec_page：缓存里没有就分一页、</text>
+<text x="57" y="1114" font-size="11.5" fill="#24292f">从文件读满、插进缓存；有就直接用。</text>
+<text x="57" y="1132" font-size="11.5" fill="#24292f">mappages：PTE 指向缓存页本身，</text>
+<text x="57" y="1150" font-size="11.5" fill="#24292f">只读 + PTE_COW。第二个运行 sh 的</text>
+<text x="57" y="1168" font-size="11.5" fill="#24292f">进程映射的是同一个 P。</text>
+<rect x="53" y="1182" width="304" height="24" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="61" y="1199" font-size="11" fill="#57606a" font-family="Menlo, SFMono-Regular, Consolas, monospace">/proc/meminfo：PcacheExecMap +1</text>
+<rect x="375" y="834" width="320" height="380" rx="8" fill="#fff" stroke="#0969da" stroke-width="2"/>
+<text x="387" y="858" font-size="13" fill="#0969da" font-weight="bold">② fork → uvmcopy（vm.c:785）</text>
+<rect x="387" y="876" width="120" height="52" rx="5" fill="#e0f5f7" stroke="#0a7d8c" stroke-width="1.5"/>
+<text x="447" y="896" font-size="11.5" fill="#0a7d8c" font-weight="bold" text-anchor="middle">页缓存</text>
+<text x="447" y="914" font-size="10.5" fill="#57606a" text-anchor="middle">(sh, 3) 持 1 个</text>
+<line x1="507" y1="902" x2="553" y2="902" stroke="#0a7d8c" stroke-width="1.6" marker-end="url(#ab)"/>
+<rect x="555" y="876" width="128" height="52" rx="5" fill="#fff" stroke="#0a7d8c" stroke-width="2.2"/>
+<text x="619" y="896" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">物理页 P</text>
+<text x="619" y="916" font-size="11" fill="#0a7d8c" font-weight="bold" text-anchor="middle">count 3 · map 2</text>
+<rect x="387" y="954" width="120" height="46" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="447" y="973" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">进程 A（父）</text>
+<text x="447" y="990" font-size="10.5" fill="#cf222e" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">RO + COW</text>
+<line x1="507" y1="977" x2="553" y2="922" stroke="#0969da" stroke-width="1.6" marker-end="url(#ab)"/>
+<rect x="387" y="1020" width="120" height="46" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="447" y="1039" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">进程 B（子）</text>
+<text x="447" y="1056" font-size="10.5" fill="#cf222e" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">RO + COW</text>
+<line x1="507" y1="1043" x2="553" y2="922" stroke="#0969da" stroke-width="1.6" marker-end="url(#ab)"/>
+<text x="387" y="1096" font-size="11.5" fill="#24292f">已是 COW 的页：子进程映射同一个 pa，</text>
+<text x="387" y="1114" font-size="11.5" fill="#24292f">get_user_page：count++，mapcount++。</text>
+<text x="387" y="1132" font-size="11.5" fill="#24292f">父进程原本可写的私有页：两边 PTE</text>
+<text x="387" y="1150" font-size="11.5" fill="#24292f">都改成 RO + COW（vm.c:817）。</text>
+<text x="387" y="1168" font-size="11.5" fill="#24292f">不拷贝任何数据。</text>
+<rect x="383" y="1182" width="304" height="24" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="391" y="1199" font-size="11" fill="#57606a" font-family="Menlo, SFMono-Regular, Consolas, monospace">/proc/meminfo：CowShared +1</text>
+<rect x="705" y="834" width="320" height="380" rx="8" fill="#fff" stroke="#cf222e" stroke-width="2"/>
+<text x="717" y="858" font-size="13" fill="#cf222e" font-weight="bold">③ 子进程写这一页 → cow_break</text>
+<rect x="717" y="876" width="120" height="52" rx="5" fill="#e0f5f7" stroke="#0a7d8c" stroke-width="1.5"/>
+<text x="777" y="896" font-size="11.5" fill="#0a7d8c" font-weight="bold" text-anchor="middle">页缓存</text>
+<text x="777" y="914" font-size="10.5" fill="#57606a" text-anchor="middle">(sh, 3) 持 1 个</text>
+<line x1="837" y1="902" x2="883" y2="902" stroke="#0a7d8c" stroke-width="1.6" marker-end="url(#ab)"/>
+<rect x="885" y="876" width="128" height="52" rx="5" fill="#fff" stroke="#0a7d8c" stroke-width="2.2"/>
+<text x="949" y="896" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">物理页 P</text>
+<text x="949" y="916" font-size="11" fill="#0a7d8c" font-weight="bold" text-anchor="middle">count 2 · map 1</text>
+<rect x="885" y="1020" width="128" height="52" rx="5" fill="#dafbe1" stroke="#1a7f37" stroke-width="2.2"/>
+<text x="949" y="1040" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">新页 P'</text>
+<text x="949" y="1060" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="middle">count 1</text>
+<rect x="717" y="954" width="120" height="46" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="777" y="973" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">进程 A（父）</text>
+<text x="777" y="990" font-size="10.5" fill="#cf222e" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">RO + COW</text>
+<line x1="837" y1="977" x2="883" y2="922" stroke="#0969da" stroke-width="1.6" marker-end="url(#ab)"/>
+<rect x="717" y="1020" width="120" height="46" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="777" y="1039" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">进程 B（子）</text>
+<text x="777" y="1056" font-size="10.5" fill="#1a7f37" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">RW</text>
+<line x1="837" y1="1043" x2="883" y2="1046" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#ag)"/>
+<text x="717" y="1096" font-size="11.5" fill="#24292f">权限缺页 → cow_break（vm.c:905）：</text>
+<text x="717" y="1114" font-size="11.5" fill="#cf222e">count ≠ 1 → kalloc + memmove，</text>
+<text x="717" y="1132" font-size="11.5" fill="#24292f">B 的 PTE 指向 P' 并恢复可写；</text>
+<text x="717" y="1150" font-size="11.5" fill="#24292f">put_user_page(P)：count--、mapcount--。</text>
+<text x="717" y="1168" font-size="11.5" fill="#cf222e">缓存持 1 个：缓存页永远不会被原地改。</text>
+<rect x="713" y="1182" width="304" height="24" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="721" y="1199" font-size="11" fill="#57606a" font-family="Menlo, SFMono-Regular, Consolas, monospace">/proc/meminfo：CowCopied +1</text>
+<rect x="1035" y="834" width="320" height="380" rx="8" fill="#fff" stroke="#8250df" stroke-width="2"/>
+<text x="1047" y="858" font-size="13" fill="#8250df" font-weight="bold">④ 对比：匿名页（堆、栈）</text>
+<rect x="1047" y="876" width="120" height="52" rx="5" fill="#f6f8fa" stroke="#57606a" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="1107" y="898" font-size="11" fill="#57606a" text-anchor="middle">不在页缓存</text>
+<text x="1107" y="914" font-size="10.5" fill="#57606a" text-anchor="middle">堆 / 栈的页</text>
+<rect x="1215" y="876" width="128" height="52" rx="5" fill="#fff" stroke="#8250df" stroke-width="2.2"/>
+<text x="1279" y="896" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">物理页 Q</text>
+<text x="1279" y="916" font-size="11" fill="#8250df" font-weight="bold" text-anchor="middle">count 2 → 1</text>
+<rect x="1215" y="1020" width="128" height="52" rx="5" fill="#dafbe1" stroke="#1a7f37" stroke-width="2.2"/>
+<text x="1279" y="1040" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">新页 Q'</text>
+<text x="1279" y="1060" font-size="11" fill="#1a7f37" font-weight="bold" text-anchor="middle">count 1</text>
+<rect x="1047" y="954" width="120" height="46" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="1107" y="973" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">进程 A（父）</text>
+<text x="1107" y="990" font-size="10.5" fill="#1a7f37" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">RO+COW → RW</text>
+<line x1="1167" y1="977" x2="1213" y2="922" stroke="#0969da" stroke-width="1.6" marker-end="url(#ab)"/>
+<rect x="1047" y="1020" width="120" height="46" rx="5" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+<text x="1107" y="1039" font-size="11.5" fill="#24292f" font-weight="bold" text-anchor="middle">进程 B（子）</text>
+<text x="1107" y="1056" font-size="10.5" fill="#1a7f37" text-anchor="middle" font-family="Menlo, SFMono-Regular, Consolas, monospace">RW</text>
+<line x1="1167" y1="1043" x2="1213" y2="1046" stroke="#1a7f37" stroke-width="1.6" marker-end="url(#ag)"/>
+<text x="1047" y="1096" font-size="11.5" fill="#24292f">fork 后 count 2。B 先写 → 复制 Q'，</text>
+<text x="1047" y="1114" font-size="11.5" fill="#24292f">Q 的 count 降到 1。</text>
+<text x="1047" y="1132" font-size="11.5" fill="#24292f">A 再写 → cow_break 看到 count == 1：</text>
+<text x="1047" y="1150" font-size="11.5" fill="#1a7f37">不复制，直接去掉 RO + COW 原地复用。</text>
+<text x="1047" y="1168" font-size="11.5" fill="#24292f">页缓存页走不到这一步。</text>
+<rect x="1043" y="1182" width="304" height="24" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="1051" y="1199" font-size="11" fill="#57606a" font-family="Menlo, SFMono-Regular, Consolas, monospace">/proc/meminfo：CowCopied +1，CowReused +1</text>
+<text x="700" y="1244" font-size="11" fill="#57606a" text-anchor="middle">源码：fs/bio.c · mm/mmap.c（pcache_read :679，pcache_exec_page :624，pcache_write_refresh :717，get/put_user_page :180）· mm/vm.c（uvmcopy :785，cow_break :905）· fs/exec.c:256 · 生成：tools/cache_cow_figure.py</text>
+</svg>

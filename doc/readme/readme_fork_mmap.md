@@ -244,6 +244,27 @@ flowchart TB
 
 普通文件映射按页缓存和脏页状态工作。
 
+### 块缓存与页缓存
+
+文件数据在内存里有两层缓存：
+
+- **块缓存**（`kernel/fs/bio.c`）：缓存磁盘块。共 64 个缓冲，只在内核里用。
+  - 文件系统的元数据（位图、inode 块、目录、间接块、日志）只走这一层。
+  - `write` 也直接走这一层：`writei` → `log_write`。
+- **页缓存**（`kernel/mm/mmap.c` 的 `pcache`）：缓存文件页。`read`、`mmap` 和 `exec` 走这一层，缓存页可以直接映射进进程。
+  - 未命中时，经 `read_at` → `readi` → `bread` 从块缓存拷一份上来。
+  - `write` 之后由 `pcache_write_refresh` 重新读一遍被写到的缓存页。
+
+下图上半部分画这两层。下半部分跟踪同一个缓存页经过 exec → fork → 写时的 count 和 mapcount：
+
+1. **exec**：PTE 指向缓存页，"只读 + COW"。
+2. **fork**：父子进程共享这一页，count 加 1。
+3. **子进程写**：`cow_break` 复制出新页。缓存自己持有一个引用，所以缓存页总是被复制，不会被原地改。
+
+最后一栏对比匿名页：fork 后先写的一方复制，后写的一方发现 count 已是 1，原地复用。生成脚本是 `tools/cache_cow_figure.py`。
+
+![块缓存、页缓存与 exec/fork 写时复制](images/bcache-pcache-cow.svg)
+
 ### MAP_PRIVATE 文件映射
 
 - 第一次读缺页：把文件页读入共享 page-cache 页，PTE 只读且带 COW。
