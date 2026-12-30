@@ -23,6 +23,7 @@ scan_next | parser/scan.c
 parse_update | parser/gram.c
 precedence | parser/gram.c | operator_level
 resolve_column | parser/analyze.c | resolve_column
+resolve_name | parser/analyze.c
 decide | parser/analyze.c
 evaluate_head | executor/expr.c | evaluate> >> if(e->left && evaluate +1
 evaluate_logic | executor/expr.c | // One side can decide alone >> return 0
@@ -30,13 +31,21 @@ arithmetic | executor/expr.c
 column_range | optimizer/planner.c | column_ranges
 combine_ranges | optimizer/planner.c
 plan_statement | optimizer/planner.c
-plan_range | optimizer/planner.c | plan_scan
+plan_range | optimizer/planner.c | choose_index
+plan_from | optimizer/planner.c
+add_quals | optimizer/planner.c
 scan | executor/executor.c | scan_row
 scan_fetch | executor/executor.c
 next_row | executor/executor.c
 limit_next | executor/executor.c
 sort_rows | executor/executor.c
 aggregate | executor/executor.c
+find_group | executor/executor.c
+aggregate_next | executor/executor.c
+join_next | executor/executor.c
+scan_restart | executor/executor.c
+subquery_run | executor/executor.c
+init_plans | executor/executor.c
 insert_values | executor/executor.c
 execute_change | executor/executor.c
 lock_match | executor/executor.c

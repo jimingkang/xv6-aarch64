@@ -4,7 +4,8 @@
 \begin{introduction}
   \item 归并排序的实现
   \item 三种连接方法各适合什么情况
-  \item 没有连接时，应用程序怎么办
+  \item 嵌套循环的实现，内层怎样重新扫描
+  \item 子查询：只算一次的和每行算一次的
 \end{introduction}
 
 \section{排序}
@@ -19,7 +20,7 @@ PostgreSQL 的排序还要考虑放不下的情况。\code{work_mem}（默认 4 
 
 \section{连接}
 
-mygres 还不支持 \code{JOIN}。这里简单说明有哪些做法，作为下一步的准备。假设要把订单和用户按 \code{user_id} 对应起来：
+假设要把订单和用户按 \code{user_id} 对应起来。有三种做法：
 
 \begin{description}
   \item[嵌套循环] 对每个订单，去用户表里找对应的人。用户表有索引时，每次只需一次查找。订单很少时最快，不需要任何准备，第一行很快就能出来。
@@ -43,12 +44,42 @@ mygres 还不支持 \code{JOIN}。这里简单说明有哪些做法，作为下�
   \end{tabularx}
 \end{table}
 
-没有连接时，应用程序可以分两次查询：先查出订单，再用 \code{WHERE id IN (...)} 查出相关的用户，在程序里对应起来。两次查询要放在同一个 \code{REPEATABLE READ} 事务里，否则之间可能有人改动。
+mygres 只实现了第一种。它不需要新的数据结构，而且在嵌入式设备上常见的查询（一张小表配一张有索引的大表）里正好是最合适的。
 
-在 mygres 中实现嵌套循环，执行器已经具备了主要的零件：对外层的每一行，为内层建一个扫描节点，用外层这一行的值算出它的范围，再把它从头读一遍。困难主要在语义分析，一个列名可能属于两张表中的任何一张。
+\src{join_next}
+
+\code{child} 是外层，\code{inner} 是内层的扫描。每从外层拿到一行，内层就重新开始：
+
+\src{scan_restart}
+
+\code{plan_ranges()} 用外层这一行的值重新算内层的索引范围。连接条件是 \code{o.user_id = u.id}、外层的 \code{u.id} 此刻是 7 时，内层只读索引上 \code{user_id = 7} 的那几行。没有可用的索引时，\code{depends} 是 0，范围永远是整张表，每次都全部读一遍，这就是表~\ref{tab:joins} 里的 $nm$。
+
+内层可能被重新扫描成千上万次。如果每次都申请新的内存放读出的行，一条语句就会把内存用光，所以 \code{rowset_reuse()} 让新的一批行覆盖上一批。这也意味着\textbf{内层的行只在外层前进之前有效}：聚合、排序这些要把值留下来的节点，必须把文本复制出来。
+
+\code{LEFT JOIN} 只多一个标记：内层读完了而 \code{matched} 还是 0，就把内层各列填成 NULL，把这一行照样交上去。
+
+\section{子查询}
+
+子查询是表达式树里的一个节点，求它的值就是把里面那个查询执行一遍。三种写法的区别只在于怎样用它的行：\code{(SELECT ...)} 取唯一的一行，多于一行报错，没有则是 NULL；\code{EXISTS} 只问有没有，拿到第一行就停；\code{x IN (SELECT ...)} 把 \code{x} 和每一行比较。
+
+\src{subquery_run}
+
+\code{IN} 的三值逻辑容易出错：有一行相等就是真；没有相等的，但比较中出现过 NULL，结果是 NULL 而不是假。所以 \code{id NOT IN (SELECT user_id FROM orders)} 在 \code{user_id} 有一个 NULL 时\textbf{一行也不返回}。这不是 bug，PostgreSQL 也一样；想要“不在里面的”，应该写 \code{NOT EXISTS}。
+
+没有用到外层列的子查询在语句开始前就算好：
+
+\src{init_plans}
+
+提前算有两个原因。第一，\code{UPDATE t SET x = (SELECT max(x) FROM t)} 里，子查询必须看到修改之前的表；等到改了几行再算，结果就不对了。读被修改的表、又依赖外层行的子查询没法提前算，mygres 直接拒绝。PostgreSQL 靠命令编号解决这件事：语句看不见自己这条命令写的行版本。第二是内存，见下。
+
+依赖外层行的子查询每次求值都执行一遍。它每次都重新计划，占的内存在求完值之后\textbf{立刻归还}：\code{pmark()} 记下内存池的当前位置，\code{prelease()} 退回到那里。这要求期间申请的东西之后都不再需要，所以只算一次的子查询必须在更外面先算完，否则它缓存的结果会随着外层子查询的内存一起被收回。
+
+PostgreSQL 会把很多子查询改写成连接：\code{WHERE id IN (SELECT user_id FROM orders)} 变成半连接，然后可以用哈希。mygres 不改写，写成什么样就怎么执行，所以相关子查询要靠内层的索引才快。
 
 \begin{problemset}
   \item 归并排序换成快速排序，会改变哪些查询的结果？
   \item 带有 \code{LIMIT} 的排序，用一个大小为 $n$ 的堆实现。\code{OFFSET} 怎样处理？
-  \item 设计支持两表 \code{JOIN ... ON a.x = b.y} 所需的语法树改动。\code{struct context} 里的 \code{columns} 要怎样变化？
+  \item 实现哈希连接：内层没有可用的索引、连接条件是相等时，第一次扫描内层就建一张哈希表。可以重用 \code{find_group()} 的哪些部分？
+  \item \code{RIGHT JOIN} 可以在分析阶段变成 \code{LEFT JOIN}。\code{FULL JOIN} 为什么不行？
+  \item 相关子查询每次都重新计划。改成只计划一次、每次只重算范围（像 \code{scan_restart()} 那样），哪些节点的状态需要清空？
 \end{problemset}

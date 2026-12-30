@@ -20,14 +20,19 @@ aggregate(struct context *c, struct statement *st, struct value *results,
           return -1;
         v.type = e->type;
         *r = v;
+        if(keep_value(r) < 0)
+          return -1;
       } else if(arithmetic('+', r, &v, r) < 0)
         return -1;
       counts[i]++;
       break;
     default: {
       int order = r->null ? 0 : value_compare(&v, r);
-      if(r->null || (e->op == 'i' ? order < 0 : order > 0))
+      if(r->null || (e->op == 'i' ? order < 0 : order > 0)){
         *r = v;
+        if(keep_value(r) < 0)
+          return -1;
+      }
     }
     }
   }

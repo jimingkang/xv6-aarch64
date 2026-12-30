@@ -14,6 +14,8 @@ next_row(struct exec *x, struct plan *p)
     return !v.null && v.number;
   case P_SCAN:
     return scan_row(x, p);
+  case P_NEST_LOOP:
+    return join_next(x, p);
   case P_LOCK_ROWS:               // a row may be gone by the time it is locked
     while((r = next_row(x, p->child)) > 0)
       if((r = lock_match(x->db, x->tx, x->st, x->c, &x->row)) != 0)

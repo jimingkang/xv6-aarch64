@@ -295,6 +295,14 @@ PostgreSQL 的语法大，由很多人修改，最需要的是冲突检查。myg
 
 执行时逐行逐列比较字符串太慢，所以这里把名字换成编号，执行器只用编号。
 
+\code{FROM} 里有几张表时，所有表的列统一编号：第 $r$ 张表占 $16r$ 到 $16r+15$ 这一段。执行器把每张表的当前行放在 \code{c->columns} 的对应位置，表达式求值因此不用知道有几张表。同一个名字在两张表里都有，又没有写 \code{表名.} 时报 \code{42702}。
+
+子查询里的名字先在它自己的 \code{FROM} 里找，找不到再到外面一层的查询里找：
+
+\src{resolve_name}
+
+在外层找到的列变成 \code{E_OUTER} 节点，记下“往外数几层”。沿途经过的子查询都标上 \code{correlated}：它们的结果取决于外层的当前行，不能只算一次。
+
 \subsection{未知类型}
 
 \code{WHERE id = '5'} 里的 \code{'5'} 是字符串还是整数？和 PostgreSQL 一样，带引号的字面量、NULL 和参数 \code{$1} 一开始的类型都是“未知”，由旁边的东西决定：
@@ -334,7 +342,7 @@ ERROR:  operator does not exist: integer + boolean
 
 \subsection{聚合函数的位置}
 
-\code{SELECT name, count(*) FROM users} 有什么问题？\code{count(*)} 对整张表只有一个结果，\code{name} 却每行一个，凑不成一行。分析时用两个标记来发现它：遇到聚合函数就登记，遇到不在聚合函数里的列就记下 \code{bare_column}。两者同时出现就报错。\code{WHERE} 先于其他部分分析，那时还不允许聚合函数，因为 \code{WHERE} 是逐行判断的，而聚合要等所有行都看完。
+\code{SELECT name, count(*) FROM users} 有什么问题？\code{count(*)} 对整张表只有一个结果，\code{name} 却每行一个，凑不成一行。分析时用两个标记来发现它：遇到聚合函数就登记，遇到不在聚合函数里的列就记下 \code{bare_column}。两者同时出现就报错。有 \code{GROUP BY} 时规则放宽：和某个分组项一模一样的表达式可以出现在聚合函数外面，因为它在一组之内不变。分析时把这样的子树换成 \code{E_GROUP} 节点（“第几个分组项的值”），换完以后还剩下光秃秃的列，才报错。\code{WHERE} 先于其他部分分析，那时还不允许聚合函数，因为 \code{WHERE} 是逐行判断的，而聚合要等所有行都看完。
 
 \subsection{错误在哪一步发现}
 

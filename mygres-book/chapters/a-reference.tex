@@ -86,7 +86,7 @@ SET 参数 = 值      SHOW 参数
   \item[集群] \code{SHOW cluster} 显示这台机器的角色和三个位置；\code{SET gateway = off} 让这个会话不再把写转给主机（第~\ref{sec:gateway} 节）。
 \end{description}
 
-不支持 JOIN、GROUP BY、子查询、DISTINCT、CASE、DEFAULT、外键、ALTER TABLE、多列索引、RETURNING、SAVEPOINT、\code{now()}，也没有 \code{interval}、\code{json} 和数组类型。\code{CREATE} 和 \code{DROP} 不能放在 \code{BEGIN} 之后。
+支持内连接和 \code{LEFT JOIN}（最多 4 张表）、\code{GROUP BY}、\code{HAVING}、\code{DISTINCT}，以及表达式里的子查询（标量、\code{IN}、\code{EXISTS}）。不支持 RIGHT/FULL JOIN、\code{FROM} 里的子查询、UNION、CASE、DEFAULT、外键、ALTER TABLE、多列索引、RETURNING、SAVEPOINT、\code{now()}，也没有 \code{interval}、\code{json} 和数组类型。\code{CREATE} 和 \code{DROP} 不能放在 \code{BEGIN} 之后。
 
 \section{上限}
 
@@ -125,7 +125,7 @@ SET 参数 = 值      SHOW 参数
   \endfoot
   \code{08007} & 集群：提交途中这台机器不再是主机，或者语句转给主机以后主机失联，这次提交的结果不明 \\
   \code{08P01} & 客户端发来的消息格式不对 \\
-  \code{0A000} & 认得但不支持的功能，如 \code{JOIN}、\code{RETURNING} \\
+  \code{0A000} & 认得但不支持的功能，如 \code{RIGHT JOIN}、\code{RETURNING} \\
   \code{22001} & 文本超过 \code{varchar(n)} 或 \code{char(n)} 的长度 \\
   \code{22003} & 数字溢出或超出类型的范围 \\
   \code{22007} & 日期或时间的格式不对 \\

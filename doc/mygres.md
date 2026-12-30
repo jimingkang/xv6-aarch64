@@ -202,7 +202,7 @@ DROP TABLE users;
 
 - 整数运算溢出、除以零、类型不符都报错，SQLSTATE 和 PostgreSQL 一致。`NULL` 按三值逻辑处理。
 - 主键或有索引的列上的条件（`=`、`<`、`BETWEEN`、`IN` 等）变成 B-tree 上的几段范围，只读这几段；其他条件逐行检查。`id IN (1, 1000)` 是两次点查，不是 1 到 1000 的一整段；最多 40 段，再多就合成一段。没有统计信息，按条件的形状选择。
-- 语句先变成一棵计划树（`Limit`、`LockRows`、`Sort`、`Aggregate`、`Seq Scan`/`Index Scan`、`Result`、`Update`/`Delete`），再执行；`EXPLAIN` 每个节点显示一行，格式同 PostgreSQL，没有代价和行数：
+- 语句先变成一棵计划树（`Limit`、`LockRows`、`Sort`、`Aggregate`/`HashAggregate`、`Nested Loop`、`Seq Scan`/`Index Scan`、`Result`、`Update`/`Delete`），再执行；`EXPLAIN` 每个节点显示一行，格式同 PostgreSQL，没有代价和行数：
 
   ```text
   EXPLAIN SELECT * FROM users WHERE age > 60 ORDER BY name LIMIT 5;
@@ -211,9 +211,21 @@ DROP TABLE users;
            ->  Index Scan using users_age_idx on users
   ```
 
+- `GROUP BY`（最多 8 项，可以是表达式、输出列的序号或别名）、`HAVING` 和 `SELECT DISTINCT` 用哈希表分组：每一行按分组项的值进入自己的组，每组输出一行，顺序是各组第一次出现的顺序。`SELECT` 列表里只能用分组项和聚合函数，否则报 `42803`。
+- `FROM` 里最多 4 张表，可以起别名：`a JOIN b ON …`、`LEFT JOIN`、`CROSS JOIN` 和逗号。表按 `FROM` 里写的顺序连接，方法只有嵌套循环：对外层的每一行，内层的扫描重新开始，索引范围用连接条件和外层这一行重新算。所以连接条件落在内层表的主键或索引上才快，否则是两表行数的乘积；没有哈希连接和归并连接，也不会调换表的顺序。`WHERE` 按 `AND` 拆开，每个条件在它用到的表都到齐的那个节点检查。
+
+  ```text
+  EXPLAIN SELECT u.name, count(*) FROM users u JOIN orders o ON o.user_id = u.id GROUP BY u.name;
+   HashAggregate
+     ->  Nested Loop
+           ->  Seq Scan on users
+           ->  Index Scan using orders_user_id_idx on orders
+  ```
+
+- 子查询可以出现在表达式里：`(SELECT …)` 取一个值，`x [NOT] IN (SELECT …)`，`[NOT] EXISTS (SELECT …)`；最多嵌套两层，每个查询里最多 8 个。子查询里找不到的列名到外层查询里找。没有用到外层列的子查询在语句开始前算一次（`EXPLAIN` 里的 `InitPlan`），结果也可以用来走索引；用到外层列的对外层每一行重新计划、重新执行（`SubPlan`），用完的内存立刻归还。`IN (SELECT …)` 不会变成连接，是逐个比较。`UPDATE`/`DELETE`/`INSERT` 里读被修改的那张表的子查询必须是只算一次的那种，这样它看不到语句自己的修改。
 - 行总是按主键的顺序读出，所以 `ORDER BY 主键` 不排序。`LIMIT` 和扫描之间没有排序或聚合时，表是分段读的（64 行、256 行……），够数就停；走二级索引时仍然一次读完。
 - 和 PostgreSQL 一样，`FOR UPDATE` 在 `OFFSET` 之前：被 `OFFSET` 跳过的行也会加锁。
-- 不支持：JOIN、GROUP BY、子查询、DISTINCT、DEFAULT、外键、ALTER TABLE、多列索引、表达式索引、RETURNING、SAVEPOINT，也没有 `now()`、`interval`、`json` 和数组。用到时报错。
+- 不支持：RIGHT/FULL JOIN、`JOIN … USING`、`FROM` 里的子查询、UNION、`DISTINCT ON`、带连接的 `FOR UPDATE`/`UPDATE`/`DELETE`、分组查询的输出列里引用外层列的子查询、CASE、DEFAULT、外键、ALTER TABLE、多列索引、表达式索引、RETURNING、SAVEPOINT，也没有 `now()`、`interval`、`json` 和数组。用到时报错。
 - `CREATE` 和 `DROP`（表和索引）单独提交，不能放在 `BEGIN` 里。
 
 事务中任何一条语句出错，改动和锁立即放弃，之后的语句都返回 `25P02`，直到 `ROLLBACK`；这时 `COMMIT` 也只会回滚。

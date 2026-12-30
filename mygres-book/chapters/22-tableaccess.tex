@@ -80,6 +80,22 @@ C 语言的有符号溢出是未定义行为，结果可能悄悄变成负数。
 
 空表上 \code{count(*)} 是 0，而 \code{sum(age)} 是 NULL。这来自初始值不同：计数从 0 开始，其他函数从 NULL 开始，直到遇到第一个非 NULL 的值。
 
+有 \code{GROUP BY} 时，每一组各有一份这样的累积结果。组放在一张哈希表里，键是各分组项的值：
+
+\src{find_group}
+
+这里 NULL 和 NULL 算相等：\code{GROUP BY city} 把所有 \code{city} 为 NULL 的行归成一组。这和 \code{WHERE} 里 \code{NULL = NULL} 不成立是两套规则，SQL 标准就是这样定的。
+
+\code{Aggregate} 节点第一次被要行时读完下面所有的行，把每一行送进它的组；之后每被要一次，给出一组：
+
+\src{aggregate_next}
+
+\code{HAVING} 在这里检查，所以它能用聚合函数，\code{WHERE} 不能：\code{WHERE} 在行进组之前，\code{HAVING} 在组算完之后。没有 \code{GROUP BY} 时全部的行是一组，而且即使一行也没有，这一组也存在，所以空表上 \code{count(*)} 返回一行 0；有 \code{GROUP BY} 时空表没有任何组，一行也不返回。\code{SELECT DISTINCT a, b} 就是 \code{GROUP BY a, b}，分析阶段直接改写。
+
+组里的值要一直留到最后，而扫描给出的文本是指向行里的指针，行所在的内存可能被重用（下一章的连接就会）。所以组的键和 \code{min}/\code{max} 的结果都要复制一份。
+
+PostgreSQL 除了哈希聚合还有排序聚合：先按分组项排序，相同的行就挨在一起，逐组处理，不需要哈希表，结果还是有序的。组非常多、内存放不下时只能用后者。mygres 只有哈希这一种，输出的顺序是各组第一次出现的顺序，没有 \code{ORDER BY} 时不要依赖它。
+
 PostgreSQL 的并行聚合让每个进程先算一部分，最后合并。这要求中间结果可以合并：\code{sum} 直接相加，\code{avg} 则要传递“总和与个数”两个数，不能只传平均值。mygres 的 \code{avg} 也是先累计总和与个数，最后才相除。
 
 \Needspace{14\baselineskip}
@@ -128,7 +144,7 @@ B 回复 \code{UPDATE 0}。如果不重新检查，B 会把已经变成 40 的�
 修改主键等于换一个键，因此变成“删除旧行，插入新行”，插入时照样检查重复。
 
 \begin{problemset}
-  \item 支持 \code{GROUP BY}。先对分组的列排序，再逐组聚合，可以重用现有的哪些函数？
+  \item 实现排序聚合：先对分组项排序，再逐组聚合。可以重用现有的哪些函数？什么时候它比哈希聚合好？
   \item 如果 \code{lock_match()} 不重新检查条件，\file{tools/mygres/isolation.py} 的哪个测试会发现？改一下试试。
   \item \code{SELECT * FROM t WHERE grp = 7 LIMIT 1} 走二级索引时，仍然读出这个值的全部行。按二级索引分段读，难在哪里？提示：一行的旧版本该算在哪一段。
 \end{problemset}

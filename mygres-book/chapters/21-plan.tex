@@ -93,6 +93,8 @@ mygres 没有统计信息，只看条件的\textbf{形状}：
   \code{LockRows} & \code{FOR UPDATE}：给每一行加锁 \\
   \code{Sort} & 看完所有的行，才能给出第一行 \\
   \code{Aggregate} & \code{count(*)} 之类：进来所有的行，出去一行 \\
+  \code{HashAggregate} & \code{GROUP BY}、\code{DISTINCT}：每组出去一行 \\
+  \code{Nested Loop} & 连接：对左边的每一行，把右边从头读一遍 \\
   \code{Seq Scan}、\code{Index Scan} & 从表里读，并用完整的条件过滤 \\
   \code{Result} & 没有 \code{FROM} 时，凭空给出一行 \\
   \code{Insert}、\code{Update}、\code{Delete} & 修改下面的节点找到的行 \\
@@ -100,7 +102,7 @@ mygres 没有统计信息，只看条件的\textbf{形状}：
 \end{tabular}
 \end{center}
 
-mygres 只有一张表，所以树没有分叉，是从上到下的一串。搭这一串的函数就是整个优化器的入口：
+只有一张表时树没有分叉，是从上到下的一串；每多一张表，多一个有两个孩子的 \code{Nested Loop}。搭这棵树的函数就是整个优化器的入口：
 
 \src{plan_statement}
 
@@ -111,6 +113,47 @@ mygres 只有一张表，所以树没有分叉，是从上到下的一串。搭�
   \item \textbf{可以只读开头。}\code{Limit} 和扫描之间没有 \code{Sort}、\code{Aggregate} 这种“要看完所有行”的节点时，扫描节点得到 \code{first_rows} 标记，改成一段一段地读（第~\ref{ch:executor} 章）。\code{SELECT * FROM t LIMIT 1} 因此不必读完整张表。
   \item \textbf{修改之前先找全。}\code{UPDATE} 和 \code{DELETE} 下面的扫描总是一次读完。否则 \code{UPDATE t SET id = id + 100} 把一行移到后面，扫描走到那里又会遇到它，再加一次 100。这个问题有个名字，叫万圣节问题，因为它是在那一天被发现的。
 \end{itemize}
+
+\subsection{几张表}
+
+\code{FROM} 里的表按写的顺序一张一张接上去，每次都是“已有的结果”在左，新的一张表在右：
+
+\src{plan_from}
+
+要决定的只有一件事：每个条件在哪里检查。\code{WHERE} 按 \code{AND} 拆成几个条件，每个条件放到\textbf{它用到的表都到齐}的那个节点上。只涉及第一张表的条件留在第一张表的扫描里，行在连接之前就被丢掉；涉及前两张表的条件放在第二张表的扫描里，依此类推。越早丢掉越省事。
+
+\src{add_quals}
+
+右边那张表的扫描和普通的扫描一样选索引，只是条件里可以出现左边各表的列：对它来说，那些列在每次重新扫描时都是已知的值。于是 \code{o.user_id = u.id} 对 \code{orders} 的扫描来说就是“\code{user_id} 等于某个数”，可以走 \code{user_id} 上的索引。计划时还不知道这个数是多少，只能确定用哪个索引；具体的范围要等执行时，每来一行左边的行再算一次。
+
+\begin{txtcode}
+EXPLAIN SELECT * FROM users u JOIN orders o ON o.user_id = u.id WHERE u.id < 10;
+ Nested Loop
+   ->  Index Scan using users_pkey on users
+   ->  Index Scan using orders_user_id_idx on orders
+\end{txtcode}
+
+\code{LEFT JOIN} 有一处不同：\code{ON} 决定谁和谁配对，\code{WHERE} 则是对配好的行（包括补了 NULL 的行）再筛一遍，两者不能混在一起。所以这时 \code{WHERE} 里涉及右表的条件不放进右表的扫描，而是放在 \code{Nested Loop} 节点上。
+
+这个优化器不做三件 PostgreSQL 会做的事：不调换表的顺序，不考虑哈希连接和归并连接，不估计行数。把大表写在左边、连接条件又没有落在右表的索引上时，它就老老实实地做乘法。
+
+\subsection{子查询}
+
+子查询有自己的 \code{struct statement}，也有自己的计划树。它在 \code{EXPLAIN} 里列在主计划的下面：
+
+\begin{txtcode}
+EXPLAIN SELECT name FROM users u
+        WHERE id > (SELECT avg(user_id) FROM orders)
+          AND EXISTS (SELECT 1 FROM orders o WHERE o.user_id = u.id);
+ Seq Scan on users
+   InitPlan 1
+     ->  Aggregate
+           ->  Seq Scan on orders
+   SubPlan 2
+     ->  Index Scan using orders_user_id_idx on orders
+\end{txtcode}
+
+第一个子查询没有用到外层的任何东西，整条语句只需要算一次，叫 \code{InitPlan}。第二个用到了 \code{u.id}，对 \code{users} 的每一行都要重新算，叫 \code{SubPlan}。对后者，mygres 每次都\textbf{重新计划}：外层的列此刻是已知的值，\code{column_ranges()} 把它当常量算，子查询自然走上了索引，不需要任何专门的代码。代价是计划的次数多；PostgreSQL 只计划一次，把外层的值当参数传进去。
 
 PostgreSQL 的计划树和运行时的状态是两棵树（\code{Plan} 和 \code{PlanState}），因为一个计划可能被执行很多次。mygres 每次执行都重新计划，范围取决于参数的值，所以把状态直接放在 \code{struct plan} 里。
 
@@ -163,7 +206,7 @@ EXPLAIN SELECT * FROM users ORDER BY id LIMIT 5;
 \end{tikzpicture}
 \end{center}
 
-PostgreSQL 的优化器会生成一棵新的\textbf{计划树}，节点是“索引扫描”“排序”“连接”这样的动作。mygres 也生成计划树，只是没有分叉，节点里也不放表达式：过滤的条件、排序的键、输出的列，执行器仍然直接从语法树里取。
+PostgreSQL 的优化器会生成一棵新的\textbf{计划树}，节点是“索引扫描”“排序”“连接”这样的动作。mygres 也生成计划树，只是简单得多，节点里除了过滤条件不放别的表达式：排序的键、输出的列，执行器仍然直接从语法树里取。
 
 所以树的形状不同，计划就可能不同，即使两条 SQL 的意思一样。\code{id} 是主键，\code{age} 有索引时：
 
@@ -197,5 +240,7 @@ PostgreSQL 的优化器会生成一棵新的\textbf{计划树}，节点是“索
   \item \code{column_ranges()} 没有处理 \code{NOT}。\code{NOT id < 5} 目前会扫描全表。加上它。\code{NOT (id = 5)} 变成几段？它的分数应该是多少？
   \item \code{ORDER BY id DESC} 仍然要排序。让扫描可以倒着走，省掉 \code{Sort}。B-tree 需要什么新的操作？
   \item \code{name LIKE 'an}\pcode{'} 可以变成索引上的一段。范围的两端是什么？
-  \item 给每张表记一个行数，给每个索引记一个“不同的值有几个”。怎样在提交时维护？用它们改进 \code{plan_scan()}。
+  \item 给每张表记一个行数，给每个索引记一个“不同的值有几个”。怎样在提交时维护？用它们改进 \code{choose_index()}。
+  \item \code{FROM big, small WHERE big.x = small.id} 和把两张表调换过来，读的行数差多少？让 \code{plan_from()} 在两张表时自己选顺序，需要知道什么？
+  \item \code{id IN (SELECT user_id FROM orders)} 现在是全表扫描加逐个比较。子查询只算一次时，它的结果可以变成 \code{id} 上的一串范围。在哪里加？
 \end{problemset}
