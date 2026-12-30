@@ -1,11 +1,11 @@
 static int
 scan_row(struct exec *x, struct plan *p)
 {
-  struct table_def *t = statement_table(x->st, p->rel);
   for(;;){
     while(p->next < p->nrows){
       struct db_row *row = p->rows[p->next++];
-      row_decode(t, row, x->c->columns + p->rel * MAX_COLUMNS);
+      if(row_values(x->c, x->st, p->rel, row) < 0)
+        return -1;
       int r = quals_true(x->c, p);
       if(r < 0)
         return -1;

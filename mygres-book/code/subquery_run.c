@@ -15,7 +15,7 @@ subquery_run(struct context *c, struct expr *e, struct value *out)
   // an index it needs.  What it takes in memory is of no use afterwards.
   if(q->correlated)
     pmark(&mark);
-  inner.columns = palloc((st->njoins + 1) * MAX_COLUMNS * sizeof(struct value));
+  inner.columns = palloc((st->njoins + 1) * ROW_VALUES * sizeof(struct value));
   if(inner.columns && plan_statement(st, &inner, &plan) == 0)
     while((r = next_row(&x, plan)) > 0){
       struct value v, test;

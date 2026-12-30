@@ -14,7 +14,7 @@ choose_index(struct statement *st, struct context *c, struct plan *p)
     int column = i < 0 ? t->rowkey : i;
     if(column < 0 || (i >= 0 && t->columns[i].index == INDEX_NONE))
       continue;
-    if(quals_ranges(c, p, p->rel * MAX_COLUMNS + column, &r) < 0){
+    if(quals_ranges(c, p, p->rel * ROW_VALUES + column, &r) < 0){
       c->dry = dry;
       return -1;
     }

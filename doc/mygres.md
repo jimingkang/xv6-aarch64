@@ -196,8 +196,8 @@ DROP TABLE users;
 | 约束 | `NOT NULL`；`UNIQUE`；`PRIMARY KEY`，只能是一个整数列 |
 | 索引 | `CREATE [UNIQUE] INDEX`、`DROP INDEX`；任意类型的单列，每列最多一个 |
 | 运算 | `+ - * / %`、比较、`AND OR NOT`、`IS NULL`、`IN`、`BETWEEN`、`LIKE`、`\|\|`、`::类型`、`CAST` |
-| 函数 | `count sum avg min max`、`length octet_length lower upper round`、`pg_typeof gen_random_uuid`、`version current_database current_schema pg_backend_pid set_config` |
-| 语句 | 上面这些，加上 `EXPLAIN BEGIN COMMIT ROLLBACK SET SHOW` |
+| 函数 | `count sum avg min max`、`length octet_length lower upper round`、`pg_typeof gen_random_uuid`、`version current_database current_schema pg_backend_pid set_config`、`txid_snapshot` |
+| 语句 | 上面这些，加上 `EXPLAIN BEGIN COMMIT ROLLBACK SAVEPOINT RELEASE SET SHOW` |
 | 协议 | 简单查询（一次可发多条）、扩展查询、命名的预备语句、文本和二进制的参数与结果 |
 
 - 整数运算溢出、除以零、类型不符都报错，SQLSTATE 和 PostgreSQL 一致。`NULL` 按三值逻辑处理。
@@ -223,12 +223,25 @@ DROP TABLE users;
   ```
 
 - 子查询可以出现在表达式里：`(SELECT …)` 取一个值，`x [NOT] IN (SELECT …)`，`[NOT] EXISTS (SELECT …)`；最多嵌套两层，每个查询里最多 8 个。子查询里找不到的列名到外层查询里找。没有用到外层列的子查询在语句开始前算一次（`EXPLAIN` 里的 `InitPlan`），结果也可以用来走索引；用到外层列的对外层每一行重新计划、重新执行（`SubPlan`），用完的内存立刻归还。`IN (SELECT …)` 不会变成连接，是逐个比较。`UPDATE`/`DELETE`/`INSERT` 里读被修改的那张表的子查询必须是只算一次的那种，这样它看不到语句自己的修改。
+- 每张表都有两个系统列，`SELECT *` 不包含它们，要写出名字：`xmin` 是写入这个版本的事务号，`ctid` 是这个版本在堆里的位置 `(页,槽)`，槽从 0 数起。事务号在提交时才分配，所以事务自己还没提交的行 `xmin` 是 0、`ctid` 是 `NULL`；可重复读的快照读到的旧版本在 undo 环里，不在堆里，`ctid` 也是 `NULL`。`txid_snapshot()` 返回这条语句能看到的最新事务号。和 PostgreSQL 不同，没有 `txid_current()`：事务在提交之前没有号。`UPDATE` 后的行不比原来长就留在原地，`ctid` 不变。
+
+  ```text
+  SELECT id, xmin, ctid FROM users;
+   id | xmin | ctid
+    1 |    3 | (0,5)
+    2 |    2 | (0,6)
+  ```
+
 - 行总是按主键的顺序读出，所以 `ORDER BY 主键` 不排序。`LIMIT` 和扫描之间没有排序或聚合时，表是分段读的（64 行、256 行……），够数就停；走二级索引时仍然一次读完。
 - 和 PostgreSQL 一样，`FOR UPDATE` 在 `OFFSET` 之前：被 `OFFSET` 跳过的行也会加锁。
-- 不支持：RIGHT/FULL JOIN、`JOIN … USING`、`FROM` 里的子查询、UNION、`DISTINCT ON`、带连接的 `FOR UPDATE`/`UPDATE`/`DELETE`、分组查询的输出列里引用外层列的子查询、CASE、DEFAULT、外键、ALTER TABLE、多列索引、表达式索引、RETURNING、SAVEPOINT，也没有 `now()`、`interval`、`json` 和数组。用到时报错。
+- 不支持：RIGHT/FULL JOIN、`JOIN … USING`、`FROM` 里的子查询、UNION、`DISTINCT ON`、带连接的 `FOR UPDATE`/`UPDATE`/`DELETE`、分组查询的输出列里引用外层列的子查询、CASE、DEFAULT、外键、ALTER TABLE、多列索引、表达式索引、RETURNING，也没有 `now()`、`interval`、`json` 和数组。用到时报错。
 - `CREATE` 和 `DROP`（表和索引）单独提交，不能放在 `BEGIN` 里。
 
 事务中任何一条语句出错，改动和锁立即放弃，之后的语句都返回 `25P02`，直到 `ROLLBACK`；这时 `COMMIT` 也只会回滚。
+
+`SAVEPOINT 名字` 记下事务此刻的改动和行锁，`ROLLBACK TO [SAVEPOINT] 名字` 回到那时：之后的改动撤销，之后加的锁放开，保存点本身留着，可以再回去。`RELEASE [SAVEPOINT] 名字` 只是忘掉这个保存点和它之后的保存点，改动不动。一个事务同时最多 8 个保存点，可以重名，用的是最新的那个。有保存点时，出错只放弃最新的保存点之后的改动和锁，更早的都留着；这时 `ROLLBACK TO` 让事务可以继续，是出错之后除了 `COMMIT`/`ROLLBACK` 唯一能执行的语句。快照不受影响：可重复读的事务回到保存点后看到的仍是原来的快照。
+
+实现上，保存点是后端私有内存里的一份 `staged[]` 条目的副本（事务的全部改动和锁都在那里），`ROLLBACK TO` 把副本拷回去。PostgreSQL 的改动已经写进了表，要给保存点之后的工作另发一个事务号（子事务）才能区分；mygres 没有子事务。
 
 ## 事务
 

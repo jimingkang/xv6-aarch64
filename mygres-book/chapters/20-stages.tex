@@ -404,6 +404,35 @@ COMMIT;                                     -- 回复 ROLLBACK，age 没有变
 
 \code{report_error()} 里还有一句 \code{tx_statement_end()}，它的作用要等第~\ref{sec:needs} 节才能解释清楚。
 
+\subsection{保存点}
+
+整个事务作废有时太重：一百条语句里最后一条撞了唯一约束，前面九十九条都要重做。\code{SAVEPOINT} 让客户端自己划出可以单独撤销的一段：
+
+\begin{sqlcode}
+BEGIN;
+UPDATE users SET age = 0 WHERE id = 1;
+SAVEPOINT s;
+INSERT INTO users VALUES (1, 'x');          -- 23505，事务进入失败状态
+ROLLBACK TO s;                              -- 回到 SAVEPOINT 那一刻，事务又能用了
+INSERT INTO users VALUES (9, 'x');
+COMMIT;                                     -- age = 0 和第 9 行都提交
+\end{sqlcode}
+
+回到某一刻，就要知道那一刻事务做了什么。在 mygres 里这很容易回答：事务的全部改动和全部行锁都在 \code{staged[]} 里它自己的那一项中（第~\ref{ch:rowlocks} 章），别处什么都没有。所以保存点就是这一项的副本，放在后端自己的内存里：
+
+\src{tx_savepoint}
+
+\code{ROLLBACK TO} 把副本拷回去。之后加的条目随之消失，也就是之后加的锁放开了，所以要叫醒等这些锁的会话；它们醒来重新检查，要等的锁还在就接着睡。
+
+\src{tx_rollback_to}
+\src{staged_restore}
+
+保存点本身留着，可以回去第二次。\code{RELEASE} 只是忘掉副本，改动不动。
+
+有了保存点，\code{tx_fail()} 就不能把改动和锁全丢掉：客户端可能要回到保存点接着做，那之前的改动必须还在，保护它们的锁也必须还在。如果先放锁、等 \code{ROLLBACK TO} 时再把副本拷回来，中间别的事务可能已经改了同一行并提交，拷回来的改动就会把它盖掉。所以出错时只退到最新的保存点。那之后的工作无论回到哪个保存点都留不住，早点放开它的锁没有坏处。
+
+PostgreSQL 做保存点要费事得多。它的改动已经写进了表里，行头的 \code{xmin} 是事务号；要撤销其中一段，这一段的行就得有自己的号，于是每个保存点开一个\textbf{子事务}，有单独的事务号，另有一张表（\file{pg_subtrans}）记它的父事务是谁，判断可见性时要顺着查上去。mygres 的改动在提交之前不进表，也就不需要这些。
+
 \Needspace{8\baselineskip}
 \begin{problemset}
   \item 把 \code{parse_expr()} 中的 \code{found + 1} 改成 \code{found}，先预测 \file{tools/mygres/sql.py} 里哪些测试会失败，再运行验证。

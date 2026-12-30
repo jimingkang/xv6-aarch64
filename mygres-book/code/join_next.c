@@ -18,12 +18,13 @@ join_next(struct exec *x, struct plan *p)
       p->started = 0;
       if(!p->left_join || p->matched)
         continue;
-      struct value *v = x->c->columns + p->rel * MAX_COLUMNS;
-      memset(v, 0, t->ncolumns * sizeof(*v));
-      for(uint i = 0; i < t->ncolumns; i++){
-        v[i].type = t->columns[i].type;
+      struct value *v = x->c->columns + p->rel * ROW_VALUES;
+      memset(v, 0, ROW_VALUES * sizeof(*v));
+      for(uint i = 0; i < ROW_VALUES; i++){
+        v[i].type = i < t->ncolumns ? t->columns[i].type : TYPE_TEXT;
         v[i].null = 1;
       }
+      v[MAX_COLUMNS + SYSTEM_XMIN].type = TYPE_INT8;
     }
     p->matched = 1;
     if((r = quals_true(x->c, p)) < 0)

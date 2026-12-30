@@ -16,11 +16,18 @@ resolve_name(struct scope *sc, struct expr *e)
            fail("42P01", "missing FROM-clause entry for table \"%s\"",
                 e->value.text) :
            fail("42703", "column \"%s\" does not exist", e->name);
-  struct column *column = &statement_table(s->st, COLUMN_TABLE(n))
-                             ->columns[n % MAX_COLUMNS];
   e->index = n;
-  e->type = column->type;
-  e->typmod = column->typmod;
+  if(COLUMN_OF(n) >= MAX_COLUMNS){
+    uint which = COLUMN_OF(n) - MAX_COLUMNS;
+    e->type = which == SYSTEM_XMIN ? TYPE_INT8 : TYPE_TEXT;
+    e->typmod = -1;
+    s->st->system |= 1U << which;
+  } else {
+    struct column *column = &statement_table(s->st, COLUMN_TABLE(n))
+                               ->columns[COLUMN_OF(n)];
+    e->type = column->type;
+    e->typmod = column->typmod;
+  }
   if(s->limit < COLUMN_TABLE(n))
     return fail("42P01", "invalid reference to FROM-clause entry for table "
                          "\"%s\": its rows are not there yet at this JOIN",

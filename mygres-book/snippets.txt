@@ -123,3 +123,7 @@ link_io | replication/cluster.c
 statement_local | tcop/postgres.c
 gw_open | tcop/gateway.c
 cluster_wait_applied | replication/cluster.c
+tx_savepoint | access/xact.c
+tx_rollback_to | access/xact.c
+staged_restore | storage/lock.c
+row_values | executor/executor.c

@@ -77,6 +77,33 @@ mygres 的 undo 只在内存中，不写磁盘。因为没有哪个快照能活�
 
 \code{last_txid} 是一个重要的优化：表在快照之后没有改动时（绝大多数情况），第 2 步整个跳过。
 
+\section{从 SQL 里看版本}
+\label{sec:syscolumns}
+
+行头里的 \code{xmin} 和行在页里的位置，可以直接用 SQL 查出来。每张表都有两个\textbf{系统列}，\code{SELECT *} 不包含它们，要写出名字：
+
+\begin{sqlcode}
+SELECT id, xmin, ctid FROM users;
+ id | xmin | ctid
+  1 |    3 | (0,5)        -- 事务 3 写的，在第 0 页的 5 号槽
+  2 |    2 | (0,6)
+\end{sqlcode}
+
+这正是表~\ref{tab:sevenrows} 的最后两行。执行器把一行变成当前行时，在各列的值后面补上这两个值：
+
+\src{row_values}
+
+有两种情况 \code{ctid} 是 \code{NULL}，都来自本章讲的设计：
+
+\begin{itemize}
+  \item \textbf{旧版本。}页里只有最新的版本。可重复读的事务通过快照读到的旧版本在 \code{undo[]} 里，不在任何页上。代码里的判断就是这个意思：按键找到页里的行，它的 \code{xmin} 和手里这一行不同，说明手里的是旧版本。
+  \item \textbf{自己还没提交的行。}改动在提交前留在 \code{staged[]} 里，还没有进页；事务号也是提交时才分配，所以这样的行 \code{xmin} 是 0。
+\end{itemize}
+
+PostgreSQL 的 \code{ctid} 永远有值，因为新旧版本都在表里；它的事务一开始写就有事务号，\code{txid_current()} 可以查到。mygres 没有这个函数，只有 \code{txid_snapshot()}：这条语句的快照 $S$，也就是它能看到的最新事务号。
+
+用这两列可以亲眼看到一些前面只是说过的事：\code{UPDATE} 之后 \code{xmin} 变了；新行不比旧行长时 \code{ctid} 不变（原地替换），变长了才搬家；一条 \code{INSERT} 插入的几行 \code{xmin} 相同。
+
 \section{读到了还没有落盘的数据}
 \label{sec:needs}
 

@@ -75,18 +75,20 @@ CREATE [UNIQUE] INDEX [IF NOT EXISTS] [名字] ON 表 [USING btree] (列)
 DROP TABLE [IF EXISTS] 表
 DROP INDEX [IF EXISTS] 索引
 BEGIN | COMMIT | ROLLBACK
+SAVEPOINT 名字 | ROLLBACK TO 名字 | RELEASE 名字
 SET 参数 = 值      SHOW 参数
 \end{txtcode}
 
 \begin{description}
   \item[类型] \code{boolean}、\code{smallint}、\code{integer}、\code{bigint}、\code{real}、\code{double precision}、\code{numeric(p,s)}、\code{text}、\code{varchar(n)}、\code{char(n)}、\code{bytea}、\code{uuid}、\code{date}、\code{time}、\code{timestamp}、\code{timestamptz}，见表~\ref{tab:types}。
   \item[运算符，优先级从低到高] \code{OR}；\code{AND}；\code{NOT}；\code{IS NULL}；比较；\code{IN}、\code{BETWEEN}、\code{LIKE}；\code{||}；\code{+ -}；\texttt{* / \%}；负号；\code{::} 类型转换。
-  \item[函数] \code{count}、\code{sum}、\code{avg}、\code{min}、\code{max}；\code{length}、\code{octet_length}、\code{lower}、\code{upper}；\code{round}；\code{pg_typeof}、\code{gen_random_uuid}；\code{version}、\code{current_database}、\code{current_schema}、\code{pg_backend_pid}。
+  \item[函数] \code{count}、\code{sum}、\code{avg}、\code{min}、\code{max}；\code{length}、\code{octet_length}、\code{lower}、\code{upper}；\code{round}；\code{pg_typeof}、\code{gen_random_uuid}；\code{version}、\code{current_database}、\code{current_schema}、\code{pg_backend_pid}；\code{txid_snapshot}。
+  \item[系统列] \code{xmin}（写入这个版本的事务号）和 \code{ctid}（它在堆里的位置），见第~\ref{sec:syscolumns} 节。
   \item[隔离级别] \code{BEGIN ISOLATION LEVEL SERIALIZABLE}，或在 \code{BEGIN} 之后 \code{SET TRANSACTION ISOLATION LEVEL ...}。
   \item[集群] \code{SHOW cluster} 显示这台机器的角色和三个位置；\code{SET gateway = off} 让这个会话不再把写转给主机（第~\ref{sec:gateway} 节）。
 \end{description}
 
-支持内连接和 \code{LEFT JOIN}（最多 4 张表）、\code{GROUP BY}、\code{HAVING}、\code{DISTINCT}，以及表达式里的子查询（标量、\code{IN}、\code{EXISTS}）。不支持 RIGHT/FULL JOIN、\code{FROM} 里的子查询、UNION、CASE、DEFAULT、外键、ALTER TABLE、多列索引、RETURNING、SAVEPOINT、\code{now()}，也没有 \code{interval}、\code{json} 和数组类型。\code{CREATE} 和 \code{DROP} 不能放在 \code{BEGIN} 之后。
+支持内连接和 \code{LEFT JOIN}（最多 4 张表）、\code{GROUP BY}、\code{HAVING}、\code{DISTINCT}，以及表达式里的子查询（标量、\code{IN}、\code{EXISTS}）。不支持 RIGHT/FULL JOIN、\code{FROM} 里的子查询、UNION、CASE、DEFAULT、外键、ALTER TABLE、多列索引、RETURNING、\code{now()}，也没有 \code{interval}、\code{json} 和数组类型。\code{CREATE} 和 \code{DROP} 不能放在 \code{BEGIN} 之后。
 
 \section{上限}
 
