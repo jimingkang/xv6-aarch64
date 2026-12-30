@@ -23,7 +23,7 @@ PostgreSQL 把这层关系定义成一套接口（access method）：每种索�
 
 \section{一次索引扫描}
 
-下面是 \code{heap_scan()} 的主循环。\code{range->column} 是 0 时按行的键走，否则在某一列的索引上走：
+下面是扫描的主循环。\code{range->column} 是 0 时按行的键走，否则在某一列的索引上走。最后几行用于分段读：读够 \code{max} 行就停下，记住下一段从哪个键开始，以及这一段实际看到了哪里（\code{part}）；后面找旧版本、叠加未提交的改动，都只管这一段：
 
 \src{heap_scan_loop}
 

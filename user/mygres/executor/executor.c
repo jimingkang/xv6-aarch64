@@ -1,134 +1,23 @@
 #include "user/mygres/mygres.h"
 #include "user/mygres/nodes.h"
 
-// Run SELECT, INSERT, UPDATE and DELETE on an analyzed statement.
+// Run a plan: SELECT, INSERT, UPDATE and DELETE.
+//
+// next_row() asks a plan node for its next row.  The node asks the node below it
+// as often as it needs to, so one call at the top pulls a row through the whole
+// tree, and nothing is read that nobody asks for.  PostgreSQL calls this
+// ExecProcNode().
 
-// ---- which keys to look at ----
+struct exec {
+  struct database *db;
+  struct transaction *tx;
+  struct statement *st;
+  struct context *c;
+  struct db_row *row;             // the row a node has just given, if it comes
+                                  // from the table; its values are in c->columns
+};
 
-// Is this just the column?  A cast between integer types keeps the order.
-static int
-is_column(struct expr *e, int column)
-{
-  while(e->kind == E_CAST && type_category(e->type) == 'N' &&
-        type_is_key(e->type) && type_category(e->left->type) == 'N' &&
-        type_is_key(e->left->type))
-    e = e->left;
-  return e->kind == E_COLUMN && e->index == column;
-}
-
-static int
-has_column(struct expr *e)
-{
-  return e && (e->kind == E_COLUMN || e->kind == E_AGGREGATE ||
-               has_column(e->left) || has_column(e->right) ||
-               has_column(e->third));
-}
-
-// Values of a column for which the condition can be true, as a range of
-// value_key().  The condition is still checked for every row, so the range may be
-// too large, but never too small.
-static int
-column_range(struct context *c, struct expr *e, int column,
-             struct key_range *range)
-{
-  range->lo = 0;
-  range->hi = ~0UL;
-  if(e == 0 || e->kind != E_BINARY)
-    return 0;
-  if(e->op == OPERATOR_AND || e->op == OPERATOR_OR){
-    struct key_range a, b;
-    if(column_range(c, e->left, column, &a) < 0 ||
-       column_range(c, e->right, column, &b) < 0)
-      return -1;
-    int and = e->op == OPERATOR_AND;
-    if(!and && (a.lo > a.hi || b.lo > b.hi))
-      b = a = a.lo > a.hi ? b : a;              // one side is never true
-    range->lo = (a.lo > b.lo) == and ? a.lo : b.lo;
-    range->hi = (a.hi < b.hi) == and ? a.hi : b.hi;
-    return 0;
-  }
-  struct expr *other = e->right;
-  int op = e->op;
-  if(!is_column(e->left, column)){
-    if(!is_column(e->right, column))
-      return 0;
-    other = e->left;
-    op = op == '<' ? '>' : op == '>' ? '<' : op == T_LE ? T_GE :
-         op == T_GE ? T_LE : op;
-  }
-  if((op != '=' && op != '<' && op != '>' && op != T_LE && op != T_GE) ||
-     has_column(other))
-    return 0;
-  struct value v;
-  if(evaluate(c, other, &v) < 0)
-    return -1;
-  uint64 key = v.null ? 0 : value_key(&v);
-  int exact = type_is_key(other->type);         // no other value has this key
-  if(v.null || (exact && ((op == '<' && key == 0) || (op == '>' && key == ~0UL)))){
-    range->lo = 1;                // no key at all
-    range->hi = 0;
-    return 0;
-  }
-  if(op == '=' || op == T_GE || op == '>')
-    range->lo = key + (exact && op == '>');
-  if(op == '=' || op == T_LE || op == '<')
-    range->hi = key - (exact && op == '<');
-  return 0;
-}
-
-// Choose between the keys of the rows, the indexes and the whole table.  Without
-// statistics the rule is simple: one value is better than a range, a range better
-// than everything, and in doubt the row keys are best.
-static int
-plan_range(struct context *c, struct table_def *t, struct expr *e,
-           struct key_range *range)
-{
-  int best = 0;
-  memset(range, 0, sizeof(*range));
-  range->table = t->id;
-  range->hi = ~0UL;
-  for(int i = -1; i < (int)t->ncolumns; i++){
-    struct key_range r = *range;
-    int column = i < 0 ? t->rowkey : i;
-    if(column < 0 || (i >= 0 && t->columns[i].index == INDEX_NONE))
-      continue;
-    if(column_range(c, e, column, &r) < 0)
-      return -1;
-    int score = r.lo > r.hi ? 5 : r.lo == r.hi ? 4 : r.lo > 0 && r.hi < ~0UL ? 3 :
-                r.lo > 0 || r.hi < ~0UL ? 2 : 0;
-    r.column = i + 1;
-    if(score > best){
-      best = score;
-      *range = r;
-    }
-  }
-  return 0;
-}
-
-// EXPLAIN: how the rows will be found.
-int
-explain_scan(struct database *db, struct statement *st, struct params *params,
-             char *out, uint size)
-{
-  struct context c = { params, 0, 0 };
-  struct table_def *t = &st->table;
-  struct key_range range;
-  (void)db;
-  if(st->table_name == 0){
-    format_text(out, size, "Result");
-    return 0;
-  }
-  if(plan_range(&c, t, st->where, &range) < 0)
-    return -1;
-  if(range.column)
-    format_text(out, size, "Index Scan using %s on %s",
-                t->columns[range.column - 1].index_name, t->name);
-  else if(range.lo > 0 || range.hi < ~0UL)
-    format_text(out, size, "Index Scan using %s_pkey on %s", t->name, t->name);
-  else
-    format_text(out, size, "Seq Scan on %s", t->name);
-  return 0;
-}
+static int next_row(struct exec *x, struct plan *p);
 
 // 1 if the row satisfies WHERE.  Leaves its columns in c->columns.
 static int
@@ -143,24 +32,107 @@ matches(struct context *c, struct statement *st, struct db_row *row)
   return !v.null && v.number;
 }
 
+// ---- Seq Scan and Index Scan ----
+
 static int
-scan(struct database *db, struct transaction *tx, struct statement *st,
-     struct context *c, struct rowset *rows)
+scan_add(struct plan *p, struct rowset *set)
 {
-  struct key_range range;
-  if(plan_range(c, &st->table, st->where, &range) < 0 ||
-     heap_scan(db, tx, &range, rows) < 0)
-    return -1;
-  uint kept = 0;
-  for(uint i = 0; i < rows->count; i++){
-    int r = matches(c, st, rows->rows[i]);
-    if(r < 0)
-      return -1;
-    if(r)
-      rows->rows[kept++] = rows->rows[i];
+  if(p->nrows == 0){
+    p->rows = set->rows;
+    p->nrows = set->count;
+    return 0;
   }
-  rows->count = kept;
+  struct db_row **rows = palloc((p->nrows + set->count) * sizeof(*rows));
+  if(rows == 0)
+    return -1;
+  memmove(rows, p->rows, p->nrows * sizeof(*rows));
+  memmove(rows + p->nrows, set->rows, set->count * sizeof(*rows));
+  p->rows = rows;
+  p->nrows += set->count;
   return 0;
+}
+
+// Put the rows found through several ranges of an index into the order of their
+// keys.  An old version of a row belongs to none of the ranges in particular, so
+// each scan has found it.
+static void
+scan_merge(struct plan *p)
+{
+  struct db_row **rows = p->rows;
+  uint n = p->nrows, kept = 0;
+  for(uint gap = n / 2; gap; gap /= 2)
+    for(uint i = gap; i < n; i++){
+      struct db_row *row = rows[i];
+      uint j = i;
+      for(; j >= gap && rows[j - gap]->key > row->key; j -= gap)
+        rows[j] = rows[j - gap];
+      rows[j] = row;
+    }
+  for(uint i = 0; i < n; i++)
+    if(kept == 0 || rows[kept - 1]->key != rows[i]->key)
+      rows[kept++] = rows[i];
+  p->nrows = kept;
+}
+
+// Read more rows from the table.  0: there are no more.
+//
+// Normally that is everything at once.  If the node above may stop early (LIMIT),
+// the keys of the rows are read in pieces, each four times as long as the one
+// before: a few rows cost little, and all rows cost only a few calls more.
+static int
+scan_fetch(struct exec *x, struct plan *p)
+{
+  struct key_range range = { p->table, p->column, 0, 0 };
+  struct rowset set;
+  p->next = p->nrows = 0;
+  if(!p->first_rows || p->column){
+    if(p->started)
+      return 0;
+    p->started = 1;
+    for(uint i = 0; i < p->nspans; i++){
+      range.lo = p->spans[i].lo;
+      range.hi = p->spans[i].hi;
+      if(heap_scan(x->db, x->tx, &range, &set) < 0 || scan_add(p, &set) < 0)
+        return -1;
+    }
+    if(p->column && p->nspans > 1)
+      scan_merge(p);
+    return 1;
+  }
+  if(p->span == p->nspans)
+    return 0;
+  range.lo = p->started ? p->resume : p->spans[p->span].lo;
+  range.hi = p->spans[p->span].hi;
+  p->piece = p->piece ? p->piece * 4 : 64;
+  int r = heap_scan_some(x->db, x->tx, &range, p->piece, &set, &p->resume);
+  if(r < 0)
+    return -1;
+  p->started = r;                 // 1: this range goes on at resume
+  if(r == 0)
+    p->span++;
+  p->rows = set.rows;
+  p->nrows = set.count;
+  return 1;
+}
+
+static int
+scan_row(struct exec *x, struct plan *p)
+{
+  for(;;){
+    while(p->next < p->nrows){
+      struct db_row *row = p->rows[p->next++];
+      int r = matches(x->c, x->st, row);
+      if(r < 0)
+        return -1;
+      if(r){
+        x->row = row;
+        return 1;
+      }
+    }
+    int r = scan_fetch(x, p);
+    if(r <= 0)
+      return r;
+  }
 }
 
 // Lock a row that the scan found.  It may have changed since; 1 if it is still
@@ -173,7 +145,7 @@ lock_match(struct database *db, struct transaction *tx, struct statement *st,
   return r <= 0 ? r : matches(c, st, *row);
 }
 
-// ---- SELECT ----
+// ---- Sort ----
 
 struct sort_state {
   struct statement *st;
@@ -280,83 +252,156 @@ count_argument(struct context *c, struct expr *e, char *name, uint64 *out)
   return 0;
 }
 
-static int
-execute_select(struct database *db, struct transaction *tx, struct statement *st,
-               struct context *c, row_sink sink, void *arg)
-{
-  struct rowset rows = { 0 };
-  uint64 limit = ~0UL, offset = 0;
-  int sent = 0;
-  if(count_argument(c, st->limit, "LIMIT", &limit) < 0 ||
-     count_argument(c, st->offset, "OFFSET", &offset) < 0)
-    return -1;
-  if(st->table_name == 0){
-    struct value v = { TYPE_BOOL, 0, 0, { 1 }, 0 };
-    if(st->where && evaluate(c, st->where, &v) < 0)
-      return -1;
-    rows.count = !v.null && v.number;
-  } else if(scan(db, tx, st, c, &rows) < 0)
-    return -1;
+// ---- the nodes ----
 
-  if(st->naggregates){
-    struct value results[MAX_AGGREGATES];
-    uint64 counts[MAX_AGGREGATES] = { 0 };
-    memset(results, 0, sizeof(results));
-    for(uint i = 0; i < st->naggregates; i++){
-      results[i].type = st->aggregates[i]->type;
-      results[i].null = st->aggregates[i]->op != 'c';
+// Sort: fetch every row, then give them out in order.
+static int
+sort_next(struct exec *x, struct plan *p)
+{
+  struct statement *st = x->st;
+  if(!p->started){
+    uint size = 0;
+    int r;
+    p->started = 1;
+    while((r = next_row(x, p->child)) > 0){
+      if(p->nrows == size){
+        size = size * 2 + 64;
+        struct db_row **rows = palloc(size * sizeof(*rows));
+        if(rows == 0)
+          return -1;
+        memmove(rows, p->rows, p->nrows * sizeof(*rows));
+        p->rows = rows;
+      }
+      p->rows[p->nrows++] = x->row;
     }
-    for(uint i = 0; i < rows.count; i++){
-      if(st->table_name)
-        row_decode(&st->table, rows.rows[i], c->columns);
-      if(aggregate(c, st, results, counts) < 0)
+    if(r < 0)
+      return -1;
+    if(p->nrows > 1){
+      struct sort_state s = { st, palloc(p->nrows * st->norder *
+                                         sizeof(struct value)) };
+      if(s.keys == 0)
+        return -1;
+      for(uint i = 0; i < p->nrows; i++){
+        row_decode(&st->table, p->rows[i], x->c->columns);
+        for(uint j = 0; j < st->norder; j++)
+          if(evaluate(x->c, st->order[j].expr, &s.keys[i * st->norder + j]) < 0)
+            return -1;
+      }
+      if((p->order = sort_rows(&s, p->nrows)) == 0)
         return -1;
     }
-    for(uint i = 0; i < st->naggregates; i++)
-      if(st->aggregates[i]->op == 'v' && counts[i]){
-        struct value n = { TYPE_INT8, 0, 0, { counts[i] }, 0 };
-        if(value_cast(&n, results[i].type, &n) < 0 ||
-           arithmetic('/', &results[i], &n, &results[i]) < 0)
-          return -1;
-      }
-    c->aggregates = results;
-    int r = offset == 0 && limit > 0 ? emit(c, st, sink, arg) : 0;
-    c->aggregates = 0;
-    return r < 0 ? -1 : offset == 0 && limit > 0;
   }
+  if(p->next == p->nrows)
+    return 0;
+  x->row = p->rows[p->order ? p->order[p->next] : p->next];
+  p->next++;
+  row_decode(&st->table, x->row, x->c->columns);
+  return 1;
+}
 
-  uint *order = 0;
-  if(st->norder && rows.count > 1){
-    struct sort_state s = { st, palloc(rows.count * st->norder *
-                                       sizeof(struct value)) };
-    if(s.keys == 0)
+// Aggregate: all rows in, one row out.
+static int
+aggregate_next(struct exec *x, struct plan *p)
+{
+  struct statement *st = x->st;
+  uint64 counts[MAX_AGGREGATES] = { 0 };
+  int r;
+  if(p->done)
+    return 0;
+  p->done = 1;
+  if((p->results = palloc(MAX_AGGREGATES * sizeof(struct value))) == 0)
+    return -1;
+  for(uint i = 0; i < st->naggregates; i++){
+    p->results[i].type = st->aggregates[i]->type;
+    p->results[i].null = st->aggregates[i]->op != 'c';
+  }
+  while((r = next_row(x, p->child)) > 0)
+    if(aggregate(x->c, st, p->results, counts) < 0)
       return -1;
-    for(uint i = 0; i < rows.count; i++){
-      row_decode(&st->table, rows.rows[i], c->columns);
-      for(uint j = 0; j < st->norder; j++)
-        if(evaluate(c, st->order[j].expr, &s.keys[i * st->norder + j]) < 0)
-          return -1;
+  if(r < 0)
+    return -1;
+  for(uint i = 0; i < st->naggregates; i++)
+    if(st->aggregates[i]->op == 'v' && counts[i]){
+      struct value n = { TYPE_INT8, 0, 0, { counts[i] }, 0 };
+      if(value_cast(&n, p->results[i].type, &n) < 0 ||
+         arithmetic('/', &p->results[i], &n, &p->results[i]) < 0)
+        return -1;
     }
-    if((order = sort_rows(&s, rows.count)) == 0)
+  x->c->aggregates = p->results;
+  x->row = 0;
+  return 1;
+}
+
+// Limit: drop the first rows, and stop asking once enough have gone out.
+static int
+limit_next(struct exec *x, struct plan *p)
+{
+  int r;
+  if(!p->started){
+    p->started = 1;
+    p->left = ~0UL;
+    if(count_argument(x->c, x->st->limit, "LIMIT", &p->left) < 0 ||
+       count_argument(x->c, x->st->offset, "OFFSET", &p->skip) < 0)
       return -1;
   }
-  for(uint64 i = offset; i < rows.count && (uint64)sent < limit; i++){
-    if(st->table_name){
-      struct db_row *row = rows.rows[order ? order[i] : i];
-      if(st->for_update){
-        int r = lock_match(db, tx, st, c, &row);
-        if(r < 0)
-          return -1;
-        if(r == 0)
-          continue;
-      } else
-        row_decode(&st->table, row, c->columns);
+  if(p->left == 0)
+    return 0;
+  for(; p->skip; p->skip--)
+    if((r = next_row(x, p->child)) <= 0){
+      p->left = 0;
+      return r;
     }
-    if(emit(c, st, sink, arg) < 0)
+  if((r = next_row(x, p->child)) > 0)
+    p->left--;
+  else
+    p->left = 0;
+  return r;
+}
+
+// 1: the node's next row is there.  0: it has no more.
+static int
+next_row(struct exec *x, struct plan *p)
+{
+  struct value v = { TYPE_BOOL, 0, 0, { 1 }, 0 };
+  int r;
+  switch(p->kind){
+  case P_RESULT:                  // one row, unless WHERE says no
+    if(p->done)
+      return 0;
+    p->done = 1;
+    x->row = 0;
+    if(x->st->where && evaluate(x->c, x->st->where, &v) < 0)
+      return -1;
+    return !v.null && v.number;
+  case P_SCAN:
+    return scan_row(x, p);
+  case P_LOCK_ROWS:               // a row may be gone by the time it is locked
+    while((r = next_row(x, p->child)) > 0)
+      if((r = lock_match(x->db, x->tx, x->st, x->c, &x->row)) != 0)
+        break;
+    return r;
+  case P_SORT:
+    return sort_next(x, p);
+  case P_AGGREGATE:
+    return aggregate_next(x, p);
+  case P_LIMIT:
+    return limit_next(x, p);
+  default:
+    return fail("XX000", "this plan node gives no rows");
+  }
+}
+
+static int
+execute_select(struct exec *x, struct plan *plan, row_sink sink, void *arg)
+{
+  int sent = 0, r;
+  while((r = next_row(x, plan)) > 0){
+    if(emit(x->c, x->st, sink, arg) < 0)
       return -1;
     sent++;
   }
-  return sent;
+  x->c->aggregates = 0;
+  return r < 0 ? -1 : sent;
 }
 
 // ---- changes ----
@@ -414,20 +459,21 @@ execute_insert(struct database *db, struct transaction *tx, struct statement *st
   return count;
 }
 
+// Update, Delete: the node below finds the rows.
 static int
-execute_change(struct database *db, struct transaction *tx, struct statement *st,
-               struct context *c)
+execute_change(struct exec *x, struct plan *plan)
 {
+  struct database *db = x->db;
+  struct transaction *tx = x->tx;
+  struct statement *st = x->st;
+  struct context *c = x->c;
   struct table_def *t = &st->table;
   struct value values[MAX_COLUMNS];
-  struct rowset rows;
-  int count = 0;
+  int count = 0, more;
   if(tx->read_only)
     return fail("25006", "cannot change rows in a read-only transaction");
-  if(scan(db, tx, st, c, &rows) < 0)
-    return -1;
-  for(uint i = 0; i < rows.count; i++){
-    struct db_row *row = rows.rows[i], *new;
+  while((more = next_row(x, plan->child)) > 0){
+    struct db_row *row = x->row, *new;
     int r = lock_match(db, tx, st, c, &row);
     if(r < 0)
       return -1;
@@ -457,7 +503,7 @@ execute_change(struct database *db, struct transaction *tx, struct statement *st
               heap_change(db, OP_PUT, new) < 0)
       return -1;
   }
-  return count;
+  return more < 0 ? -1 : count;
 }
 
 int
@@ -466,16 +512,20 @@ execute(struct database *db, struct transaction *tx, struct statement *st,
 {
   struct value columns[MAX_COLUMNS];
   struct context c = { params, columns, 0 };
+  struct exec x = { db, tx, st, &c, 0 };
+  struct plan *plan;
   tx->changing = st->kind != S_SELECT || st->for_update;
+  if(st->kind != S_SELECT && st->kind != S_INSERT && st->kind != S_UPDATE &&
+     st->kind != S_DELETE)
+    return fail("XX000", "not a query");
+  if(plan_statement(st, params, &plan) < 0)
+    return -1;
   switch(st->kind){
   case S_SELECT:
-    return execute_select(db, tx, st, &c, sink, arg);
+    return execute_select(&x, plan, sink, arg);
   case S_INSERT:
     return execute_insert(db, tx, st, &c);
-  case S_UPDATE:
-  case S_DELETE:
-    return execute_change(db, tx, st, &c);
   default:
-    return fail("XX000", "not a query");
+    return execute_change(&x, plan);
   }
 }

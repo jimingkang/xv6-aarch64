@@ -14,8 +14,13 @@ run_query(struct statement *st, struct params *params, struct prepared *portal,
       return -1;
     if(describe)
       send_row_description(st, 0);
-    if(send_row(&out, &st->targets[0].expr->value, 1) < 0)
-      return -1;
+    for(uint i = 0; i < plan_nlines; i++){
+      struct value *line = &st->targets[0].expr->value;
+      line->text = plan_lines[i];
+      line->length = strlen(plan_lines[i]);
+      if(send_row(&out, line, 1) < 0)
+        return -1;
+    }
     strcpy(tag, "EXPLAIN");
     return tx->block || !last ? 0 : commit();
   }

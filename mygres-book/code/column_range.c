@@ -1,21 +1,18 @@
 static int
-column_range(struct context *c, struct expr *e, int column,
-             struct key_range *range)
+column_ranges(struct context *c, struct expr *e, int column,
+              struct range_set *out)
 {
-  range->lo = 0;
-  range->hi = ~0UL;
+  out->n = 1;
+  out->s[0].lo = 0;
+  out->s[0].hi = ~0UL;
   if(e == 0 || e->kind != E_BINARY)
     return 0;
   if(e->op == OPERATOR_AND || e->op == OPERATOR_OR){
-    struct key_range a, b;
-    if(column_range(c, e->left, column, &a) < 0 ||
-       column_range(c, e->right, column, &b) < 0)
+    struct range_set *right = palloc(sizeof(*right));
+    if(right == 0 || column_ranges(c, e->left, column, out) < 0 ||
+       column_ranges(c, e->right, column, right) < 0)
       return -1;
-    int and = e->op == OPERATOR_AND;
-    if(!and && (a.lo > a.hi || b.lo > b.hi))
-      b = a = a.lo > a.hi ? b : a;              // one side is never true
-    range->lo = (a.lo > b.lo) == and ? a.lo : b.lo;
-    range->hi = (a.hi < b.hi) == and ? a.hi : b.hi;
+    combine_ranges(out, right, e->op == OPERATOR_AND);
     return 0;
   }
   struct expr *other = e->right;
@@ -36,13 +33,12 @@ column_range(struct context *c, struct expr *e, int column,
   uint64 key = v.null ? 0 : value_key(&v);
   int exact = type_is_key(other->type);         // no other value has this key
   if(v.null || (exact && ((op == '<' && key == 0) || (op == '>' && key == ~0UL)))){
-    range->lo = 1;                // no key at all
-    range->hi = 0;
+    out->n = 0;                   // no key at all
     return 0;
   }
   if(op == '=' || op == T_GE || op == '>')
-    range->lo = key + (exact && op == '>');
+    out->s[0].lo = key + (exact && op == '>');
   if(op == '=' || op == T_LE || op == '<')
-    range->hi = key - (exact && op == '<');
+    out->s[0].hi = key - (exact && op == '<');
   return 0;
 }

@@ -344,9 +344,14 @@ remember_read(struct transaction *tx, struct key_range *range)
 //
 // A transaction always sees its own changes on top.  The lock is dropped now and
 // then; the snapshot keeps the result consistent.
+//
+// A range of row keys can be read in pieces, for a statement that may not want
+// all of it: after about max rows the scan stops, and returns 1 with the key to go
+// on from in *resume.  What it returns then is complete for the keys before that.
 int
-heap_scan(struct database *db, struct transaction *tx, struct key_range *range,
-          struct rowset *out)
+heap_scan_some(struct database *db, struct transaction *tx,
+               struct key_range *range, uint64 max, struct rowset *out,
+               uint64 *resume)
 {
   static struct staged_tx staged;
   enum { BATCH = 128 };
@@ -355,7 +360,8 @@ heap_scan(struct database *db, struct transaction *tx, struct key_range *range,
   struct bt_key key = { range->table, range->column, range->lo, 0 };
   int single = range->lo == range->hi && range->column == 0;
   uint bytes = single ? PAGE_SIZE : 3 * PAGE_SIZE;
-  int more = range->lo <= range->hi, changed = 0;
+  int more = range->lo <= range->hi, changed = 0, stopped = 0;
+  struct key_range part = *range; // what has been looked at
 
   memset(out, 0, sizeof(*out));
   if(tx->isolation == ISO_SERIALIZABLE && more)
@@ -390,6 +396,12 @@ heap_scan(struct database *db, struct transaction *tx, struct key_range *range,
         key.sub = 0;
         more = ++key.key != 0;
       }
+      if(more && range->column == 0 && out->count >= max){
+        part.hi = key.key - 1;
+        *resume = key.key;
+        stopped = 1;
+        more = 0;
+      }
     }
     changed = t->last_txid > snapshot;
     if(single){
@@ -417,7 +429,7 @@ heap_scan(struct database *db, struct transaction *tx, struct key_range *range,
       for(uint i = 0; i < BATCH && n < s->undo_head && out->left >= PAGE_SIZE;
           i++, n = undo_next(s, n)){
         struct db_row *row = undo_visible(s, n, snapshot);
-        if(row && in_range(range, row->table, row->key))
+        if(row && in_range(&part, row->table, row->key))
           out->rows[out->count++] = rowset_copy(out, row);
       }
       more = n < s->undo_head;
@@ -447,11 +459,19 @@ heap_scan(struct database *db, struct transaction *tx, struct key_range *range,
     shared_unlock(&s->lock);
     for(uint i = 0; i < staged.nops; i++)
       if(staged.ops[i].column == 0 &&
-         in_range(range, staged.ops[i].table, staged.ops[i].key) &&
+         in_range(&part, staged.ops[i].table, staged.ops[i].key) &&
          overlay(out, &staged, &staged.ops[i]) < 0)
         return -1;
   }
-  return 0;
+  return stopped;
+}
+
+int
+heap_scan(struct database *db, struct transaction *tx, struct key_range *range,
+          struct rowset *out)
+{
+  uint64 resume;
+  return heap_scan_some(db, tx, range, ~0UL, out, &resume);
 }
 
 // ---- changing ----

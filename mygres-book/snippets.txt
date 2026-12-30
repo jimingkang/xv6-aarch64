@@ -27,9 +27,14 @@ decide | parser/analyze.c
 evaluate_head | executor/expr.c | evaluate> >> if(e->left && evaluate +1
 evaluate_logic | executor/expr.c | // One side can decide alone >> return 0
 arithmetic | executor/expr.c
-column_range | executor/executor.c
-plan_range | executor/executor.c
-scan | executor/executor.c
+column_range | optimizer/planner.c | column_ranges
+combine_ranges | optimizer/planner.c
+plan_statement | optimizer/planner.c
+plan_range | optimizer/planner.c | plan_scan
+scan | executor/executor.c | scan_row
+scan_fetch | executor/executor.c
+next_row | executor/executor.c
+limit_next | executor/executor.c
 sort_rows | executor/executor.c
 aggregate | executor/executor.c
 insert_values | executor/executor.c
@@ -59,13 +64,13 @@ heap_change | access/heap.c
 snapshot_take | storage/procarray.c
 undo_push | storage/procarray.c
 undo_visible | storage/procarray.c
-heap_scan_loop | access/heap.c | heap_scan>for(uint i = 0; more >> more = ++key.key +2
+heap_scan_loop | access/heap.c | heap_scan_some>for(uint i = 0; more >> stopped = 1 +3
 index_change | access/index.c
 index_lock | access/index.c
 lock_value | access/index.c
 lock_catalog | catalog/catalog.c
 load_heap | access/xlog.c
-heap_scan_undo | access/heap.c | heap_scan>uint sorted >> if(merge_rows +1
+heap_scan_undo | access/heap.c | heap_scan_some>uint sorted >> if(merge_rows +1
 tx_statement_start | access/xact.c
 heap_lock_conflict | access/heap.c | heap_lock>if(tx_check(s, tx) < 0 || lock_acquire >> op = staged_add +1
 reads_changed | access/xact.c

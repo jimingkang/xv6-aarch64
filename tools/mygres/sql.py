@@ -433,4 +433,90 @@ def garbage(a, b):
     check("alive", a.q("SELECT 1"), [["1"]])
 
 
-TESTS = (expressions, types, tables, indexes, long_rows, index_model, row_model, prepared, garbage)
+def plans(a, b):
+    """The plan tree: what EXPLAIN shows, and that every shape of plan gives the right rows."""
+    check("table", a.tagged("CREATE TABLE p (id int PRIMARY KEY, grp int, name text)"), "CREATE TABLE")
+    check("index", a.tagged("CREATE INDEX ON p (grp)"), "CREATE INDEX")
+    rnd = random.Random(7)
+    ids, model = rnd.sample(range(1, 2000), 400), {}
+    for i in range(0, 400, 50):
+        rows = [(k, k % 7, "n%03d" % (k * 31 % 1000)) for k in ids[i:i + 50]]
+        model.update({r[0]: r for r in rows})
+        a.q("INSERT INTO p VALUES " + ", ".join("(%d, %d, '%s')" % r for r in rows))
+    scan, index, pkey = "Seq Scan on p", "Index Scan using p_grp_idx on p", "Index Scan using p_pkey on p"
+    for sql, want in (
+            ("SELECT 1", ["Result"]), ("SELECT 1 LIMIT 1", ["Limit", "Result"]),
+            ("SELECT * FROM p", [scan]), ("SELECT * FROM p LIMIT 3", ["Limit", scan]),
+            ("SELECT * FROM p ORDER BY id", [scan]), ("SELECT * FROM p ORDER BY id::bigint, name", [scan]),
+            ("SELECT * FROM p ORDER BY id DESC", ["Sort", scan]), ("SELECT * FROM p ORDER BY name, id", ["Sort", scan]),
+            ("SELECT * FROM p WHERE grp = 3 ORDER BY name LIMIT 2 OFFSET 1", ["Limit", "Sort", index]),
+            ("SELECT * FROM p WHERE grp IN (1, 5) ORDER BY id", [index]),
+            ("SELECT count(*) FROM p WHERE id IN (5, 900)", ["Aggregate", pkey]),
+            ("SELECT max(id) FROM p LIMIT 1", ["Limit", "Aggregate", scan]),
+            ("SELECT * FROM p WHERE id < 9 ORDER BY grp FOR UPDATE", ["LockRows", "Sort", pkey]),
+            ("SELECT * FROM p WHERE id < 9 LIMIT 1 FOR UPDATE", ["Limit", "LockRows", pkey]),
+            ("UPDATE p SET grp = 1 WHERE id = 3", ["Update on p", pkey]), ("DELETE FROM p", ["Delete on p", scan])):
+        lines = ["%s%s%s" % (" " * (6 * i - 4) if i else "", "->  " if i else "", node) for i, node in enumerate(want)]
+        check("EXPLAIN " + sql, [r[0] for r in a.q("EXPLAIN " + sql)], lines)
+
+    def where():
+        x, y = sorted(rnd.sample(range(0, 2001), 2))
+        some = rnd.sample(ids, rnd.randint(1, 5)) + rnd.sample(range(1, 2000), 2)
+        g, h = rnd.sample(range(-1, 8), 2)
+        return rnd.choice((
+            ("", lambda r: True),
+            ("id IN (%s)" % ", ".join(map(str, some)), lambda r: r[0] in some),
+            ("id < %d OR id > %d" % (x, y), lambda r: r[0] < x or r[0] > y),
+            ("id >= %d AND id <= %d AND grp <> %d" % (x, y, g), lambda r: x <= r[0] <= y and r[1] != g),
+            ("grp = %d" % g, lambda r: r[1] == g),
+            ("grp IN (%d, %d)" % (g, h), lambda r: r[1] in (g, h)),
+            ("grp IN (%d, %d) AND id > %d" % (g, h, x), lambda r: r[1] in (g, h) and r[0] > x),
+            ("id IN (%s) OR grp = %d" % (", ".join(map(str, some)), g), lambda r: r[0] in some or r[1] == g),
+            ("(id = %d OR id BETWEEN %d AND %d) AND id IN (%s)" % (some[0], x, y, ", ".join(map(str, some))),
+             lambda r: (r[0] == some[0] or x <= r[0] <= y) and r[0] in some),
+            ("id > %d AND id < %d" % (y, x), lambda r: False)))
+
+    orders = (("", lambda r: r[0]), ("ORDER BY id", lambda r: r[0]), ("ORDER BY id DESC", lambda r: -r[0]),
+              ("ORDER BY name, id", lambda r: (r[2], r[0])), ("ORDER BY grp DESC, id", lambda r: (-r[1], r[0])))
+
+    def query(s, rows):
+        (cond, test), (order, key) = where(), rnd.choice(orders)
+        limit, offset = rnd.choice((None, 0, 1, 3, 70, 500)), rnd.choice((None, None, 0, 2, 100))
+        sql = "SELECT * FROM p%s %s%s%s" % (" WHERE " + cond if cond else "", order,
+                                           "" if limit is None else " LIMIT %d" % limit, "" if offset is None else " OFFSET %d" % offset)
+        want = sorted((r for r in rows.values() if test(r)), key=key)[offset or 0:]
+        check(sql, s.q(sql), [[str(v) for v in r] for r in (want if limit is None else want[:limit])])
+        if not order and limit is None and offset is None:
+            check("count: " + cond, s.q("SELECT count(*), min(id), max(id) FROM p" + (" WHERE " + cond if cond else "")),
+                  [[str(len(want))] + ([str(want[0][0]), str(want[-1][0])] if want else [None, None])])
+
+    for _ in range(150):
+        query(a, model)
+    # A snapshot that is read in pieces, while the rows change underneath.
+    check("snapshot", (b.q("BEGIN ISOLATION LEVEL REPEATABLE READ"), b.q("SELECT count(*) FROM p")), ([], [["400"]]))
+    old, keys = dict(model), sorted(model)
+    for i in range(0, 400, 40):
+        gone, moved = keys[i:i + 40:4], keys[i + 1:i + 40:4]
+        a.q("DELETE FROM p WHERE id IN (%s)" % ", ".join(map(str, gone)))
+        a.q("UPDATE p SET grp = grp + 1, name = name || 'x' WHERE id IN (%s)" % ", ".join(map(str, moved)))
+        a.q("INSERT INTO p VALUES " + ", ".join("(%d, 9, 'new')" % (k + 2000) for k in gone))
+        for k in gone:
+            del model[k]
+            model[k + 2000] = (k + 2000, 9, "new")
+        for k in moved:
+            model[k] = (k, model[k][1] + 1, model[k][2] + "x")
+    for _ in range(60):
+        query(b, old)
+        query(a, model)
+    check("snapshot ends", (b.q("COMMIT"), b.q("SELECT count(*) FROM p")), ([], [["400"]]))
+    # Rows that an UPDATE moves must not be updated again when it comes to their new place.
+    low = sorted(model)[:5]
+    check("moved once", a.tagged("UPDATE p SET id = id + 5000 WHERE id IN (%s) OR id > 5000" % ", ".join(map(str, low))), "UPDATE 5")
+    check("where to", a.q("SELECT id FROM p WHERE id > 5000"), [[str(k + 5000)] for k in low])
+    check("locked through LIMIT", (a.q("BEGIN"), a.q("SELECT id FROM p ORDER BY id LIMIT 2 OFFSET 1 FOR UPDATE"),
+                                   b.start("UPDATE p SET grp = 0 WHERE id = %d" % sorted(model)[7]), b.waits(), a.q("COMMIT"), b.reply()),
+          ([], [[str(k)] for k in sorted(model)[6:8]], None, True, [], []))
+    check("drop", a.tagged("DROP TABLE p"), "DROP TABLE")
+
+
+TESTS = (expressions, types, tables, indexes, plans, long_rows, index_model, row_model, prepared, garbage)

@@ -691,6 +691,9 @@ struct db_row *heap_next(struct shm_state *s, uint32 table, uint64 *key,
 int heap_verify(struct shm_state *s, uint64 *rows);
 int heap_scan(struct database *db, struct transaction *tx,
               struct key_range *range, struct rowset *out);
+int heap_scan_some(struct database *db, struct transaction *tx,
+                   struct key_range *range, uint64 max, struct rowset *out,
+                   uint64 *resume);
 int heap_lock(struct database *db, struct transaction *tx, uint32 table,
               uint64 key, struct db_row **row);
 int heap_change(struct database *db, uint32 type, struct db_row *row);

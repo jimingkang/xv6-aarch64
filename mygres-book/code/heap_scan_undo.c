@@ -14,7 +14,7 @@ if(changed){
     for(uint i = 0; i < BATCH && n < s->undo_head && out->left >= PAGE_SIZE;
         i++, n = undo_next(s, n)){
       struct db_row *row = undo_visible(s, n, snapshot);
-      if(row && in_range(range, row->table, row->key))
+      if(row && in_range(&part, row->table, row->key))
         out->rows[out->count++] = rowset_copy(out, row);
     }
     more = n < s->undo_head;

@@ -208,14 +208,68 @@ int parse_statement(struct scanner *sc, struct statement *st);
 int syntax_error(struct scanner *sc);
 int analyze(struct database *db, struct statement *st, struct params *params);
 
-// ---- executor/ ----
-
 // What an expression is evaluated against.
 struct context {
   struct params *params;
   struct value *columns;
   struct value *aggregates;
 };
+
+// ---- optimizer/ ----
+
+// A plan is a tree of nodes.  Each node hands rows to the one above it, one row
+// per call, and asks the one below it for rows when it needs some: the iterator
+// model of PostgreSQL's executor.  Which nodes there are and how they are stacked
+// is decided once, before the first row, by the planner.
+//
+//   Limit            stops asking after so many rows
+//   LockRows         SELECT ... FOR UPDATE
+//   Sort             has to see every row before it gives the first
+//   Aggregate        count(*) and the like: all rows in, one row out
+//   Seq Scan         reads the table
+//   Index Scan       reads the ranges of an index that the condition allows
+//   Result           one row from nothing: SELECT without FROM
+//   Insert, Update, Delete
+enum plan_kind {
+  P_RESULT, P_SCAN, P_LOCK_ROWS, P_AGGREGATE, P_SORT, P_LIMIT, P_MODIFY,
+};
+
+#define MAX_RANGES 40U            /* as many as an IN list can have values */
+
+struct span {
+  uint64 lo, hi;                  // both included
+};
+
+struct plan {
+  enum plan_kind kind;
+  struct plan *child;
+
+  // P_SCAN: where to look.  The condition is still checked for every row.
+  uint32 table;
+  uint32 column;                  // 0: keys of rows; else values in an index
+  uint nspans;                    // ascending and apart; 0: no row can match
+  struct span spans[MAX_RANGES];
+  int first_rows;                 // whoever asks may stop early: read in pieces
+
+  // What the executor keeps while the plan runs.  PostgreSQL has a second tree
+  // for this, the PlanState nodes, because it may run one plan many times.
+  int started, done;
+  uint span;                      // P_SCAN: the one being read
+  uint64 resume;                  //   and the key to go on from
+  uint64 piece;                   //   rows to ask for next
+  struct db_row **rows;           // P_SCAN, P_SORT: rows fetched
+  uint nrows, next;
+  uint *order;                    // P_SORT: row numbers, sorted
+  uint64 skip, left;              // P_LIMIT: rows still to drop, and to give
+  struct value *results;          // P_AGGREGATE
+};
+
+int plan_statement(struct statement *st, struct params *params,
+                   struct plan **plan);
+uint explain_plan(struct statement *st, struct plan *plan, char **lines,
+                  uint max);
+
+// ---- executor/ ----
 
 int evaluate(struct context *c, struct expr *e, struct value *out);
 int arithmetic(int op, struct value *a, struct value *b, struct value *out);
@@ -224,8 +278,6 @@ int arithmetic(int op, struct value *a, struct value *b, struct value *out);
 typedef int (*row_sink)(void *arg, struct value *values, uint count);
 
 // Returns the number of rows returned or changed, or -1.
-int explain_scan(struct database *db, struct statement *st, struct params *params,
-                 char *out, uint size);
 int execute(struct database *db, struct transaction *tx, struct statement *st,
             struct params *params, row_sink sink, void *arg);
 

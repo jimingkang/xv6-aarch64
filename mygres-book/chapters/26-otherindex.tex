@@ -61,6 +61,6 @@ mygres 的唯一值锁用到了同样的想法：\code{value_hash()} 把任意�
 拿不准就用 B-tree。
 
 \begin{problemset}
-  \item 在 mygres 中实现哈希索引，最省事的办法是什么？提示：条目里的键换成 \code{value_hash()}，仍然放在 B-tree 里。\code{column_range()} 要怎样改？
+  \item 在 mygres 中实现哈希索引，最省事的办法是什么？提示：条目里的键换成 \code{value_hash()}，仍然放在 B-tree 里。\code{column_ranges()} 要怎样改？
   \item mygres 的行按空位存放，物理顺序和主键无关。BRIN 对它有用吗？
 \end{problemset}

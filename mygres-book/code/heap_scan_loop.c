@@ -13,4 +13,10 @@ for(uint i = 0; more && i < BATCH && out->left >= PAGE_SIZE; i++){
     key.sub = 0;
     more = ++key.key != 0;
   }
+  if(more && range->column == 0 && out->count >= max){
+    part.hi = key.key - 1;
+    *resume = key.key;
+    stopped = 1;
+    more = 0;
+  }
 }

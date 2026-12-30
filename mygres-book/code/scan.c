@@ -1,19 +1,19 @@
 static int
-scan(struct database *db, struct transaction *tx, struct statement *st,
-     struct context *c, struct rowset *rows)
+scan_row(struct exec *x, struct plan *p)
 {
-  struct key_range range;
-  if(plan_range(c, &st->table, st->where, &range) < 0 ||
-     heap_scan(db, tx, &range, rows) < 0)
-    return -1;
-  uint kept = 0;
-  for(uint i = 0; i < rows->count; i++){
-    int r = matches(c, st, rows->rows[i]);
-    if(r < 0)
-      return -1;
-    if(r)
-      rows->rows[kept++] = rows->rows[i];
+  for(;;){
+    while(p->next < p->nrows){
+      struct db_row *row = p->rows[p->next++];
+      int r = matches(x->c, x->st, row);
+      if(r < 0)
+        return -1;
+      if(r){
+        x->row = row;
+        return 1;
+      }
+    }
+    int r = scan_fetch(x, p);
+    if(r <= 0)
+      return r;
   }
-  rows->count = kept;
-  return 0;
 }

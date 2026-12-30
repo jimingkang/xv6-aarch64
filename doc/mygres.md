@@ -17,7 +17,8 @@
 | `parser/` | `scan.c` | 词法：文本 → 记号 | `parser/scan.l` |
 | | `gram.c` | 语法：记号 → 语句 | `parser/gram.y` |
 | | `analyze.c` | 语义：找到表、列、函数，定类型 | `parser/analyze.c` |
-| `executor/` | `executor.c` | 执行 SELECT、INSERT、UPDATE、DELETE | `executor/` |
+| `optimizer/` | `planner.c` | 优化：选索引和范围，搭计划树；`EXPLAIN` 的输出 | `optimizer/plan/planner.c` |
+| `executor/` | `executor.c` | 执行计划：每个节点向下面的节点一行一行地要 | `executor/` |
 | | `expr.c` | 表达式求值 | `executor/execExpr*.c` |
 | `catalog/` | `catalog.c` | 系统表 `pg_class`、`pg_attribute`、`pg_index` | `catalog/` |
 | `access/` | `heap.c` | 按快照读行、锁行、改行 | `access/heap/` |
@@ -108,7 +109,7 @@ psql "host=<rpi-ip> port=5432 user=root dbname=mygres sslmode=disable"
 
 ```
 [backend 4]     simple_query              UPDATE users SET age = age + 1 WHERE id = 1
-[backend 4]       heap_scan               users: 1 rows from pages[], visible up to tx 2
+[backend 4]       heap_scan_some          users: 1 rows from pages[], visible up to tx 2
 [backend 4]       heap_lock               lock users id=1: new entry staged[4].ops[0]
 [backend 4]       heap_lock               row now: users (1, ann, 30, t), xmin=2
 [backend 4]       heap_change             staged[4].ops[0] = PUT users (1, ann, 31, t); pages[] unchanged
@@ -144,7 +145,7 @@ psql "host=<rpi-ip> port=5432 user=root dbname=mygres sslmode=disable"
 
 - 缩进表示调用的层次。`simple_query` 是收到的 SQL，`send_tag` 是给客户端的回复。
 - `heap_change` 只写进自己的暂存区；到 `apply_record` 才改内存里的页；到 `append_wal` 写完，事务才算提交。
-- 没有改动的事务不写日志记录，所以 `SELECT` 只有 `heap_scan` 一行。
+- 没有改动的事务不写日志记录，所以 `SELECT` 只有 `heap_scan_some` 一行。
 - 日志默认打在控制台上。要存成文件：`mygresd 4 > /mygres.log &`，再用 `cat /mygres.log` 看。文件会一直变大，看完就关掉。
 - 打开时提交会变慢（串口慢），测速度时要关掉。服务器重启后回到关闭。
 - 数据会原样出现在日志里，长的行只显示前面一部分。
@@ -200,7 +201,18 @@ DROP TABLE users;
 | 协议 | 简单查询（一次可发多条）、扩展查询、命名的预备语句、文本和二进制的参数与结果 |
 
 - 整数运算溢出、除以零、类型不符都报错，SQLSTATE 和 PostgreSQL 一致。`NULL` 按三值逻辑处理。
-- 主键或有索引的列上的条件（`=`、`<`、`BETWEEN`、`IN` 等）变成 B-tree 上的一段范围，只读这一段；其他条件逐行检查。`EXPLAIN` 显示选了哪个索引。没有统计信息，按条件的形状选择。
+- 主键或有索引的列上的条件（`=`、`<`、`BETWEEN`、`IN` 等）变成 B-tree 上的几段范围，只读这几段；其他条件逐行检查。`id IN (1, 1000)` 是两次点查，不是 1 到 1000 的一整段；最多 40 段，再多就合成一段。没有统计信息，按条件的形状选择。
+- 语句先变成一棵计划树（`Limit`、`LockRows`、`Sort`、`Aggregate`、`Seq Scan`/`Index Scan`、`Result`、`Update`/`Delete`），再执行；`EXPLAIN` 每个节点显示一行，格式同 PostgreSQL，没有代价和行数：
+
+  ```text
+  EXPLAIN SELECT * FROM users WHERE age > 60 ORDER BY name LIMIT 5;
+   Limit
+     ->  Sort
+           ->  Index Scan using users_age_idx on users
+  ```
+
+- 行总是按主键的顺序读出，所以 `ORDER BY 主键` 不排序。`LIMIT` 和扫描之间没有排序或聚合时，表是分段读的（64 行、256 行……），够数就停；走二级索引时仍然一次读完。
+- 和 PostgreSQL 一样，`FOR UPDATE` 在 `OFFSET` 之前：被 `OFFSET` 跳过的行也会加锁。
 - 不支持：JOIN、GROUP BY、子查询、DISTINCT、DEFAULT、外键、ALTER TABLE、多列索引、表达式索引、RETURNING、SAVEPOINT，也没有 `now()`、`interval`、`json` 和数组。用到时报错。
 - `CREATE` 和 `DROP`（表和索引）单独提交，不能放在 `BEGIN` 里。
 

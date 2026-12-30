@@ -5,6 +5,7 @@
   \item 同一条 SQL 可以有几种做法
   \item PostgreSQL 靠统计信息估算
   \item 没有统计信息时怎样选
+  \item 计划树：一个节点做一件事
   \item 用 EXPLAIN 看结果
   \item 语法树怎样影响计划
 \end{introduction}
@@ -30,7 +31,7 @@ mygres 没有统计信息，只看条件的\textbf{形状}：
 
 \src{plan_range}
 
-对主键和每个有索引的列，都算一次“满足条件的值落在哪个范围”，然后打分：
+对主键和每个有索引的列，都算一次“满足条件的值落在哪些范围”，然后打分。有几段范围时，按最差的一段算：
 
 \begin{center}
 \small
@@ -38,10 +39,11 @@ mygres 没有统计信息，只看条件的\textbf{形状}：
   \toprule
   分数 & 范围 & 例子 \\
   \midrule
-  5 & 空的，不可能有结果 & \code{id > 5 AND id < 3} \\
-  4 & 一个值 & \code{id = 5} \\
-  3 & 两端都有限制 & \code{age BETWEEN 20 AND 30} \\
-  2 & 一端有限制 & \code{age > 60} \\
+  10 & 空的，不可能有结果 & \code{id > 5 AND id < 3} \\
+  8 & 一个值 & \code{id = 5} \\
+  7 & 几个值 & \code{id IN (1, 5, 9)} \\
+  6 & 两端都有限制 & \code{age BETWEEN 20 AND 30} \\
+  4 & 一端有限制 & \code{age > 60} \\
   0 & 没有限制，全表扫描 & \code{age + 1 = 32} \\
   \bottomrule
 \end{tabular}
@@ -56,19 +58,61 @@ mygres 没有统计信息，只看条件的\textbf{形状}：
 
 \src{column_range}
 
-规则很少：
+结果不是一段范围，而是\textbf{一串}范围：从小到大排好，互不相连。规则很少：
 
 \begin{itemize}
   \item \code{id = 5} 得到 $[5, 5]$，\code{id > 5} 得到 $[6, \infty)$；
-  \item \code{AND} 取交集，\code{OR} 取能包住两边的最小范围；
+  \item \code{AND} 取交集，\code{OR} 取并集；
   \item 其他条件一律当作“全部”。
 \end{itemize}
 
+交集和并集都是把两串排好序的范围从头到尾走一遍：
+
+\src{combine_ranges}
+
+\code{id IN (1, 1000)} 在语法分析时已经写成 \code{id = 1 OR id = 1000}，这里得到 $[1,1]$ 和 $[1000,1000]$ 两段，只读两行。并集里相邻的两段会接成一段，所以 \code{id IN (1, 2, 3)} 是 $[1,3]$。
+
 例如 \code{id > 10 AND id < 20 AND name = 'ann'}，三个条件对 \code{id} 的范围是 $[11,\infty)$、$(-\infty,19]$ 和全部，交集是 $[11,19]$，只需读最多 9 行。
 
-最重要的一点是：\textbf{范围可以偏大，但绝不能偏小}。偏大只是多读几行，因为每一行之后还会用完整的条件再检查一遍；偏小就会漏掉本该返回的行，而且不报错。\code{id = 1 OR id = 1000} 得到 $[1,1000]$，多读了很多行，但结果正确。
+最重要的一点是：\textbf{范围可以偏大，但绝不能偏小}。偏大只是多读几行，因为每一行之后还会用完整的条件再检查一遍；偏小就会漏掉本该返回的行，而且不报错。一串最多 40 段；几个 \code{IN} 用 \code{OR} 连起来超过这个数时，就退成从最小到最大的一整段，多读了一些行，但结果正确。
 
 条件里的列必须单独站在一边。\code{age + 1 = 32} 虽然等价于 \code{age = 31}，但程序不会解方程，所以用不上索引。PostgreSQL 也一样，这是写 SQL 时值得记住的一点。
+
+\section{计划树}
+\label{sec:plantree}
+
+从哪里读只是计划的一半。读出来的行还可能要排序、聚合、加锁、截断。每一件事是一个\textbf{节点}，节点叠成一棵树，行从下往上流：
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+  \toprule
+  节点 & 做什么 \\
+  \midrule
+  \code{Limit} & 丢掉前几行，够数以后不再向下要 \\
+  \code{LockRows} & \code{FOR UPDATE}：给每一行加锁 \\
+  \code{Sort} & 看完所有的行，才能给出第一行 \\
+  \code{Aggregate} & \code{count(*)} 之类：进来所有的行，出去一行 \\
+  \code{Seq Scan}、\code{Index Scan} & 从表里读，并用完整的条件过滤 \\
+  \code{Result} & 没有 \code{FROM} 时，凭空给出一行 \\
+  \code{Insert}、\code{Update}、\code{Delete} & 修改下面的节点找到的行 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+mygres 只有一张表，所以树没有分叉，是从上到下的一串。搭这一串的函数就是整个优化器的入口：
+
+\src{plan_statement}
+
+除了“放哪些节点”，它还做了三个决定：
+
+\begin{itemize}
+  \item \textbf{省掉排序。}每次扫描给出的行都按行的键有序。\code{ORDER BY id} 要的正是这个顺序时，就不放 \code{Sort}。主键是唯一的，所以 \code{ORDER BY id, name} 里的 \code{name} 不起作用，同样省掉。
+  \item \textbf{可以只读开头。}\code{Limit} 和扫描之间没有 \code{Sort}、\code{Aggregate} 这种“要看完所有行”的节点时，扫描节点得到 \code{first_rows} 标记，改成一段一段地读（第~\ref{ch:executor} 章）。\code{SELECT * FROM t LIMIT 1} 因此不必读完整张表。
+  \item \textbf{修改之前先找全。}\code{UPDATE} 和 \code{DELETE} 下面的扫描总是一次读完。否则 \code{UPDATE t SET id = id + 100} 把一行移到后面，扫描走到那里又会遇到它，再加一次 100。这个问题有个名字，叫万圣节问题，因为它是在那一天被发现的。
+\end{itemize}
+
+PostgreSQL 的计划树和运行时的状态是两棵树（\code{Plan} 和 \code{PlanState}），因为一个计划可能被执行很多次。mygres 每次执行都重新计划，范围取决于参数的值，所以把状态直接放在 \code{struct plan} 里。
 
 \section{EXPLAIN}
 
@@ -84,10 +128,18 @@ EXPLAIN SELECT * FROM users WHERE name = 'u7';
 EXPLAIN SELECT * FROM users WHERE age + 1 = 32;
  Seq Scan on users
 EXPLAIN UPDATE users SET ok = false WHERE age > 60 AND id = 3;
- Index Scan using users_pkey on users
+ Update on users
+   ->  Index Scan using users_pkey on users
+EXPLAIN SELECT * FROM users WHERE age > 60 ORDER BY name LIMIT 5;
+ Limit
+   ->  Sort
+         ->  Index Scan using users_age_idx on users
+EXPLAIN SELECT * FROM users ORDER BY id LIMIT 5;
+ Limit
+   ->  Seq Scan on users
 \end{txtcode}
 
-格式和 PostgreSQL 的第一行相同，但没有代价和行数，因为没有估算过。
+每个节点一行，上面的节点向下面的要行。节点的名字和缩进与 PostgreSQL 相同，但没有代价和行数，因为没有估算过，也不显示每个节点用到的条件。
 
 \section{解析怎样影响计划}
 \label{sec:parseplan}
@@ -105,13 +157,13 @@ EXPLAIN UPDATE users SET ok = false WHERE age > 60 AND id = 3;
   \node[lab] at (-6,-17) {mygres};
   \node[box,text width=19mm] (e) at (18,-17) {\code{statement}\\\file{gram.c}};
   \node[box,text width=19mm] (f) at (46,-17) {填好列和类型\\\file{analyze.c}};
-  \node[box,text width=22mm] (g) at (74,-17) {一段范围\\\code{plan_range()}};
+  \node[box,text width=22mm] (g) at (74,-17) {计划树\\\file{planner.c}};
   \node[hbox,text width=19mm] (h) at (102,-17) {执行};
   \draw[arr] (e)--(f); \draw[arr] (f)--(g); \draw[arr] (g)--(h);
 \end{tikzpicture}
 \end{center}
 
-PostgreSQL 的优化器会生成一棵新的\textbf{计划树}，节点是“索引扫描”“排序”“连接”这样的动作。mygres 只有一张表，计划就是一段范围 \code{struct key_range}，执行器仍然直接使用语法树来计算条件。
+PostgreSQL 的优化器会生成一棵新的\textbf{计划树}，节点是“索引扫描”“排序”“连接”这样的动作。mygres 也生成计划树，只是没有分叉，节点里也不放表达式：过滤的条件、排序的键、输出的列，执行器仍然直接从语法树里取。
 
 所以树的形状不同，计划就可能不同，即使两条 SQL 的意思一样。\code{id} 是主键，\code{age} 有索引时：
 
@@ -134,16 +186,16 @@ PostgreSQL 的优化器会生成一棵新的\textbf{计划树}，节点是“索
 解析的三个环节都影响了计划：
 
 \begin{itemize}
-  \item \textbf{语法}决定树的形状。\code{age = 20 OR age = 30 AND id = 1} 里 \code{AND} 结合得更紧，所以 \code{id = 1} 只约束后一半，计划是 \code{age} 的索引 $[20,30]$。加上括号，写成 \code{(age = 20 OR age = 30) AND id = 1}，\code{id = 1} 约束全部，计划就变成主键 $[1,1]$。当然，这两条 SQL 的意思也不同。
-  \item \textbf{改写}让计划更简单。\code{column_range()} 里没有 \code{BETWEEN}，照样能算出它的范围。
+  \item \textbf{语法}决定树的形状。\code{age = 20 OR age = 30 AND id = 1} 里 \code{AND} 结合得更紧，所以 \code{id = 1} 只约束后一半，计划是 \code{age} 的索引上 20 和 30 两个值。加上括号，写成 \code{(age = 20 OR age = 30) AND id = 1}，\code{id = 1} 约束全部，计划就变成主键 $[1,1]$。当然，这两条 SQL 的意思也不同。
+  \item \textbf{改写}让计划更简单。\code{column_ranges()} 里没有 \code{BETWEEN} 和 \code{IN}，照样能算出它们的范围。
   \item \textbf{语义}决定类型。\code{id = 1.5} 要按 \code{numeric} 比较，于是 \code{id} 外面多了一层转换，不再是单独的列。索引是按整数排的，也就用不上了。
 \end{itemize}
 
 反过来，计划不影响解析。语法或语义有错，根本走不到计划这一步；加一个索引，语法树一点不变，只是计划可能换了。\code{EXPLAIN} 也是先完整地解析，再停在执行之前。
 
 \begin{problemset}
-  \item \code{column_range()} 没有处理 \code{NOT}。\code{NOT id < 5} 目前会扫描全表。加上它，并说明为什么 \code{NOT (id = 5)} 不能变成一个范围。
-  \item 让 \code{id IN (1, 1000)} 只读两行。提示：范围可以变成范围的列表。
+  \item \code{column_ranges()} 没有处理 \code{NOT}。\code{NOT id < 5} 目前会扫描全表。加上它。\code{NOT (id = 5)} 变成几段？它的分数应该是多少？
+  \item \code{ORDER BY id DESC} 仍然要排序。让扫描可以倒着走，省掉 \code{Sort}。B-tree 需要什么新的操作？
   \item \code{name LIKE 'an}\pcode{'} 可以变成索引上的一段。范围的两端是什么？
-  \item 给每张表记一个行数，给每个索引记一个“不同的值有几个”。怎样在提交时维护？用它们改进 \code{plan_range()}。
+  \item 给每张表记一个行数，给每个索引记一个“不同的值有几个”。怎样在提交时维护？用它们改进 \code{plan_scan()}。
 \end{problemset}

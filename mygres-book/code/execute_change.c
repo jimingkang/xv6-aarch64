@@ -1,17 +1,17 @@
 static int
-execute_change(struct database *db, struct transaction *tx, struct statement *st,
-               struct context *c)
+execute_change(struct exec *x, struct plan *plan)
 {
+  struct database *db = x->db;
+  struct transaction *tx = x->tx;
+  struct statement *st = x->st;
+  struct context *c = x->c;
   struct table_def *t = &st->table;
   struct value values[MAX_COLUMNS];
-  struct rowset rows;
-  int count = 0;
+  int count = 0, more;
   if(tx->read_only)
     return fail("25006", "cannot change rows in a read-only transaction");
-  if(scan(db, tx, st, c, &rows) < 0)
-    return -1;
-  for(uint i = 0; i < rows.count; i++){
-    struct db_row *row = rows.rows[i], *new;
+  while((more = next_row(x, plan->child)) > 0){
+    struct db_row *row = x->row, *new;
     int r = lock_match(db, tx, st, c, &row);
     if(r < 0)
       return -1;
@@ -41,5 +41,5 @@ execute_change(struct database *db, struct transaction *tx, struct statement *st
               heap_change(db, OP_PUT, new) < 0)
       return -1;
   }
-  return count;
+  return more < 0 ? -1 : count;
 }

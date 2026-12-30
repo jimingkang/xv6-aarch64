@@ -152,7 +152,7 @@ def trace():
     update = update[first:[f for f, _ in update].index("send_tag", first)]
     names = [f for i, (f, _) in enumerate(update) if i == 0 or f != update[i - 1][0]]
     check("functions", " ".join(names),
-          "simple_query heap_scan heap_lock heap_change tx_commit build_record wal_queue "
+          "simple_query heap_scan_some heap_lock heap_change tx_commit build_record wal_queue "
           "apply_record change_page apply_record lock_release_all wait_durable "
           "flush_group append_wal flush_group tx_commit")
     text = " ".join(t for _, t in update)
@@ -160,6 +160,33 @@ def trace():
         check(part, part in text, True)
     check("lock wait", "lock_wait" in log and "wake backend" in log, True)
     check("nothing after off", "SELECT * FROM traced" in log, False)
+
+
+def reads():
+    """How many rows a statement takes from the table: the plan decides."""
+    a = pg.Session()
+    a.q("CREATE TABLE big (id integer PRIMARY KEY, grp integer)")
+    for i in range(0, 600, 60):
+        a.q("INSERT INTO big VALUES " + ", ".join("(%d, %d)" % (k, k % 50) for k in range(i + 1, i + 61)))
+    a.q("CREATE INDEX ON big (grp)")
+    for sql, rows, want in (("SELECT * FROM big", 600, [600]), ("SELECT * FROM big LIMIT 1", 1, [64]),
+                            ("SELECT * FROM big ORDER BY id LIMIT 3 OFFSET 70", 3, [64, 256]),
+                            ("SELECT * FROM big WHERE grp = 7 LIMIT 2", 2, [12]),
+                            ("SELECT * FROM big WHERE id > 100 AND grp > 48 LIMIT 3", 3, [64, 256]),
+                            ("SELECT * FROM big ORDER BY grp LIMIT 1", 1, [600]),
+                            ("SELECT * FROM big WHERE id IN (1, 600, 300)", 3, [1, 1, 1]),
+                            ("SELECT * FROM big WHERE id IN (5, 6, 7, 500) OR id < 3", 6, [2, 3, 1]),
+                            ("SELECT * FROM big WHERE grp IN (3, 30) AND id < 200", 8, [12, 12]),
+                            ("SELECT count(*) FROM big WHERE id BETWEEN 10 AND 19 LIMIT 1", 1, [10]),
+                            ("UPDATE big SET grp = grp WHERE id IN (2, 599)", 0, [1, 1])):
+        size = os.path.getsize("server.log")
+        a.q("SET trace = on")
+        got = len(a.q(sql))
+        a.q("SET trace = off")
+        log = open("server.log").read()[size:]
+        check(sql, (got, [int(l.split("big: ")[1].split()[0]) for l in log.splitlines() if "rows from pages[]" in l]), (rows, want))
+    a.q("DROP TABLE big")
+    a.close()
 
 
 def login():
@@ -208,7 +235,7 @@ def main():
     try:
         run(isolation.TESTS + sql.TESTS)
         if local:
-            run((whole_server, rows_after_crash, one_process, backend, postmaster, timed_checkpoint, trace, login), sessions=False)
+            run((whole_server, rows_after_crash, one_process, backend, postmaster, timed_checkpoint, trace, reads, login), sessions=False)
     finally:
         if server:
             crash()
