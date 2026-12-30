@@ -210,6 +210,8 @@ typedef struct Node {
   struct Node *a, *b, *c, *d;
   Vec list;
   int newline;
+  Ty mty;                        // type found by gen_expr(), valid while
+  int mepoch;                    // mepoch == exprepoch
 } Node;
 
 static Node *
@@ -1233,6 +1235,7 @@ is_classname(Node *e)
 }
 
 static Ty gen_expr(Node *e);
+static Ty gen_expr1(Node *e);
 static void gen_stmt(Node *s);
 static void gen_cond(Node *e, int falselabel);
 
@@ -1483,8 +1486,32 @@ gen_bool_from_cond(Node *e)
   return mkty(TY_BOOL);
 }
 
+// Every expression goes through here.  The type of a node is remembered on
+// the node for as long as the outermost gen_expr() call lasts, and a dry run
+// that comes to the node again takes it from there.  Nothing is declared
+// inside an expression, so the type cannot change meanwhile.
+//
+// Without this the work doubles at each level of a + b + c ...: '+' types
+// both operands with typeof_expr() to tell addition from concatenation, and
+// then generates them, which in a dry run types them once more.  The same
+// goes for the arguments of nested `new` (pick_ctor) and for x.length.
+static int exprdepth, exprepoch;
+
 static Ty
 gen_expr(Node *e)
+{
+  if(exprdepth == 0) exprepoch++;
+  if(dry && e->mepoch == exprepoch) return e->mty;
+  exprdepth++;
+  Ty t = gen_expr1(e);
+  exprdepth--;
+  e->mty = t;
+  e->mepoch = exprepoch;
+  return t;
+}
+
+static Ty
+gen_expr1(Node *e)
 {
   Ty t, u;
   switch(e->kind){
