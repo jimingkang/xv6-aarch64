@@ -100,6 +100,7 @@ typedef long int64;
 #define OP_LOCK      0U           /* row locked, not changed; never logged */
 #define OP_PUT       1U
 #define OP_DELETE    2U
+#define OP_PAGE      3U           /* a heap page whose rows were pushed together */
 
 // ---- on disk ----
 
@@ -206,8 +207,16 @@ struct wal_record {
 };
 
 #define WAL_HEADER_SIZE (sizeof(struct wal_record) - WAL_BODY)
-// Every backend has at most one record in flight, so a buffer can never fill up.
-#define WAL_BUFFER_SIZE (MAX_BACKENDS * sizeof(struct wal_record))
+// A record with a single OP_PAGE: 16 bytes like the front of a wal_op, then the
+// page.  It belongs to no transaction and has the number of the last one.
+#define WAL_PAGE_OP     (16U + PAGE_SIZE)
+#define WAL_PAGE_SIZE   (WAL_HEADER_SIZE + WAL_PAGE_OP)
+#define WAL_IS_PAGE(w)  ((w)->nops == 1 && \
+                         ((struct wal_op *)(w)->ops)->type == OP_PAGE)
+// Every backend has at most one record of a transaction in flight, and page
+// records only use the rest, so a buffer can never fill up.
+#define WAL_BUFFER_SIZE (MAX_BACKENDS * sizeof(struct wal_record) + \
+                         MAX_TX_OPS * WAL_PAGE_SIZE)
 
 // One B-tree holds all indexes, ordered by (table, column, key, sub).
 //
@@ -417,6 +426,7 @@ struct shm_state {
   uint64 index_misses;
   uint64 checkpoints;
   uint64 wal_flushes;             // commits / wal_flushes = mean group size
+  uint64 compactions;             // heap pages whose rows were pushed together
   uint64 next_lsn;                // LSN of the next record
   uint64 checkpoint_lsn;          // value stored in the database header
   uint64 seg_start[2];            // LSN at which the segment was started
@@ -547,6 +557,7 @@ struct ipc_response {
   uint64 index_misses;
   uint64 checkpoints;
   uint64 wal_flushes;
+  uint64 compactions;
   uint64 next_lsn;
   uint64 checkpoint_lsn;
   uint32 nodes;                   // cluster: 0 if there is none
@@ -697,6 +708,9 @@ int valid_row(struct db_row *r, uint space);
 int page_usable(union page *p);
 int page_allocate(struct shm_state *s, uint length, uint *offset);
 void page_set_slot(struct shm_state *s, uint tid, uint offset, uint length);
+int page_fragmented(struct shm_state *s, uint length);
+void page_compact(struct shm_state *s, uint page);
+void page_restore(struct shm_state *s, uint page, void *image, uint64 lsn);
 struct db_row *heap_next(struct shm_state *s, uint32 table, uint64 *key,
                          uint *tid);
 int heap_verify(struct shm_state *s, uint64 *rows);
@@ -726,6 +740,7 @@ int tx_release(struct database *db, struct transaction *tx, char *name);
 char *wal_path(uint seg);
 int wait_durable(struct database *db, uint64 txid);
 void wal_queue(struct shm_state *s, struct wal_record *w);
+int wal_compact(struct shm_state *s, uint page);
 int valid_wal_record(struct wal_record *w);
 int truncate_wal(uint seg, uint64 size);
 int append_wal(uint seg, uint64 off, void *data, uint length);

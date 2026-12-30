@@ -364,6 +364,43 @@ def after_crash(a, b, restart):
     a.q("DROP TABLE c")
 
 
+def compaction(a, restart):
+    """A full database with holes: the rows of a page are pushed together for a row that fits in no hole."""
+    a.q("CREATE TABLE f (id int PRIMARY KEY, t text)")
+    values = lambda ids, size: ",".join("(%d,'%s')" % (i, "x" * size) for i in ids)
+    n = 0
+    while n < 8000 and a.q("INSERT INTO f VALUES " + values(range(n, n + 32), 900)) == []:
+        n += 32
+    while n < 8000 and a.q("INSERT INTO f VALUES " + values([n], 900)) == []:
+        n += 1
+    check("filled", 3000 < n < 8000, True)
+    check("full", a.q("INSERT INTO f VALUES " + values([n], 900)), "53100")
+    # Four rows to a page; every other one goes, which leaves no hole for 1500 bytes.
+    for lo in range(0, n, 100):
+        a.q("DELETE FROM f WHERE id >= %d AND id < %d AND id %% 2 = 1" % (lo, lo + 100))
+    left, big = (n + 1) // 2, 0
+    places = a.q("SELECT id, ctid FROM f WHERE id < 400")
+    total = lambda s: s.q("SELECT count(*), sum(length(t)) FROM f")
+    check("holes", total(a), [[str(left), str(left * 900)]])
+    for _ in range(10):
+        check("fits", a.q("INSERT INTO f VALUES " + values(range(10000 + big, 10020 + big), 1500)), [])
+        big += 20
+    a.q("SET trace = on")
+    check("fits, traced", a.q("INSERT INTO f VALUES " + values([10000 + big], 1500)), [])
+    a.q("SET trace = off")
+    big += 1
+    check("rows", total(a), [[str(left + big), str(left * 900 + big * 1500)]])
+    check("no row has a new tid", a.q("SELECT id, ctid FROM f WHERE id < 400"), places)
+    a = restart()
+    check("rows after a crash", total(a), [[str(left + big), str(left * 900 + big * 1500)]])
+    check("tids after a crash", a.q("SELECT id, ctid FROM f WHERE id < 400"), places)
+    check("fits after a crash", a.q("INSERT INTO f VALUES " + values(range(20000, 20020), 1500)), [])
+    check("by key", a.q("SELECT length(t) FROM f WHERE id IN (0, 10005, 20019)"), [["900"], ["1500"], ["1500"]])
+    a = restart()
+    check("rows after another crash", total(a), [[str(left + big + 20), str(left * 900 + (big + 20) * 1500)]])
+    a.q("DROP TABLE f")
+
+
 def index_model(a, b):
     """Random changes of a table with and without a key, against a model."""
     r, model = random.Random(3), {}

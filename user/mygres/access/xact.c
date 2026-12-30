@@ -229,8 +229,11 @@ build_new_index(struct shm_state *s, struct db_row *row)
   return index_build(s, &t, column, t.columns[column].index == INDEX_UNIQUE);
 }
 
+#define NO_ROOM (-2)
+
 // Give a new row its tid and offset.  It stays where it is if it is not longer
-// than before.  Lock held.
+// than before.  Returns NO_ROOM if no page has that much room in one piece.
+// Lock held.
 static int
 place_row(struct shm_state *s, struct table_def *t, uint length, int old,
           uint *offset)
@@ -245,12 +248,14 @@ place_row(struct shm_state *s, struct table_def *t, uint length, int old,
       return old;
   }
   int tid = page_allocate(s, length, offset);
-  return tid < 0 ? fail("53100", "the database is full") : tid;
+  return tid < 0 ? NO_ROOM : tid;
 }
 
-// Turn the staged changes into a log record.  Lock held.
+// Turn the staged changes into a log record.  Returns NO_ROOM if a row of *need
+// bytes found no place; the places of the other rows are given back then.  Lock
+// held.
 static int
-build_record(struct database *db, struct transaction *tx)
+build_record(struct database *db, struct transaction *tx, uint *need)
 {
   struct shm_state *s = db->shm;
   struct staged_tx *mine = &s->staged[db->self];
@@ -258,6 +263,7 @@ build_record(struct database *db, struct transaction *tx)
   struct wal_op *wo;
   uint used = 0;
   uint64 needs = 0;
+  int result = -1;
 
   memset(&commit_record, 0, WAL_HEADER_SIZE);
   commit_record.txid = s->db_txid + 1;
@@ -288,8 +294,11 @@ build_record(struct database *db, struct transaction *tx)
         goto failed;
       uint offset;
       int tid = place_row(s, t, ROW_SIZE(row), old, &offset);
-      if(tid < 0)
+      if(tid < 0){
+        result = tid;
+        *need = ROW_SIZE(row);
         goto failed;
+      }
       if(old < 0)
         commit_record.target_count++;
       wo->tid = tid;
@@ -326,7 +335,25 @@ failed:
       page_set_slot(s, wo->tid, 0, 0);
     wo = (struct wal_op *)((uchar *)wo + WAL_OP_SIZE(wo));
   }
-  return -1;
+  return result;
+}
+
+// A row may find no place although some page has enough room for it, in several
+// pieces.  Such a page is tidied up, and the record is built again from the
+// start: none of its rows has a place in that page then, so the page that goes
+// into the log has committed rows only.  Lock held.
+static int
+prepare_record(struct database *db, struct transaction *tx)
+{
+  for(;;){
+    uint need;
+    int r = build_record(db, tx, &need);
+    if(r != NO_ROOM)
+      return r;
+    int page = page_fragmented(db->shm, need);
+    if(page < 0 || wal_compact(db->shm, page) < 0)
+      return fail("53100", "the database is full");
+  }
 }
 
 // In a cluster only the primary takes changes.  Lock held.
@@ -358,7 +385,7 @@ tx_commit(struct database *db, struct transaction *tx, int wal_only)
   if(s->staged[db->self].nops)
     TRACE(1, "%d entries in staged[%d], db_txid=%l, durable_txid=%l",
           s->staged[db->self].nops, db->self, s->db_txid, s->durable_txid);
-  if(tx_check(s, tx) < 0 || standby_check(db) < 0 || build_record(db, tx) < 0){
+  if(tx_check(s, tx) < 0 || standby_check(db) < 0 || prepare_record(db, tx) < 0){
     shared_unlock(&s->lock);
     return -1;
   }

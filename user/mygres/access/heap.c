@@ -135,6 +135,77 @@ page_allocate(struct shm_state *s, uint length, uint *offset)
   return TID(page, slot);
 }
 
+// What a page has for a new row once its rows are pushed together.
+static uint
+page_room(union page *p)
+{
+  uint slot = page_free_slot(p), used = ROUND8(page_front(p, slot));
+  if(slot >= MAX_SLOTS)
+    return 0;
+  for(uint i = 0; i < p->header.slot_count; i++)
+    if(p->slots[i].offset)
+      used += ROUND8(p->slots[i].length);
+  return used < PAGE_SIZE ? PAGE_SIZE - used : 0;
+}
+
+// A page that has room for a row, but in several pieces.  Returns -1 if there is
+// none.  Only looked for when page_allocate() has failed.
+int
+page_fragmented(struct shm_state *s, uint length)
+{
+  for(uint page = 0; page < HEAP_PAGES; page++){
+    uint room = page_room(&s->pages[page]);
+    if(room >= length && room > s->free_space[page])
+      return page;
+  }
+  return -1;
+}
+
+// Push the rows of a page together at its end, so that the free space is one
+// piece.  The slots stay where they are, so every row keeps its tid, and the
+// index need not know.
+//
+//   | header | slots |  free  | row 2 |  free  | row 0 | free |
+//   | header | slots |         free            | row 2 | row 0 |
+//
+// The row with the highest offset goes first: no row is then moved onto one that
+// still has to move.
+void
+page_compact(struct shm_state *s, uint page)
+{
+  union page *p = &s->pages[page];
+  uint end = PAGE_SIZE, below = PAGE_SIZE;
+  for(;;){
+    struct slot *next = 0;
+    for(uint i = 0; i < p->header.slot_count; i++)
+      if(p->slots[i].offset && p->slots[i].offset < below &&
+         (next == 0 || p->slots[i].offset > next->offset))
+        next = &p->slots[i];
+    if(next == 0)
+      break;
+    below = next->offset;
+    end -= ROUND8(next->length);
+    memmove(&p->bytes[end], &p->bytes[next->offset], next->length);
+    next->offset = end;
+  }
+  memset(&p->bytes[p->header.free_start], 0, end - p->header.free_start);
+  page_update(s, page);
+  s->dirty[page] = 1;
+  TRACE(2, "page %d: rows pushed together, %d bytes free in one piece", page,
+        end - p->header.free_start);
+}
+
+// REDO of a page that was pushed together: take all of it from the log.
+void
+page_restore(struct shm_state *s, uint page, void *image, uint64 lsn)
+{
+  union page *p = &s->pages[page];
+  memmove(p, image, PAGE_SIZE);
+  p->header.lsn = lsn;
+  page_update(s, page);
+  s->dirty[page] = 1;
+}
+
 // The first row of a table whose key is not below *key, or 0.
 struct db_row *
 heap_next(struct shm_state *s, uint32 table, uint64 *key, uint *tid)

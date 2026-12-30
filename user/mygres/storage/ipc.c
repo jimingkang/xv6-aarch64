@@ -18,6 +18,7 @@ fill_stats(struct database *db, struct ipc_response *response)
   response->index_misses = db->shm->index_misses;
   response->checkpoints = db->shm->checkpoints;
   response->wal_flushes = db->shm->wal_flushes;
+  response->compactions = db->shm->compactions;
   response->next_lsn = db->shm->next_lsn;
   response->checkpoint_lsn = db->shm->checkpoint_lsn;
   if(db->shm->cluster.enabled){

@@ -6,7 +6,7 @@
 // mounted again (journal replay), checked with e2fsck, and compared with what
 // had been acknowledged by then.
 //
-//   powercut WORKLOAD FAULT IMAGE     WORKLOAD: db | dbbig | dbrow | fs
+//   powercut WORKLOAD FAULT IMAGE     WORKLOAD: db | dbbig | dbrow | dbfull | fs
 //                                     FAULT: none | err | rooterr
 // none     cut at every write.  Two cards per point: all writes so far landed,
 //          and a random part of those since the last flush landed.  Recovery is
@@ -162,7 +162,7 @@ int sync_destroy(int h) { (close)(pipes[h][0]); (close)(pipes[h][1]); pipes[h][0
 // ---- database workload ----
 
 static struct database D;
-static int big, rows;
+static int big, rows, full;
 enum { NKEYS = 3 };
 
 static int db_boot(void) { return start_database(&D, 0) < 0 ? -1 : create_semaphores(D.shm); }
@@ -186,11 +186,35 @@ db_get_key(int key, uint64 *v)
 
 // dbrow: a table with a unique index and rows of up to 3000 bytes.  Transaction v
 // replaces row 1, adds row v + 10 and removes row v + 7.
+//
+// dbfull: fills the heap with rows of which four go into a page, removes every
+// other one, and then adds rows that fit into no hole, so that the rows of a
+// page have to be pushed together for each of them.
+enum { FULL_FILL = 14, FULL_HOLES = 7, FULL_BIG = 9, MAX_ID = 400 };
+
 static uint
-row_length(uint64 v)
+row_length(int id, uint64 v)
 {
   static uint n[] = { 3000, 10, 700, 1500, 0, 2500 };
+  if(full) return id == 1 ? 10 : id < 200 ? 870 : 1400;
   return n[v % 6];
+}
+
+// The rows that transaction v writes and removes.
+static void
+row_plan(uint64 v, int *put, int *nput, int *del, int *ndel)
+{
+  *nput = *ndel = 0;
+  put[(*nput)++] = 1;
+  if(!full){
+    put[(*nput)++] = v + 10;
+    del[(*ndel)++] = v + 7;
+  } else if(v <= FULL_FILL)
+    for(int i = 0; i < 8; i++) put[(*nput)++] = 10 + (v - 1) * 8 + i;
+  else if(v <= FULL_FILL + FULL_HOLES)
+    for(int i = 0; i < 8; i++) del[(*ndel)++] = 10 + (v - FULL_FILL - 1) * 16 + 2 * i + 1;
+  else
+    for(int i = 0; i < 2; i++) put[(*nput)++] = 200 + (v - FULL_FILL - FULL_HOLES - 1) * 2 + i;
 }
 
 static struct db_row *
@@ -203,7 +227,7 @@ make_test_row(struct table_def *t, int id, uint64 v)
   memset(text, 'a' + v % 26, sizeof(text));
   c[0] = (struct value){ TYPE_INT4, 0, 0, { id }, 0 };
   value_cast(&name, TYPE_TEXT, &c[1]);
-  c[2] = (struct value){ TYPE_TEXT, 0, row_length(v), { 0 }, text };
+  c[2] = (struct value){ TYPE_TEXT, 0, row_length(id, v), { 0 }, text };
   memset(row, 0, 64);
   row->table = t->id;
   row->key = order_key(id);
@@ -234,14 +258,17 @@ row_put(uint64 v)
   int r = -1;
   if(catalog_get(&D, "t", &t) < 0) return -1;
   tx_begin(&D, &tx, ISO_READ_COMMITTED);
-  for(int i = 0; i < 2; i++){
-    int id = i ? v + 10 : 1;
-    int have = heap_lock(&D, &tx, t.id, order_key(id), &old);
-    if(have < 0 || (new = make_test_row(&t, id, v)) == 0 ||
+  int put[16], del[16], nput, ndel;
+  row_plan(v, put, &nput, del, &ndel);
+  for(int i = 0; i < nput; i++){
+    int have = heap_lock(&D, &tx, t.id, order_key(put[i]), &old);
+    if(have < 0 || (new = make_test_row(&t, put[i], v)) == 0 ||
        index_lock(&D, &tx, &t, have ? old : 0, new) < 0 || heap_change(&D, OP_PUT, new) < 0) goto out;
   }
-  int have = heap_lock(&D, &tx, t.id, order_key(v + 7), &old);
-  if(have < 0 || (have && (index_lock(&D, &tx, &t, old, 0) < 0 || heap_change(&D, OP_DELETE, old) < 0))) goto out;
+  for(int i = 0; i < ndel; i++){
+    int have = heap_lock(&D, &tx, t.id, order_key(del[i]), &old);
+    if(have < 0 || (have && (index_lock(&D, &tx, &t, old, 0) < 0 || heap_change(&D, OP_DELETE, old) < 0))) goto out;
+  }
   catalog_builtin(KV_TABLE, &kv);
   for(int i = 0; i < NKEYS; i++)
     if(heap_lock(&D, &tx, KV_TABLE, order_key(i), &old) < 0 || heap_change(&D, OP_PUT, kv_encode(i, v)) < 0) goto out;
@@ -256,25 +283,31 @@ static const char *
 row_check(uint64 v)
 {
   static struct table_def t;
-  uint n = 0;
+  static uint64 version[MAX_ID];       // the transaction that wrote the row, or 0
+  int put[16], del[16], nput, ndel;
   if(v == 0) return 0;
   if(catalog_get(&D, "t", &t) < 0) return "table is gone";
-  for(int id = 1; id < 100; id++){
+  memset(version, 0, sizeof(version));
+  for(uint64 u = 1; u <= v; u++){
+    row_plan(u, put, &nput, del, &ndel);
+    for(int i = 0; i < nput; i++) version[put[i]] = u;
+    for(int i = 0; i < ndel; i++) version[del[i]] = 0;
+  }
+  for(int id = 1; id < MAX_ID; id++){
     int at = btree_lookup(D.shm, t.id, order_key(id));
+    if((at < 0) != (version[id] == 0)) return "a row is missing or too many";
     if(at < 0) continue;
-    uint64 w = id == 1 ? v : id - 10;
-    struct db_row *want = make_test_row(&t, id, w), *got = row_at(D.shm, at);
+    struct db_row *want = make_test_row(&t, id, version[id]), *got = row_at(D.shm, at);
     if(got->length != want->length || memcmp(got->data, want->data, got->length)) return "a row is wrong";
-    n++;
   }
   preset();
-  return n == 1 + (v < 3 ? v : 3) ? 0 : "a row is missing or too many";
+  return 0;
 }
 
 static void
 run_db(void)
 {
-  int n = big ? 60 : 16, ops = big ? 30 : NKEYS, every = big ? 26 : 4;
+  int n = full ? FULL_FILL + FULL_HOLES + FULL_BIG : big ? 60 : 16, ops = big ? 30 : NKEYS, every = big ? 26 : 4;
   if(db_boot() < 0) _exit(2);
   if(rows)
     for(int k = 0; row_create() < 0; k++){
@@ -307,6 +340,7 @@ run_db(void)
     tries = 0;
     if(i % every == 0){ sync_signal(D.shm->ckpt_sem, 1); run_checkpoint(&D); }
   }
+  if(full && D.shm->compactions == 0) _exit(4);   // the workload is not what it should be
   _exit(0);
 }
 
@@ -600,7 +634,8 @@ main(int argc, char **argv)
   setvbuf(stdout, 0, _IONBF, 0);
   workload_fs = !strcmp(argv[1], "fs");
   big = !strcmp(argv[1], "dbbig");
-  rows = !strcmp(argv[1], "dbrow");
+  full = !strcmp(argv[1], "dbfull");
+  rows = full || !strcmp(argv[1], "dbrow");
   int errors = strcmp(argv[2], "none") != 0;
   int workers = getenv("JOBS") ? atoi(getenv("JOBS")) : 4;
   int seconds = getenv("SECS") ? atoi(getenv("SECS")) : 40;

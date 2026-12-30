@@ -70,8 +70,16 @@ valid_wal(struct wal_record *w)
   uint used = 0, size = w->length - WAL_HEADER_SIZE;
   for(uint i = 0; i < w->nops; i++){
     struct wal_op *op = (struct wal_op *)&w->ops[used];
-    if(size - used < sizeof(*op) || !valid_row(&op->row, size - used - 16) ||
-       !valid_op(op))
+    if(size - used < sizeof(*op))
+      return 0;
+    if(op->type == OP_PAGE){
+      if(size - used < WAL_PAGE_OP || !valid_tid(op->tid) ||
+         !page_usable((union page *)&op->row))
+        return 0;
+      used += WAL_PAGE_OP;
+      continue;
+    }
+    if(!valid_row(&op->row, size - used - 16) || !valid_op(op))
       return 0;
     used += WAL_OP_SIZE(op);
   }
@@ -242,6 +250,13 @@ apply_record(struct shm_state *s, struct wal_record *w)
     struct wal_op *op = (struct wal_op *)&w->ops[used];
     struct db_row *new = &op->row;
     struct bt_key key = { new->table, 0, new->key, 0 };
+    if(op->type == OP_PAGE){
+      TRACE(4, "page %d: all of it from the log; page LSN -> %l",
+            TID_PAGE(op->tid), w->lsn);
+      page_restore(s, TID_PAGE(op->tid), &op->row, w->lsn);
+      used += WAL_PAGE_OP;
+      continue;
+    }
     used += WAL_OP_SIZE(op);
     if(s->ready){
       struct table_def *t = catalog_by_id(s, new->table);
@@ -298,6 +313,34 @@ wal_queue(struct shm_state *s, struct wal_record *w)
   s->buf_used[buf] += w->length;
   s->next_lsn += w->length;
   apply_record(s, w);
+}
+
+// Push the rows of a heap page together, and log the page as it is then.  REDO
+// may find a page that a checkpoint wrote only half; it makes such a page whole
+// from the rows in the log, which were all the rows that had changed.  These rows
+// move without having changed, so they must be in the log too.  Returns -1 if
+// the log buffer has no room left for that.  Lock held.
+int
+wal_compact(struct shm_state *s, uint page)
+{
+  struct wal_record *w = &wal_buffer;     // otherwise for reading the log
+  struct wal_op *op = (struct wal_op *)w->ops;
+  if(s->buf_used[s->active_buf] + WAL_PAGE_SIZE +
+     MAX_BACKENDS * sizeof(struct wal_record) > WAL_BUFFER_SIZE)
+    return -1;
+  page_compact(s, page);
+  memset(w, 0, WAL_PAGE_SIZE - PAGE_SIZE);
+  w->length = WAL_PAGE_SIZE;
+  w->txid = s->db_txid;
+  w->target_count = s->nrows;
+  w->nops = 1;
+  op->type = OP_PAGE;
+  op->old = NO_TID;
+  op->tid = TID(page, 0);
+  memmove(&op->row, &s->pages[page], PAGE_SIZE);
+  wal_queue(s, w);
+  s->compactions++;
+  return 0;
 }
 
 // Wake every backend waiting for the log.  Those covered by durable_txid are

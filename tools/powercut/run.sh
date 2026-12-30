@@ -48,5 +48,5 @@ one() {
 }
 if [ $# -ge 2 ]; then one "$1" "$2"; exit; fi
 rc=0
-for w in fs db dbbig dbrow; do for f in none err rooterr; do one $w $f || rc=1; done; done
+for w in fs db dbbig dbrow dbfull; do for f in none err rooterr; do one $w $f || rc=1; done; done
 exit $rc

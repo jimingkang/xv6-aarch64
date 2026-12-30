@@ -251,11 +251,13 @@ run_shell(struct ipc_client *client)
         continue;
       }
       printf("txid=%l rows=%l commits=%l recoveries=%l index-hit=%l miss=%l "
-             "checkpoints=%l wal-flushes=%l wal-lsn=%l checkpoint-lsn=%l\n",
+             "checkpoints=%l wal-flushes=%l wal-lsn=%l checkpoint-lsn=%l "
+             "compactions=%l\n",
              response.txid, response.rows, response.commits,
              response.recoveries, response.index_hits,
              response.index_misses, response.checkpoints,
-             response.wal_flushes, response.next_lsn, response.checkpoint_lsn);
+             response.wal_flushes, response.next_lsn, response.checkpoint_lsn,
+             response.compactions);
     } else if(strcmp(word[0], "CHECKPOINT") == 0 ||
               strcmp(word[0], "checkpoint") == 0){
       struct ipc_response response;
@@ -429,11 +431,13 @@ main(int argc, char **argv)
     r = submit_simple(&client, IPC_STATS, &response);
     if(r == 0)
       printf("mygres: txid=%l rows=%l commits=%l recoveries=%l index-hit=%l miss=%l "
-             "checkpoints=%l wal-flushes=%l wal-lsn=%l checkpoint-lsn=%l\n",
+             "checkpoints=%l wal-flushes=%l wal-lsn=%l checkpoint-lsn=%l "
+             "compactions=%l\n",
              response.txid, response.rows, response.commits,
              response.recoveries, response.index_hits,
              response.index_misses, response.checkpoints,
-             response.wal_flushes, response.next_lsn, response.checkpoint_lsn);
+             response.wal_flushes, response.next_lsn, response.checkpoint_lsn,
+             response.compactions);
   } else if(strcmp(argv[1], "trace") == 0 && argc == 3 &&
             (strcmp(argv[2], "on") == 0 || strcmp(argv[2], "off") == 0)){
     struct ipc_request request = { IPC_TRACE };
