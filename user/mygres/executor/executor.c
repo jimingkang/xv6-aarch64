@@ -49,6 +49,8 @@ matches(struct context *c, struct statement *st, struct db_row *row)
   return !v.null && v.number;
 }
 
+static int init_plans(struct context *c, struct statement *st);
+
 // ---- Seq Scan and Index Scan ----
 
 // 1 if all conditions of a node are true for the current rows.
@@ -583,6 +585,151 @@ execute_select(struct exec *x, struct plan *plan, row_sink sink, void *arg)
   return r < 0 ? -1 : sent;
 }
 
+// ---- subqueries ----
+
+// Run the query of a subquery, for the rows that the queries around it are at.
+// *out: its value; for EXISTS and IN, whether there is a row, or one that the
+// test is true for.  IN in a query that runs only once: nothing yet, but all
+// its values are kept in q->values.
+static int
+subquery_run(struct context *c, struct expr *e, struct value *out)
+{
+  struct subquery *q = e->sub;
+  struct statement *st = &q->st;
+  struct context inner = { c->params, 0, 0, 0, 0, c, c->db, c->tx };
+  struct exec x = { c->db, c->tx, st, &inner, 0, 0 };
+  struct palloc_mark mark;
+  struct plan *plan;
+  int r = -1, found = 0, unknown = 0;
+  uint rows = 0;
+  memset(out, 0, sizeof(*out));
+  out->type = e->type;
+  // The query is planned every time: the rows around it decide which part of
+  // an index it needs.  What it takes in memory is of no use afterwards.
+  if(q->correlated)
+    pmark(&mark);
+  inner.columns = palloc((st->njoins + 1) * MAX_COLUMNS * sizeof(struct value));
+  if(inner.columns && plan_statement(st, &inner, &plan) == 0)
+    while((r = next_row(&x, plan)) > 0){
+      struct value v, test;
+      if(e->op == 'e'){
+        found = 1;
+        break;                    // one row is enough
+      }
+      if(x.projected)
+        v = x.projected[0];
+      else if((r = evaluate(&inner, st->targets[0].expr, &v)) < 0)
+        break;
+      // The row that the value is from may be gone when the next one is read.
+      if((r = keep_value(&v)) < 0)
+        break;
+      if(e->op == 's'){
+        if(rows++){
+          r = fail("21000", "more than one row returned by a subquery used as "
+                            "an expression");
+          break;
+        }
+        *out = v;
+        continue;
+      }
+      if(!q->correlated){
+        if(q->nvalues == q->size){
+          uint size = q->size * 2 + 16;
+          struct value *values = palloc(size * sizeof(*values));
+          if(values == 0){
+            r = -1;
+            break;
+          }
+          memmove(values, q->values, q->nvalues * sizeof(*values));
+          q->values = values;
+          q->size = size;
+        }
+        q->values[q->nvalues++] = v;
+        continue;
+      }
+      q->hold->value = v;
+      if((r = evaluate(c, e->left, &test)) < 0)
+        break;
+      if(test.null)
+        unknown = 1;
+      else if(test.number){
+        found = 1;
+        break;
+      }
+    }
+  if(r >= 0 && e->op == 's'){
+    char *copy = 0;
+    if(rows == 0)
+      out->null = 1;
+    if(q->correlated && !out->null && out->text && out->length){
+      // The text is in memory that is given back now.
+      uint n = out->length;
+      if((copy = malloc(n)) == 0)
+        return fail("53200", "out of memory");
+      memmove(copy, out->text, n);
+      prelease(&mark);
+      if((out->text = palloc(n)) != 0)
+        memmove(out->text, copy, n);
+      free(copy);
+      return out->text ? 0 : -1;
+    }
+  } else if(r >= 0){
+    out->number = found;
+    out->null = !found && unknown;
+  }
+  if(q->correlated)
+    prelease(&mark);
+  return r < 0 ? -1 : 0;
+}
+
+// Before a statement starts: compute the subqueries that have one result for
+// the whole statement.  Later they could see what the statement has changed,
+// and their results would be in memory that a subquery around them gives back.
+static int
+init_plans(struct context *c, struct statement *st)
+{
+  for(uint i = 0; i < st->nsubs; i++){
+    struct subquery *q = st->subs[i];
+    if(init_plans(c, &q->st) < 0)
+      return -1;
+    if(!q->correlated && !q->done){
+      if(subquery_run(c, q->expr, &q->result) < 0)
+        return -1;
+      q->done = 1;
+    }
+  }
+  return 0;
+}
+
+// The value of a subquery in an expression.
+int
+subquery_value(struct context *c, struct expr *e, struct value *out)
+{
+  struct subquery *q = e->sub;
+  int unknown = 0;
+  if(q->correlated)
+    return subquery_run(c, e, out);
+  if(!q->done)
+    return fail("XX000", "a subquery has not been computed");
+  *out = q->result;
+  if(e->op != 'i')
+    return 0;
+  for(uint i = 0; i < q->nvalues; i++){
+    struct value test;
+    q->hold->value = q->values[i];
+    if(evaluate(c, e->left, &test) < 0)
+      return -1;
+    if(test.null)
+      unknown = 1;
+    else if(test.number){
+      out->number = 1;
+      return 0;
+    }
+  }
+  out->null = unknown;
+  return 0;
+}
+
 // ---- changes ----
 
 // A new row with these values and memory of its own.
@@ -689,7 +836,7 @@ int
 execute(struct database *db, struct transaction *tx, struct statement *st,
         struct params *params, row_sink sink, void *arg)
 {
-  struct context c = { params, 0, 0, 0, 0 };
+  struct context c = { params, 0, 0, 0, 0, 0, db, tx };
   struct exec x = { db, tx, st, &c, 0, 0 };
   struct plan *plan;
   tx->changing = st->kind != S_SELECT || st->for_update;
@@ -698,7 +845,8 @@ execute(struct database *db, struct transaction *tx, struct statement *st,
     return fail("XX000", "not a query");
   // The current row of each table.
   c.columns = palloc((st->njoins + 1) * MAX_COLUMNS * sizeof(struct value));
-  if(c.columns == 0 || plan_statement(st, &c, &plan) < 0)
+  if(c.columns == 0 || init_plans(&c, st) < 0 ||
+     plan_statement(st, &c, &plan) < 0)
     return -1;
   switch(st->kind){
   case S_SELECT:

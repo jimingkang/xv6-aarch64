@@ -79,6 +79,11 @@ enum expr_kind {
   E_CONST, E_PARAM, E_COLUMN, E_NOT, E_NEGATE, E_IS_NULL, E_BINARY, E_CAST,
   E_FUNCTION, E_AGGREGATE,
   E_GROUP,                        // the value of a GROUP BY item, for its group
+  E_SUBQUERY,                     // op: 's' its one value, 'e' EXISTS, 'i' IN
+  E_OUTER,                        // a column of a query around this one; op:
+                                  // how many queries further out
+  E_HOLD,                         // x IN (SELECT ...): the value that x is
+                                  // compared with at the moment
 };
 
 // Operators: a character, a token kind above, or one of these.
@@ -97,12 +102,15 @@ struct expr {
   char *name;                     // column or function
   struct value value;             // E_CONST
   struct expr *left, *right, *third;
+  struct subquery *sub;           // E_SUBQUERY.  IN: left is "x = E_HOLD"
 };
 
 #define MAX_TARGETS    24U
 #define MAX_ORDER      4U
 #define MAX_GROUP      8U
 #define MAX_FROM       4U         /* tables in FROM */
+#define MAX_SUBQUERIES 8U         /* directly in one query */
+#define MAX_NESTING    2U         /* subqueries in subqueries */
 #define MAX_AGGREGATES 16U
 #define MAX_PARAMS     32U
 
@@ -172,12 +180,34 @@ struct statement {
   uint ngroup;
   struct expr *having;
   int grouped;                    // rows are groups: any of the above
+  struct subquery *subs[MAX_SUBQUERIES]; // those that its expressions contain
+  uint nsubs;
 
   int isolation;                  // BEGIN, SET: level, or -1 if not named
   int read_only;                  // or -1
   int session;                    // SET: for later transactions too
   char *setting;                  // SET, SHOW
   struct value setting_value;
+};
+
+// A query inside an expression.
+//
+// If it uses nothing from the queries around it, it has one result for the whole
+// statement, which is computed before the statement starts (PostgreSQL: an
+// InitPlan).  Else it is correlated, and is run again every time its value is
+// asked for, with the rows that the outer queries are at (a SubPlan).
+struct subquery {
+  struct statement st;
+  struct expr *expr;              // the E_SUBQUERY that it belongs to
+  int correlated;
+  uint last_table;                // of the tables of the query directly around
+                                  // it, the last one that it uses
+  struct expr *hold;              // IN
+  // For the executor.
+  int done;                       // not correlated: the result is here
+  struct value result;
+  struct value *values;           // IN: all values of the query
+  uint nvalues, size;
 };
 
 struct params {
@@ -240,6 +270,9 @@ struct context {
   struct value *aggregates;
   struct value *group;            // values of the GROUP BY items
   int dry;                        // planning for EXPLAIN: no rows to look at
+  struct context *outer;          // in a subquery: of the query around it
+  struct database *db;            // to run subqueries
+  struct transaction *tx;
 };
 
 // ---- optimizer/ ----
@@ -311,12 +344,13 @@ struct plan {
 struct table_def *statement_table(struct statement *st, uint rel);
 int plan_statement(struct statement *st, struct context *c, struct plan **plan);
 int plan_ranges(struct statement *st, struct context *c, struct plan *scan);
-int explain_plan(struct statement *st, struct plan *plan, char **lines,
-                 uint max);
+int explain_plan(struct statement *st, struct context *c, struct plan *plan,
+                 char **lines, uint max);
 
 // ---- executor/ ----
 
 int evaluate(struct context *c, struct expr *e, struct value *out);
+int subquery_value(struct context *c, struct expr *e, struct value *out);
 int arithmetic(int op, struct value *a, struct value *b, struct value *out);
 
 // Called for each result row.

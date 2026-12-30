@@ -55,6 +55,27 @@ preset(void)
   chunks = keep;
 }
 
+// Remember how much memory is in use now, and later give back everything that
+// was taken since then.  For work that is repeated many times in one statement.
+void
+pmark(struct palloc_mark *mark)
+{
+  mark->chunk = chunks;
+  mark->used = chunks ? chunks->used : 0;
+}
+
+void
+prelease(struct palloc_mark *mark)
+{
+  while(chunks != mark->chunk){
+    struct chunk *next = chunks->next;
+    free(chunks);
+    chunks = next;
+  }
+  if(chunks)
+    chunks->used = mark->used;
+}
+
 uint32
 hash_bytes(void *data, uint n)
 {

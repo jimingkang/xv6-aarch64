@@ -32,7 +32,7 @@ def expressions(a, b):
         "1 AND true": "42804", "NOT 1": "42804", "1 = 'a'::text": "42883", "true::bigint": "42846",
         "nothing": "42703", "nothing(1)": "42883", "length(1)": "42804", "1 +": "42601", "(1": "42601", "1 2": "42601",
         "'open": "42601", "\"open": "42601", "/* open": "42601", "1.5.2": "42601", "$1": "42P02", "1::nosuch": "42704",
-        "(SELECT 1)": "0A000", "CASE WHEN true THEN 1 END": "0A000", "count(count(*))": "42803", "sum('a'::text)": "42883",
+        "CASE WHEN true THEN 1 END": "0A000", "count(count(*))": "42803", "sum('a'::text)": "42883",
         "1a": "42601", "#": "42601", "": "42601", "(" * 100 + "1" + ")" * 100: "54001", "1" + "+1" * 100: "54001",
     }.items():
         check(text[:40], a.q("SELECT " + text), want)
@@ -676,4 +676,118 @@ def joins(a, b):
     check("drop", [a.tagged("DROP TABLE " + t) for t in ("ju", "jo", "ji")], ["DROP TABLE"] * 3)
 
 
-TESTS = (expressions, types, tables, indexes, plans, groups, joins, long_rows, index_model, row_model, prepared, garbage)
+def subqueries(a, b):
+    """Subqueries against a model."""
+    for sql in ("CREATE TABLE su (id int PRIMARY KEY, name text, city text)",
+                "CREATE TABLE so (id int PRIMARY KEY, user_id int, amount int, item int)",
+                "CREATE TABLE si (id int PRIMARY KEY, label text)", "CREATE INDEX ON so (user_id)"):
+        a.q(sql)
+    rnd = random.Random(8)
+    users = [(i, "user%d" % i, rnd.choice(("rome", "oslo", "lima"))) for i in range(1, 41)]
+    orders = [(i, rnd.choice([None] + list(range(1, 31))), rnd.randint(1, 90), rnd.randint(1, 12)) for i in range(1, 121)]
+    items = [(i, "item%d" % i) for i in range(1, 11)]
+    val = lambda v: "NULL" if v is None else "'%s'" % v if isinstance(v, str) else str(v)
+    for name, rows in (("su", users), ("so", orders), ("si", items)):
+        for i in range(0, len(rows), 40):
+            a.q("INSERT INTO %s VALUES %s" % (name, ", ".join("(%s)" % ", ".join(map(val, r)) for r in rows[i:i + 40])))
+    out = lambda rows: [[None if v is None else str(v) for v in r] for r in rows]
+    of = lambda u: [o for o in orders if o[1] == u[0]]
+    top = max(o[2] for o in orders)
+
+    check("value", a.q("SELECT (SELECT max(amount) FROM so), (SELECT count(*) FROM si) + 1, (SELECT label FROM si WHERE id = 3) || '!'"),
+          out([(top, 11, "item3!")]))
+    check("no row, cast", a.q("SELECT (SELECT id FROM si WHERE id > 99), (SELECT id FROM si WHERE id = 2)::text || 'x', (SELECT 1) = 1"), [[None, "2x", "t"]])
+    check("in where", a.q("SELECT id FROM so WHERE amount = (SELECT max(amount) FROM so) ORDER BY id"), out((o[0],) for o in orders if o[2] == top))
+    check("in", a.q("SELECT id FROM su WHERE id IN (SELECT user_id FROM so WHERE amount > 70) ORDER BY id"),
+          out((u[0],) for u in users if any(o[2] > 70 for o in of(u))))
+    check("not in", a.q("SELECT id FROM su WHERE id NOT IN (SELECT user_id FROM so WHERE user_id IS NOT NULL) ORDER BY id"),
+          out((u[0],) for u in users if not of(u)))
+    check("not in, with a null", (a.q("SELECT id FROM su WHERE id NOT IN (SELECT user_id FROM so)"),
+                                  a.q("SELECT 1 IN (SELECT user_id FROM so WHERE user_id IS NULL), 1 IN (SELECT id FROM si WHERE id < 0), "
+                                      "NULL::int IN (SELECT id FROM si WHERE id < 0), 3 IN (SELECT id FROM si), 3 NOT IN (SELECT id FROM si)")),
+          ([], [[None, "f", "f", "t", "f"]]))
+    check("exists", a.q("SELECT id FROM su u WHERE EXISTS (SELECT 1 FROM so o WHERE o.user_id = u.id AND o.amount < 10) ORDER BY id"),
+          out((u[0],) for u in users if any(o[2] < 10 for o in of(u))))
+    check("not exists", a.q("SELECT id FROM su u WHERE NOT EXISTS (SELECT * FROM so o WHERE o.user_id = u.id) ORDER BY id"),
+          out((u[0],) for u in users if not of(u)))
+    check("for each row", a.q("SELECT u.id, (SELECT count(*) FROM so o WHERE o.user_id = u.id), (SELECT max(amount) FROM so o WHERE o.user_id = u.id) "
+                              "FROM su u ORDER BY 1"),
+          out((u[0], len(of(u)), max([o[2] for o in of(u)], default=None)) for u in users))
+    check("text for each row", a.q("SELECT o.id, (SELECT name FROM su u WHERE u.id = o.user_id) FROM so o WHERE o.id <= 30 ORDER BY 1"),
+          out((o[0], o[1] and "user%d" % o[1]) for o in orders[:30]))
+    check("in, for each row", a.q("SELECT id FROM su u WHERE u.id + 40 IN (SELECT o.amount FROM so o WHERE o.user_id <> u.id) ORDER BY id"),
+          out((u[0],) for u in users if any(o[2] == u[0] + 40 for o in orders if o[1] is not None and o[1] != u[0])))
+    best = lambda u: max([o[2] for o in of(u)], default=None)
+    check("two levels", a.q("SELECT u.id, (SELECT min(o.id) FROM so o WHERE o.user_id = u.id AND o.amount = "
+                            "(SELECT max(x.amount) FROM so x WHERE x.user_id = u.id)) FROM su u ORDER BY 1"),
+          out((u[0], min([o[0] for o in of(u) if o[2] == best(u)], default=None)) for u in users))
+    mean = sum(o[2] for o in orders) / len(orders)
+    check("once inside each row", a.q("SELECT id FROM su u WHERE EXISTS (SELECT 1 FROM so o WHERE o.user_id = u.id AND o.amount > "
+                                      "(SELECT avg(amount) FROM so) + 30) ORDER BY 1"),
+          out((u[0],) for u in users if any(o[2] > mean + 30 for o in of(u))))
+    check("inner name first", a.q("SELECT count(*) FROM su WHERE EXISTS (SELECT 1 FROM si WHERE id = 99)"), [["0"]])
+    check("with a join", a.q("SELECT u.id, o.id FROM su u JOIN so o ON o.user_id = u.id WHERE o.amount = "
+                             "(SELECT max(amount) FROM so x WHERE x.user_id = u.id) AND EXISTS (SELECT 1 FROM si i WHERE i.id = o.item) ORDER BY 1, 2"),
+          out(sorted((u[0], o[0]) for u in users for o in of(u) if o[2] == best(u) and o[3] <= 10)))
+    check("join inside", a.q("SELECT u.id FROM su u WHERE u.id < 15 AND 'item4' IN (SELECT i.label FROM so o JOIN si i ON i.id = o.item "
+                             "WHERE o.user_id = u.id) ORDER BY 1"),
+          out((u[0],) for u in users if u[0] < 15 and any(o[3] == 4 for o in of(u))))
+    check("grouped inside", a.q("SELECT u.id FROM su u WHERE 2 <= (SELECT count(*) FROM (so) WHERE user_id = u.id GROUP BY item ORDER BY 1 DESC LIMIT 1) ORDER BY 1")
+          if False else a.q("SELECT u.id FROM su u WHERE 2 <= (SELECT count(*) FROM so WHERE user_id = u.id GROUP BY item ORDER BY 1 DESC LIMIT 1) ORDER BY 1"),
+          out((u[0],) for u in users if any(sum(1 for o in of(u) if o[3] == i) >= 2 for i in range(1, 13))))
+    check("having, order by", a.q("SELECT city, count(*) FROM su GROUP BY city HAVING count(*) > (SELECT count(*) FROM si) ORDER BY 1"),
+          out(sorted((c, n) for c in ("rome", "oslo", "lima") for n in [sum(1 for u in users if u[2] == c)] if n > 10)))
+    check("order by", a.q("SELECT id FROM su u WHERE id < 12 ORDER BY (SELECT count(*) FROM so o WHERE o.user_id = u.id) DESC, id"),
+          out((u[0],) for u in sorted(users[:11], key=lambda u: (-len(of(u)), u[0]))))
+    check("where of a grouped query", a.q("SELECT city, count(*) FROM su u WHERE EXISTS (SELECT 1 FROM so o WHERE o.user_id = u.id) GROUP BY city ORDER BY 1"),
+          out(sorted((c, n) for c in ("rome", "oslo", "lima") for n in [sum(1 for u in users if u[2] == c and of(u))] if n)))
+    check("parameters", a.extended("SELECT id FROM su u WHERE id < $1 AND (SELECT count(*) FROM so o WHERE o.user_id = u.id AND o.amount > $2) > $3 ORDER BY 1",
+                                   20, 30, 1),
+          out((u[0],) for u in users if u[0] < 20 and sum(1 for o in of(u) if o[2] > 30) > 1))
+    for sql, want in (("SELECT (SELECT id FROM si)", "21000"), ("SELECT (SELECT id, label FROM si)", "42601"), ("SELECT 1 IN (SELECT * FROM si)", "42601"),
+                      ("SELECT 'a' IN (SELECT id FROM si)", "22P02"), ("SELECT (SELECT nosuch FROM si)", "42703"), ("SELECT (SELECT x.id FROM si)", "42P01"),
+                      ("SELECT (SELECT id FROM nosuch)", "42P01"), ("SELECT (SELECT id FROM si FOR UPDATE)", "0A000"),
+                      ("SELECT (SELECT (SELECT (SELECT 1)))", "54001"), ("SELECT (SELECT (SELECT 3))", [["3"]]), ("SELECT EXISTS (1)", "42601"),
+                      ("SELECT city, (SELECT count(*) FROM so o WHERE o.user_id = u.id) FROM su u GROUP BY city", "0A000"),
+                      ("SELECT count(*), (SELECT max(id) FROM so o WHERE o.user_id = u.id) FROM su u", "0A000"),
+                      ("SELECT 1 FROM su u JOIN so o ON EXISTS (SELECT 1 FROM si i WHERE i.id = x.id) JOIN si x ON true", "42P01"),
+                      ("SELECT id FROM su WHERE id = (SELECT id FROM so WHERE id < 3)", "21000"), ("SELECT * FROM (SELECT 1) x", "0A000"),
+                      ("SELECT exists FROM su", "42703"), ("SELECT (SELECT 1) + (SELECT 2), (SELECT 'a') || 'b', EXISTS (SELECT 1 WHERE false)", [["3", "ab", "f"]])):
+        check(sql, a.q(sql), want)
+    scan = "Seq Scan on "
+    for sql, want in (("SELECT * FROM su WHERE id = (SELECT min(user_id) FROM so)", ["Index Scan using su_pkey on su", "InitPlan 1", "Aggregate", scan + "so"]),
+                      ("SELECT (SELECT name FROM su u WHERE u.id = o.user_id) FROM so o", [scan + "so", "SubPlan 1", "Index Scan using su_pkey on su"]),
+                      ("SELECT 1 FROM su u WHERE EXISTS (SELECT 1 FROM so o WHERE o.user_id = u.id AND o.amount > (SELECT avg(amount) FROM so)) "
+                       "AND id IN (SELECT id FROM si)",
+                       [scan + "su", "SubPlan 1", "Index Scan using so_user_id_idx on so", "InitPlan 2", "Aggregate", scan + "so", "InitPlan 3", scan + "si"])):
+        check("EXPLAIN " + sql, [r[0].replace("->", "").strip() for r in a.q("EXPLAIN " + sql)], want)
+    check("layout", [r[0] for r in a.q("EXPLAIN SELECT id FROM su u WHERE id > (SELECT count(*) FROM so o WHERE o.user_id = u.id) LIMIT 1")],
+          ["Limit", "  ->  Seq Scan on su", "  SubPlan 1", "    ->  Aggregate", "          ->  Index Scan using so_user_id_idx on so"])
+
+    # In a statement that changes rows, a subquery sees the table as it was.
+    check("update", (a.tagged("UPDATE so SET amount = (SELECT max(amount) FROM so) + id WHERE id <= 3"), a.q("SELECT amount FROM so WHERE id <= 3 ORDER BY id")),
+          ("UPDATE 3", out((top + i,) for i in (1, 2, 3))))
+    check("update from another table", (a.tagged("UPDATE so SET item = (SELECT count(*) FROM su u WHERE u.id <= so.user_id) WHERE id BETWEEN 4 AND 9"),
+                                        a.q("SELECT item FROM so WHERE id BETWEEN 4 AND 9 ORDER BY id")),
+          ("UPDATE 6", out((o[1] or 0,) for o in orders[3:9])))
+    low = min(o[2] for o in orders[3:])
+    check("delete", (a.tagged("DELETE FROM so WHERE amount = (SELECT min(amount) FROM so)"), a.q("SELECT count(*) FROM so")),
+          ("DELETE %d" % sum(1 for o in orders[3:] if o[2] == low), [[str(120 - sum(1 for o in orders[3:] if o[2] == low))]]))
+    check("delete in", (a.tagged("DELETE FROM si WHERE id IN (SELECT id FROM si WHERE id > 8) OR id NOT IN (SELECT id FROM si WHERE id > 2)"),
+                        a.q("SELECT id FROM si ORDER BY 1")), ("DELETE 4", out((i,) for i in range(3, 9))))
+    check("insert", (a.tagged("INSERT INTO si VALUES ((SELECT max(id) FROM si) + 1, 'a'), ((SELECT max(id) FROM si) + 2, (SELECT name FROM su WHERE id = 2))"),
+                     a.q("SELECT * FROM si WHERE id > 8")), ("INSERT 0 2", [["9", "a"], ["10", "user2"]]))
+    for sql in ("UPDATE so SET amount = (SELECT max(amount) FROM so x WHERE x.user_id = so.user_id)",
+                "DELETE FROM so WHERE EXISTS (SELECT 1 FROM so x WHERE x.id = so.id + 1)",
+                "DELETE FROM so WHERE id IN (SELECT id FROM su u WHERE u.id = (SELECT max(id) FROM so))",
+                "INSERT INTO si VALUES ((SELECT count(*) FROM su WHERE su.name = label), 'x')"):
+        check(sql, a.q(sql), "42703" if sql.startswith("INSERT") else "0A000")
+    # A subquery that runs for every row gives its memory back.
+    for i in range(200, 2200, 50):
+        a.q("INSERT INTO so VALUES " + ", ".join("(%d, %d, %d, 1)" % (k, k % 40 + 1, k) for k in range(i, i + 50)))
+    check("many rows", a.q("SELECT count(*), sum((SELECT count(*) FROM so x WHERE x.id = o.id + 1)), max((SELECT u.name FROM su u WHERE u.id = o.user_id)) "
+                           "FROM so o WHERE o.id >= 200"), [["2000", "1999", "user9"]])
+    check("drop", [a.tagged("DROP TABLE " + t) for t in ("su", "so", "si")], ["DROP TABLE"] * 3)
+
+
+TESTS = (expressions, types, tables, indexes, plans, groups, joins, subqueries, long_rows, index_model, row_model, prepared, garbage)

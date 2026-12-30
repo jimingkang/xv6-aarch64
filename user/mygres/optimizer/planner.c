@@ -45,7 +45,8 @@ is_column(struct expr *e, int column)
 static int
 has_column(struct expr *e)
 {
-  return e && (e->kind == E_COLUMN || has_column(e->left) ||
+  return e && (e->kind == E_COLUMN || e->kind == E_OUTER ||
+               e->kind == E_SUBQUERY || has_column(e->left) ||
                has_column(e->right) || has_column(e->third));
 }
 
@@ -56,6 +57,7 @@ unbound(struct expr *e, uint rel)
 {
   return e && ((e->kind == E_COLUMN && COLUMN_TABLE(e->index) >= rel) ||
                e->kind == E_AGGREGATE || e->kind == E_GROUP ||
+               (e->kind == E_SUBQUERY && e->sub->correlated) ||
                unbound(e->left, rel) || unbound(e->right, rel) ||
                unbound(e->third, rel));
 }
@@ -262,7 +264,8 @@ plan_ranges(struct statement *st, struct context *c, struct plan *p)
 static uint
 last_table(struct expr *e)
 {
-  uint n = e->kind == E_COLUMN ? COLUMN_TABLE(e->index) : 0, m;
+  uint n = e->kind == E_COLUMN ? COLUMN_TABLE(e->index) :
+           e->kind == E_SUBQUERY ? e->sub->last_table : 0, m;
   if(e->left && (m = last_table(e->left)) > n)
     n = m;
   if(e->right && (m = last_table(e->right)) > n)
@@ -425,11 +428,11 @@ plan_name(struct statement *st, struct plan *p)
 // that a node takes its rows from are below it, further to the right.  Returns
 // the number of lines, or -1.
 static int
-explain_node(struct statement *st, struct plan *p, uint depth, char **lines,
-             uint n, uint max)
+explain_node(struct statement *st, struct plan *p, uint base, uint depth,
+             char **lines, uint n, uint max)
 {
   char *name = plan_name(st, p), *line = palloc(200);
-  uint indent = depth ? 6 * (depth - 1) + 2 : 0;
+  uint indent = base + (depth ? 6 * (depth - 1) + 2 : 0);
   if(name == 0 || line == 0)
     return -1;
   if(n == max || indent > 100)
@@ -437,13 +440,41 @@ explain_node(struct statement *st, struct plan *p, uint depth, char **lines,
   memset(line, ' ', indent);
   format_text(line + indent, 200 - indent, depth ? "->  %s" : "%s", name);
   lines[n++] = line;
-  int r = p->child ? explain_node(st, p->child, depth + 1, lines, n, max) : (int)n;
+  int r = p->child ? explain_node(st, p->child, base, depth + 1, lines, n, max) :
+                     (int)n;
   return r < 0 || p->inner == 0 ? r :
-         explain_node(st, p->inner, depth + 1, lines, r, max);
+         explain_node(st, p->inner, base, depth + 1, lines, r, max);
+}
+
+// The plans of the subqueries, below the plan of their query: InitPlan for those
+// that run once, SubPlan for those that run again and again.
+static int
+explain_subplans(struct statement *st, struct context *c, char **lines, int n,
+                 uint max, uint *number)
+{
+  for(uint i = 0; n >= 0 && i < st->nsubs; i++){
+    struct subquery *q = st->subs[i];
+    struct context inner = { c->params, 0, 0, 0, 1, c, 0, 0 };
+    struct plan *plan;
+    char *line = palloc(40);
+    if(line == 0 || plan_statement(&q->st, &inner, &plan) < 0)
+      return -1;
+    if((uint)n == max)
+      return fail("54000", "the plan has more than %d nodes", max);
+    format_text(line, 40, "  %s %d", q->correlated ? "SubPlan" : "InitPlan",
+                ++*number);
+    lines[n++] = line;
+    if((n = explain_node(&q->st, plan, 2, 1, lines, n, max)) >= 0)
+      n = explain_subplans(&q->st, &inner, lines, n, max, number);
+  }
+  return n;
 }
 
 int
-explain_plan(struct statement *st, struct plan *plan, char **lines, uint max)
+explain_plan(struct statement *st, struct context *c, struct plan *plan,
+             char **lines, uint max)
 {
-  return explain_node(st, plan, 0, lines, 0, max);
+  uint number = 0;
+  int n = explain_node(st, plan, 0, 0, lines, 0, max);
+  return n < 0 ? n : explain_subplans(st, c, lines, n, max, &number);
 }

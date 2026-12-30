@@ -12,6 +12,9 @@ struct scope {
   int in_aggregate;
   int bare_column;                // a column outside any aggregate
   uint limit;                     // the last table whose columns can be used
+  struct database *db;
+  struct scope *parent;           // in a subquery: the query around it
+  struct subquery *sub;           //   and what it is there
 };
 
 static int
@@ -302,9 +305,9 @@ table_label(struct statement *st, uint rel)
 }
 
 // Find a column of the tables in FROM, by name or table.name.  Returns its
-// number among all their columns.
+// number among all their columns; -2: FROM has no such table, -3: no such column.
 static int
-resolve_from(struct statement *st, struct expr *e)
+from_column(struct statement *st, struct expr *e)
 {
   char *table = e->value.text;
   int found = -1, known = 0;
@@ -320,10 +323,98 @@ resolve_from(struct statement *st, struct expr *e)
         found = rel * MAX_COLUMNS + i;
       }
   }
-  if(table && !known)
-    return fail("42P01", "missing FROM-clause entry for table \"%s\"", table);
-  return found >= 0 ? found :
-         fail("42703", "column \"%s\" does not exist", e->name);
+  return table && !known ? -2 : found >= 0 ? found : -3;
+}
+
+// A name is looked up in the query that it is in, then in the query around that,
+// and so on.  A column from further out makes the subquery correlated.
+static int
+resolve_name(struct scope *sc, struct expr *e)
+{
+  struct scope *s = sc;
+  int n = from_column(s->st, e), first = n;
+  uint up = 0;
+  while(n < -1 && s->parent){
+    s = s->parent;
+    up++;
+    n = s->st->kind == S_INSERT ? -3 : from_column(s->st, e);
+  }
+  if(n == -1)
+    return -1;
+  if(n < 0)
+    return first == -2 ?
+           fail("42P01", "missing FROM-clause entry for table \"%s\"",
+                e->value.text) :
+           fail("42703", "column \"%s\" does not exist", e->name);
+  struct column *column = &statement_table(s->st, COLUMN_TABLE(n))
+                             ->columns[n % MAX_COLUMNS];
+  e->index = n;
+  e->type = column->type;
+  e->typmod = column->typmod;
+  if(s->limit < COLUMN_TABLE(n))
+    return fail("42P01", "invalid reference to FROM-clause entry for table "
+                         "\"%s\": its rows are not there yet at this JOIN",
+                table_label(s->st, COLUMN_TABLE(n)));
+  if(!s->in_aggregate)
+    s->bare_column = 1;
+  if(up == 0)
+    return 0;
+  e->kind = E_OUTER;
+  e->op = up;
+  for(s = sc; up; s = s->parent, up--){
+    s->sub->correlated = 1;
+    if(up == 1 && s->sub->last_table < COLUMN_TABLE(n))
+      s->sub->last_table = COLUMN_TABLE(n);
+  }
+  return 0;
+}
+
+static int analyze_query(struct scope *sc);
+static int resolve(struct scope *sc, struct expr *e);
+
+static int
+resolve_subquery(struct scope *sc, struct expr *e)
+{
+  struct subquery *q = e->sub;
+  struct statement *st = sc->st, *top;
+  struct scope inner, *s;
+  uint depth = 0;
+  memset(&inner, 0, sizeof(inner));
+  inner.st = &q->st;
+  inner.params = sc->params;
+  inner.db = sc->db;
+  inner.parent = sc;
+  inner.sub = q;
+  if(st->nsubs == MAX_SUBQUERIES)
+    return fail("54000", "at most %d subqueries in a query", MAX_SUBQUERIES);
+  st->subs[st->nsubs++] = q;
+  if(analyze_query(&inner) < 0)
+    return -1;
+  if(q->st.for_update)
+    return fail("0A000", "FOR UPDATE is not supported in a subquery");
+  if(e->op != 'e' && q->st.ntargets != 1)
+    return fail("42601", "subquery must return only one column");
+  // A statement must not see what it has changed itself.  A subquery that is
+  // computed before the statement starts cannot; any other could.
+  for(s = sc; s->parent; s = s->parent)
+    depth++;
+  top = s->st;
+  for(uint rel = 0; top->kind != S_SELECT && q->st.table_name &&
+                    rel <= q->st.njoins; rel++)
+    if(statement_table(&q->st, rel)->id == top->table.id &&
+       (depth > 0 || q->correlated))
+      return fail("0A000", "a subquery that reads the table that the statement "
+                           "changes must not depend on the rows around it");
+  e->type = TYPE_BOOL;
+  if(e->op == 's'){
+    e->type = q->st.targets[0].expr->type;
+    e->typmod = q->st.targets[0].expr->typmod;
+  }
+  if(e->op != 'i')
+    return 0;
+  q->hold->type = q->st.targets[0].expr->type;
+  q->hold->typmod = q->st.targets[0].expr->typmod;
+  return resolve(sc, e->left);
 }
 
 static int
@@ -351,21 +442,12 @@ resolve(struct scope *sc, struct expr *e)
     e->type = type ? type : TYPE_UNKNOWN;
     return 0;
   case E_COLUMN:
-    if((e->index = resolve_from(sc->st, e)) < 0)
-      return -1;
-    {
-      struct column *column = &statement_table(sc->st, COLUMN_TABLE(e->index))
-                                 ->columns[e->index % MAX_COLUMNS];
-      e->type = column->type;
-      e->typmod = column->typmod;
-    }
-    if(sc->limit < COLUMN_TABLE(e->index))
-      return fail("42P01", "invalid reference to FROM-clause entry for table "
-                           "\"%s\": its rows are not there yet at this JOIN",
-                  table_label(sc->st, COLUMN_TABLE(e->index)));
-    if(!sc->in_aggregate)
-      sc->bare_column = 1;
+    return resolve_name(sc, e);
+  case E_OUTER:
+  case E_HOLD:
     return 0;
+  case E_SUBQUERY:
+    return resolve_subquery(sc, e);
   case E_AGGREGATE:
     return e->type ? 0 : resolve_aggregate(sc, e);
   }
@@ -418,6 +500,7 @@ same_expr(struct expr *a, struct expr *b)
   case E_GROUP:
     return a->index == b->index;
   case E_AGGREGATE:
+  case E_SUBQUERY:
     return 0;
   case E_CAST:
     if(a->typmod != b->typmod)
@@ -451,6 +534,9 @@ regroup(struct statement *st, struct expr **e)
       *e = g;
       return 0;
     }
+  if((*e)->kind == E_SUBQUERY && (*e)->sub->correlated)
+    return fail("0A000", "a subquery that uses the columns of a query with "
+                         "GROUP BY or aggregates is not supported there");
   if((*e)->kind == E_COLUMN)
     return fail("42803", "column \"%s\" must appear in the GROUP BY clause or be "
                          "used in an aggregate function", (*e)->name);
@@ -610,14 +696,13 @@ analyze_update(struct scope *sc)
   return 0;
 }
 
-int
-analyze(struct database *db, struct statement *st, struct params *params)
+// One query: the statement, or a subquery.
+static int
+analyze_query(struct scope *sc)
 {
-  struct scope sc = { st, params, 0, 0, 0, 0 };
+  struct database *db = sc->db;
+  struct statement *st = sc->st;
   int r = 0;
-  if(st->kind != S_SELECT && st->kind != S_INSERT && st->kind != S_UPDATE &&
-     st->kind != S_DELETE)
-    return 0;
   if(st->table_name){
     if(catalog_get(db, st->table_name, &st->table) < 0)
       return -1;
@@ -636,27 +721,43 @@ analyze(struct database *db, struct statement *st, struct params *params)
         return fail("42712", "table name \"%s\" specified more than once",
                     table_label(st, i + 1));
     // ON sees the tables up to its own.
-    sc.limit = i + 1;
-    if(j->on && (resolve(&sc, j->on) < 0 ||
-                 expect_type(&sc, j->on, TYPE_BOOL, "JOIN/ON") < 0))
+    sc->limit = i + 1;
+    if(j->on && (resolve(sc, j->on) < 0 ||
+                 expect_type(sc, j->on, TYPE_BOOL, "JOIN/ON") < 0))
       return -1;
   }
-  sc.limit = st->njoins;
+  sc->limit = st->njoins;
   if(st->njoins && st->for_update)
     return fail("0A000", "FOR UPDATE is not supported with a join");
   // WHERE first: it must not see aggregates.
-  if(st->where && (resolve(&sc, st->where) < 0 ||
-                   expect_type(&sc, st->where, TYPE_BOOL, "WHERE") < 0))
+  if(st->where && (resolve(sc, st->where) < 0 ||
+                   expect_type(sc, st->where, TYPE_BOOL, "WHERE") < 0))
     return -1;
-  sc.bare_column = 0;
+  sc->bare_column = 0;
   if(st->kind == S_SELECT)
-    r = analyze_select(&sc);
+    r = analyze_select(sc);
   if(st->kind == S_INSERT)
-    r = analyze_insert(&sc);
+    r = analyze_insert(sc);
   if(st->kind == S_UPDATE)
-    r = analyze_update(&sc);
-  for(uint i = 0; r == 0 && i < params->count; i++)
+    r = analyze_update(sc);
+  return r;
+}
+
+int
+analyze(struct database *db, struct statement *st, struct params *params)
+{
+  struct scope sc;
+  if(st->kind != S_SELECT && st->kind != S_INSERT && st->kind != S_UPDATE &&
+     st->kind != S_DELETE)
+    return 0;
+  memset(&sc, 0, sizeof(sc));
+  sc.st = st;
+  sc.params = params;
+  sc.db = db;
+  if(analyze_query(&sc) < 0)
+    return -1;
+  for(uint i = 0; i < params->count; i++)
     if(params->types[i] == 0)
       params->types[i] = TYPE_TEXT;
-  return r;
+  return 0;
 }

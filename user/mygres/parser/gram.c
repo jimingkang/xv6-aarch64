@@ -288,6 +288,10 @@ number(char *text, uint length)
 }
 
 static struct expr *parse_expr(struct scanner *sc, uint level, uint nesting);
+static struct expr *parse_subquery(struct scanner *sc, int kind,
+                                   struct expr *left);
+static int parse_select(struct scanner *sc, struct statement *st);
+static uint subquery_nesting;
 
 // The parentheses after a function name.
 static struct expr *
@@ -393,13 +397,19 @@ parse_primary(struct scanner *sc, uint nesting)
     }
     scan_next(sc);
   } else if(accept_symbol(sc, '(')){
-    if(is_word(sc, "select")){
-      unsupported("a subquery");
-      return 0;
-    }
+    if(is_word(sc, "select"))
+      return parse_casts(sc, parse_subquery(sc, 's', 0));
     e = parse_expr(sc, 0, nesting + 1);
     if(e && expect_symbol(sc, ')') < 0)
       return 0;
+  } else if(is_word(sc, "exists") && *skip_blanks(sc->next) == '('){
+    scan_next(sc);
+    scan_next(sc);
+    if(!is_word(sc, "select")){
+      syntax_error(sc);
+      return 0;
+    }
+    e = parse_subquery(sc, 'e', 0);
   } else if(accept_word(sc, "null")){
     if((e = constant(TYPE_UNKNOWN, 0)) != 0)
       e->value.null = 1;
@@ -504,8 +514,9 @@ parse_membership(struct scanner *sc, struct expr *left, uint nesting)
     if(expect_symbol(sc, '(') < 0)
       return 0;
     if(is_word(sc, "select")){
-      unsupported("a subquery");
-      return 0;
+      if((e = parse_subquery(sc, 'i', left)) == 0)
+        return 0;
+      return negate ? new_expr(E_NOT, e, 0) : e;
     }
     do {
       struct expr *item = parse_expr(sc, 0, nesting + 1);
@@ -606,6 +617,36 @@ default_name(struct expr *e)
   while(e->kind == E_CAST)
     e = e->left;
   return e->name ? e->name : "?column?";
+}
+
+// A query in parentheses inside an expression; the opening one has been read.
+// kind: 's' its value, 'e' EXISTS (...), 'i' left IN (...).
+static struct expr *
+parse_subquery(struct scanner *sc, int kind, struct expr *left)
+{
+  struct subquery *q = palloc(sizeof(*q));
+  struct expr *e;
+  if(q == 0)
+    return 0;
+  // x IN (query) is "x = value" for some value of the query.
+  if(kind == 'i' && ((q->hold = new_expr(E_HOLD, 0, 0)) == 0 ||
+                     (left = binary('=', left, q->hold)) == 0))
+    return 0;
+  if((e = new_expr(E_SUBQUERY, left, 0)) == 0)
+    return 0;
+  e->op = kind;
+  e->sub = q;
+  q->expr = e;
+  if(subquery_nesting == MAX_NESTING){
+    fail("54001", "subqueries are nested too deeply");
+    return 0;
+  }
+  subquery_nesting++;
+  accept_word(sc, "select");
+  if(parse_select(sc, &q->st) < 0)
+    return 0;
+  subquery_nesting--;
+  return expect_symbol(sc, ')') < 0 ? 0 : e;
 }
 
 // table [[AS] alias]
@@ -1104,6 +1145,7 @@ parse_statement(struct scanner *sc, struct statement *st)
 {
   memset(st, 0, sizeof(*st));
   st->isolation = st->read_only = -1;
+  subquery_nesting = 0;
   while(accept_symbol(sc, ';'))
     ;
   if(sc->failed)

@@ -292,7 +292,7 @@ select_text(struct statement *st, char *name, char *text)
 }
 
 // EXPLAIN: plan the statement, and answer with the plan in place of its rows.
-#define PLAN_LINES 16
+#define PLAN_LINES 24
 static char *plan_lines[PLAN_LINES];
 static uint plan_nlines;
 
@@ -306,7 +306,7 @@ make_explain(struct statement *st, struct params *params)
   plan_nlines = 1;
   if(params->count == 0 || params->bound){    // else only described so far
     if(plan_statement(st, &c, &plan) < 0 ||
-       (n = explain_plan(st, plan, plan_lines, PLAN_LINES)) < 0)
+       (n = explain_plan(st, &c, plan, plan_lines, PLAN_LINES)) < 0)
       return -1;
     plan_nlines = n;
   }

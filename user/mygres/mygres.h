@@ -621,6 +621,12 @@ char *trace_key(struct shm_state *s, uint32 table, uint32 column, uint64 key);
 
 void *palloc(uint size);
 void preset(void);
+struct palloc_mark {
+  void *chunk;
+  uint used;
+};
+void pmark(struct palloc_mark *mark);
+void prelease(struct palloc_mark *mark);
 uint32 hash_bytes(void *data, uint n);
 uint64 roundup_page(uint64 n);
 int parse_int(char *text, uint length, int64 *out);
