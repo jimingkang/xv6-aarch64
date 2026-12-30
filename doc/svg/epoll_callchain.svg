@@ -71,15 +71,15 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 <g class="c-blue"><rect x="40" y="182" width="242" height="70" rx="6" stroke-width="0.8"/></g>
 <text x="52" y="204" class="f">sys_epoll_create()</text>
 <text x="52" y="222" class="s">kernel/fs/sysfile.c:574</text>
-<text x="52" y="242" class="c">→ epollalloc()  epoll.c:333</text>
+<text x="52" y="242" class="c">→ epollalloc()  epoll.c:372</text>
 <g class="c-blue"><rect x="299" y="182" width="242" height="70" rx="6" stroke-width="0.8"/></g>
 <text x="311" y="204" class="f">sys_epoll_ctl()</text>
 <text x="311" y="222" class="s">kernel/fs/sysfile.c:596</text>
-<text x="311" y="242" class="c">→ epollctl()  epoll.c:434</text>
+<text x="311" y="242" class="c">→ epollctl()  epoll.c:473</text>
 <g class="c-blue"><rect x="558" y="182" width="242" height="70" rx="6" stroke-width="0.8"/></g>
 <text x="570" y="204" class="f">sys_epoll_wait()</text>
 <text x="570" y="222" class="s">kernel/fs/sysfile.c:618</text>
-<text x="570" y="242" class="c">→ epollwait()  epoll.c:509</text>
+<text x="570" y="242" class="c">→ epollwait()  epoll.c:553</text>
 
 <line x1="161" y1="252" x2="161" y2="284" class="call" marker-end="url(#ablue)"/>
 <text x="173" y="273" class="s">建对象</text>
@@ -91,7 +91,7 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 <!-- struct epoll -->
 <g class="c-teal"><rect x="40" y="286" width="760" height="200" rx="8" stroke-width="0.8"/></g>
 <text x="56" y="311" class="f">struct epoll</text>
-<text x="786" y="311" class="s" text-anchor="end">kernel/fs/epoll.c:74 · 内核里的对象，每个 epoll 描述符一个</text>
+<text x="786" y="311" class="s" text-anchor="end">kernel/fs/epoll.c:92 · 内核里的对象，每个 epoll 描述符一个</text>
 
 <text x="56" y="340" class="t">rbr：红黑树（名单）</text>
 <path d="M278 378 L178 394 M278 378 L378 394 M378 420 L328 436" class="tree"/>
@@ -126,12 +126,12 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 <!-- epollwait steps -->
 <g class="c-blue"><rect x="40" y="526" width="760" height="188" rx="8" stroke-width="0.8"/></g>
 <text x="56" y="551" class="f">epollwait()</text>
-<text x="786" y="551" class="s" text-anchor="end">kernel/fs/epoll.c:509</text>
+<text x="786" y="551" class="s" text-anchor="end">kernel/fs/epoll.c:553</text>
 <text x="68" y="580" class="p">① 从就绪链表的表头一项一项取；树上其他的项不看</text>
 <text x="68" y="608" class="p">② 只对取出的项调用 <tspan class="c">filepoll(it-&gt;file, it-&gt;events, 0)</tspan>，再确认一次</text>
 <text x="68" y="636" class="p">③ 就绪 → 记进结果；水平触发的接回表尾，边沿触发 <tspan class="c">EPOLLET</tspan> 的不接回，等下一次通知</text>
 <text x="68" y="664" class="p">④ 有结果 → <tspan class="c">copyout</tspan>（每 16 项拷一批），返回个数</text>
-<text x="68" y="694" class="p">⑤ 没有 → <tspan class="c">sleep(ep)</tspan>：带不带超时，都睡在这个 epoll 自己身上；醒来回到 ①</text>
+<text x="68" y="694" class="p">⑤ 没有 → <tspan class="c">sleep(&amp;w)</tspan>：带不带超时，都挂在这个 epoll 的 ep-&gt;wq 上睡；醒来回到 ①</text>
 <path d="M62 690 H50 V576 H62" class="loop" marker-end="url(#agray)"/>
 <line x1="420" y1="714" x2="420" y2="750" class="call" marker-end="url(#ablue)"/>
 <text x="432" y="737" class="s">② 里的每一项</text>
@@ -158,16 +158,16 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 
 <g class="c-amber"><rect x="900" y="378" width="340" height="84" rx="6" stroke-width="0.8"/></g>
 <text x="914" y="402" class="f">ep_poll_callback()</text>
-<text x="1226" y="402" class="s" text-anchor="end">epoll.c:161</text>
+<text x="1226" y="402" class="s" text-anchor="end">epoll.c:197</text>
 <text x="914" y="426" class="p">名单里这一项挂在连接的等待队列上；</text>
 <text x="914" y="448" class="p">队列被唤醒，它的这个函数就被调用</text>
 <line x1="1070" y1="462" x2="1070" y2="490" class="wake" marker-end="url(#aamber)"/>
 
 <g class="c-amber"><rect x="900" y="492" width="340" height="84" rx="6" stroke-width="0.8"/></g>
 <text x="914" y="516" class="f">ep_queue_locked()</text>
-<text x="1226" y="516" class="s" text-anchor="end">epoll.c:134</text>
+<text x="1226" y="516" class="s" text-anchor="end">epoll.c:170</text>
 <text x="914" y="540" class="p">① 把这一项接到就绪链表的表尾</text>
-<text x="914" y="562" class="p">② <tspan class="c">wakeup(ep)</tspan>：叫醒等这个 epoll 的进程</text>
+<text x="914" y="562" class="p">② <tspan class="c">ep_wake_locked(ep)</tspan>：叫醒 ep-&gt;wq 上的进程</text>
 
 <path d="M900 512 H860 V372 H802" class="wake" marker-end="url(#aamber)"/>
 <text x="830" y="363" class="t" text-anchor="middle">入队</text>
@@ -176,7 +176,7 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 
 <g class="c-gray"><rect x="900" y="606" width="340" height="66" rx="6" stroke-width="0.8"/></g>
 <text x="914" y="630" class="f">epoll_timer_tick()</text>
-<text x="1226" y="630" class="s" text-anchor="end">epoll.c:492</text>
+<text x="1226" y="630" class="s" text-anchor="end">epoll.c:531</text>
 <text x="914" y="654" class="p">每 100 ms：叫醒有带超时等待者的 epoll</text>
 <path d="M900 640 H860" class="wake"/>
 
@@ -206,7 +206,7 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 
 <text x="56" y="971" class="t">数据到了内核做什么</text>
 <text x="226" y="971" class="p">叫醒挂在这个文件队列上的 poll()；它醒来把名单重查一遍</text>
-<text x="741" y="971" class="p">队列上的回调把这一项接到就绪链表，再 <tspan class="c">wakeup(ep)</tspan></text>
+<text x="741" y="971" class="p">队列上的回调把这一项接到就绪链表，再叫醒 <tspan class="c">ep-&gt;wq</tspan> 上的进程</text>
 <line x1="40" y1="980" x2="1240" y2="980" class="rule"/>
 
 <text x="56" y="999" class="t">什么时候挂到等待队列</text>

@@ -102,7 +102,7 @@
   <text x="380" y="452" class="e" style="fill:#cf222e">仅 ptyclose</text>
   <!-- ep -> p -->
   <path d="M820,440 L996,420" stroke="#1f2328" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
-  <text x="840" y="454" class="e">sleep(ep)</text>
+  <text x="840" y="454" class="e">sleep(&amp;w)</text>
   <!-- ttyfg: after release -> signal_pgrp -> p->lock -->
   <path d="M360,588 C640,588 900,520 1060,438" stroke="#57606a" stroke-width="1.4" fill="none" marker-end="url(#a)" stroke-dasharray="3 4"/>
   <text x="600" y="580" class="e" style="fill:#57606a">放掉 ttyfg_lock 后才 signal_pgrp（不嵌套）</text>
