@@ -361,6 +361,86 @@ resolve(struct scope *sc, struct expr *e)
   return resolve_binary(sc, e);
 }
 
+// Do two expressions say the same thing?  Both are resolved.
+static int
+same_expr(struct expr *a, struct expr *b)
+{
+  if(a == b)
+    return 1;
+  if(a == 0 || b == 0 || a->kind != b->kind || a->type != b->type)
+    return 0;
+  switch(a->kind){
+  case E_CONST:
+    if(a->value.null != b->value.null ||
+       (!a->value.null && value_compare(&a->value, &b->value) != 0))
+      return 0;
+    break;
+  case E_PARAM:
+  case E_COLUMN:
+  case E_GROUP:
+    return a->index == b->index;
+  case E_AGGREGATE:
+    return 0;
+  case E_CAST:
+    if(a->typmod != b->typmod)
+      return 0;
+    break;
+  default:
+    if(a->op != b->op || a->index != b->index)
+      return 0;
+  }
+  return same_expr(a->left, b->left) && same_expr(a->right, b->right) &&
+         same_expr(a->third, b->third);
+}
+
+// With GROUP BY, what is selected is computed once for each group, so it can
+// only use the GROUP BY items, which are the same for all rows of the group, and
+// aggregates.  Replace each use of an item by a reference to its value.
+static int
+regroup(struct statement *st, struct expr **e)
+{
+  if(*e == 0 || (*e)->kind == E_AGGREGATE || (*e)->kind == E_GROUP)
+    return 0;
+  for(uint i = 0; i < st->ngroup; i++)
+    if(same_expr(*e, st->group[i])){
+      struct expr *g = palloc(sizeof(*g));
+      if(g == 0)
+        return -1;
+      *g = **e;
+      g->kind = E_GROUP;
+      g->index = i;
+      g->left = g->right = g->third = 0;
+      *e = g;
+      return 0;
+    }
+  if((*e)->kind == E_COLUMN)
+    return fail("42803", "column \"%s\" must appear in the GROUP BY clause or be "
+                         "used in an aggregate function", (*e)->name);
+  return regroup(st, &(*e)->left) < 0 || regroup(st, &(*e)->right) < 0 ?
+         -1 : regroup(st, &(*e)->third);
+}
+
+// A number is a position in the SELECT list, and a name may be the name of one
+// of its items: ORDER BY and GROUP BY.
+static int
+select_item(struct statement *st, struct expr **e, char *where)
+{
+  if((*e)->kind == E_CONST){
+    if((*e)->type != TYPE_INT4 || (*e)->value.number < 1 ||
+       (*e)->value.number > st->ntargets)
+      return fail("42P10", "%s position is not in select list", where);
+    *e = st->targets[(*e)->value.number - 1].expr;
+    return 1;
+  }
+  for(uint j = 0; j < st->ntargets; j++)
+    if((*e)->kind == E_COLUMN && (*e)->value.text == 0 &&
+       strcmp((*e)->name, st->targets[j].name) == 0){
+      *e = st->targets[j].expr;
+      return 1;
+    }
+  return 0;
+}
+
 static int
 analyze_select(struct scope *sc)
 {
@@ -382,30 +462,47 @@ analyze_select(struct scope *sc)
        decide(sc, st->targets[i].expr, TYPE_TEXT) < 0)
       return -1;
   for(uint i = 0; i < st->norder; i++){
-    // A number is a position in the SELECT list, and an alias comes first.
     struct expr **e = &st->order[i].expr;
-    if((*e)->kind == E_CONST){
-      if((*e)->type != TYPE_INT4 || (*e)->value.number < 1 ||
-         (*e)->value.number > st->ntargets)
-        return fail("42P10", "ORDER BY position is not in select list");
-      *e = st->targets[(*e)->value.number - 1].expr;
-      continue;
-    }
-    for(uint j = 0; j < st->ntargets; j++)
-      if((*e)->kind == E_COLUMN && (*e)->value.text == 0 &&
-         strcmp((*e)->name, st->targets[j].name) == 0){
-        *e = st->targets[j].expr;
-        break;
-      }
-    if(resolve(sc, *e) < 0 || decide(sc, *e, TYPE_TEXT) < 0)
+    int r = select_item(st, e, "ORDER BY");
+    if(r < 0 || (r == 0 && (resolve(sc, *e) < 0 || decide(sc, *e, TYPE_TEXT) < 0)))
       return -1;
   }
-  if(st->naggregates && sc->bare_column)
-    return fail("42803", "a column must appear in an aggregate function; "
-                         "GROUP BY is not supported");
-  if(st->naggregates && st->for_update)
-    return fail("0A000", "FOR UPDATE is not allowed with aggregate functions");
+  if(st->having && (resolve(sc, st->having) < 0 ||
+                    expect_type(sc, st->having, TYPE_BOOL, "HAVING") < 0))
+    return -1;
   sc->aggregates_allowed = 0;
+  for(uint i = 0; i < st->ngroup; i++){
+    struct expr **e = &st->group[i];
+    int r = select_item(st, e, "GROUP BY");
+    if(r < 0 || (r == 0 && (resolve(sc, *e) < 0 || decide(sc, *e, TYPE_TEXT) < 0)))
+      return -1;
+    if(r == 1 && (*e)->kind == E_AGGREGATE)
+      return fail("42803", "aggregate functions are not allowed in GROUP BY");
+  }
+  if(st->distinct){
+    // The same as grouping by everything that is selected.
+    if(st->ngroup || st->naggregates || st->having)
+      return fail("0A000", "DISTINCT with GROUP BY or aggregate functions is "
+                           "not supported");
+    if(st->ntargets > MAX_GROUP)
+      return fail("54000", "DISTINCT on at most %d columns", MAX_GROUP);
+    for(uint i = 0; i < st->ntargets; i++)
+      st->group[st->ngroup++] = st->targets[i].expr;
+  }
+  st->grouped = st->ngroup || st->naggregates || st->having;
+  if(st->grouped){
+    if(st->for_update)
+      return fail("0A000", "FOR UPDATE is not allowed with GROUP BY, DISTINCT "
+                           "or aggregate functions");
+    for(uint i = 0; i < st->ntargets; i++)
+      if(regroup(st, &st->targets[i].expr) < 0)
+        return -1;
+    for(uint i = 0; i < st->norder; i++)
+      if(regroup(st, &st->order[i].expr) < 0)
+        return -1;
+    if(regroup(st, &st->having) < 0)
+      return -1;
+  }
   struct expr *counts[2] = { st->limit, st->offset };
   for(uint i = 0; i < 2; i++){
     sc->bare_column = 0;

@@ -214,9 +214,14 @@ plan_statement(struct statement *st, struct params *params, struct plan **plan)
     // statement has moved must not be met a second time.
     all = 1;
     p = new_plan(P_MODIFY, p);
-  } else if(st->naggregates){
+  } else if(st->grouped){
     all = 1;
     p = new_plan(P_AGGREGATE, p);
+    if(p && st->norder){          // of the groups: they are not rows of a table
+      p = new_plan(P_SORT, p);
+      if(p)
+        p->project = 1;
+    }
   } else {
     if(scan && st->norder && !sorted_already(st)){
       all = 1;
@@ -251,7 +256,7 @@ plan_name(struct statement *st, struct plan *p)
   case P_LOCK_ROWS:
     return "LockRows";
   case P_AGGREGATE:
-    return "Aggregate";
+    return st->ngroup ? "HashAggregate" : "Aggregate";
   case P_SORT:
     return "Sort";
   case P_LIMIT:

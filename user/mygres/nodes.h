@@ -78,6 +78,7 @@ int scan_next(struct scanner *sc);
 enum expr_kind {
   E_CONST, E_PARAM, E_COLUMN, E_NOT, E_NEGATE, E_IS_NULL, E_BINARY, E_CAST,
   E_FUNCTION, E_AGGREGATE,
+  E_GROUP,                        // the value of a GROUP BY item, for its group
 };
 
 // Operators: a character, a token kind above, or one of these.
@@ -100,6 +101,7 @@ struct expr {
 
 #define MAX_TARGETS    24U
 #define MAX_ORDER      4U
+#define MAX_GROUP      8U
 #define MAX_AGGREGATES 16U
 #define MAX_PARAMS     32U
 
@@ -147,6 +149,11 @@ struct statement {
   int for_update;
   struct expr *aggregates[MAX_AGGREGATES];
   uint naggregates;
+  int distinct;                   // SELECT DISTINCT: group by the whole list
+  struct expr *group[MAX_GROUP];
+  uint ngroup;
+  struct expr *having;
+  int grouped;                    // rows are groups: any of the above
 
   int isolation;                  // BEGIN, SET: level, or -1 if not named
   int read_only;                  // or -1
@@ -213,6 +220,7 @@ struct context {
   struct params *params;
   struct value *columns;
   struct value *aggregates;
+  struct value *group;            // values of the GROUP BY items
 };
 
 // ---- optimizer/ ----
@@ -226,6 +234,7 @@ struct context {
 //   LockRows         SELECT ... FOR UPDATE
 //   Sort             has to see every row before it gives the first
 //   Aggregate        count(*) and the like: all rows in, one row out
+//   HashAggregate    GROUP BY: all rows in, one row out for each group
 //   Seq Scan         reads the table
 //   Index Scan       reads the ranges of an index that the condition allows
 //   Result           one row from nothing: SELECT without FROM
@@ -260,8 +269,13 @@ struct plan {
   struct db_row **rows;           // P_SCAN, P_SORT: rows fetched
   uint nrows, next;
   uint *order;                    // P_SORT: row numbers, sorted
+  int project;                    //   keep the values of the SELECT list, not rows
+  struct value **tuples;          //   those values, for each row
+  struct group **slots;           // P_AGGREGATE: hash table of the groups
+  uint nslots, ngroups;
+  struct group *first, *last;     //   in the order they were first seen
+  struct group *current;          //   the next one to give out
   uint64 skip, left;              // P_LIMIT: rows still to drop, and to give
-  struct value *results;          // P_AGGREGATE
 };
 
 int plan_statement(struct statement *st, struct params *params,

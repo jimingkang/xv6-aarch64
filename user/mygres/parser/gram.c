@@ -612,9 +612,12 @@ static int
 parse_select(struct scanner *sc, struct statement *st)
 {
   st->kind = S_SELECT;
-  if(accept_word(sc, "distinct"))
-    return unsupported("SELECT DISTINCT");
-  accept_word(sc, "all");
+  if(accept_word(sc, "distinct")){
+    if(is_word(sc, "on"))
+      return unsupported("DISTINCT ON");
+    st->distinct = 1;
+  } else
+    accept_word(sc, "all");
   if(accept_symbol(sc, '*'))
     st->star = 1;
   else
@@ -643,8 +646,18 @@ parse_select(struct scanner *sc, struct statement *st)
     return syntax_error(sc);
   if(parse_where(sc, st) < 0)
     return -1;
-  if(is_word(sc, "group") || is_word(sc, "having"))
-    return unsupported("GROUP BY");
+  if(accept_word(sc, "group")){
+    if(expect_word(sc, "by") < 0)
+      return -1;
+    do {
+      if(st->ngroup == MAX_GROUP)
+        return fail("54000", "at most %d GROUP BY items", MAX_GROUP);
+      if((st->group[st->ngroup++] = parse_expr(sc, 0, 0)) == 0)
+        return -1;
+    } while(accept_symbol(sc, ','));
+  }
+  if(accept_word(sc, "having") && (st->having = parse_expr(sc, 0, 0)) == 0)
+    return -1;
   if(is_word(sc, "union") || is_word(sc, "except") || is_word(sc, "intersect"))
     return unsupported("combining queries");
   if(accept_word(sc, "order")){

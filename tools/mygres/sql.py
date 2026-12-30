@@ -86,7 +86,6 @@ def tables(a, b):
             ("SELECT name, count(*) FROM people", "42803"), ("SELECT id FROM people WHERE count(*) > 1", "42803"),
             ("SELECT id FROM people WHERE id", "42804"), ("SELECT id FROM people ORDER BY 2", "42P10"),
             ("SELECT id FROM people LIMIT -1", "2201W"), ("SELECT id FROM people LIMIT id", "42P10"),
-            ("SELECT id FROM people GROUP BY id", "0A000"), ("SELECT DISTINCT id FROM people", "0A000"),
             ("SELECT 1 FROM people, kv", "0A000"), ("SELECT 1 FROM people JOIN kv ON true", "0A000"),
             ("SELECT * FORM people", "42601"), ("SELECT *", "42601"), ("FROB", "42601"), ("ALTER TABLE people", "0A000"),
             ("CREATE TABLE t (a int, a int)", "42701"), ("CREATE TABLE t (a money)", "42704"), ("CREATE TABLE t ()", "42601"),
@@ -519,4 +518,68 @@ def plans(a, b):
     check("drop", a.tagged("DROP TABLE p"), "DROP TABLE")
 
 
-TESTS = (expressions, types, tables, indexes, plans, long_rows, index_model, row_model, prepared, garbage)
+def groups(a, b):
+    """GROUP BY, HAVING and DISTINCT against a model."""
+    check("table", a.tagged("CREATE TABLE g (id int PRIMARY KEY, grp int, name text, v int, n numeric)"), "CREATE TABLE")
+    rnd = random.Random(11)
+    rows = []
+    for i in range(0, 300, 50):
+        part = [(k, rnd.choice((None, 1, 2, 3, 5, 8, 13)), rnd.choice("abcdef") * rnd.randint(1, 2), rnd.randint(-50, 50),
+                 rnd.choice(("1", "1.0", "1.00", "2.5", "2.50"))) for k in range(i + 1, i + 51)]
+        rows += part
+        a.q("INSERT INTO g VALUES " + ", ".join("(%d, %s, '%s', %d, %s)" % (r[0], "NULL" if r[1] is None else r[1], r[2], r[3], r[4])
+                                                for r in part))
+    text = lambda v: None if v is None else str(v)
+    last = lambda v: (v is None, v)             # NULL sorts after everything
+
+    def grouped(key, rows):
+        out = {}
+        for r in rows:
+            out.setdefault(key(r), []).append(r)
+        return out
+
+    by = grouped(lambda r: r[1], rows)
+    check("group by", a.q("SELECT grp, count(*), sum(v), min(name), max(v), count(grp) FROM g GROUP BY grp ORDER BY grp"),
+          [[text(k), str(len(g)), str(sum(r[3] for r in g)), min(r[2] for r in g), str(max(r[3] for r in g)), str(0 if k is None else len(g))]
+           for k, g in sorted(by.items(), key=lambda kv: last(kv[0]))])
+    check("having", a.q("SELECT grp FROM g GROUP BY grp HAVING count(*) > 40 AND grp IS NOT NULL ORDER BY 1"),
+          [[str(k)] for k in sorted(k for k, g in by.items() if len(g) > 40 and k is not None)])
+    check("order by aggregate", a.q("SELECT grp, sum(v) AS total FROM g WHERE grp > 1 GROUP BY grp ORDER BY total DESC, grp LIMIT 3"),
+          [[str(k), str(t)] for t, k in sorted(((sum(r[3] for r in g), k) for k, g in by.items() if k and k > 1), key=lambda p: (-p[0], p[1]))[:3]])
+    mod = grouped(lambda r: (r[0] % 4, r[2]), rows)
+    check("two items", a.q("SELECT id % 4, name, count(*), max(id) FROM g GROUP BY id % 4, name ORDER BY 1, 2"),
+          [[str(k[0]), k[1], str(len(g)), str(max(r[0] for r in g))] for k, g in sorted(mod.items())])
+    check("item in expression", a.q("SELECT (id % 4) * 10 + 1 AS x, count(*) FROM g GROUP BY id % 4 ORDER BY x"),
+          [[str(k * 10 + 1), str(len(g))] for k, g in sorted(grouped(lambda r: r[0] % 4, rows).items())])
+    check("by position and name", (a.q("SELECT upper(name) AS u, count(*) FROM g GROUP BY 1 ORDER BY 1"),) * 2,
+          (a.q("SELECT upper(name) AS u, count(*) FROM g GROUP BY u ORDER BY u"),
+           [[k.upper(), str(len(g))] for k, g in sorted(grouped(lambda r: r[2], rows).items())]))
+    check("equal numbers", a.q("SELECT count(*) FROM g GROUP BY n ORDER BY 1"),
+          sorted([[str(len(g))] for g in grouped(lambda r: float(r[4]), rows).values()], key=lambda r: int(r[0])))
+    check("without order", sorted(a.q("SELECT grp, count(*) FROM g GROUP BY grp"), key=str),
+          sorted([[text(k), str(len(g))] for k, g in by.items()], key=str))
+    check("distinct", a.q("SELECT DISTINCT grp FROM g ORDER BY grp"), [[text(k)] for k in sorted(by, key=last)])
+    check("distinct pairs", a.q("SELECT DISTINCT name, grp FROM g WHERE grp < 3 ORDER BY name, grp DESC"),
+          [[n, str(k)] for n, k in sorted({(r[2], r[1]) for r in rows if r[1] and r[1] < 3}, key=lambda p: (p[0], -p[1]))])
+    check("distinct, limit", a.q("SELECT DISTINCT id % 3 FROM g ORDER BY 1 LIMIT 2 OFFSET 1"), [["1"], ["2"]])
+    check("no rows", (a.q("SELECT grp, count(*) FROM g WHERE id < 0 GROUP BY grp"), a.q("SELECT count(*), sum(v) FROM g WHERE id < 0"),
+                      a.q("SELECT count(*) FROM g HAVING count(*) > 1000"), a.q("SELECT count(*) FROM g HAVING count(*) = 300")),
+          ([], [["0", None]], [], [["300"]]))
+    check("average", a.q("SELECT grp, avg(v) = sum(v)::numeric / count(v) FROM g WHERE grp < 3 GROUP BY grp ORDER BY grp"), [["1", "t"], ["2", "t"]])
+    check("constant", a.q("SELECT 1 + 1, count(*) FROM g GROUP BY grp HAVING grp = 5"), [["2", str(len(by[5]))]])
+    for sql, want in (("SELECT name FROM g GROUP BY grp", "42803"), ("SELECT grp FROM g GROUP BY grp ORDER BY name", "42803"),
+                      ("SELECT grp FROM g GROUP BY grp HAVING v > 1", "42803"), ("SELECT id % 4 + name FROM g GROUP BY id", "42883"),
+                      ("SELECT count(*) FROM g GROUP BY count(*)", "42803"), ("SELECT count(*) FROM g GROUP BY 1", "42803"),
+                      ("SELECT grp FROM g GROUP BY 2", "42P10"), ("SELECT grp FROM g WHERE count(*) > 1 GROUP BY grp", "42803"),
+                      ("SELECT DISTINCT count(*) FROM g", "0A000"), ("SELECT DISTINCT grp FROM g ORDER BY id", "42803"),
+                      ("SELECT grp FROM g GROUP BY grp FOR UPDATE", "0A000"), ("SELECT grp FROM g HAVING grp > 1", "42803"),
+                      ("SELECT DISTINCT ON (grp) id FROM g", "0A000"), ("SELECT id + 1 FROM g GROUP BY id + 2", "42803")):
+        check(sql, a.q(sql), want)
+    for sql, want in (("SELECT grp, count(*) FROM g GROUP BY grp", ["HashAggregate", "Seq Scan on g"]),
+                      ("SELECT DISTINCT grp FROM g WHERE id < 9 ORDER BY 1 LIMIT 1", ["Limit", "Sort", "HashAggregate", "Index Scan using g_pkey on g"]),
+                      ("SELECT count(*) FROM g HAVING count(*) > 1", ["Aggregate", "Seq Scan on g"])):
+        check("EXPLAIN " + sql, [r[0].replace("->", "").strip() for r in a.q("EXPLAIN " + sql)], want)
+    check("drop", a.tagged("DROP TABLE g"), "DROP TABLE")
+
+
+TESTS = (expressions, types, tables, indexes, plans, groups, long_rows, index_model, row_model, prepared, garbage)

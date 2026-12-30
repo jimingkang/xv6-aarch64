@@ -15,7 +15,24 @@ struct exec {
   struct context *c;
   struct db_row *row;             // the row a node has just given, if it comes
                                   // from the table; its values are in c->columns
+  struct value *projected;        // or the values of the SELECT list, if the
+                                  // node has computed them already
 };
+
+// Text in a value points into the row it was read from.  Give it memory of its
+// own, for a value that is kept while more rows are read.
+static int
+keep_value(struct value *v)
+{
+  if(v->null || v->text == 0 || v->length == 0)
+    return 0;
+  char *copy = palloc(v->length);
+  if(copy == 0)
+    return -1;
+  memmove(copy, v->text, v->length);
+  v->text = copy;
+  return 0;
+}
 
 static int next_row(struct exec *x, struct plan *p);
 
@@ -213,14 +230,19 @@ aggregate(struct context *c, struct statement *st, struct value *results,
           return -1;
         v.type = e->type;
         *r = v;
+        if(keep_value(r) < 0)
+          return -1;
       } else if(arithmetic('+', r, &v, r) < 0)
         return -1;
       counts[i]++;
       break;
     default: {
       int order = r->null ? 0 : value_compare(&v, r);
-      if(r->null || (e->op == 'i' ? order < 0 : order > 0))
+      if(r->null || (e->op == 'i' ? order < 0 : order > 0)){
         *r = v;
+        if(keep_value(r) < 0)
+          return -1;
+      }
     }
     }
   }
@@ -255,10 +277,15 @@ count_argument(struct context *c, struct expr *e, char *name, uint64 *out)
 // ---- the nodes ----
 
 // Sort: fetch every row, then give them out in order.
+//
+// Rows of a table are kept as they are and sorted by row number.  Where the rows
+// below are not rows of a table (groups), the values of the SELECT list are
+// computed at once and kept together with the sort keys.
 static int
 sort_next(struct exec *x, struct plan *p)
 {
   struct statement *st = x->st;
+  uint width = st->ntargets + st->norder;
   if(!p->started){
     uint size = 0;
     int r;
@@ -266,13 +293,28 @@ sort_next(struct exec *x, struct plan *p)
     while((r = next_row(x, p->child)) > 0){
       if(p->nrows == size){
         size = size * 2 + 64;
-        struct db_row **rows = palloc(size * sizeof(*rows));
+        void **rows = palloc(size * sizeof(*rows));
         if(rows == 0)
           return -1;
-        memmove(rows, p->rows, p->nrows * sizeof(*rows));
-        p->rows = rows;
+        memmove(rows, p->project ? (void **)p->tuples : (void **)p->rows,
+                p->nrows * sizeof(*rows));
+        p->rows = (struct db_row **)rows;
+        p->tuples = (struct value **)rows;
       }
-      p->rows[p->nrows++] = x->row;
+      if(!p->project){
+        p->rows[p->nrows++] = x->row;
+        continue;
+      }
+      struct value *v = palloc(width * sizeof(*v));
+      if(v == 0)
+        return -1;
+      for(uint i = 0; i < width; i++){
+        struct expr *e = i < st->ntargets ? st->targets[i].expr :
+                                            st->order[i - st->ntargets].expr;
+        if(evaluate(x->c, e, &v[i]) < 0 || keep_value(&v[i]) < 0)
+          return -1;
+      }
+      p->tuples[p->nrows++] = v;
     }
     if(r < 0)
       return -1;
@@ -282,6 +324,11 @@ sort_next(struct exec *x, struct plan *p)
       if(s.keys == 0)
         return -1;
       for(uint i = 0; i < p->nrows; i++){
+        if(p->project){
+          memmove(&s.keys[i * st->norder], p->tuples[i] + st->ntargets,
+                  st->norder * sizeof(struct value));
+          continue;
+        }
         row_decode(&st->table, p->rows[i], x->c->columns);
         for(uint j = 0; j < st->norder; j++)
           if(evaluate(x->c, st->order[j].expr, &s.keys[i * st->norder + j]) < 0)
@@ -293,43 +340,142 @@ sort_next(struct exec *x, struct plan *p)
   }
   if(p->next == p->nrows)
     return 0;
-  x->row = p->rows[p->order ? p->order[p->next] : p->next];
+  uint n = p->order ? p->order[p->next] : p->next;
   p->next++;
+  if(p->project){
+    x->projected = p->tuples[n];
+    return 1;
+  }
+  x->row = p->rows[n];
   row_decode(&st->table, x->row, x->c->columns);
   return 1;
 }
 
-// Aggregate: all rows in, one row out.
+// ---- Aggregate ----
+
+// The rows that agree in all GROUP BY items.  Without GROUP BY there is one group
+// for everything.
+struct group {
+  struct group *next;
+  uint64 hash;
+  struct value *keys;             // the values of the items
+  struct value *results;          // of the aggregates, so far
+  uint64 *counts;                 // rows that went into each avg()
+};
+
+static int
+same_keys(struct value *a, struct value *b, uint n)
+{
+  for(uint i = 0; i < n; i++)
+    if(a[i].null != b[i].null || (!a[i].null && value_compare(&a[i], &b[i]) != 0))
+      return 0;                   // here NULL is a value like any other
+  return 1;
+}
+
+// Where a group with this hash is, or should go.  The table is never full.
+static struct group **
+group_slot(struct plan *p, uint64 hash, struct value *keys, uint n)
+{
+  uint i = hash & (p->nslots - 1);
+  while(p->slots[i] && (p->slots[i]->hash != hash ||
+                        !same_keys(p->slots[i]->keys, keys, n)))
+    i = (i + 1) & (p->nslots - 1);
+  return &p->slots[i];
+}
+
+// The group of the current row; a new one if it is the first of its kind.
+static struct group *
+find_group(struct exec *x, struct plan *p)
+{
+  struct statement *st = x->st;
+  struct value keys[MAX_GROUP];
+  uint64 hash = 0;
+  for(uint i = 0; i < st->ngroup; i++){
+    if(evaluate(x->c, st->group[i], &keys[i]) < 0)
+      return 0;
+    hash = hash * 31 + (keys[i].null ? 1 : value_hash(&keys[i]));
+  }
+  hash ^= hash >> 29;
+  if(p->ngroups * 2 >= p->nslots){              // keep it half empty
+    struct group **old = p->slots;
+    uint size = p->nslots;
+    p->nslots = size ? size * 2 : 64;
+    if((p->slots = palloc(p->nslots * sizeof(*p->slots))) == 0)
+      return 0;
+    for(uint i = 0; i < size; i++)
+      if(old[i])
+        *group_slot(p, old[i]->hash, old[i]->keys, st->ngroup) = old[i];
+  }
+  struct group **slot = group_slot(p, hash, keys, st->ngroup), *g = *slot;
+  if(g)
+    return g;
+  g = palloc(sizeof(*g));
+  if(g == 0 || (g->keys = palloc(st->ngroup * sizeof(struct value))) == 0 ||
+     (g->results = palloc(st->naggregates * sizeof(struct value))) == 0 ||
+     (g->counts = palloc(st->naggregates * sizeof(uint64))) == 0)
+    return 0;
+  g->hash = hash;
+  for(uint i = 0; i < st->ngroup; i++){
+    g->keys[i] = keys[i];
+    if(keep_value(&g->keys[i]) < 0)
+      return 0;
+  }
+  for(uint i = 0; i < st->naggregates; i++){
+    g->results[i].type = st->aggregates[i]->type;
+    g->results[i].null = st->aggregates[i]->op != 'c';
+  }
+  *slot = g;
+  p->ngroups++;
+  if(p->last)
+    p->last->next = g;
+  else
+    p->first = g;
+  p->last = g;
+  return g;
+}
+
+// Aggregate: read all rows and sort them into their groups, then give one row
+// for each group that HAVING lets through.
 static int
 aggregate_next(struct exec *x, struct plan *p)
 {
   struct statement *st = x->st;
-  uint64 counts[MAX_AGGREGATES] = { 0 };
+  struct group *g;
   int r;
-  if(p->done)
-    return 0;
-  p->done = 1;
-  if((p->results = palloc(MAX_AGGREGATES * sizeof(struct value))) == 0)
-    return -1;
-  for(uint i = 0; i < st->naggregates; i++){
-    p->results[i].type = st->aggregates[i]->type;
-    p->results[i].null = st->aggregates[i]->op != 'c';
-  }
-  while((r = next_row(x, p->child)) > 0)
-    if(aggregate(x->c, st, p->results, counts) < 0)
-      return -1;
-  if(r < 0)
-    return -1;
-  for(uint i = 0; i < st->naggregates; i++)
-    if(st->aggregates[i]->op == 'v' && counts[i]){
-      struct value n = { TYPE_INT8, 0, 0, { counts[i] }, 0 };
-      if(value_cast(&n, p->results[i].type, &n) < 0 ||
-         arithmetic('/', &p->results[i], &n, &p->results[i]) < 0)
+  if(!p->started){
+    p->started = 1;
+    if(st->ngroup == 0 && find_group(x, p) == 0)
+      return -1;                  // count(*) of no rows is a row too
+    while((r = next_row(x, p->child)) > 0)
+      if((g = find_group(x, p)) == 0 ||
+         aggregate(x->c, st, g->results, g->counts) < 0)
         return -1;
+    if(r < 0)
+      return -1;
+    p->current = p->first;
+  }
+  while((g = p->current) != 0){
+    p->current = g->next;
+    for(uint i = 0; i < st->naggregates; i++)
+      if(st->aggregates[i]->op == 'v' && g->counts[i]){
+        struct value n = { TYPE_INT8, 0, 0, { g->counts[i] }, 0 };
+        if(value_cast(&n, g->results[i].type, &n) < 0 ||
+           arithmetic('/', &g->results[i], &n, &g->results[i]) < 0)
+          return -1;
+      }
+    x->c->aggregates = g->results;
+    x->c->group = g->keys;
+    x->row = 0;
+    if(st->having){
+      struct value v;
+      if(evaluate(x->c, st->having, &v) < 0)
+        return -1;
+      if(v.null || !v.number)
+        continue;
     }
-  x->c->aggregates = p->results;
-  x->row = 0;
-  return 1;
+    return 1;
+  }
+  return 0;
 }
 
 // Limit: drop the first rows, and stop asking once enough have gone out.
@@ -396,7 +542,8 @@ execute_select(struct exec *x, struct plan *plan, row_sink sink, void *arg)
 {
   int sent = 0, r;
   while((r = next_row(x, plan)) > 0){
-    if(emit(x->c, x->st, sink, arg) < 0)
+    if((x->projected ? sink(arg, x->projected, x->st->ntargets) :
+                       emit(x->c, x->st, sink, arg)) < 0)
       return -1;
     sent++;
   }
@@ -512,7 +659,7 @@ execute(struct database *db, struct transaction *tx, struct statement *st,
 {
   struct value columns[MAX_COLUMNS];
   struct context c = { params, columns, 0 };
-  struct exec x = { db, tx, st, &c, 0 };
+  struct exec x = { db, tx, st, &c, 0, 0 };
   struct plan *plan;
   tx->changing = st->kind != S_SELECT || st->for_update;
   if(st->kind != S_SELECT && st->kind != S_INSERT && st->kind != S_UPDATE &&

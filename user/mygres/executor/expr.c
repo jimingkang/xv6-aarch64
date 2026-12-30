@@ -175,6 +175,9 @@ evaluate(struct context *c, struct expr *e, struct value *out)
   case E_AGGREGATE:
     *out = c->aggregates[e->index];
     return 0;
+  case E_GROUP:
+    *out = c->group[e->index];
+    return 0;
   }
   if(e->left && evaluate(c, e->left, &a) < 0)
     return -1;
