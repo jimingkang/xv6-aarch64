@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1194" role="img"><title>xv6 的 epoll：epitem 的四处链接、红黑树的插入、就绪链表的更新和回调</title><desc>四部分。一：struct epitem 的字段，以及它同时挂在红黑树、连接的等待队列、就绪链表和文件哈希四个地方。二：ep_rb_insert 的代码和三棵小树，演示往 5、3、7、8 组成的树里插入 9：从根往下找到 8 的右边，挂上去涂成红色，然后 rb_insert_color 在 7 处左旋，8 变黑 7 变红。三：谁把项接到就绪链表、谁摘下来，以及六步例子里链表内容的变化，包括水平触发接回表尾和边沿触发不接回。四：wake_up_poll 和 ep_poll_callback 的代码、锁的顺序，以及先挂队列后看状态为什么不会漏掉事件。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.nr rect{fill:#F7C1C1;stroke:#A32D2D}
+.nb rect{fill:#444441;stroke:#2C2C2A}
+.w{font-size:12.5px;font-weight:600;fill:#fff}
+.hi{fill:none;stroke:#C2680A;stroke-width:2.2;stroke-dasharray:5 4}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.nr rect{fill:#791F1F;stroke:#F09595}
+.nb rect{fill:#111;stroke:#B4B2A9}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1280" height="1194"/>
+<text x="14" y="34" class="k">xv6 的 epoll：一项登记挂在哪里，红黑树怎么插，就绪链表怎么变</text>
+<text x="14" y="70" class="h">一、一项登记就是一个 struct epitem，它同时挂在四个地方</text>
+<text x="1266" y="70" class="n" text-anchor="end">kernel/fs/epoll.c:66</text>
+<g class="c-teal"><rect x="450" y="86" width="380" height="232" rx="8" stroke-width="0.8"/></g>
+<text x="464" y="108" class="f">struct epitem</text>
+<text x="818" y="108" class="s" text-anchor="end">epoll_ctl(ADD) 时 kmalloc</text>
+<g class="c-white"><rect x="460" y="122" width="360" height="28" rx="4" stroke-width="0.8"/></g>
+<text x="470" y="141" class="c">rbn</text>
+<text x="626" y="141" class="s">红黑树的节点</text>
+<g class="c-white"><rect x="460" y="154" width="360" height="28" rx="4" stroke-width="0.8"/></g>
+<text x="470" y="173" class="c">rdllink · on_ready</text>
+<text x="626" y="173" class="s">就绪链表的节点和标志</text>
+<g class="c-white"><rect x="460" y="186" width="360" height="28" rx="4" stroke-width="0.8"/></g>
+<text x="470" y="205" class="c">wait</text>
+<text x="626" y="205" class="s">等待队列项 {func, private, …}</text>
+<g class="c-white"><rect x="460" y="218" width="360" height="28" rx="4" stroke-width="0.8"/></g>
+<text x="470" y="237" class="c">hnext · hpprev</text>
+<text x="626" y="237" class="s">文件哈希的链</text>
+<g class="c-white"><rect x="460" y="250" width="360" height="28" rx="4" stroke-width="0.8"/></g>
+<text x="470" y="269" class="c">ep · file · fd</text>
+<text x="626" y="269" class="s">哪个 epoll，看哪个文件</text>
+<g class="c-white"><rect x="460" y="282" width="360" height="28" rx="4" stroke-width="0.8"/></g>
+<text x="470" y="301" class="c">events · data</text>
+<text x="626" y="301" class="s">登记的事件，带回去的数</text>
+<g class="c-green"><rect x="14" y="86" width="404" height="110" rx="8" stroke-width="0.8"/></g>
+<text x="28" y="109" class="t">ep-&gt;rbr：红黑树，这个 epoll 的全部登记项</text>
+<text x="28" y="132" class="p">epoll_ctl 用它查找、去重、删除，O(log n)</text>
+<text x="28" y="152" class="s">按 (struct file 的地址, fd) 排序</text>
+<text x="28" y="172" class="s">项数没有固定上限</text>
+<g class="c-coral"><rect x="14" y="208" width="404" height="110" rx="8" stroke-width="0.8"/></g>
+<text x="28" y="231" class="t">tcp_pollwq[i]：这条连接的等待队列</text>
+<text x="28" y="254" class="p">数据到了，协议栈靠它找到这一项</text>
+<text x="28" y="274" class="s">wait.func = ep_poll_callback，wait.private = 这一项</text>
+<text x="28" y="294" class="s">登记时挂上，删除或文件关闭时摘掉</text>
+<g class="c-amber"><rect x="862" y="86" width="404" height="110" rx="8" stroke-width="0.8"/></g>
+<text x="876" y="109" class="t">ep-&gt;rdllist：就绪链表，有动静的项</text>
+<text x="876" y="132" class="p">epoll_wait 只看这里，不看树</text>
+<text x="876" y="152" class="s">on_ready 是 1 表示已经在链表上，不重复接</text>
+<text x="876" y="172" class="s">尾进头出</text>
+<g class="c-gray"><rect x="862" y="208" width="404" height="110" rx="8" stroke-width="0.8"/></g>
+<text x="876" y="231" class="t">ep_file_hash[64]：按 struct file 的地址散列</text>
+<text x="876" y="254" class="p">文件关闭时靠它找到这个文件的登记项</text>
+<text x="876" y="274" class="s">fileclose() → eventpoll_release()　epoll.c:417</text>
+<text x="876" y="294" class="s">所以 epitem 不必持有文件的引用</text>
+<path d="M460 136 H434 V141 H420" class="loop" marker-end="url(#agray)"/>
+<path d="M460 200 H434 V263 H420" class="loop" marker-end="url(#agray)"/>
+<path d="M820 168 H846 V141 H860" class="loop" marker-end="url(#agray)"/>
+<path d="M820 232 H846 V263 H860" class="loop" marker-end="url(#agray)"/>
+<text x="14" y="372" class="h">二、红黑树的插入：ep_rb_insert()</text>
+<text x="1266" y="372" class="n" text-anchor="end">kernel/fs/epoll.c:284 · kernel/lib/rbtree.c:66</text>
+<g class="c-gray"><rect x="14" y="386" width="424" height="236" rx="8" stroke-width="0.8"/></g>
+<text x="28" y="410" class="c" xml:space="preserve">link = &amp;ep-&gt;rbr.node;  parent = 0;</text>
+<text x="28" y="428" class="c" xml:space="preserve">while(*link){</text>
+<text x="28" y="446" class="c" xml:space="preserve">  parent = *link;</text>
+<text x="28" y="464" class="c" xml:space="preserve">  if(ep_cmp(it-&gt;file, it-&gt;fd, parent 那一项) &lt; 0)</text>
+<text x="28" y="482" class="c" xml:space="preserve">    link = &amp;parent-&gt;left;</text>
+<text x="28" y="500" class="c" xml:space="preserve">  else</text>
+<text x="28" y="518" class="c" xml:space="preserve">    link = &amp;parent-&gt;right;</text>
+<text x="28" y="536" class="c" xml:space="preserve">}</text>
+<text x="28" y="554" class="c" xml:space="preserve">rb_link_node(&amp;it-&gt;rbn, parent, link);   // ②</text>
+<text x="28" y="572" class="c" xml:space="preserve">rb_insert_color(&amp;it-&gt;rbn, &amp;ep-&gt;rbr);  // ③</text>
+<text x="28" y="590" class="c" xml:space="preserve">ep-&gt;nitems++;</text>
+<text x="28" y="612" class="s">① 是上面的 while 循环；调用者拿着 ep-&gt;mtx</text>
+<rect x="458" y="386" width="256" height="236" rx="8" class="empty"/>
+<rect x="734" y="386" width="256" height="236" rx="8" class="empty"/>
+<rect x="1010" y="386" width="256" height="236" rx="8" class="empty"/>
+<line x1="554" y1="433" x2="498" y2="455" class="tree"/>
+<line x1="554" y1="433" x2="608" y2="455" class="tree"/>
+<line x1="608" y1="481" x2="654" y2="503" class="tree"/>
+<path d="M584 408 L640 456 L686 504 L694 548" class="hi"/>
+<g class="nb"><rect x="533" y="407" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="554" y="424" class="w" text-anchor="middle">5</text>
+<g class="nb"><rect x="477" y="455" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="498" y="472" class="w" text-anchor="middle">3</text>
+<g class="nb"><rect x="587" y="455" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="608" y="472" class="w" text-anchor="middle">7</text>
+<g class="nr"><rect x="633" y="503" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="654" y="520" class="t" text-anchor="middle">8</text>
+<rect x="663" y="551" width="42" height="26" rx="5" class="empty"/>
+<text x="684" y="568" class="s" text-anchor="middle">9 ?</text>
+<text x="472" y="590" class="t">① 找位置</text>
+<text x="536" y="590" class="s">从根往下比大小</text>
+<text x="472" y="610" class="s">9 比 5、7、8 都大：8 的右边是空的</text>
+<line x1="830" y1="433" x2="774" y2="455" class="tree"/>
+<line x1="830" y1="433" x2="884" y2="455" class="tree"/>
+<line x1="884" y1="481" x2="930" y2="503" class="tree"/>
+<line x1="930" y1="529" x2="960" y2="551" class="tree"/>
+<g class="nb"><rect x="809" y="407" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="830" y="424" class="w" text-anchor="middle">5</text>
+<g class="nb"><rect x="753" y="455" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="774" y="472" class="w" text-anchor="middle">3</text>
+<g class="nb"><rect x="863" y="455" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="884" y="472" class="w" text-anchor="middle">7</text>
+<g class="nr"><rect x="909" y="503" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="930" y="520" class="t" text-anchor="middle">8</text>
+<g class="nr"><rect x="939" y="551" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="960" y="568" class="t" text-anchor="middle">9</text>
+<text x="748" y="540" class="n">8 和 9 都是红的：</text>
+<text x="748" y="556" class="n">红的不能连着红的</text>
+<text x="748" y="590" class="t">② rb_link_node</text>
+<text x="852" y="590" class="s">挂上去，涂红</text>
+<text x="748" y="610" class="s">新节点总是红的，不改变黑色的层数</text>
+<line x1="1106" y1="433" x2="1050" y2="455" class="tree"/>
+<line x1="1106" y1="433" x2="1170" y2="455" class="tree"/>
+<line x1="1170" y1="481" x2="1128" y2="503" class="tree"/>
+<line x1="1170" y1="481" x2="1214" y2="503" class="tree"/>
+<g class="nb"><rect x="1085" y="407" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="1106" y="424" class="w" text-anchor="middle">5</text>
+<g class="nb"><rect x="1029" y="455" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="1050" y="472" class="w" text-anchor="middle">3</text>
+<g class="nb"><rect x="1149" y="455" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="1170" y="472" class="w" text-anchor="middle">8</text>
+<g class="nr"><rect x="1107" y="503" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="1128" y="520" class="t" text-anchor="middle">7</text>
+<g class="nr"><rect x="1193" y="503" width="42" height="26" rx="5" stroke-width="0.8"/></g>
+<text x="1214" y="520" class="t" text-anchor="middle">9</text>
+<text x="1024" y="556" class="n">每条路上黑的一样多：</text>
+<text x="1024" y="572" class="n">最长的路不超过最短的两倍</text>
+<text x="1024" y="590" class="t">③ rb_insert_color</text>
+<text x="1144" y="590" class="s">在 7 处左旋</text>
+<text x="1024" y="610" class="s">8 升上来变黑，7 降下去变红</text>
+<path d="M716 504 H731" class="loop" marker-end="url(#agray)"/>
+<path d="M992 504 H1007" class="loop" marker-end="url(#agray)"/>
+<text x="14" y="648" class="s">图里用一个数字代表一项；真正比的是 (struct file 的地址, fd)。黑框是黑节点，红框是红节点。如果新节点的“叔叔”也是红的，就只换颜色不旋转，再往上两层接着查。</text>
+<text x="14" y="686" class="h">三、就绪链表的更新：尾进头出，on_ready 防止重复</text>
+<text x="1266" y="686" class="n" text-anchor="end">ep_queue_locked() epoll.c:170 · ep_unqueue_locked() epoll.c:182 · 都要拿着 ep-&gt;lock</text>
+<g class="c-gray"><rect x="14" y="700" width="424" height="240" rx="8" stroke-width="0.8"/></g>
+<text x="28" y="724" class="t">谁把一项接到表尾</text>
+<text x="28" y="746" class="p">· <tspan class="c">epoll_ctl</tspan> 的 ADD、MOD：接一次，让下次 epoll_wait 看它</text>
+<text x="28" y="766" class="p">· <tspan class="c">ep_poll_callback()</tspan>：文件的等待队列被唤醒</text>
+<text x="28" y="786" class="p">· <tspan class="c">epollwait()</tspan>：水平触发的项还就绪，接回去</text>
+<text x="28" y="806" class="p">· <tspan class="c">eventpoll_attach()</tspan>：套接字 listen/connect 之后</text>
+<text x="28" y="838" class="t">谁把一项摘下来</text>
+<text x="28" y="860" class="p">· <tspan class="c">epollwait()</tspan>：从表头取</text>
+<text x="28" y="880" class="p">· <tspan class="c">ep_remove()</tspan>：EPOLL_CTL_DEL，或文件关闭</text>
+<text x="28" y="900" class="s">接上去的同时顺着 ep-&gt;wq 叫醒睡着的进程</text>
+<g class="c-white"><rect x="458" y="700" width="808" height="34" rx="5" stroke-width="0.8"/></g>
+<text x="472" y="722" class="t">1</text>
+<text x="492" y="722" class="p">都读完了；epoll_wait 挂到 <tspan class="c">ep-&gt;wq</tspan> 上睡</text>
+<text x="1020" y="722" class="s">（空）</text>
+<text x="1252" y="722" class="s" text-anchor="end">睡着</text>
+<g class="c-white"><rect x="458" y="740" width="808" height="34" rx="5" stroke-width="0.8"/></g>
+<text x="472" y="762" class="t">2</text>
+<text x="492" y="762" class="p">fd 7 来数据：回调把它接到表尾，<tspan class="c">ep_wake_locked(ep)</tspan></text>
+<text x="1012" y="762" class="n" text-anchor="end">表头</text>
+<g class="c-amber"><rect x="1020" y="745" width="58" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="1049" y="762" class="c" text-anchor="middle">fd 7</text>
+<g class="c-white"><rect x="458" y="780" width="808" height="34" rx="5" stroke-width="0.8"/></g>
+<text x="472" y="802" class="t">3</text>
+<text x="492" y="802" class="p">fd 5 来数据，接到表尾；fd 7 又来一包：已在表上，不重复</text>
+<text x="1012" y="802" class="n" text-anchor="end">表头</text>
+<g class="c-amber"><rect x="1020" y="785" width="58" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="1049" y="802" class="c" text-anchor="middle">fd 7</text>
+<path d="M1079 797 H1089" class="loop" marker-end="url(#agray)"/>
+<g class="c-amber"><rect x="1092" y="785" width="58" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="1121" y="802" class="c" text-anchor="middle">fd 5</text>
+<g class="c-white"><rect x="458" y="820" width="808" height="34" rx="5" stroke-width="0.8"/></g>
+<text x="472" y="842" class="t">4</text>
+<text x="492" y="842" class="p">epoll_wait 取表头 fd 7：可读，报告；水平触发，接回表尾</text>
+<text x="1012" y="842" class="n" text-anchor="end">表头</text>
+<g class="c-amber"><rect x="1020" y="825" width="58" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="1049" y="842" class="c" text-anchor="middle">fd 5</text>
+<path d="M1079 837 H1089" class="loop" marker-end="url(#agray)"/>
+<g class="c-amber"><rect x="1092" y="825" width="58" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="1121" y="842" class="c" text-anchor="middle">fd 7</text>
+<g class="c-white"><rect x="458" y="860" width="808" height="34" rx="5" stroke-width="0.8"/></g>
+<text x="472" y="882" class="t">5</text>
+<text x="492" y="882" class="p">取 fd 5（EPOLLET）：可读，报告；不接回。返回 2</text>
+<text x="1012" y="882" class="n" text-anchor="end">表头</text>
+<g class="c-amber"><rect x="1020" y="865" width="58" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="1049" y="882" class="c" text-anchor="middle">fd 7</text>
+<g class="c-white"><rect x="458" y="900" width="808" height="34" rx="5" stroke-width="0.8"/></g>
+<text x="472" y="922" class="t">6</text>
+<text x="492" y="922" class="p">程序读空了 fd 7。下次 epoll_wait 取 fd 7：.poll 返回 0，丢掉</text>
+<text x="1020" y="922" class="s">（空）</text>
+<text x="1252" y="922" class="s" text-anchor="end">又睡下</text>
+<text x="14" y="968" class="h">四、回调：等待队列不认识 epoll，只调用每一项自己带的函数</text>
+<g class="c-coral"><rect x="14" y="982" width="404" height="196" rx="8" stroke-width="0.8"/></g>
+<text x="28" y="1006" class="f">wake_up_poll(wq)</text>
+<text x="404" y="1006" class="n" text-anchor="end">kernel/fs/poll.c:62</text>
+<text x="28" y="1030" class="c" xml:space="preserve">acquire(&amp;wq-&gt;lock);</text>
+<text x="28" y="1048" class="c" xml:space="preserve">for(队列上的每一项 e)</text>
+<text x="28" y="1066" class="c" xml:space="preserve">  e-&gt;func(e);</text>
+<text x="28" y="1084" class="c" xml:space="preserve">release(&amp;wq-&gt;lock);</text>
+<text x="28" y="1114" class="s">协议栈在自己的锁里调用它（tcp_rx 拿着 c-&gt;lock）</text>
+<text x="28" y="1133" class="s">epoll 的项：func 是 ep_poll_callback</text>
+<text x="28" y="1152" class="s">poll() 的项：func 是 pollwake，叫醒那一次 poll()</text>
+<g class="c-teal"><rect x="434" y="982" width="414" height="196" rx="8" stroke-width="0.8"/></g>
+<text x="448" y="1006" class="f">ep_poll_callback(e)</text>
+<text x="834" y="1006" class="n" text-anchor="end">kernel/fs/epoll.c:197</text>
+<text x="448" y="1030" class="c" xml:space="preserve">it = e-&gt;private;        // 登记时填的</text>
+<text x="448" y="1048" class="c" xml:space="preserve">ep = it-&gt;ep;</text>
+<text x="448" y="1066" class="c" xml:space="preserve">acquire(&amp;ep-&gt;lock);</text>
+<text x="448" y="1084" class="c" xml:space="preserve">if(!it-&gt;on_ready){</text>
+<text x="448" y="1102" class="c" xml:space="preserve">  接到 ep-&gt;rdllist 表尾; on_ready = 1; nready++;</text>
+<text x="448" y="1120" class="c" xml:space="preserve">}</text>
+<text x="448" y="1138" class="c" xml:space="preserve">ep_wake_locked(ep);   // 顺着 ep-&gt;wq 叫醒</text>
+<text x="448" y="1156" class="c" xml:space="preserve">release(&amp;ep-&gt;lock);</text>
+<g class="c-gray"><rect x="864" y="982" width="402" height="196" rx="8" stroke-width="0.8"/></g>
+<text x="878" y="1006" class="t">锁的顺序</text>
+<text x="878" y="1028" class="p">数据到达：<tspan class="c">c-&gt;lock → wq-&gt;lock → ep-&gt;lock</tspan></text>
+<text x="878" y="1048" class="p">登记、删除：<tspan class="c">ep-&gt;mtx → c-&gt;lock → wq-&gt;lock</tspan></text>
+<text x="878" y="1068" class="s">回调里不拿 ep-&gt;mtx（它会睡），两条路不会互相卡死</text>
+<text x="878" y="1102" class="t">先挂后看，为什么不会漏</text>
+<text x="878" y="1124" class="s">.poll 在 c-&gt;lock 里先挂队列、再看状态；</text>
+<text x="878" y="1143" class="s">tcp_rx 也在 c-&gt;lock 里先改状态、再唤醒。</text>
+<text x="878" y="1162" class="s">所以变化要么被看到，要么发生在挂上之后</text>
+</svg>

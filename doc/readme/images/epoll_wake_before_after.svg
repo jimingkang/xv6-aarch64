@@ -1,0 +1,363 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1461" role="img"><title>epoll 怎么叫醒睡着的进程：改之前和现在</title><desc>左右两栏对比。左栏是加 ep->wq 之前：进程用 sleep(ep) 睡下，只在自己身上记 chan 等于 ep；叫醒时 wakeup(ep) 把进程表里的 16 个进程从头到尾看一遍。右栏是现在：进程先把栈上的 ep_waiter 挂到 epoll 实例的 ep->wq 上再睡；叫醒时 ep_wake_locked 只走这条队列，对上面的进程调 wake_up_process，别的进程不碰。从上到下四节：ep_queue_locked 和它调用的函数的代码；睡下时内存里的样子；叫醒时看了哪些进程；逐项对照表，其中说明 wake_up_poll(&amp;ep->pollwq) 没有变、仍然有用。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.pcall{fill:none;stroke:#534AB7;stroke-width:1.6}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+.pk{fill:none;stroke:#444441;stroke-width:1.6}
+.bb{fill:#D85A5A}.br{fill:#3B8F5A}.bw{fill:#C2680A}
+.fl{font-family:var(--font-mono);font-size:12.5px;font-weight:600;fill:var(--text-primary)}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.pcall{stroke:#AFA9EC}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.pk{stroke:#D3D1C7}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+.w{font-size:11.5px;font-weight:600;fill:#B35C00}.mm{font-family:var(--font-mono);font-size:10.5px;fill:var(--text-primary)}
+.hi{fill:none;stroke:#C2680A;stroke-width:1.8}.cur{fill:#F2B25C;opacity:.4}
+@media (prefers-color-scheme:dark){.w{fill:#EF9F27}.hi{stroke:#EF9F27}.cur{fill:#8a5310}}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="apk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+<marker id="apur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7F77DD"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1400" height="1461"/>
+<text x="14" y="34" class="k" xml:space="preserve">epoll 怎么叫醒睡着的进程：改之前和现在</text>
+<text x="14" y="58" class="s" xml:space="preserve">例子：epollweb 睡在 epoll_wait(4, …) 里，curl 的请求到了。当时系统里一共 16 个进程（在 QEMU 里用 gdb 看到的）。</text>
+<g class="c-gray"><rect x="14" y="74" width="678" height="28" rx="6" stroke-width="0.8"/></g>
+<text x="26" y="93" class="h" xml:space="preserve">改之前</text>
+<text x="86" y="93" class="s" xml:space="preserve">sleep(ep) 和 wakeup(ep)：实例不记谁在睡</text>
+<g class="c-teal"><rect x="708" y="74" width="678" height="28" rx="6" stroke-width="0.8"/></g>
+<text x="720" y="93" class="h" xml:space="preserve">现在</text>
+<text x="764" y="93" class="s" xml:space="preserve">进程挂在 ep-&gt;wq 上：实例自己有一张名单</text>
+<text x="14" y="130" class="h" xml:space="preserve">一、ep_queue_locked：回调把登记项放进就绪链表以后</text>
+<g class="c-white"><rect x="14" y="144" width="678" height="424" rx="8" stroke-width="0.8"/></g>
+<g class="c-white"><rect x="708" y="144" width="678" height="424" rx="8" stroke-width="0.8"/></g>
+<text x="26" y="164" class="n" xml:space="preserve">kernel/fs/epoll.c（上一次提交）</text>
+<text x="720" y="164" class="n" xml:space="preserve">kernel/fs/epoll.c:170</text>
+<text x="32" y="186" class="c" xml:space="preserve">ep_queue_locked(struct epoll *ep, struct epitem *it)</text>
+<text x="32" y="203" class="c" xml:space="preserve">{</text>
+<text x="32" y="220" class="c" xml:space="preserve">  if(!it-&gt;on_ready){</text>
+<text x="32" y="237" class="c" xml:space="preserve">    list_add(&amp;it-&gt;rdllink, ep-&gt;rdllist.prev);</text>
+<text x="32" y="254" class="c" xml:space="preserve">    it-&gt;on_ready = 1;</text>
+<text x="32" y="271" class="c" xml:space="preserve">    ep-&gt;nready++;</text>
+<text x="32" y="288" class="c" xml:space="preserve">  }</text>
+<rect x="26" y="293" width="654" height="17" rx="3" class="cur"/>
+<text x="32" y="305" class="c" xml:space="preserve">  wakeup(ep);</text>
+<text x="674" y="305" class="w" text-anchor="end" xml:space="preserve">← 换掉的就是这一行</text>
+<text x="32" y="322" class="c" xml:space="preserve">  wake_up_poll(&amp;ep-&gt;pollwq);</text>
+<text x="674" y="322" class="n" text-anchor="end" xml:space="preserve">没变</text>
+<text x="32" y="339" class="c" xml:space="preserve">}</text>
+<text x="726" y="186" class="c" xml:space="preserve">ep_queue_locked(struct epoll *ep, struct epitem *it)</text>
+<text x="726" y="203" class="c" xml:space="preserve">{</text>
+<text x="726" y="220" class="c" xml:space="preserve">  if(!it-&gt;on_ready){</text>
+<text x="726" y="237" class="c" xml:space="preserve">    list_add(&amp;it-&gt;rdllink, ep-&gt;rdllist.prev);</text>
+<text x="726" y="254" class="c" xml:space="preserve">    it-&gt;on_ready = 1;</text>
+<text x="726" y="271" class="c" xml:space="preserve">    ep-&gt;nready++;</text>
+<text x="726" y="288" class="c" xml:space="preserve">  }</text>
+<rect x="720" y="293" width="654" height="17" rx="3" class="cur"/>
+<text x="726" y="305" class="c" xml:space="preserve">  ep_wake_locked(ep);</text>
+<text x="1368" y="305" class="w" text-anchor="end" xml:space="preserve">← 新的</text>
+<text x="726" y="322" class="c" xml:space="preserve">  wake_up_poll(&amp;ep-&gt;pollwq);</text>
+<text x="1368" y="322" class="n" text-anchor="end" xml:space="preserve">没变：叫的是另一条队列，见第四节</text>
+<text x="726" y="339" class="c" xml:space="preserve">}</text>
+<line x1="26" y1="356" x2="680" y2="356" class="rule"/>
+<line x1="720" y1="356" x2="1374" y2="356" class="rule"/>
+<text x="26" y="374" class="n" xml:space="preserve">它调用的 wakeup，kernel/core/proc.c:1977</text>
+<text x="720" y="374" class="n" xml:space="preserve">它调用的 ep_wake_locked，epoll.c:155；wake_up_process，proc.c:1998</text>
+<text x="32" y="396" class="c" xml:space="preserve">wakeup(void *chan)</text>
+<text x="32" y="413" class="c" xml:space="preserve">{</text>
+<rect x="26" y="418" width="654" height="17" rx="3" class="cur"/>
+<text x="32" y="430" class="c" xml:space="preserve">  for(p = proc_head; p; p = p-&gt;next) {</text>
+<text x="674" y="430" class="w" text-anchor="end" xml:space="preserve">← 每个进程都走到</text>
+<text x="32" y="447" class="c" xml:space="preserve">    if(p != myproc()){</text>
+<text x="32" y="464" class="c" xml:space="preserve">      acquire(&amp;p-&gt;lock);</text>
+<text x="32" y="481" class="c" xml:space="preserve">      if(p-&gt;state == SLEEPING &amp;&amp; p-&gt;chan == chan)</text>
+<text x="32" y="498" class="c" xml:space="preserve">        make_runnable(p, 0);</text>
+<text x="32" y="515" class="c" xml:space="preserve">      release(&amp;p-&gt;lock);</text>
+<text x="32" y="532" class="c" xml:space="preserve">    }</text>
+<text x="32" y="549" class="c" xml:space="preserve">  }</text>
+<text x="726" y="396" class="c" xml:space="preserve">ep_wake_locked(struct epoll *ep)</text>
+<rect x="720" y="401" width="654" height="17" rx="3" class="cur"/>
+<text x="726" y="413" class="c" xml:space="preserve">  for(n = ep-&gt;wq.next; n != &amp;ep-&gt;wq; n = n-&gt;next)</text>
+<text x="1368" y="413" class="w" text-anchor="end" xml:space="preserve">← 只走队列上的几项</text>
+<text x="726" y="430" class="c" xml:space="preserve">    wake_up_process(w-&gt;p, w);      // w：n 所在的那一项</text>
+<text x="726" y="447" class="c" xml:space="preserve"></text>
+<text x="726" y="464" class="c" xml:space="preserve">wake_up_process(struct proc *p, void *chan)</text>
+<text x="726" y="481" class="c" xml:space="preserve">  if(p == myproc()) return;</text>
+<text x="726" y="498" class="c" xml:space="preserve">  acquire(&amp;p-&gt;lock);</text>
+<text x="726" y="515" class="c" xml:space="preserve">  if(p-&gt;state == SLEEPING &amp;&amp; p-&gt;chan == chan)</text>
+<text x="726" y="532" class="c" xml:space="preserve">    make_runnable(p, 0);</text>
+<text x="726" y="549" class="c" xml:space="preserve">  release(&amp;p-&gt;lock);</text>
+<text x="14" y="604" class="h" xml:space="preserve">二、睡下：epoll_wait 发现就绪链表是空的</text>
+<g class="c-white"><rect x="14" y="618" width="678" height="166" rx="8" stroke-width="0.8"/></g>
+<g class="c-white"><rect x="708" y="618" width="678" height="166" rx="8" stroke-width="0.8"/></g>
+<g class="c-teal"><rect x="28" y="632" width="236" height="96" rx="6" stroke-width="0.8"/></g>
+<text x="40" y="653" class="t" xml:space="preserve">epoll 实例 ep</text>
+<text x="40" y="674" class="a" xml:space="preserve">就绪链表：空　　nready = 0</text>
+<text x="40" y="700" class="s" xml:space="preserve">没有记：谁睡在这里</text>
+<text x="40" y="718" class="n" xml:space="preserve">struct epoll 里没有这样的成员</text>
+<g class="c-blue"><rect x="418" y="632" width="260" height="96" rx="6" stroke-width="0.8"/></g>
+<text x="430" y="653" class="t" xml:space="preserve">epollweb 进程</text>
+<text x="430" y="675" class="m" xml:space="preserve">p-&gt;state = SLEEPING</text>
+<text x="430" y="694" class="m" xml:space="preserve">p-&gt;chan  = ep</text>
+<path d="M264 680 H418" class="edge"/>
+<text x="341" y="668" class="n" text-anchor="middle" xml:space="preserve">两边没有连线</text>
+<text x="341" y="698" class="n" text-anchor="middle" xml:space="preserve">只是 chan 里的数</text>
+<text x="341" y="712" class="n" text-anchor="middle" xml:space="preserve">等于 ep 的地址</text>
+<text x="28" y="750" class="c" xml:space="preserve">sleep(ep, &amp;ep-&gt;lock);</text>
+<text x="28" y="770" class="a" xml:space="preserve">只写进程自己身上的两格。光看 ep，看不出谁睡在上面。</text>
+<g class="c-teal"><rect x="722" y="632" width="236" height="96" rx="6" stroke-width="0.8"/></g>
+<text x="734" y="653" class="t" xml:space="preserve">epoll 实例 ep</text>
+<text x="734" y="674" class="a" xml:space="preserve">就绪链表：空　　nready = 0</text>
+<text x="734" y="702" class="m" xml:space="preserve">wq</text>
+<g class="c-blue"><rect x="762" y="686" width="96" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="810" y="703" class="a" text-anchor="middle" xml:space="preserve">→ w</text>
+<text x="734" y="724" class="n" xml:space="preserve">进程等待队列</text>
+<g class="c-blue"><rect x="1112" y="632" width="260" height="96" rx="6" stroke-width="0.8"/></g>
+<text x="1124" y="653" class="t" xml:space="preserve">epollweb 进程</text>
+<text x="1124" y="675" class="m" xml:space="preserve">p-&gt;state = SLEEPING</text>
+<text x="1124" y="694" class="m" xml:space="preserve">p-&gt;chan  = &amp;w</text>
+<g class="c-white"><rect x="1124" y="701" width="236" height="22" rx="4" stroke-width="0.8"/></g>
+<text x="1132" y="716" class="m" xml:space="preserve">w：w.p = epollweb</text>
+<text x="1354" y="716" class="n" text-anchor="end" xml:space="preserve">在内核栈上</text>
+<path d="M858 699 H1088 V712 H1122" class="loop" marker-end="url(#agray)"/>
+<text x="973" y="690" class="n" text-anchor="middle" xml:space="preserve">ep-&gt;wq 上挂着 w</text>
+<text x="722" y="750" class="c" xml:space="preserve">list_add(&amp;w.link, ep-&gt;wq.prev);  …  sleep(&amp;w, &amp;ep-&gt;lock);</text>
+<text x="722" y="770" class="a" xml:space="preserve">两边都写：实例记着谁在睡，进程记着自己在等哪一项。醒来后自己摘下。</text>
+<text x="14" y="820" class="h" xml:space="preserve">三、叫醒：fd 5 进了就绪链表，要叫醒睡在 ep 上的进程</text>
+<g class="c-white"><rect x="14" y="834" width="678" height="292" rx="8" stroke-width="0.8"/></g>
+<g class="c-white"><rect x="708" y="834" width="678" height="292" rx="8" stroke-width="0.8"/></g>
+<g class="c-teal"><rect x="28" y="878" width="170" height="96" rx="6" stroke-width="0.8"/></g>
+<text x="40" y="899" class="t" xml:space="preserve">epoll 实例 ep</text>
+<text x="40" y="920" class="a" xml:space="preserve">就绪链表：fd 5</text>
+<text x="40" y="940" class="a" xml:space="preserve">nready = 1</text>
+<text x="40" y="962" class="n" xml:space="preserve">不知道该叫谁</text>
+<text x="28" y="858" class="c" xml:space="preserve">wakeup(ep)</text>
+<text x="214" y="858" class="n" xml:space="preserve">proc_head → 从第一个进程走到最后一个；找到了也不停，因为可能不止一个</text>
+<g class="c-blue"><rect x="214" y="870" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="212.5" y="868.5" width="115" height="47" rx="6" class="hi"/>
+<text x="221" y="886" class="mm" xml:space="preserve">epollweb</text>
+<text x="320" y="886" class="n" text-anchor="end" xml:space="preserve">①</text>
+<text x="221" y="905" class="w" xml:space="preserve">是 ep → 叫醒</text>
+<g class="c-gray"><rect x="331" y="870" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="329.5" y="868.5" width="115" height="47" rx="6" class="hi"/>
+<text x="338" y="886" class="mm" xml:space="preserve">sh</text>
+<text x="437" y="886" class="n" text-anchor="end" xml:space="preserve">②</text>
+<text x="338" y="905" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="448" y="870" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="446.5" y="868.5" width="115" height="47" rx="6" class="hi"/>
+<text x="455" y="886" class="mm" xml:space="preserve">init</text>
+<text x="554" y="886" class="n" text-anchor="end" xml:space="preserve">③</text>
+<text x="455" y="905" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="565" y="870" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="563.5" y="868.5" width="115" height="47" rx="6" class="hi"/>
+<text x="572" y="886" class="mm" xml:space="preserve">camera_wq</text>
+<text x="671" y="886" class="n" text-anchor="end" xml:space="preserve">④</text>
+<text x="572" y="905" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="214" y="919" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="212.5" y="917.5" width="115" height="47" rx="6" class="hi"/>
+<text x="221" y="935" class="mm" xml:space="preserve">mt7601u_wq</text>
+<text x="320" y="935" class="n" text-anchor="end" xml:space="preserve">⑤</text>
+<text x="221" y="954" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="331" y="919" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="329.5" y="917.5" width="115" height="47" rx="6" class="hi"/>
+<text x="338" y="935" class="mm" xml:space="preserve">brcmf1_wq</text>
+<text x="437" y="935" class="n" text-anchor="end" xml:space="preserve">⑥</text>
+<text x="338" y="954" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-amber"><rect x="448" y="919" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="446.5" y="917.5" width="115" height="47" rx="6" class="hi"/>
+<text x="455" y="935" class="mm" xml:space="preserve">brcmf0_wq</text>
+<text x="554" y="935" class="n" text-anchor="end" xml:space="preserve">⑦</text>
+<text x="455" y="954" class="n" xml:space="preserve">是我自己，跳过</text>
+<g class="c-gray"><rect x="565" y="919" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="563.5" y="917.5" width="115" height="47" rx="6" class="hi"/>
+<text x="572" y="935" class="mm" xml:space="preserve">dwc2_hub_wq</text>
+<text x="671" y="935" class="n" text-anchor="end" xml:space="preserve">⑧</text>
+<text x="572" y="954" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="214" y="968" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="212.5" y="966.5" width="115" height="47" rx="6" class="hi"/>
+<text x="221" y="984" class="mm" xml:space="preserve">dwc2_periodic</text>
+<text x="320" y="984" class="n" text-anchor="end" xml:space="preserve">⑨</text>
+<text x="221" y="1003" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="331" y="968" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="329.5" y="966.5" width="115" height="47" rx="6" class="hi"/>
+<text x="338" y="984" class="mm" xml:space="preserve">usbkbd_wq</text>
+<text x="437" y="984" class="n" text-anchor="end" xml:space="preserve">⑩</text>
+<text x="338" y="1003" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="448" y="968" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="446.5" y="966.5" width="115" height="47" rx="6" class="hi"/>
+<text x="455" y="984" class="mm" xml:space="preserve">kmod</text>
+<text x="554" y="984" class="n" text-anchor="end" xml:space="preserve">⑪</text>
+<text x="455" y="1003" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="565" y="968" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="563.5" y="966.5" width="115" height="47" rx="6" class="hi"/>
+<text x="572" y="984" class="mm" xml:space="preserve">net_wq</text>
+<text x="671" y="984" class="n" text-anchor="end" xml:space="preserve">⑫</text>
+<text x="572" y="1003" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="214" y="1017" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="212.5" y="1015.5" width="115" height="47" rx="6" class="hi"/>
+<text x="221" y="1033" class="mm" xml:space="preserve">system_wq</text>
+<text x="320" y="1033" class="n" text-anchor="end" xml:space="preserve">⑬</text>
+<text x="221" y="1052" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="331" y="1017" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="329.5" y="1015.5" width="115" height="47" rx="6" class="hi"/>
+<text x="338" y="1033" class="mm" xml:space="preserve">system_wq</text>
+<text x="437" y="1033" class="n" text-anchor="end" xml:space="preserve">⑭</text>
+<text x="338" y="1052" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="448" y="1017" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="446.5" y="1015.5" width="115" height="47" rx="6" class="hi"/>
+<text x="455" y="1033" class="mm" xml:space="preserve">system_wq</text>
+<text x="554" y="1033" class="n" text-anchor="end" xml:space="preserve">⑮</text>
+<text x="455" y="1052" class="n" xml:space="preserve">拿锁，比：不是</text>
+<g class="c-gray"><rect x="565" y="1017" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="563.5" y="1015.5" width="115" height="47" rx="6" class="hi"/>
+<text x="572" y="1033" class="mm" xml:space="preserve">system_wq</text>
+<text x="671" y="1033" class="n" text-anchor="end" xml:space="preserve">⑯</text>
+<text x="572" y="1052" class="n" xml:space="preserve">拿锁，比：不是</text>
+<text x="28" y="1000" class="w" xml:space="preserve">收包线程做的事：</text>
+<text x="28" y="1020" class="a" xml:space="preserve">看 16 个进程</text>
+<text x="28" y="1038" class="a" xml:space="preserve">拿 15 次进程的锁</text>
+<text x="28" y="1056" class="a" xml:space="preserve">叫醒 1 个</text>
+<g class="c-gray"><rect x="214" y="1074" width="463" height="38" rx="6" stroke-width="0.8"/></g>
+<text x="226" y="1090" class="a" xml:space="preserve">没有人睡在 ep 上时（epollweb 正在运行）：照样看 16 个，一个也叫不到。</text>
+<text x="226" y="1106" class="a" xml:space="preserve">每来一个包、每按一次键，都这样走一遍。进程越多越慢。</text>
+<g class="c-teal"><rect x="722" y="878" width="170" height="96" rx="6" stroke-width="0.8"/></g>
+<text x="734" y="899" class="t" xml:space="preserve">epoll 实例 ep</text>
+<text x="734" y="920" class="a" xml:space="preserve">就绪链表：fd 5</text>
+<text x="734" y="944" class="m" xml:space="preserve">wq</text>
+<g class="c-blue"><rect x="760" y="928" width="118" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="819" y="944" class="a" text-anchor="middle" xml:space="preserve">→ w（epollweb）</text>
+<text x="734" y="966" class="n" xml:space="preserve">名单上只有一项</text>
+<text x="722" y="858" class="c" xml:space="preserve">ep_wake_locked(ep)</text>
+<text x="908" y="858" class="n" xml:space="preserve">顺着 ep-&gt;wq 走：上面挂着几项就走几步，每一项里记着是哪个进程</text>
+<g class="c-blue"><rect x="908" y="870" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<rect x="906.5" y="868.5" width="115" height="47" rx="6" class="hi"/>
+<text x="915" y="886" class="mm" xml:space="preserve">epollweb</text>
+<text x="915" y="905" class="w" xml:space="preserve">是 &amp;w → 叫醒</text>
+<g class="c-gray" opacity=".45"><rect x="1025" y="870" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1032" y="886" class="mm" xml:space="preserve">sh</text>
+<text x="1032" y="905" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="1142" y="870" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1149" y="886" class="mm" xml:space="preserve">init</text>
+<text x="1149" y="905" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="1259" y="870" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1266" y="886" class="mm" xml:space="preserve">camera_wq</text>
+<text x="1266" y="905" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="908" y="919" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="915" y="935" class="mm" xml:space="preserve">mt7601u_wq</text>
+<text x="915" y="954" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="1025" y="919" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1032" y="935" class="mm" xml:space="preserve">brcmf1_wq</text>
+<text x="1032" y="954" class="n" xml:space="preserve">没有碰</text>
+<g class="c-amber"><rect x="1142" y="919" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1149" y="935" class="mm" xml:space="preserve">brcmf0_wq</text>
+<text x="1149" y="954" class="n" xml:space="preserve">收包线程：在叫人</text>
+<g class="c-gray" opacity=".45"><rect x="1259" y="919" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1266" y="935" class="mm" xml:space="preserve">dwc2_hub_wq</text>
+<text x="1266" y="954" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="908" y="968" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="915" y="984" class="mm" xml:space="preserve">dwc2_periodic</text>
+<text x="915" y="1003" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="1025" y="968" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1032" y="984" class="mm" xml:space="preserve">usbkbd_wq</text>
+<text x="1032" y="1003" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="1142" y="968" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1149" y="984" class="mm" xml:space="preserve">kmod</text>
+<text x="1149" y="1003" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="1259" y="968" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1266" y="984" class="mm" xml:space="preserve">net_wq</text>
+<text x="1266" y="1003" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="908" y="1017" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="915" y="1033" class="mm" xml:space="preserve">system_wq</text>
+<text x="915" y="1052" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="1025" y="1017" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1032" y="1033" class="mm" xml:space="preserve">system_wq</text>
+<text x="1032" y="1052" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="1142" y="1017" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1149" y="1033" class="mm" xml:space="preserve">system_wq</text>
+<text x="1149" y="1052" class="n" xml:space="preserve">没有碰</text>
+<g class="c-gray" opacity=".45"><rect x="1259" y="1017" width="112" height="44" rx="5" stroke-width="0.8"/></g>
+<text x="1266" y="1033" class="mm" xml:space="preserve">system_wq</text>
+<text x="1266" y="1052" class="n" xml:space="preserve">没有碰</text>
+<path d="M878 940 H899 V892 H906" class="wake" marker-end="url(#aamber)"/>
+<text x="722" y="1000" class="w" xml:space="preserve">收包线程做的事：</text>
+<text x="722" y="1020" class="a" xml:space="preserve">走队列上的 1 项</text>
+<text x="722" y="1038" class="a" xml:space="preserve">拿 1 次进程的锁</text>
+<text x="722" y="1056" class="a" xml:space="preserve">叫醒 1 个</text>
+<g class="c-teal"><rect x="908" y="1074" width="463" height="38" rx="6" stroke-width="0.8"/></g>
+<text x="920" y="1090" class="a" xml:space="preserve">没有人睡在 ep 上时：队列是空的，一步就结束，一把锁也不拿。</text>
+<text x="920" y="1106" class="a" xml:space="preserve">花的时间只和“睡在这个实例上的进程数”有关，和进程总数无关。</text>
+<text x="14" y="1162" class="h" xml:space="preserve">四、逐项对照</text>
+<g class="c-gray"><rect x="14" y="1174" width="1372" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="26" y="1192" class="t" xml:space="preserve"></text>
+<text x="264" y="1192" class="t" xml:space="preserve">改之前</text>
+<text x="734" y="1192" class="t" xml:space="preserve">现在</text>
+<text x="26" y="1218" class="t" xml:space="preserve">睡的时候记在哪里</text>
+<text x="264" y="1218" class="a" xml:space="preserve">只在进程身上：p-&gt;chan = ep</text>
+<text x="734" y="1218" class="a" xml:space="preserve">进程身上 p-&gt;chan = &amp;w，同时 ep-&gt;wq 上挂着 w</text>
+<line x1="14" y1="1227" x2="1386" y2="1227" class="rule"/>
+<text x="26" y="1245" class="t" xml:space="preserve">叫醒时看谁</text>
+<text x="264" y="1245" class="a" xml:space="preserve">进程表里的每一个进程（wakeup 扫一遍）</text>
+<text x="734" y="1245" class="a" xml:space="preserve">只看 ep-&gt;wq 上挂着的（ep_wake_locked）</text>
+<line x1="14" y1="1254" x2="1386" y2="1254" class="rule"/>
+<text x="26" y="1272" class="t" xml:space="preserve">同一个实例上睡着两个进程</text>
+<text x="264" y="1272" class="a" xml:space="preserve">两个都叫醒</text>
+<text x="734" y="1272" class="a" xml:space="preserve">一样，两个都叫醒（只叫一个还没有做）</text>
+<line x1="14" y1="1281" x2="1386" y2="1281" class="rule"/>
+<text x="26" y="1299" class="t" xml:space="preserve">带超时的 epoll_wait</text>
+<text x="264" y="1299" class="a" xml:space="preserve">每 100 毫秒对这个实例 wakeup(ep)：睡在上面的全叫醒，各自看时间到没到</text>
+<text x="734" y="1299" class="a" xml:space="preserve">每 100 毫秒走一遍 ep-&gt;wq，只叫醒时间到了的那一个</text>
+<line x1="14" y1="1308" x2="1386" y2="1308" class="rule"/>
+<text x="26" y="1326" class="t" xml:space="preserve">wake_up_poll(&amp;ep-&gt;pollwq)</text>
+<text x="264" y="1326" class="a" xml:space="preserve">有，紧跟在 wakeup(ep) 后面</text>
+<text x="734" y="1326" class="a" xml:space="preserve">没变。它叫的是“对 fd 4 调 poll() 的人”，和睡在 epoll_wait 里的进程是两回事</text>
+<line x1="14" y1="1335" x2="1386" y2="1335" class="rule"/>
+<text x="26" y="1353" class="t" xml:space="preserve">叫醒之后</text>
+<text x="264" y="1353" class="a" xml:space="preserve">只是把状态改成“可运行”，等调度器来挑</text>
+<text x="734" y="1353" class="a" xml:space="preserve">没变</text>
+<line x1="14" y1="1362" x2="1386" y2="1362" class="rule"/>
+<text x="26" y="1380" class="t" xml:space="preserve">别的地方的 sleep / wakeup</text>
+<text x="264" y="1380" class="a" xml:space="preserve">管道、互斥锁、sleep(&amp;ticks) 都用它</text>
+<text x="734" y="1380" class="a" xml:space="preserve">没变，仍然用 wakeup 扫进程表</text>
+<line x1="14" y1="1389" x2="1386" y2="1389" class="rule"/>
+<text x="14" y="1415" class="p" xml:space="preserve">wake_up_poll(&amp;ep-&gt;pollwq) 还有用：epoll 的 fd 自己也是文件，别人可以对它调 poll()。那些人挂在 ep-&gt;pollwq 上，要靠这一行叫。</text>
+<text x="14" y="1437" class="p" xml:space="preserve">epollweb 没有人这样用 fd 4，所以这条队列是空的，这一行什么也不做；user/polltest 的第 8 项（poll 一个 epoll fd）用的就是它。三条队列的关系见 epoll_three_queues.svg。</text>
+</svg>

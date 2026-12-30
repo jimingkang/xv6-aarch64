@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1588" role="img"><title>Linux 里 poll 怎么走到 tcp_poll，以及 epoll 怎么接上来</title><desc>对照 Linux v6.12。从 fd 经 struct file、struct socket 找到 tcp_poll；poll 和 epoll_ctl 都调用同一个 .poll，由 poll_wait 调用 poll_table 里写的函数，分别是 __pollwait 和 ep_ptable_queue_proc，把 pollwake 或 ep_poll_callback 挂到同一条等待队列。数据到了以后 sock_def_readable 逐个调用回调：pollwake 只叫醒进程，进程要把全部 fd 重问一遍；ep_poll_callback 把 epitem 放进就绪链表，epoll_wait 只看链表。后面四张表：tcp_poll 被调用的场合、返回的标志、poll 和 epoll 的开销对比、和 xv6 的对应。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+.pk{fill:none;stroke:#444441;stroke-width:1.6}
+.bb{fill:#D85A5A}.br{fill:#3B8F5A}.bw{fill:#C2680A}
+.fl{font-family:var(--font-mono);font-size:12.5px;font-weight:600;fill:var(--text-primary)}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.pk{stroke:#D3D1C7}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="apk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1400" height="1588"/>
+<text x="14" y="34" class="k">Linux 里 poll 怎么走到 TCP，epoll 又是怎么接上来的</text>
+<text x="14" y="58" class="s">对照 Linux v6.12 源码。关键：.poll 只有一套（sock_poll → tcp_poll），poll 和 epoll 共用；不同的是各自交给它的“挂法”。</text>
+<text x="14" y="92" class="h">一、从 fd 找到 tcp_poll：三个结构体</text>
+<g class="c-gray"><rect x="14" y="106" width="170" height="112" rx="6" stroke-width="0.8"/></g>
+<text x="26" y="128" class="t">进程的 fd 表</text>
+<text x="26" y="152" class="m">fd 7</text>
+<text x="26" y="178" class="n">用户只看到这个数字</text>
+<g class="c-blue"><rect x="224" y="106" width="330" height="112" rx="6" stroke-width="0.8"/></g>
+<text x="236" y="128" class="f">struct file</text>
+<text x="236" y="152" class="m">f_op = socket_file_ops</text>
+<text x="236" y="170" class="m">    .poll = sock_poll</text>
+<text x="236" y="204" class="n">文件层：所有 socket 都一样</text>
+<g class="c-teal"><rect x="594" y="106" width="380" height="112" rx="6" stroke-width="0.8"/></g>
+<text x="606" y="128" class="f">struct socket</text>
+<text x="606" y="152" class="m">ops = inet_stream_ops → .poll = tcp_poll</text>
+<text x="606" y="170" class="m">wq.wait = 等待队列（门铃）</text>
+<text x="606" y="204" class="n">协议层：TCP 是 tcp_poll，UDP 是 udp_poll</text>
+<g class="c-amber"><rect x="1014" y="106" width="372" height="112" rx="6" stroke-width="0.8"/></g>
+<text x="1026" y="128" class="f">struct sock</text>
+<text x="1026" y="152" class="m">sk_receive_queue = 收到的数据包</text>
+<text x="1026" y="170" class="m">sk_data_ready = 来了数据调用谁</text>
+<text x="1026" y="188" class="m">sk_wq → 指回左边的 wq</text>
+<text x="1026" y="209" class="n">连接本身</text>
+<path d="M184 162 L220 162" class="loop" marker-end="url(#agray)"/>
+<path d="M554 162 L590 162" class="loop" marker-end="url(#agray)"/>
+<path d="M974 162 L1010 162" class="loop" marker-end="url(#agray)"/>
+<text x="14" y="250" class="h">二、挂上去：poll 和 epoll 走同一个 .poll</text>
+<text x="400" y="250" class="s">蓝线：调用　橙线：唤醒　　pt（poll_table）像一个信封：调用者在里面写好“请用这个函数把我挂上去”</text>
+<g class="c-blue"><rect x="14" y="266" width="420" height="142" rx="6" stroke-width="0.8"/></g>
+<text x="26" y="289" class="f">poll(fds, n, ms)</text>
+<text x="422" y="289" class="n" text-anchor="end">每次调用都走一遍</text>
+<text x="26" y="315" class="a">do_sys_poll　把整个 fds 数组复制进内核</text>
+<text x="26" y="335" class="a">poll_initwait　信封 pt 里写上 __pollwait</text>
+<text x="26" y="355" class="a">do_poll　对 n 个 fd 一个一个来：</text>
+<text x="26" y="375" class="a">　　do_pollfd → vfs_poll(file, pt)</text>
+<g class="c-purple"><rect x="966" y="266" width="420" height="142" rx="6" stroke-width="0.8"/></g>
+<text x="978" y="289" class="f">epoll_ctl(ep, ADD, fd)</text>
+<text x="1374" y="289" class="n" text-anchor="end">每个 fd 只走一次</text>
+<text x="978" y="315" class="a">ep_insert　分配 epitem，插进红黑树</text>
+<text x="978" y="335" class="a">信封 pt 里写上 ep_ptable_queue_proc</text>
+<text x="978" y="355" class="a">只对这一个 fd：</text>
+<text x="978" y="375" class="a">　　ep_item_poll → vfs_poll(file, pt)</text>
+<g class="c-teal"><rect x="490" y="266" width="420" height="300" rx="6" stroke-width="0.8"/></g>
+<text x="502" y="289" class="t">两边共用的 .poll</text>
+<text x="898" y="289" class="n" text-anchor="end">不睡觉，问完就返回</text>
+<text x="502" y="315" class="m">vfs_poll(file, pt)      poll.h:80</text>
+<text x="502" y="334" class="m">→ sock_poll             socket.c:1396</text>
+<text x="502" y="353" class="m">→ tcp_poll              tcp.c:510</text>
+<g class="c-coral"><rect x="502" y="374" width="396" height="98" rx="6" stroke-width="0.8"/></g>
+<text x="512" y="396" class="t">第一件事：告诉对方该挂在哪个门铃上</text>
+<text x="512" y="415" class="m">poll_wait(file, &amp;sock-&gt;wq.wait, pt)</text>
+<text x="512" y="434" class="a">只做一步：调用 pt 里写的那个函数。</text>
+<text x="512" y="453" class="a">名字叫 wait，其实不等。pt 里是空的就什么也不做。</text>
+<g class="c-white"><rect x="502" y="482" width="396" height="72" rx="6" stroke-width="0.8"/></g>
+<text x="512" y="504" class="t">第二件事：看现在的状态，返回掩码</text>
+<text x="512" y="523" class="a">有数据 → 可读；发送缓存有空位 → 可写；</text>
+<text x="512" y="542" class="a">对方关了 → 可读；出错 → 错误</text>
+<path d="M434 326 L486 326" class="call" marker-end="url(#ablue)"/>
+<path d="M966 326 L914 326" class="call" marker-end="url(#ablue)"/>
+<g class="c-blue"><rect x="14" y="444" width="420" height="122" rx="6" stroke-width="0.8"/></g>
+<text x="26" y="467" class="f">__pollwait</text>
+<text x="422" y="467" class="n" text-anchor="end">select.c:219</text>
+<text x="26" y="492" class="a">取一个 poll_table_entry，里面写：</text>
+<text x="26" y="511" class="m">func    = pollwake</text>
+<text x="26" y="530" class="m">private = 这一次 poll 调用</text>
+<text x="26" y="549" class="m">add_wait_queue(门铃, entry)</text>
+<g class="c-purple"><rect x="966" y="444" width="420" height="122" rx="6" stroke-width="0.8"/></g>
+<text x="978" y="467" class="f">ep_ptable_queue_proc</text>
+<text x="1374" y="467" class="n" text-anchor="end">eventpoll.c:1413</text>
+<text x="978" y="492" class="a">分配一个 eppoll_entry，里面写：</text>
+<text x="978" y="511" class="m">func = ep_poll_callback</text>
+<text x="978" y="530" class="m">base = 这个 fd 的 epitem</text>
+<text x="978" y="549" class="m">add_wait_queue(门铃, entry)</text>
+<path d="M502 458 L438 458" class="call" marker-end="url(#ablue)"/>
+<path d="M898 458 L962 458" class="call" marker-end="url(#ablue)"/>
+<g class="c-coral"><rect x="490" y="602" width="420" height="92" rx="6" stroke-width="0.8"/></g>
+<text x="502" y="624" class="f">sock-&gt;wq.wait</text>
+<text x="898" y="624" class="n" text-anchor="end">这条连接的等待队列</text>
+<g class="c-white"><rect x="502" y="640" width="80" height="40" rx="4" stroke-width="0.8"/></g>
+<text x="542" y="664" class="a" text-anchor="middle">队列头</text>
+<g class="c-blue"><rect x="606" y="640" width="120" height="40" rx="4" stroke-width="0.8"/></g>
+<text x="666" y="664" class="m" text-anchor="middle">pollwake</text>
+<g class="c-purple"><rect x="750" y="640" width="148" height="40" rx="4" stroke-width="0.8"/></g>
+<text x="824" y="664" class="m" text-anchor="middle">ep_poll_callback</text>
+<path d="M582 660 L602 660" class="loop" marker-end="url(#agray)"/>
+<path d="M726 660 L746 660" class="loop" marker-end="url(#agray)"/>
+<path d="M224 566 L224 648 L486 648" class="call" marker-end="url(#ablue)"/>
+<text x="236" y="640" class="s">挂上去（返回前要摘掉）</text>
+<path d="M1176 566 L1176 648 L914 648" class="call" marker-end="url(#ablue)"/>
+<text x="1166" y="640" class="s" text-anchor="end">挂上去（一直留着）</text>
+<text x="14" y="730" class="h">三、数据到了：同一次按铃，两种反应</text>
+<g class="c-amber"><rect x="490" y="746" width="420" height="226" rx="6" stroke-width="0.8"/></g>
+<text x="502" y="769" class="t">网络层收包</text>
+<text x="898" y="769" class="n" text-anchor="end">一般在软中断里运行</text>
+<text x="502" y="794" class="a">tcp_v4_rcv　用双方 IP 和端口查哈希表，找到 sock</text>
+<text x="502" y="813.5" class="a">tcp_queue_rcv　数据包挂到 sk_receive_queue</text>
+<text x="502" y="833" class="a">tcp_data_ready → sk-&gt;sk_data_ready</text>
+<text x="502" y="852.5" class="a">　　默认就是 sock_def_readable</text>
+<text x="502" y="872" class="a">sock_def_readable　按 wq-&gt;wait，附带“可读”标记</text>
+<text x="502" y="891.5" class="t">__wake_up_common　逐个调用队列里的 func</text>
+<text x="502" y="919" class="s">网络层到此为止：它不知道谁在等，</text>
+<text x="502" y="938.5" class="s">也分不出那是 poll 还是 epoll。</text>
+<g class="c-blue"><rect x="14" y="746" width="420" height="226" rx="6" stroke-width="0.8"/></g>
+<text x="26" y="769" class="f">pollwake</text>
+<text x="422" y="769" class="n" text-anchor="end">select.c:208</text>
+<text x="26" y="794" class="a">triggered = 1，叫醒睡在 poll 里的进程。</text>
+<text x="26" y="814" class="a">没有记下是哪个 fd。</text>
+<text x="26" y="842" class="t">进程醒来以后</text>
+<text x="26" y="862" class="a">do_poll 再转一圈：n 个 fd 全部重问一遍 .poll</text>
+<text x="26" y="882" class="a">poll_freewait：从 n 个门铃上全部摘下来</text>
+<text x="26" y="902" class="a">把 n 个 fd 的结果都写回用户数组</text>
+<text x="26" y="922" class="a">程序自己再从头找是哪个</text>
+<g class="c-purple"><rect x="966" y="746" width="420" height="226" rx="6" stroke-width="0.8"/></g>
+<text x="978" y="769" class="f">ep_poll_callback</text>
+<text x="1374" y="769" class="n" text-anchor="end">eventpoll.c:1308</text>
+<text x="978" y="794" class="a">把 epitem 接到就绪链表 rdllist 末尾，</text>
+<text x="978" y="814" class="a">再叫醒睡在 epoll_wait 里的进程。</text>
+<text x="978" y="842" class="t">进程醒来以后（ep_send_events）</text>
+<text x="978" y="862" class="a">只对链表上的 fd 再问一遍 .poll，确认真有事</text>
+<text x="978" y="882" class="a">只把有事的几条复制给用户</text>
+<text x="978" y="902" class="a">水平触发的放回链表末尾，下次再确认</text>
+<text x="978" y="922" class="a">门铃上的挂钩不动，下次接着用</text>
+<path d="M490 892 L438 892" class="wake" marker-end="url(#aamber)"/>
+<path d="M910 892 L962 892" class="wake" marker-end="url(#aamber)"/>
+<text x="14" y="1006" class="h">四、同一个 tcp_poll，在哪些场合被调用</text>
+<text x="716" y="1006" class="h">五、tcp_poll 看什么、返回什么</text>
+<g class="c-gray"><rect x="14" y="1018" width="670" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="26" y="1036" class="t">谁在什么时候调用</text>
+<text x="264" y="1036" class="t">pt 里写的函数</text>
+<text x="454" y="1036" class="t">结果</text>
+<text x="26" y="1061" class="t">poll 的第一圈</text>
+<text x="264" y="1061" class="a">__pollwait</text>
+<text x="454" y="1061" class="a">挂上门铃 + 返回状态</text>
+<line x1="14" y1="1068" x2="684" y2="1068" class="rule"/>
+<text x="26" y="1085" class="t">poll 找到有事的 fd 之后</text>
+<text x="264" y="1085" class="a">空</text>
+<text x="454" y="1085" class="a">只返回状态，不再多挂</text>
+<line x1="14" y1="1092" x2="684" y2="1092" class="rule"/>
+<text x="26" y="1109" class="t">poll 醒来后的每一圈</text>
+<text x="264" y="1109" class="a">空</text>
+<text x="454" y="1109" class="a">只返回状态</text>
+<line x1="14" y1="1116" x2="684" y2="1116" class="rule"/>
+<text x="26" y="1133" class="t">epoll_ctl(ADD)</text>
+<text x="264" y="1133" class="a">ep_ptable_queue_proc</text>
+<text x="454" y="1133" class="a">挂上门铃 + 返回状态</text>
+<line x1="14" y1="1140" x2="684" y2="1140" class="rule"/>
+<text x="26" y="1157" class="t">epoll_wait 取结果时</text>
+<text x="264" y="1157" class="a">空</text>
+<text x="454" y="1157" class="a">只返回状态</text>
+<line x1="14" y1="1164" x2="684" y2="1164" class="rule"/>
+<g class="c-gray"><rect x="716" y="1018" width="670" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="728" y="1036" class="t">它看到的情况</text>
+<text x="1076" y="1036" class="t">返回的标志</text>
+<text x="728" y="1061" class="t">监听口：有握手完成、等着 accept 的连接</text>
+<text x="1076" y="1061" class="a">EPOLLIN</text>
+<line x1="716" y1="1068" x2="1386" y2="1068" class="rule"/>
+<text x="728" y="1085" class="t">收到的数据够了（默认 1 字节）</text>
+<text x="1076" y="1085" class="a">EPOLLIN</text>
+<line x1="716" y1="1092" x2="1386" y2="1092" class="rule"/>
+<text x="728" y="1109" class="t">对方已经关闭</text>
+<text x="1076" y="1109" class="a">EPOLLIN | EPOLLRDHUP</text>
+<line x1="716" y1="1116" x2="1386" y2="1116" class="rule"/>
+<text x="728" y="1133" class="t">发送缓存有空位</text>
+<text x="1076" y="1133" class="a">EPOLLOUT</text>
+<line x1="716" y1="1140" x2="1386" y2="1140" class="rule"/>
+<text x="728" y="1157" class="t">连接出错，例如收到 RST</text>
+<text x="1076" y="1157" class="a">EPOLLERR</text>
+<line x1="716" y1="1164" x2="1386" y2="1164" class="rule"/>
+<text x="14" y="1198" class="h">六、poll 和 epoll 对比：看着 1000 个 fd，睡下后有 2 个来了数据</text>
+<g class="c-gray"><rect x="14" y="1210" width="1372" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="26" y="1228" class="t">每等一次</text>
+<text x="344" y="1228" class="t">poll</text>
+<text x="814" y="1228" class="t">epoll_wait</text>
+<text x="26" y="1253" class="t">从用户复制进内核</text>
+<text x="344" y="1253" class="a">1000 个 pollfd</text>
+<text x="814" y="1253" class="a">0：名单早就在内核的红黑树里</text>
+<line x1="14" y1="1260" x2="1386" y2="1260" class="rule"/>
+<text x="26" y="1277" class="t">挂到门铃上、再摘下来</text>
+<text x="344" y="1277" class="a">1000 次挂，1000 次摘</text>
+<text x="814" y="1277" class="a">0：epoll_ctl 时挂好，一直留着</text>
+<line x1="14" y1="1284" x2="1386" y2="1284" class="rule"/>
+<text x="26" y="1301" class="t">调用 tcp_poll</text>
+<text x="344" y="1301" class="a">睡前 1000 次 + 醒来 1000 次</text>
+<text x="814" y="1301" class="a">约 2 次：只问就绪链表上的</text>
+<line x1="14" y1="1308" x2="1386" y2="1308" class="rule"/>
+<text x="26" y="1325" class="t">复制回用户</text>
+<text x="344" y="1325" class="a">1000 个结果</text>
+<text x="814" y="1325" class="a">2 条</text>
+<line x1="14" y1="1332" x2="1386" y2="1332" class="rule"/>
+<text x="26" y="1349" class="t">谁记得是哪个 fd</text>
+<text x="344" y="1349" class="a">没人记，醒来重新找</text>
+<text x="814" y="1349" class="a">回调函数记进就绪链表</text>
+<line x1="14" y1="1356" x2="1386" y2="1356" class="rule"/>
+<text x="14" y="1390" class="h">七、对应到 xv6：结构照着 Linux，细节更简单</text>
+<g class="c-gray"><rect x="14" y="1402" width="1372" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="26" y="1420" class="t">作用</text>
+<text x="344" y="1420" class="t">Linux</text>
+<text x="814" y="1420" class="t">xv6</text>
+<text x="26" y="1445" class="t">.poll 的两层</text>
+<text x="344" y="1445" class="a">sock_poll → tcp_poll</text>
+<text x="814" y="1445" class="a">socket_poll → net_tcp_poll</text>
+<line x1="14" y1="1452" x2="1386" y2="1452" class="rule"/>
+<text x="26" y="1469" class="t">连接的门铃</text>
+<text x="344" y="1469" class="a">sock-&gt;wq.wait，在 struct socket 里</text>
+<text x="814" y="1469" class="a">tcp_pollwq[i]，单独一个数组</text>
+<line x1="14" y1="1476" x2="1386" y2="1476" class="rule"/>
+<text x="26" y="1493" class="t">来数据时按铃</text>
+<text x="344" y="1493" class="a">sk_data_ready → sock_def_readable</text>
+<text x="814" y="1493" class="a">tcp_wake_poll，直接调用</text>
+<line x1="14" y1="1500" x2="1386" y2="1500" class="rule"/>
+<text x="26" y="1517" class="t">按铃时带事件标记</text>
+<text x="344" y="1517" class="a">带：只等“可写”的不会被“可读”吵醒</text>
+<text x="814" y="1517" class="a">不带：醒来问一遍，没事就接着睡</text>
+<line x1="14" y1="1524" x2="1386" y2="1524" class="rule"/>
+<text x="26" y="1541" class="t">epoll 的挂钩</text>
+<text x="344" y="1541" class="a">单独分配 eppoll_entry，一个 fd 可以挂多个队列</text>
+<text x="814" y="1541" class="a">就放在 epitem 里，一个 fd 挂一个队列</text>
+<line x1="14" y1="1548" x2="1386" y2="1548" class="rule"/>
+<text x="26" y="1565" class="t">poll 已经找到有事的 fd</text>
+<text x="344" y="1565" class="a">后面的不再挂</text>
+<text x="814" y="1565" class="a">第一圈仍然全部挂上</text>
+<line x1="14" y1="1572" x2="1386" y2="1572" class="rule"/>
+</svg>

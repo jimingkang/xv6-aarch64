@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1324" role="img"><title>xv6 的 epoll：登记、数据到达、收取三个阶段里每一层的调用</title><desc>一张表格：三列是三个阶段，八行是从用户程序到网卡驱动的八层。第一列 epoll_ctl(ADD) 从上往下：sys_epoll_ctl、epollctl 把 epitem 插进红黑树并调用 filepoll，经 socket_poll、net_tcp_poll 到 poll_wait，由 ep_ptable_queue_proc 把这一项挂到连接的等待队列上。第二列数据到达从下往上：net_rx_dev、tcp_rx 把数据放进接收缓冲后调用 tcp_wake_poll，wake_up_poll 调用队列上每一项的函数，ep_poll_callback 把 epitem 接到就绪链表并叫醒睡着的进程，这一阶段不调用 .poll。第三列 epoll_wait 从上往下：epollwait 从就绪链表表头取项，以第三个参数 0 调用同一个 .poll 只问当前状态，水平触发的接回表尾，把结果拷给用户。最下面是和 Linux 函数名的对照表。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1280" height="1324"/>
+<text x="14" y="34" class="k">xv6 的 epoll：三个阶段里，每一层调用什么、做什么</text>
+<text x="124" y="70" class="h">① 登记：epoll_ctl(ADD)</text>
+<text x="124" y="90" class="s">每个描述符只做一次；调用从上往下</text>
+<line x1="490" y1="62" x2="490" y2="92" class="call" marker-end="url(#ablue)"/>
+<text x="516" y="70" class="h">② 数据到达：收包路径</text>
+<text x="516" y="90" class="s">不在服务器进程里；从下往上，不调用 .poll</text>
+<line x1="882" y1="92" x2="882" y2="62" class="wake" marker-end="url(#aamber)"/>
+<text x="908" y="70" class="h">③ 收取：epoll_wait</text>
+<text x="908" y="90" class="s">每次循环做一次；调用从上往下</text>
+<line x1="1258" y1="62" x2="1258" y2="92" class="call" marker-end="url(#ablue)"/>
+<text x="14" y="90" class="s">层</text>
+<text x="14" y="152" class="t">用户程序</text>
+<text x="14" y="170" class="n">user/epollweb.c</text>
+<text x="14" y="248" class="t">系统调用入口</text>
+<text x="14" y="266" class="n">sysfile.c</text>
+<text x="14" y="340" class="t">epoll 层</text>
+<text x="14" y="358" class="n">epoll.c</text>
+<text x="14" y="556" class="t">文件层</text>
+<text x="14" y="574" class="n">file.c</text>
+<text x="14" y="638" class="t">套接字</text>
+<text x="14" y="656" class="n">sysfile.c</text>
+<text x="14" y="720" class="t">TCP 连接</text>
+<text x="14" y="738" class="n">net/net.c</text>
+<text x="14" y="858" class="t">等待队列</text>
+<text x="14" y="876" class="n">wait.h · poll.c</text>
+<text x="14" y="996" class="t">网卡驱动</text>
+<text x="14" y="1014" class="n">usb · net.c</text>
+<line x1="14" y1="214" x2="1266" y2="214" class="edge"/>
+<text x="14" y="209" class="n">用户态</text>
+<text x="14" y="227" class="n">内核态</text>
+<g class="c-gray"><rect x="122" y="128" width="376" height="76" rx="6" stroke-width="0.8"/></g>
+<text x="134" y="149" class="f">epoll_ctl(epfd, ADD, fd, &amp;ev)</text>
+<text x="488" y="149" class="n" text-anchor="end">epollweb.c:142</text>
+<text x="134" y="170" class="s">usys.S：x7 = SYS_epoll_ctl (50)，svc #0 陷入内核</text>
+<g class="c-blue"><rect x="122" y="224" width="376" height="72" rx="6" stroke-width="0.8"/></g>
+<text x="134" y="245" class="f">sys_epoll_ctl()</text>
+<text x="488" y="245" class="n" text-anchor="end">sysfile.c:596</text>
+<text x="134" y="266" class="p"><tspan class="c">argfd</tspan>：拿到 epoll 自己的 struct file</text>
+<text x="134" y="285" class="p"><tspan class="c">copyin</tspan> 事件；<tspan class="c">fdget(fd)</tspan> 拿到目标的 struct file</text>
+<g class="c-teal"><rect x="122" y="316" width="376" height="196" rx="6" stroke-width="0.8"/></g>
+<text x="134" y="337" class="f">epollctl()</text>
+<text x="488" y="337" class="n" text-anchor="end">epoll.c:473</text>
+<text x="134" y="358" class="p"><tspan class="c">mutex_lock(&amp;ep-&gt;mtx)</tspan>；<tspan class="c">ep_find</tspan> 查重，已有就失败</text>
+<text x="134" y="377" class="p"><tspan class="c">kmalloc</tspan> 一个 struct epitem，填 file、fd、events、data</text>
+<text x="134" y="396" class="p">a. <tspan class="c">ep_rb_insert()</tspan>：插进红黑树 ep-&gt;rbr</text>
+<text x="134" y="415" class="p">b. <tspan class="c">file_link()</tspan>：挂进文件哈希（close 时用）</text>
+<text x="134" y="434" class="p">c. <tspan class="c">ep_attach()</tspan>：<tspan class="c">filepoll(file, events, &amp;pq.pt)</tspan></text>
+<text x="134" y="453" class="s">　 pq.pt.qproc = ep_ptable_queue_proc，带着这一项往下走</text>
+<text x="134" y="472" class="p">d. <tspan class="c">ep_queue_locked()</tspan>：先进就绪链表一次</text>
+<text x="134" y="491" class="s">　 让下一次 epoll_wait 看一眼它现在的状态</text>
+<g class="c-purple"><rect x="122" y="532" width="376" height="62" rx="6" stroke-width="0.8"/></g>
+<text x="134" y="553" class="f">filepoll(f, events, pt)</text>
+<text x="488" y="553" class="n" text-anchor="end">file.c:314</text>
+<text x="134" y="574" class="p"><tspan class="c">return f-&gt;f_op-&gt;poll(f, events, pt);</tspan></text>
+<g class="c-purple"><rect x="122" y="614" width="376" height="62" rx="6" stroke-width="0.8"/></g>
+<text x="134" y="635" class="f">socket_poll(f, events, pt)</text>
+<text x="488" y="635" class="n" text-anchor="end">sysfile.c:78</text>
+<text x="134" y="656" class="p">取出连接号：<tspan class="c">net_tcp_poll(f-&gt;socket, …, pt)</tspan></text>
+<g class="c-amber"><rect x="122" y="696" width="376" height="118" rx="6" stroke-width="0.8"/></g>
+<text x="134" y="717" class="f">net_tcp_poll(handle, events, f, pt)</text>
+<text x="488" y="717" class="n" text-anchor="end">net.c:1490</text>
+<text x="134" y="738" class="p"><tspan class="c">acquire(&amp;c-&gt;lock)</tspan></text>
+<text x="134" y="757" class="p">先挂：<tspan class="c">poll_wait(f, &amp;tcp_pollwq[i], pt)</tspan></text>
+<text x="134" y="776" class="p">再看：监听口看 <tspan class="c">aq_count</tspan>，连接看 <tspan class="c">rxlen</tspan>、发送队列</text>
+<text x="134" y="795" class="s">返回就绪掩码（登记时 epoll 不用这个返回值）</text>
+<g class="c-coral"><rect x="122" y="834" width="376" height="118" rx="6" stroke-width="0.8"/></g>
+<text x="134" y="855" class="f">poll_wait() → pt-&gt;qproc()</text>
+<text x="488" y="855" class="n" text-anchor="end">wait.h:54</text>
+<text x="134" y="876" class="p"><tspan class="c">ep_ptable_queue_proc()</tspan>　<tspan class="n">epoll.c:213</tspan></text>
+<text x="134" y="895" class="p"><tspan class="c">add_wait_queue(wq, &amp;it-&gt;wait)</tspan>　<tspan class="n">poll.c:37</tspan></text>
+<text x="134" y="914" class="p">这一项从此挂在这条连接的队列上，</text>
+<text x="134" y="933" class="p">它的函数是 <tspan class="c">ep_poll_callback</tspan></text>
+<rect x="122" y="972" width="376" height="62" rx="6" class="empty"/>
+<text x="310" y="1007" class="s" text-anchor="middle">不涉及</text>
+<line x1="310" y1="204" x2="310" y2="222" class="call" marker-end="url(#ablue)"/>
+<line x1="310" y1="296" x2="310" y2="314" class="call" marker-end="url(#ablue)"/>
+<line x1="310" y1="512" x2="310" y2="530" class="call" marker-end="url(#ablue)"/>
+<line x1="310" y1="594" x2="310" y2="612" class="call" marker-end="url(#ablue)"/>
+<line x1="310" y1="676" x2="310" y2="694" class="call" marker-end="url(#ablue)"/>
+<line x1="310" y1="814" x2="310" y2="832" class="call" marker-end="url(#ablue)"/>
+<g class="c-gray"><rect x="514" y="972" width="376" height="62" rx="6" stroke-width="0.8"/></g>
+<text x="526" y="993" class="f">net_rx_dev()</text>
+<text x="880" y="993" class="n" text-anchor="end">net.c:1250</text>
+<text x="526" y="1014" class="p">USB 网卡驱动收到一帧，交给协议栈</text>
+<g class="c-amber"><rect x="514" y="696" width="376" height="118" rx="6" stroke-width="0.8"/></g>
+<text x="526" y="717" class="f">tcp_rx()</text>
+<text x="880" y="717" class="n" text-anchor="end">net.c:603</text>
+<text x="526" y="738" class="p"><tspan class="c">acquire(&amp;c-&gt;lock)</tspan>；按四元组找到连接 c</text>
+<text x="526" y="757" class="p">数据拷进 <tspan class="c">c-&gt;rx</tspan>，<tspan class="c">c-&gt;rxlen += n</tspan></text>
+<text x="526" y="776" class="p"><tspan class="c">wakeup(c)</tspan>：叫醒阻塞在 read 里的进程</text>
+<text x="526" y="795" class="p"><tspan class="c">tcp_wake_poll(c)</tspan>　<tspan class="n">net.c:120</tspan></text>
+<g class="c-coral"><rect x="514" y="834" width="376" height="118" rx="6" stroke-width="0.8"/></g>
+<text x="526" y="855" class="f">wake_up_poll(&amp;tcp_pollwq[i])</text>
+<text x="880" y="855" class="n" text-anchor="end">poll.c:62</text>
+<text x="526" y="876" class="p"><tspan class="c">acquire(&amp;wq-&gt;lock)</tspan></text>
+<text x="526" y="895" class="p">把队列上每一项的函数调用一遍：<tspan class="c">e-&gt;func(e)</tspan></text>
+<text x="526" y="914" class="s">它不知道挂的是 epoll 还是 poll()：</text>
+<text x="526" y="933" class="s">epoll 的项 → ep_poll_callback；poll() 的项 → pollwake</text>
+<rect x="514" y="614" width="376" height="62" rx="6" class="empty"/>
+<text x="702" y="649" class="s" text-anchor="middle">不经过：这一阶段不调用 .poll</text>
+<rect x="514" y="532" width="376" height="62" rx="6" class="empty"/>
+<text x="702" y="567" class="s" text-anchor="middle">不经过</text>
+<g class="c-teal"><rect x="514" y="316" width="376" height="196" rx="6" stroke-width="0.8"/></g>
+<text x="526" y="337" class="f">ep_poll_callback(e)</text>
+<text x="880" y="337" class="n" text-anchor="end">epoll.c:197</text>
+<text x="526" y="358" class="p"><tspan class="c">it = e-&gt;private; ep = it-&gt;ep;</tspan></text>
+<text x="526" y="377" class="p"><tspan class="c">acquire(&amp;ep-&gt;lock)</tspan></text>
+<text x="526" y="396" class="p"><tspan class="c">ep_queue_locked(ep, it)</tspan>　<tspan class="n">epoll.c:170</tspan></text>
+<text x="526" y="415" class="p">· 不在链表上才接：接到 <tspan class="c">ep-&gt;rdllist</tspan> 表尾，</text>
+<text x="526" y="434" class="p">　<tspan class="c">on_ready = 1; nready++</tspan></text>
+<text x="526" y="453" class="p">· <tspan class="c">ep_wake_locked(ep)</tspan>：叫醒 ep-&gt;wq 上的进程</text>
+<text x="526" y="472" class="p">· <tspan class="c">wake_up_poll(&amp;ep-&gt;pollwq)</tspan>：有人 poll 这个 epoll</text>
+<text x="526" y="491" class="s">只记账，不读数据，不碰红黑树</text>
+<g class="c-blue"><rect x="514" y="224" width="376" height="72" rx="6" stroke-width="0.8"/></g>
+<text x="526" y="245" class="f">睡在 epollwait() 里的进程</text>
+<text x="526" y="266" class="p"><tspan class="c">sleep(&amp;w, &amp;ep-&gt;lock)</tspan> 返回，进程变成可运行</text>
+<text x="526" y="285" class="p">它回到 ③ 的循环，去就绪链表上取</text>
+<rect x="514" y="128" width="376" height="76" rx="6" class="empty"/>
+<text x="702" y="170" class="s" text-anchor="middle">用户程序还没返回</text>
+<path d="M514 1003 H506 V736 H513" class="wake" marker-end="url(#aamber)"/>
+<path d="M890 884 H898 V386 H891" class="wake" marker-end="url(#aamber)"/>
+<text x="880" y="584" class="n" text-anchor="end">回调沿右边这条线上去 ↑</text>
+<line x1="702" y1="814" x2="702" y2="832" class="wake" marker-end="url(#aamber)"/>
+<line x1="702" y1="316" x2="702" y2="298" class="wake" marker-end="url(#aamber)"/>
+<g class="c-gray"><rect x="906" y="128" width="360" height="76" rx="6" stroke-width="0.8"/></g>
+<text x="918" y="149" class="f">epoll_wait(epfd, events, 64, -1)</text>
+<text x="1256" y="149" class="n" text-anchor="end">epollweb.c:339</text>
+<text x="918" y="170" class="s">返回 n；只走这 n 项。整个服务器只在这一处阻塞</text>
+<g class="c-blue"><rect x="906" y="224" width="360" height="72" rx="6" stroke-width="0.8"/></g>
+<text x="918" y="245" class="f">sys_epoll_wait()</text>
+<text x="1256" y="245" class="n" text-anchor="end">sysfile.c:618</text>
+<text x="918" y="266" class="p">取参数，调用 <tspan class="c">epollwait(ep, 地址, 最多几项, 超时)</tspan></text>
+<g class="c-teal"><rect x="906" y="316" width="360" height="196" rx="6" stroke-width="0.8"/></g>
+<text x="918" y="337" class="f">epollwait()</text>
+<text x="1256" y="337" class="n" text-anchor="end">epoll.c:553</text>
+<text x="918" y="358" class="p"><tspan class="c">mutex_lock(&amp;ep-&gt;mtx)</tspan>，然后循环：</text>
+<text x="918" y="377" class="p">a. 从 <tspan class="c">rdllist</tspan> 表头取一项（<tspan class="c">ep_unqueue_locked</tspan>）</text>
+<text x="918" y="396" class="p">b. <tspan class="c">current = filepoll(it-&gt;file, it-&gt;events, 0)</tspan></text>
+<text x="918" y="415" class="p">c. 非 0 → 记进 <tspan class="c">out[]</tspan>；水平触发的接回表尾，</text>
+<text x="918" y="434" class="p">　 边沿触发（EPOLLET）的不接回</text>
+<text x="918" y="453" class="p">d. 有结果 → <tspan class="c">copyout</tspan> 给用户，返回个数</text>
+<text x="918" y="472" class="p">e. 没有 → 放开 mtx，<tspan class="c">sleep(&amp;w, &amp;ep-&gt;lock)</tspan></text>
+<text x="918" y="491" class="s">　 被 ② 叫醒、超时或被 kill 后回到 a</text>
+<g class="c-purple"><rect x="906" y="532" width="360" height="62" rx="6" stroke-width="0.8"/></g>
+<text x="918" y="553" class="f">filepoll(f, events, 0)</text>
+<text x="1256" y="553" class="n" text-anchor="end">file.c:314</text>
+<text x="918" y="574" class="p">同一个函数指针 <tspan class="c">f-&gt;f_op-&gt;poll</tspan>，第三个参数是 0</text>
+<g class="c-purple"><rect x="906" y="614" width="360" height="62" rx="6" stroke-width="0.8"/></g>
+<text x="918" y="635" class="f">socket_poll(f, events, 0)</text>
+<text x="1256" y="635" class="n" text-anchor="end">sysfile.c:78</text>
+<text x="918" y="656" class="p"><tspan class="c">net_tcp_poll(f-&gt;socket, events, f, 0)</tspan></text>
+<g class="c-amber"><rect x="906" y="696" width="360" height="118" rx="6" stroke-width="0.8"/></g>
+<text x="918" y="717" class="f">net_tcp_poll(handle, events, f, 0)</text>
+<text x="1256" y="717" class="n" text-anchor="end">net.c:1490</text>
+<text x="918" y="738" class="p"><tspan class="c">acquire(&amp;c-&gt;lock)</tspan></text>
+<text x="918" y="757" class="p">只算现在的就绪掩码：可读、可写、出错</text>
+<text x="918" y="776" class="s">数据已被读走的话返回 0，这一项就不报告</text>
+<g class="c-coral"><rect x="906" y="834" width="360" height="118" rx="6" stroke-width="0.8"/></g>
+<text x="918" y="855" class="f">poll_wait(f, wq, 0)</text>
+<text x="1256" y="855" class="n" text-anchor="end">wait.h:54</text>
+<text x="918" y="876" class="p"><tspan class="c">pt</tspan> 是 0：什么都不做，直接返回</text>
+<text x="918" y="895" class="s">所以不会重复挂队列；登记时挂的那一项一直在</text>
+<rect x="906" y="972" width="360" height="62" rx="6" class="empty"/>
+<text x="1086" y="1007" class="s" text-anchor="middle">不涉及</text>
+<line x1="1086" y1="204" x2="1086" y2="222" class="call" marker-end="url(#ablue)"/>
+<line x1="1086" y1="296" x2="1086" y2="314" class="call" marker-end="url(#ablue)"/>
+<line x1="1086" y1="512" x2="1086" y2="530" class="call" marker-end="url(#ablue)"/>
+<line x1="1086" y1="594" x2="1086" y2="612" class="call" marker-end="url(#ablue)"/>
+<line x1="1086" y1="676" x2="1086" y2="694" class="call" marker-end="url(#ablue)"/>
+<line x1="1086" y1="814" x2="1086" y2="832" class="call" marker-end="url(#ablue)"/>
+<text x="14" y="1068" class="h">和 Linux 对照：名字几乎一一对应</text>
+<g class="c-gray"><rect x="14" y="1082" width="1252" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="26" y="1100" class="t">Linux</text>
+<text x="330" y="1100" class="t">xv6</text>
+<text x="668" y="1100" class="t">不同的地方</text>
+<text x="26" y="1125" class="c">ep_insert()　fs/eventpoll.c</text>
+<text x="330" y="1125" class="c">epollctl() 的 ADD 分支　epoll.c:473</text>
+<text x="668" y="1125" class="s">Linux 看 .poll 的返回值，已就绪才入链表；xv6 一律先入一次，由 epoll_wait 确认</text>
+<line x1="14" y1="1133" x2="1266" y2="1133" class="rule"/>
+<text x="26" y="1150" class="c">vfs_poll() → sock_poll() → tcp_poll()</text>
+<text x="330" y="1150" class="c">filepoll() → socket_poll() → net_tcp_poll()</text>
+<text x="668" y="1150" class="s">层次相同；xv6 没有 struct socket/struct sock 两层，file 里直接存连接号</text>
+<line x1="14" y1="1158" x2="1266" y2="1158" class="rule"/>
+<text x="26" y="1175" class="c">sock_poll_wait() → poll_wait()</text>
+<text x="330" y="1175" class="c">poll_wait()　wait.h:54</text>
+<text x="668" y="1175" class="s">相同：pt 非空才挂，pt 为空只问</text>
+<line x1="14" y1="1183" x2="1266" y2="1183" class="rule"/>
+<text x="26" y="1200" class="c">sk-&gt;sk_wq-&gt;wait</text>
+<text x="330" y="1200" class="c">tcp_pollwq[i]　net.c:116</text>
+<text x="668" y="1200" class="s">队列放在连接数组旁边的数组里（连接的槽位复用时会被清零）</text>
+<line x1="14" y1="1208" x2="1266" y2="1208" class="rule"/>
+<text x="26" y="1225" class="c">eppoll_entry（可以有多个）</text>
+<text x="330" y="1225" class="c">epitem 里内嵌的 wait（只有一个）</text>
+<text x="668" y="1225" class="s">xv6 每个文件只有一个等待队列</text>
+<line x1="14" y1="1233" x2="1266" y2="1233" class="rule"/>
+<text x="26" y="1250" class="c">sk_data_ready() → __wake_up()</text>
+<text x="330" y="1250" class="c">tcp_wake_poll() → wake_up_poll()</text>
+<text x="668" y="1250" class="s">Linux 的唤醒带事件掩码 key，回调可以过滤；xv6 不带，回调一律入队</text>
+<line x1="14" y1="1258" x2="1266" y2="1258" class="rule"/>
+<text x="26" y="1275" class="c">ep_poll_callback() → rdllist</text>
+<text x="330" y="1275" class="c">ep_poll_callback() → ep_queue_locked()</text>
+<text x="668" y="1275" class="s">Linux 在收割期间用 ovflist 暂存；xv6 持 ep-&gt;lock 的时间很短，不需要</text>
+<line x1="14" y1="1283" x2="1266" y2="1283" class="rule"/>
+<text x="26" y="1300" class="c">ep_send_events()：整条链表摘下来处理</text>
+<text x="330" y="1300" class="c">epollwait()：一项一项从表头取</text>
+<text x="668" y="1300" class="s">结果相同；xv6 没有 EPOLLHUP、EPOLLRDHUP、EPOLLONESHOT</text>
+<line x1="14" y1="1308" x2="1266" y2="1308" class="rule"/>
+</svg>

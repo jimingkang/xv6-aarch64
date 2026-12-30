@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1607" role="img"><title>一条 TCP 连接的每个包：SYN 和 ACK 是什么，队列怎么变，进程睡在哪里</title><desc>三部分。一：TCP 头的字段，以及 SYN、ACK、序号和确认号、FIN、RST、PSH 各是什么意思。二：一条连接从建立到关闭的十二个包，每个包一行，写明方向、标志、序号、确认号和数据长度，旁边四栏是内核做了什么、连接的状态和缓冲、等待队列和就绪链表的内容、epollweb 进程是睡着还是在运行；握手是 SYN、SYN 加 ACK、ACK 三个包，然后是请求和它的确认、分成两个包的应答和它们的确认，最后是双方各一个 FIN 和确认。三：一张表列出 epoll_wait、accept、read、write、close、connect、poll 各自睡在哪里、等什么、谁来叫醒。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+.pk{fill:none;stroke:#444441;stroke-width:1.6}
+.bb{fill:#D85A5A}.br{fill:#3B8F5A}.bw{fill:#C2680A}
+.fl{font-family:var(--font-mono);font-size:12.5px;font-weight:600;fill:var(--text-primary)}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.pk{stroke:#D3D1C7}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="apk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1400" height="1607"/>
+<text x="14" y="34" class="k">一条 TCP 连接的每个包：SYN、ACK 是什么，队列怎么变，进程睡在哪里</text>
+<text x="14" y="58" class="s">例子：curl 向 xv6 上的 epollweb 要一个网页。序号是为了好算编的（真实的起始序号是随机数）。</text>
+<text x="14" y="88" class="h">一、TCP 头里的这几个字段</text>
+<g class="c-gray"><rect x="14" y="100" width="150" height="36" rx="3" stroke-width="0.8"/></g>
+<text x="89" y="116" class="t" text-anchor="middle">源端口</text>
+<text x="89" y="130" class="n" text-anchor="middle">16 位</text>
+<g class="c-gray"><rect x="164" y="100" width="150" height="36" rx="3" stroke-width="0.8"/></g>
+<text x="239" y="116" class="t" text-anchor="middle">目的端口</text>
+<text x="239" y="130" class="n" text-anchor="middle">16 位</text>
+<g class="c-amber"><rect x="314" y="100" width="230" height="36" rx="3" stroke-width="0.8"/></g>
+<text x="429" y="116" class="t" text-anchor="middle">序号 seq</text>
+<text x="429" y="130" class="n" text-anchor="middle">32 位</text>
+<g class="c-amber"><rect x="544" y="100" width="230" height="36" rx="3" stroke-width="0.8"/></g>
+<text x="659" y="116" class="t" text-anchor="middle">确认号 ack</text>
+<text x="659" y="130" class="n" text-anchor="middle">32 位</text>
+<g class="c-gray"><rect x="774" y="100" width="70" height="36" rx="3" stroke-width="0.8"/></g>
+<text x="809" y="116" class="t" text-anchor="middle">头长</text>
+<text x="809" y="130" class="n" text-anchor="middle">4 位</text>
+<g class="c-coral"><rect x="844" y="100" width="260" height="36" rx="3" stroke-width="0.8"/></g>
+<text x="872" y="123" class="m" text-anchor="middle">…</text>
+<text x="914" y="123" class="fl" text-anchor="middle">ACK</text>
+<text x="956" y="123" class="m" text-anchor="middle">PSH</text>
+<text x="998" y="123" class="m" text-anchor="middle">RST</text>
+<text x="1040" y="123" class="fl" text-anchor="middle">SYN</text>
+<text x="1082" y="123" class="fl" text-anchor="middle">FIN</text>
+<g class="c-gray"><rect x="1104" y="100" width="130" height="36" rx="3" stroke-width="0.8"/></g>
+<text x="1169" y="116" class="t" text-anchor="middle">窗口</text>
+<text x="1169" y="130" class="n" text-anchor="middle">16 位</text>
+<g class="c-gray"><rect x="1234" y="100" width="100" height="36" rx="3" stroke-width="0.8"/></g>
+<text x="1284" y="116" class="t" text-anchor="middle">校验和</text>
+<text x="1284" y="130" class="n" text-anchor="middle">16 位</text>
+<g class="c-gray"><rect x="1334" y="100" width="52" height="36" rx="3" stroke-width="0.8"/></g>
+<text x="1360" y="116" class="t" text-anchor="middle">紧急</text>
+<text x="1360" y="130" class="n" text-anchor="middle"></text>
+<g class="c-coral"><rect x="14" y="148" width="334" height="92" rx="6" stroke-width="0.8"/></g>
+<text x="26" y="169" class="t">SYN：我想建立连接</text>
+<text x="26" y="189" class="a">“我的字节从这个序号开始编号。”</text>
+<text x="26" y="206" class="a">只在握手的头两个包里出现。</text>
+<text x="26" y="223" class="a">SYN 自己占一个序号，所以对方回 ack = seq + 1。</text>
+<g class="c-coral"><rect x="360" y="148" width="334" height="92" rx="6" stroke-width="0.8"/></g>
+<text x="372" y="169" class="t">ACK：确认收到</text>
+<text x="372" y="189" class="a">“确认号之前的字节我都收齐了，下一个要这个。”</text>
+<text x="372" y="206" class="a">除了第一个 SYN，之后每个包都带 ACK。</text>
+<text x="372" y="223" class="a">是累计的：ack=1079 表示 1078 及以前全收到了。</text>
+<g class="c-amber"><rect x="706" y="148" width="334" height="92" rx="6" stroke-width="0.8"/></g>
+<text x="718" y="169" class="t">序号 seq 和确认号 ack</text>
+<text x="718" y="189" class="a">seq：这个包第一个字节在整条流里的编号。</text>
+<text x="718" y="206" class="a">下一个包的 seq = 这个 seq + 数据长度。</text>
+<text x="718" y="223" class="a">发出去还没被 ack 的数据留着，超时就重发。</text>
+<g class="c-coral"><rect x="1052" y="148" width="334" height="92" rx="6" stroke-width="0.8"/></g>
+<text x="1064" y="169" class="t">FIN · RST · PSH</text>
+<text x="1064" y="189" class="a">FIN：我这边不再发了；它也占一个序号。</text>
+<text x="1064" y="206" class="a">RST：出错了，立刻中止这条连接。</text>
+<text x="1064" y="223" class="a">PSH：带着数据，请尽快交给程序。</text>
+<text x="14" y="274" class="h">二、逐个包看：谁发的、带什么、内核做什么、队列怎么变、进程在干什么</text>
+<g class="c-gray"><rect x="14" y="286" width="112" height="38" rx="6" stroke-width="0.8"/></g>
+<text x="70" y="303" class="t" text-anchor="middle">客户端</text>
+<text x="70" y="318" class="n" text-anchor="middle">curl</text>
+<g class="c-amber"><rect x="374" y="286" width="70" height="38" rx="6" stroke-width="0.8"/></g>
+<text x="409" y="303" class="t" text-anchor="middle">xv6</text>
+<text x="409" y="318" class="n" text-anchor="middle">内核</text>
+<text x="250" y="303" class="t" text-anchor="middle">网线上的包</text>
+<text x="250" y="318" class="n" text-anchor="middle">标志　序号 seq　确认号 ack　数据长度</text>
+<g class="c-amber"><rect x="452" y="286" width="248" height="38" rx="6" stroke-width="0.8"/></g>
+<text x="462" y="303" class="t">内核做什么</text>
+<text x="462" y="318" class="n">tcp_rx（kworker 里）或系统调用</text>
+<g class="c-amber"><rect x="712" y="286" width="196" height="38" rx="6" stroke-width="0.8"/></g>
+<text x="722" y="303" class="t">连接的状态和缓冲</text>
+<text x="722" y="318" class="n">监听口 L，新连接占的槽 i</text>
+<g class="c-coral"><rect x="920" y="286" width="220" height="38" rx="6" stroke-width="0.8"/></g>
+<text x="930" y="303" class="t">等待队列 · 就绪链表</text>
+<text x="930" y="318" class="n">队列[L]、队列[i]、rdllist</text>
+<g class="c-blue"><rect x="1152" y="286" width="234" height="38" rx="6" stroke-width="0.8"/></g>
+<text x="1162" y="303" class="t">epollweb 进程</text>
+<text x="1162" y="318" class="n">红：睡着　绿：在运行　橙：刚被叫醒</text>
+<line x1="430" y1="324" x2="430" y2="1358" class="life"/>
+<line x1="70" y1="324" x2="70" y2="1358" class="life"/>
+<rect x="14" y="335" width="1372" height="62" rx="4" class="band"/>
+<text x="250" y="370" class="s" text-anchor="middle">开始之前</text>
+<text x="462" y="362" class="a">服务器已经 listen(8080)，</text>
+<text x="462" y="378" class="a">监听口也登记进了 epoll</text>
+<text x="722" y="362" class="a">监听口 L：LISTEN</text>
+<text x="722" y="378" class="a">pending 0，acceptq 空</text>
+<text x="930" y="362" class="a">队列[L]：epitem(lfd)</text>
+<text x="930" y="378" class="a">就绪链表：空</text>
+<rect x="1152" y="335" width="8" height="62" class="bb"/>
+<text x="1170" y="362" class="t">阻塞：睡在 epoll_wait(-1)</text>
+<text x="1170" y="378" class="a">sleep(&amp;w)　epoll.c:659</text>
+<line x1="14" y1="398" x2="1386" y2="398" class="rule"/>
+<line x1="74" y1="434" x2="426" y2="434" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="426" class="a" text-anchor="middle"><tspan class="fl">SYN</tspan>　<tspan class="m">seq=1000</tspan></text>
+<text x="462" y="418" class="a">tcp_rx：占用一个空槽 i</text>
+<text x="462" y="434" class="a">记下 rcv_nxt = 1001</text>
+<text x="462" y="450" class="a">自己的起始序号选 5000</text>
+<text x="722" y="426" class="a">L：pending 1</text>
+<text x="722" y="442" class="a">槽 i：SYN_RCVD</text>
+<text x="930" y="434" class="a">不变：SYN 不唤醒任何人</text>
+<rect x="1152" y="399" width="8" height="62" class="bb"/>
+<text x="1170" y="434" class="t">还睡着</text>
+<line x1="14" y1="462" x2="1386" y2="462" class="rule"/>
+<line x1="426" y1="498" x2="74" y2="498" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="490" class="a" text-anchor="middle"><tspan class="fl">SYN|ACK</tspan>　<tspan class="m">seq=5000 ack=1001</tspan></text>
+<text x="462" y="482" class="a">同一次 tcp_rx 里发出</text>
+<text x="462" y="498" class="a">记为“未确认”：</text>
+<text x="462" y="514" class="a">等不到回应就重发</text>
+<text x="722" y="490" class="a">槽 i：snd_nxt = 5001</text>
+<text x="722" y="506" class="a">tx_unacked = 1</text>
+<text x="930" y="498" class="a">不变</text>
+<rect x="1152" y="463" width="8" height="62" class="bb"/>
+<text x="1170" y="498" class="t">还睡着</text>
+<line x1="14" y1="526" x2="1386" y2="526" class="rule"/>
+<line x1="74" y1="562" x2="426" y2="562" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="554" class="a" text-anchor="middle"><tspan class="fl">ACK</tspan>　<tspan class="m">seq=1001 ack=5001</tspan></text>
+<text x="462" y="546" class="a">tcp_rx：握手完成</text>
+<text x="462" y="562" class="a">槽 i 排进 L 的 acceptq</text>
+<text x="462" y="578" class="a">tcp_wake_poll(L)</text>
+<text x="722" y="554" class="a">槽 i：ESTABLISHED</text>
+<text x="722" y="570" class="a">L：acceptq 有 1 项</text>
+<text x="930" y="554" class="a">队列[L] 被唤醒，回调：</text>
+<text x="930" y="570" class="a">就绪链表：[lfd]</text>
+<rect x="1152" y="527" width="8" height="62" class="bw"/>
+<text x="1170" y="562" class="a">从 ep-&gt;wq 上被叫醒</text>
+<line x1="14" y1="590" x2="1386" y2="590" class="rule"/>
+<rect x="14" y="591" width="1372" height="62" rx="4" class="band"/>
+<text x="250" y="626" class="s" text-anchor="middle">没有包：进程在运行</text>
+<text x="462" y="610" class="a">epoll_wait 返回 lfd</text>
+<text x="462" y="626" class="a">accept 得到 fd，对应槽 i</text>
+<text x="462" y="642" class="a">epoll_ctl(ADD, fd)</text>
+<text x="722" y="618" class="a">L：pending 0，acceptq 空</text>
+<text x="722" y="634" class="a">槽 i：accepted = 1</text>
+<text x="930" y="610" class="a">队列[i]：epitem(fd)</text>
+<text x="930" y="626" class="a">链表里剩下的项确认后</text>
+<text x="930" y="642" class="a">没有事件，丢掉 → 空</text>
+<rect x="1152" y="591" width="8" height="62" class="br"/>
+<text x="1170" y="610" class="a">运行：accept、登记</text>
+<text x="1170" y="626" class="a">再 accept 得 -1（非阻塞）</text>
+<text x="1170" y="642" class="a">然后回到 epoll_wait 睡下</text>
+<line x1="14" y1="654" x2="1386" y2="654" class="rule"/>
+<line x1="74" y1="690" x2="426" y2="690" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="682" class="a" text-anchor="middle"><tspan class="fl">PSH|ACK</tspan>　<tspan class="m">seq=1001 ack=5001 len=78</tspan></text>
+<text x="250" y="705" class="n" text-anchor="middle">数据：GET / HTTP/1.1 …</text>
+<text x="462" y="674" class="a">tcp_rx：78 字节进 c-&gt;rx</text>
+<text x="462" y="690" class="a">rcv_nxt = 1079</text>
+<text x="462" y="706" class="a">tcp_wake_poll(i)</text>
+<text x="722" y="690" class="a">槽 i：rxlen 78</text>
+<text x="930" y="682" class="a">队列[i] 被唤醒，回调：</text>
+<text x="930" y="698" class="a">就绪链表：[fd]</text>
+<rect x="1152" y="655" width="8" height="62" class="bw"/>
+<text x="1170" y="690" class="a">从 ep-&gt;wq 上被叫醒</text>
+<line x1="14" y1="718" x2="1386" y2="718" class="rule"/>
+<line x1="426" y1="754" x2="74" y2="754" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="746" class="a" text-anchor="middle"><tspan class="fl">ACK</tspan>　<tspan class="m">seq=5001 ack=1079</tspan></text>
+<text x="462" y="738" class="a">同一次 tcp_rx 里马上回：</text>
+<text x="462" y="754" class="a">“1078 及以前都收齐了，</text>
+<text x="462" y="770" class="a">窗口还剩这么多”</text>
+<text x="722" y="746" class="a">包里的窗口 =</text>
+<text x="722" y="762" class="a">接收缓冲还剩的空间</text>
+<text x="930" y="754" class="a">不变</text>
+<rect x="1152" y="719" width="8" height="62" class="br"/>
+<text x="1170" y="754" class="a">（同时）</text>
+<line x1="14" y1="782" x2="1386" y2="782" class="rule"/>
+<rect x="14" y="783" width="1372" height="62" rx="4" class="band"/>
+<text x="250" y="818" class="s" text-anchor="middle">没有包：进程在运行</text>
+<text x="462" y="802" class="a">epoll_wait 返回 fd 可读</text>
+<text x="462" y="818" class="a">read 拿走 78 字节</text>
+<text x="462" y="834" class="a">分两次 write：89 和 101 字节</text>
+<text x="722" y="810" class="a">槽 i：rxlen 0</text>
+<text x="722" y="826" class="a">txq → 搬进 tx[]</text>
+<text x="930" y="802" class="a">水平触发：fd 接回表尾；</text>
+<text x="930" y="818" class="a">下次确认时已经读空，</text>
+<text x="930" y="834" class="a">丢掉</text>
+<rect x="1152" y="783" width="8" height="62" class="br"/>
+<text x="1170" y="810" class="a">运行：读、解析请求、写</text>
+<text x="1170" y="826" class="a">再 read 得 -1（非阻塞）</text>
+<line x1="14" y1="846" x2="1386" y2="846" class="rule"/>
+<line x1="426" y1="882" x2="74" y2="882" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="874" class="a" text-anchor="middle"><tspan class="fl">PSH|ACK</tspan>　<tspan class="m">seq=5001 ack=1079 len=89</tspan></text>
+<text x="250" y="897" class="n" text-anchor="middle">数据：HTTP/1.1 200 OK …</text>
+<text x="462" y="866" class="a">第一次 write：响应头</text>
+<text x="462" y="882" class="a">发出；数据留在 tx[] 里</text>
+<text x="462" y="898" class="a">等对方确认</text>
+<text x="722" y="874" class="a">槽 i：tx_len 89</text>
+<text x="722" y="890" class="a">snd_nxt = 5090</text>
+<text x="930" y="882" class="a">不变</text>
+<rect x="1152" y="847" width="8" height="62" class="br"/>
+<text x="1170" y="882" class="a">write 立刻返回</text>
+<line x1="14" y1="910" x2="1386" y2="910" class="rule"/>
+<line x1="426" y1="946" x2="74" y2="946" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="938" class="a" text-anchor="middle"><tspan class="fl">PSH|ACK</tspan>　<tspan class="m">seq=5090 ack=1079 len=101</tspan></text>
+<text x="250" y="961" class="n" text-anchor="middle">数据：&lt;html&gt; …</text>
+<text x="462" y="930" class="a">第二次 write：正文</text>
+<text x="462" y="946" class="a">不等前一个包的确认，</text>
+<text x="462" y="962" class="a">接着发</text>
+<text x="722" y="938" class="a">槽 i：tx_len 190</text>
+<text x="722" y="954" class="a">snd_nxt = 5191</text>
+<text x="930" y="946" class="a">不变</text>
+<rect x="1152" y="911" width="8" height="62" class="br"/>
+<text x="1170" y="938" class="a">write 立刻返回</text>
+<text x="1170" y="954" class="a">回到 epoll_wait 睡下</text>
+<line x1="14" y1="974" x2="1386" y2="974" class="rule"/>
+<line x1="74" y1="1010" x2="426" y2="1010" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="1002" class="a" text-anchor="middle"><tspan class="fl">ACK</tspan>　<tspan class="m">seq=1079 ack=5191</tspan></text>
+<text x="462" y="994" class="a">tcp_rx：累计 ACK</text>
+<text x="462" y="1010" class="a">tx[] 里那 190 字节不用留了</text>
+<text x="462" y="1026" class="a">tcp_wake_poll(i)</text>
+<text x="722" y="1002" class="a">槽 i：tx_len 0</text>
+<text x="722" y="1018" class="a">tx_unacked = 0</text>
+<text x="930" y="1002" class="a">队列[i] 被唤醒：[fd]</text>
+<text x="930" y="1018" class="a">确认时没有可读的，丢掉</text>
+<rect x="1152" y="975" width="8" height="62" class="bw"/>
+<text x="1170" y="1002" class="a">醒一下：登记的是 EPOLLIN，</text>
+<text x="1170" y="1018" class="a">没有事件，又睡下</text>
+<line x1="14" y1="1038" x2="1386" y2="1038" class="rule"/>
+<line x1="74" y1="1074" x2="426" y2="1074" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="1066" class="a" text-anchor="middle"><tspan class="fl">FIN|ACK</tspan>　<tspan class="m">seq=1079 ack=5191</tspan></text>
+<text x="462" y="1058" class="a">tcp_rx：rcv_nxt = 1080</text>
+<text x="462" y="1074" class="a">state = CLOSE_WAIT</text>
+<text x="462" y="1090" class="a">tcp_wake_poll(i)</text>
+<text x="722" y="1074" class="a">槽 i：CLOSE_WAIT</text>
+<text x="930" y="1066" class="a">队列[i] 被唤醒，回调：</text>
+<text x="930" y="1082" class="a">就绪链表：[fd]</text>
+<rect x="1152" y="1039" width="8" height="62" class="bw"/>
+<text x="1170" y="1074" class="a">从 ep-&gt;wq 上被叫醒</text>
+<line x1="14" y1="1102" x2="1386" y2="1102" class="rule"/>
+<line x1="426" y1="1138" x2="74" y2="1138" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="1130" class="a" text-anchor="middle"><tspan class="fl">ACK</tspan>　<tspan class="m">seq=5191 ack=1080</tspan></text>
+<text x="462" y="1130" class="a">同一次 tcp_rx 里马上回：</text>
+<text x="462" y="1146" class="a">FIN 占了序号 1079</text>
+<text x="930" y="1138" class="a">不变</text>
+<rect x="1152" y="1103" width="8" height="62" class="br"/>
+<text x="1170" y="1138" class="a">（同时）</text>
+<line x1="14" y1="1166" x2="1386" y2="1166" class="rule"/>
+<rect x="14" y="1167" width="1372" height="62" rx="4" class="band"/>
+<text x="250" y="1202" class="s" text-anchor="middle">没有包：进程在运行</text>
+<text x="462" y="1186" class="a">epoll_wait 返回 fd 可读</text>
+<text x="462" y="1202" class="a">read 返回 0：对方关了</text>
+<text x="462" y="1218" class="a">epoll_ctl(DEL)，close(fd)</text>
+<text x="722" y="1202" class="a">槽 i：还是 CLOSE_WAIT</text>
+<text x="930" y="1194" class="a">队列[i]：空（项摘掉了）</text>
+<text x="930" y="1210" class="a">红黑树里删掉这一项</text>
+<rect x="1152" y="1167" width="8" height="62" class="br"/>
+<text x="1170" y="1202" class="a">运行：read 得 0 → 关连接</text>
+<line x1="14" y1="1230" x2="1386" y2="1230" class="rule"/>
+<line x1="426" y1="1266" x2="74" y2="1266" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="1258" class="a" text-anchor="middle"><tspan class="fl">FIN|ACK</tspan>　<tspan class="m">seq=5191 ack=1080</tspan></text>
+<text x="462" y="1258" class="a">net_tcp_close 发出 FIN</text>
+<text x="462" y="1274" class="a">然后睡下，等它被确认</text>
+<text x="722" y="1266" class="a">槽 i：tx_unacked = 1</text>
+<text x="930" y="1266" class="a">不变</text>
+<rect x="1152" y="1231" width="8" height="62" class="bb"/>
+<text x="1170" y="1258" class="t">阻塞：睡在 close() 里</text>
+<text x="1170" y="1274" class="a">sleep(c)　net.c:1627</text>
+<line x1="14" y1="1294" x2="1386" y2="1294" class="rule"/>
+<line x1="74" y1="1330" x2="426" y2="1330" class="pk" marker-end="url(#apk)"/>
+<text x="250" y="1322" class="a" text-anchor="middle"><tspan class="fl">ACK</tspan>　<tspan class="m">seq=1080 ack=5192</tspan></text>
+<text x="462" y="1322" class="a">tcp_rx：FIN 被确认</text>
+<text x="462" y="1338" class="a">wakeup(c) 叫醒 close</text>
+<text x="722" y="1322" class="a">槽 i：TCP_CLOSED</text>
+<text x="722" y="1338" class="a">这个槽可以再用了</text>
+<text x="930" y="1330" class="a">不变</text>
+<rect x="1152" y="1295" width="8" height="62" class="bw"/>
+<text x="1170" y="1322" class="a">close 返回</text>
+<text x="1170" y="1338" class="a">回到 epoll_wait 睡下</text>
+<line x1="14" y1="1358" x2="1386" y2="1358" class="rule"/>
+<text x="14" y="1392" class="h">三、哪里会阻塞（进程睡眠）</text>
+<text x="1386" y="1392" class="n" text-anchor="end">收包的 tcp_rx 在 kworker 里运行，只拿自旋锁，从不睡；睡的都是调用系统调用的进程</text>
+<g class="c-gray"><rect x="14" y="1404" width="1372" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="26" y="1422" class="t">调用</text>
+<text x="170" y="1422" class="t">睡在哪里</text>
+<text x="400" y="1422" class="t">等什么</text>
+<text x="640" y="1422" class="t">谁来叫醒</text>
+<text x="960" y="1422" class="t">epollweb 会睡在这里吗</text>
+<text x="26" y="1446" class="m">epoll_wait(-1)</text>
+<text x="170" y="1446" class="m">sleep(&amp;w)　epoll.c:659</text>
+<text x="400" y="1446" class="a">就绪链表里有项</text>
+<text x="640" y="1446" class="a">ep_poll_callback → ep_wake_locked</text>
+<text x="960" y="1446" class="a">会：唯一打算阻塞的地方</text>
+<line x1="14" y1="1453" x2="1386" y2="1453" class="rule"/>
+<text x="26" y="1469" class="m">accept</text>
+<text x="170" y="1469" class="m">sleep(L)　net.c:1466</text>
+<text x="400" y="1469" class="a">acceptq 里有握手完成的连接</text>
+<text x="640" y="1469" class="a">tcp_rx 收到握手的 ACK → wakeup(L)</text>
+<text x="960" y="1469" class="a">不会：监听口设了非阻塞，没有就返回 -1</text>
+<line x1="14" y1="1476" x2="1386" y2="1476" class="rule"/>
+<text x="26" y="1492" class="m">read</text>
+<text x="170" y="1492" class="m">sleep(c)　net.c:1536</text>
+<text x="400" y="1492" class="a">rxlen &gt; 0，或者对方关了</text>
+<text x="640" y="1492" class="a">tcp_rx 收到数据或 FIN → wakeup(c)</text>
+<text x="960" y="1492" class="a">不会：非阻塞，没有就返回 -1</text>
+<line x1="14" y1="1499" x2="1386" y2="1499" class="rule"/>
+<text x="26" y="1515" class="m">write</text>
+<text x="170" y="1515" class="m">sleep(c)　net.c:1587</text>
+<text x="400" y="1515" class="a">发送队列 txq（8 KiB）有空位</text>
+<text x="640" y="1515" class="a">tcp_rx 收到累计 ACK → wakeup(c)</text>
+<text x="960" y="1515" class="a">不会：非阻塞，返回已经写进去的字节数</text>
+<line x1="14" y1="1522" x2="1386" y2="1522" class="rule"/>
+<text x="26" y="1538" class="m">close</text>
+<text x="170" y="1538" class="m">sleep(c)　net.c:1624 · 1627</text>
+<text x="400" y="1538" class="a">发送队列发完，FIN 被对方确认</text>
+<text x="640" y="1538" class="a">tcp_rx 收到 ACK；或者重传 5 次失败</text>
+<text x="960" y="1538" class="a">会：不管是否非阻塞，都要等对方的 ACK</text>
+<line x1="14" y1="1545" x2="1386" y2="1545" class="rule"/>
+<text x="26" y="1561" class="m">connect</text>
+<text x="170" y="1561" class="m">sleep(c)　net.c:1412</text>
+<text x="400" y="1561" class="a">对方的 SYN|ACK，或者 RST</text>
+<text x="640" y="1561" class="a">tcp_rx → wakeup(c)</text>
+<text x="960" y="1561" class="a">服务器不用；mygres 备机连主机时用</text>
+<line x1="14" y1="1568" x2="1386" y2="1568" class="rule"/>
+<text x="26" y="1584" class="m">poll()</text>
+<text x="170" y="1584" class="m">sleep(&amp;pwq)　poll.c:259</text>
+<text x="400" y="1584" class="a">它等的某个文件有动静，或者超时</text>
+<text x="640" y="1584" class="a">pollwake；到期时 poll_timer_tick</text>
+<text x="960" y="1584" class="a">不用；mygres 的后端等主机回答时用</text>
+<line x1="14" y1="1591" x2="1386" y2="1591" class="rule"/>
+</svg>
