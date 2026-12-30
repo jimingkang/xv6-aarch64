@@ -178,7 +178,10 @@ def reads():
                             ("SELECT * FROM big WHERE id IN (5, 6, 7, 500) OR id < 3", 6, [2, 3, 1]),
                             ("SELECT * FROM big WHERE grp IN (3, 30) AND id < 200", 8, [12, 12]),
                             ("SELECT count(*) FROM big WHERE id BETWEEN 10 AND 19 LIMIT 1", 1, [10]),
-                            ("UPDATE big SET grp = grp WHERE id IN (2, 599)", 0, [1, 1])):
+                            ("UPDATE big SET grp = grp WHERE id IN (2, 599)", 0, [1, 1]),
+                            ("SELECT * FROM big x JOIN big y ON y.id = x.id + 100 WHERE x.id IN (7, 9, 580)", 2, [1, 1, 1, 1, 1, 0]),
+                            ("SELECT x.id FROM big x JOIN big y ON y.grp = x.id WHERE x.id < 3 LIMIT 1", 1, [2, 12]),
+                            ("SELECT grp, count(*) FROM big WHERE id <= 100 GROUP BY grp ORDER BY 2 LIMIT 1", 1, [100])):
         size = os.path.getsize("server.log")
         a.q("SET trace = on")
         got = len(a.q(sql))

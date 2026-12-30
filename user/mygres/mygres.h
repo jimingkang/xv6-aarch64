@@ -493,6 +493,8 @@ struct rowset {                   // result of a scan, ordered by key
   uint size;
   uchar *free;                    // memory for more copies
   uint left;
+  uchar *base;                    // the piece of memory that free is in
+  uint base_size;
 };
 
 // ---- local clients ----
@@ -691,6 +693,7 @@ struct db_row *heap_next(struct shm_state *s, uint32 table, uint64 *key,
 int heap_verify(struct shm_state *s, uint64 *rows);
 int heap_scan(struct database *db, struct transaction *tx,
               struct key_range *range, struct rowset *out);
+void rowset_reuse(struct rowset *set);
 int heap_scan_some(struct database *db, struct transaction *tx,
                    struct key_range *range, uint64 max, struct rowset *out,
                    uint64 *resume);

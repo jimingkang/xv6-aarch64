@@ -102,6 +102,7 @@ struct expr {
 #define MAX_TARGETS    24U
 #define MAX_ORDER      4U
 #define MAX_GROUP      8U
+#define MAX_FROM       4U         /* tables in FROM */
 #define MAX_AGGREGATES 16U
 #define MAX_PARAMS     32U
 
@@ -126,10 +127,27 @@ struct order_by {
   int descending;
 };
 
+// A table after the first in FROM.
+struct join {
+  char *table_name;
+  char *alias;                    // what the statement calls it, or 0
+  struct table_def table;
+  int left;                       // LEFT JOIN: rows without a partner here stay
+  struct expr *on;                // 0: every row is a partner
+};
+
+// The columns of all tables of a statement are numbered through: table r has
+// MAX_COLUMNS numbers from r * MAX_COLUMNS.  An E_COLUMN has such a number, and
+// the executor keeps the current row of each table at that place.
+#define COLUMN_TABLE(n) ((uint)(n) / MAX_COLUMNS)
+
 struct statement {
   enum statement_kind kind;
   char *table_name;               // 0: SELECT without FROM
+  char *alias;
   struct table_def table;         // from the catalog; CREATE TABLE: the new one
+  struct join joins[MAX_FROM - 1];
+  uint njoins;
   int if_exists;                  // IF EXISTS or IF NOT EXISTS
   char *index_name;               // CREATE and DROP INDEX; 0: choose one
   int unique;
@@ -221,6 +239,7 @@ struct context {
   struct value *columns;
   struct value *aggregates;
   struct value *group;            // values of the GROUP BY items
+  int dry;                        // planning for EXPLAIN: no rows to look at
 };
 
 // ---- optimizer/ ----
@@ -235,12 +254,15 @@ struct context {
 //   Sort             has to see every row before it gives the first
 //   Aggregate        count(*) and the like: all rows in, one row out
 //   HashAggregate    GROUP BY: all rows in, one row out for each group
+//   Nested Loop      a join: for each row from the first node below, all rows
+//                    from the second that go with it
 //   Seq Scan         reads the table
 //   Index Scan       reads the ranges of an index that the condition allows
 //   Result           one row from nothing: SELECT without FROM
 //   Insert, Update, Delete
 enum plan_kind {
-  P_RESULT, P_SCAN, P_LOCK_ROWS, P_AGGREGATE, P_SORT, P_LIMIT, P_MODIFY,
+  P_RESULT, P_SCAN, P_NEST_LOOP, P_LOCK_ROWS, P_AGGREGATE, P_SORT, P_LIMIT,
+  P_MODIFY,
 };
 
 #define MAX_RANGES 40U            /* as many as an IN list can have values */
@@ -252,10 +274,16 @@ struct span {
 struct plan {
   enum plan_kind kind;
   struct plan *child;
+  struct plan *inner;             // P_NEST_LOOP: read again for each row of child
+  int left_join;                  //   LEFT JOIN
+  uint rel;                       // P_SCAN, P_NEST_LOOP: the table read or added
+  struct expr **quals;            // conditions that a row of this node must meet
+  uint nquals;
 
-  // P_SCAN: where to look.  The condition is still checked for every row.
+  // P_SCAN: where to look.  The conditions are still checked for every row.
   uint32 table;
   uint32 column;                  // 0: keys of rows; else values in an index
+  int depends;                    // the ranges depend on the rows of other tables
   uint nspans;                    // ascending and apart; 0: no row can match
   struct span spans[MAX_RANGES];
   int first_rows;                 // whoever asks may stop early: read in pieces
@@ -263,6 +291,8 @@ struct plan {
   // What the executor keeps while the plan runs.  PostgreSQL has a second tree
   // for this, the PlanState nodes, because it may run one plan many times.
   int started, done;
+  int matched;                    // P_NEST_LOOP: the row of child has a partner
+  struct rowset set;              // P_SCAN: what the table gave
   uint span;                      // P_SCAN: the one being read
   uint64 resume;                  //   and the key to go on from
   uint64 piece;                   //   rows to ask for next
@@ -278,10 +308,11 @@ struct plan {
   uint64 skip, left;              // P_LIMIT: rows still to drop, and to give
 };
 
-int plan_statement(struct statement *st, struct params *params,
-                   struct plan **plan);
-uint explain_plan(struct statement *st, struct plan *plan, char **lines,
-                  uint max);
+struct table_def *statement_table(struct statement *st, uint rel);
+int plan_statement(struct statement *st, struct context *c, struct plan **plan);
+int plan_ranges(struct statement *st, struct context *c, struct plan *scan);
+int explain_plan(struct statement *st, struct plan *plan, char **lines,
+                 uint max);
 
 // ---- executor/ ----
 

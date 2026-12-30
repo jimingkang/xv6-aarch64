@@ -608,6 +608,50 @@ default_name(struct expr *e)
   return e->name ? e->name : "?column?";
 }
 
+// table [[AS] alias]
+static int
+parse_from_item(struct scanner *sc, char **table, char **alias)
+{
+  if(is_symbol(sc, '('))
+    return unsupported("a subquery in FROM");
+  if(parse_table_name(sc, table) < 0)
+    return -1;
+  if(accept_word(sc, "as") || is_name(sc))
+    return parse_name(sc, alias);
+  return 0;
+}
+
+// What follows the first table of FROM: , table | [INNER | LEFT [OUTER] | CROSS]
+// JOIN table [ON condition]
+static int
+parse_joins(struct scanner *sc, struct statement *st)
+{
+  for(;;){
+    int comma = accept_symbol(sc, ','), cross = !comma && accept_word(sc, "cross");
+    int left = !comma && !cross && accept_word(sc, "left");
+    if(is_word(sc, "right") || is_word(sc, "full") || is_word(sc, "natural"))
+      return unsupported("this kind of join");
+    if(left)
+      accept_word(sc, "outer");
+    else if(!comma && !cross)
+      accept_word(sc, "inner");
+    if(!comma && !accept_word(sc, "join"))
+      return left || cross ? syntax_error(sc) : 0;
+    if(st->njoins == MAX_FROM - 1)
+      return fail("54000", "at most %d tables in FROM", MAX_FROM);
+    struct join *j = &st->joins[st->njoins++];
+    j->left = left;
+    if(parse_from_item(sc, &j->table_name, &j->alias) < 0)
+      return -1;
+    if(comma || cross)
+      continue;
+    if(is_word(sc, "using"))
+      return unsupported("JOIN ... USING");
+    if(expect_word(sc, "on") < 0 || (j->on = parse_expr(sc, 0, 0)) == 0)
+      return -1;
+  }
+}
+
 static int
 parse_select(struct scanner *sc, struct statement *st)
 {
@@ -632,14 +676,9 @@ parse_select(struct scanner *sc, struct statement *st)
         return -1;
     } while(accept_symbol(sc, ','));
   if(accept_word(sc, "from")){
-    if(parse_table_name(sc, &st->table_name) < 0)
+    if(parse_from_item(sc, &st->table_name, &st->alias) < 0 ||
+       parse_joins(sc, st) < 0)
       return -1;
-    if(is_symbol(sc, ',') || is_word(sc, "join") || is_word(sc, "inner") ||
-       is_word(sc, "left") || is_word(sc, "right") || is_word(sc, "full") ||
-       is_word(sc, "cross") || is_word(sc, "natural"))
-      return unsupported("a join");
-    if(is_word(sc, "as") || is_name(sc))
-      return unsupported("a table alias");
   } else if(st->star && sc->token.kind == T_END)
     return fail("42601", "SELECT * with no tables specified is not valid");
   else if(st->star)

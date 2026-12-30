@@ -215,6 +215,8 @@ rowset_reserve(struct rowset *set, uint extra, uint bytes)
     if((set->free = palloc(bytes)) == 0)
       return -1;
     set->left = bytes;
+    set->base = set->free;
+    set->base_size = bytes;
   }
   if(set->size - set->count >= extra)
     return 0;
@@ -226,6 +228,16 @@ rowset_reserve(struct rowset *set, uint extra, uint bytes)
   set->rows = rows;
   set->size = size;
   return 0;
+}
+
+// Forget the rows, but use their memory for the next scan.  For a scan that is
+// repeated many times in a statement, like the inner side of a join.
+void
+rowset_reuse(struct rowset *set)
+{
+  set->count = 0;
+  set->free = set->base;
+  set->left = set->base_size;
 }
 
 // A copy that stays after the lock is gone.
@@ -300,6 +312,13 @@ merge_rows(struct rowset *set, uint from)
         old[j] = old[j - gap];
       old[j] = row;
     }
+  if(from == 0){                  // nothing to merge with: needs no memory
+    for(uint i = 0; i < n; i++)
+      if(count == 0 || old[count - 1]->key != old[i]->key)
+        old[count++] = old[i];
+    set->count = count;
+    return 0;
+  }
   if((merged = palloc(set->count * sizeof(*merged))) == 0)
     return -1;
   for(uint a = 0, b = 0; a < from || b < n; ){
@@ -348,6 +367,10 @@ remember_read(struct transaction *tx, struct key_range *range)
 // A range of row keys can be read in pieces, for a statement that may not want
 // all of it: after about max rows the scan stops, and returns 1 with the key to go
 // on from in *resume.  What it returns then is complete for the keys before that.
+//
+// The rows are added to those that out has already.  Scans of several ranges
+// into the same set must go from low to high keys.  Ranges of an index may give
+// the same row more than once; it is kept once.
 int
 heap_scan_some(struct database *db, struct transaction *tx,
                struct key_range *range, uint64 max, struct rowset *out,
@@ -362,8 +385,8 @@ heap_scan_some(struct database *db, struct transaction *tx,
   uint bytes = single ? PAGE_SIZE : 3 * PAGE_SIZE;
   int more = range->lo <= range->hi, changed = 0, stopped = 0;
   struct key_range part = *range; // what has been looked at
+  uint before = out->count;
 
-  memset(out, 0, sizeof(*out));
   if(tx->isolation == ISO_SERIALIZABLE && more)
     remember_read(tx, range);
   while(more){
@@ -396,7 +419,7 @@ heap_scan_some(struct database *db, struct transaction *tx,
         key.sub = 0;
         more = ++key.key != 0;
       }
-      if(more && range->column == 0 && out->count >= max){
+      if(more && range->column == 0 && out->count - before >= max){
         part.hi = key.key - 1;
         *resume = key.key;
         stopped = 1;
@@ -405,7 +428,7 @@ heap_scan_some(struct database *db, struct transaction *tx,
     }
     changed = t->last_txid > snapshot;
     if(single){
-      if(out->count)
+      if(out->count > before)
         s->index_hits++;
       else
         s->index_misses++;
@@ -443,7 +466,7 @@ heap_scan_some(struct database *db, struct transaction *tx,
     struct table_def *t = catalog_by_id(s, range->table);
     TRACE(1, tx->snapshot ? "%s: %d rows from pages[]%s, visible up to tx %l" :
                             "%s: %d rows from pages[]%s", t ? t->name : "?",
-          out->count, changed ? " and undo[]" : "", snapshot);
+          out->count - before, changed ? " and undo[]" : "", snapshot);
     shared_unlock(&s->lock);
   }
 
@@ -471,6 +494,7 @@ heap_scan(struct database *db, struct transaction *tx, struct key_range *range,
           struct rowset *out)
 {
   uint64 resume;
+  memset(out, 0, sizeof(*out));
   return heap_scan_some(db, tx, range, ~0UL, out, &resume);
 }
 

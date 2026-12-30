@@ -51,44 +51,18 @@ matches(struct context *c, struct statement *st, struct db_row *row)
 
 // ---- Seq Scan and Index Scan ----
 
+// 1 if all conditions of a node are true for the current rows.
 static int
-scan_add(struct plan *p, struct rowset *set)
+quals_true(struct context *c, struct plan *p)
 {
-  if(p->nrows == 0){
-    p->rows = set->rows;
-    p->nrows = set->count;
-    return 0;
+  for(uint i = 0; i < p->nquals; i++){
+    struct value v;
+    if(evaluate(c, p->quals[i], &v) < 0)
+      return -1;
+    if(v.null || !v.number)
+      return 0;
   }
-  struct db_row **rows = palloc((p->nrows + set->count) * sizeof(*rows));
-  if(rows == 0)
-    return -1;
-  memmove(rows, p->rows, p->nrows * sizeof(*rows));
-  memmove(rows + p->nrows, set->rows, set->count * sizeof(*rows));
-  p->rows = rows;
-  p->nrows += set->count;
-  return 0;
-}
-
-// Put the rows found through several ranges of an index into the order of their
-// keys.  An old version of a row belongs to none of the ranges in particular, so
-// each scan has found it.
-static void
-scan_merge(struct plan *p)
-{
-  struct db_row **rows = p->rows;
-  uint n = p->nrows, kept = 0;
-  for(uint gap = n / 2; gap; gap /= 2)
-    for(uint i = gap; i < n; i++){
-      struct db_row *row = rows[i];
-      uint j = i;
-      for(; j >= gap && rows[j - gap]->key > row->key; j -= gap)
-        rows[j] = rows[j - gap];
-      rows[j] = row;
-    }
-  for(uint i = 0; i < n; i++)
-    if(kept == 0 || rows[kept - 1]->key != rows[i]->key)
-      rows[kept++] = rows[i];
-  p->nrows = kept;
+  return 1;
 }
 
 // Read more rows from the table.  0: there are no more.
@@ -100,45 +74,59 @@ static int
 scan_fetch(struct exec *x, struct plan *p)
 {
   struct key_range range = { p->table, p->column, 0, 0 };
-  struct rowset set;
   p->next = p->nrows = 0;
   if(!p->first_rows || p->column){
     if(p->started)
       return 0;
     p->started = 1;
+    rowset_reuse(&p->set);
     for(uint i = 0; i < p->nspans; i++){
       range.lo = p->spans[i].lo;
       range.hi = p->spans[i].hi;
-      if(heap_scan(x->db, x->tx, &range, &set) < 0 || scan_add(p, &set) < 0)
+      if(heap_scan_some(x->db, x->tx, &range, ~0UL, &p->set, &p->resume) < 0)
         return -1;
     }
-    if(p->column && p->nspans > 1)
-      scan_merge(p);
-    return 1;
+  } else {
+    if(p->span == p->nspans)
+      return 0;
+    range.lo = p->started ? p->resume : p->spans[p->span].lo;
+    range.hi = p->spans[p->span].hi;
+    p->piece = p->piece ? p->piece * 4 : 64;
+    memset(&p->set, 0, sizeof(p->set));
+    int r = heap_scan_some(x->db, x->tx, &range, p->piece, &p->set, &p->resume);
+    if(r < 0)
+      return -1;
+    p->started = r;               // 1: this range goes on at resume
+    if(r == 0)
+      p->span++;
   }
-  if(p->span == p->nspans)
-    return 0;
-  range.lo = p->started ? p->resume : p->spans[p->span].lo;
-  range.hi = p->spans[p->span].hi;
-  p->piece = p->piece ? p->piece * 4 : 64;
-  int r = heap_scan_some(x->db, x->tx, &range, p->piece, &set, &p->resume);
-  if(r < 0)
-    return -1;
-  p->started = r;                 // 1: this range goes on at resume
-  if(r == 0)
-    p->span++;
-  p->rows = set.rows;
-  p->nrows = set.count;
+  p->rows = p->set.rows;
+  p->nrows = p->set.count;
   return 1;
+}
+
+// Start a scan again from its first row: the inner side of a join, for the next
+// row of the outer side.  The rows of the last time are of no use any more, so
+// the new ones go to the same memory.
+static int
+scan_restart(struct exec *x, struct plan *p)
+{
+  p->started = 0;
+  p->span = 0;
+  p->piece = 0;
+  p->next = p->nrows = 0;
+  return p->depends ? plan_ranges(x->st, x->c, p) : 0;
 }
 
 static int
 scan_row(struct exec *x, struct plan *p)
 {
+  struct table_def *t = statement_table(x->st, p->rel);
   for(;;){
     while(p->next < p->nrows){
       struct db_row *row = p->rows[p->next++];
-      int r = matches(x->c, x->st, row);
+      row_decode(t, row, x->c->columns + p->rel * MAX_COLUMNS);
+      int r = quals_true(x->c, p);
       if(r < 0)
         return -1;
       if(r){
@@ -149,6 +137,48 @@ scan_row(struct exec *x, struct plan *p)
     int r = scan_fetch(x, p);
     if(r <= 0)
       return r;
+  }
+}
+
+// ---- Nested Loop ----
+
+// For each row of the outer side, every row of the inner side that goes with it.
+// LEFT JOIN: an outer row without a partner goes on once, with NULL in all
+// columns of the inner table.
+static int
+join_next(struct exec *x, struct plan *p)
+{
+  struct table_def *t = statement_table(x->st, p->rel);
+  for(;;){
+    int r;
+    if(!p->started){
+      if((r = next_row(x, p->child)) <= 0)
+        return r;
+      if(scan_restart(x, p->inner) < 0)
+        return -1;
+      p->started = 1;
+      p->matched = 0;
+    }
+    if((r = next_row(x, p->inner)) < 0)
+      return -1;
+    if(r == 0){
+      p->started = 0;
+      if(!p->left_join || p->matched)
+        continue;
+      struct value *v = x->c->columns + p->rel * MAX_COLUMNS;
+      memset(v, 0, t->ncolumns * sizeof(*v));
+      for(uint i = 0; i < t->ncolumns; i++){
+        v[i].type = t->columns[i].type;
+        v[i].null = 1;
+      }
+    }
+    p->matched = 1;
+    if((r = quals_true(x->c, p)) < 0)
+      return -1;
+    if(r){
+      x->row = 0;
+      return 1;
+    }
   }
 }
 
@@ -521,6 +551,8 @@ next_row(struct exec *x, struct plan *p)
     return !v.null && v.number;
   case P_SCAN:
     return scan_row(x, p);
+  case P_NEST_LOOP:
+    return join_next(x, p);
   case P_LOCK_ROWS:               // a row may be gone by the time it is locked
     while((r = next_row(x, p->child)) > 0)
       if((r = lock_match(x->db, x->tx, x->st, x->c, &x->row)) != 0)
@@ -657,15 +689,16 @@ int
 execute(struct database *db, struct transaction *tx, struct statement *st,
         struct params *params, row_sink sink, void *arg)
 {
-  struct value columns[MAX_COLUMNS];
-  struct context c = { params, columns, 0 };
+  struct context c = { params, 0, 0, 0, 0 };
   struct exec x = { db, tx, st, &c, 0, 0 };
   struct plan *plan;
   tx->changing = st->kind != S_SELECT || st->for_update;
   if(st->kind != S_SELECT && st->kind != S_INSERT && st->kind != S_UPDATE &&
      st->kind != S_DELETE)
     return fail("XX000", "not a query");
-  if(plan_statement(st, params, &plan) < 0)
+  // The current row of each table.
+  c.columns = palloc((st->njoins + 1) * MAX_COLUMNS * sizeof(struct value));
+  if(c.columns == 0 || plan_statement(st, &c, &plan) < 0)
     return -1;
   switch(st->kind){
   case S_SELECT:

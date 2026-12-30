@@ -11,6 +11,7 @@ struct scope {
   int aggregates_allowed;
   int in_aggregate;
   int bare_column;                // a column outside any aggregate
+  uint limit;                     // the last table whose columns can be used
 };
 
 static int
@@ -292,6 +293,39 @@ resolve_aggregate(struct scope *sc, struct expr *e)
   return 0;
 }
 
+// What the statement calls a table.
+static char *
+table_label(struct statement *st, uint rel)
+{
+  char *alias = rel ? st->joins[rel - 1].alias : st->alias;
+  return alias ? alias : statement_table(st, rel)->name;
+}
+
+// Find a column of the tables in FROM, by name or table.name.  Returns its
+// number among all their columns.
+static int
+resolve_from(struct statement *st, struct expr *e)
+{
+  char *table = e->value.text;
+  int found = -1, known = 0;
+  for(uint rel = 0; st->table_name && rel <= st->njoins; rel++){
+    struct table_def *t = statement_table(st, rel);
+    if(table && strcmp(table, table_label(st, rel)) != 0)
+      continue;
+    known = 1;
+    for(uint i = 0; i < t->ncolumns; i++)
+      if(strcmp(t->columns[i].name, e->name) == 0){
+        if(found >= 0)
+          return fail("42702", "column reference \"%s\" is ambiguous", e->name);
+        found = rel * MAX_COLUMNS + i;
+      }
+  }
+  if(table && !known)
+    return fail("42P01", "missing FROM-clause entry for table \"%s\"", table);
+  return found >= 0 ? found :
+         fail("42703", "column \"%s\" does not exist", e->name);
+}
+
 static int
 resolve_column(struct table_def *t, char *name)
 {
@@ -317,14 +351,18 @@ resolve(struct scope *sc, struct expr *e)
     e->type = type ? type : TYPE_UNKNOWN;
     return 0;
   case E_COLUMN:
-    if(e->value.text && (sc->st->table_name == 0 ||
-                         strcmp(e->value.text, sc->st->table.name) != 0))
-      return fail("42P01", "missing FROM-clause entry for table \"%s\"",
-                  e->value.text);
-    if((e->index = resolve_column(&sc->st->table, e->name)) < 0)
+    if((e->index = resolve_from(sc->st, e)) < 0)
       return -1;
-    e->type = sc->st->table.columns[e->index].type;
-    e->typmod = sc->st->table.columns[e->index].typmod;
+    {
+      struct column *column = &statement_table(sc->st, COLUMN_TABLE(e->index))
+                                 ->columns[e->index % MAX_COLUMNS];
+      e->type = column->type;
+      e->typmod = column->typmod;
+    }
+    if(sc->limit < COLUMN_TABLE(e->index))
+      return fail("42P01", "invalid reference to FROM-clause entry for table "
+                           "\"%s\": its rows are not there yet at this JOIN",
+                  table_label(sc->st, COLUMN_TABLE(e->index)));
     if(!sc->in_aggregate)
       sc->bare_column = 1;
     return 0;
@@ -445,17 +483,22 @@ static int
 analyze_select(struct scope *sc)
 {
   struct statement *st = sc->st;
-  if(st->star)
-    for(uint i = 0; i < st->table.ncolumns; i++){
+  for(uint rel = 0; st->star && rel <= st->njoins; rel++){
+    struct table_def *t = statement_table(st, rel);
+    for(uint i = 0; i < t->ncolumns; i++){
       struct expr *e = palloc(sizeof(*e));
       if(e == 0)
         return -1;
+      if(st->ntargets == MAX_TARGETS)
+        return fail("54011", "at most %d columns can be selected", MAX_TARGETS);
       e->kind = E_COLUMN;
       e->typmod = -1;
-      e->name = st->table.columns[i].name;
+      e->name = t->columns[i].name;
+      e->value.text = table_label(st, rel);
       st->targets[st->ntargets].name = e->name;
       st->targets[st->ntargets++].expr = e;
     }
+  }
   sc->aggregates_allowed = 1;
   for(uint i = 0; i < st->ntargets; i++)
     if(resolve(sc, st->targets[i].expr) < 0 ||
@@ -570,7 +613,7 @@ analyze_update(struct scope *sc)
 int
 analyze(struct database *db, struct statement *st, struct params *params)
 {
-  struct scope sc = { st, params, 0, 0, 0 };
+  struct scope sc = { st, params, 0, 0, 0, 0 };
   int r = 0;
   if(st->kind != S_SELECT && st->kind != S_INSERT && st->kind != S_UPDATE &&
      st->kind != S_DELETE)
@@ -583,6 +626,24 @@ analyze(struct database *db, struct statement *st, struct params *params)
       return fail("42501", "permission denied: \"%s\" is a system catalog",
                   st->table_name);
   }
+  for(uint i = 0; i < st->njoins; i++)
+    if(catalog_get(db, st->joins[i].table_name, &st->joins[i].table) < 0)
+      return -1;
+  for(uint i = 0; i < st->njoins; i++){
+    struct join *j = &st->joins[i];
+    for(uint rel = 0; rel <= i; rel++)
+      if(strcmp(table_label(st, rel), table_label(st, i + 1)) == 0)
+        return fail("42712", "table name \"%s\" specified more than once",
+                    table_label(st, i + 1));
+    // ON sees the tables up to its own.
+    sc.limit = i + 1;
+    if(j->on && (resolve(&sc, j->on) < 0 ||
+                 expect_type(&sc, j->on, TYPE_BOOL, "JOIN/ON") < 0))
+      return -1;
+  }
+  sc.limit = st->njoins;
+  if(st->njoins && st->for_update)
+    return fail("0A000", "FOR UPDATE is not supported with a join");
   // WHERE first: it must not see aggregates.
   if(st->where && (resolve(&sc, st->where) < 0 ||
                    expect_type(&sc, st->where, TYPE_BOOL, "WHERE") < 0))

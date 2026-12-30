@@ -86,7 +86,7 @@ def tables(a, b):
             ("SELECT name, count(*) FROM people", "42803"), ("SELECT id FROM people WHERE count(*) > 1", "42803"),
             ("SELECT id FROM people WHERE id", "42804"), ("SELECT id FROM people ORDER BY 2", "42P10"),
             ("SELECT id FROM people LIMIT -1", "2201W"), ("SELECT id FROM people LIMIT id", "42P10"),
-            ("SELECT 1 FROM people, kv", "0A000"), ("SELECT 1 FROM people JOIN kv ON true", "0A000"),
+
             ("SELECT * FORM people", "42601"), ("SELECT *", "42601"), ("FROB", "42601"), ("ALTER TABLE people", "0A000"),
             ("CREATE TABLE t (a int, a int)", "42701"), ("CREATE TABLE t (a money)", "42704"), ("CREATE TABLE t ()", "42601"),
             ("CREATE TABLE t (a int, UNIQUE (a, a))", "0A000"), ("CREATE TABLE t (a int, UNIQUE (b))", "42703"),
@@ -582,4 +582,98 @@ def groups(a, b):
     check("drop", a.tagged("DROP TABLE g"), "DROP TABLE")
 
 
-TESTS = (expressions, types, tables, indexes, plans, groups, long_rows, index_model, row_model, prepared, garbage)
+def joins(a, b):
+    """Joins against a model: nested loops in Python."""
+    for sql in ("CREATE TABLE ju (id int PRIMARY KEY, name text, city text)",
+                "CREATE TABLE jo (id int PRIMARY KEY, user_id int, amount int, item int)",
+                "CREATE TABLE ji (id int PRIMARY KEY, label text UNIQUE)", "CREATE INDEX ON jo (user_id)"):
+        a.q(sql)
+    rnd = random.Random(5)
+    users = [(i, "u%d" % i, rnd.choice(("rome", "oslo", "lima", None))) for i in range(1, 41)]
+    orders = [(i, rnd.choice([None, 77] + list(range(1, 31))), rnd.randint(1, 90), rnd.randint(1, 12)) for i in range(1, 121)]
+    items = [(i, "item%d" % i) for i in range(1, 11)]
+    val = lambda v: "NULL" if v is None else "'%s'" % v if isinstance(v, str) else str(v)
+    for name, rows in (("ju", users), ("jo", orders), ("ji", items)):
+        for i in range(0, len(rows), 40):
+            a.q("INSERT INTO %s VALUES %s" % (name, ", ".join("(%s)" % ", ".join(map(val, r)) for r in rows[i:i + 40])))
+    out = lambda rows: [[None if v is None else str(v) for v in r] for r in rows]
+    last = lambda v: (v is None, v)
+    eq = lambda x, y: x is not None and x == y
+
+    check("inner", a.q("SELECT u.name, o.id, o.amount FROM ju u JOIN jo o ON o.user_id = u.id WHERE o.amount > 60 ORDER BY o.id"),
+          out(sorted(((u[1], o[0], o[2]) for u in users for o in orders if eq(o[1], u[0]) and o[2] > 60), key=lambda r: r[1])))
+    check("the other way round", a.q("SELECT o.id, u.name FROM jo o JOIN ju u ON o.user_id = u.id WHERE u.city = 'oslo' ORDER BY o.id"),
+          out((o[0], u[1]) for o in orders for u in users if eq(o[1], u[0]) and u[2] == "oslo"))
+    check("comma", a.q("SELECT ju.id, jo.id FROM ju, jo WHERE jo.user_id = ju.id AND ju.id < 5 ORDER BY 1, 2"),
+          out(sorted((u[0], o[0]) for u in users for o in orders if eq(o[1], u[0]) and u[0] < 5)))
+    left = [(u, o) for u in users for o in ([o for o in orders if eq(o[1], u[0])] or [None])]
+    check("left", a.q("SELECT u.id, o.id, o.amount FROM ju u LEFT JOIN jo o ON o.user_id = u.id ORDER BY u.id, o.id"),
+          out(sorted(((u[0], o and o[0], o and o[2]) for u, o in left), key=lambda r: (r[0], last(r[1])))))
+    check("left, where on the right", a.q("SELECT u.id FROM ju u LEFT OUTER JOIN jo o ON o.user_id = u.id WHERE o.id IS NULL ORDER BY 1"),
+          out((u[0],) for u, o in left if o is None))
+    big = [(u, o) for u in users for o in ([o for o in orders if eq(o[1], u[0]) and o[2] > 80] or [None])]
+    check("left, more in ON", a.q("SELECT u.id, o.id FROM ju u LEFT JOIN jo o ON o.user_id = u.id AND o.amount > 80 WHERE u.id <= 20 ORDER BY 1, 2"),
+          out(sorted(((u[0], o and o[0]) for u, o in big if u[0] <= 20), key=lambda r: (r[0], last(r[1])))))
+    check("left from the other side", a.q("SELECT o.id, u.name FROM jo o LEFT JOIN ju u ON u.id = o.user_id WHERE o.id < 30 ORDER BY 1"),
+          out((o[0], next((u[1] for u in users if eq(o[1], u[0])), None)) for o in orders if o[0] < 30))
+    three = [(u, o, i) for u in users for o in orders if eq(o[1], u[0]) for i in items if i[0] == o[3]]
+    check("three tables", a.q("SELECT u.name, o.id, i.label FROM ju u JOIN jo o ON o.user_id = u.id JOIN ji i ON i.id = o.item "
+                              "WHERE u.id BETWEEN 3 AND 9 ORDER BY o.id LIMIT 12 OFFSET 2"),
+          out(sorted(((u[1], o[0], i[1]) for u, o, i in three if 3 <= u[0] <= 9), key=lambda r: r[1])[2:14]))
+    check("three tables, left", a.q("SELECT o.id, i.label, u.name FROM jo o LEFT JOIN ji i ON i.id = o.item LEFT JOIN ju u ON u.id = o.user_id "
+                                    "WHERE o.id > 100 ORDER BY 1"),
+          out((o[0], next((i[1] for i in items if i[0] == o[3]), None), next((u[1] for u in users if eq(o[1], u[0])), None))
+              for o in orders if o[0] > 100))
+    check("with itself", a.q("SELECT x.id, y.id FROM ju x JOIN ju y ON y.id = x.id + 1 AND y.city = x.city ORDER BY 1"),
+          out((x[0], y[0]) for x in users for y in users if y[0] == x[0] + 1 and eq(y[2], x[2])))
+    check("cross", a.q("SELECT count(*), sum(u.id * i.id) FROM ju u CROSS JOIN ji i WHERE i.id > 8"),
+          out([(80, sum(u[0] * i[0] for u in users for i in items if i[0] > 8))]))
+    check("no index", a.q("SELECT count(*) FROM ju u JOIN jo o ON o.amount = u.id"), out([(sum(1 for u in users for o in orders if o[2] == u[0]),)]))
+    totals = {}
+    for u, o in left:
+        t = totals.setdefault(u[0], [u[1], 0, None])
+        if o:
+            t[1], t[2] = t[1] + 1, (t[2] or 0) + o[2]
+    check("grouped", a.q("SELECT u.id, u.name, count(o.id), sum(o.amount) FROM ju u LEFT JOIN jo o ON o.user_id = u.id "
+                         "GROUP BY u.id, u.name ORDER BY 3 DESC, 1 LIMIT 15"),
+          out(sorted(((k, t[0], t[1], t[2]) for k, t in totals.items()), key=lambda r: (-r[2], r[0]))[:15]))
+    check("grouped, having", a.q("SELECT u.city, count(*) FROM ju u JOIN jo o ON o.user_id = u.id GROUP BY u.city HAVING count(*) > 5 ORDER BY 1"),
+          out(sorted(((c, n) for c in {u[2] for u in users} for n in [sum(1 for u in users for o in orders if eq(o[1], u[0]) and u[2] == c)] if n > 5),
+                     key=lambda r: last(r[0]))))
+    check("distinct", a.q("SELECT DISTINCT u.city FROM jo o JOIN ju u ON u.id = o.user_id WHERE o.amount < 20 ORDER BY 1"),
+          out(sorted({(u[2],) for u in users for o in orders if eq(o[1], u[0]) and o[2] < 20}, key=lambda r: last(r[0]))))
+    check("star", a.q("SELECT * FROM ji i JOIN ju u ON u.id = i.id WHERE i.id = 3"), out([items[2] + users[2]]))
+    check("order of the first table", a.q("SELECT u.id, o.id FROM ju u JOIN jo o ON o.user_id = u.id ORDER BY u.id LIMIT 5"),
+          out(sorted((u[0], o[0]) for u in users for o in orders if eq(o[1], u[0]))[:5]))
+    check("parameter", a.extended("SELECT o.id FROM ju u JOIN jo o ON o.user_id = u.id WHERE u.id = $1 AND o.amount > $2 ORDER BY 1", 7, 10),
+          out((o[0],) for o in orders if o[1] == 7 and o[2] > 10))
+    for sql, want in (("SELECT id FROM ju u JOIN jo o ON o.user_id = u.id", "42702"), ("SELECT x.id FROM ju u JOIN jo o ON true", "42P01"),
+                      ("SELECT ju.id FROM ju u", "42P01"), ("SELECT 1 FROM ju JOIN ju ON true", "42712"), ("SELECT 1 FROM ju u, jo u", "42712"),
+                      ("SELECT 1 FROM ju u JOIN jo o ON i.id = 1 JOIN ji i ON true", "42P01"), ("SELECT 1 FROM ju u JOIN jo o ON 1", "42804"),
+                      ("SELECT 1 FROM ju u JOIN jo o ON count(*) > 1", "42803"), ("SELECT u.id FROM ju u JOIN jo o ON true FOR UPDATE", "0A000"),
+                      ("SELECT 1 FROM ju RIGHT JOIN jo ON true", "0A000"), ("SELECT 1 FROM ju JOIN jo USING (id)", "0A000"),
+                      ("SELECT 1 FROM ju a, ju b, ju c, ju d, ju e", "54000"), ("SELECT 1 FROM ju LEFT jo ON true", "42601"),
+                      ("SELECT 1 FROM ju JOIN jo", "42601"), ("SELECT 1 FROM (SELECT 1) x", "0A000"), ("SELECT * FROM ju a, ju b, ju c, ju d", [])):
+        check(sql, a.q(sql) if want != [] else a.q(sql + " WHERE a.id < 0"), want)
+    loop, scan = "Nested Loop", "Seq Scan on "
+    for sql, want in (("SELECT 1 FROM ju u JOIN jo o ON o.user_id = u.id", [loop, scan + "ju", "Index Scan using jo_user_id_idx on jo"]),
+                      ("SELECT 1 FROM jo o JOIN ju u ON o.user_id = u.id", [loop, scan + "jo", "Index Scan using ju_pkey on ju"]),
+                      ("SELECT 1 FROM ju u, jo o WHERE o.amount = u.id AND u.id = 3", [loop, "Index Scan using ju_pkey on ju", scan + "jo"]),
+                      ("SELECT 1 FROM ju u LEFT JOIN jo o ON o.user_id = u.id JOIN ji i ON i.label = u.name ORDER BY o.id LIMIT 1",
+                       ["Limit", "Sort", loop, loop + " Left Join", scan + "ju", "Index Scan using jo_user_id_idx on jo",
+                        "Index Scan using ji_label_key on ji"]),
+                      ("SELECT u.city, count(*) FROM ju u JOIN jo o ON o.id = u.id GROUP BY u.city",
+                       ["HashAggregate", loop, scan + "ju", "Index Scan using jo_pkey on jo"])):
+        check("EXPLAIN " + sql, [r[0].replace("->", "").strip() for r in a.q("EXPLAIN " + sql)], want)
+    check("layout", [r[0] for r in a.q("EXPLAIN SELECT 1 FROM ju u JOIN jo o ON o.user_id = u.id JOIN ji i ON i.id = o.item LIMIT 1")],
+          ["Limit", "  ->  Nested Loop", "        ->  Nested Loop", "              ->  Seq Scan on ju",
+           "              ->  Index Scan using jo_user_id_idx on jo", "        ->  Index Scan using ji_pkey on ji"])
+    # The inner side is read again for every row: that must not take more and more memory.
+    for i in range(121, 1200, 60):
+        a.q("INSERT INTO jo VALUES " + ", ".join("(%d, %d, %d, 1)" % (k, k % 40 + 1, k) for k in range(i, i + 60)))
+    check("many rows", a.q("SELECT count(*), min(y.id), max(u.name) FROM jo x JOIN jo y ON y.id = x.id + 1 JOIN ju u ON u.id = y.user_id WHERE x.id > 120"),
+          [["1079", "122", "u9"]])
+    check("drop", [a.tagged("DROP TABLE " + t) for t in ("ju", "jo", "ji")], ["DROP TABLE"] * 3)
+
+
+TESTS = (expressions, types, tables, indexes, plans, groups, joins, long_rows, index_model, row_model, prepared, garbage)

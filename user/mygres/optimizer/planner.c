@@ -9,6 +9,18 @@
 //
 // A statement is planned every time it runs, because the ranges depend on the
 // values of its parameters.
+//
+// Tables are joined in the order in which FROM names them, each to what is there
+// already, by a nested loop: for every row so far, the new table is read again.
+// That is quick if the join condition leads to an index of the new table, like
+// orders.user_id = users.id for users, and slow otherwise.  PostgreSQL would
+// also try the other orders, and hash and merge joins.
+
+struct table_def *
+statement_table(struct statement *st, uint rel)
+{
+  return rel ? &st->joins[rel - 1].table : &st->table;
+}
 
 // ---- which keys to look at ----
 
@@ -33,9 +45,19 @@ is_column(struct expr *e, int column)
 static int
 has_column(struct expr *e)
 {
-  return e && (e->kind == E_COLUMN || e->kind == E_AGGREGATE ||
-               has_column(e->left) || has_column(e->right) ||
-               has_column(e->third));
+  return e && (e->kind == E_COLUMN || has_column(e->left) ||
+               has_column(e->right) || has_column(e->third));
+}
+
+// Does the value depend on a row that is not there yet when table rel is read:
+// one of rel itself or of a later table, or a group?
+static int
+unbound(struct expr *e, uint rel)
+{
+  return e && ((e->kind == E_COLUMN && COLUMN_TABLE(e->index) >= rel) ||
+               e->kind == E_AGGREGATE || e->kind == E_GROUP ||
+               unbound(e->left, rel) || unbound(e->right, rel) ||
+               unbound(e->third, rel));
 }
 
 // a AND b: what both allow.  a OR b: what either allows.  The result goes to a.
@@ -80,11 +102,17 @@ combine_ranges(struct range_set *a, struct range_set *b, int and)
   memmove(a->s, all, n * sizeof(all[0]));
 }
 
+// Scratch space for column_ranges(): one set for each level of the expression.
+// A join works out ranges for every row, so this must not use up memory.
+#define RANGE_LEVELS 48U
+static struct range_set range_levels[RANGE_LEVELS];
+
 // The ranges of a column that the condition e leaves.  They may be too large,
-// but never too small.
+// but never too small.  The other side of a comparison may use the tables that
+// come before the column's table: their current rows are in c->columns.
 static int
 column_ranges(struct context *c, struct expr *e, int column,
-              struct range_set *out)
+              struct range_set *out, uint level)
 {
   out->n = 1;
   out->s[0].lo = 0;
@@ -92,9 +120,11 @@ column_ranges(struct context *c, struct expr *e, int column,
   if(e == 0 || e->kind != E_BINARY)
     return 0;
   if(e->op == OPERATOR_AND || e->op == OPERATOR_OR){
-    struct range_set *right = palloc(sizeof(*right));
-    if(right == 0 || column_ranges(c, e->left, column, out) < 0 ||
-       column_ranges(c, e->right, column, right) < 0)
+    struct range_set *right = &range_levels[level];
+    if(level + 1 == RANGE_LEVELS)
+      return 0;
+    if(column_ranges(c, e->left, column, out, level) < 0 ||
+       column_ranges(c, e->right, column, right, level + 1) < 0)
       return -1;
     combine_ranges(out, right, e->op == OPERATOR_AND);
     return 0;
@@ -109,12 +139,17 @@ column_ranges(struct context *c, struct expr *e, int column,
          op == T_GE ? T_LE : op;
   }
   if((op != '=' && op != '<' && op != '>' && op != T_LE && op != T_GE) ||
-     has_column(other))
+     unbound(other, COLUMN_TABLE(column)))
     return 0;
   struct value v;
-  if(evaluate(c, other, &v) < 0)
+  uint64 key = 1;
+  memset(&v, 0, sizeof(v));
+  if(c->dry && has_column(other))
+    ;                             // some value: there is no row to take it from
+  else if(evaluate(c, other, &v) < 0)
     return -1;
-  uint64 key = v.null ? 0 : value_key(&v);
+  else
+    key = v.null ? 0 : value_key(&v);
   int exact = type_is_key(other->type);         // no other value has this key
   if(v.null || (exact && ((op == '<' && key == 0) || (op == '>' && key == ~0UL)))){
     out->n = 0;                   // no key at all
@@ -157,56 +192,161 @@ new_plan(enum plan_kind kind, struct plan *child)
   return p;
 }
 
+// The ranges that all of a scan's conditions leave together.
+static int
+quals_ranges(struct context *c, struct plan *p, int column, struct range_set *out)
+{
+  out->n = 1;
+  out->s[0].lo = 0;
+  out->s[0].hi = ~0UL;
+  for(uint i = 0; i < p->nquals; i++){
+    if(column_ranges(c, p->quals[i], column, &range_levels[0], 1) < 0)
+      return -1;
+    combine_ranges(out, &range_levels[0], 1);
+  }
+  return 0;
+}
+
 // Choose between the keys of the rows, the indexes and the whole table.  In
 // doubt the row keys are best: they lead to the rows directly.
-static struct plan *
-plan_scan(struct context *c, struct statement *st)
+static int
+choose_index(struct statement *st, struct context *c, struct plan *p)
 {
-  struct table_def *t = &st->table;
-  struct plan *p = new_plan(P_SCAN, 0);
-  struct range_set *r = palloc(sizeof(*r));
-  int best = 0;
-  if(p == 0 || r == 0)
-    return 0;
+  static struct range_set r;
+  struct table_def *t = statement_table(st, p->rel);
+  int best = 0, dry = c->dry;
   p->table = t->id;
   p->nspans = 1;
+  p->spans[0].lo = 0;
   p->spans[0].hi = ~0UL;
+  // For a later table there are no rows of the earlier ones to go by yet.
+  c->dry = dry || p->rel > 0;
   for(int i = -1; i < (int)t->ncolumns; i++){
     int column = i < 0 ? t->rowkey : i;
     if(column < 0 || (i >= 0 && t->columns[i].index == INDEX_NONE))
       continue;
-    if(column_ranges(c, st->where, column, r) < 0)
-      return 0;
-    int score = ranges_score(r);
+    if(quals_ranges(c, p, p->rel * MAX_COLUMNS + column, &r) < 0){
+      c->dry = dry;
+      return -1;
+    }
+    int score = ranges_score(&r);
     if(score > best){
       best = score;
       p->column = i + 1;
-      p->nspans = r->n;
-      memmove(p->spans, r->s, r->n * sizeof(r->s[0]));
+      p->nspans = r.n;
+      memmove(p->spans, r.s, r.n * sizeof(r.s[0]));
     }
+  }
+  c->dry = dry;
+  p->depends = best > 0 && p->rel > 0;
+  return 0;
+}
+
+// Work out the ranges of a scan again, for the rows that the tables before it
+// have now.
+int
+plan_ranges(struct statement *st, struct context *c, struct plan *p)
+{
+  static struct range_set r;
+  struct table_def *t = statement_table(st, p->rel);
+  int column = p->column ? (int)p->column - 1 : t->rowkey;
+  if(quals_ranges(c, p, p->rel * MAX_COLUMNS + column, &r) < 0)
+    return -1;
+  p->nspans = r.n;
+  memmove(p->spans, r.s, r.n * sizeof(r.s[0]));
+  return 0;
+}
+
+// ---- which condition is checked where ----
+
+static uint
+last_table(struct expr *e)
+{
+  uint n = e->kind == E_COLUMN ? COLUMN_TABLE(e->index) : 0, m;
+  if(e->left && (m = last_table(e->left)) > n)
+    n = m;
+  if(e->right && (m = last_table(e->right)) > n)
+    n = m;
+  if(e->third && (m = last_table(e->third)) > n)
+    n = m;
+  return n;
+}
+
+// a AND b AND c is three conditions, and each can be checked as soon as the rows
+// of its tables are there.  The earlier a row is dropped, the less work.
+// rel: take only the conditions whose last table is this one; -1: all.
+static int
+add_quals(struct plan *p, struct expr *e, int split, int rel)
+{
+  uint n = 0;
+  struct expr *part;
+  for(part = e; split && part && part->kind == E_BINARY && part->op == OPERATOR_AND;
+      part = part->left)
+    n += rel < 0 || (int)last_table(part->right) == rel;
+  n += part && (rel < 0 || (int)last_table(part) == rel);
+  struct expr **quals = palloc((p->nquals + n + 1) * sizeof(*quals));
+  if(quals == 0)
+    return -1;
+  memmove(quals, p->quals, p->nquals * sizeof(*quals));
+  p->quals = quals;
+  for(part = e; split && part && part->kind == E_BINARY && part->op == OPERATOR_AND;
+      part = part->left)
+    if(rel < 0 || (int)last_table(part->right) == rel)
+      quals[p->nquals++] = part->right;
+  if(part && (rel < 0 || (int)last_table(part) == rel))
+    quals[p->nquals++] = part;
+  return 0;
+}
+
+// The scans and joins of FROM.  *first: the scan of the first table.
+static struct plan *
+plan_from(struct statement *st, struct context *c, struct plan **first)
+{
+  struct plan *p = new_plan(P_SCAN, 0);
+  // One table: WHERE stays in one piece, as the statement has it.
+  if(p == 0 || add_quals(p, st->where, st->njoins > 0, st->njoins ? 0 : -1) < 0 ||
+     choose_index(st, c, p) < 0)
+    return 0;
+  *first = p;
+  for(uint i = 0; i < st->njoins; i++){
+    struct join *j = &st->joins[i];
+    struct plan *scan = new_plan(P_SCAN, 0), *join = new_plan(P_NEST_LOOP, p);
+    if(scan == 0 || join == 0)
+      return 0;
+    scan->rel = join->rel = i + 1;
+    join->inner = scan;
+    join->left_join = j->left;
+    // A partner is a row that meets ON.  WHERE is about the joined rows; only if
+    // every row needs a partner does it come to the same thing.
+    if(add_quals(scan, j->on, 0, -1) < 0 ||
+       add_quals(j->left ? join : scan, st->where, 1, i + 1) < 0 ||
+       choose_index(st, c, scan) < 0)
+      return 0;
+    p = join;
   }
   return p;
 }
 
 // Every scan gives its rows in the order of their keys.  Is that the order asked
 // for?  The key is unique, so what follows it in ORDER BY decides nothing.
+// A join keeps the order of its first table, but there the key can repeat.
 static int
 sorted_already(struct statement *st)
 {
   return st->table.rowkey >= 0 && !st->order[0].descending &&
-         is_column(st->order[0].expr, st->table.rowkey);
+         is_column(st->order[0].expr, st->table.rowkey) &&
+         (st->njoins == 0 || st->norder == 1);
 }
 
 int
-plan_statement(struct statement *st, struct params *params, struct plan **plan)
+plan_statement(struct statement *st, struct context *c, struct plan **plan)
 {
-  struct context c = { params, 0, 0 };
   struct plan *p, *scan = 0;
   int all = 0;                    // some node needs every row of the scan
   if(st->kind == S_INSERT || st->table_name == 0)
     p = new_plan(P_RESULT, 0);
   else
-    p = scan = plan_scan(&c, st);
+    p = plan_from(st, c, &scan);
   if(p == 0)
     return -1;
   if(st->kind != S_SELECT){
@@ -226,6 +366,8 @@ plan_statement(struct statement *st, struct params *params, struct plan **plan)
     if(scan && st->norder && !sorted_already(st)){
       all = 1;
       p = new_plan(P_SORT, p);
+      if(p)
+        p->project = st->njoins > 0;   // joined rows are not rows of a table
     }
     if(p && scan && st->for_update)
       p = new_plan(P_LOCK_ROWS, p);
@@ -246,13 +388,15 @@ plan_name(struct statement *st, struct plan *p)
 {
   static char *change[] = { [S_INSERT] = "Insert", [S_UPDATE] = "Update",
                             [S_DELETE] = "Delete" };
-  struct table_def *t = &st->table;
+  struct table_def *t = statement_table(st, p->rel);
   char *line = palloc(160);
   if(line == 0)
     return 0;
   switch(p->kind){
   case P_RESULT:
     return "Result";
+  case P_NEST_LOOP:
+    return p->left_join ? "Nested Loop Left Join" : "Nested Loop";
   case P_LOCK_ROWS:
     return "LockRows";
   case P_AGGREGATE:
@@ -277,20 +421,29 @@ plan_name(struct statement *st, struct plan *p)
   return line;
 }
 
-// One line per node, the top one first, laid out as PostgreSQL does.  Returns
-// the number of lines, or 0 after fail().
-uint
+// One line per node, the top one first, laid out as PostgreSQL does: the nodes
+// that a node takes its rows from are below it, further to the right.  Returns
+// the number of lines, or -1.
+static int
+explain_node(struct statement *st, struct plan *p, uint depth, char **lines,
+             uint n, uint max)
+{
+  char *name = plan_name(st, p), *line = palloc(200);
+  uint indent = depth ? 6 * (depth - 1) + 2 : 0;
+  if(name == 0 || line == 0)
+    return -1;
+  if(n == max || indent > 100)
+    return fail("54000", "the plan has more than %d nodes", max);
+  memset(line, ' ', indent);
+  format_text(line + indent, 200 - indent, depth ? "->  %s" : "%s", name);
+  lines[n++] = line;
+  int r = p->child ? explain_node(st, p->child, depth + 1, lines, n, max) : (int)n;
+  return r < 0 || p->inner == 0 ? r :
+         explain_node(st, p->inner, depth + 1, lines, r, max);
+}
+
+int
 explain_plan(struct statement *st, struct plan *plan, char **lines, uint max)
 {
-  uint n = 0;
-  for(struct plan *p = plan; p && n < max; p = p->child, n++){
-    char *name = plan_name(st, p), *line = palloc(200);
-    if(name == 0 || line == 0)
-      return 0;
-    uint indent = n ? 6 * (n - 1) + 2 : 0;
-    memset(line, ' ', indent);
-    format_text(line + indent, 200 - indent, n ? "->  %s" : "%s", name);
-    lines[n] = line;
-  }
-  return n;
+  return explain_node(st, plan, 0, lines, 0, max);
 }
