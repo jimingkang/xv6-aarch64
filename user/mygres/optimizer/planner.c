@@ -227,7 +227,7 @@ choose_index(struct statement *st, struct context *c, struct plan *p)
     int column = i < 0 ? t->rowkey : i;
     if(column < 0 || (i >= 0 && t->columns[i].index == INDEX_NONE))
       continue;
-    if(quals_ranges(c, p, p->rel * MAX_COLUMNS + column, &r) < 0){
+    if(quals_ranges(c, p, p->rel * ROW_VALUES + column, &r) < 0){
       c->dry = dry;
       return -1;
     }
@@ -252,7 +252,7 @@ plan_ranges(struct statement *st, struct context *c, struct plan *p)
   static struct range_set r;
   struct table_def *t = statement_table(st, p->rel);
   int column = p->column ? (int)p->column - 1 : t->rowkey;
-  if(quals_ranges(c, p, p->rel * MAX_COLUMNS + column, &r) < 0)
+  if(quals_ranges(c, p, p->rel * ROW_VALUES + column, &r) < 0)
     return -1;
   p->nspans = r.n;
   memmove(p->spans, r.s, r.n * sizeof(r.s[0]));

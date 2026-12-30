@@ -70,6 +70,7 @@ staged_store(struct staged_tx *t, struct staged_op *op, struct db_row *row)
     t->used += size;
   }
   memmove(staged_row(t, op), row, ROW_SIZE(row));
+  staged_row(t, op)->xmin = 0;    // it gets its number when it is committed
   return 0;
 }
 
@@ -120,17 +121,12 @@ lock_acquire(struct database *db, uint32 table, uint32 column, uint64 key)
   return 0;
 }
 
-// Drop this backend's locks and uncommitted changes.  Lock held.
-void
-lock_release_all(struct database *db)
+// Wake everybody who waits for a row lock of this backend.  They look again, and
+// go back to sleep if it still has the one they want.  Lock held.
+static void
+wake_lock_waiters(struct database *db)
 {
   struct shm_state *s = db->shm;
-  if(s->staged[db->self].nops == 0)
-    return;
-  TRACE(2, "staged[%d] emptied: %d entries, which were the row locks", db->self,
-        s->staged[db->self].nops);
-  s->staged[db->self].nops = 0;
-  s->staged[db->self].used = 0;
   for(uint i = 0; i < MAX_BACKENDS; i++){
     struct waiter *w = &s->waiters[i];
     if(w->state == WAIT_PENDING && w->kind == WAIT_LOCK &&
@@ -142,4 +138,36 @@ lock_release_all(struct database *db)
       sync_signal(w->sem, 1);
     }
   }
+}
+
+// Drop this backend's locks and uncommitted changes.  Lock held.
+void
+lock_release_all(struct database *db)
+{
+  struct shm_state *s = db->shm;
+  if(s->staged[db->self].nops == 0)
+    return;
+  TRACE(2, "staged[%d] emptied: %d entries, which were the row locks", db->self,
+        s->staged[db->self].nops);
+  s->staged[db->self].nops = 0;
+  s->staged[db->self].used = 0;
+  wake_lock_waiters(db);
+}
+
+// Put back what this backend's entry in staged[] was at a savepoint.  The
+// changes made since then go, and the locks taken since then with them.  Lock
+// held.
+void
+staged_restore(struct database *db, struct staged_op *ops, uint nops,
+               uchar *data, uint used)
+{
+  struct staged_tx *t = &db->shm->staged[db->self];
+  int had = t->nops != 0;
+  TRACE(2, "staged[%d] back from %d to %d entries", db->self, t->nops, nops);
+  memmove(t->ops, ops, nops * sizeof(ops[0]));
+  memmove(t->data, data, used);
+  t->nops = nops;
+  t->used = used;
+  if(had)
+    wake_lock_waiters(db);
 }

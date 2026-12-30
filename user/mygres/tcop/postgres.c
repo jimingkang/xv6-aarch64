@@ -502,7 +502,8 @@ run_statement(struct statement *st, struct params *params,
 {
   struct transaction *tx = &session.tx;
   char tag[32];
-  if(tx->failed && st->kind != S_COMMIT && st->kind != S_ROLLBACK)
+  if(tx->failed && st->kind != S_COMMIT && st->kind != S_ROLLBACK &&
+     st->kind != S_ROLLBACK_TO)
     return fail("25P02", "current transaction is aborted, commands ignored until "
                          "end of transaction block");
   switch(st->kind){
@@ -530,6 +531,23 @@ run_statement(struct statement *st, struct params *params,
     tx_end(session.db, tx);
     strcpy(tag, "ROLLBACK");
     break;
+  case S_SAVEPOINT:
+  case S_ROLLBACK_TO:
+  case S_RELEASE: {
+    static char *words[] = { [S_SAVEPOINT] = "SAVEPOINT",
+                             [S_ROLLBACK_TO] = "ROLLBACK TO SAVEPOINT",
+                             [S_RELEASE] = "RELEASE SAVEPOINT" };
+    if(!tx->block)
+      return fail("25P01", "%s can only be used in transaction blocks",
+                  words[st->kind]);
+    if((st->kind == S_SAVEPOINT ? tx_savepoint(session.db, tx, st->savepoint) :
+        st->kind == S_RELEASE ? tx_release(session.db, tx, st->savepoint) :
+        tx_rollback_to(session.db, tx, st->savepoint)) < 0)
+      return -1;
+    strcpy(tag, st->kind == S_SAVEPOINT ? "SAVEPOINT" :
+                st->kind == S_RELEASE ? "RELEASE" : "ROLLBACK");
+    break;
+  }
   case S_SET:
   case S_SET_TRANSACTION:
     if((st->kind == S_SET ? set_setting(st) : set_transaction(st)) < 0)
@@ -693,7 +711,7 @@ parse_message(uchar *p, uchar *end)
   if(parse_one(sql) < 0)
     return -1;
   if(session.tx.failed && statement.kind != S_COMMIT &&
-     statement.kind != S_ROLLBACK)
+     statement.kind != S_ROLLBACK && statement.kind != S_ROLLBACK_TO)
     return fail("25P02", "current transaction is aborted, commands ignored until "
                          "end of transaction block");
   // Check it, and find the types of the parameters.
@@ -987,6 +1005,7 @@ statement_local(struct statement *st)
   switch(st->kind){
   case S_EMPTY: case S_SHOW: case S_SET: case S_SET_TRANSACTION:
   case S_COMMIT: case S_ROLLBACK:
+  case S_SAVEPOINT: case S_ROLLBACK_TO: case S_RELEASE:
     return 1;
   case S_SELECT:
     return !st->for_update;

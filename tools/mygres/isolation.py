@@ -256,6 +256,96 @@ def failed_transactions(a, b):
     check("65 rows, nothing", b.scan(100, 170), {})
 
 
+def savepoints(a, b):
+    reset(a)
+    b.q("SET default_transaction_isolation = 'read uncommitted'")
+    for sql, want in (("SAVEPOINT s", "25P01"), ("ROLLBACK TO s", "25P01"), ("RELEASE s", "25P01")):
+        check(sql + " outside", a.tagged(sql), want)
+    a.q("BEGIN")
+    a.put(1, 11)
+    check("savepoint", a.tagged("SAVEPOINT one"), "SAVEPOINT")
+    a.put(1, 12); a.put(2, 21); a.insert(3, 30); a.delete(2)
+    check("before", a.scan(), {1: 12, 3: 30})
+    check("rollback to", a.tagged("ROLLBACK TO SAVEPOINT one"), "ROLLBACK")
+    check("after", (a.scan(), a.state), ({1: 11, 2: 20}, "T"))
+    # The locks taken since the savepoint are free again, the older ones are not.
+    check("lock given back", (b.put(2, 22), b.insert(3, 31)), ([], []))
+    b.start("UPDATE kv SET value = 0 WHERE key = 1")
+    check("lock kept", b.waits(0.1), True)
+    a.put(1, 13)
+    check("again", (a.tagged("rollback work to one"), a.get(1)), ("ROLLBACK", 11))
+    check("still waits", b.waits(0.1), True)
+    check("commit", a.tagged("COMMIT"), "COMMIT")
+    check("the other goes on", (b.reply(), b.scan()), ([], {1: 0, 2: 22, 3: 31}))
+
+    # After an error, ROLLBACK TO makes the transaction usable again.
+    reset(a)
+    a.q("BEGIN"); a.put(1, 11); a.q("SAVEPOINT s"); a.put(2, 21)
+    check("the error", (a.insert(2, 5), a.state), ("23505", "E"))
+    check("older changes and locks stay", b.get(1), 11)
+    b.start("UPDATE kv SET value = 0 WHERE key = 1")
+    check("lock kept after the error", b.waits(0.1), True)
+    c = Session()
+    c.q("SET default_transaction_isolation = 'read uncommitted'")
+    check("newer ones are gone", c.scan(), {1: 11, 2: 20})
+    c.close()
+    check("refused", a.tagged("SELECT 1"), "25P02")
+    check("savepoint refused", a.tagged("SAVEPOINT t"), "25P02")
+    check("release refused", a.tagged("RELEASE s"), "25P02")
+    check("no such savepoint", (a.tagged("ROLLBACK TO nothing"), a.state), ("3B001", "E"))
+    check("back", (a.tagged("ROLLBACK TO s"), a.state, a.scan()), ("ROLLBACK", "T", {1: 11, 2: 20}))
+    a.put(2, 23)
+    check("commit after it", a.tagged("COMMIT"), "COMMIT")
+    check("result", (b.reply(), b.scan()), ([], {1: 0, 2: 23}))
+    a.q("BEGIN"); a.q("SAVEPOINT s"); a.put(1, 5); a.insert(2, 5)
+    check("COMMIT of a failed one", (a.tagged("COMMIT"), b.scan()), ("ROLLBACK", {1: 0, 2: 23}))
+
+    # Several, the same name twice, RELEASE.
+    reset(a)
+    a.q("BEGIN")
+    a.put(1, 1); a.q("SAVEPOINT s")
+    a.put(1, 2); a.q("SAVEPOINT t")
+    a.put(1, 3); a.q("SAVEPOINT s")
+    a.put(1, 4)
+    check("newest of the name", (a.q("ROLLBACK TO s"), a.get(1)), ([], 3))
+    check("it stays", (a.put(1, 5), a.q("ROLLBACK TO s"), a.get(1)), ([], [], 3))
+    check("release", (a.tagged("RELEASE SAVEPOINT s"), a.get(1)), ("RELEASE", 3))
+    check("the older one", (a.q("ROLLBACK TO s"), a.get(1)), ([], 1))
+    check("those after it are gone", a.q("ROLLBACK TO t"), "3B001")
+    a.q("ROLLBACK")
+    a.q("BEGIN"); a.q("SAVEPOINT s"); a.q("SAVEPOINT t"); a.put(1, 7)
+    check("release keeps the changes", (a.tagged("RELEASE s"), a.get(1), a.tagged("ROLLBACK TO t")), ("RELEASE", 7, "3B001"))
+    check("failed by that", (a.state, a.tagged("ROLLBACK")), ("E", "ROLLBACK"))
+    a.q("BEGIN")
+    check("as many as fit", [a.tagged("SAVEPOINT s%d" % i) for i in range(9)], ["SAVEPOINT"] * 8 + ["54000"])
+    a.q("ROLLBACK")
+    a.q("BEGIN"); a.q("SAVEPOINT s"); a.q("COMMIT"); a.q("BEGIN")
+    check("gone with the transaction", a.tagged("ROLLBACK TO s"), "3B001")
+    a.q("ROLLBACK")
+
+    # A snapshot survives ROLLBACK TO, and so does what it must not overwrite.
+    reset(a)
+    a.begin(RR); a.get(1); a.q("SAVEPOINT s")
+    b.put(1, 99)
+    check("conflict", a.put(1, 5), "40001")
+    check("old snapshot", (a.q("ROLLBACK TO s"), a.get(1), a.put(2, 25)), ([], 10, []))
+    check("commit", (a.tagged("COMMIT"), b.scan()), ("COMMIT", {1: 99, 2: 25}))
+    # Rows longer than the room they had: the copy has the offsets of its own data.
+    a.q("CREATE TABLE sp (id int PRIMARY KEY, t text)")
+    a.q("BEGIN")
+    a.q("INSERT INTO sp VALUES (1, 'a'), (2, 'b')")
+    a.q("SAVEPOINT s")
+    for n in (2000, 3000, 3900):
+        a.q("UPDATE sp SET t = '%s'" % ("x" * n))
+    a.q("INSERT INTO sp VALUES (3, 'c')")
+    check("long rows undone", (a.q("ROLLBACK TO s"), a.q("SELECT * FROM sp ORDER BY id")), ([], [["1", "a"], ["2", "b"]]))
+    a.q("UPDATE sp SET t = t || 'z' WHERE id = 2")
+    a.q("COMMIT")
+    check("long rows", b.q("SELECT * FROM sp ORDER BY id"), [["1", "a"], ["2", "bz"]])
+    a.q("DROP TABLE sp")
+    b.q("SET default_transaction_isolation = 'read committed'")
+
+
 def increments(a, b):
     """value = value + 1 from several sessions; none may be lost."""
     a.delete(6); a.insert(6, 0)
@@ -324,5 +414,5 @@ def transfers(a, b):
         print("%s: 400 transfers, %d retries" % (level, len(retries)))
 
 
-TESTS = (dirty_reads, own_changes, snapshots, lost_updates, write_skew, waiting, syntax,
+TESTS = (dirty_reads, own_changes, snapshots, lost_updates, write_skew, waiting, syntax, savepoints,
          failed_transactions, increments, index, transfers)

@@ -117,6 +117,7 @@ struct expr {
 enum statement_kind {
   S_EMPTY, S_SELECT, S_INSERT, S_UPDATE, S_DELETE, S_CREATE_TABLE, S_DROP_TABLE,
   S_CREATE_INDEX, S_DROP_INDEX, S_BEGIN, S_COMMIT, S_ROLLBACK, S_SET, S_SET_TRANSACTION, S_SHOW,
+  S_SAVEPOINT, S_ROLLBACK_TO, S_RELEASE,
 };
 
 struct target {
@@ -145,9 +146,22 @@ struct join {
 };
 
 // The columns of all tables of a statement are numbered through: table r has
-// MAX_COLUMNS numbers from r * MAX_COLUMNS.  An E_COLUMN has such a number, and
+// ROW_VALUES numbers from r * ROW_VALUES.  An E_COLUMN has such a number, and
 // the executor keeps the current row of each table at that place.
-#define COLUMN_TABLE(n) ((uint)(n) / MAX_COLUMNS)
+//
+// After the columns of the table come the system columns, which every table has
+// and SELECT * leaves out:
+//
+//   xmin   the transaction that wrote this version of the row; 0 if it has not
+//          been committed yet
+//   ctid   where the version is in the heap: (page,slot).  NULL if it is not
+//          there: not committed yet, or an old version that only undo[] has
+#define SYSTEM_XMIN     0U
+#define SYSTEM_CTID     1U
+#define SYSTEM_COLUMNS  2U
+#define ROW_VALUES      (MAX_COLUMNS + SYSTEM_COLUMNS)
+#define COLUMN_TABLE(n) ((uint)(n) / ROW_VALUES)
+#define COLUMN_OF(n)    ((uint)(n) % ROW_VALUES)
 
 struct statement {
   enum statement_kind kind;
@@ -182,6 +196,8 @@ struct statement {
   int grouped;                    // rows are groups: any of the above
   struct subquery *subs[MAX_SUBQUERIES]; // those that its expressions contain
   uint nsubs;
+  uint system;                    // system columns used: a bit for each
+  char *savepoint;                // SAVEPOINT, ROLLBACK TO, RELEASE
 
   int isolation;                  // BEGIN, SET: level, or -1 if not named
   int read_only;                  // or -1

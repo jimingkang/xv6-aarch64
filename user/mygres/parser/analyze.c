@@ -227,6 +227,7 @@ resolve_function(struct scope *sc, struct expr *e)
     { "round", 1, TYPE_NUMERIC, TYPE_NUMERIC },
     { "round", 2, TYPE_NUMERIC, TYPE_NUMERIC }, { "pg_typeof", 1, 0, TYPE_TEXT },
     { "gen_random_uuid", 0, 0, TYPE_UUID }, { "octet_length", 1, TYPE_BYTEA, TYPE_INT4 },
+    { "txid_snapshot", 0, 0, TYPE_INT8 },
   };
   for(uint i = 0; i < sizeof(list) / sizeof(list[0]); i++){
     if(strcmp(list[i].name, e->name) != 0 || list[i].arguments != e->index)
@@ -304,7 +305,10 @@ table_label(struct statement *st, uint rel)
   return alias ? alias : statement_table(st, rel)->name;
 }
 
-// Find a column of the tables in FROM, by name or table.name.  Returns its
+static char *system_names[SYSTEM_COLUMNS] = { "xmin", "ctid" };
+
+// Find a column of the tables in FROM, by name or table.name.  A name that no
+// column has may be a system column.  Returns its
 // number among all their columns; -2: FROM has no such table, -3: no such column.
 static int
 from_column(struct statement *st, struct expr *e)
@@ -316,12 +320,18 @@ from_column(struct statement *st, struct expr *e)
     if(table && strcmp(table, table_label(st, rel)) != 0)
       continue;
     known = 1;
+    int column = -1;
     for(uint i = 0; i < t->ncolumns; i++)
-      if(strcmp(t->columns[i].name, e->name) == 0){
-        if(found >= 0)
-          return fail("42702", "column reference \"%s\" is ambiguous", e->name);
-        found = rel * MAX_COLUMNS + i;
-      }
+      if(strcmp(t->columns[i].name, e->name) == 0)
+        column = i;
+    for(uint i = 0; column < 0 && i < SYSTEM_COLUMNS; i++)
+      if(strcmp(system_names[i], e->name) == 0)
+        column = MAX_COLUMNS + i;
+    if(column < 0)
+      continue;
+    if(found >= 0)
+      return fail("42702", "column reference \"%s\" is ambiguous", e->name);
+    found = rel * ROW_VALUES + column;
   }
   return table && !known ? -2 : found >= 0 ? found : -3;
 }
@@ -346,11 +356,18 @@ resolve_name(struct scope *sc, struct expr *e)
            fail("42P01", "missing FROM-clause entry for table \"%s\"",
                 e->value.text) :
            fail("42703", "column \"%s\" does not exist", e->name);
-  struct column *column = &statement_table(s->st, COLUMN_TABLE(n))
-                             ->columns[n % MAX_COLUMNS];
   e->index = n;
-  e->type = column->type;
-  e->typmod = column->typmod;
+  if(COLUMN_OF(n) >= MAX_COLUMNS){
+    uint which = COLUMN_OF(n) - MAX_COLUMNS;
+    e->type = which == SYSTEM_XMIN ? TYPE_INT8 : TYPE_TEXT;
+    e->typmod = -1;
+    s->st->system |= 1U << which;
+  } else {
+    struct column *column = &statement_table(s->st, COLUMN_TABLE(n))
+                               ->columns[COLUMN_OF(n)];
+    e->type = column->type;
+    e->typmod = column->typmod;
+  }
   if(s->limit < COLUMN_TABLE(n))
     return fail("42P01", "invalid reference to FROM-clause entry for table "
                          "\"%s\": its rows are not there yet at this JOIN",

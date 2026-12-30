@@ -1,5 +1,5 @@
 """SQL: parser, types, expressions, tables, extended protocol.  Run by test.py."""
-import random, struct
+import random, re, struct
 from pg import Session, check
 
 BIG = 2 ** 63 - 1
@@ -790,4 +790,62 @@ def subqueries(a, b):
     check("drop", [a.tagged("DROP TABLE " + t) for t in ("su", "so", "si")], ["DROP TABLE"] * 3)
 
 
-TESTS = (expressions, types, tables, indexes, plans, groups, joins, subqueries, long_rows, index_model, row_model, prepared, garbage)
+def system_columns(a, b):
+    """xmin and ctid."""
+    a.q("CREATE TABLE sy (id int PRIMARY KEY, t text)")
+    a.q("CREATE TABLE sz (id int PRIMARY KEY, xmin int)")
+    now = lambda s: int(s.q("SELECT txid_snapshot()")[0][0])
+    t0 = now(a)
+    a.q("INSERT INTO sy VALUES (1, 'a'), (2, 'b'), (3, 'c')")
+    t1 = now(a)
+    check("one commit, one number", t1, t0 + 1)
+    check("not in *", a.q("SELECT * FROM sy WHERE id = 1"), [["1", "a"]])
+    rows = a.q("SELECT id, xmin, ctid FROM sy ORDER BY id")
+    check("xmin", [r[1] for r in rows], [str(t1)] * 3)
+    tids = [r[2] for r in rows]
+    check("ctid", (len(set(tids)), all(re.fullmatch(r"\(\d+,\d+\)", t) for t in tids)), (3, True))
+    check("types", a.q("SELECT pg_typeof(xmin), pg_typeof(ctid), pg_typeof(txid_snapshot()) FROM sy LIMIT 1"), [["bigint", "text", "bigint"]])
+    a.q("UPDATE sy SET t = 'B' WHERE id = 2")
+    t2 = now(a)
+    check("update", a.q("SELECT id, xmin, ctid FROM sy ORDER BY id"), [["1", str(t1), tids[0]], ["2", str(t2), tids[1]], ["3", str(t1), tids[2]]])
+    check("where, order, qualified", a.q("SELECT s.id FROM sy s WHERE s.xmin < %d AND s.ctid IS NOT NULL ORDER BY s.xmin, id DESC" % t2),
+          [["3"], ["1"]])
+    check("group", a.q("SELECT xmin, count(*) FROM sy GROUP BY xmin ORDER BY 1"), [[str(t1), "2"], [str(t2), "1"]])
+    check("aggregate", a.q("SELECT max(xmin), min(ctid) IS NOT NULL FROM sy"), [[str(t2), "t"]])
+    check("a longer row moves", (a.q("UPDATE sy SET t = '%s' WHERE id = 1" % ("x" * 500)), a.q("SELECT ctid <> '%s' FROM sy WHERE id = 1" % tids[0])), ([], [["t"]]))
+    # A transaction has no number before it commits, and its rows no place.
+    a.q("BEGIN")
+    a.q("INSERT INTO sy VALUES (4, 'd')")
+    a.q("UPDATE sy SET t = 'C' WHERE id = 3")
+    check("own changes", a.q("SELECT id, xmin, ctid FROM sy WHERE id >= 3 ORDER BY id"), [["3", "0", None], ["4", "0", None]])
+    check("for update", a.q("SELECT xmin, ctid FROM sy WHERE id = 3 FOR UPDATE"), [["0", None]])
+    check("others", b.q("SELECT id, xmin, ctid FROM sy WHERE id >= 3"), [["3", str(t1), tids[2]]])
+    a.q("COMMIT")
+    t3 = now(a)
+    check("committed", [r[:2] for r in b.q("SELECT id, xmin, ctid IS NULL FROM sy WHERE id >= 3 ORDER BY id")], [["3", str(t3)], ["4", str(t3)]])
+    # An old version is not in the heap any more.
+    b.q("BEGIN ISOLATION LEVEL REPEATABLE READ")
+    check("snapshot", int(b.q("SELECT txid_snapshot()")[0][0]), t3)
+    a.q("UPDATE sy SET t = 'BB' WHERE id = 2")
+    a.q("DELETE FROM sy WHERE id = 4")
+    check("old versions", b.q("SELECT id, xmin, ctid, txid_snapshot() FROM sy WHERE id IN (2, 3, 4) ORDER BY id"),
+          [["2", str(t2), None, str(t3)], ["3", str(t3), b.q("SELECT ctid FROM sy WHERE id = 3")[0][0], str(t3)], ["4", str(t3), None, str(t3)]])
+    b.q("COMMIT")
+    check("new version", a.q("SELECT xmin, ctid FROM sy WHERE id = 2"), [[str(t3 + 1), tids[1]]])
+    # Joins and subqueries.
+    a.q("INSERT INTO sz VALUES (1, 7), (9, 8)")
+    check("a column of that name", a.q("SELECT xmin, ctid IS NULL FROM sz ORDER BY id"), [["7", "f"], ["8", "f"]])
+    check("ambiguous", a.q("SELECT ctid FROM sy, sz"), "42702")
+    check("join", a.q("SELECT sy.id, sy.xmin = sz.xmin, sz.xmin, sz.ctid IS NULL FROM sy LEFT JOIN sz ON sz.id = sy.id WHERE sy.id <= 2 ORDER BY 1"),
+          [["1", "f", "7", "f"], ["2", None, None, "t"]])
+    check("left join", a.q("SELECT sz.id, sy.xmin, sy.ctid FROM sz LEFT JOIN sy ON sy.id = sz.id WHERE sz.id = 9"), [["9", None, None]])
+    check("from outside", a.q("SELECT id FROM sy WHERE EXISTS (SELECT 1 FROM sz WHERE sz.id = sy.id AND sy.ctid IS NOT NULL AND sy.xmin > 0)"), [["1"]])
+    check("update by it", (a.tagged("UPDATE sy SET t = 'q' WHERE xmin = %d" % t3), a.tagged("DELETE FROM sy WHERE ctid = '%s'" % tids[1])), ("UPDATE 1", "DELETE 1"))
+    for sql, want in (("UPDATE sy SET ctid = '(0,0)'", "42703"), ("INSERT INTO sy (id, ctid) VALUES (8, 'x')", "42703"),
+                      ("SELECT xmin", "42703"), ("SELECT txid_snapshot(1)", "42883"), ("SELECT xmin, count(*) FROM sy", "42803")):
+        check(sql, a.q(sql), want)
+    check("without a table", a.q("SELECT txid_snapshot() > 0"), [["t"]])
+    check("drop", [a.tagged("DROP TABLE " + t) for t in ("sy", "sz")], ["DROP TABLE"] * 2)
+
+
+TESTS = (expressions, types, tables, indexes, plans, groups, joins, subqueries, system_columns, long_rows, index_model, row_model, prepared, garbage)

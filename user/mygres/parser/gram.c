@@ -1123,12 +1123,21 @@ parse_command(struct scanner *sc, struct statement *st)
     st->kind = commit ? S_COMMIT : S_ROLLBACK;
     if(!accept_word(sc, "transaction"))
       accept_word(sc, "work");
-    if(is_word(sc, "to"))
-      return fail("3B001", "savepoints are not supported");
-    return 0;
+    if(commit || !accept_word(sc, "to"))
+      return 0;
+    st->kind = S_ROLLBACK_TO;
+    accept_word(sc, "savepoint");
+    return parse_name(sc, &st->savepoint);
   }
-  if(is_word(sc, "savepoint") || is_word(sc, "release"))
-    return fail("0A000", "savepoints are not supported");
+  if(accept_word(sc, "savepoint")){
+    st->kind = S_SAVEPOINT;
+    return parse_name(sc, &st->savepoint);
+  }
+  if(accept_word(sc, "release")){
+    st->kind = S_RELEASE;
+    accept_word(sc, "savepoint");
+    return parse_name(sc, &st->savepoint);
+  }
   static char *known[] = { "alter", "analyze", "copy", "deallocate", "declare",
     "discard", "do", "fetch", "grant", "listen", "lock", "notify",
     "prepare", "reset", "revoke", "table", "truncate", "vacuum", "values", "with" };

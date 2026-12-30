@@ -36,12 +36,47 @@ keep_value(struct value *v)
 
 static int next_row(struct exec *x, struct plan *p);
 
+// Make a row the current one of table rel: its columns, and the system columns
+// that the statement uses.
+static int
+row_values(struct context *c, struct statement *st, uint rel, struct db_row *row)
+{
+  struct value *v = c->columns + rel * ROW_VALUES;
+  row_decode(statement_table(st, rel), row, v);
+  if(st->system == 0)
+    return 0;
+  v += MAX_COLUMNS;
+  memset(v, 0, SYSTEM_COLUMNS * sizeof(*v));
+  v[SYSTEM_XMIN].type = TYPE_INT8;
+  v[SYSTEM_XMIN].number = row->xmin;
+  v[SYSTEM_CTID].type = TYPE_TEXT;
+  v[SYSTEM_CTID].null = 1;
+  if(!(st->system & 1U << SYSTEM_CTID) || row->xmin == 0)
+    return 0;
+  // The heap has the newest version only.
+  struct shm_state *s = c->db->shm;
+  shared_lock(&s->lock);
+  int tid = btree_lookup(s, row->table, row->key);
+  if(tid >= 0 && row_at(s, tid)->xmin != row->xmin)
+    tid = -1;
+  shared_unlock(&s->lock);
+  if(tid < 0)
+    return 0;
+  if((v[SYSTEM_CTID].text = palloc(24)) == 0)
+    return -1;
+  v[SYSTEM_CTID].length = format_text(v[SYSTEM_CTID].text, 24, "(%d,%d)",
+                                      (int)TID_PAGE(tid), (int)TID_SLOT(tid));
+  v[SYSTEM_CTID].null = 0;
+  return 0;
+}
+
 // 1 if the row satisfies WHERE.  Leaves its columns in c->columns.
 static int
 matches(struct context *c, struct statement *st, struct db_row *row)
 {
   struct value v;
-  row_decode(&st->table, row, c->columns);
+  if(row_values(c, st, 0, row) < 0)
+    return -1;
   if(st->where == 0)
     return 1;
   if(evaluate(c, st->where, &v) < 0)
@@ -123,11 +158,11 @@ scan_restart(struct exec *x, struct plan *p)
 static int
 scan_row(struct exec *x, struct plan *p)
 {
-  struct table_def *t = statement_table(x->st, p->rel);
   for(;;){
     while(p->next < p->nrows){
       struct db_row *row = p->rows[p->next++];
-      row_decode(t, row, x->c->columns + p->rel * MAX_COLUMNS);
+      if(row_values(x->c, x->st, p->rel, row) < 0)
+        return -1;
       int r = quals_true(x->c, p);
       if(r < 0)
         return -1;
@@ -167,12 +202,13 @@ join_next(struct exec *x, struct plan *p)
       p->started = 0;
       if(!p->left_join || p->matched)
         continue;
-      struct value *v = x->c->columns + p->rel * MAX_COLUMNS;
-      memset(v, 0, t->ncolumns * sizeof(*v));
-      for(uint i = 0; i < t->ncolumns; i++){
-        v[i].type = t->columns[i].type;
+      struct value *v = x->c->columns + p->rel * ROW_VALUES;
+      memset(v, 0, ROW_VALUES * sizeof(*v));
+      for(uint i = 0; i < ROW_VALUES; i++){
+        v[i].type = i < t->ncolumns ? t->columns[i].type : TYPE_TEXT;
         v[i].null = 1;
       }
+      v[MAX_COLUMNS + SYSTEM_XMIN].type = TYPE_INT8;
     }
     p->matched = 1;
     if((r = quals_true(x->c, p)) < 0)
@@ -361,7 +397,8 @@ sort_next(struct exec *x, struct plan *p)
                   st->norder * sizeof(struct value));
           continue;
         }
-        row_decode(&st->table, p->rows[i], x->c->columns);
+        if(row_values(x->c, st, 0, p->rows[i]) < 0)
+          return -1;
         for(uint j = 0; j < st->norder; j++)
           if(evaluate(x->c, st->order[j].expr, &s.keys[i * st->norder + j]) < 0)
             return -1;
@@ -379,8 +416,7 @@ sort_next(struct exec *x, struct plan *p)
     return 1;
   }
   x->row = p->rows[n];
-  row_decode(&st->table, x->row, x->c->columns);
-  return 1;
+  return row_values(x->c, st, 0, x->row) < 0 ? -1 : 1;
 }
 
 // ---- Aggregate ----
@@ -608,7 +644,7 @@ subquery_run(struct context *c, struct expr *e, struct value *out)
   // an index it needs.  What it takes in memory is of no use afterwards.
   if(q->correlated)
     pmark(&mark);
-  inner.columns = palloc((st->njoins + 1) * MAX_COLUMNS * sizeof(struct value));
+  inner.columns = palloc((st->njoins + 1) * ROW_VALUES * sizeof(struct value));
   if(inner.columns && plan_statement(st, &inner, &plan) == 0)
     while((r = next_row(&x, plan)) > 0){
       struct value v, test;
@@ -844,7 +880,7 @@ execute(struct database *db, struct transaction *tx, struct statement *st,
      st->kind != S_DELETE)
     return fail("XX000", "not a query");
   // The current row of each table.
-  c.columns = palloc((st->njoins + 1) * MAX_COLUMNS * sizeof(struct value));
+  c.columns = palloc((st->njoins + 1) * ROW_VALUES * sizeof(struct value));
   if(c.columns == 0 || init_plans(&c, st) < 0 ||
      plan_statement(st, &c, &plan) < 0)
     return -1;

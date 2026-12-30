@@ -5,9 +5,106 @@
 
 static struct wal_record commit_record;
 
+// ---- savepoints ----
+
+// What a transaction has changed so far is all in its entry in staged[], and so
+// are its row locks.  A savepoint is a copy of that entry, kept by the backend;
+// ROLLBACK TO puts the copy back.  PostgreSQL has to give the work after a
+// savepoint a transaction number of its own (a subtransaction), because its
+// changes are in the tables already and must be told apart there.  Here nothing
+// has left the backend's own corner of shared memory.
+struct savepoint {
+  char *name;                     // one piece of memory: the name, ops, data
+  struct staged_op *ops;
+  uchar *data;
+  uint nops, used;
+};
+
+static struct savepoint savepoints[MAX_SAVEPOINTS];
+static uint nsavepoints;
+
+// Forget the savepoints from number n on.
+static void
+savepoints_drop(uint n)
+{
+  while(nsavepoints > n)
+    free(savepoints[--nsavepoints].name);
+}
+
+// The newest one of that name, or -1 after fail().
+static int
+savepoint_find(char *name)
+{
+  for(int i = nsavepoints; i-- > 0; )
+    if(strcmp(savepoints[i].name, name) == 0)
+      return i;
+  return fail("3B001", "savepoint \"%s\" does not exist", name);
+}
+
+static void
+savepoint_restore(struct database *db, struct savepoint *p)
+{
+  shared_lock(&db->shm->lock);
+  staged_restore(db, p->ops, p->nops, p->data, p->used);
+  shared_unlock(&db->shm->lock);
+}
+
+int
+tx_savepoint(struct database *db, struct transaction *tx, char *name)
+{
+  struct staged_tx *mine = &db->shm->staged[db->self];
+  if(nsavepoints == MAX_SAVEPOINTS)
+    return fail("54000", "a transaction can have at most %d savepoints at the "
+                         "same time", MAX_SAVEPOINTS);
+  // Nobody else changes this entry, so its size can be read without the lock.
+  struct savepoint *p = &savepoints[nsavepoints];
+  uint length = ROUND8(strlen(name) + 1), bytes = mine->nops * sizeof(mine->ops[0]);
+  p->nops = mine->nops;
+  p->used = mine->used;
+  if((p->name = malloc(length + bytes + p->used)) == 0)
+    return fail("53200", "out of memory");
+  strcpy(p->name, name);
+  p->ops = (struct staged_op *)(p->name + length);
+  p->data = (uchar *)p->ops + bytes;
+  shared_lock(&db->shm->lock);
+  memmove(p->ops, mine->ops, bytes);
+  memmove(p->data, mine->data, p->used);
+  shared_unlock(&db->shm->lock);
+  nsavepoints++;
+  TRACE(1, "savepoint %s: a copy of the %d entries in staged[%d]", name, p->nops,
+        db->self);
+  return 0;
+}
+
+// Undo what was done since the savepoint, which stays.  The transaction can go
+// on after this even if a statement had failed.
+int
+tx_rollback_to(struct database *db, struct transaction *tx, char *name)
+{
+  int n = savepoint_find(name);
+  if(n < 0)
+    return -1;
+  savepoint_restore(db, &savepoints[n]);
+  savepoints_drop(n + 1);
+  tx->failed = 0;
+  return 0;
+}
+
+// Forget the savepoint and those after it.  What was done since stays.
+int
+tx_release(struct database *db, struct transaction *tx, char *name)
+{
+  int n = savepoint_find(name);
+  if(n < 0)
+    return -1;
+  savepoints_drop(n);
+  return 0;
+}
+
 void
 tx_begin(struct database *db, struct transaction *tx, uint32 isolation)
 {
+  savepoints_drop(0);
   memset(tx, 0, sizeof(*tx));
   tx->active = 1;
   tx->isolation = isolation;
@@ -23,14 +120,24 @@ tx_end(struct database *db, struct transaction *tx)
   lock_release_all(db);
   s->snapshots[db->self] = 0;
   shared_unlock(&s->lock);
+  savepoints_drop(0);
   memset(tx, 0, sizeof(*tx));
 }
 
 // After an error: drop the changes and locks now, but stay in the transaction
 // until the client ends it.  Nothing of it can be committed any more.
+//
+// With a savepoint, the client may still go back to it.  So only what was done
+// since the newest one is dropped now: no ROLLBACK TO could keep that.  The rest
+// stays, and with it the locks that protect it and the snapshot.
 void
 tx_fail(struct database *db, struct transaction *tx)
 {
+  if(nsavepoints){
+    savepoint_restore(db, &savepoints[nsavepoints - 1]);
+    tx->failed = 1;
+    return;
+  }
   tx_end(db, tx);
   tx->active = tx->block = tx->failed = 1;
 }

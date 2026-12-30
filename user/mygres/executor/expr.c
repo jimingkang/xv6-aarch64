@@ -114,6 +114,21 @@ set_text(struct value *v, char *text)
   v->length = strlen(text);
 }
 
+// The newest transaction that the statement sees the rows of.  Transactions are
+// numbered when they commit, so the one that asks has no number of its own.
+static int64
+snapshot_txid(struct context *c)
+{
+  if(c->tx == 0)
+    return 0;
+  if(c->tx->snapshot)
+    return c->tx->snapshot - 1;
+  shared_lock(&c->db->shm->lock);     // read uncommitted
+  int64 txid = c->db->shm->db_txid;
+  shared_unlock(&c->db->shm->lock);
+  return txid;
+}
+
 static int
 call(struct expr *e, struct value *a, struct value *b, struct value *out)
 {
@@ -220,6 +235,10 @@ evaluate(struct context *c, struct expr *e, struct value *out)
     out->number = a.null;
     return 0;
   case E_FUNCTION:
+    if(e->op == 13){              // txid_snapshot
+      out->number = snapshot_txid(c);
+      return 0;
+    }
     return call(e, &a, &b, out);
   case E_NOT:
     out->null = a.null;

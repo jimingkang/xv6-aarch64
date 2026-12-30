@@ -61,6 +61,7 @@ typedef long int64;
 #define MAX_STAGED   256U         /* those, and locks on unique values */
 #define STAGED_BYTES 65536U       /* new rows of a transaction */
 #define MAX_TX_READS 32U          /* key ranges a serializable one remembers */
+#define MAX_SAVEPOINTS 8U         /* of a transaction, at the same time */
 #define MAX_WORKERS  4U
 #define MAX_CONNS    12U          /* concurrent SQL connections */
 #define MAX_BACKENDS (MAX_WORKERS + MAX_CONNS)
@@ -657,6 +658,8 @@ struct db_row *staged_row(struct staged_tx *t, struct staged_op *op);
 int staged_store(struct staged_tx *t, struct staged_op *op, struct db_row *row);
 int lock_acquire(struct database *db, uint32 table, uint32 column, uint64 key);
 void lock_release_all(struct database *db);
+void staged_restore(struct database *db, struct staged_op *ops, uint nops,
+                    uchar *data, uint used);
 
 struct ipc_state *ipc_create(uint workers);
 void ipc_destroy(struct ipc_state *ipc);
@@ -716,6 +719,9 @@ int tx_statement_start(struct database *db, struct transaction *tx);
 int tx_statement_end(struct database *db, struct transaction *tx, uint changed);
 int tx_check(struct shm_state *s, struct transaction *tx);
 int tx_commit(struct database *db, struct transaction *tx, int wal_only);
+int tx_savepoint(struct database *db, struct transaction *tx, char *name);
+int tx_rollback_to(struct database *db, struct transaction *tx, char *name);
+int tx_release(struct database *db, struct transaction *tx, char *name);
 
 char *wal_path(uint seg);
 int wait_durable(struct database *db, uint64 txid);
