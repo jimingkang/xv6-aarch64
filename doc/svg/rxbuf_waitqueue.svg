@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1138" role="img"><title>接收缓存和等待队列的关系，以及一百万条连接怎么办</title><desc>四部分。一：tcp_rx 先把数据复制进连接的接收缓存 rx，再按同下标的等待队列 tcp_pollwq，epitem 进就绪链表并叫醒 epoll_wait，程序再用 read 从接收缓存取走数据。二：按比例画出一条连接的 31232 字节，四块缓存占了百分之九十九，等待队列只有 40 字节。三：一百万条连接时，xv6 的做法要预留约 31 GB，Linux 来了数据才分配，空闲时约 3 GB。四：要支持百万连接需要改的各项。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+.pk{fill:none;stroke:#444441;stroke-width:1.6}
+.bb{fill:#D85A5A}.br{fill:#3B8F5A}.bw{fill:#C2680A}
+.fl{font-family:var(--font-mono);font-size:12.5px;font-weight:600;fill:var(--text-primary)}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.pk{stroke:#D3D1C7}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="apk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1400" height="1138"/>
+<text x="14" y="34" class="k">接收缓存和等待队列：一个装数据，一个记着谁在等</text>
+<text x="14" y="58" class="s">例子：第 3 格的连接收到 78 字节的请求，epollweb 用 fd 7 等着它。</text>
+<text x="14" y="94" class="h">一、它们怎么配合</text>
+<text x="214" y="94" class="s">蓝线走的是数据，橙线走的是“有事了”这个消息</text>
+<g class="c-gray"><rect x="14" y="112" width="160" height="118" rx="6" stroke-width="0.8"/></g>
+<text x="26" y="134" class="t">网卡驱动</text>
+<text x="26" y="156" class="a">读出一帧，交给上层</text>
+<text x="26" y="174" class="a">不知道是哪条连接</text>
+<text x="26" y="204" class="n">brcmfmac 或 usbnet</text>
+<text x="26" y="219" class="n">→ net_rx_dev()</text>
+<g class="c-amber"><rect x="238" y="112" width="190" height="268" rx="6" stroke-width="0.8"/></g>
+<text x="250" y="134" class="f">tcp_rx()</text>
+<text x="250" y="156" class="a">按对方 IP、对方端口、</text>
+<text x="250" y="172" class="a">本机端口找到第 3 格</text>
+<text x="250" y="204" class="t">先放数据</text>
+<text x="250" y="318" class="t">再按门铃</text>
+<text x="250" y="338" class="n">两步都拿着这条连接的锁</text>
+<g class="c-teal"><rect x="520" y="112" width="450" height="132" rx="6" stroke-width="0.8"/></g>
+<text x="534" y="134" class="f">tcp_connections[3]</text>
+<text x="956" y="134" class="s" text-anchor="end">连接本身，装数据</text>
+<text x="534" y="160" class="a">接收缓存 rx[8192]，rxlen = 78</text>
+<rect x="534" y="170" width="422" height="34" rx="3" class="empty"/>
+<g class="c-blue"><rect x="534" y="170" width="150" height="34" rx="3" stroke-width="0.8"/></g>
+<text x="609" y="192" class="m" text-anchor="middle">GET / HTTP/1.1</text>
+<text x="820" y="192" class="n" text-anchor="middle">其余 8114 字节空着，也占内存</text>
+<text x="534" y="228" class="n">还有：对方地址、状态、乱序缓存、发送缓存</text>
+<g class="c-coral"><rect x="520" y="296" width="170" height="84" rx="6" stroke-width="0.8"/></g>
+<text x="532" y="318" class="f">tcp_pollwq[3]</text>
+<text x="532" y="340" class="a">等待队列（门铃）</text>
+<text x="532" y="362" class="n">只有锁和链表头，40 字节</text>
+<g class="c-purple"><rect x="738" y="296" width="122" height="84" rx="6" stroke-width="0.8"/></g>
+<text x="750" y="318" class="f">epitem</text>
+<text x="750" y="340" class="a">fd 7</text>
+<text x="750" y="362" class="n">谁在等</text>
+<g class="c-green"><rect x="908" y="296" width="128" height="84" rx="6" stroke-width="0.8"/></g>
+<text x="920" y="318" class="t">就绪链表</text>
+<text x="920" y="340" class="m">[ fd 7 ]</text>
+<text x="920" y="362" class="n">哪些有事</text>
+<line x1="605" y1="244" x2="605" y2="296" class="edge"/>
+<text x="617" y="274" class="s">下标相同，就是同一条连接</text>
+<g class="c-gray"><rect x="1130" y="112" width="256" height="268" rx="6" stroke-width="0.8"/></g>
+<text x="1142" y="134" class="f">epollweb</text>
+<text x="1142" y="178" class="m">read(7, buf, …)</text>
+<text x="1142" y="196" class="a">数据到了 buf，rxlen 变回 0</text>
+<text x="1142" y="326" class="m">epoll_wait()</text>
+<text x="1142" y="344" class="a">返回“fd 7 可读”，没有数据</text>
+<line x1="1160" y1="306" x2="1160" y2="210" class="loop" marker-end="url(#agray)"/>
+<text x="1172" y="256" class="s">知道该读谁，再去读</text>
+<line x1="174" y1="186" x2="234" y2="186" class="call" marker-end="url(#ablue)"/>
+<line x1="428" y1="186" x2="516" y2="186" class="call" marker-end="url(#ablue)"/>
+<text x="472" y="176" class="t" text-anchor="middle">① 复制</text>
+<line x1="970" y1="186" x2="1126" y2="186" class="call" marker-end="url(#ablue)"/>
+<text x="1048" y="176" class="t" text-anchor="middle">④ 取走</text>
+<line x1="428" y1="338" x2="516" y2="338" class="wake" marker-end="url(#aamber)"/>
+<text x="472" y="328" class="t" text-anchor="middle">② 按门铃</text>
+<line x1="690" y1="338" x2="734" y2="338" class="wake" marker-end="url(#aamber)"/>
+<line x1="860" y1="338" x2="904" y2="338" class="wake" marker-end="url(#aamber)"/>
+<line x1="1036" y1="338" x2="1126" y2="338" class="wake" marker-end="url(#aamber)"/>
+<text x="1081" y="328" class="t" text-anchor="middle">③ 叫醒</text>
+<text x="14" y="424" class="h">二、一条连接占多少内存（按比例画）</text>
+<text x="1386" y="424" class="s" text-anchor="end">sizeof(struct tcp_conn) = 31232 字节，约 31 KB</text>
+<g class="c-gray"><rect x="14" y="438" width="10.8945" height="44" rx="2" stroke-width="0.8"/></g>
+<g class="c-blue"><rect x="24.8945" y="438" width="359.869" height="44" rx="2" stroke-width="0.8"/></g>
+<text x="204.829" y="458" class="t" text-anchor="middle">接收缓存 rx</text>
+<text x="204.829" y="474" class="n" text-anchor="middle">8192 字节</text>
+<g class="c-purple"><rect x="384.763" y="438" width="384.821" height="44" rx="2" stroke-width="0.8"/></g>
+<text x="577.174" y="458" class="t" text-anchor="middle">乱序缓存 ooo</text>
+<text x="577.174" y="474" class="n" text-anchor="middle">8760 字节</text>
+<g class="c-amber"><rect x="769.584" y="438" width="256.547" height="44" rx="2" stroke-width="0.8"/></g>
+<text x="897.858" y="458" class="t" text-anchor="middle">已发未确认 tx</text>
+<text x="897.858" y="474" class="n" text-anchor="middle">5840 字节</text>
+<g class="c-green"><rect x="1026.13" y="438" width="359.869" height="44" rx="2" stroke-width="0.8"/></g>
+<text x="1206.07" y="458" class="t" text-anchor="middle">待发送 txq</text>
+<text x="1206.07" y="474" class="n" text-anchor="middle">8192 字节</text>
+<text x="14" y="500" class="n">↑ 最左边这一小条是锁、状态、地址等，248 字节。</text>
+<text x="330" y="500" class="n">等待队列只有 40 字节，按这个比例不到 2 个像素宽，它不是问题。</text>
+<text x="1386" y="500" class="n" text-anchor="end">四块缓存占了 99%，而且没有数据时也一直占着</text>
+<text x="14" y="540" class="h">三、一百万条连接：区别在于什么时候分配缓存</text>
+<g class="c-white"><rect x="14" y="554" width="680" height="296" rx="8" stroke-width="0.8"/></g>
+<text x="28" y="578" class="t">xv6 现在：开机时就按最大条数留满，不管有没有数据</text>
+<g class="c-white"><rect x="706" y="554" width="680" height="296" rx="8" stroke-width="0.8"/></g>
+<text x="720" y="578" class="t">Linux：连接只有一个小结构，来了数据才分配，挂在连接上</text>
+<text x="28" y="611" class="a">连接 1</text>
+<g class="c-coral"><rect x="80" y="594" width="14" height="24" rx="2" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="98" y="594" width="20" height="24" rx="2" stroke-width="0.8"/></g>
+<rect x="122" y="594" width="556" height="24" rx="2" class="empty"/>
+<text x="400" y="611" class="n" text-anchor="middle">空闲，31 KB 空着也占用</text>
+<text x="720" y="611" class="a">连接 1</text>
+<g class="c-coral"><rect x="772" y="594" width="14" height="24" rx="2" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="790" y="594" width="44" height="24" rx="2" stroke-width="0.8"/></g>
+<text x="866" y="611" class="n">空闲，没有缓存</text>
+<text x="28" y="643" class="a">连接 2</text>
+<g class="c-coral"><rect x="80" y="626" width="14" height="24" rx="2" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="98" y="626" width="20" height="24" rx="2" stroke-width="0.8"/></g>
+<rect x="122" y="626" width="556" height="24" rx="2" class="empty"/>
+<text x="400" y="643" class="n" text-anchor="middle">空闲，31 KB 空着也占用</text>
+<text x="720" y="643" class="a">连接 2</text>
+<g class="c-coral"><rect x="772" y="626" width="14" height="24" rx="2" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="790" y="626" width="44" height="24" rx="2" stroke-width="0.8"/></g>
+<text x="866" y="643" class="n">空闲，没有缓存</text>
+<text x="28" y="675" class="a">连接 3</text>
+<g class="c-coral"><rect x="80" y="658" width="14" height="24" rx="2" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="98" y="658" width="20" height="24" rx="2" stroke-width="0.8"/></g>
+<rect x="122" y="658" width="556" height="24" rx="2" class="empty"/>
+<g class="c-blue"><rect x="122" y="658" width="34" height="24" rx="2" stroke-width="0.8"/></g>
+<text x="420" y="675" class="n" text-anchor="middle">有数据，其余还是空的</text>
+<text x="720" y="675" class="a">连接 3</text>
+<g class="c-coral"><rect x="772" y="658" width="14" height="24" rx="2" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="790" y="658" width="44" height="24" rx="2" stroke-width="0.8"/></g>
+<line x1="834" y1="670" x2="862" y2="670" class="loop" marker-end="url(#agray)"/>
+<g class="c-blue"><rect x="866" y="658" width="70" height="24" rx="2" stroke-width="0.8"/></g>
+<text x="901" y="674" class="n" text-anchor="middle">数据包</text>
+<text x="950" y="675" class="n">read 取走后立即释放</text>
+<text x="28" y="707" class="a">连接 4</text>
+<g class="c-coral"><rect x="80" y="690" width="14" height="24" rx="2" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="98" y="690" width="20" height="24" rx="2" stroke-width="0.8"/></g>
+<rect x="122" y="690" width="556" height="24" rx="2" class="empty"/>
+<text x="400" y="707" class="n" text-anchor="middle">空闲，31 KB 空着也占用</text>
+<text x="720" y="707" class="a">连接 4</text>
+<g class="c-coral"><rect x="772" y="690" width="14" height="24" rx="2" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="790" y="690" width="44" height="24" rx="2" stroke-width="0.8"/></g>
+<text x="866" y="707" class="n">空闲，没有缓存</text>
+<text x="28" y="739" class="a">连接 5</text>
+<g class="c-coral"><rect x="80" y="722" width="14" height="24" rx="2" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="98" y="722" width="20" height="24" rx="2" stroke-width="0.8"/></g>
+<rect x="122" y="722" width="556" height="24" rx="2" class="empty"/>
+<g class="c-blue"><rect x="122" y="722" width="70" height="24" rx="2" stroke-width="0.8"/></g>
+<text x="420" y="739" class="n" text-anchor="middle">有数据，其余还是空的</text>
+<text x="720" y="739" class="a">连接 5</text>
+<g class="c-coral"><rect x="772" y="722" width="14" height="24" rx="2" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="790" y="722" width="44" height="24" rx="2" stroke-width="0.8"/></g>
+<line x1="834" y1="734" x2="862" y2="734" class="loop" marker-end="url(#agray)"/>
+<g class="c-blue"><rect x="866" y="722" width="70" height="24" rx="2" stroke-width="0.8"/></g>
+<text x="901" y="738" class="n" text-anchor="middle">数据包</text>
+<line x1="936" y1="734" x2="952" y2="734" class="loop" marker-end="url(#agray)"/>
+<g class="c-blue"><rect x="956" y="722" width="70" height="24" rx="2" stroke-width="0.8"/></g>
+<text x="991" y="738" class="n" text-anchor="middle">数据包</text>
+<line x1="1026" y1="734" x2="1042" y2="734" class="loop" marker-end="url(#agray)"/>
+<g class="c-blue"><rect x="1046" y="722" width="70" height="24" rx="2" stroke-width="0.8"/></g>
+<text x="1081" y="738" class="n" text-anchor="middle">数据包</text>
+<text x="1130" y="739" class="n">read 取走后立即释放</text>
+<g class="c-coral"><rect x="28" y="762" width="12" height="12" rx="2" stroke-width="0.8"/></g>
+<text x="45" y="772" class="n">等待队列</text>
+<g class="c-gray"><rect x="114" y="762" width="12" height="12" rx="2" stroke-width="0.8"/></g>
+<text x="131" y="772" class="n">连接结构</text>
+<g class="c-blue"><rect x="200" y="762" width="12" height="12" rx="2" stroke-width="0.8"/></g>
+<text x="217" y="772" class="n">收到的数据</text>
+<rect x="298" y="762" width="12" height="12" rx="2" class="empty"/>
+<text x="315" y="772" class="n">预留但空着</text>
+<g class="c-coral"><rect x="720" y="762" width="12" height="12" rx="2" stroke-width="0.8"/></g>
+<text x="737" y="772" class="n">等待队列</text>
+<g class="c-gray"><rect x="806" y="762" width="12" height="12" rx="2" stroke-width="0.8"/></g>
+<text x="823" y="772" class="n">连接结构</text>
+<g class="c-blue"><rect x="892" y="762" width="12" height="12" rx="2" stroke-width="0.8"/></g>
+<text x="909" y="772" class="n">收到的数据</text>
+<text x="28" y="806" class="k">约 31 GB</text>
+<text x="140" y="806" class="a">31232 字节 × 100 万，全部空闲也要这么多</text>
+<text x="28" y="828" class="s">树莓派 3 只有 1 GB 内存，三万多条就用完了。</text>
+<text x="720" y="806" class="k">约 3 GB</text>
+<text x="820" y="806" class="a">每条约 3 KB，别人实测一百万条空闲连接的内核用量</text>
+<text x="720" y="828" class="s">只有真正在收发的连接，才再加上缓存。</text>
+<text x="14" y="884" class="h">四、要支持上百万条连接，要改的不只是缓存</text>
+<g class="c-gray"><rect x="14" y="896" width="1372" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="26" y="914" class="t">哪一项</text>
+<text x="220" y="914" class="t">xv6 现在</text>
+<text x="600" y="914" class="t">百万连接的做法</text>
+<text x="26" y="939" class="t">接收缓存</text>
+<text x="220" y="939" class="a">每条固定 8192 字节</text>
+<text x="600" y="939" class="a">数据到了才分配，read 取走就释放；8192 这类数字只当上限，不预先占用</text>
+<line x1="14" y1="947" x2="1386" y2="947" class="rule"/>
+<text x="26" y="964" class="t">大家同时来数据</text>
+<text x="220" y="964" class="a">每条固定大小，总量不会再涨</text>
+<text x="600" y="964" class="a">再设一个总上限；内存紧张时把 TCP 窗口缩小，让对方慢点发</text>
+<line x1="14" y1="972" x2="1386" y2="972" class="rule"/>
+<text x="26" y="989" class="t">连接本身</text>
+<text x="220" y="989" class="a">固定 48 格的数组</text>
+<text x="600" y="989" class="a">用到时分配，关闭后释放</text>
+<line x1="14" y1="997" x2="1386" y2="997" class="rule"/>
+<text x="26" y="1014" class="t">找到是哪条连接</text>
+<text x="220" y="1014" class="a">从头逐格比较</text>
+<text x="600" y="1014" class="a">哈希表：用双方的 IP 和端口算出位置，不用逐条比较</text>
+<line x1="14" y1="1022" x2="1386" y2="1022" class="rule"/>
+<text x="26" y="1039" class="t">等待队列</text>
+<text x="220" y="1039" class="a">每条 40 字节</text>
+<text x="600" y="1039" class="a">每条还是要有一个，一百万条才 40 MB</text>
+<line x1="14" y1="1047" x2="1386" y2="1047" class="rule"/>
+<text x="26" y="1064" class="t">描述符</text>
+<text x="220" y="1064" class="a">每个进程 64 个</text>
+<text x="600" y="1064" class="a">调大上限，表按需变大</text>
+<line x1="14" y1="1072" x2="1386" y2="1072" class="rule"/>
+<text x="26" y="1089" class="t">等待的方式</text>
+<text x="220" y="1089" class="a">epoll：只看就绪链表</text>
+<text x="600" y="1089" class="a">不用改：一百万条里有 10 条有事，就只处理这 10 条</text>
+<line x1="14" y1="1097" x2="1386" y2="1097" class="rule"/>
+<text x="26" y="1114" class="t">程序自己的缓冲</text>
+<text x="220" y="1114" class="a">epollweb 每条固定 2 KB 多</text>
+<text x="600" y="1114" class="a">有请求时才从池子里借一块，处理完还回去</text>
+<line x1="14" y1="1122" x2="1386" y2="1122" class="rule"/>
+</svg>

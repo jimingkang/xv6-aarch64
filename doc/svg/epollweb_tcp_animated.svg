@@ -1,0 +1,587 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1245" role="img"><title>以 epollweb 为例：一条 TCP 连接从建立到关闭的每一步（动画）</title><desc>一张会动的结构图。上面是 epollweb 进程、收包内核线程和重传内核线程；中间是 epoll 实例、连接表的第 0 格（监听口）和第 1 格（这条连接）、中断和状态机；下面是网卡驱动、Wi-Fi 芯片和客户端电脑。十四幕依次是：全景、监听、SYN 进来、回 SYN 加 ACK、握手完成、accept 并登记、请求进来、叫醒并确认、读请求、两次 write 发响应、假如丢包时重传、对方确认、对方关闭、我方关闭。最下面的表列出每一个包的标志、序号、数据长度，由谁处理，连接怎么变，叫醒谁。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.mt{font-family:var(--font-mono);font-size:10.5px;fill:var(--text-secondary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+.board{fill:#F6F5F0;stroke:#B4B2A9}
+.panel{fill:var(--bg);stroke:#B4B2A9}
+.chip{fill:#3a3a38;stroke:#1f1f1d}.pin{fill:#B4B2A9}
+.ct{font-size:12.5px;font-weight:600;fill:#fff}.cn{font-size:10.5px;fill:#D3D1C7}
+.wire{fill:none;stroke:#888780;stroke-width:2}
+.cord{fill:none;stroke:#C2680A;stroke-width:1.6;stroke-dasharray:5 4;opacity:.75}
+.cordhi{fill:none;stroke:#E8830C;stroke-width:3.5}
+.blk{fill:#1f1f1d;stroke:#888780}.red{fill:#C8383A;stroke:#7c1f20}
+.nt{font-size:14px;font-weight:600;fill:#fff}
+.te{stroke:#5f5e5a;stroke-width:2}
+.tok{fill:#0F6E56;stroke:#083d30}.pkt{fill:#E8830C;stroke:#854F0B}.pkb{fill:#185FA5;stroke:#0C447C}
+.slot{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.hi{fill:none;stroke:#E8830C;stroke-width:3.5}
+.pw{fill:#E8830C;stroke:#fff;stroke-width:1.5}.pb{fill:#185FA5;stroke:#fff;stroke-width:1.5}
+.buf{fill:var(--bg);stroke:#888780}.fill{fill:#F2B25C}
+.sleep{fill:#D85A5A}.run{fill:#3B8F5A}.kw{fill:#C2680A}.idle{fill:#888780}
+.tab{fill:#F1EFE8;stroke:#B4B2A9;stroke-width:.8}.tabon{fill:#185FA5}
+.tt{font-size:11.5px;fill:var(--text-primary)}.ttw{font-size:11.5px;font-weight:600;fill:#fff}
+.b{font-size:14px;fill:var(--text-primary)}
+.btn{cursor:pointer}.btn rect{fill:#E6F1FB;stroke:#185FA5}.btn text{font-size:12px;fill:var(--text-primary)}
+.tabg{cursor:pointer}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.board{fill:#262624;stroke:#5f5e5a}.panel{stroke:#5f5e5a}
+.chip{fill:#111110;stroke:#888780}.te{stroke:#B4B2A9}.tab{fill:#444441}.btn rect{fill:#0C447C;stroke:#85B7EB}.fill{fill:#8a5310}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style>
+<rect class="bg" width="1400" height="1245"/>
+<defs><marker id="mg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker><marker id="mo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker></defs>
+<rect x="14" y="14" width="1372" height="98" rx="8" class="panel"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.06019;0.06173;1" values="1;1;0;0"/><text x="30" y="43" class="k">1　全景：这些代码分别在谁身上跑</text><text x="30" y="72" class="b">上面三个是会睡觉、会被调度的：用户进程 epollweb，收包的内核线程，重传的内核线程。右边中断只负责叫醒收包线程。</text><text x="30" y="95" class="b">中间是内存里的连接表。下面是网卡驱动、Wi-Fi 芯片和客户端电脑。接下来跟着一条连接走完一生。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.06204;0.06358;0.12809;0.12963;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">2　epollweb 开始监听，然后睡下</text><text x="30" y="72" class="b">socket_listen(8080) 占用第 0 格，状态 LISTEN，得到 fd 3。epoll_create 得到 fd 4。epoll_ctl(ADD, 3) 把 fd 3 插进树、挂到第 0 格的门铃上。</text><text x="30" y="95" class="b">epoll_wait 看了一眼 fd 3：还没有人连进来。就绪链表空了，进程睡在 epoll 实例上，不占 CPU。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.12994;0.13148;0.19599;0.19753;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">3　① SYN 到了：中断只叫人，收包线程来搬</text><text x="30" y="72" class="b">客户端发出 SYN：“我想连接，我的字节从 1000 开始编号”。芯片解密后拉 DAT1 线，CPU 进入 IRQ 62，只做一件事：napi_schedule。</text><text x="30" y="95" class="b">收包线程醒来，经 SDIO 一个字一个字读出这一帧，交给 net_rx_dev，再到 tcp_rx。epollweb 还在睡。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.19784;0.19938;0.26389;0.26543;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">4　② 建立子连接，马上回 SYN|ACK</text><text x="30" y="72" class="b">tcp_rx 先找四个地址都相同的连接：没有；再找监听 8080 的：第 0 格。于是占用空的第 1 格，状态 SYN_RCVD，记下 rcv_nxt = 1001。</text><text x="30" y="95" class="b">回包由同一个收包线程直接发出，并启动 500 毫秒的重传定时器。这一步不叫醒任何人：连接还没建好。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.26574;0.26728;0.33179;0.33333;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">5　③ ACK 到了：握手完成，按监听口的门铃</text><text x="30" y="72" class="b">ack = 5001 正好等于 snd_nxt，第 1 格变成 ESTABLISHED，编号放进第 0 格的 acceptq。</text><text x="30" y="95" class="b">新连接还没有 fd，没人在等它，所以按的是第 0 格的门铃：回调把 fd 3 放进就绪链表，叫醒 epollweb。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.33364;0.33519;0.41821;0.41975;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">6　accept 拿到 fd 5，登记，再睡下</text><text x="30" y="72" class="b">epoll_wait 返回 fd 3。accept 从 acceptq 取出第 1 格，得到 fd 5；设成非阻塞；epoll_ctl(ADD, 5) 插进树并挂到第 1 格的门铃上。</text><text x="30" y="95" class="b">再 accept 一次得到 -1，说明取完了。epoll_wait 把 fd 3、fd 5 各看一眼，都没有事，又睡下。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.42006;0.42160;0.48611;0.48765;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">7　④ 请求到了：78 字节放进 rx[ ]</text><text x="30" y="72" class="b">同样的路：芯片 → 中断 → 收包线程 → tcp_rx。这次四个地址都对得上第 1 格。</text><text x="30" y="95" class="b">seq = 1001 正是想要的下一个字节，78 字节复制进 rx[ ]，rcv_nxt 变成 1079。数据先放好，再叫人。</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.48796;0.48951;0.54784;0.54938;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">8　按第 1 格的门铃，然后回 ⑤ ACK</text><text x="30" y="72" class="b">门铃上挂着 fd 5 的 epitem。回调把它接到就绪链表，叫醒 epollweb。不查树，也不碰别的连接。</text><text x="30" y="95" class="b">接着同一个收包线程发出 ACK：“1078 及以前都收到了”。确认由内核负责，不用等程序来读。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.54969;0.55123;0.61574;0.61728;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">9　epollweb 读走请求</text><text x="30" y="72" class="b">epoll_wait 返回 fd 5 可读，这时还没有数据。read(5) 才把 78 字节从 rx[ ] 复制到进程的 c-&gt;in，rxlen 变回 0。</text><text x="30" y="95" class="b">再 read 一次得到 -1：读空了。然后解析出 GET /，准备响应。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.61759;0.61914;0.70216;0.70370;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">10　⑥⑦ 两次 write，发出两个包</text><text x="30" y="72" class="b">先写响应头 89 字节，再写正文 101 字节。每次都是：复制进 txq → 搬到 tx[ ] → 组包 → 驱动 → 芯片。全在 epollweb 自己身上跑，没有换线程。</text><text x="30" y="95" class="b">write 返回不等于对方收到。tx[ ] 里的 190 字节要留着，等对方确认。第一个包发出时启动重传定时器。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.70401;0.70556;0.77006;0.77160;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">11　假如包丢了：重传线程来补发</text><text x="30" y="72" class="b">500 毫秒还没收到确认，定时器到期，net_wq 线程运行 net_tcp_tick，把 tx[ ] 里没确认的全部重发。190 字节放得进一个包，所以只发一个。</text><text x="30" y="95" class="b">最多重发 5 次，再不行就标记 tx_failed。epollweb 不知道这件事。没有丢包时，这一幕不会发生。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.77191;0.77346;0.84414;0.84568;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">12　⑧ 对方确认：tx[ ] 可以清空了</text><text x="30" y="72" class="b">ack = 5191 表示 5190 及以前都收到了。tx[ ] 清空，定时器取消。</text><text x="30" y="95" class="b">这里也会按门铃，因为可能有人在等“可写”。但 epollweb 只等“可读”：醒来看一眼，没有数据，又睡下。这是白醒一次。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.84599;0.84753;0.91204;0.91358;1" values="0;0;1;1;0;0"/><text x="30" y="43" class="k">13　⑨ 对方关闭：收到 FIN</text><text x="30" y="72" class="b">FIN 的意思是“我不再发了”，它也占一个序号，所以 rcv_nxt 加 1，变成 1080。第 1 格变成 CLOSE_WAIT。</text><text x="30" y="95" class="b">收包线程先回 ⑩ ACK，再按第 1 格的门铃，叫醒 epollweb。</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.91389;0.91543;1" values="0;0;1;1"/><text x="30" y="43" class="k">14　⑪⑫ 我方也关闭，第 1 格还回去</text><text x="30" y="72" class="b">read(5) 返回 0，表示对方关了。epollweb 先 DEL：从树上删掉，从门铃上摘下。再 close：发出自己的 FIN，睡着等确认。</text><text x="30" y="95" class="b">收到最后的 ACK，close 返回，第 1 格变回 CLOSED，可以给下一个客户用。epollweb 回到 epoll_wait 睡下。</text></g>
+<g class="tabg" data-scene="0"><rect x="14" y="120" width="94" height="24" rx="4" class="tab"/><text x="61" y="136" class="tt" text-anchor="middle">1 全景</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.06142;0.06173;1" values="1;1;0;0"/><g pointer-events="none"><rect x="14" y="120" width="94" height="24" rx="4" class="tabon"/><text x="61" y="136" class="ttw" text-anchor="middle">1 全景</text></g></g>
+<g class="tabg" data-scene="1"><rect x="112" y="120" width="94" height="24" rx="4" class="tab"/><text x="159" y="136" class="tt" text-anchor="middle">2 监听</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.06173;0.06204;0.12932;0.12963;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="112" y="120" width="94" height="24" rx="4" class="tabon"/><text x="159" y="136" class="ttw" text-anchor="middle">2 监听</text></g></g>
+<g class="tabg" data-scene="2"><rect x="210" y="120" width="94" height="24" rx="4" class="tab"/><text x="257" y="136" class="tt" text-anchor="middle">3 SYN 进来</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.12963;0.12994;0.19722;0.19753;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="210" y="120" width="94" height="24" rx="4" class="tabon"/><text x="257" y="136" class="ttw" text-anchor="middle">3 SYN 进来</text></g></g>
+<g class="tabg" data-scene="3"><rect x="308" y="120" width="94" height="24" rx="4" class="tab"/><text x="355" y="136" class="tt" text-anchor="middle">4 回 SYN|ACK</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.19753;0.19784;0.26512;0.26543;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="308" y="120" width="94" height="24" rx="4" class="tabon"/><text x="355" y="136" class="ttw" text-anchor="middle">4 回 SYN|ACK</text></g></g>
+<g class="tabg" data-scene="4"><rect x="406" y="120" width="94" height="24" rx="4" class="tab"/><text x="453" y="136" class="tt" text-anchor="middle">5 握手完成</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.26543;0.26574;0.33302;0.33333;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="406" y="120" width="94" height="24" rx="4" class="tabon"/><text x="453" y="136" class="ttw" text-anchor="middle">5 握手完成</text></g></g>
+<g class="tabg" data-scene="5"><rect x="504" y="120" width="94" height="24" rx="4" class="tab"/><text x="551" y="136" class="tt" text-anchor="middle">6 accept</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.33333;0.33364;0.41944;0.41975;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="504" y="120" width="94" height="24" rx="4" class="tabon"/><text x="551" y="136" class="ttw" text-anchor="middle">6 accept</text></g></g>
+<g class="tabg" data-scene="6"><rect x="602" y="120" width="94" height="24" rx="4" class="tab"/><text x="649" y="136" class="tt" text-anchor="middle">7 请求进来</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.41975;0.42006;0.48735;0.48765;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="602" y="120" width="94" height="24" rx="4" class="tabon"/><text x="649" y="136" class="ttw" text-anchor="middle">7 请求进来</text></g></g>
+<g class="tabg" data-scene="7"><rect x="700" y="120" width="94" height="24" rx="4" class="tab"/><text x="747" y="136" class="tt" text-anchor="middle">8 叫醒</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.48765;0.48796;0.54907;0.54938;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="700" y="120" width="94" height="24" rx="4" class="tabon"/><text x="747" y="136" class="ttw" text-anchor="middle">8 叫醒</text></g></g>
+<g class="tabg" data-scene="8"><rect x="798" y="120" width="94" height="24" rx="4" class="tab"/><text x="845" y="136" class="tt" text-anchor="middle">9 读请求</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.54938;0.54969;0.61698;0.61728;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="798" y="120" width="94" height="24" rx="4" class="tabon"/><text x="845" y="136" class="ttw" text-anchor="middle">9 读请求</text></g></g>
+<g class="tabg" data-scene="9"><rect x="896" y="120" width="94" height="24" rx="4" class="tab"/><text x="943" y="136" class="tt" text-anchor="middle">10 写响应</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.61728;0.61759;0.70340;0.70370;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="896" y="120" width="94" height="24" rx="4" class="tabon"/><text x="943" y="136" class="ttw" text-anchor="middle">10 写响应</text></g></g>
+<g class="tabg" data-scene="10"><rect x="994" y="120" width="94" height="24" rx="4" class="tab"/><text x="1041" y="136" class="tt" text-anchor="middle">11 假如丢包</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.70370;0.70401;0.77130;0.77160;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="994" y="120" width="94" height="24" rx="4" class="tabon"/><text x="1041" y="136" class="ttw" text-anchor="middle">11 假如丢包</text></g></g>
+<g class="tabg" data-scene="11"><rect x="1092" y="120" width="94" height="24" rx="4" class="tab"/><text x="1139" y="136" class="tt" text-anchor="middle">12 对方确认</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.77160;0.77191;0.84537;0.84568;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="1092" y="120" width="94" height="24" rx="4" class="tabon"/><text x="1139" y="136" class="ttw" text-anchor="middle">12 对方确认</text></g></g>
+<g class="tabg" data-scene="12"><rect x="1190" y="120" width="94" height="24" rx="4" class="tab"/><text x="1237" y="136" class="tt" text-anchor="middle">13 对方关闭</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.84568;0.84599;0.91327;0.91358;1" values="0;0;1;1;0;0"/><g pointer-events="none"><rect x="1190" y="120" width="94" height="24" rx="4" class="tabon"/><text x="1237" y="136" class="ttw" text-anchor="middle">13 对方关闭</text></g></g>
+<g class="tabg" data-scene="13"><rect x="1288" y="120" width="94" height="24" rx="4" class="tab"/><text x="1335" y="136" class="tt" text-anchor="middle">14 我方关闭</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.91358;0.91389;1" values="0;0;1;1"/><g pointer-events="none"><rect x="1288" y="120" width="94" height="24" rx="4" class="tabon"/><text x="1335" y="136" class="ttw" text-anchor="middle">14 我方关闭</text></g></g>
+<path class="wire" d="M633 730 V758"/><path class="wire" d="M639 730 V758"/><path class="wire" d="M627 730 V758"/>
+<text x="650" y="749" class="n">SDIO 总线</text>
+<path class="wire" d="M932 772 H950 V358 H956" marker-end="url(#mg)"/>
+<path class="edge" d="M932 794 H1096"/>
+<text x="1022" y="812" class="n" text-anchor="middle">无线，经过路由器</text>
+<path class="wire" d="M1180 316 V305 H880 V298" marker-end="url(#mg)"/>
+<g class="c-blue"><rect x="14" y="156" width="452" height="138" rx="8" class=""/></g>
+<text x="26" y="177" class="t">epollweb 进程</text>
+<text x="454" y="177" class="n" text-anchor="end">用户进程，只有一个线程</text>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.11883;0.11975;0.31636;0.31728;0.41019;0.41111;0.51142;0.51235;0.69167;0.69259;0.81636;0.81728;0.83241;0.83333;0.89167;0.89259;0.94599;0.94691;0.97191;0.97284;0.98920;0.99012;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1"/><rect x="26" y="188" width="84" height="24" rx="12" class="sleep"/><text x="68.0" y="205" class="ct" text-anchor="middle">睡着</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.11883;0.11975;0.31636;0.31728;0.41019;0.41111;0.51142;0.51235;0.69167;0.69259;0.81636;0.81728;0.83241;0.83333;0.89167;0.89259;0.94599;0.94691;0.97191;0.97284;0.98920;0.99012;1" values="1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><rect x="26" y="188" width="84" height="24" rx="12" class="run"/><text x="68.0" y="205" class="ct" text-anchor="middle">在运行</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.06019;0.06173;1" values="1;1;0;0"/><text x="122" y="201" class="f">epollweb 8080</text><text x="122" y="222" class="a">一个线程，用 epoll 管很多连接</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.06142;0.06296;0.07994;0.08148;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">lfd = socket_listen(8080, 16)</text><text x="122" y="222" class="a">得到 fd 3，并设成非阻塞</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.07994;0.08148;0.10463;0.10617;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">epoll_ctl(4, ADD, 3, EPOLLIN)</text><text x="122" y="222" class="a">有人连进来时告诉我</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.10463;0.10617;0.34167;0.34321;0.40093;0.40247;0.55772;0.55926;0.68981;0.69136;0.89475;0.89630;0.98241;0.98395;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1"/><text x="122" y="201" class="f">epoll_wait(4, events, 64, -1)</text><text x="122" y="222" class="a">-1：一直等到有事</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.34167;0.34321;0.35154;0.35309;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">epoll_wait 返回 1</text><text x="122" y="222" class="a">events[0] = fd 3</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.35154;0.35309;0.36636;0.36790;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">fd = socket_accept(3)</text><text x="122" y="222" class="a">得到 fd 5</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.36636;0.36790;0.39105;0.39259;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">epoll_ctl(4, ADD, 5, EPOLLIN)</text><text x="122" y="222" class="a">先用 fcntl 设成非阻塞，再登记</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.39105;0.39259;0.40093;0.40247;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">socket_accept(3)   返回 -1</text><text x="122" y="222" class="a">没有更多连接了</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.55772;0.55926;0.56759;0.56914;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">epoll_wait 返回 1</text><text x="122" y="222" class="a">events[0] = fd 5，EPOLLIN</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.56759;0.56914;0.58735;0.58889;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">read(5, c-&gt;in, 1024)   返回 78</text><text x="122" y="222" class="a"></text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.58735;0.58889;0.59969;0.60123;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">read(5, …)   返回 -1</text><text x="122" y="222" class="a">读空了，不会睡</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.59969;0.60123;0.61574;0.61728;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">parse() → respond("/")</text><text x="122" y="222" class="a">响应头 89 字节，正文 101 字节</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.61698;0.61852;0.65154;0.65309;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">write(5, c-&gt;hdr, 89)   返回 89</text><text x="122" y="222" class="a"></text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.65154;0.65309;0.68981;0.69136;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">write(5, c-&gt;body, 101)   返回 101</text><text x="122" y="222" class="a"></text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.89475;0.89630;0.91204;0.91358;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">epoll_wait 返回 1</text><text x="122" y="222" class="a">events[0] = fd 5，EPOLLIN</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.91327;0.91481;0.92315;0.92469;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">read(5, …)   返回 0</text><text x="122" y="222" class="a">0 表示对方已经关闭</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.92315;0.92469;0.93549;0.93704;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">epoll_ctl(4, DEL, 5)</text><text x="122" y="222" class="a"></text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.93549;0.93704;0.98241;0.98395;1" values="0;0;1;1;0;0"/><text x="122" y="201" class="f">close(5)</text><text x="122" y="222" class="a">发 FIN，睡着等对方确认</text></g>
+<text x="26" y="262" class="n">c-&gt;in</text>
+<rect x="60" y="246" width="170" height="24" rx="3" class="buf"/>
+<text x="250" y="262" class="n">c-&gt;hdr　c-&gt;body</text>
+<rect x="336" y="246" width="118" height="24" rx="3" class="buf"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.57870;0.58025;0.60957;0.61111;1" values="0;0;1;1;0;0"/><rect x="61" y="247" width="130" height="22" rx="2" class="fill"/><text x="68" y="262" class="a">GET / HTTP/1.1</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.60340;0.60494;0.68981;0.69136;1" values="0;0;1;1;0;0"/><rect x="337" y="247" width="112" height="22" rx="2" class="fill"/><text x="344" y="262" class="a">89 + 101 字节</text></g>
+<text x="26" y="286" class="n">这些缓冲都在用户内存里</text>
+<g class="c-amber"><rect x="480" y="156" width="452" height="138" rx="8" class=""/></g>
+<text x="492" y="177" class="t">内核线程 brcmf0_wq：收包</text>
+<text x="920" y="177" class="n" text-anchor="end">NAPI；收到包才运行</text>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.15586;0.15679;0.25216;0.25309;0.28426;0.28519;0.31883;0.31975;0.43858;0.43951;0.53981;0.54074;0.78796;0.78889;0.81883;0.81975;0.86204;0.86296;0.90401;0.90494;0.95957;0.96049;0.97685;0.97778;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><rect x="492" y="188" width="84" height="24" rx="12" class="kw"/><text x="534.0" y="205" class="ct" text-anchor="middle">在运行</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.15586;0.15679;0.25216;0.25309;0.28426;0.28519;0.31883;0.31975;0.43858;0.43951;0.53981;0.54074;0.78796;0.78889;0.81883;0.81975;0.86204;0.86296;0.90401;0.90494;0.95957;0.96049;0.97685;0.97778;1" values="1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1"/><rect x="492" y="188" width="84" height="24" rx="12" class="idle"/><text x="534.0" y="205" class="ct" text-anchor="middle">等着</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.15525;0.15679;0.25154;0.25309;0.28364;0.28519;0.31821;0.31975;0.43796;0.43951;0.53920;0.54074;0.78735;0.78889;0.81821;0.81975;0.86142;0.86296;0.90340;0.90494;0.95895;0.96049;0.97623;0.97778;1" values="1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1"/><text x="590" y="204" class="mt">brcmf_napi_poll</text><text x="590" y="225" class="a">从驱动取帧 → net_rx_dev → tcp_rx</text><text x="590" y="246" class="a">tcp_rx 改连接状态、按门铃、回 ACK</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.15525;0.15679;0.17747;0.17901;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">brcmf_napi_poll</text><text x="590" y="225" class="a">经 SDIO 读一帧，去掉 SDPCM 头</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.17747;0.17901;0.19599;0.19753;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">net_rx_dev → tcp_rx</text><text x="590" y="225" class="a">以太网头 → IP 头 → TCP 头</text><text x="590" y="246" class="a">校验和对了，flags = SYN</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.19722;0.19877;0.21080;0.21235;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">tcp_rx：找连接</text><text x="590" y="225" class="a">四个地址都相同的：没有</text><text x="590" y="246" class="a">监听 8080 的：第 0 格</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21080;0.21235;0.22438;0.22593;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">tcp_rx：建子连接</text><text x="590" y="225" class="a">占用空的第 1 格，清零</text><text x="590" y="246" class="a">记下对方 IP、端口、MAC</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.22438;0.22593;0.25154;0.25309;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">tcp_track_send_locked</text><text x="590" y="225" class="a">发 SYN|ACK，启动重传定时器</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.28364;0.28519;0.29846;0.30000;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">tcp_rx：找到第 1 格</text><text x="590" y="225" class="a">flags = ACK，ack = 5001 = snd_nxt</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.29846;0.30000;0.31821;0.31975;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">tcp_wake_poll(第 0 格)</text><text x="590" y="225" class="a">第 1 格编号放进 acceptq</text><text x="590" y="246" class="a">然后按监听口的门铃</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.43796;0.43951;0.45401;0.45556;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">brcmf_napi_poll → tcp_rx</text><text x="590" y="225" class="a">四个地址都对上第 1 格</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.45401;0.45556;0.48611;0.48765;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">tcp_rx：放数据</text><text x="590" y="225" class="a">seq 正好等于 rcv_nxt，按顺序到达</text><text x="590" y="246" class="a">复制进 rx[ ]，rxlen = 78</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.48735;0.48889;0.51698;0.51852;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">tcp_wake_poll(第 1 格)</text><text x="590" y="225" class="a">逐个调用门铃上挂着的函数</text><text x="590" y="246" class="a">→ ep_poll_callback</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.51698;0.51852;0.53920;0.54074;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">tcp_send_locked(ACK)</text><text x="590" y="225" class="a">确认号 1079；ACK 本身不用重传</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.78735;0.78889;0.81821;0.81975;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">tcp_rx：累计确认</text><text x="590" y="225" class="a">5190 及以前都收到了</text><text x="590" y="246" class="a">清空 tx[ ]，再按第 1 格的门铃</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.86142;0.86296;0.88117;0.88272;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">tcp_rx：flags 里有 FIN</text><text x="590" y="225" class="a">rcv_nxt + 1，状态改成 CLOSE_WAIT</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.88117;0.88272;0.90340;0.90494;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">回 ACK，按第 1 格的门铃</text><text x="590" y="225" class="a">代码里先发 ACK，再叫醒</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.95895;0.96049;0.97623;0.97778;1" values="0;0;1;1;0;0"/><text x="590" y="204" class="mt">tcp_rx：FIN 被确认了</text><text x="590" y="225" class="a">wakeup(c)：叫醒睡在 close 里的进程</text></g>
+<g class="c-purple"><rect x="946" y="156" width="440" height="138" rx="8" class=""/></g>
+<text x="958" y="177" class="t">内核线程 net_wq：重传</text>
+<text x="1374" y="177" class="n" text-anchor="end">定时器到期才运行</text>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.72500;0.72593;0.75586;0.75679;1" values="0;0;1;1;0;0"/><rect x="958" y="188" width="84" height="24" rx="12" class="kw"/><text x="1000.0" y="205" class="ct" text-anchor="middle">在运行</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.72500;0.72593;0.75586;0.75679;1" values="1;1;0;0;1;1"/><rect x="958" y="188" width="84" height="24" rx="12" class="idle"/><text x="1000.0" y="205" class="ct" text-anchor="middle">等着</text></g>
+<text x="1056" y="204" class="mt">net_tcp_workfn → net_tcp_tick</text>
+<text x="1056" y="225" class="a">找出 500 毫秒还没确认的连接</text>
+<text x="1056" y="246" class="a">把 tx[ ] 重发；重发 5 次还不行就放弃</text>
+<g class="c-white"><rect x="14" y="316" width="300" height="330" rx="8" class=""/></g>
+<text x="26" y="337" class="t">epoll 实例（fd 4）</text>
+<text x="26" y="358" class="n">红黑树：登记了哪些 fd</text>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.37500;0.37654;0.92932;0.93086;1" values="0;0;1;1;0;0"/><line class="te" x1="120" y1="398" x2="214" y2="446"/></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.09475;0.09630;1" values="0;0;1;1"/><path class="cord" d="M362 383 L353.495 378.7646 L344.8858 375.0503 L336.1673 371.8455 L327.3343 369.1382 L318.3819 366.9167 L309.305 365.169 L300.0985 363.8835 L290.7573 363.0481 L281.2764 362.6511 L271.6506 362.6807 L261.875 363.125 L251.9444 363.9722 L241.8538 365.2105 L231.598 366.8279 L221.1721 368.8128 L210.571 371.1533 L199.7895 373.8374 L188.8227 376.8535 L177.6654 380.1896 L166.3125 383.834 L154.7591 387.7747 L143 392"/></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.38611;0.38765;0.93426;0.93580;1" values="0;0;1;1;0;0"/><path class="cord" d="M362 471 L356.2254 474.6551 L350.3651 477.728 L344.4328 480.2443 L338.4418 482.2292 L332.4057 483.708 L326.3381 484.7062 L320.2524 485.2492 L314.1623 485.3621 L308.0811 485.0705 L302.0225 484.3997 L296 483.375 L290.027 482.0218 L284.1172 480.3654 L278.284 478.4313 L272.5409 476.2446 L266.9016 473.831 L261.3794 471.2155 L255.988 468.4237 L250.7408 465.4809 L245.6514 462.4125 L240.7333 459.2437 L236 456"/></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.08611;0.08765;1" values="0;0;1;1"/><circle cx="120" cy="398" r="21" class="blk"/><text x="120" y="403" class="nt" text-anchor="middle">3</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.37500;0.37654;0.92932;0.93086;1" values="0;0;1;1;0;0"/><circle cx="214" cy="446" r="21" class="red"/><text x="214" y="451" class="nt" text-anchor="middle">5</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.08611;0.08765;1" values="1;1;0;0"/><text x="164" y="404" class="n" text-anchor="middle">空的</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.08611;0.08765;0.09352;0.09506;1" values="0;0;1;1;0;0"/><circle cx="120" cy="398" r="27" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.37500;0.37654;0.38364;0.38519;1" values="0;0;1;1;0;0"/><circle cx="214" cy="446" r="27" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.92438;0.92593;0.92932;0.93086;1" values="0;0;1;1;0;0"/><circle cx="214" cy="446" r="27" class="hi"/><text x="214" y="490" class="t" text-anchor="middle">DEL</text></g>
+<text x="26" y="524" class="n">就绪链表：现在哪些有事</text>
+<rect x="26" y="536" width="48" height="36" rx="4" class="buf"/>
+<text x="50" y="559" class="n" text-anchor="middle">表头</text>
+<line class="wire" x1="74" y1="554" x2="100" y2="554"/><line class="wire" x1="180" y1="554" x2="204" y2="554"/>
+<rect x="100" y="536" width="80" height="36" rx="4" class="slot"/>
+<rect x="204" y="536" width="80" height="36" rx="4" class="slot"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.09753;0.09877;0.11728;0.11852;0.30741;0.30864;0.40864;0.40988;1" values="0;0;1;1;0;0;1;1;0;0"/><g transform="translate(140 610)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.09877;0.10370;0.11111;0.11605;0.30863;0.30864;0.31358;0.40370;0.40741;1" values="120 398;120 398;140 554;140 554;140 610;140 610;120 398;140 554;140 554;140 610;140 610"/><rect x="-37" y="-15" width="74" height="30" rx="5" class="tok"/><text x="0" y="5" class="ct" text-anchor="middle">fd 3</text></g></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.38765;0.38889;0.40988;0.41111;0.50000;0.50123;0.69506;0.69630;0.80741;0.80864;0.83333;0.83457;0.88395;0.88519;0.93025;0.93148;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><g transform="translate(140 554)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.38889;0.39321;0.40494;0.40864;0.50122;0.50123;0.50617;0.69136;0.69383;0.80863;0.80864;0.81358;0.82840;0.83210;0.88517;0.88519;0.89012;0.92531;0.92963;1" values="214 446;214 446;244 554;244 554;244 610;244 610;214 446;140 554;140 554;140 610;140 610;214 446;140 554;140 554;140 610;140 610;214 446;140 554;140 554;140 610;140 610"/><rect x="-37" y="-15" width="74" height="30" rx="5" class="tok"/><text x="0" y="5" class="ct" text-anchor="middle">fd 5</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.10957;0.11111;0.11944;0.12099;0.40216;0.40370;0.41204;0.41358;0.68981;0.69136;0.69722;0.69877;0.82685;0.82840;0.83549;0.83704;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><text x="26" y="634" class="t">没有事 → 从链表上拿掉</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.55895;0.56049;0.57500;0.57654;1" values="0;0;1;1;0;0"/><text x="26" y="634" class="n">确认有事 → 返回；水平触发，先放回</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.31296;0.31358;0.32284;0.32346;1" values="0;0;1;1;0;0"/><path class="cordhi" d="M164 316 V298" marker-end="url(#mo)"/><rect x="174" y="297" width="92" height="18" rx="4" class="panel"/><text x="220" y="310" class="t" text-anchor="middle">叫醒 ep-&gt;wq</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.50679;0.50741;0.51667;0.51728;1" values="0;0;1;1;0;0"/><path class="cordhi" d="M164 316 V298" marker-end="url(#mo)"/><rect x="174" y="297" width="92" height="18" rx="4" class="panel"/><text x="220" y="310" class="t" text-anchor="middle">叫醒 ep-&gt;wq</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.81296;0.81358;0.82284;0.82346;1" values="0;0;1;1;0;0"/><path class="cordhi" d="M164 316 V298" marker-end="url(#mo)"/><rect x="174" y="297" width="92" height="18" rx="4" class="panel"/><text x="220" y="310" class="t" text-anchor="middle">叫醒 ep-&gt;wq</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.88827;0.88889;0.89815;0.89877;1" values="0;0;1;1;0;0"/><path class="cordhi" d="M164 316 V298" marker-end="url(#mo)"/><rect x="174" y="297" width="92" height="18" rx="4" class="panel"/><text x="220" y="310" class="t" text-anchor="middle">叫醒 ep-&gt;wq</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.33580;0.33704;0.35309;0.35432;1" values="0;0;1;1;0;0"/><g transform="translate(420 212)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.33704;0.34259;1" values="140 554;140 554;420 212;420 212"/><rect x="-37" y="-15" width="74" height="30" rx="5" class="tok"/><text x="0" y="5" class="ct" text-anchor="middle">fd 3</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.55185;0.55309;0.56790;0.56914;1" values="0;0;1;1;0;0"/><g transform="translate(140 554)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.55309;0.55864;1" values="140 554;140 554;420 212;420 212"/><rect x="-37" y="-15" width="74" height="30" rx="5" class="tok"/><text x="0" y="5" class="ct" text-anchor="middle">fd 5</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.89383;0.89506;0.91235;0.91358;1" values="0;0;1;1;0;0"/><g transform="translate(140 554)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.89506;0.90062;1" values="140 554;140 554;420 212;420 212"/><rect x="-37" y="-15" width="74" height="30" rx="5" class="tok"/><text x="0" y="5" class="ct" text-anchor="middle">fd 5</text></g></g>
+<g class="c-coral"><rect x="334" y="316" width="598" height="84" rx="8" class=""/></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.07006;0.07160;1" values="0;0;1;1"/><text x="346" y="337" class="f">第 0 格：监听 :8080　fd 3</text><rect x="846" y="322" width="76" height="22" rx="11" class="run"/><text x="884" y="337" class="ct" text-anchor="middle">LISTEN</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.07006;0.07160;1" values="1;1;0;0"/><text x="346" y="337" class="f">tcp_connections[0]</text><rect x="846" y="322" width="76" height="22" rx="11" class="idle"/><text x="884" y="337" class="ct" text-anchor="middle">CLOSED</text></g>
+<text x="346" y="362" class="n">门铃 tcp_pollwq[0]</text>
+<rect x="346" y="370" width="164" height="24" rx="3" class="buf"/>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.09475;0.09630;1" values="0;0;1;1"/><circle cx="362" cy="382" r="7" class="pw"/><text x="376" y="386" class="mt">epitem fd 3</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.09475;0.09630;1" values="1;1;0;0"/><text x="356" y="386" class="n">没有人挂着</text></g>
+<text x="536" y="386" class="a">pending</text>
+<text x="690" y="386" class="a">acceptq</text>
+<rect x="596" y="370" width="54" height="24" rx="3" class="buf"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21451;0.21605;0.36019;0.36173;1" values="0;0;1;1;0;0"/><text x="623" y="386" class="mt" text-anchor="middle">1</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21451;0.21605;0.36019;0.36173;1" values="1;1;0;0;1;1"/><text x="623" y="386" class="mt" text-anchor="middle">0</text></g>
+<rect x="746" y="370" width="54" height="24" rx="3" class="buf"/>
+<rect x="804" y="370" width="54" height="24" rx="3" class="buf"/>
+<rect x="862" y="370" width="54" height="24" rx="3" class="buf"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.29969;0.30123;0.35648;0.35802;1" values="0;0;1;1;0;0"/><rect x="747" y="371" width="52" height="22" rx="2" class="fill"/><text x="773" y="386" class="mt" text-anchor="middle">第1格</text></g>
+<g class="c-coral"><rect x="334" y="412" width="598" height="234" rx="8" class=""/></g>
+<text x="346" y="433" class="f">第 1 格：这条连接</text>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.36265;0.36420;0.97377;0.97531;1" values="0;0;1;1;0;0"/><text x="506" y="433" class="f">fd 5</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21204;0.21358;0.97377;0.97531;1" values="0;0;1;1;0;0"/><text x="560" y="433" class="n">对方端口 51000，本机 8080</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21204;0.21358;0.97130;0.97284;1" values="1;1;0;0;1;1"/><rect x="816" y="418" width="106" height="22" rx="11" class="idle"/><text x="869" y="433" class="ct" text-anchor="middle">CLOSED</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21204;0.21358;0.29352;0.29506;1" values="0;0;1;1;0;0"/><rect x="816" y="418" width="106" height="22" rx="11" class="kw"/><text x="869" y="433" class="ct" text-anchor="middle">SYN_RCVD</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.29352;0.29506;0.87253;0.87407;1" values="0;0;1;1;0;0"/><rect x="816" y="418" width="106" height="22" rx="11" class="run"/><text x="869" y="433" class="ct" text-anchor="middle">ESTABLISHED</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.87253;0.87407;0.97130;0.97284;1" values="0;0;1;1;0;0"/><rect x="816" y="418" width="106" height="22" rx="11" class="sleep"/><text x="869" y="433" class="ct" text-anchor="middle">CLOSE_WAIT</text></g>
+<text x="346" y="452" class="n">门铃 tcp_pollwq[1]</text>
+<rect x="346" y="459" width="164" height="24" rx="3" class="buf"/>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.38611;0.38765;0.93426;0.93580;1" values="0;0;1;1;0;0"/><circle cx="362" cy="471" r="7" class="pw"/><text x="376" y="475" class="mt">epitem fd 5</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.38611;0.38765;0.93426;0.93580;1" values="1;1;0;0;1;1"/><text x="356" y="475" class="n">没有人挂着</text></g>
+<text x="536" y="475" class="a">rcv_nxt</text>
+<rect x="590" y="459" width="74" height="24" rx="3" class="buf"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21327;0.21481;0.97253;0.97407;1" values="1;1;0;0;1;1"/><text x="627.0" y="475" class="mt" text-anchor="middle">-</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21327;0.21481;0.46019;0.46173;1" values="0;0;1;1;0;0"/><text x="627.0" y="475" class="mt" text-anchor="middle">1001</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.46019;0.46173;0.87253;0.87407;1" values="0;0;1;1;0;0"/><text x="627.0" y="475" class="mt" text-anchor="middle">1079</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.87253;0.87407;0.97253;0.97407;1" values="0;0;1;1;0;0"/><text x="627.0" y="475" class="mt" text-anchor="middle">1080</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21327;0.21481;0.22191;0.22346;1" values="0;0;1;1;0;0"/><rect x="590" y="459" width="74" height="24" rx="3" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.46019;0.46173;0.46883;0.47037;1" values="0;0;1;1;0;0"/><rect x="590" y="459" width="74" height="24" rx="3" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.87253;0.87407;0.88117;0.88272;1" values="0;0;1;1;0;0"/><rect x="590" y="459" width="74" height="24" rx="3" class="hi"/></g>
+<text x="690" y="475" class="a">snd_nxt</text>
+<rect x="744" y="459" width="74" height="24" rx="3" class="buf"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.22562;0.22716;0.97253;0.97407;1" values="1;1;0;0;1;1"/><text x="781.0" y="475" class="mt" text-anchor="middle">-</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.22562;0.22716;0.64043;0.64198;1" values="0;0;1;1;0;0"/><text x="781.0" y="475" class="mt" text-anchor="middle">5001</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.64043;0.64198;0.66883;0.67037;1" values="0;0;1;1;0;0"/><text x="781.0" y="475" class="mt" text-anchor="middle">5090</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.66883;0.67037;0.94290;0.94444;1" values="0;0;1;1;0;0"/><text x="781.0" y="475" class="mt" text-anchor="middle">5191</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.94290;0.94444;0.97253;0.97407;1" values="0;0;1;1;0;0"/><text x="781.0" y="475" class="mt" text-anchor="middle">5192</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.22562;0.22716;0.23426;0.23580;1" values="0;0;1;1;0;0"/><rect x="744" y="459" width="74" height="24" rx="3" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.64043;0.64198;0.64907;0.65062;1" values="0;0;1;1;0;0"/><rect x="744" y="459" width="74" height="24" rx="3" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.66883;0.67037;0.67747;0.67901;1" values="0;0;1;1;0;0"/><rect x="744" y="459" width="74" height="24" rx="3" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.94290;0.94444;0.95154;0.95309;1" values="0;0;1;1;0;0"/><rect x="744" y="459" width="74" height="24" rx="3" class="hi"/></g>
+<text x="346" y="505" class="n">收到的数据　rx[8192]</text>
+<rect x="346" y="512" width="574" height="28" rx="3" class="buf"/>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.46019;0.46173;0.57747;0.57901;1" values="0;0;1;1;0;0"/><rect x="347" y="513" width="150" height="26" rx="2" class="fill"/><text x="356" y="530" class="a">78 字节：GET / …</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.46019;0.46173;0.57747;0.57901;1" values="0;0;1;1;0;0"/><text x="908" y="530" class="mt" text-anchor="end">rxlen = 78</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.46019;0.46173;0.57747;0.57901;1" values="1;1;0;0;1;1"/><text x="908" y="530" class="mt" text-anchor="end">rxlen = 0</text></g>
+<text x="346" y="560" class="n">等着发　txq[8192]</text>
+<rect x="346" y="567" width="270" height="28" rx="3" class="buf"/>
+<text x="646" y="560" class="n">已发出、等确认　tx[ ]</text>
+<rect x="646" y="567" width="274" height="28" rx="3" class="buf"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.62685;0.62840;0.63426;0.63580;1" values="0;0;1;1;0;0"/><rect x="347" y="568" width="100" height="26" rx="2" class="fill"/><text x="356" y="585" class="a">头 89</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.65772;0.65926;0.66389;0.66543;1" values="0;0;1;1;0;0"/><rect x="347" y="568" width="108" height="26" rx="2" class="fill"/><text x="356" y="585" class="a">正文 101</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.63426;0.63580;0.80093;0.80247;1" values="0;0;1;1;0;0"/><rect x="647" y="568" width="104" height="26" rx="2" class="fill"/><text x="656" y="585" class="a">头 89</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.66389;0.66543;0.80093;0.80247;1" values="0;0;1;1;0;0"/><rect x="753" y="568" width="116" height="26" rx="2" class="fill"/><text x="762" y="585" class="a">正文 101</text></g>
+<text x="346" y="626" class="a">重传定时器</text>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.22685;0.22840;0.29352;0.29506;0.64043;0.64198;0.80093;0.80247;0.94290;0.94444;0.96883;0.97037;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><rect x="424" y="611" width="190" height="24" rx="12" class="kw"/><text x="519" y="628" class="ct" text-anchor="middle">在走：500 毫秒内要确认</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.22685;0.22840;0.29352;0.29506;0.64043;0.64198;0.80093;0.80247;0.94290;0.94444;0.96883;0.97037;1" values="1;1;0;0;1;1;0;0;1;1;0;0;1;1"/><rect x="424" y="611" width="190" height="24" rx="12" class="idle"/><text x="519" y="628" class="ct" text-anchor="middle">没有在走</text></g>
+<text x="646" y="626" class="a">锁 c-&gt;lock</text>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21080;0.21235;0.24907;0.25062;0.29105;0.29259;0.29907;0.30062;0.45401;0.45556;0.53549;0.53704;0.79722;0.79877;0.81574;0.81728;0.87006;0.87160;0.89352;0.89506;0.96636;0.96790;0.97253;0.97407;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><rect x="716" y="611" width="120" height="24" rx="12" class="kw"/><text x="776" y="628" class="ct" text-anchor="middle">收包线程拿着</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.57253;0.57407;0.58117;0.58272;0.62438;0.62593;0.64907;0.65062;0.65525;0.65679;0.67994;0.68148;0.93920;0.94074;0.94660;0.94815;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><rect x="716" y="611" width="120" height="24" rx="12" class="run"/><text x="776" y="628" class="ct" text-anchor="middle">epollweb 拿着</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.72932;0.73086;0.74537;0.74691;1" values="0;0;1;1;0;0"/><rect x="716" y="611" width="120" height="24" rx="12" class="kw"/><text x="776" y="628" class="ct" text-anchor="middle">重传线程拿着</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21080;0.21235;0.24907;0.25062;0.29105;0.29259;0.29907;0.30062;0.45401;0.45556;0.53549;0.53704;0.57253;0.57407;0.58117;0.58272;0.62438;0.62593;0.64907;0.65062;0.65525;0.65679;0.67994;0.68148;0.72932;0.73086;0.74537;0.74691;0.79722;0.79877;0.81574;0.81728;0.87006;0.87160;0.89352;0.89506;0.93920;0.94074;0.94660;0.94815;0.96636;0.96790;0.97253;0.97407;1" values="1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1"/><rect x="716" y="611" width="120" height="24" rx="12" class="idle"/><text x="776" y="628" class="ct" text-anchor="middle">没人拿</text></g>
+<g class="c-white"><rect x="960" y="316" width="426" height="84" rx="8" class=""/></g>
+<text x="972" y="337" class="t">中断（不是进程，马上就走）</text>
+<text x="1374" y="337" class="n" text-anchor="end">IRQ 62</text>
+<text x="972" y="361" class="mt">arasan_sdio_irq → napi_schedule</text>
+<text x="972" y="384" class="a">先关掉这个中断，等收包线程搬完再打开。不碰 TCP。</text>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.14784;0.14815;0.14944;0.14975;0.15000;0.15031;0.15160;0.15191;0.15216;0.15247;0.15377;0.15407;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><path class="hi" d="M932 772 H950 V358 H956"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.14660;0.14815;0.15401;0.15556;1" values="0;0;1;1;0;0"/><rect x="956" y="312" width="434" height="92" rx="10" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.15247;0.15309;0.15864;0.15926;1" values="0;0;1;1;0;0"/><path class="hi" d="M1180 316 V305 H880 V298"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.27747;0.27778;0.27907;0.27938;0.27963;0.27994;0.28123;0.28154;0.28179;0.28210;0.28340;0.28370;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><path class="hi" d="M932 772 H950 V358 H956"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.27623;0.27778;0.28364;0.28519;1" values="0;0;1;1;0;0"/><rect x="956" y="312" width="434" height="92" rx="10" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.28210;0.28272;0.28827;0.28889;1" values="0;0;1;1;0;0"/><path class="hi" d="M1180 316 V305 H880 V298"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.43179;0.43210;0.43340;0.43370;0.43395;0.43426;0.43556;0.43586;0.43611;0.43642;0.43772;0.43802;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><path class="hi" d="M932 772 H950 V358 H956"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.43056;0.43210;0.43796;0.43951;1" values="0;0;1;1;0;0"/><rect x="956" y="312" width="434" height="92" rx="10" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.43642;0.43704;0.44259;0.44321;1" values="0;0;1;1;0;0"/><path class="hi" d="M1180 316 V305 H880 V298"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.78241;0.78272;0.78401;0.78432;0.78457;0.78488;0.78617;0.78648;0.78673;0.78704;0.78833;0.78864;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><path class="hi" d="M932 772 H950 V358 H956"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.78117;0.78272;0.78858;0.79012;1" values="0;0;1;1;0;0"/><rect x="956" y="312" width="434" height="92" rx="10" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.78704;0.78765;0.79321;0.79383;1" values="0;0;1;1;0;0"/><path class="hi" d="M1180 316 V305 H880 V298"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.85648;0.85679;0.85809;0.85840;0.85864;0.85895;0.86025;0.86056;0.86080;0.86111;0.86241;0.86272;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><path class="hi" d="M932 772 H950 V358 H956"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.85525;0.85679;0.86265;0.86420;1" values="0;0;1;1;0;0"/><rect x="956" y="312" width="434" height="92" rx="10" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.86111;0.86173;0.86728;0.86790;1" values="0;0;1;1;0;0"/><path class="hi" d="M1180 316 V305 H880 V298"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.95401;0.95432;0.95562;0.95593;0.95617;0.95648;0.95778;0.95809;0.95833;0.95864;0.95994;0.96025;1" values="0;0;1;1;0;0;1;1;0;0;1;1;0;0"/><path class="hi" d="M932 772 H950 V358 H956"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.95278;0.95432;0.96019;0.96173;1" values="0;0;1;1;0;0"/><rect x="956" y="312" width="434" height="92" rx="10" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.95864;0.95926;0.96481;0.96543;1" values="0;0;1;1;0;0"/><path class="hi" d="M1180 316 V305 H880 V298"/></g>
+<text x="958" y="560" class="n"></text>
+<g class="c-white"><rect x="960" y="416" width="426" height="230" rx="8" class=""/></g>
+<text x="972" y="437" class="t">第 1 格的状态</text>
+<text x="1374" y="437" class="n" text-anchor="end">net.c 里的名字</text>
+<rect x="988" y="466" width="124" height="32" rx="16" class="tab"/>
+<text x="1050" y="487" class="t" text-anchor="middle">CLOSED</text>
+<rect x="1228" y="466" width="124" height="32" rx="16" class="tab"/>
+<text x="1290" y="487" class="t" text-anchor="middle">SYN_RCVD</text>
+<rect x="1228" y="586" width="124" height="32" rx="16" class="tab"/>
+<text x="1290" y="607" class="t" text-anchor="middle">ESTABLISHED</text>
+<rect x="988" y="586" width="124" height="32" rx="16" class="tab"/>
+<text x="1050" y="607" class="t" text-anchor="middle">CLOSE_WAIT</text>
+<path class="wire" d="M1112 482 H1224" marker-end="url(#mg)"/>
+<text x="1168" y="472" class="n" text-anchor="middle">收 SYN</text>
+<path class="wire" d="M1290 498 V582" marker-end="url(#mg)"/>
+<text x="1282" y="545" class="n" text-anchor="end">收到 ACK</text>
+<path class="wire" d="M1228 602 H1116" marker-end="url(#mg)"/>
+<text x="1172" y="592" class="n" text-anchor="middle">收 FIN</text>
+<path class="wire" d="M1050 586 V502" marker-end="url(#mg)"/>
+<text x="1058" y="538" class="n" text-anchor="start">close：发 FIN</text>
+<text x="1058" y="554" class="n" text-anchor="start">等到 ACK</text>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21204;0.21358;0.97130;0.97284;1" values="1;1;0;0;1;1"/><rect x="988" y="466" width="124" height="32" rx="16" class="idle"/><text x="1050" y="487" class="ct" text-anchor="middle">CLOSED</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.21204;0.21358;0.29352;0.29506;1" values="0;0;1;1;0;0"/><rect x="1228" y="466" width="124" height="32" rx="16" class="kw"/><text x="1290" y="487" class="ct" text-anchor="middle">SYN_RCVD</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.29352;0.29506;0.87253;0.87407;1" values="0;0;1;1;0;0"/><rect x="1228" y="586" width="124" height="32" rx="16" class="run"/><text x="1290" y="607" class="ct" text-anchor="middle">ESTABLISHED</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.87253;0.87407;0.97130;0.97284;1" values="0;0;1;1;0;0"/><rect x="988" y="586" width="124" height="32" rx="16" class="sleep"/><text x="1050" y="607" class="ct" text-anchor="middle">CLOSE_WAIT</text></g>
+<text x="972" y="636" class="n">第 0 格一直是 LISTEN。</text>
+<g class="c-white"><rect x="14" y="668" width="300" height="146" rx="8" class=""/></g>
+<text x="26" y="689" class="t">正在传的包</text>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.12994;0.13148;0.22438;0.22593;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">电脑 → xv6</text><text x="26" y="716" class="k">① SYN</text><text x="26" y="741" class="mt">seq=1000</text><text x="26" y="764" class="a">我想连接，从 1000 开始编号</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.22438;0.22593;0.26389;0.26543;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">xv6 → 电脑</text><text x="26" y="716" class="k">② SYN|ACK</text><text x="26" y="741" class="mt">seq=5000 ack=1001</text><text x="26" y="764" class="a">同意；我从 5000 开始编号</text><text x="26" y="784" class="a">下一个想要你的 1001</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.26574;0.26728;0.33179;0.33333;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">电脑 → xv6</text><text x="26" y="716" class="k">③ ACK</text><text x="26" y="741" class="mt">seq=1001 ack=5001</text><text x="26" y="764" class="a">收到了，下一个想要 5001</text></g>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.42006;0.42160;0.51574;0.51728;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">电脑 → xv6</text><text x="26" y="716" class="k">④ PSH|ACK</text><text x="26" y="741" class="mt">seq=1001 ack=5001 len=78</text><text x="26" y="764" class="a">数据：GET / HTTP/1.1 …</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.51574;0.51728;0.54784;0.54938;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">xv6 → 电脑</text><text x="26" y="716" class="k">⑤ ACK</text><text x="26" y="741" class="mt">seq=5001 ack=1079 len=0</text><text x="26" y="764" class="a">1001 + 78 = 1079</text><text x="26" y="784" class="a">1078 及以前都收到了</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.63426;0.63580;0.66265;0.66420;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">xv6 → 电脑</text><text x="26" y="716" class="k">⑥ PSH|ACK</text><text x="26" y="741" class="mt">seq=5001 ack=1079 len=89</text><text x="26" y="764" class="a">数据：HTTP/1.1 200 OK …</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.66265;0.66420;0.70216;0.70370;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">xv6 → 电脑</text><text x="26" y="716" class="k">⑦ PSH|ACK</text><text x="26" y="741" class="mt">seq=5090 ack=1079 len=101</text><text x="26" y="764" class="a">5001 + 89 = 5090</text><text x="26" y="784" class="a">数据：&lt;html&gt;…</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.70401;0.70556;0.77006;0.77160;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">xv6 → 电脑</text><text x="26" y="716" class="k">重发 PSH|ACK</text><text x="26" y="741" class="mt">seq=5001 ack=1079 len=190</text><text x="26" y="764" class="a">从最早没确认的字节开始</text><text x="26" y="784" class="a">头和正文合在一个包里</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.77191;0.77346;0.84414;0.84568;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">电脑 → xv6</text><text x="26" y="716" class="k">⑧ ACK</text><text x="26" y="741" class="mt">seq=1079 ack=5191</text><text x="26" y="764" class="a">5090 + 101 = 5191</text><text x="26" y="784" class="a">全部收到了</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.84599;0.84753;0.87623;0.87778;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">电脑 → xv6</text><text x="26" y="716" class="k">⑨ FIN|ACK</text><text x="26" y="741" class="mt">seq=1079 ack=5191</text><text x="26" y="764" class="a">我不再发数据了</text><text x="26" y="784" class="a">FIN 占用序号 1079</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.87623;0.87778;0.91204;0.91358;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">xv6 → 电脑</text><text x="26" y="716" class="k">⑩ ACK</text><text x="26" y="741" class="mt">seq=5191 ack=1080</text><text x="26" y="764" class="a">知道你关了</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.94043;0.94198;0.95031;0.95185;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">xv6 → 电脑</text><text x="26" y="716" class="k">⑪ FIN|ACK</text><text x="26" y="741" class="mt">seq=5191 ack=1080</text><text x="26" y="764" class="a">我也不发了</text><text x="26" y="784" class="a">FIN 占用序号 5191</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.95031;0.95185;0.98364;0.98519;1" values="0;0;1;1;0;0"/><text x="302" y="689" class="t" text-anchor="end">电脑 → xv6</text><text x="26" y="716" class="k">⑫ ACK</text><text x="26" y="741" class="mt">seq=1080 ack=5192</text><text x="26" y="764" class="a">知道你也关了，结束</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.12994;0.13148;0.26389;0.26543;0.26574;0.26728;0.33179;0.33333;0.42006;0.42160;0.54784;0.54938;0.63426;0.63580;0.70216;0.70370;0.70401;0.70556;0.77006;0.77160;0.77191;0.77346;0.84414;0.84568;0.84599;0.84753;0.91204;0.91358;0.94043;0.94198;0.98364;0.98519;1" values="1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1;0;0;1;1"/><text x="26" y="722" class="n">现在网线上没有包</text></g>
+<g class="c-teal"><rect x="334" y="668" width="598" height="62" rx="8" class=""/></g>
+<text x="346" y="689" class="t">网卡驱动 brcmfmac + SDIO 控制器驱动</text>
+<text x="920" y="689" class="n" text-anchor="end">只搬以太网帧，不认识 TCP</text>
+<text x="346" y="714" class="a">收：brcmf_rx_dispatch_locked</text>
+<text x="640" y="714" class="a">发：brcmfmac_xmit，加上 SDPCM 头</text>
+<rect x="360" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="408" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="456" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="504" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="552" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="600" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="648" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="696" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="744" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="792" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="840" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="888" y="752" width="8" height="62" rx="1" class="pin"/>
+<rect x="334" y="758" width="598" height="50" rx="6" class="chip"/>
+<text x="350" y="788" class="ct">Wi-Fi 芯片 BCM43455</text>
+<text x="916" y="788" class="cn" text-anchor="end">加密、解密、收发无线电都在芯片里</text>
+<g class="c-green"><rect x="1100" y="700" width="286" height="114" rx="8" class=""/></g>
+<text x="1112" y="721" class="t">电脑</text>
+<text x="1112" y="744" class="mt">curl http://开发板:8080/</text>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.75648;0.75802;1" values="0;0;1;1"/><text x="1112" y="800" class="a">收到 200 OK 和网页</text></g>
+<text x="1374" y="721" class="n" text-anchor="end">主动连接的一方</text>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.13210;0.13333;0.21235;0.21358;1" values="0;0;1;1;0;0"/><g transform="translate(400 337)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.13333;0.14259;0.15802;0.15892;0.16208;0.16631;0.16883;0.17037;0.20247;0.20802;1" values="1240 772;1240 772;620 784;620 784;620 700;324 700;324 304;560 304;700 268;700 268;400 337;400 337"/><rect x="-23.0" y="-13" width="46" height="26" rx="3" class="pkt"/><text x="0" y="4" class="ct" text-anchor="middle">SYN</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.26605;0.26728;0.29568;0.29691;1" values="0;0;1;1;0;0"/><g transform="translate(740 471)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.26728;0.27593;0.28395;0.28453;0.28659;0.28933;0.29097;0.29198;0.29198;0.29568;1" values="1240 772;1240 772;620 784;620 784;620 700;324 700;324 304;560 304;700 268;700 268;740 471;740 471"/><rect x="-23.0" y="-13" width="46" height="26" rx="3" class="pkt"/><text x="0" y="4" class="ct" text-anchor="middle">ACK</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.42037;0.42160;0.46111;0.46235;1" values="0;0;1;1;0;0"/><g transform="translate(422 526)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.42160;0.43025;0.43827;0.43885;0.44091;0.44366;0.44529;0.44630;0.45556;0.45926;1" values="1240 772;1240 772;620 784;620 784;620 700;324 700;324 304;560 304;700 268;700 268;422 526;422 526"/><rect x="-26.5" y="-13" width="53" height="26" rx="3" class="pkt"/><text x="0" y="4" class="ct" text-anchor="middle">78 字节</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.77160;0.77284;0.80247;0.80370;1" values="0;0;1;1;0;0"/><g transform="translate(1240 772)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.77284;0.78148;0.78889;0.78947;0.79153;0.79427;0.79591;0.79691;0.79877;0.80247;1" values="1240 772;1240 772;620 784;620 784;620 700;324 700;324 304;560 304;700 268;700 268;760 581;760 581"/><rect x="-38.8" y="-13" width="77.6" height="26" rx="3" class="pkt"/><text x="0" y="4" class="ct" text-anchor="middle">ACK 5191</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.84568;0.84691;0.87469;0.87593;1" values="0;0;1;1;0;0"/><g transform="translate(1240 772)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.84691;0.85556;0.86296;0.86355;0.86560;0.86835;0.86998;0.87099;0.87160;0.87531;1" values="1240 772;1240 772;620 784;620 784;620 700;324 700;324 304;560 304;700 268;700 268;600 471;600 471"/><rect x="-23.0" y="-13" width="46" height="26" rx="3" class="pkt"/><text x="0" y="4" class="ct" text-anchor="middle">FIN</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.94815;0.94938;0.96914;0.97037;1" values="0;0;1;1;0;0"/><g transform="translate(1240 772)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.94938;0.95432;0.95926;0.95971;0.96129;0.96340;0.96466;0.96543;0.96605;0.96914;1" values="1240 772;1240 772;620 784;620 784;620 700;324 700;324 304;560 304;700 268;700 268;760 471;760 471"/><rect x="-23.0" y="-13" width="46" height="26" rx="3" class="pkt"/><text x="0" y="4" class="ct" text-anchor="middle">ACK</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.22716;0.22840;0.25062;0.25185;1" values="0;0;1;1;0;0"/><g transform="translate(1240 772)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.22840;0.23290;0.23611;0.23717;0.24938;1" values="780 471;780 471;780 700;620 730;620 784;1240 772;1240 772"/><rect x="-34.699999999999996" y="-13" width="69.4" height="26" rx="3" class="pkb"/><text x="0" y="4" class="ct" text-anchor="middle">SYN|ACK</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.51852;0.51975;0.53951;0.54074;1" values="0;0;1;1;0;0"/><g transform="translate(780 471)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.51975;0.52373;0.52656;0.52750;0.53827;1" values="780 471;780 471;780 700;620 730;620 784;1240 772;1240 772"/><rect x="-23.0" y="-13" width="46" height="26" rx="3" class="pkb"/><text x="0" y="4" class="ct" text-anchor="middle">ACK</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.63827;0.63951;0.65556;0.65679;1" values="0;0;1;1;0;0"/><g transform="translate(700 581)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.63951;0.64151;0.64295;0.64386;0.65432;1" values="700 581;700 581;700 700;620 730;620 784;1240 772;1240 772"/><rect x="-23.0" y="-13" width="46" height="26" rx="3" class="pkb"/><text x="0" y="4" class="ct" text-anchor="middle">头 89</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.66667;0.66790;0.68519;0.68642;1" values="0;0;1;1;0;0"/><g transform="translate(800 581)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.66790;0.66986;0.67286;0.67375;0.68395;1" values="800 581;800 581;800 700;620 730;620 784;1240 772;1240 772"/><rect x="-30.599999999999998" y="-13" width="61.2" height="26" rx="3" class="pkb"/><text x="0" y="4" class="ct" text-anchor="middle">正文 101</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.87531;0.87654;0.89506;0.89630;1" values="0;0;1;1;0;0"/><g transform="translate(780 471)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.87654;0.88026;0.88290;0.88377;0.89383;1" values="780 471;780 471;780 700;620 730;620 784;1240 772;1240 772"/><rect x="-23.0" y="-13" width="46" height="26" rx="3" class="pkb"/><text x="0" y="4" class="ct" text-anchor="middle">ACK</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.94198;0.94321;0.95309;0.95432;1" values="0;0;1;1;0;0"/><g transform="translate(780 471)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.94321;0.94507;0.94639;0.94682;0.95185;1" values="780 471;780 471;780 700;620 730;620 784;1240 772;1240 772"/><rect x="-23.0" y="-13" width="46" height="26" rx="3" class="pkb"/><text x="0" y="4" class="ct" text-anchor="middle">FIN</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.62099;0.62222;0.63519;0.63642;1" values="0;0;1;1;0;0"/><g transform="translate(390 258)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.62222;0.62840;0.63333;0.63642;1" values="390 258;390 258;395 581;395 581;700 581;700 581"/><rect x="-34" y="-12" width="68" height="24" rx="3" class="pkb"/><text x="0" y="4" class="ct" text-anchor="middle">头 89</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.65309;0.65432;0.66481;0.66605;1" values="0;0;1;1;0;0"/><g transform="translate(390 258)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.65432;0.65926;0.66296;0.66605;1" values="390 258;390 258;395 581;395 581;810 581;810 581"/><rect x="-34" y="-12" width="68" height="24" rx="3" class="pkb"/><text x="0" y="4" class="ct" text-anchor="middle">正文 101</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.57160;0.57284;0.57963;0.58086;1" values="0;0;1;1;0;0"/><g transform="translate(422 526)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.57284;0.57580;0.58025;1" values="422 526;422 526;324 400;130 258;130 258"/><rect x="-34" y="-12" width="68" height="24" rx="3" class="pkb"/><text x="0" y="4" class="ct" text-anchor="middle">78 字节</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.70494;0.70617;0.71481;0.71605;1" values="0;0;1;1;0;0"/><g transform="translate(620 784)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.70617;0.71358;1" values="620 784;620 784;1010 784;1010 784"/><rect x="-60.0" y="-13" width="120" height="26" rx="3" class="pkb"/><text x="0" y="4" class="ct" text-anchor="middle">头 89、正文 101</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.71204;0.71358;0.72685;0.72840;1" values="0;0;1;1;0;0"/><path class="hi" d="M1000 774 L1020 794 M1020 774 L1000 794"/><text x="1010" y="762" class="t" text-anchor="middle">丢了</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.72562;0.72716;0.74167;0.74321;1" values="0;0;1;1;0;0"/><path class="cordhi" d="M1000 294 V306 H941 V581 H924"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.71698;0.71852;0.72809;0.72963;1" values="0;0;1;1;0;0"/><rect x="420" y="607" width="198" height="32" rx="14" class="hi"/><text x="630" y="604" class="t">到期！</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.73704;0.73827;0.75926;0.76049;1" values="0;0;1;1;0;0"/><g transform="translate(780 581)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.73827;0.74073;0.74409;0.74521;0.75802;1" values="780 581;780 581;780 700;620 730;620 784;1240 772;1240 772"/><rect x="-30.599999999999998" y="-13" width="61.2" height="26" rx="3" class="pkb"/><text x="0" y="4" class="ct" text-anchor="middle">190 字节</text></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.30031;0.30185;0.30957;0.31111;1" values="0;0;1;1;0;0"/><circle cx="362" cy="382" r="13" class="hi"/><path class="cordhi" d="M362 383 L353.495 378.7646 L344.8858 375.0503 L336.1673 371.8455 L327.3343 369.1382 L318.3819 366.9167 L309.305 365.169 L300.0985 363.8835 L290.7573 363.0481 L281.2764 362.6511 L271.6506 362.6807 L261.875 363.125 L251.9444 363.9722 L241.8538 365.2105 L231.598 366.8279 L221.1721 368.8128 L210.571 371.1533 L199.7895 373.8374 L188.8227 376.8535 L177.6654 380.1896 L166.3125 383.834 L154.7591 387.7747 L143 392"/><text x="472" y="363" class="t">叮！</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.30123;0.30247;0.30864;0.30988;1" values="0;0;1;1;0;0"/><g transform="translate(143 392)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.30309;0.30335;0.30360;0.30386;0.30411;0.30436;0.30461;0.30486;0.30512;0.30538;0.30564;0.30591;0.30618;0.30646;0.30674;0.30703;0.30733;0.30763;0.30794;0.30826;0.30859;0.30892;0.30926;1" values="362 383;362 383;353.495 378.7646;344.8858 375.0503;336.1673 371.8455;327.3343 369.1382;318.3819 366.9167;309.305 365.169;300.0985 363.8835;290.7573 363.0481;281.2764 362.6511;271.6506 362.6807;261.875 363.125;251.9444 363.9722;241.8538 365.2105;231.598 366.8279;221.1721 368.8128;210.571 371.1533;199.7895 373.8374;188.8227 376.8535;177.6654 380.1896;166.3125 383.834;154.7591 387.7747;143 392;143 392"/><circle r="8" class="pw"/></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.30710;0.30864;0.31265;0.31420;1" values="0;0;1;1;0;0"/><circle cx="120" cy="398" r="27" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.49167;0.49321;0.50093;0.50247;1" values="0;0;1;1;0;0"/><circle cx="362" cy="471" r="13" class="hi"/><path class="cordhi" d="M362 471 L356.2254 474.6551 L350.3651 477.728 L344.4328 480.2443 L338.4418 482.2292 L332.4057 483.708 L326.3381 484.7062 L320.2524 485.2492 L314.1623 485.3621 L308.0811 485.0705 L302.0225 484.3997 L296 483.375 L290.027 482.0218 L284.1172 480.3654 L278.284 478.4313 L272.5409 476.2446 L266.9016 473.831 L261.3794 471.2155 L255.988 468.4237 L250.7408 465.4809 L245.6514 462.4125 L240.7333 459.2437 L236 456"/><text x="472" y="452" class="t">叮！</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.49259;0.49383;0.50000;0.50123;1" values="0;0;1;1;0;0"/><g transform="translate(236 456)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.49444;0.49476;0.49506;0.49535;0.49564;0.49592;0.49620;0.49648;0.49676;0.49704;0.49731;0.49759;0.49787;0.49815;0.49843;0.49871;0.49899;0.49927;0.49954;0.49982;0.50009;0.50036;0.50062;1" values="362 471;362 471;356.2254 474.6551;350.3651 477.728;344.4328 480.2443;338.4418 482.2292;332.4057 483.708;326.3381 484.7062;320.2524 485.2492;314.1623 485.3621;308.0811 485.0705;302.0225 484.3997;296 483.375;290.027 482.0218;284.1172 480.3654;278.284 478.4313;272.5409 476.2446;266.9016 473.831;261.3794 471.2155;255.988 468.4237;250.7408 465.4809;245.6514 462.4125;240.7333 459.2437;236 456;236 456"/><circle r="8" class="pw"/></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.49846;0.50000;0.50401;0.50556;1" values="0;0;1;1;0;0"/><circle cx="214" cy="446" r="27" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.79969;0.80123;0.80895;0.81049;1" values="0;0;1;1;0;0"/><circle cx="362" cy="471" r="13" class="hi"/><path class="cordhi" d="M362 471 L356.2254 474.6551 L350.3651 477.728 L344.4328 480.2443 L338.4418 482.2292 L332.4057 483.708 L326.3381 484.7062 L320.2524 485.2492 L314.1623 485.3621 L308.0811 485.0705 L302.0225 484.3997 L296 483.375 L290.027 482.0218 L284.1172 480.3654 L278.284 478.4313 L272.5409 476.2446 L266.9016 473.831 L261.3794 471.2155 L255.988 468.4237 L250.7408 465.4809 L245.6514 462.4125 L240.7333 459.2437 L236 456"/><text x="472" y="452" class="t">叮！</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.80062;0.80185;0.80802;0.80926;1" values="0;0;1;1;0;0"/><g transform="translate(362 471)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.80247;0.80278;0.80308;0.80338;0.80366;0.80395;0.80423;0.80450;0.80478;0.80506;0.80534;0.80562;0.80589;0.80617;0.80645;0.80673;0.80701;0.80729;0.80757;0.80784;0.80811;0.80838;0.80864;1" values="362 471;362 471;356.2254 474.6551;350.3651 477.728;344.4328 480.2443;338.4418 482.2292;332.4057 483.708;326.3381 484.7062;320.2524 485.2492;314.1623 485.3621;308.0811 485.0705;302.0225 484.3997;296 483.375;290.027 482.0218;284.1172 480.3654;278.284 478.4313;272.5409 476.2446;266.9016 473.831;261.3794 471.2155;255.988 468.4237;250.7408 465.4809;245.6514 462.4125;240.7333 459.2437;236 456;236 456"/><circle r="8" class="pw"/></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.80648;0.80802;0.81204;0.81358;1" values="0;0;1;1;0;0"/><circle cx="214" cy="446" r="27" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.87623;0.87778;0.88549;0.88704;1" values="0;0;1;1;0;0"/><circle cx="362" cy="471" r="13" class="hi"/><path class="cordhi" d="M362 471 L356.2254 474.6551 L350.3651 477.728 L344.4328 480.2443 L338.4418 482.2292 L332.4057 483.708 L326.3381 484.7062 L320.2524 485.2492 L314.1623 485.3621 L308.0811 485.0705 L302.0225 484.3997 L296 483.375 L290.027 482.0218 L284.1172 480.3654 L278.284 478.4313 L272.5409 476.2446 L266.9016 473.831 L261.3794 471.2155 L255.988 468.4237 L250.7408 465.4809 L245.6514 462.4125 L240.7333 459.2437 L236 456"/><text x="472" y="452" class="t">叮！</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.87716;0.87840;0.88457;0.88580;1" values="0;0;1;1;0;0"/><g transform="translate(362 471)"><animateTransform attributeName="transform" type="translate" dur="162s" repeatCount="indefinite" keyTimes="0;0.87901;0.87932;0.87963;0.87992;0.88021;0.88049;0.88077;0.88105;0.88133;0.88160;0.88188;0.88216;0.88244;0.88272;0.88300;0.88328;0.88356;0.88384;0.88411;0.88439;0.88466;0.88492;0.88519;1" values="362 471;362 471;356.2254 474.6551;350.3651 477.728;344.4328 480.2443;338.4418 482.2292;332.4057 483.708;326.3381 484.7062;320.2524 485.2492;314.1623 485.3621;308.0811 485.0705;302.0225 484.3997;296 483.375;290.027 482.0218;284.1172 480.3654;278.284 478.4313;272.5409 476.2446;266.9016 473.831;261.3794 471.2155;255.988 468.4237;250.7408 465.4809;245.6514 462.4125;240.7333 459.2437;236 456;236 456"/><circle r="8" class="pw"/></g></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.88302;0.88457;0.88858;0.89012;1" values="0;0;1;1;0;0"/><circle cx="214" cy="446" r="27" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.10586;0.10741;0.11389;0.11543;1" values="0;0;1;1;0;0"/><rect x="742" y="366" width="182" height="32" rx="5" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.39969;0.40123;0.40772;0.40926;1" values="0;0;1;1;0;0"/><rect x="742" y="366" width="182" height="32" rx="5" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.40340;0.40494;0.41142;0.41296;1" values="0;0;1;1;0;0"/><rect x="342" y="508" width="582" height="36" rx="5" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.54969;0.55123;0.55772;0.55926;1" values="0;0;1;1;0;0"/><rect x="342" y="508" width="582" height="36" rx="5" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.81944;0.82099;0.82747;0.82901;1" values="0;0;1;1;0;0"/><rect x="342" y="508" width="582" height="36" rx="5" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.68735;0.68889;0.69537;0.69691;1" values="0;0;1;1;0;0"/><rect x="342" y="508" width="582" height="36" rx="5" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.81944;0.82099;0.83179;0.83333;1" values="0;0;1;1;0;0"/><text x="640" y="530" class="t" text-anchor="middle">空的：没有可读的数据</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.96759;0.96914;0.97377;0.97531;1" values="0;0;1;1;0;0"/><path class="cordhi" d="M470 412 V404 H324 V304 H300 V298" marker-end="url(#mo)"/><text x="480" y="407" class="t">wakeup(c)</text></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.00463;0.00617;0.01574;0.01728;1" values="0;0;1;1;0;0"/><rect x="10" y="152" width="1380" height="146" rx="10" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.01698;0.01852;0.02685;0.02840;1" values="0;0;1;1;0;0"/><rect x="330" y="312" width="606" height="338" rx="10" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.02809;0.02963;0.03796;0.03951;1" values="0;0;1;1;0;0"/><rect x="10" y="312" width="308" height="338" rx="10" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.03920;0.04074;0.04784;0.04938;1" values="0;0;1;1;0;0"/><rect x="956" y="312" width="434" height="92" rx="10" class="hi"/></g>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.04907;0.05062;0.05895;0.06049;1" values="0;0;1;1;0;0"/><rect x="330" y="664" width="1060" height="154" rx="10" class="hi"/></g>
+<text x="14" y="844" class="h">这条连接的每一个包</text>
+<text x="180" y="844" class="s">播放到哪个包，哪一行就亮。序号为了好算是编的，真实的起始序号由内核和电脑各自选。</text>
+<g class="c-gray"><rect x="14" y="856" width="1372" height="26" rx="4" class=""/></g>
+<text x="26" y="874" class="t"></text>
+<text x="70" y="874" class="t">方向</text>
+<text x="180" y="874" class="t">标志</text>
+<text x="268" y="874" class="t">seq</text>
+<text x="346" y="874" class="t">ack</text>
+<text x="420" y="874" class="t">数据</text>
+<text x="486" y="874" class="t">在谁身上处理或发送</text>
+<text x="700" y="874" class="t">第 1 格的变化</text>
+<text x="1010" y="874" class="t">叫醒谁</text>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.13086;0.13148;0.22531;0.22593;1" values="0;0;1;1;0;0"/><rect x="14" y="883" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="899" class="t">①</text>
+<text x="70" y="899" class="a">电脑 → xv6</text>
+<text x="180" y="899" class="mt">SYN</text>
+<text x="268" y="899" class="mt">1000</text>
+<text x="346" y="899" class="mt">-</text>
+<text x="420" y="899" class="mt">0</text>
+<text x="486" y="899" class="a">收包线程：tcp_rx</text>
+<text x="700" y="899" class="a">占用，SYN_RCVD，rcv_nxt = 1001</text>
+<text x="1010" y="899" class="a">没有人</text>
+<line class="rule" x1="14" y1="907" x2="1386" y2="907"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.22531;0.22593;0.26481;0.26543;1" values="0;0;1;1;0;0"/><rect x="14" y="908" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="924" class="t">②</text>
+<text x="70" y="924" class="a">xv6 → 电脑</text>
+<text x="180" y="924" class="mt">SYN|ACK</text>
+<text x="268" y="924" class="mt">5000</text>
+<text x="346" y="924" class="mt">1001</text>
+<text x="420" y="924" class="mt">0</text>
+<text x="486" y="924" class="a">同一次 tcp_rx</text>
+<text x="700" y="924" class="a">snd_nxt = 5001，启动重传定时器</text>
+<text x="1010" y="924" class="a">没有人</text>
+<line class="rule" x1="14" y1="932" x2="1386" y2="932"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.26667;0.26728;0.33272;0.33333;1" values="0;0;1;1;0;0"/><rect x="14" y="933" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="949" class="t">③</text>
+<text x="70" y="949" class="a">电脑 → xv6</text>
+<text x="180" y="949" class="mt">ACK</text>
+<text x="268" y="949" class="mt">1001</text>
+<text x="346" y="949" class="mt">5001</text>
+<text x="420" y="949" class="mt">0</text>
+<text x="486" y="949" class="a">收包线程：tcp_rx</text>
+<text x="700" y="949" class="a">ESTABLISHED，放进第 0 格的 acceptq</text>
+<text x="1010" y="949" class="a">门铃[0] → fd 3 → epollweb 去 accept</text>
+<line class="rule" x1="14" y1="957" x2="1386" y2="957"/>
+<g opacity="1"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.42099;0.42160;0.51667;0.51728;1" values="0;0;1;1;0;0"/><rect x="14" y="958" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="974" class="t">④</text>
+<text x="70" y="974" class="a">电脑 → xv6</text>
+<text x="180" y="974" class="mt">PSH|ACK</text>
+<text x="268" y="974" class="mt">1001</text>
+<text x="346" y="974" class="mt">5001</text>
+<text x="420" y="974" class="mt">78</text>
+<text x="486" y="974" class="a">收包线程：tcp_rx</text>
+<text x="700" y="974" class="a">rx[ ] 有 78 字节，rcv_nxt = 1079</text>
+<text x="1010" y="974" class="a">门铃[1] → fd 5 → epollweb 去 read</text>
+<line class="rule" x1="14" y1="982" x2="1386" y2="982"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.51667;0.51728;0.54877;0.54938;1" values="0;0;1;1;0;0"/><rect x="14" y="983" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="999" class="t">⑤</text>
+<text x="70" y="999" class="a">xv6 → 电脑</text>
+<text x="180" y="999" class="mt">ACK</text>
+<text x="268" y="999" class="mt">5001</text>
+<text x="346" y="999" class="mt">1079</text>
+<text x="420" y="999" class="mt">0</text>
+<text x="486" y="999" class="a">同一次 tcp_rx</text>
+<text x="700" y="999" class="a">不变</text>
+<text x="1010" y="999" class="a">没有人</text>
+<line class="rule" x1="14" y1="1007" x2="1386" y2="1007"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.63519;0.63580;0.66358;0.66420;1" values="0;0;1;1;0;0"/><rect x="14" y="1008" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="1024" class="t">⑥</text>
+<text x="70" y="1024" class="a">xv6 → 电脑</text>
+<text x="180" y="1024" class="mt">PSH|ACK</text>
+<text x="268" y="1024" class="mt">5001</text>
+<text x="346" y="1024" class="mt">1079</text>
+<text x="420" y="1024" class="mt">89</text>
+<text x="486" y="1024" class="a">epollweb：第一次 write</text>
+<text x="700" y="1024" class="a">tx[ ] = 89，snd_nxt = 5090，启动定时器</text>
+<text x="1010" y="1024" class="a">没有人需要醒</text>
+<line class="rule" x1="14" y1="1032" x2="1386" y2="1032"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.66358;0.66420;0.70309;0.70370;1" values="0;0;1;1;0;0"/><rect x="14" y="1033" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="1049" class="t">⑦</text>
+<text x="70" y="1049" class="a">xv6 → 电脑</text>
+<text x="180" y="1049" class="mt">PSH|ACK</text>
+<text x="268" y="1049" class="mt">5090</text>
+<text x="346" y="1049" class="mt">1079</text>
+<text x="420" y="1049" class="mt">101</text>
+<text x="486" y="1049" class="a">epollweb：第二次 write</text>
+<text x="700" y="1049" class="a">tx[ ] = 190，snd_nxt = 5191</text>
+<text x="1010" y="1049" class="a">没有人需要醒</text>
+<line class="rule" x1="14" y1="1057" x2="1386" y2="1057"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.70494;0.70556;0.77099;0.77160;1" values="0;0;1;1;0;0"/><rect x="14" y="1058" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="1074" class="t">重发</text>
+<text x="70" y="1074" class="a">xv6 → 电脑</text>
+<text x="180" y="1074" class="mt">PSH|ACK</text>
+<text x="268" y="1074" class="mt">5001</text>
+<text x="346" y="1074" class="mt">1079</text>
+<text x="420" y="1074" class="mt">190</text>
+<text x="486" y="1074" class="a">重传线程：net_tcp_tick（只在丢包时）</text>
+<text x="700" y="1074" class="a">tx_retries + 1，重新计时</text>
+<text x="1010" y="1074" class="a">没有人</text>
+<line class="rule" x1="14" y1="1082" x2="1386" y2="1082"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.77284;0.77346;0.84506;0.84568;1" values="0;0;1;1;0;0"/><rect x="14" y="1083" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="1099" class="t">⑧</text>
+<text x="70" y="1099" class="a">电脑 → xv6</text>
+<text x="180" y="1099" class="mt">ACK</text>
+<text x="268" y="1099" class="mt">1079</text>
+<text x="346" y="1099" class="mt">5191</text>
+<text x="420" y="1099" class="mt">0</text>
+<text x="486" y="1099" class="a">收包线程：tcp_rx</text>
+<text x="700" y="1099" class="a">tx[ ] 清空，定时器取消</text>
+<text x="1010" y="1099" class="a">门铃[1] → epollweb 白醒一次</text>
+<line class="rule" x1="14" y1="1107" x2="1386" y2="1107"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.84691;0.84753;0.87716;0.87778;1" values="0;0;1;1;0;0"/><rect x="14" y="1108" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="1124" class="t">⑨</text>
+<text x="70" y="1124" class="a">电脑 → xv6</text>
+<text x="180" y="1124" class="mt">FIN|ACK</text>
+<text x="268" y="1124" class="mt">1079</text>
+<text x="346" y="1124" class="mt">5191</text>
+<text x="420" y="1124" class="mt">0</text>
+<text x="486" y="1124" class="a">收包线程：tcp_rx</text>
+<text x="700" y="1124" class="a">CLOSE_WAIT，rcv_nxt = 1080</text>
+<text x="1010" y="1124" class="a">门铃[1] → fd 5 → read 得到 0</text>
+<line class="rule" x1="14" y1="1132" x2="1386" y2="1132"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.87716;0.87778;0.91296;0.91358;1" values="0;0;1;1;0;0"/><rect x="14" y="1133" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="1149" class="t">⑩</text>
+<text x="70" y="1149" class="a">xv6 → 电脑</text>
+<text x="180" y="1149" class="mt">ACK</text>
+<text x="268" y="1149" class="mt">5191</text>
+<text x="346" y="1149" class="mt">1080</text>
+<text x="420" y="1149" class="mt">0</text>
+<text x="486" y="1149" class="a">同一次 tcp_rx</text>
+<text x="700" y="1149" class="a">不变</text>
+<text x="1010" y="1149" class="a">没有人</text>
+<line class="rule" x1="14" y1="1157" x2="1386" y2="1157"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.94136;0.94198;0.95123;0.95185;1" values="0;0;1;1;0;0"/><rect x="14" y="1158" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="1174" class="t">⑪</text>
+<text x="70" y="1174" class="a">xv6 → 电脑</text>
+<text x="180" y="1174" class="mt">FIN|ACK</text>
+<text x="268" y="1174" class="mt">5191</text>
+<text x="346" y="1174" class="mt">1080</text>
+<text x="420" y="1174" class="mt">0</text>
+<text x="486" y="1174" class="a">epollweb：close</text>
+<text x="700" y="1174" class="a">snd_nxt = 5192，启动定时器</text>
+<text x="1010" y="1174" class="a">epollweb 自己睡在 close 里</text>
+<line class="rule" x1="14" y1="1182" x2="1386" y2="1182"/>
+<g opacity="0"><animate attributeName="opacity" dur="162s" repeatCount="indefinite" keyTimes="0;0.95123;0.95185;0.98457;0.98519;1" values="0;0;1;1;0;0"/><rect x="14" y="1183" width="1372" height="23" rx="3" class="fill"/></g>
+<text x="26" y="1199" class="t">⑫</text>
+<text x="70" y="1199" class="a">电脑 → xv6</text>
+<text x="180" y="1199" class="mt">ACK</text>
+<text x="268" y="1199" class="mt">1080</text>
+<text x="346" y="1199" class="mt">5192</text>
+<text x="420" y="1199" class="mt">0</text>
+<text x="486" y="1199" class="a">收包线程：tcp_rx</text>
+<text x="700" y="1199" class="a">CLOSED，这一格可以再用</text>
+<text x="1010" y="1199" class="a">wakeup(c) → close 返回</text>
+<line class="rule" x1="14" y1="1207" x2="1386" y2="1207"/>
+<text x="14" y="1229" class="n">⑧ 也可能分成两个包，分别确认 ⑥ 和 ⑦。QEMU 里没有 Wi-Fi 芯片和 SDIO，换成 USB 网卡 usbnet，从 net_rx_dev 往上完全相同。</text>
+<g id="ctl" style="display:none"><g class="btn" id="prev"><rect x="1160" y="24" width="64" height="26" rx="5" class=""/><text x="1192.0" y="41" class="" text-anchor="middle">上一步</text></g><g class="btn" id="play"><rect x="1230" y="24" width="64" height="26" rx="5" class=""/><text x="1262.0" y="41" class="" text-anchor="middle">暂停</text></g><g class="btn" id="next"><rect x="1300" y="24" width="64" height="26" rx="5" class=""/><text x="1332.0" y="41" class="" text-anchor="middle">下一步</text></g></g>
+<script><![CDATA[
+(function(){
+var s=document.documentElement;if(!s.setCurrentTime)return;
+var st=[0, 10, 21, 32, 43, 54, 68, 79, 89, 100, 114, 125, 137, 148],T=162,g=function(i){return document.getElementById(i)},lab=g('play').querySelector('text');
+g('ctl').style.display='';
+function now(){return s.getCurrentTime()%T}
+function cur(){var t=now(),k=0;for(var i=0;i<st.length;i++)if(t>=st[i]-0.01)k=i;return k}
+function go(k){s.setCurrentTime(st[(k+st.length)%st.length]+0.3)}
+function toggle(){if(s.animationsPaused()){s.unpauseAnimations();lab.textContent='暂停'}else{s.pauseAnimations();lab.textContent='继续'}}
+g('prev').addEventListener('click',function(){go(cur()-1)});
+g('next').addEventListener('click',function(){go(cur()+1)});
+g('play').addEventListener('click',toggle);
+var q=document.querySelectorAll('.tabg');
+for(var i=0;i<q.length;i++)(function(e){e.addEventListener('click',function(){go(+e.getAttribute('data-scene'))})})(q[i]);
+document.addEventListener('keydown',function(e){if(e.key==='ArrowLeft')go(cur()-1);else if(e.key==='ArrowRight')go(cur()+1);else if(e.key===' '){e.preventDefault();toggle()}});
+if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)toggle();
+})();
+]]></script>
+</svg>

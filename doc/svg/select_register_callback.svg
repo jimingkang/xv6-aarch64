@@ -1,0 +1,313 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1529" role="img"><title>select() / poll()：回调是怎么登记的，文件是怎么把等待队列交出来的</title><desc>四节。第一节是三条泳道的调用链：sys_select 把 __pollwait 写在纸条 pwq.pt.qproc 上，从 0 号数到 nfds 减 1，位是 1 的 fd 带着纸条调 filepoll；文件层经 socket_poll 把纸条递给网络层的 net_tcp_poll；net_tcp_poll 调 poll_wait 交出自己的等待队列 tcp_pollwq；poll_wait 照纸条调 __pollwait；__pollwait 取一个 entry，写上 func 等于 pollwake、private 等于 pwq，用 add_wait_queue 挂到队列上；回到 sys_select 把纸条置 0 然后睡下。第二节是挂上前后内存的样子：队列表头在网络层的数组里，entry 在进程的内核栈上。第三节说明队列属于文件：同一条 tcp_pollwq 上可以同时挂着 select 的 entry、poll 的 entry 和 epoll 的登记项。第四节是唤醒路径 wake_up_poll、pollwake、wakeup，以及 select、poll、epoll 三者纸条上的函数和 entry 的对比表。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.pcall{fill:none;stroke:#534AB7;stroke-width:1.6}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+.pk{fill:none;stroke:#444441;stroke-width:1.6}
+.bb{fill:#D85A5A}.br{fill:#3B8F5A}.bw{fill:#C2680A}
+.fl{font-family:var(--font-mono);font-size:12.5px;font-weight:600;fill:var(--text-primary)}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.pcall{stroke:#AFA9EC}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.pk{stroke:#D3D1C7}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+.w{font-size:11.5px;font-weight:600;fill:#B35C00}
+.cur{fill:#F2B25C;opacity:.4}
+@media (prefers-color-scheme:dark){.w{fill:#EF9F27}.cur{fill:#8a5310}}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="apk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+<marker id="apur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7F77DD"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1400" height="1529"/>
+<text x="14" y="34" class="k" xml:space="preserve">select() / poll()：回调是怎么登记的，文件是怎么把等待队列交出来的</text>
+<text x="14" y="58" class="s" xml:space="preserve">例子：selectweb 调 select(5, &amp;rfds, &amp;wfds, 0, 0)，rfds 的第 3、4 位是 1。fd 4 是和 curl 的连接，它在网络层是第 1 条连接，等待队列是 tcp_pollwq[1]。poll() 走的是同一条路。</text>
+<text x="14" y="92" class="h" xml:space="preserve">一、调用链：select 写一张纸条递下去，网络层交出自己的队列，再照纸条把 entry 挂上</text>
+<g class="c-white"><rect x="14" y="106" width="452" height="528" rx="8" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="14" y="106" width="452" height="28" rx="8" stroke-width="0.8"/></g>
+<text x="26" y="125" class="h" xml:space="preserve">select / poll</text>
+<text x="454" y="125" class="n" text-anchor="end" xml:space="preserve">kernel/fs/poll.c　有 entry，不知道队列在哪</text>
+<g class="c-white"><rect x="482" y="106" width="368" height="528" rx="8" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="482" y="106" width="368" height="28" rx="8" stroke-width="0.8"/></g>
+<text x="494" y="125" class="h" xml:space="preserve">文件层和等待队列</text>
+<text x="838" y="125" class="n" text-anchor="end" xml:space="preserve">file.c、sysfile.c、wait.h　只管传话</text>
+<g class="c-white"><rect x="866" y="106" width="520" height="528" rx="8" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="866" y="106" width="520" height="28" rx="8" stroke-width="0.8"/></g>
+<text x="878" y="125" class="h" xml:space="preserve">网络层</text>
+<text x="1374" y="125" class="n" text-anchor="end" xml:space="preserve">kernel/net/net.c　有队列，不知道谁要等</text>
+<g class="c-teal"><rect x="26" y="146" width="428" height="74" rx="6" stroke-width="0.8"/></g>
+<text x="36" y="167" class="t" xml:space="preserve">①</text>
+<text x="56" y="167" class="f" xml:space="preserve">sys_select</text>
+<text x="444" y="167" class="n" text-anchor="end" xml:space="preserve">poll.c:344</text>
+<text x="38" y="188" class="c" xml:space="preserve">pwq.entries = entries;      // 空的 entry，在内核栈上</text>
+<text x="38" y="205" class="c" xml:space="preserve">pwq.pt.qproc = __pollwait;  // 回调一，写在纸条上</text>
+<text x="38" y="210" class="n" xml:space="preserve"></text>
+<g class="c-teal"><rect x="26" y="236" width="428" height="124" rx="6" stroke-width="0.8"/></g>
+<text x="36" y="257" class="t" xml:space="preserve">②</text>
+<text x="56" y="257" class="f" xml:space="preserve">sys_select：从 0 号数到 nfds − 1</text>
+<text x="444" y="257" class="n" text-anchor="end" xml:space="preserve">poll.c:369</text>
+<text x="38" y="278" class="c" xml:space="preserve">for(fd = 0; fd &lt; nfds; fd++){</text>
+<text x="38" y="295" class="c" xml:space="preserve">  if((all &amp; bit) == 0) continue;   // 位是 0：跳过</text>
+<text x="38" y="312" class="c" xml:space="preserve">  revents = filepoll(files[i++], events, pt);</text>
+<text x="38" y="329" class="c" xml:space="preserve">}</text>
+<text x="38" y="350" class="w" xml:space="preserve">位是 1 的 fd：带着纸条 pt（= &amp;pwq.pt）去问它的文件</text>
+<rect x="32" y="300" width="416" height="17" rx="3" class="cur"/>
+<g class="c-gray"><rect x="494" y="236" width="344" height="124" rx="6" stroke-width="0.8"/></g>
+<text x="504" y="257" class="t" xml:space="preserve">③</text>
+<text x="524" y="257" class="f" xml:space="preserve">filepoll → socket_poll</text>
+<text x="828" y="257" class="n" text-anchor="end" xml:space="preserve">file.c:314、sysfile.c:78</text>
+<text x="506" y="278" class="c" xml:space="preserve">f-&gt;f_op-&gt;poll(f, events, pt)</text>
+<text x="506" y="295" class="c" xml:space="preserve"></text>
+<text x="506" y="312" class="c" xml:space="preserve">net_tcp_poll(f-&gt;socket, events, f, pt)</text>
+<text x="506" y="350" class="a" xml:space="preserve">不看纸条，原样往下递</text>
+<text x="506" y="295" class="n" xml:space="preserve">socket 文件的 .poll 是 socket_poll：</text>
+<g class="c-blue"><rect x="878" y="236" width="496" height="124" rx="6" stroke-width="0.8"/></g>
+<text x="888" y="257" class="t" xml:space="preserve">④</text>
+<text x="908" y="257" class="f" xml:space="preserve">net_tcp_poll</text>
+<text x="1364" y="257" class="n" text-anchor="end" xml:space="preserve">net.c:1492</text>
+<text x="890" y="278" class="c" xml:space="preserve">c = tcp_handle(handle);</text>
+<text x="890" y="295" class="c" xml:space="preserve">poll_wait(f, &amp;tcp_pollwq[c - tcp_connections], pt);</text>
+<text x="890" y="350" class="w" xml:space="preserve">只有这里知道 fd 4 是第 1 条连接：把自己的等待队列交出来</text>
+<rect x="884" y="283" width="484" height="17" rx="3" class="cur"/>
+<text x="1362" y="295" class="n" text-anchor="end" xml:space="preserve">net.c:1499</text>
+<g class="c-gray"><rect x="494" y="400" width="344" height="90" rx="6" stroke-width="0.8"/></g>
+<text x="504" y="421" class="t" xml:space="preserve">⑤</text>
+<text x="524" y="421" class="f" xml:space="preserve">poll_wait(f, wq, pt)</text>
+<text x="828" y="421" class="n" text-anchor="end" xml:space="preserve">wait.h:54</text>
+<text x="506" y="442" class="c" xml:space="preserve">if(pt &amp;&amp; pt-&gt;qproc &amp;&amp; wq)</text>
+<text x="506" y="459" class="c" xml:space="preserve">  pt-&gt;qproc(f, wq, pt);</text>
+<text x="506" y="480" class="a" xml:space="preserve">照纸条办：调纸条上写的那个函数</text>
+<g class="c-purple"><rect x="26" y="400" width="428" height="128" rx="6" stroke-width="0.8"/></g>
+<text x="36" y="421" class="t" xml:space="preserve">⑥</text>
+<text x="56" y="421" class="f" xml:space="preserve">__pollwait(f, wq, pt)</text>
+<text x="444" y="421" class="n" text-anchor="end" xml:space="preserve">poll.c:123</text>
+<text x="38" y="442" class="c" xml:space="preserve">pwq = (struct poll_wqueues*)pt;   // 纸条转回 pwq</text>
+<text x="38" y="459" class="c" xml:space="preserve">e = &amp;pwq-&gt;entries[pwq-&gt;nentries++];</text>
+<text x="38" y="476" class="c" xml:space="preserve">e-&gt;func = pollwake;  e-&gt;private = pwq;   // 回调二</text>
+<text x="38" y="493" class="c" xml:space="preserve">add_wait_queue(wq, e);</text>
+<text x="38" y="518" class="w" xml:space="preserve">entry 和队列在这里碰面：写上回调二，挂上</text>
+<rect x="32" y="464" width="416" height="34" rx="3" class="cur"/>
+<g class="c-white"><rect x="878" y="400" width="496" height="90" rx="6" stroke-width="0.8"/></g>
+<text x="890" y="421" class="t" xml:space="preserve">poll_wait 返回以后</text>
+<text x="890" y="443" class="a" xml:space="preserve">net_tcp_poll 接着看连接现在的状态（有没有数据、能不能写、断了没有），</text>
+<text x="890" y="462" class="a" xml:space="preserve">把结果返回。所以 .poll 一次做两件事：让人挂上，再报告现在有没有事。</text>
+<text x="890" y="481" class="n" xml:space="preserve">交出来的是“等待队列”，不是调度器的运行队列：上面挂的是 entry，不是进程</text>
+<g class="c-teal"><rect x="26" y="550" width="428" height="72" rx="6" stroke-width="0.8"/></g>
+<text x="36" y="571" class="t" xml:space="preserve">⑦</text>
+<text x="56" y="571" class="f" xml:space="preserve">回到 sys_select</text>
+<text x="444" y="571" class="n" text-anchor="end" xml:space="preserve">poll.c:381、396</text>
+<text x="38" y="592" class="c" xml:space="preserve">pt = 0;   …   sleep(&amp;pwq, &amp;pwq.lock);</text>
+<text x="38" y="612" class="n" xml:space="preserve"></text>
+<text x="38" y="612" class="n" xml:space="preserve">都挂过了：纸条收起来，以后再问只问不挂。没有一个有事 → 睡在 &amp;pwq 上</text>
+<g class="c-amber"><rect x="494" y="502" width="880" height="120" rx="6" stroke-width="0.8"/></g>
+<text x="506" y="523" class="t" xml:space="preserve">纸条：struct poll_table，它是 struct poll_wqueues pwq 的第一个成员</text>
+<text x="1362" y="523" class="n" text-anchor="end" xml:space="preserve">poll.c:83。在 sys_select 的内核栈上，返回就没了</text>
+<text x="506" y="547" class="c" xml:space="preserve">struct poll_table pt;              // pt.qproc = __pollwait</text>
+<text x="964" y="547" class="a" xml:space="preserve">回调一：文件交出队列时调。现在就调</text>
+<text x="506" y="567" class="c" xml:space="preserve">struct wait_queue_entry *entries;  // 每个 fd 用一个</text>
+<text x="964" y="567" class="a" xml:space="preserve">回调二 pollwake 写在每个 entry 的 func 里。以后有事才调</text>
+<text x="506" y="587" class="c" xml:space="preserve">int nentries, triggered;</text>
+<text x="964" y="587" class="a" xml:space="preserve">挂出去几个；有人按过门铃没有</text>
+<text x="506" y="610" class="n" xml:space="preserve">文件层和网络层只把纸条当 struct poll_table* 传，不知道它后面连着 pwq。__pollwait 知道，所以能转回来。select 和 poll 用的是同一个 pwq、同一个 __pollwait。</text>
+<path d="M240 220 V234" class="call" marker-end="url(#ablue)"/>
+<path d="M454 298 H492" class="call" marker-end="url(#ablue)"/>
+<path d="M838 298 H876" class="call" marker-end="url(#ablue)"/>
+<path d="M938 360 V382 H666 V398" class="call" marker-end="url(#ablue)"/>
+<text x="842" y="376" class="w" text-anchor="middle" xml:space="preserve">带着队列的地址 &amp;tcp_pollwq[1]</text>
+<path d="M494 445 H456" class="pcall" marker-end="url(#apur)"/>
+<path d="M240 528 V548" class="loop" marker-end="url(#agray)"/>
+<text x="250" y="544" class="n" xml:space="preserve">一层一层返回</text>
+<text x="474" y="290" class="n" text-anchor="middle" xml:space="preserve">纸条</text>
+<text x="858" y="290" class="n" text-anchor="middle" xml:space="preserve">纸条</text>
+<text x="474" y="437" class="n" text-anchor="middle" xml:space="preserve">回调一</text>
+<text x="14" y="672" class="h" xml:space="preserve">二、第 ⑥ 步前后，内存里的样子</text>
+<g class="c-white"><rect x="14" y="686" width="678" height="272" rx="8" stroke-width="0.8"/></g>
+<text x="26" y="708" class="t" xml:space="preserve">挂上之前</text>
+<text x="90" y="708" class="s" xml:space="preserve">第 ⑤ 步刚调到 __pollwait，还没做</text>
+<g class="c-blue"><rect x="28" y="750" width="170" height="92" rx="6" stroke-width="0.8"/></g>
+<text x="38" y="770" class="f" xml:space="preserve">tcp_pollwq[1]</text>
+<text x="38" y="788" class="n" xml:space="preserve">第 1 条连接的等待队列</text>
+<g class="c-white"><rect x="38" y="796" width="150" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="44" y="809" class="m" xml:space="preserve">lock</text>
+<g class="c-white"><rect x="38" y="818" width="150" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="44" y="831" class="m" xml:space="preserve">list</text>
+<text x="182" y="831" class="n" text-anchor="end" xml:space="preserve">空：指向自己</text>
+<text x="28" y="862" class="n" xml:space="preserve">在 net.c 的全局数组里（net.c:118）</text>
+<text x="28" y="878" class="n" xml:space="preserve">开机时就有，一直都在</text>
+<g class="c-purple"><rect x="304" y="722" width="374" height="196" rx="6" stroke-width="0.8"/></g>
+<text x="314" y="742" class="t" xml:space="preserve">selectweb 的内核栈：这一次 select() 调用</text>
+<text x="668" y="742" class="n" text-anchor="end" xml:space="preserve">poll.c:298</text>
+<text x="316" y="764" class="m" xml:space="preserve">pwq.pt.qproc = __pollwait</text>
+<text x="668" y="764" class="n" text-anchor="end" xml:space="preserve">纸条（第 ① 步写的）</text>
+<text x="316" y="782" class="m" xml:space="preserve">pwq.nentries = 1    pwq.triggered = 0</text>
+<g class="c-white"><rect x="312" y="790" width="358" height="96" rx="4" stroke-width="0.8"/></g>
+<text x="320" y="807" class="t" xml:space="preserve">entries[1]</text>
+<text x="662" y="807" class="n" text-anchor="end" xml:space="preserve">还没用：里面是栈上原来的内容</text>
+<text x="328" y="825" class="m" xml:space="preserve">func    = ?</text>
+<text x="662" y="825" class="n" text-anchor="end" xml:space="preserve"></text>
+<text x="328" y="842" class="m" xml:space="preserve">private = ?</text>
+<text x="662" y="842" class="n" text-anchor="end" xml:space="preserve"></text>
+<text x="328" y="859" class="m" xml:space="preserve">head    = ?</text>
+<text x="662" y="859" class="n" text-anchor="end" xml:space="preserve"></text>
+<text x="328" y="876" class="m" xml:space="preserve">link    = ?</text>
+<text x="662" y="876" class="n" text-anchor="end" xml:space="preserve">还没接</text>
+<text x="316" y="906" class="m" xml:space="preserve">entries[0]</text>
+<text x="396" y="906" class="a" xml:space="preserve">fd 3 的，刚才已经挂在 tcp_pollwq[0] 上</text>
+<text x="253" y="800" class="s" xml:space="preserve">还没有</text>
+<text x="253" y="818" class="s" xml:space="preserve">连线</text>
+<text x="26" y="926" class="a" xml:space="preserve">队列在网络层的数组里；entry 在 selectweb 的内核栈上，还没有用到。两边互相不认识。</text>
+<text x="26" y="945" class="a" xml:space="preserve">和 epoll 不同：epoll 的登记项是 kmalloc 的、回调早就写好；这里的 entry 在栈上，到这一步才写。</text>
+<g class="c-white"><rect x="708" y="686" width="678" height="272" rx="8" stroke-width="0.8"/></g>
+<text x="720" y="708" class="t" xml:space="preserve">挂上之后</text>
+<text x="784" y="708" class="s" xml:space="preserve">第 ⑥ 步做完</text>
+<g class="c-blue"><rect x="722" y="750" width="170" height="92" rx="6" stroke-width="0.8"/></g>
+<text x="732" y="770" class="f" xml:space="preserve">tcp_pollwq[1]</text>
+<text x="732" y="788" class="n" xml:space="preserve">第 1 条连接的等待队列</text>
+<g class="c-white"><rect x="732" y="796" width="150" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="738" y="809" class="m" xml:space="preserve">lock</text>
+<g class="c-white"><rect x="732" y="818" width="150" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="738" y="831" class="m" xml:space="preserve">list</text>
+<text x="876" y="831" class="w" text-anchor="end" xml:space="preserve">→ entries[1].link</text>
+<text x="722" y="862" class="n" xml:space="preserve">在 net.c 的全局数组里（net.c:118）</text>
+<text x="722" y="878" class="n" xml:space="preserve">开机时就有，一直都在</text>
+<g class="c-purple"><rect x="998" y="722" width="374" height="196" rx="6" stroke-width="0.8"/></g>
+<text x="1008" y="742" class="t" xml:space="preserve">selectweb 的内核栈：这一次 select() 调用</text>
+<text x="1362" y="742" class="n" text-anchor="end" xml:space="preserve">poll.c:298</text>
+<text x="1010" y="764" class="m" xml:space="preserve">pwq.pt.qproc = __pollwait</text>
+<text x="1362" y="764" class="n" text-anchor="end" xml:space="preserve">纸条（第 ① 步写的）</text>
+<text x="1010" y="782" class="m" xml:space="preserve">pwq.nentries = 2    pwq.triggered = 0</text>
+<g class="c-white"><rect x="1006" y="790" width="358" height="96" rx="4" stroke-width="0.8"/></g>
+<text x="1014" y="807" class="t" xml:space="preserve">entries[1]</text>
+<text x="1356" y="807" class="n" text-anchor="end" xml:space="preserve">给 fd 4 用的那一个</text>
+<rect x="1009" y="812" width="352" height="70" rx="3" class="cur"/>
+<text x="1022" y="825" class="m" xml:space="preserve">func    = pollwake</text>
+<text x="1356" y="825" class="n" text-anchor="end" xml:space="preserve">有事时调谁（回调二）</text>
+<text x="1022" y="842" class="m" xml:space="preserve">private = &amp;pwq</text>
+<text x="1356" y="842" class="n" text-anchor="end" xml:space="preserve">指回这一次调用</text>
+<text x="1022" y="859" class="m" xml:space="preserve">head    = &amp;tcp_pollwq[1]</text>
+<text x="1356" y="859" class="n" text-anchor="end" xml:space="preserve">指回表头</text>
+<text x="1022" y="876" class="m" xml:space="preserve">link</text>
+<text x="1356" y="876" class="n" text-anchor="end" xml:space="preserve">接在队列的表尾</text>
+<text x="1010" y="906" class="m" xml:space="preserve">entries[0]</text>
+<text x="1090" y="906" class="a" xml:space="preserve">fd 3 的，刚才已经挂在 tcp_pollwq[0] 上</text>
+<path d="M892 827 H928 V876 H1004" class="wake" marker-end="url(#aamber)"/>
+<path d="M1006 859 H962 V770 H894" class="loop" marker-end="url(#agray)"/>
+<text x="720" y="926" class="a" xml:space="preserve">__pollwait 一口气做三件事：写 func、写 private、add_wait_queue 接上链表（poll.c:133 到 135）。</text>
+<text x="720" y="945" class="a" xml:space="preserve">private 指回 pwq：以后门铃响了，pollwake 靠它知道该叫醒哪一次调用。</text>
+<text x="14" y="996" class="h" xml:space="preserve">三、队列是文件的，不是 select 的：select、poll、epoll 挂的是同一条 tcp_pollwq[1]</text>
+<g class="c-white"><rect x="14" y="1010" width="1372" height="176" rx="8" stroke-width="0.8"/></g>
+<text x="26" y="1032" class="s" xml:space="preserve">假设同一条连接同时被三处关心（一般不会这样用，只为说明队列是共用的）：</text>
+<g class="c-blue"><rect x="30" y="1050" width="170" height="84" rx="6" stroke-width="0.8"/></g>
+<text x="40" y="1070" class="f" xml:space="preserve">tcp_pollwq[1]</text>
+<text x="40" y="1088" class="n" xml:space="preserve">网络层交出来的就是它</text>
+<g class="c-white"><rect x="40" y="1100" width="150" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="46" y="1115" class="m" xml:space="preserve">list</text>
+<g class="c-purple"><rect x="260" y="1050" width="350" height="84" rx="6" stroke-width="0.8"/></g>
+<text x="270" y="1070" class="t" xml:space="preserve">进程 A 的 select()</text>
+<text x="270" y="1088" class="n" xml:space="preserve">entries[1]，在 A 的内核栈上</text>
+<text x="270" y="1108" class="m" xml:space="preserve">func = pollwake</text>
+<text x="270" y="1125" class="m" xml:space="preserve">private = A 的 pwq</text>
+<path d="M200 1092 H258" class="wake" marker-end="url(#aamber)"/>
+<g class="c-purple"><rect x="644" y="1050" width="350" height="84" rx="6" stroke-width="0.8"/></g>
+<text x="654" y="1070" class="t" xml:space="preserve">进程 B 的 poll()</text>
+<text x="654" y="1088" class="n" xml:space="preserve">entries[0]，在 B 的内核栈上</text>
+<text x="654" y="1108" class="m" xml:space="preserve">func = pollwake</text>
+<text x="654" y="1125" class="m" xml:space="preserve">private = B 的 pwq</text>
+<path d="M610 1092 H642" class="wake" marker-end="url(#aamber)"/>
+<g class="c-teal"><rect x="1028" y="1050" width="350" height="84" rx="6" stroke-width="0.8"/></g>
+<text x="1038" y="1070" class="t" xml:space="preserve">epoll 实例里 fd 4 的登记项</text>
+<text x="1038" y="1088" class="n" xml:space="preserve">it-&gt;wait，在 kmalloc 的 epitem 里</text>
+<text x="1038" y="1108" class="m" xml:space="preserve">func = ep_poll_callback</text>
+<text x="1038" y="1125" class="m" xml:space="preserve">private = it</text>
+<path d="M994 1092 H1026" class="wake" marker-end="url(#aamber)"/>
+<text x="26" y="1156" class="a" xml:space="preserve">wake_up_poll(&amp;tcp_pollwq[1]) 顺着链表，把每一项的 func 调一遍：A 和 B 被叫醒，登记项进 epoll 的就绪链表。网络层不知道、也不关心挂的是谁。</text>
+<text x="26" y="1175" class="a" xml:space="preserve">别的文件交出别的队列：管道是 pi-&gt;pollwq（pipe.c:201），键盘是 dev-&gt;pollwq（input.c:186）。select 这边一行也不用改，它拿到的只是一个 struct wait_queue_head *wq。</text>
+<text x="14" y="1224" class="h" xml:space="preserve">四、挂上以后：数据到了，顺着这条线叫醒 select</text>
+<g class="c-blue"><rect x="14" y="1238" width="250" height="52" rx="6" stroke-width="0.8"/></g>
+<text x="24" y="1257" class="a" xml:space="preserve">收包线程：tcp_wake_poll</text>
+<text x="254" y="1257" class="n" text-anchor="end" xml:space="preserve">net.c:124</text>
+<text x="24" y="1278" class="c" xml:space="preserve">wake_up_poll(&amp;tcp_pollwq[1])</text>
+<path d="M264 1264 H304" class="wake" marker-end="url(#aamber)"/>
+<g class="c-gray"><rect x="306" y="1238" width="190" height="52" rx="6" stroke-width="0.8"/></g>
+<text x="316" y="1257" class="a" xml:space="preserve">顺着链表，对每一项</text>
+<text x="486" y="1257" class="n" text-anchor="end" xml:space="preserve">poll.c:70</text>
+<text x="316" y="1278" class="c" xml:space="preserve">e-&gt;func(e)</text>
+<path d="M496 1264 H536" class="wake" marker-end="url(#aamber)"/>
+<g class="c-purple"><rect x="538" y="1238" width="190" height="52" rx="6" stroke-width="0.8"/></g>
+<text x="548" y="1257" class="a" xml:space="preserve">就是回调二</text>
+<text x="718" y="1257" class="n" text-anchor="end" xml:space="preserve">poll.c:117</text>
+<text x="548" y="1278" class="c" xml:space="preserve">pollwake(e)</text>
+<path d="M728 1264 H768" class="wake" marker-end="url(#aamber)"/>
+<g class="c-purple"><rect x="770" y="1238" width="280" height="52" rx="6" stroke-width="0.8"/></g>
+<text x="780" y="1257" class="a" xml:space="preserve">靠 private 找回这次调用</text>
+<text x="1040" y="1257" class="n" text-anchor="end" xml:space="preserve">poll.c:111</text>
+<text x="780" y="1278" class="c" xml:space="preserve">pwq = e-&gt;private;  triggered = 1;</text>
+<path d="M1050 1264 H1090" class="wake" marker-end="url(#aamber)"/>
+<g class="c-teal"><rect x="1092" y="1238" width="294" height="52" rx="6" stroke-width="0.8"/></g>
+<text x="1102" y="1257" class="a" xml:space="preserve">叫醒睡在 &amp;pwq 上的进程</text>
+<text x="1376" y="1257" class="n" text-anchor="end" xml:space="preserve">poll.c:112</text>
+<text x="1102" y="1278" class="c" xml:space="preserve">wakeup(pwq)</text>
+<text x="14" y="1314" class="p" xml:space="preserve">pollwake 只记“有人响过”，不记是哪个 fd。所以 select 醒来要从 0 号再数一遍（这次 pt = 0，只问不挂），把有事的位写进结果位图。</text>
+<text x="14" y="1336" class="p" xml:space="preserve">返回之前 remove_wait_queue 把 entry 全部摘下（poll.c:403）：entry 在内核栈上，函数一返回这块内存就没了，不摘就成了野指针。</text>
+<g class="c-gray"><rect x="14" y="1354" width="1372" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="26" y="1372" class="t" xml:space="preserve">同一条路，纸条不同</text>
+<text x="184" y="1372" class="t" xml:space="preserve">纸条上的 qproc（回调一）</text>
+<text x="534" y="1372" class="t" xml:space="preserve">挂到队列上的 entry，和它的 func（回调二）</text>
+<text x="944" y="1372" class="t" xml:space="preserve">entry 放在哪，挂多久</text>
+<text x="26" y="1398" class="t" xml:space="preserve">select()</text>
+<text x="184" y="1398" class="a" xml:space="preserve">__pollwait，poll.c:344 写上</text>
+<text x="534" y="1398" class="a" xml:space="preserve">pwq.entries[i]，func = pollwake</text>
+<text x="944" y="1398" class="a" xml:space="preserve">内核栈上；到这一次 select() 返回</text>
+<line x1="14" y1="1407" x2="1386" y2="1407" class="rule"/>
+<text x="26" y="1425" class="t" xml:space="preserve">poll()</text>
+<text x="184" y="1425" class="a" xml:space="preserve">__pollwait，poll.c:214 写上</text>
+<text x="534" y="1425" class="a" xml:space="preserve">pwq.entries[i]，func = pollwake</text>
+<text x="944" y="1425" class="a" xml:space="preserve">内核栈上；到这一次 poll() 返回</text>
+<line x1="14" y1="1434" x2="1386" y2="1434" class="rule"/>
+<text x="26" y="1452" class="t" xml:space="preserve">epoll_ctl(ADD)</text>
+<text x="184" y="1452" class="a" xml:space="preserve">ep_ptable_queue_proc，epoll.c:235 写上</text>
+<text x="534" y="1452" class="a" xml:space="preserve">登记项里的 it-&gt;wait，func = ep_poll_callback（epoll.c:197）</text>
+<text x="944" y="1452" class="a" xml:space="preserve">kmalloc 的登记项里；一直到 EPOLL_CTL_DEL 或关闭文件</text>
+<line x1="14" y1="1461" x2="1386" y2="1461" class="rule"/>
+<text x="14" y="1487" class="p" xml:space="preserve">回调一不是“默认的”：谁来问文件，谁就在纸条上写自己的函数。select 和 poll 写 __pollwait，epoll 写 ep_ptable_queue_proc；只想问一下、不想挂的，纸条传 0。</text>
+<text x="14" y="1509" class="p" xml:space="preserve">select 和 poll 的区别只在第 ② 步之前：一个按位图从 0 号数，一个按名单走。从 filepoll 往下，两者没有任何不同。</text>
+</svg>

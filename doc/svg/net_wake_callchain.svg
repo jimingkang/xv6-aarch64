@@ -1,0 +1,457 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 2535" role="img"><title>xv6 网络层怎么响应：一条 TCP 连接上的每件事怎么唤醒它自己的等待队列</title><desc>一张时序图，六条竖线是客户端、网卡驱动、TCP 连接、等待队列、epoll 实例和 epollweb 进程，右边一栏是每一步在内核里走的函数和拿着的锁。九步：监听口登记到它的队列；SYN 到达只占一个连接槽，不唤醒；握手完成的 ACK 唤醒监听口的队列，回调把监听描述符放进就绪链表；accept 之后把新连接登记到它自己的队列；数据到达时 tcp_rx 把字节放进接收缓冲，tcp_wake_poll 只走这条连接的队列，对每一项调用它的函数；进程醒来用 net_tcp_poll 确认后读和写；对端的 ACK 腾出发送队列；对端关闭或出错；close 先把项从队列上摘掉再关连接。最上面说明队列放在连接数组旁边的数组里的原因，最下面一张表列出 net.c 里十三处唤醒各自对应什么变化。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.mt{font-family:var(--font-mono);font-size:10.5px;fill:var(--text-secondary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1400" height="2535"/>
+<text x="14" y="34" class="k">网络层怎么响应：一条 TCP 连接上的每件事，怎么唤醒它自己那条等待队列</text>
+<text x="14" y="58" class="s">例子是 user/epollweb.c 服务一条连接。蓝色是进程发起的调用，橙色是收包路径上的唤醒，灰色是网线上的包。右边是每一步在内核里走的函数，最右是当时拿着的锁。</text>
+<g class="c-gray"><rect x="14" y="74" width="1372" height="92" rx="8" stroke-width="0.8"/></g>
+<text x="28" y="96" class="t">每个连接槽旁边放一个等待队列</text>
+<text x="1372" y="96" class="n" text-anchor="end">kernel/net/net.c:93 · 118 · 122</text>
+<text x="28" y="118" class="m" xml:space="preserve">static struct tcp_conn        tcp_connections[NTCP];   // 48 个槽，监听口也占一个</text>
+<text x="28" y="136" class="m" xml:space="preserve">static struct wait_queue_head tcp_pollwq[NTCP];        // 槽 i 的队列是 tcp_pollwq[i]</text>
+<text x="28" y="154" class="m" xml:space="preserve">tcp_wake_poll(c) { wake_up_poll(&amp;tcp_pollwq[c - tcp_connections]); }</text>
+<text x="740" y="118" class="s">队列为什么不放在 struct tcp_conn 里面：</text>
+<text x="740" y="136" class="s">新的 SYN 复用一个槽时，会把锁后面的字段整块 memset 成 0，</text>
+<text x="740" y="154" class="s">队列头要是在里面，链表指针就被清掉了。所以放在旁边的数组里。</text>
+<g class="c-gray"><rect x="18" y="182" width="132" height="42" rx="6" stroke-width="0.8"/></g>
+<text x="84" y="200" class="t" text-anchor="middle">客户端</text>
+<text x="84" y="216" class="n" text-anchor="middle">curl，保持连接</text>
+<g class="c-gray"><rect x="170" y="182" width="132" height="42" rx="6" stroke-width="0.8"/></g>
+<text x="236" y="200" class="t" text-anchor="middle">网卡驱动</text>
+<text x="236" y="216" class="n" text-anchor="middle">kworker 里收包</text>
+<g class="c-amber"><rect x="338" y="182" width="132" height="42" rx="6" stroke-width="0.8"/></g>
+<text x="404" y="200" class="t" text-anchor="middle">TCP 连接</text>
+<text x="404" y="216" class="n" text-anchor="middle">net.c：槽 L、槽 i</text>
+<g class="c-coral"><rect x="518" y="182" width="132" height="42" rx="6" stroke-width="0.8"/></g>
+<text x="584" y="200" class="t" text-anchor="middle">等待队列</text>
+<text x="584" y="216" class="n" text-anchor="middle">tcp_pollwq[ ]</text>
+<g class="c-teal"><rect x="682" y="182" width="132" height="42" rx="6" stroke-width="0.8"/></g>
+<text x="748" y="200" class="t" text-anchor="middle">epoll 实例</text>
+<text x="748" y="216" class="n" text-anchor="middle">就绪链表 rdllist</text>
+<g class="c-blue"><rect x="836" y="182" width="112" height="42" rx="6" stroke-width="0.8"/></g>
+<text x="892" y="200" class="t" text-anchor="middle">epollweb</text>
+<text x="892" y="216" class="n" text-anchor="middle">单线程进程</text>
+<text x="970" y="200" class="t">内核里走的函数</text>
+<text x="1386" y="200" class="n" text-anchor="end">右边一栏：这时拿着的锁</text>
+<text x="970" y="216" class="n">QEMU 用 USB 网卡；实板是 SDIO Wi-Fi，net_rx_dev 之后相同</text>
+<rect x="14" y="238" width="938" height="150" rx="6" class="band"/>
+<rect x="14" y="600" width="938" height="212" rx="6" class="band"/>
+<rect x="14" y="1040" width="938" height="232" rx="6" class="band"/>
+<rect x="14" y="1520" width="938" height="196" rx="6" class="band"/>
+<rect x="14" y="1944" width="938" height="212" rx="6" class="band"/>
+<line x1="84" y1="224" x2="84" y2="2156" class="life"/>
+<line x1="236" y1="224" x2="236" y2="2156" class="life"/>
+<line x1="404" y1="224" x2="404" y2="2156" class="life"/>
+<line x1="584" y1="224" x2="584" y2="2156" class="life"/>
+<line x1="748" y1="224" x2="748" y2="2156" class="life"/>
+<line x1="892" y1="224" x2="892" y2="2156" class="life"/>
+<text x="22" y="256" class="t">⓪ 监听口先登记到它的队列</text>
+<line x1="888" y1="278" x2="408" y2="278" class="call" marker-end="url(#ablue)"/>
+<text x="648" y="272" class="a" text-anchor="middle">epoll_ctl(epfd, ADD, lfd)：net_tcp_poll(L, …, pt)</text>
+<line x1="408" y1="310" x2="580" y2="310" class="call" marker-end="url(#ablue)"/>
+<text x="494" y="304" class="a" text-anchor="middle">poll_wait()</text>
+<g class="c-coral"><rect x="502" y="322" width="164" height="42" rx="4" stroke-width="0.8"/></g>
+<text x="510" y="339" class="a">监听口的队列 tcp_pollwq[L]</text>
+<text x="510" y="355" class="a">挂上：epitem(lfd)</text>
+<g class="c-white"><rect x="960" y="238" width="426" height="150" rx="6" stroke-width="0.8"/></g>
+<text x="970" y="257" class="t">⓪ 监听口先登记到它的队列</text>
+<text x="1376" y="257" class="n" text-anchor="end">进程上下文</text>
+<text x="970" y="278" class="m" xml:space="preserve">sys_epoll_ctl → epollctl → ep_rb_insert</text>
+<text x="1376" y="278" class="mt" text-anchor="end">ep-&gt;mtx</text>
+<text x="983" y="294" class="m" xml:space="preserve">→ ep_attach → filepoll → socket_poll</text>
+<text x="983" y="310" class="m" xml:space="preserve">→ net_tcp_poll(L, events, f, pt)</text>
+<text x="1376" y="310" class="mt" text-anchor="end">L-&gt;lock</text>
+<text x="997" y="326" class="m" xml:space="preserve">→ poll_wait(f, &amp;tcp_pollwq[L], pt)</text>
+<text x="997" y="342" class="m" xml:space="preserve">→ ep_ptable_queue_proc</text>
+<text x="997" y="358" class="m" xml:space="preserve">→ add_wait_queue(wq, &amp;it-&gt;wait)</text>
+<text x="1376" y="358" class="mt" text-anchor="end">wq-&gt;lock</text>
+<text x="22" y="414" class="t">① SYN 到达：占一个槽，不唤醒任何人</text>
+<line x1="88" y1="436" x2="232" y2="436" class="loop" marker-end="url(#agray)"/>
+<text x="160" y="430" class="a" text-anchor="middle">SYN</text>
+<line x1="240" y1="456" x2="400" y2="456" class="wake" marker-end="url(#aamber)"/>
+<text x="320" y="450" class="a" text-anchor="middle">net_rx_dev → tcp_rx</text>
+<g class="c-white"><rect x="316" y="468" width="176" height="58" rx="4" stroke-width="0.8"/></g>
+<text x="324" y="485" class="a">找到监听口 L，占用空槽 i</text>
+<text x="324" y="501" class="a">槽 i：SYN_RCVD</text>
+<text x="324" y="517" class="a">L->pending++</text>
+<line x1="400" y1="548" x2="88" y2="548" class="loop" marker-end="url(#agray)"/>
+<text x="244" y="542" class="a" text-anchor="middle">SYN|ACK</text>
+<g class="c-white"><rect x="509" y="496" width="150" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="517" y="513" class="a">两条队列都没有动</text>
+<g class="c-white"><rect x="960" y="396" width="426" height="196" rx="6" stroke-width="0.8"/></g>
+<text x="970" y="415" class="t">① SYN 到达：占一个槽，不唤醒任何人</text>
+<text x="1376" y="415" class="n" text-anchor="end">kworker</text>
+<text x="970" y="436" class="m" xml:space="preserve">QEMU：dwc2_cdc_rx_work → dwc2_cdc_poll → usbnet_rx</text>
+<text x="970" y="452" class="m" xml:space="preserve">实板：中断 → napi_schedule → brcmf_napi_poll</text>
+<text x="970" y="468" class="m" xml:space="preserve">→ net_rx_dev：以太网头、IP 校验和、协议号</text>
+<text x="1376" y="468" class="mt" text-anchor="end">net.c:1252</text>
+<text x="970" y="484" class="m" xml:space="preserve">→ tcp_rx</text>
+<text x="1376" y="484" class="mt" text-anchor="end">net.c:605</text>
+<text x="983" y="500" class="m" xml:space="preserve">四元组没找到 → 找 TCP_LISTEN 的槽 L</text>
+<text x="1376" y="500" class="mt" text-anchor="end">L-&gt;lock</text>
+<text x="983" y="516" class="m" xml:space="preserve">pending &gt;= backlog → 丢掉这个 SYN</text>
+<text x="983" y="532" class="m" xml:space="preserve">挑一个 TCP_CLOSED 的槽 i，memset 锁后面的字段</text>
+<text x="1376" y="532" class="mt" text-anchor="end">c-&gt;lock</text>
+<text x="983" y="548" class="m" xml:space="preserve">state = TCP_SYN_RCVD；L-&gt;pending++</text>
+<text x="983" y="564" class="m" xml:space="preserve">tcp_track_send_locked(SYN|ACK)</text>
+<text x="983" y="580" class="m" xml:space="preserve">没有 wakeup，也没有 tcp_wake_poll</text>
+<text x="22" y="618" class="t">② ACK 到达：握手完成，唤醒监听口的队列</text>
+<line x1="88" y1="640" x2="232" y2="640" class="loop" marker-end="url(#agray)"/>
+<text x="160" y="634" class="a" text-anchor="middle">ACK</text>
+<line x1="240" y1="660" x2="400" y2="660" class="wake" marker-end="url(#aamber)"/>
+<text x="320" y="654" class="a" text-anchor="middle">tcp_rx</text>
+<g class="c-white"><rect x="316" y="672" width="176" height="42" rx="4" stroke-width="0.8"/></g>
+<text x="324" y="689" class="a">槽 i：ESTABLISHED</text>
+<text x="324" y="705" class="a">L 的 acceptq 加一项</text>
+<line x1="408" y1="730" x2="580" y2="730" class="wake" marker-end="url(#aamber)"/>
+<text x="494" y="724" class="a" text-anchor="middle">tcp_wake_poll(L)</text>
+<line x1="588" y1="752" x2="744" y2="752" class="wake" marker-end="url(#aamber)"/>
+<text x="666" y="746" class="a" text-anchor="middle">ep_poll_callback</text>
+<g class="c-teal"><rect x="689" y="762" width="118" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="697" y="779" class="a">rdllist：[lfd]</text>
+<line x1="752" y1="752" x2="888" y2="752" class="wake" marker-end="url(#aamber)"/>
+<text x="820" y="746" class="a" text-anchor="middle">叫醒 ep-&gt;wq</text>
+<g class="c-white"><rect x="960" y="600" width="426" height="212" rx="6" stroke-width="0.8"/></g>
+<text x="970" y="619" class="t">② ACK 到达：握手完成，唤醒监听口的队列</text>
+<text x="1376" y="619" class="n" text-anchor="end">kworker</text>
+<text x="970" y="640" class="m" xml:space="preserve">tcp_rx：四元组找到槽 i</text>
+<text x="1376" y="640" class="mt" text-anchor="end">c-&gt;lock</text>
+<text x="983" y="656" class="m" xml:space="preserve">state == SYN_RCVD，ack 对得上</text>
+<text x="983" y="672" class="m" xml:space="preserve">c-&gt;state = TCP_ESTABLISHED；放开 c-&gt;lock</text>
+<text x="983" y="688" class="m" xml:space="preserve">acquire(&amp;L-&gt;lock)</text>
+<text x="1376" y="688" class="mt" text-anchor="end">L-&gt;lock</text>
+<text x="983" y="704" class="m" xml:space="preserve">L-&gt;acceptq[aq_tail] = i + 1;  L-&gt;aq_count++</text>
+<text x="983" y="720" class="m" xml:space="preserve">wakeup(L)                 // 阻塞的 accept</text>
+<text x="983" y="736" class="m" xml:space="preserve">tcp_wake_poll(L)</text>
+<text x="1376" y="736" class="mt" text-anchor="end">net.c:751</text>
+<text x="983" y="752" class="m" xml:space="preserve">→ wake_up_poll(&amp;tcp_pollwq[L])</text>
+<text x="1376" y="752" class="mt" text-anchor="end">wq-&gt;lock</text>
+<text x="997" y="768" class="m" xml:space="preserve">→ e-&gt;func(e)：ep_poll_callback</text>
+<text x="1376" y="768" class="mt" text-anchor="end">ep-&gt;lock</text>
+<text x="1011" y="784" class="m" xml:space="preserve">→ ep_queue_locked → ep_wake_locked</text>
+<text x="22" y="838" class="t">③ accept，再把新连接登记到它自己的队列</text>
+<line x1="888" y1="860" x2="408" y2="860" class="call" marker-end="url(#ablue)"/>
+<text x="648" y="854" class="a" text-anchor="middle">socket_accept(lfd)：net_tcp_accept</text>
+<g class="c-white"><rect x="316" y="872" width="176" height="42" rx="4" stroke-width="0.8"/></g>
+<text x="324" y="889" class="a">L：aq_count--</text>
+<text x="324" y="905" class="a">返回槽 i，accepted = 1</text>
+<line x1="888" y1="944" x2="408" y2="944" class="call" marker-end="url(#ablue)"/>
+<text x="648" y="938" class="a" text-anchor="middle">epoll_ctl(epfd, ADD, fd)：net_tcp_poll(i, …, pt)</text>
+<line x1="408" y1="972" x2="580" y2="972" class="call" marker-end="url(#ablue)"/>
+<text x="494" y="966" class="a" text-anchor="middle">poll_wait()</text>
+<g class="c-coral"><rect x="502" y="982" width="164" height="42" rx="4" stroke-width="0.8"/></g>
+<text x="510" y="999" class="a">连接 i 的队列 tcp_pollwq[i]</text>
+<text x="510" y="1015" class="a">挂上：epitem(fd)</text>
+<g class="c-white"><rect x="960" y="820" width="426" height="212" rx="6" stroke-width="0.8"/></g>
+<text x="970" y="839" class="t">③ accept，再把新连接登记到它自己的队列</text>
+<text x="1376" y="839" class="n" text-anchor="end">进程上下文</text>
+<text x="970" y="860" class="m" xml:space="preserve">sys_socket_accept → net_tcp_accept(L, 非阻塞)</text>
+<text x="1376" y="860" class="mt" text-anchor="end">L-&gt;lock</text>
+<text x="983" y="876" class="m" xml:space="preserve">aq_count == 0 → 返回 -1，不睡</text>
+<text x="983" y="892" class="m" xml:space="preserve">取出 acceptq[aq_head]；aq_count--</text>
+<text x="983" y="908" class="m" xml:space="preserve">tcp_wake_poll(L)</text>
+<text x="1376" y="908" class="mt" text-anchor="end">net.c:1477</text>
+<text x="983" y="924" class="m" xml:space="preserve">child-&gt;accepted = 1</text>
+<text x="1376" y="924" class="mt" text-anchor="end">c-&gt;lock</text>
+<text x="970" y="940" class="m" xml:space="preserve">→ filealloc → fdalloc：新的 fd</text>
+<text x="970" y="956" class="m" xml:space="preserve">sys_epoll_ctl(ADD, fd) → … → socket_poll</text>
+<text x="1376" y="956" class="mt" text-anchor="end">ep-&gt;mtx</text>
+<text x="983" y="972" class="m" xml:space="preserve">→ net_tcp_poll(i, events, f, pt)</text>
+<text x="1376" y="972" class="mt" text-anchor="end">c-&gt;lock</text>
+<text x="997" y="988" class="m" xml:space="preserve">→ poll_wait(f, &amp;tcp_pollwq[i], pt)</text>
+<text x="997" y="1004" class="m" xml:space="preserve">→ add_wait_queue(wq, &amp;it-&gt;wait)</text>
+<text x="1376" y="1004" class="mt" text-anchor="end">wq-&gt;lock</text>
+<text x="22" y="1058" class="t">④ 数据到达：只唤醒这条连接的队列</text>
+<line x1="88" y1="1080" x2="232" y2="1080" class="loop" marker-end="url(#agray)"/>
+<text x="160" y="1074" class="a" text-anchor="middle">GET / HTTP/1.1</text>
+<line x1="240" y1="1100" x2="400" y2="1100" class="wake" marker-end="url(#aamber)"/>
+<text x="320" y="1094" class="a" text-anchor="middle">tcp_rx</text>
+<g class="c-white"><rect x="316" y="1112" width="176" height="42" rx="4" stroke-width="0.8"/></g>
+<text x="324" y="1129" class="a">c->rx 追加 n 个字节</text>
+<text x="324" y="1145" class="a">rxlen += n;  rcv_nxt += n</text>
+<line x1="408" y1="1170" x2="580" y2="1170" class="wake" marker-end="url(#aamber)"/>
+<text x="494" y="1164" class="a" text-anchor="middle">tcp_wake_poll(c)</text>
+<g class="c-coral"><rect x="502" y="1180" width="164" height="58" rx="4" stroke-width="0.8"/></g>
+<text x="510" y="1197" class="a">走一遍 tcp_pollwq[i]：</text>
+<text x="510" y="1213" class="a">对每一项调用 e->func(e)</text>
+<text x="510" y="1229" class="a">别的连接的队列不动</text>
+<line x1="588" y1="1170" x2="744" y2="1170" class="wake" marker-end="url(#aamber)"/>
+<text x="666" y="1164" class="a" text-anchor="middle">ep_poll_callback</text>
+<g class="c-teal"><rect x="689" y="1180" width="118" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="697" y="1197" class="a">rdllist：[fd]</text>
+<line x1="752" y1="1170" x2="888" y2="1170" class="wake" marker-end="url(#aamber)"/>
+<text x="820" y="1164" class="a" text-anchor="middle">叫醒 ep-&gt;wq</text>
+<line x1="400" y1="1254" x2="88" y2="1254" class="loop" marker-end="url(#agray)"/>
+<text x="244" y="1248" class="a" text-anchor="middle">ACK</text>
+<g class="c-white"><rect x="960" y="1040" width="426" height="232" rx="6" stroke-width="0.8"/></g>
+<text x="970" y="1059" class="t">④ 数据到达：只唤醒这条连接的队列</text>
+<text x="1376" y="1059" class="n" text-anchor="end">kworker</text>
+<text x="970" y="1080" class="m" xml:space="preserve">tcp_rx：四元组找到槽 i</text>
+<text x="1376" y="1080" class="mt" text-anchor="end">c-&gt;lock</text>
+<text x="983" y="1096" class="m" xml:space="preserve">顺序接得上：memmove 进 c-&gt;rx</text>
+<text x="983" y="1112" class="m" xml:space="preserve">c-&gt;rxlen += n;  c-&gt;rcv_nxt += n</text>
+<text x="983" y="1128" class="m" xml:space="preserve">tcp_ooo_merge_locked：接上先到的后段</text>
+<text x="983" y="1144" class="m" xml:space="preserve">wakeup(c)                 // 阻塞的 read</text>
+<text x="983" y="1160" class="m" xml:space="preserve">tcp_wake_poll(c)</text>
+<text x="1376" y="1160" class="mt" text-anchor="end">net.c:797</text>
+<text x="983" y="1176" class="m" xml:space="preserve">→ wake_up_poll(&amp;tcp_pollwq[i])</text>
+<text x="1376" y="1176" class="mt" text-anchor="end">wq-&gt;lock</text>
+<text x="1011" y="1192" class="m" xml:space="preserve">for(队列上每一项 e) e-&gt;func(e);</text>
+<text x="1011" y="1208" class="m" xml:space="preserve">· epoll 的项 → ep_poll_callback</text>
+<text x="1376" y="1208" class="mt" text-anchor="end">ep-&gt;lock</text>
+<text x="1011" y="1224" class="m" xml:space="preserve">· poll() 的项 → pollwake</text>
+<text x="1376" y="1224" class="mt" text-anchor="end">pwq-&gt;lock</text>
+<text x="983" y="1240" class="m" xml:space="preserve">tcp_send_locked(ACK)</text>
+<text x="983" y="1256" class="m" xml:space="preserve">乱序的段：先存进 ooo[]，不唤醒</text>
+<text x="22" y="1298" class="t">⑤ 进程醒来：确认、读、写</text>
+<line x1="888" y1="1320" x2="408" y2="1320" class="call" marker-end="url(#ablue)"/>
+<text x="648" y="1314" class="a" text-anchor="middle">epoll_wait 确认：net_tcp_poll(i, …, 0)</text>
+<g class="c-white"><rect x="316" y="1330" width="176" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="324" y="1347" class="a">rxlen > 0 → 可读</text>
+<line x1="888" y1="1388" x2="408" y2="1388" class="call" marker-end="url(#ablue)"/>
+<text x="648" y="1382" class="a" text-anchor="middle">read(fd)：net_tcp_read</text>
+<g class="c-white"><rect x="316" y="1398" width="176" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="324" y="1415" class="a">rxlen -= n</text>
+<line x1="888" y1="1456" x2="408" y2="1456" class="call" marker-end="url(#ablue)"/>
+<text x="648" y="1450" class="a" text-anchor="middle">write(fd)：net_tcp_write</text>
+<line x1="400" y1="1484" x2="88" y2="1484" class="loop" marker-end="url(#agray)"/>
+<text x="244" y="1478" class="a" text-anchor="middle">HTTP/1.1 200 OK</text>
+<g class="c-white"><rect x="960" y="1280" width="426" height="232" rx="6" stroke-width="0.8"/></g>
+<text x="970" y="1299" class="t">⑤ 进程醒来：确认、读、写</text>
+<text x="1376" y="1299" class="n" text-anchor="end">进程上下文</text>
+<text x="970" y="1320" class="m" xml:space="preserve">epollwait：从 rdllist 表头取出这一项</text>
+<text x="1376" y="1320" class="mt" text-anchor="end">ep-&gt;mtx</text>
+<text x="983" y="1336" class="m" xml:space="preserve">→ filepoll → socket_poll → net_tcp_poll(i, …, 0)</text>
+<text x="1376" y="1336" class="mt" text-anchor="end">c-&gt;lock</text>
+<text x="997" y="1352" class="m" xml:space="preserve">pt 是 0：不挂；rxlen &gt; 0 → 返回可读</text>
+<text x="970" y="1368" class="m" xml:space="preserve">sys_read → net_tcp_read(i, 非阻塞)</text>
+<text x="1376" y="1368" class="mt" text-anchor="end">c-&gt;lock</text>
+<text x="983" y="1384" class="m" xml:space="preserve">copyout；rxlen -= n；窗口重新打开时回 ACK</text>
+<text x="983" y="1400" class="m" xml:space="preserve">tcp_wake_poll(c)</text>
+<text x="1376" y="1400" class="mt" text-anchor="end">net.c:1562</text>
+<text x="970" y="1416" class="m" xml:space="preserve">sys_write → net_tcp_write(i, 非阻塞)</text>
+<text x="1376" y="1416" class="mt" text-anchor="end">c-&gt;lock</text>
+<text x="983" y="1432" class="m" xml:space="preserve">copyin 进 c-&gt;txq（8 KiB）；满了就返回已写的字节数</text>
+<text x="983" y="1448" class="m" xml:space="preserve">tcp_start_queued_locked：按窗口搬进 tx[] 发出去</text>
+<text x="1376" y="1448" class="mt" text-anchor="end">net.c:535</text>
+<text x="983" y="1464" class="m" xml:space="preserve">tcp_wake_poll(c)</text>
+<text x="1376" y="1464" class="mt" text-anchor="end">net.c:1608</text>
+<text x="22" y="1538" class="t">⑥ 对端的 ACK：发送队列腾出空间</text>
+<line x1="88" y1="1560" x2="232" y2="1560" class="loop" marker-end="url(#agray)"/>
+<text x="160" y="1554" class="a" text-anchor="middle">ACK</text>
+<line x1="240" y1="1580" x2="400" y2="1580" class="wake" marker-end="url(#aamber)"/>
+<text x="320" y="1574" class="a" text-anchor="middle">tcp_rx</text>
+<g class="c-white"><rect x="316" y="1592" width="176" height="42" rx="4" stroke-width="0.8"/></g>
+<text x="324" y="1609" class="a">tx[] 去掉已确认的</text>
+<text x="324" y="1625" class="a">txq 里排队的接着发</text>
+<line x1="408" y1="1650" x2="580" y2="1650" class="wake" marker-end="url(#aamber)"/>
+<text x="494" y="1644" class="a" text-anchor="middle">tcp_wake_poll(c)</text>
+<line x1="588" y1="1650" x2="744" y2="1650" class="wake" marker-end="url(#aamber)"/>
+<text x="666" y="1644" class="a" text-anchor="middle">回调</text>
+<line x1="752" y1="1650" x2="888" y2="1650" class="wake" marker-end="url(#aamber)"/>
+<text x="820" y="1644" class="a" text-anchor="middle">叫醒 ep-&gt;wq</text>
+<g class="c-blue"><rect x="818" y="1660" width="120" height="42" rx="4" stroke-width="0.8"/></g>
+<text x="826" y="1677" class="a">等 EPOLLOUT 的</text>
+<text x="826" y="1693" class="a">可以接着写了</text>
+<g class="c-white"><rect x="960" y="1520" width="426" height="196" rx="6" stroke-width="0.8"/></g>
+<text x="970" y="1539" class="t">⑥ 对端的 ACK：发送队列腾出空间</text>
+<text x="1376" y="1539" class="n" text-anchor="end">kworker</text>
+<text x="970" y="1560" class="m" xml:space="preserve">tcp_rx：累计 ACK</text>
+<text x="1376" y="1560" class="mt" text-anchor="end">c-&gt;lock</text>
+<text x="983" y="1576" class="m" xml:space="preserve">acked = ack - c-&gt;tx_seq</text>
+<text x="983" y="1592" class="m" xml:space="preserve">memmove(c-&gt;tx, c-&gt;tx + acked, …);  tx_len -= acked</text>
+<text x="983" y="1608" class="m" xml:space="preserve">tcp_start_queued_locked(c)：txq 里的接着发</text>
+<text x="1376" y="1608" class="mt" text-anchor="end">net.c:535</text>
+<text x="983" y="1624" class="m" xml:space="preserve">wakeup(c)                 // 阻塞的 write、close</text>
+<text x="983" y="1640" class="m" xml:space="preserve">tcp_wake_poll(c)</text>
+<text x="1376" y="1640" class="mt" text-anchor="end">net.c:779</text>
+<text x="970" y="1656" class="m" xml:space="preserve">之后 net_tcp_poll：txq_len &lt; 8192 → 可写</text>
+<text x="970" y="1672" class="m" xml:space="preserve">（服务器写满时把登记改成 EPOLLOUT，靠这次唤醒接着写）</text>
+<text x="22" y="1742" class="t">⑦ 对端关闭，或者出错</text>
+<line x1="88" y1="1764" x2="232" y2="1764" class="loop" marker-end="url(#agray)"/>
+<text x="160" y="1758" class="a" text-anchor="middle">FIN（或 RST）</text>
+<line x1="240" y1="1784" x2="400" y2="1784" class="wake" marker-end="url(#aamber)"/>
+<text x="320" y="1778" class="a" text-anchor="middle">tcp_rx</text>
+<g class="c-white"><rect x="316" y="1796" width="176" height="42" rx="4" stroke-width="0.8"/></g>
+<text x="324" y="1813" class="a">FIN：state = CLOSE_WAIT</text>
+<text x="324" y="1829" class="a">RST：tx_failed = 1</text>
+<line x1="408" y1="1854" x2="580" y2="1854" class="wake" marker-end="url(#aamber)"/>
+<text x="494" y="1848" class="a" text-anchor="middle">tcp_wake_poll(c)</text>
+<line x1="588" y1="1854" x2="744" y2="1854" class="wake" marker-end="url(#aamber)"/>
+<text x="666" y="1848" class="a" text-anchor="middle">回调</text>
+<line x1="752" y1="1854" x2="888" y2="1854" class="wake" marker-end="url(#aamber)"/>
+<text x="820" y="1848" class="a" text-anchor="middle">叫醒 ep-&gt;wq</text>
+<g class="c-blue"><rect x="818" y="1864" width="120" height="42" rx="4" stroke-width="0.8"/></g>
+<text x="826" y="1881" class="a">read 返回 0</text>
+<text x="826" y="1897" class="a">→ close(fd)</text>
+<line x1="400" y1="1914" x2="88" y2="1914" class="loop" marker-end="url(#agray)"/>
+<text x="244" y="1908" class="a" text-anchor="middle">ACK</text>
+<g class="c-white"><rect x="960" y="1724" width="426" height="212" rx="6" stroke-width="0.8"/></g>
+<text x="970" y="1743" class="t">⑦ 对端关闭，或者出错</text>
+<text x="1376" y="1743" class="n" text-anchor="end">kworker</text>
+<text x="970" y="1764" class="m" xml:space="preserve">tcp_rx：FIN，序号接得上</text>
+<text x="1376" y="1764" class="mt" text-anchor="end">c-&gt;lock</text>
+<text x="983" y="1780" class="m" xml:space="preserve">c-&gt;rcv_nxt++;  c-&gt;state = TCP_CLOSE_WAIT</text>
+<text x="983" y="1796" class="m" xml:space="preserve">tcp_send_locked(ACK)</text>
+<text x="983" y="1812" class="m" xml:space="preserve">wakeup(c);  tcp_wake_poll(c)</text>
+<text x="1376" y="1812" class="mt" text-anchor="end">net.c:831</text>
+<text x="970" y="1828" class="m" xml:space="preserve">tcp_rx：RST</text>
+<text x="983" y="1844" class="m" xml:space="preserve">c-&gt;tx_failed = 1;  tcp_wake_poll(c)</text>
+<text x="1376" y="1844" class="mt" text-anchor="end">net.c:732</text>
+<text x="970" y="1860" class="m" xml:space="preserve">net_tcp_tick：重传 5 次都没有回应</text>
+<text x="1376" y="1860" class="mt" text-anchor="end">net.c:1674</text>
+<text x="983" y="1876" class="m" xml:space="preserve">c-&gt;tx_failed = 1;  tcp_wake_poll(c)</text>
+<text x="970" y="1892" class="m" xml:space="preserve">之后 net_tcp_poll：CLOSE_WAIT → 可读，read 返回 0</text>
+<text x="1094" y="1908" class="m" xml:space="preserve">tx_failed → 报 EPOLLERR</text>
+<text x="22" y="1962" class="t">⑧ close：先从队列上摘掉，再关连接</text>
+<line x1="888" y1="1984" x2="752" y2="1984" class="call" marker-end="url(#ablue)"/>
+<text x="820" y="1978" class="a" text-anchor="middle">close(fd)</text>
+<line x1="744" y1="2006" x2="588" y2="2006" class="call" marker-end="url(#ablue)"/>
+<text x="666" y="2000" class="a" text-anchor="middle">remove_wait_queue</text>
+<g class="c-coral"><rect x="502" y="2018" width="164" height="42" rx="4" stroke-width="0.8"/></g>
+<text x="510" y="2035" class="a">tcp_pollwq[i]：空了</text>
+<text x="510" y="2051" class="a">队列头本身留着</text>
+<line x1="888" y1="2084" x2="408" y2="2084" class="call" marker-end="url(#ablue)"/>
+<text x="648" y="2078" class="a" text-anchor="middle">net_tcp_close(i)</text>
+<g class="c-white"><rect x="316" y="2092" width="176" height="42" rx="4" stroke-width="0.8"/></g>
+<text x="324" y="2109" class="a">state = TCP_CLOSED</text>
+<text x="324" y="2125" class="a">槽 i 可以再用</text>
+<line x1="400" y1="2148" x2="88" y2="2148" class="loop" marker-end="url(#agray)"/>
+<text x="244" y="2142" class="a" text-anchor="middle">FIN</text>
+<g class="c-white"><rect x="960" y="1944" width="426" height="212" rx="6" stroke-width="0.8"/></g>
+<text x="970" y="1963" class="t">⑧ close：先从队列上摘掉，再关连接</text>
+<text x="1376" y="1963" class="n" text-anchor="end">进程上下文</text>
+<text x="970" y="1984" class="m" xml:space="preserve">sys_close → fileclose：最后一个引用</text>
+<text x="983" y="2000" class="m" xml:space="preserve">→ eventpoll_release(f)</text>
+<text x="1376" y="2000" class="mt" text-anchor="end">ep-&gt;mtx</text>
+<text x="997" y="2016" class="m" xml:space="preserve">→ ep_remove → remove_wait_queue(&amp;it-&gt;wait)</text>
+<text x="1376" y="2016" class="mt" text-anchor="end">wq-&gt;lock</text>
+<text x="1011" y="2032" class="m" xml:space="preserve">rb_erase；kfree(epitem)</text>
+<text x="983" y="2048" class="m" xml:space="preserve">→ socket_release → net_tcp_close(i)</text>
+<text x="1376" y="2048" class="mt" text-anchor="end">c-&gt;lock</text>
+<text x="1011" y="2064" class="m" xml:space="preserve">等发送队列发完；发 FIN，等它被确认</text>
+<text x="1011" y="2080" class="m" xml:space="preserve">c-&gt;state = TCP_CLOSED</text>
+<text x="1011" y="2096" class="m" xml:space="preserve">wakeup(c);  tcp_wake_poll(c)</text>
+<text x="1376" y="2096" class="mt" text-anchor="end">net.c:1636</text>
+<text x="970" y="2112" class="m" xml:space="preserve">槽 i 以后被新的 SYN 复用：</text>
+<text x="983" y="2128" class="m" xml:space="preserve">memset 不碰 tcp_pollwq[i]，队列头一直有效</text>
+<text x="14" y="2182" class="h">net.c 里的 13 处 tcp_wake_poll()：什么变了，之后 net_tcp_poll() 报什么</text>
+<text x="1386" y="2182" class="n" text-anchor="end">等待队列只负责叫醒；报什么事件由随后的 net_tcp_poll() 决定</text>
+<g class="c-gray"><rect x="14" y="2194" width="1372" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="26" y="2212" class="t">在哪里</text>
+<text x="330" y="2212" class="t">什么变了</text>
+<text x="760" y="2212" class="t">之后 .poll 报什么</text>
+<text x="1100" y="2212" class="t">上下文</text>
+<text x="26" y="2236" class="m">tcp_rx　net.c:751</text>
+<text x="330" y="2236" class="a">握手完成，连接进了监听口的 acceptq</text>
+<text x="760" y="2236" class="a">监听口可读（可以 accept）</text>
+<text x="1100" y="2236" class="n">kworker</text>
+<line x1="14" y1="2243" x2="1386" y2="2243" class="rule"/>
+<text x="26" y="2259" class="m">tcp_rx　net.c:797</text>
+<text x="330" y="2259" class="a">顺序的数据进了 c-&gt;rx</text>
+<text x="760" y="2259" class="a">可读</text>
+<text x="1100" y="2259" class="n">kworker</text>
+<line x1="14" y1="2266" x2="1386" y2="2266" class="rule"/>
+<text x="26" y="2282" class="m">tcp_rx　net.c:779</text>
+<text x="330" y="2282" class="a">累计 ACK，tx[] 腾出空间</text>
+<text x="760" y="2282" class="a">可写</text>
+<text x="1100" y="2282" class="n">kworker</text>
+<line x1="14" y1="2289" x2="1386" y2="2289" class="rule"/>
+<text x="26" y="2305" class="m">tcp_rx　net.c:764</text>
+<text x="330" y="2305" class="a">我方的 FIN 被确认，tx_unacked = 0</text>
+<text x="760" y="2305" class="a">事件没变；主要靠 wakeup(c) 叫醒等在 close 里的进程</text>
+<text x="1100" y="2305" class="n">kworker</text>
+<line x1="14" y1="2312" x2="1386" y2="2312" class="rule"/>
+<text x="26" y="2328" class="m">tcp_rx　net.c:718</text>
+<text x="330" y="2328" class="a">connect 收到 SYN|ACK，连接建立</text>
+<text x="760" y="2328" class="a">可写</text>
+<text x="1100" y="2328" class="n">kworker</text>
+<line x1="14" y1="2335" x2="1386" y2="2335" class="rule"/>
+<text x="26" y="2351" class="m">tcp_rx　net.c:831</text>
+<text x="330" y="2351" class="a">对端 FIN，state = CLOSE_WAIT</text>
+<text x="760" y="2351" class="a">可读，read 返回 0</text>
+<text x="1100" y="2351" class="n">kworker</text>
+<line x1="14" y1="2358" x2="1386" y2="2358" class="rule"/>
+<text x="26" y="2374" class="m">tcp_rx　net.c:732</text>
+<text x="330" y="2374" class="a">对端 RST，tx_failed = 1</text>
+<text x="760" y="2374" class="a">出错（EPOLLERR）</text>
+<text x="1100" y="2374" class="n">kworker</text>
+<line x1="14" y1="2381" x2="1386" y2="2381" class="rule"/>
+<text x="26" y="2397" class="m">net_tcp_tick　net.c:1674</text>
+<text x="330" y="2397" class="a">重传 5 次失败，tx_failed = 1</text>
+<text x="760" y="2397" class="a">出错（EPOLLERR）</text>
+<text x="1100" y="2397" class="n">kworker（net_wq）</text>
+<line x1="14" y1="2404" x2="1386" y2="2404" class="rule"/>
+<text x="26" y="2420" class="m">tcp_start_queued_locked　net.c:574</text>
+<text x="330" y="2420" class="a">txq 里的数据搬进 tx[] 发出去了</text>
+<text x="760" y="2420" class="a">可写</text>
+<text x="1100" y="2420" class="n">两种都有</text>
+<line x1="14" y1="2427" x2="1386" y2="2427" class="rule"/>
+<text x="26" y="2443" class="m">net_tcp_accept　net.c:1477</text>
+<text x="330" y="2443" class="a">取走 acceptq 里的一项</text>
+<text x="760" y="2443" class="a">监听口：还有就可读，没有就不报</text>
+<text x="1100" y="2443" class="n">进程</text>
+<line x1="14" y1="2450" x2="1386" y2="2450" class="rule"/>
+<text x="26" y="2466" class="m">net_tcp_read　net.c:1562</text>
+<text x="330" y="2466" class="a">读走了数据，rxlen 变小</text>
+<text x="760" y="2466" class="a">还有就可读，没有就不报</text>
+<text x="1100" y="2466" class="n">进程</text>
+<line x1="14" y1="2473" x2="1386" y2="2473" class="rule"/>
+<text x="26" y="2489" class="m">net_tcp_write　net.c:1608</text>
+<text x="330" y="2489" class="a">数据进了 txq</text>
+<text x="760" y="2489" class="a">txq 没满就可写</text>
+<text x="1100" y="2489" class="n">进程</text>
+<line x1="14" y1="2496" x2="1386" y2="2496" class="rule"/>
+<text x="26" y="2512" class="m">net_tcp_close　net.c:1636</text>
+<text x="330" y="2512" class="a">state = TCP_CLOSED</text>
+<text x="760" y="2512" class="a">出错（这时队列通常已经空了）</text>
+<text x="1100" y="2512" class="n">进程</text>
+<line x1="14" y1="2519" x2="1386" y2="2519" class="rule"/>
+</svg>
