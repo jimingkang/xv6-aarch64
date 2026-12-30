@@ -679,3 +679,5 @@ waltest semantics
 这些都是不错的后续练习。其中最有价值的大概是磁盘孤儿链表和 \code{umount}：前者只需要在 superblock 的 \code{s\_last\_orphan} 和 inode 的 \code{dtime} 字段里串一条链，在同一个事务里维护；后者让 \code{VALID\_FS} 能在干净卸载时置回去，开发机就不必每次都做完整检查。
 
 \input{chapters/09-mygres}
+
+\input{chapters/09-minijava}

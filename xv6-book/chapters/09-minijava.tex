@@ -1,0 +1,1088 @@
+\section{minijava：class 文件的二进制结构}
+\label{sec:class-file}
+
+第~\ref{sec:echo-figs} 小节用 \code{readelf} 把 \file{/bin/echo} 这个 ELF 文件拆开看过。Java 程序编译出来的不是 ELF，而是 class 文件：每个类一个文件，由 Java 虚拟机读。本节用同样的办法，把一个 510 字节的 class 文件从第一个字节看到最后一个字节。
+
+minijava 是 xv6 上的一套小 Java：\code{mjavac} 把 Java 的一个子集编译成标准的 class 文件，\code{mjvm} 解释执行这些 class 文件。本节的例子就是 \code{mjavac} 编出来的。
+
+\begin{note}
+  minijava 的源码在 \code{rpi3-java} 分支的 \file{minijava/} 目录：编译器是 \file{javac/mjavac.c}，虚拟机是 \file{jvm/mjvm.c}。本节的行号来自提交 \code{5a63001}。所有偏移和字节都来自对 \file{Demo.class} 的逐字节解析，并和 JDK 的 \code{javap -v} 的输出对照过，两者一致。
+\end{note}
+
+\subsection{例子}
+
+本节和下一节用同一个类。两个线程共用一个对象 \code{buf}：一个线程跑 \code{c()} 等数据，另一个跑 \code{p()} 送数据。同步的部分留到第~\ref{sec:mjvm-monitor} 节，本节只关心它编译出来的文件长什么样。
+
+\begin{ccode}[morekeywords={class,synchronized,boolean}]
+class Demo {
+  Object buf;
+  boolean empty;
+  void take() { }
+  void put() { }
+  void c() throws InterruptedException {
+    synchronized (buf) { while (empty) buf.wait(); take(); }
+  }
+  void p() {
+    synchronized (buf) { put(); buf.notify(); }
+  }
+}
+\end{ccode}
+
+\begin{shcode}
+build/mjavac -d out Demo.java     # 生成 out/Demo.class，510 字节
+xxd out/Demo.class                # 十六进制
+javap -v -cp out Demo             # 相当于 class 文件的 readelf
+\end{shcode}
+
+\subsection{和 ELF 对照着看}
+
+class 文件和 ELF 都是“编译器写、装载器读”的文件，但设计思路差别很大，见表~\ref{tab:class-vs-elf}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{ELF 文件和 class 文件的对照}
+  \label{tab:class-vs-elf}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    & ELF（\file{/bin/echo}） & class（\file{Demo.class}） \\
+    \midrule
+    谁写 & 汇编器和链接器 & \code{mjavac}，一个类一个文件 \\
+    谁读 & 内核的 \code{exec} 和动态装载器 & 虚拟机的 \code{parse\_class} \\
+    代码是什么 & 机器指令，CPU 直接执行 & 字节码，由解释器一条条执行 \\
+    怎么找到各部分 & 头里有偏移：\code{e\_phoff}、\code{e\_shoff}，各表里再有偏移 & 没有偏移，各部分一个接一个，必须从头顺序读 \\
+    怎么引用别的东西 & 地址，或者符号表下标加重定位项 & 常量池的下标 \code{\#n} \\
+    名字存在哪 & \code{.dynstr}、\code{.strtab} & 常量池里的 \code{Utf8} 项 \\
+    字节序 & 跟着 CPU，这里是小端 & 固定大端 \\
+    装到哪个地址 & 程序头写明虚拟地址 & 文件里没有任何地址 \\
+    什么时候把名字换成地址 & 装载时重定位，或第一次调用时惰性绑定 & 第一次执行到那条指令时 \\
+    查看工具 & \code{readelf}、\code{objdump} & \code{javap -v}、\code{xxd} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+最要紧的两点：class 文件里\textbf{没有偏移也没有地址}，所有引用都是常量池的下标；class 文件里\textbf{全是名字}，类名、字段名、方法名都以字符串保存，到运行时才去找对应的东西。可以把常量池看成 ELF 里 \code{.dynsym}、\code{.dynstr} 和重定位表三样东西合在一起。
+
+\subsection{整个文件}
+
+这是 \file{Demo.class} 的全部 510 字节：
+
+\begin{txtcode}
+00000000: cafe babe 0000 0031 0022 0100 0444 656d  .......1."...Dem
+00000010: 6f07 0001 0100 106a 6176 612f 6c61 6e67  o......java/lang
+00000020: 2f4f 626a 6563 7407 0003 0100 0443 6f64  /Object......Cod
+00000030: 6501 000a 536f 7572 6365 4669 6c65 0100  e...SourceFile..
+00000040: 0944 656d 6f2e 6a61 7661 0100 063c 696e  .Demo.java...<in
+00000050: 6974 3e01 0003 2829 560c 0008 0009 0a00  it>...()V.......
+00000060: 0400 0a01 0003 6275 6601 0012 4c6a 6176  ......buf...Ljav
+00000070: 612f 6c61 6e67 2f4f 626a 6563 743b 0c00  a/lang/Object;..
+00000080: 0c00 0d09 0002 000e 0100 0565 6d70 7479  ...........empty
+00000090: 0100 015a 0c00 1000 1109 0002 0012 0100  ...Z............
+000000a0: 0477 6169 740c 0014 0009 0a00 0400 1501  .wait...........
+000000b0: 0004 7461 6b65 0c00 1700 090a 0002 0018  ..take..........
+000000c0: 0100 0370 7574 0c00 1a00 090a 0002 001b  ...put..........
+000000d0: 0100 066e 6f74 6966 790c 001d 0009 0a00  ...notify.......
+000000e0: 0400 1e01 0001 6301 0001 7000 2100 0200  ......c...p.!...
+000000f0: 0400 0000 0200 0100 0c00 0d00 0000 0100  ................
+00000100: 1000 1100 0000 0500 0100 0800 0900 0100  ................
+00000110: 0500 0000 1100 0100 0100 0000 052a b700  .............*..
+00000120: 0bb1 0000 0000 0001 0017 0009 0001 0005  ................
+00000130: 0000 000d 0000 0001 0000 0001 b100 0000  ................
+00000140: 0000 0100 1a00 0900 0100 0500 0000 0d00  ................
+00000150: 0000 0100 0000 01b1 0000 0000 0001 0020  ............... 
+00000160: 0009 0001 0005 0000 0043 0002 0003 0000  .........C......
+00000170: 0027 2ab4 000f 594c c22a b400 1399 000d  .'*...YL.*......
+00000180: 2ab4 000f b600 16a7 fff2 2ab6 0019 2bc3  *.........*...+.
+00000190: a700 084d 2bc3 2cbf b100 0200 0700 1e00  ...M+.,.........
+000001a0: 2100 0000 2100 2400 2100 0000 0000 0100  !...!.$.!.......
+000001b0: 2100 0900 0100 0500 0000 3900 0200 0300  !.........9.....
+000001c0: 0000 1d2a b400 0f59 4cc2 2ab6 001c 2ab4  ...*...YL.*...*.
+000001d0: 000f b600 1f2b c3a7 0008 4d2b c32c bfb1  .....+....M+.,..
+000001e0: 0002 0007 0014 0017 0000 0017 001a 0017  ................
+000001f0: 0000 0000 0001 0006 0000 0002 0007       ..............
+\end{txtcode}
+
+右边一栏能直接读出一串名字：\code{Demo}、\code{java/lang/Object}、\code{buf}、\code{wait}、\code{notify}……文件的前一半几乎全是字符串，这就是常量池。
+
+整个文件只有一种结构，各部分按固定顺序一个接一个：
+
+\begin{txtcode}
+ClassFile {
+  u4 magic;
+  u2 minor_version;   u2 major_version;
+  u2 constant_pool_count;   cp_info constant_pool[constant_pool_count - 1];
+  u2 access_flags;   u2 this_class;   u2 super_class;
+  u2 interfaces_count;   u2 interfaces[interfaces_count];
+  u2 fields_count;       field_info fields[fields_count];
+  u2 methods_count;      method_info methods[methods_count];
+  u2 attributes_count;   attribute_info attributes[attributes_count];
+}
+\end{txtcode}
+
+\code{u1}、\code{u2}、\code{u4} 是 1、2、4 字节的无符号数，\textbf{高位字节在前}（大端）。例如文件里的 \code{00 22} 是 0x22 = 34。这和 AArch64 上的小端 ELF 正好相反。
+
+每张表前面都先写一个“有几项”，后面跟着这么多项；项的长度不固定，所以不读完前一项就不知道后一项从哪里开始。表~\ref{tab:class-layout} 是 \file{Demo.class} 各部分的位置，图~\ref{fig:class-layout} 把每一部分都展开了。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\file{Demo.class} 的总体布局}
+  \label{tab:class-layout}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llrX@{}}
+    \toprule
+    部分 & 偏移 & 字节数 & 内容 \\
+    \midrule
+    文件头 & \code{0x000}--\code{0x009} & 10 & magic、版本号、常量池项数 \\
+    常量池 & \code{0x00a}--\code{0x0ea} & 225 & 33 项：所有名字，以及对类、字段、方法的引用 \\
+    类信息 & \code{0x0eb}--\code{0x0f2} & 8 & 访问标志、本类、父类、接口数 \\
+    字段表 & \code{0x0f3}--\code{0x104} & 18 & 2 个字段：\code{buf}、\code{empty} \\
+    方法表 & \code{0x105}--\code{0x1f3} & 239 & 5 个方法，每个带一段字节码 \\
+    类的属性 & \code{0x1f4}--\code{0x1fd} & 10 & 源文件名 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[height=0.93\textheight,keepaspectratio]{figure/demo-class-layout.pdf}
+  \caption{\file{Demo.class} 的文件布局。右边的箭头是其他部分对常量池的引用，左边的虚线箭头是常量池内部的引用}
+  \label{fig:class-layout}
+\end{figure}
+
+\subsection{文件头：10 字节}
+
+\begin{txtcode}
+0x000  ca fe ba be    magic                 固定值 0xCAFEBABE
+0x004  00 00          minor_version         0
+0x006  00 31          major_version         49，即 Java 5
+0x008  00 22          constant_pool_count   34
+\end{txtcode}
+
+\begin{itemize}
+  \item \textbf{magic} 的作用和 ELF 开头的 \code{7f 45 4c 46} 一样，用来认出文件类型。\code{mjvm} 读到的不是 \code{0xCAFEBABE} 就直接报错。
+  \item \textbf{版本号} 49 是 \code{mjavac} 有意选的。较新的版本（Java 7 的 51 起）要求每个方法带一张 \code{StackMapTable} 供验证器用；选 49 就不必生成它，而 HotSpot 仍然能加载这样的文件。
+  \item \textbf{constant\_pool\_count} 是 34，但常量池只有 33 项：下标从 1 开始，0 留作“没有”的意思。
+\end{itemize}
+
+\subsection{常量池：225 字节，33 项}
+
+常量池的每一项以一个字节的类型开头。\file{Demo.class} 只用到五种，见表~\ref{tab:class-cp-tags}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\file{Demo.class} 用到的常量池类型}
+  \label{tab:class-cp-tags}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lllX@{}}
+    \toprule
+    类型字节 & 名字 & 后面跟着 & 含义 \\
+    \midrule
+    \code{01} & \code{Utf8} & \code{u2} 长度，然后是这么多字节 & 一个字符串 \\
+    \code{07} & \code{Class} & \code{u2} 下标 & 一个类，下标指向它的名字 \\
+    \code{0c} & \code{NameAndType} & \code{u2} 名字，\code{u2} 描述符 & “名字 + 类型”一对 \\
+    \code{09} & \code{Fieldref} & \code{u2} 类，\code{u2} 名字和类型 & 某个类的某个字段 \\
+    \code{0a} & \code{Methodref} & \code{u2} 类，\code{u2} 名字和类型 & 某个类的某个方法 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+下面是全部 33 项。第二列是文件偏移，第三列是原始字节（字符串的内容省略），最右边是把下标一层层换成名字之后的结果。
+
+\begin{txtcode}
+ #1  0x00a  01 0004 ...     Utf8         "Demo"
+ #2  0x011  07 0001         Class        #1         Demo
+ #3  0x014  01 0010 ...     Utf8         "java/lang/Object"
+ #4  0x027  07 0003         Class        #3         java/lang/Object
+ #5  0x02a  01 0004 ...     Utf8         "Code"
+ #6  0x031  01 000a ...     Utf8         "SourceFile"
+ #7  0x03e  01 0009 ...     Utf8         "Demo.java"
+ #8  0x04a  01 0006 ...     Utf8         "<init>"
+ #9  0x053  01 0003 ...     Utf8         "()V"
+#10  0x059  0c 0008 0009    NameAndType  #8  #9     <init>:()V
+#11  0x05e  0a 0004 000a    Methodref    #4  #10    java/lang/Object.<init>:()V
+#12  0x063  01 0003 ...     Utf8         "buf"
+#13  0x069  01 0012 ...     Utf8         "Ljava/lang/Object;"
+#14  0x07e  0c 000c 000d    NameAndType  #12 #13    buf:Ljava/lang/Object;
+#15  0x083  09 0002 000e    Fieldref     #2  #14    Demo.buf:Ljava/lang/Object;
+#16  0x088  01 0005 ...     Utf8         "empty"
+#17  0x090  01 0001 ...     Utf8         "Z"
+#18  0x094  0c 0010 0011    NameAndType  #16 #17    empty:Z
+#19  0x099  09 0002 0012    Fieldref     #2  #18    Demo.empty:Z
+#20  0x09e  01 0004 ...     Utf8         "wait"
+#21  0x0a5  0c 0014 0009    NameAndType  #20 #9     wait:()V
+#22  0x0aa  0a 0004 0015    Methodref    #4  #21    java/lang/Object.wait:()V
+#23  0x0af  01 0004 ...     Utf8         "take"
+#24  0x0b6  0c 0017 0009    NameAndType  #23 #9     take:()V
+#25  0x0bb  0a 0002 0018    Methodref    #2  #24    Demo.take:()V
+#26  0x0c0  01 0003 ...     Utf8         "put"
+#27  0x0c6  0c 001a 0009    NameAndType  #26 #9     put:()V
+#28  0x0cb  0a 0002 001b    Methodref    #2  #27    Demo.put:()V
+#29  0x0d0  01 0006 ...     Utf8         "notify"
+#30  0x0d9  0c 001d 0009    NameAndType  #29 #9     notify:()V
+#31  0x0de  0a 0004 001e    Methodref    #4  #30    java/lang/Object.notify:()V
+#32  0x0e3  01 0001 ...     Utf8         "c"
+#33  0x0e7  01 0001 ...     Utf8         "p"
+\end{txtcode}
+
+\paragraph{读一项.} 以 \code{\#15} 为例，它在偏移 \code{0x083}，五个字节 \code{09 00 02 00 0e}：
+
+\begin{itemize}
+  \item \code{09}：这是一个 \code{Fieldref}；
+  \item \code{00 02}：字段所在的类是 \code{\#2}。\code{\#2} 是 \code{Class}，它又指向 \code{\#1}，即字符串 \code{Demo}；
+  \item \code{00 0e}：名字和类型是 \code{\#14}。\code{\#14} 是 \code{NameAndType}，指向 \code{\#12}（\code{buf}）和 \code{\#13}（\code{Ljava/lang/Object;}）。
+\end{itemize}
+
+合起来就是“\code{Demo} 类里名叫 \code{buf}、类型是 \code{Object} 的那个字段”。字节码里的 \code{getfield \#15} 只带这个下标。一个引用要查三层才到字符串，好处是字符串不重复存：\code{\#9} 的 \code{()V} 被五个 \code{NameAndType} 和五个方法共用，\code{\#2} 被四个引用和 \code{this\_class} 共用。
+
+\paragraph{描述符.} 类型在 class 文件里写成很短的字符串，叫描述符，见表~\ref{tab:class-desc}。类名里的点写成斜线，所以是 \code{java/lang/Object}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{描述符的写法}
+  \label{tab:class-desc}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    描述符 & Java 里的类型 & 说明 \\
+    \midrule
+    \code{Z}、\code{I}、\code{J} & \code{boolean}、\code{int}、\code{long} & 基本类型各用一个字母 \\
+    \code{Ljava/lang/Object;} & \code{Object} & 对象类型：\code{L} 开头，分号结尾 \\
+    \code{[I} & \code{int[]} & 数组：前面加一个 \code{[} \\
+    \code{()V} & \code{void f()} & 方法：括号里是参数，括号后是返回类型，\code{V} 是 \code{void} \\
+    \code{(ILjava/lang/String;)Z} & \code{boolean f(int, String)} & 参数一个挨一个写，中间没有分隔符 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{为什么是这个顺序.} 常量池的顺序就是编译器第一次用到每样东西的顺序。写文件的函数是 \code{write\_class}（\file{mjavac.c:2311}），它依次做四件事：
+
+\begin{enumerate}
+  \item 登记本类（\code{\#1}、\code{\#2}）和父类（\code{\#3}、\code{\#4}），再登记两个属性名和源文件名（\code{\#5} 到 \code{\#7}）；
+  \item 逐个生成方法的代码。构造函数里调父类的 \code{<init>}，带来 \code{\#8} 到 \code{\#11}；
+  \item \code{c()} 里依次用到 \code{buf}、\code{empty}、\code{wait}、\code{take}，是 \code{\#12} 到 \code{\#25}；\code{p()} 里新用到 \code{put} 和 \code{notify}，是 \code{\#26} 到 \code{\#31}；
+  \item 最后登记字段名和方法名，其中只有 \code{c} 和 \code{p} 还没出现过，成了 \code{\#32} 和 \code{\#33}。
+\end{enumerate}
+
+\subsection{类信息：8 字节}
+
+\begin{txtcode}
+0x0eb  00 21    access_flags       0x0021 = ACC_PUBLIC | ACC_SUPER
+0x0ed  00 02    this_class         #2 -> Demo
+0x0ef  00 04    super_class        #4 -> java/lang/Object
+0x0f1  00 00    interfaces_count   0
+\end{txtcode}
+
+这个类叫什么、父类是谁，都只是常量池下标。源码里没有写 \code{extends}，编译器替它补上了 \code{java/lang/Object}。访问标志是按位的，本节出现的几个见表~\ref{tab:class-acc}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{本节出现的访问标志}
+  \label{tab:class-acc}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    值 & 名字 & 含义 \\
+    \midrule
+    \code{0x0001} & \code{ACC\_PUBLIC} & 公开。\code{mjavac} 不区分访问权限，类、字段、方法一律标成公开 \\
+    \code{0x0008} & \code{ACC\_STATIC} & 静态的字段或方法 \\
+    \code{0x0020} & \code{ACC\_SUPER}（类） & 历史遗留的标志，现在的编译器都会置上 \\
+    \code{0x0020} & \code{ACC\_SYNCHRONIZED}（方法） & 同步方法。和上一行是同一个比特，放在类上和放在方法上意思不同 \\
+    \code{0x0040} & \code{ACC\_VOLATILE} & \code{volatile} 字段 \\
+    \code{0x0400} & \code{ACC\_ABSTRACT} & 抽象类或抽象方法 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{字段表：18 字节}
+
+\begin{txtcode}
+0x0f3  00 02                      fields_count = 2
+0x0f5  00 01  00 0c  00 0d  00 00   [0] public  名字 #12 buf    类型 #13 Ljava/lang/Object;
+0x0fd  00 01  00 10  00 11  00 00   [1] public  名字 #16 empty  类型 #17 Z
+\end{txtcode}
+
+每个字段四个 \code{u2}：访问标志、名字、描述符、属性个数。这里属性个数都是 0，所以每项正好 8 字节。
+
+字段表里\textbf{没有偏移}：文件不规定 \code{buf} 放在对象的第几个字节。这要等虚拟机装载这个类时自己排，见第~\ref{sec:class-load} 小节。ELF 正相反，变量的地址在链接时就定死了。
+
+\subsection{方法表：239 字节}
+
+方法表先是个数 5，然后是五个方法：编译器补上的构造函数 \code{<init>}，以及 \code{take}、\code{put}、\code{c}、\code{p}。每个方法的开头和字段一样是四个 \code{u2}，不同的是它带一个名叫 \code{Code} 的属性，字节码就放在这个属性里。
+
+属性是 class 文件里通用的“扩展口”：先是名字（常量池下标），再是 \code{u4} 长度，然后是这么多字节的内容。不认识的属性可以按长度整个跳过。这一点很像 ELF 的节：不认识的节可以不管。
+
+下面是 \code{c()} 的全部 81 字节，从 \code{0x15c} 到 \code{0x1ac}。
+
+\begin{txtcode}
+0x15c  00 01          access_flags           ACC_PUBLIC
+0x15e  00 20          name_index             #32 -> "c"
+0x160  00 09          descriptor_index       #9  -> "()V"
+0x162  00 01          attributes_count       1
+0x164  00 05          attribute_name_index   #5  -> "Code"
+0x166  00 00 00 43    attribute_length       67
+0x16a  00 02          max_stack              2
+0x16c  00 03          max_locals             3
+0x16e  00 00 00 27    code_length            39
+0x172  2a              0: aload_0
+0x173  b4 00 0f        1: getfield      #15     Demo.buf
+0x176  59              4: dup
+0x177  4c              5: astore_1
+0x178  c2              6: monitorenter
+0x179  2a              7: aload_0
+0x17a  b4 00 13        8: getfield      #19     Demo.empty
+0x17d  99 00 0d       11: ifeq          24
+0x180  2a             14: aload_0
+0x181  b4 00 0f       15: getfield      #15     Demo.buf
+0x184  b6 00 16       18: invokevirtual #22     Object.wait()
+0x187  a7 ff f2       21: goto          7
+0x18a  2a             24: aload_0
+0x18b  b6 00 19       25: invokevirtual #25     Demo.take()
+0x18e  2b             28: aload_1
+0x18f  c3             29: monitorexit
+0x190  a7 00 08       30: goto          38
+0x193  4d             33: astore_2
+0x194  2b             34: aload_1
+0x195  c3             35: monitorexit
+0x196  2c             36: aload_2
+0x197  bf             37: athrow
+0x198  b1             38: return
+0x199  00 02          exception_table_length 2
+0x19b  00 07 00 1e 00 21 00 00    from 7  to 30  target 33  catch_type 0
+0x1a3  00 21 00 24 00 21 00 00    from 33 to 36  target 33  catch_type 0
+0x1ab  00 00          attributes_count       0
+\end{txtcode}
+
+几处细节：
+
+\begin{itemize}
+  \item \textbf{\code{max\_stack} 和 \code{max\_locals}。} 编译器替虚拟机算好了这个方法最多用几格操作数栈、几格局部变量。虚拟机进入方法时按这两个数一次分配好栈帧，执行时不必再检查。这里局部变量有 3 格：\code{this}、存起来的锁对象、出异常时暂存的异常对象。
+  \item \textbf{指令长度不固定。} 操作码是一个字节，后面的操作数有的没有（\code{2a}），有的两个字节（\code{b4 00 0f}）。左边第三列的数字是指令在方法内的位置，从 0 开始数，后面都用它来指代指令。
+  \item \textbf{操作数是常量池下标。} \code{b4 00 0f} 是 \code{getfield \#15}，\code{b6 00 16} 是 \code{invokevirtual \#22}。指令里没有字段的偏移，也没有方法的地址。
+  \item \textbf{跳转是相对的。} \code{a7 ff f2} 是 \code{goto}，操作数 \code{0xfff2} 是有符号数 $-14$，相对这条指令自己的位置 21，所以跳到 7。\code{99 00 0d} 是 \code{ifeq}，$11 + 13 = 24$。这和 AArch64 的 \code{b} 指令用相对偏移是一个道理：代码放在哪里都能用。
+  \item \textbf{异常表。} 每项四个 \code{u2}：从哪到哪的指令出了异常、跳到哪、捕获哪种异常。\code{catch\_type} 是 0 表示什么异常都接。它的用处在第~\ref{sec:mjvm-monitor} 节讲。
+  \item \textbf{锁在哪。} \code{synchronized} 在整个文件里只留下三个字节：\code{0x178} 的 \code{c2}（\code{monitorenter}），以及 \code{0x18f} 和 \code{0x195} 的两个 \code{c3}（\code{monitorexit}）。
+\end{itemize}
+
+其余四个方法形状相同。\code{take} 和 \code{put} 的方法体是空的，代码只有一个字节 \code{b1}（\code{return}）。构造函数的代码是五个字节 \code{2a b7 00 0b b1}：把 \code{this} 压栈，调 \code{\#11}（\code{Object} 的构造函数），返回。
+
+\subsection{类的属性：10 字节}
+
+\begin{txtcode}
+0x1f4  00 01                 attributes_count = 1
+0x1f6  00 06  00 00 00 02    属性名 #6 "SourceFile"，长度 2
+0x1fc  00 07                 #7 -> "Demo.java"
+\end{txtcode}
+
+文件到 \code{0x1fe} 结束，一共 510 字节，没有任何填充和对齐。
+
+和 \code{javac} 编出来的文件相比，\code{mjavac} 省掉了几样东西：
+
+\begin{itemize}
+  \item 没有 \code{LineNumberTable}，所以异常的栈回溯里只有字节码位置，没有源码行号；
+  \item 没有 \code{StackMapTable}，因为版本号选了 49；
+  \item \code{c()} 声明了 \code{throws InterruptedException}，但文件里没有对应的 \code{Exceptions} 属性。这个属性只给编译器检查用，虚拟机运行时不看它。
+\end{itemize}
+
+\subsection{虚拟机怎么读这个文件}
+\label{sec:class-load}
+
+第一次用到 \code{Demo} 类时，\code{mjvm} 走 \code{load\_class}（\file{mjvm.c:1571}），分三步。
+
+\paragraph{读进内存.} 类名加上 \code{.class} 拼成路径，\code{plat\_read\_file} 用 \code{open}、\code{fstat}、\code{read} 把整个文件读进一块 \code{sbrk} 来的内存。class 文件不像 ELF 那样按段映射，就是整个读进来。
+
+\paragraph{顺序解析.} \code{parse\_class}（\file{mjvm.c:850}）从头读到尾，顺序和文件结构完全一样。读数用三个小函数，大端：
+
+\begin{ccode}
+static uint16_t u2(Reader *r)
+{ need(r, 2); uint16_t v = (r->p[0] << 8) | r->p[1]; r->p += 2; return v; }
+\end{ccode}
+
+常量池读成一个数组，每项保留类型和两个下标，另外留一个空位给以后用：
+
+\begin{ccode}
+typedef struct CPEntry {
+  uint8_t tag;
+  uint16_t a, b;
+  union { int32_t i; int64_t j; char *s; } v;
+  void *resolved;                 // Class*, Field*, Method*, String Object*
+} CPEntry;
+\end{ccode}
+
+读到方法的 \code{Code} 属性时，字节码并不复制：
+
+\begin{ccode}
+if(strcmp(an, "Code") == 0){
+  m->max_stack = u2(&r);
+  m->max_locals = u2(&r);
+  m->code_len = u4(&r);
+  need(&r, m->code_len);
+  m->code = r.p;                 // 直接指向文件缓冲区里的那 39 个字节
+  r.p += m->code_len;
+  ...
+}
+\end{ccode}
+
+\code{m->code} 直接指向刚才读进来的缓冲区。对 \code{c()} 来说，它指向缓冲区的第 \code{0x172} 字节。解释器以后就从这里一个字节一个字节地取指令。这和 \code{exec} 把 ELF 的代码段放进内存后直接执行是一回事，只是执行者从 CPU 换成了解释器。不认识的属性按长度跳过（\code{r.p = next}）。
+
+\paragraph{链接.} \code{link\_class}（\file{mjvm.c:967}）做 class 文件没有做的事：
+
+\begin{itemize}
+  \item 装载父类 \code{java/lang/Object}；
+  \item \textbf{给字段排位置}。实例字段的编号接在父类的后面：\code{Object} 没有字段，所以 \code{buf} 是 0 号、\code{empty} 是 1 号。对象在内存里是 16 字节的对象头（类指针和锁字）后面跟着每个字段 8 字节，于是 \code{buf} 在对象的第 16 字节，\code{empty} 在第 24 字节；
+  \item 建虚函数表：先抄父类的，名字和描述符都相同的方法覆盖原来的位置，其余的接在后面。
+\end{itemize}
+
+\subsection{第一次执行时才把名字换成指针}
+
+装载之后，常量池里的 \code{\#15} 仍然只是“\code{Demo.buf:Ljava/lang/Object;}”这几个名字。真正去找字段，要等到解释器第一次执行 \code{getfield \#15}：
+
+\begin{ccode}
+case 0xb4: {                                  // getfield
+  Field *f = resolve_field(t, cls, U2());
+  Object *o = POPA();
+  NULLCHK(o);
+  Slot *p = &FIELDS(o)[f->index];
+  ...
+}
+
+static Field *
+resolve_field(Thread *t, Class *c, int idx)
+{
+  CPEntry *e = &c->cp[idx];
+  Field *f = __atomic_load_n((Field **)&e->resolved, __ATOMIC_ACQUIRE);
+  if(f) return f;
+  Class *k = resolve_class(t, c, e->a);
+  char *name, *desc;
+  nat(c, idx, &name, &desc);
+  f = find_field(k, name, desc);
+  if(!f) fatal("java.lang.NoSuchFieldError: ", name);
+  __atomic_store_n((Field **)&e->resolved, f, __ATOMIC_RELEASE);
+  return f;
+}
+\end{ccode}
+
+\code{U2()} 从字节码里取出两个字节 \code{00 0f}，得到下标 15。第一次来时 \code{resolved} 是空的：按类名找到类（必要时装载它），再按名字和描述符在这个类和它的父类里找字段，把找到的 \code{Field} 指针存回常量池这一项。第二次再执行到这里，直接用存好的指针。方法引用（\code{resolve\_method}）也是同样的做法。
+
+这和第~\ref{sec:plt-got} 小节的惰性绑定是同一个思路：ELF 里 \code{strlen} 第一次被调用时才去查符号，把地址填进 GOT；这里字段第一次被访问时才去查名字，把指针填进常量池。区别在于 ELF 的名字只剩下外部符号，而 class 文件连自己类里的字段和方法也都用名字引用。
+
+这带来 Java 的一个特点：一个类重新编译后，只要字段名和方法名没变，用到它的其他类不必重新编译，因为别的类里存的只是名字。代价是每个引用在第一次使用时都要做一次字符串查找。
+
+\subsection{小结}
+
+\begin{itemize}
+  \item class 文件是一个顺序结构：文件头、常量池、类信息、字段、方法、属性，中间没有偏移表，必须从头读。
+  \item 常量池占了将近一半的字节。它既是字符串表，又是符号表：类、字段、方法都通过它用名字引用。
+  \item 字节码放在方法的 \code{Code} 属性里，操作数是常量池下标，跳转用相对位置。
+  \item 文件里没有地址，也没有字段在对象里的位置。这些由虚拟机在装载时安排，名字在第一次执行时才换成指针。
+  \item \code{synchronized} 在文件里是三个字节的指令加两项异常表。下一节讲虚拟机执行这三个字节时做了什么。
+\end{itemize}
+
+
+\section{minijava：synchronized、锁字与 wait/notify}
+\label{sec:mjvm-monitor}
+
+上一节看到，\code{synchronized} 在 class 文件里只留下三个字节的指令和两项异常表。本节讲虚拟机执行它们时做了什么。Java 的线程直接用 xv6 的内核线程，Java 的锁最后落到 xv6 的信号量上。本节只讲这一件事：\code{synchronized}、\code{wait()}、\code{notify()} 是怎么实现的。它从上到下经过四层：
+
+\begin{enumerate}
+  \item \textbf{编译器}：\code{synchronized} 变成哪些 JVM 指令；
+  \item \textbf{JVM}：每个对象头里的一个 64 位“锁字”，以及用到队列时才建出来的监视器；
+  \item \textbf{平台层}：睡下和叫醒，各是一次信号量操作；
+  \item \textbf{xv6 内核}：信号量的 \code{sleep} 和 \code{wakeup}。
+\end{enumerate}
+
+本节回答三个常见的问题：监视器是不是一个锁对象；\code{monitorenter} 是不是“进入这把锁”；\code{synchronized} 是不是重量级锁。
+
+\begin{note}
+  minijava 的源码在 \code{rpi3-java} 分支的 \file{minijava/} 目录：编译器是 \file{javac/mjavac.c}，虚拟机是 \file{jvm/mjvm.c}，xv6 的平台层是 \file{jvm/plat\_xv6.c}。本节的行号来自提交 \code{5a63001}。字节码是用 \code{mjavac} 编译后由 JDK 的 \code{javap -c} 打印的；ARM 指令来自 \file{build/mjvm.o} 的反汇编；第~\ref{sec:mjvm-run} 小节的运行记录是在开发机（macOS）上用同一份 \file{mjvm.c} 跑出来的，那里平台层换成了 pthread，没有在 xv6 上重跑。六步对照表里 xv6 一侧的内容来自阅读源码。
+\end{note}
+
+\subsection{例子}
+
+沿用第~\ref{sec:class-file} 节的 \code{Demo} 类：两个线程，一个锁对象 \code{buf}。线程 C 跑 \code{c()} 等数据，线程 P 跑 \code{p()} 送数据。
+
+\begin{ccode}[morekeywords={class,synchronized,boolean}]
+void c() throws InterruptedException {   // 线程 C 跑这个
+  synchronized (buf) {
+    while (empty) buf.wait();
+    take();
+  }
+}
+
+void p() {                               // 线程 P 跑这个
+  synchronized (buf) {
+    put();
+    buf.notify();
+  }
+}
+\end{ccode}
+
+\code{wait()} 和 \code{notify()} 都要求调用者先持有这个对象的锁，所以它们写在 \code{synchronized (buf)} 里面。不持有锁就调用，会抛出 \code{IllegalMonitorStateException}。
+
+\subsection{编译器这一层：synchronized 变成什么}
+
+\code{mjavac} 把同步块编译成一对指令：进去时 \code{monitorenter}，出来时 \code{monitorexit}。下面是 \code{c()} 的字节码，右边的说明是后加的。它在文件里的每一个字节见第~\ref{sec:class-file} 节。
+
+\begin{txtcode}
+ 0: aload_0
+ 1: getfield      #15    // 取 this.buf，压到操作数栈
+ 4: dup                  // 复制一份
+ 5: astore_1             // 一份存进局部变量 1：解锁时要用同一个对象
+ 6: monitorenter         // 弹出 buf，拿它的锁
+ 7: aload_0
+ 8: getfield      #19    // 读 this.empty
+11: ifeq          24     // 不空了：跳出循环
+14: aload_0
+15: getfield      #15    // 取 buf
+18: invokevirtual #22    // buf.wait()：在这里睡下，也从这里醒来返回
+21: goto          7      // 回去再看一眼 empty
+24: aload_0
+25: invokevirtual #25    // take()
+28: aload_1              // 取出存着的 buf
+29: monitorexit          // 正常离开：解锁
+30: goto          38
+33: astore_2             // 出了异常走这里：先把异常存起来
+34: aload_1
+35: monitorexit          // 出异常也要解锁
+36: aload_2
+37: athrow               // 再把异常抛出去
+38: return
+Exception table:
+   from    to  target type
+       7    30    33   any
+      33    36    33   any
+\end{txtcode}
+
+这段字节码有三点值得看：
+
+\begin{itemize}
+  \item \textbf{锁对象先存一份}（第 4、5 行）。\code{monitorenter} 会把栈顶的对象弹掉，而解锁时必须用同一个对象，所以先 \code{dup} 再存到局部变量里。即使块里面把 \code{buf} 字段改成了别的对象，解的也还是原来那把锁。
+  \item \textbf{异常表保证一定解锁}。第一行的意思是：第 7 到 30 字节之间不管抛出什么异常（\code{any}），都跳到 33。那里先解锁，再把异常原样抛出去。第二行把这段处理代码自己也罩住。
+  \item \textbf{循环回到第 7 行}。\code{wait()} 返回之后要重新检查条件，这就是 Java 里 \code{wait()} 总写在 \code{while} 里的原因。
+\end{itemize}
+
+\code{p()} 的形状完全一样，只是中间换成 \code{put()} 和 \code{buf.notify()}。
+
+生成这段代码的是 \code{gen\_sync}（\file{mjavac.c:1853}）。提前离开同步块的语句（\code{return}、\code{break}、\code{continue}）由 \code{gen\_unwind} 在跳走之前补上一条 \code{monitorexit}。
+
+同步\emph{方法}的做法不同：编译器不生成任何指令，只在方法上打一个 \code{ACC\_SYNCHRONIZED} 标志（\code{0x0020}）。JVM 在调用这个方法时自己加锁，返回或抛异常时自己解锁（\file{mjvm.c:1754}、\code{1931}、\code{2107}）。实例方法锁的是 \code{this}，静态方法锁的是这个类的 \code{Class} 对象。
+
+\subsection{锁字的三种状态}
+
+\code{mjvm} 里每个对象的头只有两个字：类指针和锁字。
+
+\begin{ccode}
+typedef struct Object {
+  struct Class *cls;
+  volatile int64_t lock;          // the mark word
+} Object;
+\end{ccode}
+
+锁字的最低两位说明它现在是哪一种状态，见图~\ref{fig:mjvm-lockword}。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm, y=1mm,
+      f/.style={box, minimum height=9mm, inner sep=1pt, anchor=west},
+      g/.style={gbox, minimum height=9mm, inner sep=1pt, anchor=west},
+      h/.style={hbox, minimum height=9mm, inner sep=1pt, anchor=west}]
+    % 无锁
+    \node[anchor=east, font=\small] at (-3,0) {无锁};
+    \node[g, minimum width=100mm] at (0,0) {0（64 位全是 0）};
+    % 轻量级
+    \node[anchor=east, font=\small] at (-3,-18) {轻量级锁};
+    \node[f, minimum width=46mm] at (0,-18) {线程号};
+    \node[f, minimum width=42mm] at (46,-18) {重入次数};
+    \node[h, minimum width=12mm] at (88,-18) {\code{01}};
+    \node[lab] at (23,-11.5) {第 63--32 位};
+    \node[lab] at (67,-11.5) {第 31--2 位};
+    \node[lab] at (94,-11.5) {1--0};
+    % 重量级
+    \node[anchor=east, font=\small] at (-3,-36) {重量级锁};
+    \node[f, minimum width=88mm] (ptr) at (0,-36) {\code{ObjectMonitor} 的地址};
+    \node[h, minimum width=12mm] at (88,-36) {\code{10}};
+    \node[lab] at (44,-29.5) {第 63--2 位};
+    \node[lab] at (94,-29.5) {1--0};
+    % 监视器
+    \node[gbox, anchor=north, align=left, inner sep=5pt, font=\small] (mon) at (44,-48)
+      {\textbf{\code{struct ObjectMonitor}}\\
+       \code{spin}：保护下面几项的小自旋锁\\
+       \code{owner}：现在谁持有这把锁\\
+       \code{rec}：持有者锁了几次\\
+       \code{entry} 队列：想拿锁、在排队的线程\\
+       \code{wait} 队列：调了 \code{wait()}、在等 \code{notify} 的线程\\
+       \code{obj}：是哪个对象的监视器};
+    \draw[arr] (ptr.south) -- (mon.north);
+  \end{tikzpicture}
+  \caption{锁字的三种状态。平时只用锁字上的几个比特；需要队列时，锁字才改成指向一个监视器}
+  \label{fig:mjvm-lockword}
+\end{figure}
+
+对应的宏只有几行（\file{mjvm.c:461}）：
+
+\begin{ccode}
+#define LW_THIN 1L
+#define LW_INFLATED 2L
+#define LW_TAG(w) ((w) & 3L)
+#define THIN(id, rec) (((int64_t)(id) << 32) | ((int64_t)(rec) << 2) | LW_THIN)
+#define THIN_OWNER(w) ((int)((uint64_t)(w) >> 32))
+#define THIN_REC(w) ((int)(((w) >> 2) & 0x3fffffff))
+#define THIN_REC_MAX 1000
+#define SPIN_LIMIT 64
+\end{ccode}
+
+重入次数放在第 2 位以上，所以“再锁一次”就是给锁字加 4，“解一次”就是减 4。表~\ref{tab:mjvm-lock-trans} 列出状态怎么变。
+
+\begin{table}[htbp]
+  \centering
+  \caption{锁字的状态变化}
+  \label{tab:mjvm-lock-trans}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXl@{}}
+    \toprule
+    变化 & 什么时候、怎么做 & 位置 \\
+    \midrule
+    无锁 $\rightarrow$ 轻量级 & \code{monitorenter} 看到 0，用一次“比较并交换”写上“我，1 次” & \code{mjvm.c:562} \\
+    轻量级，再进一次 & 已经是自己的锁：锁字加 4 & \code{mjvm.c:570} \\
+    轻量级 $\rightarrow$ 无锁 & \code{monitorexit}：锁字减 4，减到头就写回 0 & \code{mjvm.c:592} \\
+    轻量级 $\rightarrow$ 重量级 & 膨胀（\code{inflate}）。三种原因：别的线程抢了 64 次还拿不到；有人调 \code{wait} 或 \code{notify}，需要队列；重入超过 1000 次 & \code{mjvm.c:501} \\
+    重量级，加锁和解锁 & 没人占就拿走，有人占就挂到 entry 队列睡下；解锁时把锁直接交给队首并叫醒它 & \code{mjvm.c:522}、\code{604} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+膨胀之后不会再变回轻量级。HotSpot 会在空闲时把监视器收回去，\code{mjvm} 没有做这一步。
+
+\subsection{监视器是什么}
+
+\begin{ccode}
+typedef struct ObjectMonitor {
+  volatile int spin;
+  Thread *owner;
+  int64_t rec;
+  Thread *entry_head, *entry_tail;
+  Thread *wait_head, *wait_tail;
+  Object *obj;
+} ObjectMonitor;
+\end{ccode}
+
+监视器 = \textbf{一把锁 + 两条队列}。锁是 \code{owner} 和 \code{rec}；entry 队列里是想拿锁、正在排队的线程；wait 队列里是调了 \code{wait()}、正在等 \code{notify} 的线程。两条队列都是 JVM 自己内存里的链表，用 \code{Thread} 结构里的 \code{next} 指针串起来，内核并不知道它们。
+
+现在可以回答前两个问题：
+
+\begin{itemize}
+  \item \textbf{监视器是不是一个锁对象？} 要分清两样东西。\emph{锁对象}是程序里写的那个 Java 对象，比如 \code{buf}；Java 里任何对象都能当锁。\emph{监视器}是 JVM 为这个对象记账的东西。更准确的说法是：每个对象都带着一个监视器。在 \code{mjvm} 里，这个监视器平时只是锁字上的几个比特，用到队列时才真的建出一个 \code{ObjectMonitor}。
+  \item \textbf{\code{monitorenter} 是不是进入这把锁？} 是。\code{monitorenter} 的意思是“去拿栈顶这个对象的锁”：拿到了继续往下走；拿不到先空转几十次，还不行就排到 entry 队列睡下。\code{monitorexit} 是把锁还回去。同一个线程可以重复进入自己已经持有的锁，只是把“锁了几次”加一。
+\end{itemize}
+
+\subsection{monitorenter 和 monitorexit 怎么执行}
+
+解释器遇到这两条指令时，只是把对象从操作数栈上弹出来，交给两个函数（\file{mjvm.c:2054}）：
+
+\begin{ccode}
+case 0xc2: {                      // monitorenter
+  Object *o = POPA();
+  NULLCHK(o);
+  if(monitor_enter(t, o) < 0) goto exception;
+  break;
+}
+case 0xc3: {                      // monitorexit
+  Object *o = POPA();
+  NULLCHK(o);
+  if(monitor_exit(t, o) < 0) goto exception;
+  break;
+}
+\end{ccode}
+
+\code{monitor\_enter} 按锁字的状态分三条路：
+
+\begin{ccode}
+static int
+monitor_enter(Thread *me, Object *o)
+{
+  int spins = 0;
+  for(;;){
+    int64_t w = __atomic_load_n(&o->lock, __ATOMIC_ACQUIRE);
+    if(w == 0){
+      // fast path: one CAS (LDAXR/STXR on ARMv8.0)
+      if(__atomic_compare_exchange_n(&o->lock, &w, THIN(me->id, 1), 0,
+                                     __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+        return 0;
+      continue;
+    }
+    if(LW_TAG(w) == LW_THIN){
+      if(THIN_OWNER(w) == me->id){
+        if(THIN_REC(w) < THIN_REC_MAX){
+          if(__atomic_compare_exchange_n(&o->lock, &w, w + 4, 0,
+                                         __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+            return 0;
+        } else inflate(me, o, w, "recursion overflow");
+        continue;
+      }
+      if(spins == 0) st_contended++;
+      if(++spins < SPIN_LIMIT){ if(spins > 8) plat_yield(); continue; }
+      inflate(me, o, w, "contention");
+      continue;
+    }
+    mon_enter((ObjectMonitor *)(w & ~3L), me);
+    return 0;
+  }
+}
+\end{ccode}
+
+\begin{itemize}
+  \item \textbf{锁字是 0}：一次“比较并交换”把它改成“我，1 次”。这是没人抢时走的路。
+  \item \textbf{轻量级锁}：是自己的就加 4。是别人的就空转：前 8 次纯空转，之后每次让出 CPU（\code{sched\_yield}），到 64 次还拿不到就膨胀。
+  \item \textbf{重量级锁}：去掉最低两位得到监视器的地址，交给 \code{mon\_enter}。
+\end{itemize}
+
+\paragraph{没人抢时的那几条指令.} “比较并交换”编译到 Cortex-A53 上是下面六条指令，取自 \file{build/mjvm.o} 的反汇编（地址 \code{1884}--\code{1898}）。\code{x21} 是 \code{\&o->lock}。
+
+\begin{asmcode}
+mov   x1, #0x5              // 5 = 重入 1 次（1<<2）| 标记 01
+orr   x0, x1, x0, lsl #32   // x0 = 线程号<<32 | 5：要写进去的新锁字
+ldaxr x1, [x21]             // 独占地读锁字
+cbnz  x1, 189c              // 读到的不是 0：有人锁着，不写
+stxr  w2, x0, [x21]         // 独占地写；w2 = 0 才算写成
+cbnz  w2, 188c              // 中间被别人动过：回到 ldaxr 重来
+\end{asmcode}
+
+\code{ldaxr} 读的时候给这个地址做一个“独占”记号，\code{stxr} 只有在记号还在时才写得进去。两条指令之间如果别的 CPU 写过这个地址，记号就没了，\code{stxr} 失败，循环重来。整个过程没有系统调用，内核不知道有这把锁。
+
+\paragraph{重量级锁的加锁.} 膨胀之后加锁走 \code{mon\_enter}。监视器自己的几个字段由一把小自旋锁 \code{m->spin} 保护。
+
+\begin{ccode}
+static void
+mon_enter(ObjectMonitor *m, Thread *me)
+{
+  spin_lock(&m->spin);
+  if(!m->owner){ m->owner = me; m->rec = 1; spin_unlock(&m->spin); return; }
+  if(m->owner == me){ m->rec++; spin_unlock(&m->spin); return; }
+  me->saved_rec = 1;
+  q_append(&m->entry_head, &m->entry_tail, me);
+  spin_unlock(&m->spin);
+  for(;;){
+    park(me);
+    spin_lock(&m->spin);
+    int mine = m->owner == me;
+    spin_unlock(&m->spin);
+    if(mine) return;
+  }
+}
+\end{ccode}
+
+锁空着就直接拿走，这也不进内核。只有锁被别人占着时，才把自己挂到 entry 队列，然后 \code{park} 睡下。醒来之后不去抢锁，只看一眼 \code{owner} 是不是自己：是别人把锁交到自己手里的。（这里省略了打印调试信息的几行。）
+
+\paragraph{解锁.} \code{monitor\_exit} 也按状态分开：
+
+\begin{ccode}
+static Thread *
+mon_handoff(ObjectMonitor *m)
+{
+  Thread *n = q_take(&m->entry_head, &m->entry_tail);
+  m->owner = n;
+  m->rec = n ? n->saved_rec : 0;
+  return n;
+}
+
+static int
+monitor_exit(Thread *me, Object *o)
+{
+  for(;;){
+    int64_t w = __atomic_load_n(&o->lock, __ATOMIC_ACQUIRE);
+    if(LW_TAG(w) == LW_THIN){
+      if(THIN_OWNER(w) != me->id) break;
+      int64_t nw = THIN_REC(w) > 1 ? w - 4 : 0;
+      if(__atomic_compare_exchange_n(&o->lock, &w, nw, 0,
+                                     __ATOMIC_RELEASE, __ATOMIC_RELAXED))
+        return 0;
+      continue;
+    }
+    if(LW_TAG(w) == LW_INFLATED){
+      ObjectMonitor *m = (ObjectMonitor *)(w & ~3L);
+      spin_lock(&m->spin);
+      if(m->owner != me){ spin_unlock(&m->spin); break; }
+      if(--m->rec > 0){ spin_unlock(&m->spin); return 0; }
+      Thread *n = mon_handoff(m);
+      spin_unlock(&m->spin);
+      if(n) unpark(n);
+      return 0;
+    }
+    break;
+  }
+  throw_new(me, "java/lang/IllegalMonitorStateException",
+            "current thread is not owner");
+  return -1;
+}
+\end{ccode}
+
+重量级锁的解锁是\textbf{直接交接}：\code{mon\_handoff} 从 entry 队列取出队首，把 \code{owner} 直接改成它，再 \code{unpark} 叫醒它。锁不会先空出来让大家再抢一次，所以排队的线程按先后顺序拿到锁。
+
+\subsection{synchronized 是不是重量级锁}
+
+不是。\code{synchronized} 只是一个关键字，它用哪种锁要看当时有没有人抢。
+
+“synchronized 是重量级锁”是早期 Java 留下来的说法。很早的 JVM 每次加锁都向操作系统要一把互斥锁，哪怕没人抢也要进内核，那时它确实重。后来的 JVM 改成了分级：先用便宜的办法，不行再升级。\code{mjvm} 也是这样，见表~\ref{tab:mjvm-lock-cost}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{同一个 synchronized，在不同情况下的代价}
+  \label{tab:mjvm-lock-cost}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXl@{}}
+    \toprule
+    情况 & 实际做的事 & 进内核吗 \\
+    \midrule
+    没人抢 & 一次比较并交换 & 不进 \\
+    重复进入自己的锁 & 锁字加 4，或 \code{rec} 加 1 & 不进 \\
+    别人占着，很快就放 & 空转，第 8 次以后每次 \code{sched\_yield} & 只有让出 CPU \\
+    抢了 64 次还拿不到 & 膨胀，挂到 entry 队列，\code{park} & 进，睡下 \\
+    调了 \code{wait()} & 膨胀，挂到 wait 队列，\code{park} & 进，睡下 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+“重”的真正含义是：线程要进内核睡下，再被别人叫醒。这一来一回要两次系统调用和两次调度，比一次比较并交换贵得多。
+
+\subsection{wait 和 notify}
+
+\code{wait()} 要用队列，所以它第一件事是保证这个对象有监视器：\code{owned\_monitor} 检查调用者确实持有锁，如果还是轻量级锁就先膨胀。下面是 \code{monitor\_wait\_mode}（\file{mjvm.c:673}）去掉超时和中断处理之后的主干：
+
+\begin{ccode}
+ObjectMonitor *m = owned_monitor(me, o, "wait");
+if(!m) return -1;
+spin_lock(&m->spin);
+me->saved_rec = m->rec;                       // 记下自己锁了几次
+q_append(&m->wait_head, &m->wait_tail, me);   // 挂到 wait 队列
+Thread *n = mon_handoff(m);                   // 把锁完全放开
+spin_unlock(&m->spin);
+if(n) unpark(n);                              // 有人排队就叫醒他
+for(;;){
+  park(me);                                   // 睡下
+  spin_lock(&m->spin);
+  int mine = m->owner == me;
+  spin_unlock(&m->spin);
+  if(mine) break;                             // 锁回到自己手里才返回
+}
+return 0;
+\end{ccode}
+
+三件事按顺序发生：记下重入次数、挂到 wait 队列、把锁\emph{完全}放开（不管之前锁了几次）。这三件事都在 \code{m->spin} 的保护下做完，所以别的线程不可能在“已经放锁、还没挂上队列”的空当里 \code{notify}。
+
+\code{notify()} 做的事很少（\file{mjvm.c:754}）：
+
+\begin{ccode}
+static int
+monitor_notify(Thread *me, Object *o, int all)
+{
+  ObjectMonitor *m = owned_monitor(me, o, all ? "notifyAll" : "notify");
+  if(!m) return -1;
+  spin_lock(&m->spin);
+  Thread *w;
+  while((w = q_take(&m->wait_head, &m->wait_tail)) != 0){
+    __atomic_store_n(&w->waiting_on, 0, __ATOMIC_SEQ_CST);
+    q_append(&m->entry_head, &m->entry_tail, w);
+    if(!all) break;
+  }
+  spin_unlock(&m->spin);
+  return 0;
+}
+\end{ccode}
+
+它只把线程从 wait 队列挪到 entry 队列，\textbf{不叫醒任何人}。原因很简单：调 \code{notify()} 的线程自己还持有锁，这时叫醒对方，对方也拿不到锁，只会白醒一次。等调用者离开同步块，\code{monitor\_exit} 从 entry 队列取队首时，才把锁交过去并叫醒它。\code{notifyAll()} 走的是同一个函数，只是把 wait 队列里的线程全部挪过去。
+
+\subsection{六步：JVM 里和 xv6 里各发生什么}
+
+把例子里的两个线程放在一起，一共六步。表~\ref{tab:mjvm-six-steps} 是总览，图~\ref{fig:mjvm-steps-1} 和图~\ref{fig:mjvm-steps-2} 画出每一步的细节：左边是 JVM 里两个线程和监视器的样子，右边是同一步在 xv6 里走过的函数、线程 C 的信号量、两个内核线程的状态。
+
+\begin{table}[htbp]
+  \centering
+  \caption{wait/notify 的六步。只有第 2 步和第 5 步进内核}
+  \label{tab:mjvm-six-steps}
+  \small
+  \begin{tabularx}{\linewidth}{@{}clXX@{}}
+    \toprule
+    步 & 字节码 & JVM 里 & xv6 里 \\
+    \midrule
+    1 & C：\code{monitorenter} & 锁字从 0 变成“C，1 次”，还没有监视器 & 不进内核，六条原子指令 \\
+    2 & C：调 \code{wait()} & 膨胀；C 记下锁了 1 次，挂到 wait 队列，放开锁 & \code{sync\_wait} $\rightarrow$ \code{ksync\_wait} $\rightarrow$ \code{sleep}，C 变成 \code{SLEEPING} \\
+    3 & P：\code{monitorenter} & 锁空着，\code{owner} 改成 P & 不进内核 \\
+    4 & P：调 \code{notify()} & C 从 wait 队列挪到 entry 队列，锁还在 P 手里 & 不进内核，C 仍然 \code{SLEEPING} \\
+    5 & P：\code{monitorexit} & \code{owner} 改成 C，恢复它的 1 次，\code{unpark(C)} & \code{sync\_signal} $\rightarrow$ \code{ksync\_signal} $\rightarrow$ \code{wakeup}，C 变成 \code{RUNNABLE} \\
+    6 & C：\code{wait()} 返回 & C 看到 \code{owner} 是自己，返回，回去再查条件 & 从 \code{sync\_wait} 返回，信号量的值回到 0 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.86\textwidth,keepaspectratio]{figure/mjvm-wait-steps-1.pdf}
+  \caption{第 1 到第 3 步。橙色是这一步变了的地方。第 2 步内核才第一次参与}
+  \label{fig:mjvm-steps-1}
+\end{sidewaysfigure}
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.86\textwidth,keepaspectratio]{figure/mjvm-wait-steps-2.pdf}
+  \caption{第 4 到第 6 步。第 4 步 \code{notify()} 之后 C 并没有醒；真正叫醒 C 的是第 5 步的解锁}
+  \label{fig:mjvm-steps-2}
+\end{sidewaysfigure}
+
+从这张表可以读出两个结论：
+
+\begin{itemize}
+  \item \code{wait()} 返回时，调用者一定已经重新持有锁。因为它醒来之后要看到 \code{owner} 是自己才返回，而 \code{owner} 是解锁的线程亲手改过来的。
+  \item \code{notify()} 和“对方醒来”之间隔着一次解锁。所以 \code{notify()} 写在同步块的哪一行都一样，对方都要等到调用者离开同步块。
+\end{itemize}
+
+\subsection{落到内核：每个线程一个信号量}
+
+JVM 里所有“睡下”都走 \code{park}，所有“叫醒”都走 \code{unpark}（\file{mjvm.c:443}）：
+
+\begin{ccode}
+static void park(Thread *t)   { st_parks++; plat_sem_wait(t->park); }
+static void unpark(Thread *t) { plat_sem_post(t->park); }
+\end{ccode}
+
+\code{t->park} 是这个线程自己的信号量，线程创建时建好，初值是 0。xv6 的平台层把它接到内核的同步对象上（\file{plat\_xv6.c}）：
+
+\begin{ccode}
+int  plat_sem_create(void) { return sync_create(SYNC_SEM, 0); }
+void plat_sem_wait(int s)  { sync_wait(s); }
+void plat_sem_post(int s)  { sync_signal(s, 1); }
+\end{ccode}
+
+内核一侧是 \file{kernel/core/sync.c}。等待的主干是：
+
+\begin{ccode}
+o->waiters++;
+while(o->value == 0){
+  if(myproc()->killed){ ... }
+  sleep(o, &o->lock);
+}
+if(o->type != SYNC_EVENT)
+  o->value--;
+o->waiters--;
+release(&o->lock);
+return 0;
+\end{ccode}
+
+值是 0 就在这个信号量上 \code{sleep}；被叫醒后值不是 0 了，减 1 返回。叫醒的一侧对信号量是 \code{o->value += count}，然后 \code{wakeup(o)}。完整的调用路径见表~\ref{tab:mjvm-park-path}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{睡下和叫醒各经过哪几层}
+  \label{tab:mjvm-park-path}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    层 & 睡下 & 叫醒 \\
+    \midrule
+    JVM & \code{park(me)} & \code{unpark(t)} \\
+    平台层 & \code{plat\_sem\_wait} $\rightarrow$ \code{sync\_wait(s)} & \code{plat\_sem\_post} $\rightarrow$ \code{sync\_signal(s, 1)} \\
+    系统调用 & \code{sys\_sync\_wait} & \code{sys\_sync\_signal} \\
+    内核 & \code{ksync\_wait}：值是 0 就 \code{sleep(o, \&o->lock)} & \code{ksync\_signal}：值加 1，\code{wakeup(o)} \\
+    调度 & \code{state = SLEEPING}，让出 CPU & 睡在 \code{o} 上的线程改成 \code{RUNNABLE} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+用“每个线程一个信号量”有两个好处：
+
+\begin{itemize}
+  \item \textbf{叫谁只醒谁}。信号量上最多只有它的主人一个线程在睡，\code{wakeup(o)} 不会吵醒无关的线程。排队的顺序由 JVM 自己的两条链表决定，内核只管睡和醒。
+  \item \textbf{先叫后睡也不会丢}。信号量有计数：如果 \code{unpark} 抢在 \code{park} 之前发生，值先变成 1，随后的 \code{park} 看到值不是 0，直接减 1 返回，不会睡死。这正好补上了 \code{wait()} 里“放开 \code{m->spin}”和“\code{park}”之间的空当。
+\end{itemize}
+
+和 xv6 内核自己的 \code{sleep}/\code{wakeup} 对照着看：\code{buf.wait()} 相当于 \code{sleep(chan, \&lk)}，放锁和睡下是一步，醒来先重新拿到锁才返回；\code{buf.notify()} 相当于 \code{wakeup(chan)}，但它不马上叫醒，只把人挪到 entry 队列，等自己解锁时才叫。
+
+并不是所有等待都用信号量。表~\ref{tab:mjvm-no-sem} 列出不走 \code{sync\_wait} 的几处。
+
+\begin{table}[htbp]
+  \centering
+  \caption{不用信号量的几处等待}
+  \label{tab:mjvm-no-sem}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lX@{}}
+    \toprule
+    情况 & 实际用的 \\
+    \midrule
+    没人抢的 \code{synchronized} & 一次比较并交换，纯用户态 \\
+    抢轻量级锁时空转 & 前 8 次纯空转，之后每次 \code{sched\_yield} \\
+    监视器内部的 \code{m->spin} & 原子交换，拿不到就 \code{sched\_yield} \\
+    \code{wait(ms)} 的超时、\code{Thread.sleep} & 用 \code{usleep} 轮询，因为信号量没有带超时的等待 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{线程本身}
+
+一个 Java 线程就是一个 xv6 内核线程。\code{Thread.start()} 做三件事（\code{n\_thread\_start}，\file{mjvm.c:1335}）：建一个 JVM 的 \code{Thread} 结构和它的信号量；分配 512\,KiB 的栈；调 \code{plat\_thread\_start}，在 xv6 上就是 \code{thread\_clone(fn, arg, stack\_top)}。新线程和原线程共用地址空间、打开的文件和信号处理，各有各的栈和内核线程号。线程数上限是 48。
+
+\code{Thread.join()} 没有用新的机制，它就是在线程对象上 \code{wait()}：
+
+\begin{itemize}
+  \item 调 \code{join()} 的线程锁住那个 \code{Thread} 对象，只要对方还活着就 \code{wait()}（\code{join\_thread}，\file{mjvm.c:1362}）；
+  \item 线程结束时，JVM 替它锁住自己的 \code{Thread} 对象，把“活着”的标志清掉，再 \code{notifyAll}（\code{thread\_finish}，\file{mjvm.c:2122}）。
+\end{itemize}
+
+所以一个只做了 \code{join()} 的程序也会出现一次膨胀：\code{join()} 内部的 \code{wait()} 需要队列。
+
+\subsection{运行记录}
+\label{sec:mjvm-run}
+
+把例子写成一个完整的程序：线程 C 先启动并 \code{wait()}，主线程睡 50\,ms 后启动线程 P，P 设好数据后 \code{notify()}，并在同步块里打印一行。用 \code{mjvm -v} 运行，去掉加载类的几行之后，输出是：
+
+\begin{txtcode}
+[mjvm] main: start C (VM thread T2, kernel tid 6161559552)
+[mjvm] C: inflate Box@100bae720 (wait), thin owner=C rec=1 -> ObjectMonitor 0x100ca8000
+[mjvm] main: start P (VM thread T3, kernel tid 6162132992)
+[mjvm] main: inflate C@100baf0d0 (wait), thin owner=main rec=1 -> ObjectMonitor 0x100da8000
+P notified
+[mjvm] P: exits
+C took 42
+[mjvm] C: exits
+[mjvm] main: exits
+[mjvm] exit: 107 bytecodes, 3 threads, 1567 KB heap,
+       contended-thin=0 inflations=2 parks=2 waits=2, 56 ms
+\end{txtcode}
+
+这份记录和前面的分析对得上：
+
+\begin{itemize}
+  \item 第二行是第 2 步：C 调 \code{wait()} 时，锁字还是轻量级（\code{thin owner=C rec=1}），因为要用队列才膨胀；
+  \item 第四行是主线程的 \code{c.join()}：它在线程对象 \code{C} 上 \code{wait()}，于是有第二次膨胀；
+  \item “P notified” 出现在 “C took 42” 之前：P 在同步块里调了 \code{notify()} 之后还能接着打印，C 要等 P 离开同步块才醒；
+  \item 最后一行的统计：没有一次是因为抢锁而膨胀（\code{contended-thin=0}），两次膨胀都是因为 \code{wait}；一共只睡了两次（\code{parks=2}）。
+\end{itemize}
+
+这次运行用的是开发机上的 \file{build/mjvm-host}，JVM 部分和 xv6 上是同一份 \file{mjvm.c}，但信号量是用 pthread 的互斥锁和条件变量拼出来的（\file{plat\_host.c}），不是 xv6 的 \code{sync\_wait}。
+
+要自己重做字节码和反汇编，可以在 \file{minijava/} 下运行：
+
+\begin{shcode}
+make host-test                                # 编译 mjavac 和开发机上的 mjvm，并跑例子
+build/mjavac -d out Demo.java                 # 编译成 class 文件
+javap -c -cp out Demo                         # 打印字节码（需要开发机上的 JDK）
+aarch64-elf-objdump -d build/mjvm.o           # xv6 上那份 mjvm 的 ARM 指令
+\end{shcode}
+
+\subsection{小结与没有做的事}
+
+\begin{itemize}
+  \item \code{synchronized} 在编译器里是一对 \code{monitorenter}/\code{monitorexit} 加一张异常表，或者方法上的一个标志。
+  \item 锁的状态记在对象头的锁字里：0、轻量级、重量级三种。没人抢时加锁解锁各是一次比较并交换，不进内核。
+  \item 监视器是一把锁加两条队列，只在有人抢不到锁或者调了 \code{wait}/\code{notify} 时才建出来。
+  \item \code{wait()} 把线程挂到 wait 队列并放开锁；\code{notify()} 只把线程挪到 entry 队列；解锁时才交出锁并叫醒。
+  \item 睡下和叫醒落到每个线程自己的一个 xv6 信号量上，内核里就是 \code{sleep} 和 \code{wakeup}。
+\end{itemize}
+
+和 HotSpot 相比，\code{mjvm} 省掉了这些：
+
+\begin{itemize}
+  \item 膨胀之后不收回，监视器占的内存一直留着；
+  \item 没有偏向锁（HotSpot 自己也在 JDK 15 默认关掉了它）；
+  \item 带超时的 \code{wait(ms)} 靠每毫秒轮询一次实现，因为内核的信号量没有带超时的等待；
+  \item 抢轻量级锁的线程不排队，空转 64 次内谁先看到锁字是 0 谁拿到，不保证先后。
+\end{itemize}
+
+其中最值得做的是给内核的 \code{sync\_wait} 加一个超时参数：有了它，\code{wait(ms)} 和 \code{Thread.sleep} 都可以直接睡在信号量上，不必轮询。
