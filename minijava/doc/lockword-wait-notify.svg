@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1294" role="img"><title>对象头里的锁字：三种状态，和 wait / notify 的六步</title><desc>四节。第一节：mjvm 里每个 Java 对象头有一个 64 位锁字，三种状态：0 表示无锁；最低两位 01 是轻量级锁，高 32 位是线程号、中间 30 位是重入次数；最低两位 10 是膨胀后的重量级锁，高 62 位是 ObjectMonitor 的地址。ObjectMonitor 有 spin、owner、rec、entry 队列、wait 队列、obj。monitorenter 用一次比较并交换从无锁变成轻量级，monitorexit 把重入次数减到头后写回 0；抢 64 次拿不到、调用 wait 或 notify、重入超过 1000 次时膨胀，膨胀后不再变回去。第二节：监视器是一把锁加两条队列，monitorenter 就是去拿这个对象的锁。第三节六格图：线程 C 进入 synchronized 拿到轻量级锁；C 调 wait，膨胀，挂到 wait 队列，放开锁睡下；线程 P 拿到锁；P 调 notify，把 C 从 wait 队列挪到 entry 队列，不叫醒；P 离开 synchronized，把锁直接交给 C 并叫醒它；C 醒来看到自己是持有者，wait 返回。第四节：park 和 unpark 落到每个线程自己的信号量，内核里是 ksync_wait 和 ksync_signal。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 2789" role="img"><title>对象头里的锁字：三种状态，和 wait / notify 的六步</title><desc>五节。第一节：mjvm 里每个 Java 对象头有一个 64 位锁字，三种状态：0 表示无锁；最低两位 01 是轻量级锁，高 32 位是线程号、中间 30 位是重入次数；最低两位 10 是膨胀后的重量级锁，高 62 位是 ObjectMonitor 的地址。ObjectMonitor 有 spin、owner、rec、entry 队列、wait 队列、obj。monitorenter 用一次比较并交换从无锁变成轻量级，monitorexit 把重入次数减到头后写回 0；抢 64 次拿不到、调用 wait 或 notify、重入超过 1000 次时膨胀，膨胀后不再变回去。第二节：监视器是一把锁加两条队列，monitorenter 就是去拿这个对象的锁。第三节是 mjavac 编出的字节码：同步块编成 monitorenter 和 monitorexit，外加一张 any 类型的异常表保证出异常也解锁。第四节六步，每步左边是 JVM 里线程和监视器的样子、右边是同一步在 xv6 里的系统调用、信号量和内核线程状态：线程 C 进入 synchronized 拿到轻量级锁；C 调 wait，膨胀，挂到 wait 队列，放开锁睡下；线程 P 拿到锁；P 调 notify，把 C 从 wait 队列挪到 entry 队列，不叫醒；P 离开 synchronized，把锁直接交给 C 并叫醒它；C 醒来看到自己是持有者，wait 返回。第一步的比较并交换在 Cortex-A53 上是 ldaxr / stxr 的小循环，不进内核；只有 wait 睡下（sync_wait）和解锁叫醒（sync_signal）两步进内核。第五节：park 和 unpark 落到每个线程自己的信号量，内核里是 ksync_wait 和 ksync_signal。</desc>
 <style><![CDATA[
 svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
 .bg{fill:var(--bg)}
@@ -58,7 +58,7 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 <marker id="apur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7F77DD"/></marker>
 <marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
 </defs>
-<rect class="bg" width="1400" height="1294"/>
+<rect class="bg" width="1400" height="2789"/>
 <text x="14" y="34" class="k" xml:space="preserve">对象头里的锁字：三种状态，和 wait / notify 的六步</text>
 <text x="14" y="58" class="s" xml:space="preserve">minijava/jvm/mjvm.c。每个 Java 对象的头里有一个 64 位的 lock（锁字）。synchronized、wait、notify 都是在读它、改它。</text>
 <text x="14" y="92" class="h" xml:space="preserve">一、锁字的三种状态：最低两位说明是哪一种</text>
@@ -169,202 +169,644 @@ svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#
 <text x="140" y="530" class="a" xml:space="preserve">= 去拿这个对象的锁。拿到了继续往下走；拿不到先空转，再不行就排到 entry 队列睡下。monitorexit = 把锁还回去。</text>
 <text x="26" y="552" class="f" xml:space="preserve">synchronized</text>
 <text x="140" y="552" class="a" xml:space="preserve">同步块编译成一对 monitorenter / monitorexit 指令；同步方法没有指令，JVM 在调用和返回时做同样的两件事（mjvm.c:1754、1931）。</text>
-<text x="14" y="602" class="h" xml:space="preserve">三、wait / notify 的六步</text>
-<text x="190" y="602" class="a" xml:space="preserve">线程 C 等数据，线程 P 送数据，锁对象是 buf。每一步变了的地方涂了橙色</text>
-<g class="c-white"><rect x="14" y="616" width="1372" height="58" rx="8" stroke-width="0.8"/></g>
-<text x="26" y="638" class="t" xml:space="preserve">线程 C</text>
-<text x="84" y="638" class="c" xml:space="preserve">synchronized (buf) { while (empty) buf.wait();  take(); }</text>
-<text x="26" y="660" class="t" xml:space="preserve">线程 P</text>
-<text x="84" y="660" class="c" xml:space="preserve">synchronized (buf) { put();  buf.notify(); }</text>
-<text x="1374" y="638" class="n" text-anchor="end" xml:space="preserve">wait() 要先持有锁，所以写在 synchronized 里</text>
-<text x="1374" y="660" class="n" text-anchor="end" xml:space="preserve">notify() 也一样；不持有锁就抛 IllegalMonitorStateException</text>
-<g class="c-white"><rect x="14" y="686" width="449.333" height="232" rx="8" stroke-width="0.8"/></g>
-<g class="c-teal"><rect x="14" y="686" width="449.333" height="26" rx="8" stroke-width="0.8"/></g>
-<text x="24" y="704" class="t" xml:space="preserve">① C 进入 synchronized (buf)</text>
-<text x="453.333" y="704" class="n" text-anchor="end" xml:space="preserve">mjvm.c:562</text>
-<g class="c-teal"><rect x="24" y="726" width="128" height="50" rx="5" stroke-width="0.8"/></g>
-<text x="34" y="746" class="f" xml:space="preserve">线程 C</text>
-<text x="34" y="764" class="n" xml:space="preserve">运行</text>
-<rect x="24" y="788" width="128" height="50" rx="4" class="empty" stroke-width="0.8"/>
-<text x="34" y="808" class="f" xml:space="preserve">线程 P</text>
-<text x="34" y="826" class="n" xml:space="preserve">还没来</text>
-<text x="166" y="732" class="n" xml:space="preserve">buf 的锁字</text>
-<g class="c-blue"><rect x="228" y="719" width="225.333" height="20" rx="3" stroke-width="0.8"/></g>
-<rect x="230" y="721" width="221.333" height="16" rx="2" class="cur"/>
-<text x="236" y="733" class="m" xml:space="preserve">线程 C | 1 次 | 01</text>
-<rect x="166" y="748" width="287.333" height="100" rx="4" class="empty" stroke-width="0.8"/>
-<text x="309.667" y="794" class="n" text-anchor="middle" xml:space="preserve">还没有监视器</text>
-<text x="309.667" y="812" class="n" text-anchor="middle" xml:space="preserve">轻量级锁只用锁字</text>
-<text x="24" y="870" class="m" xml:space="preserve">monitorenter</text>
-<text x="24" y="892" class="a" xml:space="preserve">锁字是 0，C 一次比较并交换就拿到。</text>
-<text x="24" y="909" class="a" xml:space="preserve">这时还没有监视器，只有锁字。</text>
-<g class="c-white"><rect x="475.333" y="686" width="449.333" height="232" rx="8" stroke-width="0.8"/></g>
-<g class="c-teal"><rect x="475.333" y="686" width="449.333" height="26" rx="8" stroke-width="0.8"/></g>
-<text x="485.333" y="704" class="t" xml:space="preserve">② C 调 buf.wait()</text>
-<text x="914.667" y="704" class="n" text-anchor="end" xml:space="preserve">mjvm.c:673</text>
-<g class="c-gray"><rect x="485.333" y="726" width="128" height="50" rx="5" stroke-width="0.8"/></g>
-<rect x="488.333" y="729" width="122" height="44" rx="4" class="cur"/>
-<text x="495.333" y="746" class="f" xml:space="preserve">线程 C</text>
-<text x="495.333" y="764" class="w" xml:space="preserve">睡在自己的信号量上</text>
-<rect x="485.333" y="788" width="128" height="50" rx="4" class="empty" stroke-width="0.8"/>
-<text x="495.333" y="808" class="f" xml:space="preserve">线程 P</text>
-<text x="495.333" y="826" class="n" xml:space="preserve">还没来</text>
-<text x="627.333" y="732" class="n" xml:space="preserve">buf 的锁字</text>
-<g class="c-amber"><rect x="689.333" y="719" width="225.333" height="20" rx="3" stroke-width="0.8"/></g>
-<rect x="691.333" y="721" width="221.333" height="16" rx="2" class="cur"/>
-<text x="697.333" y="733" class="m" xml:space="preserve">监视器的地址 | 10</text>
-<g class="c-purple"><rect x="627.333" y="748" width="287.333" height="100" rx="5" stroke-width="0.8"/></g>
-<g class="c-white"><rect x="632.333" y="754" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<rect x="633.333" y="755" width="275.333" height="17" rx="2" class="cur"/>
-<text x="639.333" y="768" class="m" xml:space="preserve">owner</text>
-<text x="731.333" y="768" class="w" xml:space="preserve">没有人</text>
-<g class="c-white"><rect x="632.333" y="776" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<rect x="633.333" y="777" width="275.333" height="17" rx="2" class="cur"/>
-<text x="639.333" y="790" class="m" xml:space="preserve">rec</text>
-<text x="731.333" y="790" class="w" xml:space="preserve">0</text>
-<g class="c-white"><rect x="632.333" y="798" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<text x="639.333" y="812" class="m" xml:space="preserve">entry 队列</text>
-<text x="731.333" y="812" class="a" xml:space="preserve">空</text>
-<g class="c-white"><rect x="632.333" y="820" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<rect x="633.333" y="821" width="275.333" height="17" rx="2" class="cur"/>
-<text x="639.333" y="834" class="m" xml:space="preserve">wait 队列</text>
-<text x="731.333" y="834" class="w" xml:space="preserve">C</text>
-<text x="485.333" y="870" class="m" xml:space="preserve">wait()</text>
-<text x="485.333" y="892" class="a" xml:space="preserve">先膨胀（wait 要队列）。C 记下自己锁了 1 次，</text>
-<text x="485.333" y="909" class="a" xml:space="preserve">挂到 wait 队列，把锁完全放开，然后睡下。</text>
-<g class="c-white"><rect x="936.667" y="686" width="449.333" height="232" rx="8" stroke-width="0.8"/></g>
-<g class="c-blue"><rect x="936.667" y="686" width="449.333" height="26" rx="8" stroke-width="0.8"/></g>
-<text x="946.667" y="704" class="t" xml:space="preserve">③ P 进入 synchronized (buf)</text>
-<text x="1376" y="704" class="n" text-anchor="end" xml:space="preserve">mjvm.c:525</text>
-<g class="c-gray"><rect x="946.667" y="726" width="128" height="50" rx="5" stroke-width="0.8"/></g>
-<text x="956.667" y="746" class="f" xml:space="preserve">线程 C</text>
-<text x="956.667" y="764" class="n" xml:space="preserve">睡在自己的信号量上</text>
-<g class="c-teal"><rect x="946.667" y="788" width="128" height="50" rx="5" stroke-width="0.8"/></g>
-<rect x="949.667" y="791" width="122" height="44" rx="4" class="cur"/>
-<text x="956.667" y="808" class="f" xml:space="preserve">线程 P</text>
-<text x="956.667" y="826" class="w" xml:space="preserve">运行</text>
-<text x="1088.67" y="732" class="n" xml:space="preserve">buf 的锁字</text>
-<g class="c-amber"><rect x="1150.67" y="719" width="225.333" height="20" rx="3" stroke-width="0.8"/></g>
-<text x="1158.67" y="733" class="m" xml:space="preserve">监视器的地址 | 10</text>
-<g class="c-purple"><rect x="1088.67" y="748" width="287.333" height="100" rx="5" stroke-width="0.8"/></g>
-<g class="c-white"><rect x="1093.67" y="754" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<rect x="1094.67" y="755" width="275.333" height="17" rx="2" class="cur"/>
-<text x="1100.67" y="768" class="m" xml:space="preserve">owner</text>
-<text x="1192.67" y="768" class="w" xml:space="preserve">P</text>
-<g class="c-white"><rect x="1093.67" y="776" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<rect x="1094.67" y="777" width="275.333" height="17" rx="2" class="cur"/>
-<text x="1100.67" y="790" class="m" xml:space="preserve">rec</text>
-<text x="1192.67" y="790" class="w" xml:space="preserve">1</text>
-<g class="c-white"><rect x="1093.67" y="798" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<text x="1100.67" y="812" class="m" xml:space="preserve">entry 队列</text>
-<text x="1192.67" y="812" class="a" xml:space="preserve">空</text>
-<g class="c-white"><rect x="1093.67" y="820" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<text x="1100.67" y="834" class="m" xml:space="preserve">wait 队列</text>
-<text x="1192.67" y="834" class="a" xml:space="preserve">C</text>
-<text x="946.667" y="870" class="m" xml:space="preserve">monitorenter</text>
-<text x="946.667" y="892" class="a" xml:space="preserve">锁空着，P 直接拿走。</text>
-<text x="946.667" y="909" class="a" xml:space="preserve">C 还睡在 wait 队列里。</text>
-<g class="c-white"><rect x="14" y="930" width="449.333" height="232" rx="8" stroke-width="0.8"/></g>
-<g class="c-blue"><rect x="14" y="930" width="449.333" height="26" rx="8" stroke-width="0.8"/></g>
-<text x="24" y="948" class="t" xml:space="preserve">④ P 调 buf.notify()</text>
-<text x="453.333" y="948" class="n" text-anchor="end" xml:space="preserve">mjvm.c:754</text>
-<g class="c-gray"><rect x="24" y="970" width="128" height="50" rx="5" stroke-width="0.8"/></g>
-<text x="34" y="990" class="f" xml:space="preserve">线程 C</text>
-<text x="34" y="1008" class="n" xml:space="preserve">睡在自己的信号量上</text>
-<g class="c-teal"><rect x="24" y="1032" width="128" height="50" rx="5" stroke-width="0.8"/></g>
-<text x="34" y="1052" class="f" xml:space="preserve">线程 P</text>
-<text x="34" y="1070" class="n" xml:space="preserve">运行</text>
-<text x="166" y="976" class="n" xml:space="preserve">buf 的锁字</text>
-<g class="c-amber"><rect x="228" y="963" width="225.333" height="20" rx="3" stroke-width="0.8"/></g>
-<text x="236" y="977" class="m" xml:space="preserve">监视器的地址 | 10</text>
-<g class="c-purple"><rect x="166" y="992" width="287.333" height="100" rx="5" stroke-width="0.8"/></g>
-<g class="c-white"><rect x="171" y="998" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<text x="178" y="1012" class="m" xml:space="preserve">owner</text>
-<text x="270" y="1012" class="a" xml:space="preserve">P</text>
-<g class="c-white"><rect x="171" y="1020" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<text x="178" y="1034" class="m" xml:space="preserve">rec</text>
-<text x="270" y="1034" class="a" xml:space="preserve">1</text>
-<g class="c-white"><rect x="171" y="1042" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<rect x="172" y="1043" width="275.333" height="17" rx="2" class="cur"/>
-<text x="178" y="1056" class="m" xml:space="preserve">entry 队列</text>
-<text x="270" y="1056" class="w" xml:space="preserve">C</text>
-<g class="c-white"><rect x="171" y="1064" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<rect x="172" y="1065" width="275.333" height="17" rx="2" class="cur"/>
-<text x="178" y="1078" class="m" xml:space="preserve">wait 队列</text>
-<text x="270" y="1078" class="w" xml:space="preserve">空</text>
-<text x="24" y="1114" class="m" xml:space="preserve">notify()</text>
-<text x="24" y="1136" class="a" xml:space="preserve">只做一件事：把 C 从 wait 队列挪到 entry 队列。</text>
-<text x="24" y="1153" class="a" xml:space="preserve">不叫醒 C，锁也还在 P 手里。</text>
-<g class="c-white"><rect x="475.333" y="930" width="449.333" height="232" rx="8" stroke-width="0.8"/></g>
-<g class="c-blue"><rect x="475.333" y="930" width="449.333" height="26" rx="8" stroke-width="0.8"/></g>
-<text x="485.333" y="948" class="t" xml:space="preserve">⑤ P 离开 synchronized</text>
-<text x="914.667" y="948" class="n" text-anchor="end" xml:space="preserve">mjvm.c:604</text>
-<g class="c-teal"><rect x="485.333" y="970" width="128" height="50" rx="5" stroke-width="0.8"/></g>
-<rect x="488.333" y="973" width="122" height="44" rx="4" class="cur"/>
-<text x="495.333" y="990" class="f" xml:space="preserve">线程 C</text>
-<text x="495.333" y="1008" class="w" xml:space="preserve">刚被 P 叫醒</text>
-<g class="c-teal"><rect x="485.333" y="1032" width="128" height="50" rx="5" stroke-width="0.8"/></g>
-<text x="495.333" y="1052" class="f" xml:space="preserve">线程 P</text>
-<text x="495.333" y="1070" class="n" xml:space="preserve">运行</text>
-<text x="627.333" y="976" class="n" xml:space="preserve">buf 的锁字</text>
-<g class="c-amber"><rect x="689.333" y="963" width="225.333" height="20" rx="3" stroke-width="0.8"/></g>
-<text x="697.333" y="977" class="m" xml:space="preserve">监视器的地址 | 10</text>
-<g class="c-purple"><rect x="627.333" y="992" width="287.333" height="100" rx="5" stroke-width="0.8"/></g>
-<g class="c-white"><rect x="632.333" y="998" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<rect x="633.333" y="999" width="275.333" height="17" rx="2" class="cur"/>
-<text x="639.333" y="1012" class="m" xml:space="preserve">owner</text>
-<text x="731.333" y="1012" class="w" xml:space="preserve">C</text>
-<g class="c-white"><rect x="632.333" y="1020" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<text x="639.333" y="1034" class="m" xml:space="preserve">rec</text>
-<text x="731.333" y="1034" class="a" xml:space="preserve">1</text>
-<g class="c-white"><rect x="632.333" y="1042" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<rect x="633.333" y="1043" width="275.333" height="17" rx="2" class="cur"/>
-<text x="639.333" y="1056" class="m" xml:space="preserve">entry 队列</text>
-<text x="731.333" y="1056" class="w" xml:space="preserve">空</text>
-<g class="c-white"><rect x="632.333" y="1064" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<text x="639.333" y="1078" class="m" xml:space="preserve">wait 队列</text>
-<text x="731.333" y="1078" class="a" xml:space="preserve">空</text>
-<text x="485.333" y="1114" class="m" xml:space="preserve">monitorexit</text>
-<text x="485.333" y="1136" class="a" xml:space="preserve">P 解锁：从 entry 队列取出队首 C，把锁直接</text>
-<text x="485.333" y="1153" class="a" xml:space="preserve">交给它（恢复它的 1 次），然后 unpark(C)。</text>
-<g class="c-white"><rect x="936.667" y="930" width="449.333" height="232" rx="8" stroke-width="0.8"/></g>
-<g class="c-teal"><rect x="936.667" y="930" width="449.333" height="26" rx="8" stroke-width="0.8"/></g>
-<text x="946.667" y="948" class="t" xml:space="preserve">⑥ C 醒来，wait() 返回</text>
-<text x="1376" y="948" class="n" text-anchor="end" xml:space="preserve">mjvm.c:720</text>
-<g class="c-teal"><rect x="946.667" y="970" width="128" height="50" rx="5" stroke-width="0.8"/></g>
-<rect x="949.667" y="973" width="122" height="44" rx="4" class="cur"/>
-<text x="956.667" y="990" class="f" xml:space="preserve">线程 C</text>
-<text x="956.667" y="1008" class="w" xml:space="preserve">运行</text>
-<g class="c-teal"><rect x="946.667" y="1032" width="128" height="50" rx="5" stroke-width="0.8"/></g>
-<text x="956.667" y="1052" class="f" xml:space="preserve">线程 P</text>
-<text x="956.667" y="1070" class="n" xml:space="preserve">运行</text>
-<text x="1088.67" y="976" class="n" xml:space="preserve">buf 的锁字</text>
-<g class="c-amber"><rect x="1150.67" y="963" width="225.333" height="20" rx="3" stroke-width="0.8"/></g>
-<text x="1158.67" y="977" class="m" xml:space="preserve">监视器的地址 | 10</text>
-<g class="c-purple"><rect x="1088.67" y="992" width="287.333" height="100" rx="5" stroke-width="0.8"/></g>
-<g class="c-white"><rect x="1093.67" y="998" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<text x="1100.67" y="1012" class="m" xml:space="preserve">owner</text>
-<text x="1192.67" y="1012" class="a" xml:space="preserve">C</text>
-<g class="c-white"><rect x="1093.67" y="1020" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<text x="1100.67" y="1034" class="m" xml:space="preserve">rec</text>
-<text x="1192.67" y="1034" class="a" xml:space="preserve">1</text>
-<g class="c-white"><rect x="1093.67" y="1042" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<text x="1100.67" y="1056" class="m" xml:space="preserve">entry 队列</text>
-<text x="1192.67" y="1056" class="a" xml:space="preserve">空</text>
-<g class="c-white"><rect x="1093.67" y="1064" width="277.333" height="19" rx="3" stroke-width="0.8"/></g>
-<text x="1100.67" y="1078" class="m" xml:space="preserve">wait 队列</text>
-<text x="1192.67" y="1078" class="a" xml:space="preserve">空</text>
-<text x="946.667" y="1114" class="m" xml:space="preserve">wait() 返回</text>
-<text x="946.667" y="1136" class="a" xml:space="preserve">C 醒来看到 owner 是自己，wait() 才返回。</text>
-<text x="946.667" y="1153" class="a" xml:space="preserve">所以 wait() 返回时一定已经重新持有锁。</text>
-<text x="14" y="1196" class="h" xml:space="preserve">四、睡和叫醒落到内核：每个线程一个自己的信号量</text>
-<g class="c-white"><rect x="14" y="1210" width="1372" height="62" rx="8" stroke-width="0.8"/></g>
-<text x="26" y="1234" class="t" xml:space="preserve">睡</text>
-<text x="70" y="1234" class="c" xml:space="preserve">park(me)</text>
-<text x="150" y="1234" class="a" xml:space="preserve">→ sync_wait(me 的信号量) → 内核 ksync_wait：值是 0 就 sleep</text>
-<text x="1374" y="1234" class="n" text-anchor="end" xml:space="preserve">mjvm.c:443，kernel/core/sync.c:105</text>
-<text x="26" y="1256" class="t" xml:space="preserve">叫醒</text>
-<text x="70" y="1256" class="c" xml:space="preserve">unpark(t)</text>
-<text x="150" y="1256" class="a" xml:space="preserve">→ sync_signal(t 的信号量, 1) → 内核 ksync_signal：值加 1，wakeup。叫谁只醒谁；先叫后睡也不会丢，因为信号量有计数</text>
-<text x="1374" y="1256" class="n" text-anchor="end" xml:space="preserve">mjvm.c:444，sync.c:135</text>
+<text x="14" y="602" class="h" xml:space="preserve">三、编译出来的 JVM 指令（字节码）</text>
+<text x="266" y="602" class="a" xml:space="preserve">mjavac 编译下面这段 Java，再用 javap -c 打印。圆圈里的数字是第四节的第几步</text>
+<g class="c-white"><rect x="14" y="616" width="1372" height="435" rx="8" stroke-width="0.8"/></g>
+<text x="26" y="638" class="t" xml:space="preserve">Java 源码</text>
+<g class="c-gray"><rect x="26" y="648" width="296" height="267" rx="4" stroke-width="0.8"/></g>
+<text x="34" y="666" class="m" xml:space="preserve">class Demo {</text>
+<text x="34" y="681" class="m" xml:space="preserve">  Object buf;  boolean empty;</text>
+<text x="34" y="696" class="m" xml:space="preserve"></text>
+<text x="34" y="711" class="m" xml:space="preserve">  void c() {            // 线程 C 跑这个</text>
+<text x="34" y="726" class="m" xml:space="preserve">    synchronized (buf) {</text>
+<text x="34" y="741" class="m" xml:space="preserve">      while (empty) buf.wait();</text>
+<text x="34" y="756" class="m" xml:space="preserve">      take();</text>
+<text x="34" y="771" class="m" xml:space="preserve">    }</text>
+<text x="34" y="786" class="m" xml:space="preserve">  }</text>
+<text x="34" y="801" class="m" xml:space="preserve"></text>
+<text x="34" y="816" class="m" xml:space="preserve">  void p() {            // 线程 P 跑这个</text>
+<text x="34" y="831" class="m" xml:space="preserve">    synchronized (buf) {</text>
+<text x="34" y="846" class="m" xml:space="preserve">      put();</text>
+<text x="34" y="861" class="m" xml:space="preserve">      buf.notify();</text>
+<text x="34" y="876" class="m" xml:space="preserve">    }</text>
+<text x="34" y="891" class="m" xml:space="preserve">  }</text>
+<text x="34" y="906" class="m" xml:space="preserve">}</text>
+<text x="26" y="937" class="a" xml:space="preserve">wait() / notify() 都要先持有锁，所以写在同步块里。</text>
+<text x="26" y="954" class="a" xml:space="preserve">同步块 = 一对 monitorenter / monitorexit。</text>
+<text x="26" y="971" class="a" xml:space="preserve">异常表保证：块里出了异常，也会先解锁。</text>
+<text x="26" y="988" class="a" xml:space="preserve">解释器执行这两条指令的地方：</text>
+<text x="26" y="1005" class="a" xml:space="preserve">mjvm.c:2054（monitorenter，操作码 0xc2）</text>
+<text x="26" y="1022" class="a" xml:space="preserve">mjvm.c:2060（monitorexit，操作码 0xc3）</text>
+<text x="346" y="638" class="t" xml:space="preserve">void c() 的字节码</text>
+<g class="c-gray"><rect x="346" y="648" width="512" height="357" rx="4" stroke-width="0.8"/></g>
+<text x="380" y="666" class="m" text-anchor="end" xml:space="preserve">0:</text>
+<text x="388" y="666" class="m" xml:space="preserve">aload_0</text>
+<text x="498" y="666" class="m" xml:space="preserve"></text>
+<text x="536" y="666" class="n" xml:space="preserve">this</text>
+<text x="380" y="681" class="m" text-anchor="end" xml:space="preserve">1:</text>
+<text x="388" y="681" class="m" xml:space="preserve">getfield</text>
+<text x="498" y="681" class="m" xml:space="preserve">#15</text>
+<text x="536" y="681" class="n" xml:space="preserve">取 this.buf，压到操作数栈</text>
+<text x="380" y="696" class="m" text-anchor="end" xml:space="preserve">4:</text>
+<text x="388" y="696" class="m" xml:space="preserve">dup</text>
+<text x="498" y="696" class="m" xml:space="preserve"></text>
+<text x="536" y="696" class="n" xml:space="preserve">复制一份</text>
+<text x="380" y="711" class="m" text-anchor="end" xml:space="preserve">5:</text>
+<text x="388" y="711" class="m" xml:space="preserve">astore_1</text>
+<text x="498" y="711" class="m" xml:space="preserve"></text>
+<text x="536" y="711" class="n" xml:space="preserve">一份存进局部变量 1：解锁时要用同一个对象</text>
+<rect x="349" y="715" width="506" height="15" rx="2" class="cur"/>
+<text x="380" y="726" class="m" text-anchor="end" xml:space="preserve">6:</text>
+<text x="388" y="726" class="fl" xml:space="preserve">monitorenter</text>
+<text x="498" y="726" class="m" xml:space="preserve"></text>
+<text x="536" y="726" class="w" xml:space="preserve">弹出 buf，拿它的锁</text>
+<g class="c-amber"><rect x="833" y="713" width="18" height="18" rx="9" stroke-width="0.8"/></g>
+<text x="842" y="726" class="t" text-anchor="middle" xml:space="preserve">①</text>
+<text x="380" y="741" class="m" text-anchor="end" xml:space="preserve">7:</text>
+<text x="388" y="741" class="m" xml:space="preserve">aload_0</text>
+<text x="498" y="741" class="m" xml:space="preserve"></text>
+<text x="380" y="756" class="m" text-anchor="end" xml:space="preserve">8:</text>
+<text x="388" y="756" class="m" xml:space="preserve">getfield</text>
+<text x="498" y="756" class="m" xml:space="preserve">#19</text>
+<text x="536" y="756" class="n" xml:space="preserve">读 this.empty</text>
+<text x="380" y="771" class="m" text-anchor="end" xml:space="preserve">11:</text>
+<text x="388" y="771" class="m" xml:space="preserve">ifeq</text>
+<text x="498" y="771" class="m" xml:space="preserve">24</text>
+<text x="536" y="771" class="n" xml:space="preserve">不空了：跳出循环</text>
+<text x="380" y="786" class="m" text-anchor="end" xml:space="preserve">14:</text>
+<text x="388" y="786" class="m" xml:space="preserve">aload_0</text>
+<text x="498" y="786" class="m" xml:space="preserve"></text>
+<text x="380" y="801" class="m" text-anchor="end" xml:space="preserve">15:</text>
+<text x="388" y="801" class="m" xml:space="preserve">getfield</text>
+<text x="498" y="801" class="m" xml:space="preserve">#15</text>
+<text x="536" y="801" class="n" xml:space="preserve">取 buf</text>
+<rect x="349" y="805" width="506" height="15" rx="2" class="cur"/>
+<text x="380" y="816" class="m" text-anchor="end" xml:space="preserve">18:</text>
+<text x="388" y="816" class="fl" xml:space="preserve">invokevirtual</text>
+<text x="498" y="816" class="m" xml:space="preserve">#22</text>
+<text x="536" y="816" class="w" xml:space="preserve">buf.wait()：在这里睡下，也从这里醒来返回</text>
+<g class="c-amber"><rect x="813" y="803" width="18" height="18" rx="9" stroke-width="0.8"/></g>
+<text x="822" y="816" class="t" text-anchor="middle" xml:space="preserve">②</text>
+<g class="c-amber"><rect x="833" y="803" width="18" height="18" rx="9" stroke-width="0.8"/></g>
+<text x="842" y="816" class="t" text-anchor="middle" xml:space="preserve">⑥</text>
+<text x="380" y="831" class="m" text-anchor="end" xml:space="preserve">21:</text>
+<text x="388" y="831" class="m" xml:space="preserve">goto</text>
+<text x="498" y="831" class="m" xml:space="preserve">7</text>
+<text x="536" y="831" class="n" xml:space="preserve">回去再看一眼 empty（所以要写 while）</text>
+<text x="380" y="846" class="m" text-anchor="end" xml:space="preserve">24:</text>
+<text x="388" y="846" class="m" xml:space="preserve">aload_0</text>
+<text x="498" y="846" class="m" xml:space="preserve"></text>
+<text x="380" y="861" class="m" text-anchor="end" xml:space="preserve">25:</text>
+<text x="388" y="861" class="m" xml:space="preserve">invokevirtual</text>
+<text x="498" y="861" class="m" xml:space="preserve">#25</text>
+<text x="536" y="861" class="n" xml:space="preserve">take()</text>
+<text x="380" y="876" class="m" text-anchor="end" xml:space="preserve">28:</text>
+<text x="388" y="876" class="m" xml:space="preserve">aload_1</text>
+<text x="498" y="876" class="m" xml:space="preserve"></text>
+<text x="536" y="876" class="n" xml:space="preserve">取出存着的 buf</text>
+<rect x="349" y="880" width="506" height="15" rx="2" class="cur"/>
+<text x="380" y="891" class="m" text-anchor="end" xml:space="preserve">29:</text>
+<text x="388" y="891" class="fl" xml:space="preserve">monitorexit</text>
+<text x="498" y="891" class="m" xml:space="preserve"></text>
+<text x="536" y="891" class="w" xml:space="preserve">正常离开：解锁</text>
+<text x="380" y="906" class="m" text-anchor="end" xml:space="preserve">30:</text>
+<text x="388" y="906" class="m" xml:space="preserve">goto</text>
+<text x="498" y="906" class="m" xml:space="preserve">38</text>
+<text x="380" y="921" class="m" text-anchor="end" xml:space="preserve">33:</text>
+<text x="388" y="921" class="m" xml:space="preserve">astore_2</text>
+<text x="498" y="921" class="m" xml:space="preserve"></text>
+<text x="536" y="921" class="n" xml:space="preserve">出了异常走这里：先把异常存起来</text>
+<text x="380" y="936" class="m" text-anchor="end" xml:space="preserve">34:</text>
+<text x="388" y="936" class="m" xml:space="preserve">aload_1</text>
+<text x="498" y="936" class="m" xml:space="preserve"></text>
+<rect x="349" y="940" width="506" height="15" rx="2" class="cur"/>
+<text x="380" y="951" class="m" text-anchor="end" xml:space="preserve">35:</text>
+<text x="388" y="951" class="fl" xml:space="preserve">monitorexit</text>
+<text x="498" y="951" class="m" xml:space="preserve"></text>
+<text x="536" y="951" class="w" xml:space="preserve">出异常也要解锁</text>
+<text x="380" y="966" class="m" text-anchor="end" xml:space="preserve">36:</text>
+<text x="388" y="966" class="m" xml:space="preserve">aload_2</text>
+<text x="498" y="966" class="m" xml:space="preserve"></text>
+<text x="380" y="981" class="m" text-anchor="end" xml:space="preserve">37:</text>
+<text x="388" y="981" class="m" xml:space="preserve">athrow</text>
+<text x="498" y="981" class="m" xml:space="preserve"></text>
+<text x="536" y="981" class="n" xml:space="preserve">再把异常抛出去</text>
+<text x="380" y="996" class="m" text-anchor="end" xml:space="preserve">38:</text>
+<text x="388" y="996" class="m" xml:space="preserve">return</text>
+<text x="498" y="996" class="m" xml:space="preserve"></text>
+<text x="346" y="1023" class="n" xml:space="preserve">异常表：from  to  target  type</text>
+<text x="596" y="1023" class="m" xml:space="preserve"> 7   30   33   any</text>
+<text x="346" y="1039" class="n" xml:space="preserve">“any”：不管什么异常，都跳到 target 去解锁</text>
+<text x="596" y="1039" class="m" xml:space="preserve">33   36   33   any</text>
+<text x="874" y="638" class="t" xml:space="preserve">void p() 的字节码</text>
+<g class="c-gray"><rect x="874" y="648" width="512" height="357" rx="4" stroke-width="0.8"/></g>
+<text x="908" y="666" class="m" text-anchor="end" xml:space="preserve">0:</text>
+<text x="916" y="666" class="m" xml:space="preserve">aload_0</text>
+<text x="1026" y="666" class="m" xml:space="preserve"></text>
+<text x="1064" y="666" class="n" xml:space="preserve">this</text>
+<text x="908" y="681" class="m" text-anchor="end" xml:space="preserve">1:</text>
+<text x="916" y="681" class="m" xml:space="preserve">getfield</text>
+<text x="1026" y="681" class="m" xml:space="preserve">#15</text>
+<text x="1064" y="681" class="n" xml:space="preserve">取 this.buf</text>
+<text x="908" y="696" class="m" text-anchor="end" xml:space="preserve">4:</text>
+<text x="916" y="696" class="m" xml:space="preserve">dup</text>
+<text x="1026" y="696" class="m" xml:space="preserve"></text>
+<text x="908" y="711" class="m" text-anchor="end" xml:space="preserve">5:</text>
+<text x="916" y="711" class="m" xml:space="preserve">astore_1</text>
+<text x="1026" y="711" class="m" xml:space="preserve"></text>
+<text x="1064" y="711" class="n" xml:space="preserve">存一份，解锁时用</text>
+<rect x="877" y="715" width="506" height="15" rx="2" class="cur"/>
+<text x="908" y="726" class="m" text-anchor="end" xml:space="preserve">6:</text>
+<text x="916" y="726" class="fl" xml:space="preserve">monitorenter</text>
+<text x="1026" y="726" class="m" xml:space="preserve"></text>
+<text x="1064" y="726" class="w" xml:space="preserve">拿 buf 的锁</text>
+<g class="c-amber"><rect x="1361" y="713" width="18" height="18" rx="9" stroke-width="0.8"/></g>
+<text x="1370" y="726" class="t" text-anchor="middle" xml:space="preserve">③</text>
+<text x="908" y="741" class="m" text-anchor="end" xml:space="preserve">7:</text>
+<text x="916" y="741" class="m" xml:space="preserve">aload_0</text>
+<text x="1026" y="741" class="m" xml:space="preserve"></text>
+<text x="908" y="756" class="m" text-anchor="end" xml:space="preserve">8:</text>
+<text x="916" y="756" class="m" xml:space="preserve">invokevirtual</text>
+<text x="1026" y="756" class="m" xml:space="preserve">#28</text>
+<text x="1064" y="756" class="n" xml:space="preserve">put()</text>
+<text x="908" y="771" class="m" text-anchor="end" xml:space="preserve">11:</text>
+<text x="916" y="771" class="m" xml:space="preserve">aload_0</text>
+<text x="1026" y="771" class="m" xml:space="preserve"></text>
+<text x="908" y="786" class="m" text-anchor="end" xml:space="preserve">12:</text>
+<text x="916" y="786" class="m" xml:space="preserve">getfield</text>
+<text x="1026" y="786" class="m" xml:space="preserve">#15</text>
+<text x="1064" y="786" class="n" xml:space="preserve">取 buf</text>
+<rect x="877" y="790" width="506" height="15" rx="2" class="cur"/>
+<text x="908" y="801" class="m" text-anchor="end" xml:space="preserve">15:</text>
+<text x="916" y="801" class="fl" xml:space="preserve">invokevirtual</text>
+<text x="1026" y="801" class="m" xml:space="preserve">#31</text>
+<text x="1064" y="801" class="w" xml:space="preserve">buf.notify()：只挪队列，不叫醒</text>
+<g class="c-amber"><rect x="1361" y="788" width="18" height="18" rx="9" stroke-width="0.8"/></g>
+<text x="1370" y="801" class="t" text-anchor="middle" xml:space="preserve">④</text>
+<text x="908" y="816" class="m" text-anchor="end" xml:space="preserve">18:</text>
+<text x="916" y="816" class="m" xml:space="preserve">aload_1</text>
+<text x="1026" y="816" class="m" xml:space="preserve"></text>
+<text x="1064" y="816" class="n" xml:space="preserve">取出存着的 buf</text>
+<rect x="877" y="820" width="506" height="15" rx="2" class="cur"/>
+<text x="908" y="831" class="m" text-anchor="end" xml:space="preserve">19:</text>
+<text x="916" y="831" class="fl" xml:space="preserve">monitorexit</text>
+<text x="1026" y="831" class="m" xml:space="preserve"></text>
+<text x="1064" y="831" class="w" xml:space="preserve">解锁：到这一步才叫醒 C</text>
+<g class="c-amber"><rect x="1361" y="818" width="18" height="18" rx="9" stroke-width="0.8"/></g>
+<text x="1370" y="831" class="t" text-anchor="middle" xml:space="preserve">⑤</text>
+<text x="908" y="846" class="m" text-anchor="end" xml:space="preserve">20:</text>
+<text x="916" y="846" class="m" xml:space="preserve">goto</text>
+<text x="1026" y="846" class="m" xml:space="preserve">28</text>
+<text x="908" y="861" class="m" text-anchor="end" xml:space="preserve">23:</text>
+<text x="916" y="861" class="m" xml:space="preserve">astore_2</text>
+<text x="1026" y="861" class="m" xml:space="preserve"></text>
+<text x="1064" y="861" class="n" xml:space="preserve">出了异常走这里</text>
+<text x="908" y="876" class="m" text-anchor="end" xml:space="preserve">24:</text>
+<text x="916" y="876" class="m" xml:space="preserve">aload_1</text>
+<text x="1026" y="876" class="m" xml:space="preserve"></text>
+<rect x="877" y="880" width="506" height="15" rx="2" class="cur"/>
+<text x="908" y="891" class="m" text-anchor="end" xml:space="preserve">25:</text>
+<text x="916" y="891" class="fl" xml:space="preserve">monitorexit</text>
+<text x="1026" y="891" class="m" xml:space="preserve"></text>
+<text x="1064" y="891" class="w" xml:space="preserve">出异常也要解锁</text>
+<text x="908" y="906" class="m" text-anchor="end" xml:space="preserve">26:</text>
+<text x="916" y="906" class="m" xml:space="preserve">aload_2</text>
+<text x="1026" y="906" class="m" xml:space="preserve"></text>
+<text x="908" y="921" class="m" text-anchor="end" xml:space="preserve">27:</text>
+<text x="916" y="921" class="m" xml:space="preserve">athrow</text>
+<text x="1026" y="921" class="m" xml:space="preserve"></text>
+<text x="908" y="936" class="m" text-anchor="end" xml:space="preserve">28:</text>
+<text x="916" y="936" class="m" xml:space="preserve">return</text>
+<text x="1026" y="936" class="m" xml:space="preserve"></text>
+<text x="874" y="1023" class="n" xml:space="preserve">异常表：from  to  target  type</text>
+<text x="1124" y="1023" class="m" xml:space="preserve"> 7   20   23   any</text>
+<text x="874" y="1039" class="n" xml:space="preserve">“any”：不管什么异常，都跳到 target 去解锁</text>
+<text x="1124" y="1039" class="m" xml:space="preserve">23   26   23   any</text>
+<text x="14" y="1085" class="h" xml:space="preserve">四、wait / notify 的六步，和每一步在 xv6 里对应的事</text>
+<text x="408" y="1085" class="a" xml:space="preserve">线程 C 等数据，线程 P 送数据，锁对象是 buf。每一步变了的地方涂了橙色</text>
+<text x="14" y="1109" class="t" xml:space="preserve">JVM 里（mjvm.c）：线程和监视器</text>
+<text x="546" y="1109" class="t" xml:space="preserve">同一步在 xv6 里：系统调用、C 的信号量、两个内核线程</text>
+<text x="1386" y="1109" class="n" text-anchor="end" xml:space="preserve">一个 Java 线程就是一个 xv6 内核线程（thread_clone）；每个线程有一个自己的信号量，睡就睡在它上面</text>
+<g class="c-white"><rect x="14" y="1119" width="520" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-teal"><rect x="14" y="1119" width="520" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="24" y="1137" class="t" xml:space="preserve">① C 进入 synchronized (buf)</text>
+<text x="524" y="1137" class="n" text-anchor="end" xml:space="preserve">mjvm.c:562</text>
+<g class="c-teal"><rect x="24" y="1159" width="128" height="50" rx="5" stroke-width="0.8"/></g>
+<text x="34" y="1179" class="f" xml:space="preserve">线程 C</text>
+<text x="34" y="1197" class="n" xml:space="preserve">运行</text>
+<rect x="24" y="1221" width="128" height="50" rx="4" class="empty" stroke-width="0.8"/>
+<text x="34" y="1241" class="f" xml:space="preserve">线程 P</text>
+<text x="34" y="1259" class="n" xml:space="preserve">还没来</text>
+<text x="166" y="1165" class="n" xml:space="preserve">buf 的锁字</text>
+<g class="c-blue"><rect x="228" y="1152" width="296" height="20" rx="3" stroke-width="0.8"/></g>
+<rect x="230" y="1154" width="292" height="16" rx="2" class="cur"/>
+<text x="236" y="1166" class="m" xml:space="preserve">线程 C | 1 次 | 01</text>
+<rect x="166" y="1181" width="358" height="100" rx="4" class="empty" stroke-width="0.8"/>
+<text x="345" y="1227" class="n" text-anchor="middle" xml:space="preserve">还没有监视器</text>
+<text x="345" y="1245" class="n" text-anchor="middle" xml:space="preserve">轻量级锁只用锁字</text>
+<g class="c-gray"><rect x="24" y="1288" width="46" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="47" y="1301" class="n" text-anchor="middle" xml:space="preserve">字节码</text>
+<text x="78" y="1301" class="m" xml:space="preserve">c()   6: monitorenter</text>
+<text x="24" y="1329" class="a" xml:space="preserve">锁字是 0，C 一次比较并交换就拿到。</text>
+<text x="24" y="1346" class="a" xml:space="preserve">这时还没有监视器，只有锁字。</text>
+<g class="c-white"><rect x="546" y="1119" width="840" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="546" y="1119" width="840" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="556" y="1137" class="t" xml:space="preserve">xv6：没有系统调用：一条原子指令就够了</text>
+<text x="1376" y="1137" class="n" text-anchor="end" xml:space="preserve">全在用户态</text>
+<path d="M535 1132 H543" class="loop" marker-end="url(#agray)"/>
+<g class="c-blue"><rect x="556" y="1153" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1167" class="n" text-anchor="middle" xml:space="preserve">用户态</text>
+<text x="622" y="1167" class="a" xml:space="preserve">monitor_enter：比较并交换，把锁字从 0 改成“C，1 次”。编出来的 ARM 指令：</text>
+<g class="c-gray"><rect x="622" y="1177" width="506" height="100" rx="4" stroke-width="0.8"/></g>
+<text x="630" y="1194" class="m" xml:space="preserve">mov</text>
+<text x="676" y="1194" class="m" xml:space="preserve">x1, #0x5</text>
+<text x="828" y="1194" class="n" xml:space="preserve">5 = 重入 1 次（1&lt;&lt;2）| 标记 01</text>
+<text x="630" y="1209" class="m" xml:space="preserve">orr</text>
+<text x="676" y="1209" class="m" xml:space="preserve">x0, x1, x0, lsl #32</text>
+<text x="828" y="1209" class="n" xml:space="preserve">x0 = 线程号&lt;&lt;32 | 5：要写进去的新锁字</text>
+<text x="630" y="1224" class="fl" xml:space="preserve">ldaxr</text>
+<text x="676" y="1224" class="m" xml:space="preserve">x1, [x21]</text>
+<text x="828" y="1224" class="n" xml:space="preserve">独占地读锁字（x21 = &amp;buf-&gt;lock）</text>
+<text x="630" y="1239" class="m" xml:space="preserve">cbnz</text>
+<text x="676" y="1239" class="m" xml:space="preserve">x1, 189c</text>
+<text x="828" y="1239" class="n" xml:space="preserve">读到的不是 0：有人锁着，不写，去走别的路</text>
+<text x="630" y="1254" class="fl" xml:space="preserve">stxr</text>
+<text x="676" y="1254" class="m" xml:space="preserve">w2, x0, [x21]</text>
+<text x="828" y="1254" class="n" xml:space="preserve">独占地写；w2 = 0 才算写成</text>
+<text x="630" y="1269" class="m" xml:space="preserve">cbnz</text>
+<text x="676" y="1269" class="m" xml:space="preserve">w2, 188c</text>
+<text x="828" y="1269" class="n" xml:space="preserve">中间被别人动过：回到 ldaxr 重来</text>
+<g class="c-coral"><rect x="556" y="1279" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1293" class="n" text-anchor="middle" xml:space="preserve">内核</text>
+<text x="622" y="1293" class="a" xml:space="preserve">不知道有这把锁：上面六条指令全在用户态</text>
+<text x="556" y="1325" class="n" xml:space="preserve">对应源码：mjvm.c:562　build/mjvm.o 的反汇编（-mcpu=cortex-a53），地址 1884–1898</text>
+<text x="556" y="1345" class="p" xml:space="preserve">没人抢的 synchronized 到此为止，全程不进内核。</text>
+<text x="1140" y="1165" class="n" xml:space="preserve">C 的信号量（内核 struct ksync）</text>
+<g class="c-coral"><rect x="1140" y="1173" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="1187" class="m" xml:space="preserve">value</text>
+<text x="1224" y="1187" class="a" xml:space="preserve">0　来等的人要睡</text>
+<g class="c-coral"><rect x="1140" y="1195" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="1209" class="m" xml:space="preserve">waiters</text>
+<text x="1224" y="1209" class="a" xml:space="preserve">0　个线程睡在上面</text>
+<text x="1140" y="1239" class="n" xml:space="preserve">内核线程的状态（proc.state）</text>
+<g class="c-teal"><rect x="1140" y="1247" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="1261" class="m" xml:space="preserve">线程 C</text>
+<text x="1224" y="1261" class="a" xml:space="preserve">RUNNING　在 CPU 上</text>
+<rect x="1140" y="1269" width="236" height="19" rx="4" class="empty" stroke-width="0.8"/>
+<text x="1148" y="1283" class="m" xml:space="preserve">线程 P</text>
+<text x="1224" y="1283" class="a" xml:space="preserve">还没来</text>
+<g class="c-white"><rect x="14" y="1367" width="520" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-teal"><rect x="14" y="1367" width="520" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="24" y="1385" class="t" xml:space="preserve">② C 调 buf.wait()</text>
+<text x="524" y="1385" class="n" text-anchor="end" xml:space="preserve">mjvm.c:673</text>
+<g class="c-gray"><rect x="24" y="1407" width="128" height="50" rx="5" stroke-width="0.8"/></g>
+<rect x="27" y="1410" width="122" height="44" rx="4" class="cur"/>
+<text x="34" y="1427" class="f" xml:space="preserve">线程 C</text>
+<text x="34" y="1445" class="w" xml:space="preserve">睡在自己的信号量上</text>
+<rect x="24" y="1469" width="128" height="50" rx="4" class="empty" stroke-width="0.8"/>
+<text x="34" y="1489" class="f" xml:space="preserve">线程 P</text>
+<text x="34" y="1507" class="n" xml:space="preserve">还没来</text>
+<text x="166" y="1413" class="n" xml:space="preserve">buf 的锁字</text>
+<g class="c-amber"><rect x="228" y="1400" width="296" height="20" rx="3" stroke-width="0.8"/></g>
+<rect x="230" y="1402" width="292" height="16" rx="2" class="cur"/>
+<text x="236" y="1414" class="m" xml:space="preserve">监视器的地址 | 10</text>
+<g class="c-purple"><rect x="166" y="1429" width="358" height="100" rx="5" stroke-width="0.8"/></g>
+<g class="c-white"><rect x="171" y="1435" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="172" y="1436" width="346" height="17" rx="2" class="cur"/>
+<text x="178" y="1449" class="m" xml:space="preserve">owner</text>
+<text x="270" y="1449" class="w" xml:space="preserve">没有人</text>
+<g class="c-white"><rect x="171" y="1457" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="172" y="1458" width="346" height="17" rx="2" class="cur"/>
+<text x="178" y="1471" class="m" xml:space="preserve">rec</text>
+<text x="270" y="1471" class="w" xml:space="preserve">0</text>
+<g class="c-white"><rect x="171" y="1479" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="1493" class="m" xml:space="preserve">entry 队列</text>
+<text x="270" y="1493" class="a" xml:space="preserve">空</text>
+<g class="c-white"><rect x="171" y="1501" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="172" y="1502" width="346" height="17" rx="2" class="cur"/>
+<text x="178" y="1515" class="m" xml:space="preserve">wait 队列</text>
+<text x="270" y="1515" class="w" xml:space="preserve">C</text>
+<g class="c-gray"><rect x="24" y="1536" width="46" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="47" y="1549" class="n" text-anchor="middle" xml:space="preserve">字节码</text>
+<text x="78" y="1549" class="m" xml:space="preserve">c()  18: invokevirtual #22      // Object.wait()</text>
+<text x="24" y="1577" class="a" xml:space="preserve">先膨胀（wait 要队列）。C 记下自己锁了 1 次，</text>
+<text x="24" y="1594" class="a" xml:space="preserve">挂到 wait 队列，把锁完全放开，然后睡下。</text>
+<g class="c-white"><rect x="546" y="1367" width="840" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-coral"><rect x="546" y="1367" width="840" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="556" y="1385" class="t" xml:space="preserve">xv6：sync_wait：C 的内核线程睡下</text>
+<text x="1376" y="1385" class="n" text-anchor="end" xml:space="preserve">进内核</text>
+<path d="M535 1380 H543" class="wake" marker-end="url(#aamber)"/>
+<g class="c-blue"><rect x="556" y="1401" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1415" class="n" text-anchor="middle" xml:space="preserve">用户态</text>
+<text x="622" y="1415" class="a" xml:space="preserve">膨胀、挂 wait 队列、放锁：都是 JVM 自己内存里的操作</text>
+<g class="c-blue"><rect x="556" y="1425" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1439" class="n" text-anchor="middle" xml:space="preserve">用户态</text>
+<text x="622" y="1439" class="a" xml:space="preserve">park(C) → plat_sem_wait → sync_wait(C 的信号量)</text>
+<g class="c-amber"><rect x="556" y="1449" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1463" class="n" text-anchor="middle" xml:space="preserve">系统调用</text>
+<text x="622" y="1463" class="a" xml:space="preserve">sys_sync_wait</text>
+<g class="c-coral"><rect x="556" y="1473" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1487" class="n" text-anchor="middle" xml:space="preserve">内核</text>
+<text x="622" y="1487" class="a" xml:space="preserve">ksync_wait：waiters 加 1；value 是 0 → sleep(o, &amp;o-&gt;lock)</text>
+<g class="c-coral"><rect x="556" y="1497" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1511" class="n" text-anchor="middle" xml:space="preserve">内核</text>
+<text x="622" y="1511" class="a" xml:space="preserve">sleep：state = SLEEPING，chan = 这个信号量，调度走</text>
+<text x="556" y="1573" class="n" xml:space="preserve">对应源码：mjvm.c:683–698　mjvm.c:716　sysproc.c:261　sync.c:105　proc.c:1883</text>
+<text x="556" y="1593" class="p" xml:space="preserve">到这一步内核才第一次参与：C 睡在自己的信号量上。</text>
+<text x="1140" y="1413" class="n" xml:space="preserve">C 的信号量（内核 struct ksync）</text>
+<g class="c-coral"><rect x="1140" y="1421" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="1435" class="m" xml:space="preserve">value</text>
+<text x="1224" y="1435" class="a" xml:space="preserve">0　来等的人要睡</text>
+<g class="c-coral"><rect x="1140" y="1443" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="1141" y="1444" width="234" height="17" rx="2" class="cur"/>
+<text x="1148" y="1457" class="m" xml:space="preserve">waiters</text>
+<text x="1224" y="1457" class="w" xml:space="preserve">1　个线程睡在上面</text>
+<text x="1140" y="1487" class="n" xml:space="preserve">内核线程的状态（proc.state）</text>
+<g class="c-gray"><rect x="1140" y="1495" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="1141" y="1496" width="234" height="17" rx="2" class="cur"/>
+<text x="1148" y="1509" class="m" xml:space="preserve">线程 C</text>
+<text x="1224" y="1509" class="w" xml:space="preserve">SLEEPING　睡在信号量上</text>
+<rect x="1140" y="1517" width="236" height="19" rx="4" class="empty" stroke-width="0.8"/>
+<text x="1148" y="1531" class="m" xml:space="preserve">线程 P</text>
+<text x="1224" y="1531" class="a" xml:space="preserve">还没来</text>
+<g class="c-white"><rect x="14" y="1615" width="520" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-blue"><rect x="14" y="1615" width="520" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="24" y="1633" class="t" xml:space="preserve">③ P 进入 synchronized (buf)</text>
+<text x="524" y="1633" class="n" text-anchor="end" xml:space="preserve">mjvm.c:525</text>
+<g class="c-gray"><rect x="24" y="1655" width="128" height="50" rx="5" stroke-width="0.8"/></g>
+<text x="34" y="1675" class="f" xml:space="preserve">线程 C</text>
+<text x="34" y="1693" class="n" xml:space="preserve">睡在自己的信号量上</text>
+<g class="c-teal"><rect x="24" y="1717" width="128" height="50" rx="5" stroke-width="0.8"/></g>
+<rect x="27" y="1720" width="122" height="44" rx="4" class="cur"/>
+<text x="34" y="1737" class="f" xml:space="preserve">线程 P</text>
+<text x="34" y="1755" class="w" xml:space="preserve">运行</text>
+<text x="166" y="1661" class="n" xml:space="preserve">buf 的锁字</text>
+<g class="c-amber"><rect x="228" y="1648" width="296" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="236" y="1662" class="m" xml:space="preserve">监视器的地址 | 10</text>
+<g class="c-purple"><rect x="166" y="1677" width="358" height="100" rx="5" stroke-width="0.8"/></g>
+<g class="c-white"><rect x="171" y="1683" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="172" y="1684" width="346" height="17" rx="2" class="cur"/>
+<text x="178" y="1697" class="m" xml:space="preserve">owner</text>
+<text x="270" y="1697" class="w" xml:space="preserve">P</text>
+<g class="c-white"><rect x="171" y="1705" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="172" y="1706" width="346" height="17" rx="2" class="cur"/>
+<text x="178" y="1719" class="m" xml:space="preserve">rec</text>
+<text x="270" y="1719" class="w" xml:space="preserve">1</text>
+<g class="c-white"><rect x="171" y="1727" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="1741" class="m" xml:space="preserve">entry 队列</text>
+<text x="270" y="1741" class="a" xml:space="preserve">空</text>
+<g class="c-white"><rect x="171" y="1749" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="1763" class="m" xml:space="preserve">wait 队列</text>
+<text x="270" y="1763" class="a" xml:space="preserve">C</text>
+<g class="c-gray"><rect x="24" y="1784" width="46" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="47" y="1797" class="n" text-anchor="middle" xml:space="preserve">字节码</text>
+<text x="78" y="1797" class="m" xml:space="preserve">p()   6: monitorenter</text>
+<text x="24" y="1825" class="a" xml:space="preserve">锁空着，P 直接拿走。</text>
+<text x="24" y="1842" class="a" xml:space="preserve">C 还睡在 wait 队列里。</text>
+<g class="c-white"><rect x="546" y="1615" width="840" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="546" y="1615" width="840" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="556" y="1633" class="t" xml:space="preserve">xv6：没有系统调用</text>
+<text x="1376" y="1633" class="n" text-anchor="end" xml:space="preserve">全在用户态</text>
+<path d="M535 1628 H543" class="loop" marker-end="url(#agray)"/>
+<g class="c-blue"><rect x="556" y="1649" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1663" class="n" text-anchor="middle" xml:space="preserve">用户态</text>
+<text x="622" y="1663" class="a" xml:space="preserve">mon_enter：拿监视器里的小自旋锁 m-&gt;spin（原子交换）</text>
+<g class="c-blue"><rect x="556" y="1673" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1687" class="n" text-anchor="middle" xml:space="preserve">用户态</text>
+<text x="622" y="1687" class="a" xml:space="preserve">看到 owner 是空的，写上 P，rec = 1，放开 m-&gt;spin</text>
+<g class="c-coral"><rect x="556" y="1697" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1711" class="n" text-anchor="middle" xml:space="preserve">内核</text>
+<text x="622" y="1711" class="a" xml:space="preserve">不知道；C 仍然睡在它的信号量上</text>
+<text x="556" y="1821" class="n" xml:space="preserve">对应源码：mjvm.c:524　mjvm.c:525</text>
+<text x="556" y="1841" class="p" xml:space="preserve">重量级锁没人占时，加锁也不进内核。</text>
+<text x="1140" y="1661" class="n" xml:space="preserve">C 的信号量（内核 struct ksync）</text>
+<g class="c-coral"><rect x="1140" y="1669" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="1683" class="m" xml:space="preserve">value</text>
+<text x="1224" y="1683" class="a" xml:space="preserve">0　来等的人要睡</text>
+<g class="c-coral"><rect x="1140" y="1691" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="1705" class="m" xml:space="preserve">waiters</text>
+<text x="1224" y="1705" class="a" xml:space="preserve">1　个线程睡在上面</text>
+<text x="1140" y="1735" class="n" xml:space="preserve">内核线程的状态（proc.state）</text>
+<g class="c-gray"><rect x="1140" y="1743" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="1757" class="m" xml:space="preserve">线程 C</text>
+<text x="1224" y="1757" class="a" xml:space="preserve">SLEEPING　睡在信号量上</text>
+<g class="c-teal"><rect x="1140" y="1765" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="1141" y="1766" width="234" height="17" rx="2" class="cur"/>
+<text x="1148" y="1779" class="m" xml:space="preserve">线程 P</text>
+<text x="1224" y="1779" class="w" xml:space="preserve">RUNNING　在 CPU 上</text>
+<g class="c-white"><rect x="14" y="1863" width="520" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-blue"><rect x="14" y="1863" width="520" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="24" y="1881" class="t" xml:space="preserve">④ P 调 buf.notify()</text>
+<text x="524" y="1881" class="n" text-anchor="end" xml:space="preserve">mjvm.c:754</text>
+<g class="c-gray"><rect x="24" y="1903" width="128" height="50" rx="5" stroke-width="0.8"/></g>
+<text x="34" y="1923" class="f" xml:space="preserve">线程 C</text>
+<text x="34" y="1941" class="n" xml:space="preserve">睡在自己的信号量上</text>
+<g class="c-teal"><rect x="24" y="1965" width="128" height="50" rx="5" stroke-width="0.8"/></g>
+<text x="34" y="1985" class="f" xml:space="preserve">线程 P</text>
+<text x="34" y="2003" class="n" xml:space="preserve">运行</text>
+<text x="166" y="1909" class="n" xml:space="preserve">buf 的锁字</text>
+<g class="c-amber"><rect x="228" y="1896" width="296" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="236" y="1910" class="m" xml:space="preserve">监视器的地址 | 10</text>
+<g class="c-purple"><rect x="166" y="1925" width="358" height="100" rx="5" stroke-width="0.8"/></g>
+<g class="c-white"><rect x="171" y="1931" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="1945" class="m" xml:space="preserve">owner</text>
+<text x="270" y="1945" class="a" xml:space="preserve">P</text>
+<g class="c-white"><rect x="171" y="1953" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="1967" class="m" xml:space="preserve">rec</text>
+<text x="270" y="1967" class="a" xml:space="preserve">1</text>
+<g class="c-white"><rect x="171" y="1975" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="172" y="1976" width="346" height="17" rx="2" class="cur"/>
+<text x="178" y="1989" class="m" xml:space="preserve">entry 队列</text>
+<text x="270" y="1989" class="w" xml:space="preserve">C</text>
+<g class="c-white"><rect x="171" y="1997" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="172" y="1998" width="346" height="17" rx="2" class="cur"/>
+<text x="178" y="2011" class="m" xml:space="preserve">wait 队列</text>
+<text x="270" y="2011" class="w" xml:space="preserve">空</text>
+<g class="c-gray"><rect x="24" y="2032" width="46" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="47" y="2045" class="n" text-anchor="middle" xml:space="preserve">字节码</text>
+<text x="78" y="2045" class="m" xml:space="preserve">p()  15: invokevirtual #31      // Object.notify()</text>
+<text x="24" y="2073" class="a" xml:space="preserve">只做一件事：把 C 从 wait 队列挪到 entry 队列。</text>
+<text x="24" y="2090" class="a" xml:space="preserve">不叫醒 C，锁也还在 P 手里。</text>
+<g class="c-white"><rect x="546" y="1863" width="840" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="546" y="1863" width="840" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="556" y="1881" class="t" xml:space="preserve">xv6：没有系统调用：只改了 JVM 自己的两条链表</text>
+<text x="1376" y="1881" class="n" text-anchor="end" xml:space="preserve">全在用户态</text>
+<path d="M535 1876 H543" class="loop" marker-end="url(#agray)"/>
+<g class="c-blue"><rect x="556" y="1897" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1911" class="n" text-anchor="middle" xml:space="preserve">用户态</text>
+<text x="622" y="1911" class="a" xml:space="preserve">monitor_notify：拿 m-&gt;spin，把 C 从 wait 链表摘下，接到 entry 链表</text>
+<text x="622" y="1935" class="a" xml:space="preserve">这两条队列是 JVM 里的链表（Thread.next），不是内核的队列</text>
+<g class="c-coral"><rect x="556" y="1945" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="1959" class="n" text-anchor="middle" xml:space="preserve">内核</text>
+<text x="622" y="1959" class="a" xml:space="preserve">不知道；C 仍然 SLEEPING，信号量的值还是 0</text>
+<text x="556" y="2069" class="n" xml:space="preserve">对应源码：mjvm.c:758–762</text>
+<text x="556" y="2089" class="p" xml:space="preserve">所以 notify() 之后 C 并没有醒：内核里什么都没变。</text>
+<text x="1140" y="1909" class="n" xml:space="preserve">C 的信号量（内核 struct ksync）</text>
+<g class="c-coral"><rect x="1140" y="1917" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="1931" class="m" xml:space="preserve">value</text>
+<text x="1224" y="1931" class="a" xml:space="preserve">0　来等的人要睡</text>
+<g class="c-coral"><rect x="1140" y="1939" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="1953" class="m" xml:space="preserve">waiters</text>
+<text x="1224" y="1953" class="a" xml:space="preserve">1　个线程睡在上面</text>
+<text x="1140" y="1983" class="n" xml:space="preserve">内核线程的状态（proc.state）</text>
+<g class="c-gray"><rect x="1140" y="1991" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="2005" class="m" xml:space="preserve">线程 C</text>
+<text x="1224" y="2005" class="a" xml:space="preserve">SLEEPING　睡在信号量上</text>
+<g class="c-teal"><rect x="1140" y="2013" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="2027" class="m" xml:space="preserve">线程 P</text>
+<text x="1224" y="2027" class="a" xml:space="preserve">RUNNING　在 CPU 上</text>
+<g class="c-white"><rect x="14" y="2111" width="520" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-blue"><rect x="14" y="2111" width="520" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="24" y="2129" class="t" xml:space="preserve">⑤ P 离开 synchronized</text>
+<text x="524" y="2129" class="n" text-anchor="end" xml:space="preserve">mjvm.c:604</text>
+<g class="c-teal"><rect x="24" y="2151" width="128" height="50" rx="5" stroke-width="0.8"/></g>
+<rect x="27" y="2154" width="122" height="44" rx="4" class="cur"/>
+<text x="34" y="2171" class="f" xml:space="preserve">线程 C</text>
+<text x="34" y="2189" class="w" xml:space="preserve">刚被 P 叫醒</text>
+<g class="c-teal"><rect x="24" y="2213" width="128" height="50" rx="5" stroke-width="0.8"/></g>
+<text x="34" y="2233" class="f" xml:space="preserve">线程 P</text>
+<text x="34" y="2251" class="n" xml:space="preserve">运行</text>
+<text x="166" y="2157" class="n" xml:space="preserve">buf 的锁字</text>
+<g class="c-amber"><rect x="228" y="2144" width="296" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="236" y="2158" class="m" xml:space="preserve">监视器的地址 | 10</text>
+<g class="c-purple"><rect x="166" y="2173" width="358" height="100" rx="5" stroke-width="0.8"/></g>
+<g class="c-white"><rect x="171" y="2179" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="172" y="2180" width="346" height="17" rx="2" class="cur"/>
+<text x="178" y="2193" class="m" xml:space="preserve">owner</text>
+<text x="270" y="2193" class="w" xml:space="preserve">C</text>
+<g class="c-white"><rect x="171" y="2201" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="2215" class="m" xml:space="preserve">rec</text>
+<text x="270" y="2215" class="a" xml:space="preserve">1</text>
+<g class="c-white"><rect x="171" y="2223" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="172" y="2224" width="346" height="17" rx="2" class="cur"/>
+<text x="178" y="2237" class="m" xml:space="preserve">entry 队列</text>
+<text x="270" y="2237" class="w" xml:space="preserve">空</text>
+<g class="c-white"><rect x="171" y="2245" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="2259" class="m" xml:space="preserve">wait 队列</text>
+<text x="270" y="2259" class="a" xml:space="preserve">空</text>
+<g class="c-gray"><rect x="24" y="2280" width="46" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="47" y="2293" class="n" text-anchor="middle" xml:space="preserve">字节码</text>
+<text x="78" y="2293" class="m" xml:space="preserve">p()  19: monitorexit</text>
+<text x="24" y="2321" class="a" xml:space="preserve">P 解锁：从 entry 队列取出队首 C，把锁直接</text>
+<text x="24" y="2338" class="a" xml:space="preserve">交给它（恢复它的 1 次），然后 unpark(C)。</text>
+<g class="c-white"><rect x="546" y="2111" width="840" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-coral"><rect x="546" y="2111" width="840" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="556" y="2129" class="t" xml:space="preserve">xv6：sync_signal：把 C 的内核线程叫醒</text>
+<text x="1376" y="2129" class="n" text-anchor="end" xml:space="preserve">进内核</text>
+<path d="M535 2124 H543" class="wake" marker-end="url(#aamber)"/>
+<g class="c-blue"><rect x="556" y="2145" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="2159" class="n" text-anchor="middle" xml:space="preserve">用户态</text>
+<text x="622" y="2159" class="a" xml:space="preserve">monitor_exit：rec 减到 0，mon_handoff 把 owner 改成 C</text>
+<g class="c-blue"><rect x="556" y="2169" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="2183" class="n" text-anchor="middle" xml:space="preserve">用户态</text>
+<text x="622" y="2183" class="a" xml:space="preserve">unpark(C) → plat_sem_post → sync_signal(C 的信号量, 1)</text>
+<g class="c-amber"><rect x="556" y="2193" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="2207" class="n" text-anchor="middle" xml:space="preserve">系统调用</text>
+<text x="622" y="2207" class="a" xml:space="preserve">sys_sync_signal</text>
+<g class="c-coral"><rect x="556" y="2217" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="2231" class="n" text-anchor="middle" xml:space="preserve">内核</text>
+<text x="622" y="2231" class="a" xml:space="preserve">ksync_signal：value 加 1，wakeup(o)</text>
+<g class="c-coral"><rect x="556" y="2241" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="2255" class="n" text-anchor="middle" xml:space="preserve">内核</text>
+<text x="622" y="2255" class="a" xml:space="preserve">wakeup：找到睡在这个信号量上的 C，改成 RUNNABLE</text>
+<text x="556" y="2317" class="n" xml:space="preserve">对应源码：mjvm.c:603–604　mjvm.c:606　sysproc.c:270　sync.c:135　proc.c:1914</text>
+<text x="556" y="2337" class="p" xml:space="preserve">真正叫醒 C 的是解锁这一步，不是 notify()。</text>
+<text x="1140" y="2157" class="n" xml:space="preserve">C 的信号量（内核 struct ksync）</text>
+<g class="c-coral"><rect x="1140" y="2165" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="1141" y="2166" width="234" height="17" rx="2" class="cur"/>
+<text x="1148" y="2179" class="m" xml:space="preserve">value</text>
+<text x="1224" y="2179" class="w" xml:space="preserve">1　来等的人不用睡</text>
+<g class="c-coral"><rect x="1140" y="2187" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="2201" class="m" xml:space="preserve">waiters</text>
+<text x="1224" y="2201" class="a" xml:space="preserve">1　个线程睡在上面</text>
+<text x="1140" y="2231" class="n" xml:space="preserve">内核线程的状态（proc.state）</text>
+<g class="c-amber"><rect x="1140" y="2239" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="1141" y="2240" width="234" height="17" rx="2" class="cur"/>
+<text x="1148" y="2253" class="m" xml:space="preserve">线程 C</text>
+<text x="1224" y="2253" class="w" xml:space="preserve">RUNNABLE　等调度器选中</text>
+<g class="c-teal"><rect x="1140" y="2261" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="2275" class="m" xml:space="preserve">线程 P</text>
+<text x="1224" y="2275" class="a" xml:space="preserve">RUNNING　在 CPU 上</text>
+<g class="c-white"><rect x="14" y="2359" width="520" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-teal"><rect x="14" y="2359" width="520" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="24" y="2377" class="t" xml:space="preserve">⑥ C 醒来，wait() 返回</text>
+<text x="524" y="2377" class="n" text-anchor="end" xml:space="preserve">mjvm.c:720</text>
+<g class="c-teal"><rect x="24" y="2399" width="128" height="50" rx="5" stroke-width="0.8"/></g>
+<rect x="27" y="2402" width="122" height="44" rx="4" class="cur"/>
+<text x="34" y="2419" class="f" xml:space="preserve">线程 C</text>
+<text x="34" y="2437" class="w" xml:space="preserve">运行</text>
+<g class="c-teal"><rect x="24" y="2461" width="128" height="50" rx="5" stroke-width="0.8"/></g>
+<text x="34" y="2481" class="f" xml:space="preserve">线程 P</text>
+<text x="34" y="2499" class="n" xml:space="preserve">运行</text>
+<text x="166" y="2405" class="n" xml:space="preserve">buf 的锁字</text>
+<g class="c-amber"><rect x="228" y="2392" width="296" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="236" y="2406" class="m" xml:space="preserve">监视器的地址 | 10</text>
+<g class="c-purple"><rect x="166" y="2421" width="358" height="100" rx="5" stroke-width="0.8"/></g>
+<g class="c-white"><rect x="171" y="2427" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="2441" class="m" xml:space="preserve">owner</text>
+<text x="270" y="2441" class="a" xml:space="preserve">C</text>
+<g class="c-white"><rect x="171" y="2449" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="2463" class="m" xml:space="preserve">rec</text>
+<text x="270" y="2463" class="a" xml:space="preserve">1</text>
+<g class="c-white"><rect x="171" y="2471" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="2485" class="m" xml:space="preserve">entry 队列</text>
+<text x="270" y="2485" class="a" xml:space="preserve">空</text>
+<g class="c-white"><rect x="171" y="2493" width="348" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="2507" class="m" xml:space="preserve">wait 队列</text>
+<text x="270" y="2507" class="a" xml:space="preserve">空</text>
+<g class="c-gray"><rect x="24" y="2528" width="46" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="47" y="2541" class="n" text-anchor="middle" xml:space="preserve">字节码</text>
+<text x="78" y="2541" class="m" xml:space="preserve">c()  18 返回 → 21: goto 7 → 再查 empty → 25: take()</text>
+<text x="24" y="2569" class="a" xml:space="preserve">C 醒来看到 owner 是自己，wait() 才返回。</text>
+<text x="24" y="2586" class="a" xml:space="preserve">所以 wait() 返回时一定已经重新持有锁。</text>
+<g class="c-white"><rect x="546" y="2359" width="840" height="236" rx="8" stroke-width="0.8"/></g>
+<g class="c-coral"><rect x="546" y="2359" width="840" height="26" rx="8" stroke-width="0.8"/></g>
+<text x="556" y="2377" class="t" xml:space="preserve">xv6：从 sync_wait 返回</text>
+<text x="1376" y="2377" class="n" text-anchor="end" xml:space="preserve">进内核</text>
+<path d="M535 2372 H543" class="wake" marker-end="url(#aamber)"/>
+<g class="c-coral"><rect x="556" y="2393" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="2407" class="n" text-anchor="middle" xml:space="preserve">内核</text>
+<text x="622" y="2407" class="a" xml:space="preserve">调度器选中 C；sleep 返回，回到 ksync_wait 的循环</text>
+<g class="c-coral"><rect x="556" y="2417" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="2431" class="n" text-anchor="middle" xml:space="preserve">内核</text>
+<text x="622" y="2431" class="a" xml:space="preserve">value 不是 0 了：value 减 1，waiters 减 1，返回 0</text>
+<g class="c-blue"><rect x="556" y="2441" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="2455" class="n" text-anchor="middle" xml:space="preserve">用户态</text>
+<text x="622" y="2455" class="a" xml:space="preserve">park 返回；C 拿 m-&gt;spin 看一眼 owner，是自己 → 跳出循环</text>
+<g class="c-blue"><rect x="556" y="2465" width="58" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="585" y="2479" class="n" text-anchor="middle" xml:space="preserve">用户态</text>
+<text x="622" y="2479" class="a" xml:space="preserve">wait() 返回，C 接着执行 take()</text>
+<text x="556" y="2565" class="n" xml:space="preserve">对应源码：proc.c:1883　sync.c:125–131　mjvm.c:716–720</text>
+<text x="556" y="2585" class="p" xml:space="preserve">信号量的值回到 0，下一次 park 又会睡下。</text>
+<text x="1140" y="2405" class="n" xml:space="preserve">C 的信号量（内核 struct ksync）</text>
+<g class="c-coral"><rect x="1140" y="2413" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="1141" y="2414" width="234" height="17" rx="2" class="cur"/>
+<text x="1148" y="2427" class="m" xml:space="preserve">value</text>
+<text x="1224" y="2427" class="w" xml:space="preserve">0　来等的人要睡</text>
+<g class="c-coral"><rect x="1140" y="2435" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="1141" y="2436" width="234" height="17" rx="2" class="cur"/>
+<text x="1148" y="2449" class="m" xml:space="preserve">waiters</text>
+<text x="1224" y="2449" class="w" xml:space="preserve">0　个线程睡在上面</text>
+<text x="1140" y="2479" class="n" xml:space="preserve">内核线程的状态（proc.state）</text>
+<g class="c-teal"><rect x="1140" y="2487" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<rect x="1141" y="2488" width="234" height="17" rx="2" class="cur"/>
+<text x="1148" y="2501" class="m" xml:space="preserve">线程 C</text>
+<text x="1224" y="2501" class="w" xml:space="preserve">RUNNING　在 CPU 上</text>
+<g class="c-teal"><rect x="1140" y="2509" width="236" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1148" y="2523" class="m" xml:space="preserve">线程 P</text>
+<text x="1224" y="2523" class="a" xml:space="preserve">RUNNING　在 CPU 上</text>
+<g class="c-white"><rect x="14" y="2607" width="1372" height="50" rx="8" stroke-width="0.8"/></g>
+<text x="26" y="2628" class="t" xml:space="preserve">和 xv6 内核自己的 sleep / wakeup 对照</text>
+<text x="300" y="2628" class="a" xml:space="preserve">buf.wait() 相当于 sleep(chan, &amp;lk)：放锁和睡下是一步，醒来先重新拿到锁才返回。buf.notify() 相当于 wakeup(chan)，</text>
+<text x="300" y="2647" class="a" xml:space="preserve">但它不马上叫醒：只把人挪到 entry 队列，等自己解锁时才叫。JVM 用“每个线程一个信号量”把这两件事搭在 sync_wait / sync_signal 上。</text>
+<text x="14" y="2691" class="h" xml:space="preserve">五、睡和叫醒落到内核：每个线程一个自己的信号量</text>
+<g class="c-white"><rect x="14" y="2705" width="1372" height="62" rx="8" stroke-width="0.8"/></g>
+<text x="26" y="2729" class="t" xml:space="preserve">睡</text>
+<text x="70" y="2729" class="c" xml:space="preserve">park(me)</text>
+<text x="150" y="2729" class="a" xml:space="preserve">→ sync_wait(me 的信号量) → 内核 ksync_wait：值是 0 就 sleep</text>
+<text x="1374" y="2729" class="n" text-anchor="end" xml:space="preserve">mjvm.c:443，kernel/core/sync.c:105</text>
+<text x="26" y="2751" class="t" xml:space="preserve">叫醒</text>
+<text x="70" y="2751" class="c" xml:space="preserve">unpark(t)</text>
+<text x="150" y="2751" class="a" xml:space="preserve">→ sync_signal(t 的信号量, 1) → 内核 ksync_signal：值加 1，wakeup。叫谁只醒谁；先叫后睡也不会丢，因为信号量有计数</text>
+<text x="1374" y="2751" class="n" text-anchor="end" xml:space="preserve">mjvm.c:444，sync.c:135</text>
 </svg>

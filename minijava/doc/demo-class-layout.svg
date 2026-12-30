@@ -1,0 +1,576 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 2017" role="img"><title>Demo.class 文件布局</title><desc>mjavac 编出的 Demo.class 共 510 字节，按文件偏移从上到下：文件头 10 字节（magic 0xCAFEBABE、版本 49、常量池项数 34）；常量池 225 字节 33 项，列出每一项的偏移、原始字节、类型和含义；类信息 8 字节（访问标志、this_class #2、super_class #4、接口数 0）；字段表 18 字节（buf 和 empty）；方法表 239 字节 5 个方法，其中方法 c() 展开到每一条字节码指令的文件偏移，monitorenter 在 0x178，两处 monitorexit 在 0x18f 和 0x195，后面是两项异常表；最后是类的属性 SourceFile。箭头表示引用：class 文件里的引用都是常量池下标，不是文件偏移。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.pcall{fill:none;stroke:#534AB7;stroke-width:1.6}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+.pk{fill:none;stroke:#444441;stroke-width:1.6}
+.bb{fill:#D85A5A}.br{fill:#3B8F5A}.bw{fill:#C2680A}
+.fl{font-family:var(--font-mono);font-size:12.5px;font-weight:600;fill:var(--text-primary)}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.pcall{stroke:#AFA9EC}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.pk{stroke:#D3D1C7}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+.w{font-size:11.5px;font-weight:600;fill:#B35C00}
+.cur{fill:#F2B25C;opacity:.4}
+@media (prefers-color-scheme:dark){.w{fill:#EF9F27}.cur{fill:#8a5310}}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="apk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+<marker id="apur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7F77DD"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1240" height="2017"/>
+<text x="620" y="34" class="k" text-anchor="middle" xml:space="preserve">Demo.class 文件布局：文件头 → 常量池 → 类信息 → 字段 → 方法 → 属性</text>
+<text x="620" y="56" class="s" text-anchor="middle" xml:space="preserve">按文件偏移从上到下排列（未按比例）。class 文件里没有“指向某个偏移”的指针：所有引用都是常量池的下标 #n。所有数都是大端</text>
+<g class="c-white"><rect x="250" y="78" width="700" height="106" rx="6" stroke-width="0.8"/></g>
+<g class="c-gray"><rect x="250" y="78" width="700" height="26" rx="6" stroke-width="0.8"/></g>
+<text x="262" y="96" class="f" xml:space="preserve">文件头</text>
+<text x="938" y="96" class="m" text-anchor="end" xml:space="preserve">off 0x000 · 10 B</text>
+<rect x="254" y="110" width="692" height="17" class="band"/>
+<text x="264" y="122" class="m" xml:space="preserve">0x000</text>
+<text x="320" y="122" class="m" xml:space="preserve">ca fe ba be</text>
+<text x="440" y="122" class="m" xml:space="preserve">magic</text>
+<text x="630" y="122" class="a" xml:space="preserve">0xCAFEBABE，固定值</text>
+<text x="264" y="139" class="m" xml:space="preserve">0x004</text>
+<text x="320" y="139" class="m" xml:space="preserve">00 00</text>
+<text x="440" y="139" class="m" xml:space="preserve">minor_version</text>
+<text x="630" y="139" class="a" xml:space="preserve">0</text>
+<rect x="254" y="144" width="692" height="17" class="band"/>
+<text x="264" y="156" class="m" xml:space="preserve">0x006</text>
+<text x="320" y="156" class="m" xml:space="preserve">00 31</text>
+<text x="440" y="156" class="m" xml:space="preserve">major_version</text>
+<text x="630" y="156" class="a" xml:space="preserve">49 = Java 5（不需要 StackMapTable）</text>
+<text x="264" y="173" class="m" xml:space="preserve">0x008</text>
+<text x="320" y="173" class="m" xml:space="preserve">00 22</text>
+<text x="440" y="173" class="m" xml:space="preserve">constant_pool_count</text>
+<text x="630" y="173" class="a" xml:space="preserve">34：常量池有 #1 到 #33 共 33 项（#0 不用）</text>
+<g class="c-white"><rect x="250" y="218" width="700" height="566" rx="6" stroke-width="0.8"/></g>
+<g class="c-blue"><rect x="250" y="218" width="700" height="26" rx="6" stroke-width="0.8"/></g>
+<text x="262" y="236" class="f" xml:space="preserve">常量池 constant_pool</text>
+<text x="938" y="236" class="m" text-anchor="end" xml:space="preserve">off 0x00a · 225 B · 33 项</text>
+<rect x="254" y="250" width="692" height="16" class="band"/>
+<text x="264" y="262" class="fl" xml:space="preserve">#1</text>
+<text x="302" y="262" class="m" xml:space="preserve">0x00a</text>
+<text x="358" y="262" class="m" xml:space="preserve">01 00 04 …</text>
+<text x="472" y="262" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="262" class="m" xml:space="preserve">"Demo"</text>
+<text x="716" y="262" class="n" xml:space="preserve">长度 4 的字符串</text>
+<text x="264" y="278" class="fl" xml:space="preserve">#2</text>
+<text x="302" y="278" class="m" xml:space="preserve">0x011</text>
+<text x="358" y="278" class="m" xml:space="preserve">07 00 01</text>
+<text x="472" y="278" class="m" xml:space="preserve">Class</text>
+<text x="562" y="278" class="m" xml:space="preserve">#1</text>
+<text x="716" y="278" class="n" xml:space="preserve">类 Demo</text>
+<rect x="254" y="282" width="692" height="16" class="band"/>
+<text x="264" y="294" class="fl" xml:space="preserve">#3</text>
+<text x="302" y="294" class="m" xml:space="preserve">0x014</text>
+<text x="358" y="294" class="m" xml:space="preserve">01 00 10 …</text>
+<text x="472" y="294" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="294" class="m" xml:space="preserve">"java/lang/Object"</text>
+<text x="716" y="294" class="n" xml:space="preserve">长度 16 的字符串</text>
+<text x="264" y="310" class="fl" xml:space="preserve">#4</text>
+<text x="302" y="310" class="m" xml:space="preserve">0x027</text>
+<text x="358" y="310" class="m" xml:space="preserve">07 00 03</text>
+<text x="472" y="310" class="m" xml:space="preserve">Class</text>
+<text x="562" y="310" class="m" xml:space="preserve">#3</text>
+<text x="716" y="310" class="n" xml:space="preserve">类 java/lang/Object</text>
+<rect x="254" y="314" width="692" height="16" class="band"/>
+<text x="264" y="326" class="fl" xml:space="preserve">#5</text>
+<text x="302" y="326" class="m" xml:space="preserve">0x02a</text>
+<text x="358" y="326" class="m" xml:space="preserve">01 00 04 …</text>
+<text x="472" y="326" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="326" class="m" xml:space="preserve">"Code"</text>
+<text x="716" y="326" class="n" xml:space="preserve">长度 4 的字符串</text>
+<text x="264" y="342" class="fl" xml:space="preserve">#6</text>
+<text x="302" y="342" class="m" xml:space="preserve">0x031</text>
+<text x="358" y="342" class="m" xml:space="preserve">01 00 0a …</text>
+<text x="472" y="342" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="342" class="m" xml:space="preserve">"SourceFile"</text>
+<text x="716" y="342" class="n" xml:space="preserve">长度 10 的字符串</text>
+<rect x="254" y="346" width="692" height="16" class="band"/>
+<text x="264" y="358" class="fl" xml:space="preserve">#7</text>
+<text x="302" y="358" class="m" xml:space="preserve">0x03e</text>
+<text x="358" y="358" class="m" xml:space="preserve">01 00 09 …</text>
+<text x="472" y="358" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="358" class="m" xml:space="preserve">"Demo.java"</text>
+<text x="716" y="358" class="n" xml:space="preserve">长度 9 的字符串</text>
+<text x="264" y="374" class="fl" xml:space="preserve">#8</text>
+<text x="302" y="374" class="m" xml:space="preserve">0x04a</text>
+<text x="358" y="374" class="m" xml:space="preserve">01 00 06 …</text>
+<text x="472" y="374" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="374" class="m" xml:space="preserve">"&lt;init&gt;"</text>
+<text x="716" y="374" class="n" xml:space="preserve">长度 6 的字符串</text>
+<rect x="254" y="378" width="692" height="16" class="band"/>
+<text x="264" y="390" class="fl" xml:space="preserve">#9</text>
+<text x="302" y="390" class="m" xml:space="preserve">0x053</text>
+<text x="358" y="390" class="m" xml:space="preserve">01 00 03 …</text>
+<text x="472" y="390" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="390" class="m" xml:space="preserve">"()V"</text>
+<text x="716" y="390" class="n" xml:space="preserve">长度 3 的字符串</text>
+<text x="264" y="406" class="fl" xml:space="preserve">#10</text>
+<text x="302" y="406" class="m" xml:space="preserve">0x059</text>
+<text x="358" y="406" class="m" xml:space="preserve">0c 00 08 00 09</text>
+<text x="472" y="406" class="m" xml:space="preserve">NameAndType</text>
+<text x="562" y="406" class="m" xml:space="preserve">#8  #9</text>
+<text x="716" y="406" class="n" xml:space="preserve">&lt;init&gt;:()V</text>
+<rect x="254" y="410" width="692" height="16" class="band"/>
+<text x="264" y="422" class="fl" xml:space="preserve">#11</text>
+<text x="302" y="422" class="m" xml:space="preserve">0x05e</text>
+<text x="358" y="422" class="m" xml:space="preserve">0a 00 04 00 0a</text>
+<text x="472" y="422" class="m" xml:space="preserve">Methodref</text>
+<text x="562" y="422" class="m" xml:space="preserve">#4  #10</text>
+<text x="716" y="422" class="n" xml:space="preserve">java/lang/Object.&lt;init&gt;:()V</text>
+<text x="264" y="438" class="fl" xml:space="preserve">#12</text>
+<text x="302" y="438" class="m" xml:space="preserve">0x063</text>
+<text x="358" y="438" class="m" xml:space="preserve">01 00 03 …</text>
+<text x="472" y="438" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="438" class="m" xml:space="preserve">"buf"</text>
+<text x="716" y="438" class="n" xml:space="preserve">长度 3 的字符串</text>
+<rect x="254" y="442" width="692" height="16" class="band"/>
+<text x="264" y="454" class="fl" xml:space="preserve">#13</text>
+<text x="302" y="454" class="m" xml:space="preserve">0x069</text>
+<text x="358" y="454" class="m" xml:space="preserve">01 00 12 …</text>
+<text x="472" y="454" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="454" class="m" xml:space="preserve">"Ljava/lang/Object;"</text>
+<text x="716" y="454" class="n" xml:space="preserve">长度 18 的字符串</text>
+<text x="264" y="470" class="fl" xml:space="preserve">#14</text>
+<text x="302" y="470" class="m" xml:space="preserve">0x07e</text>
+<text x="358" y="470" class="m" xml:space="preserve">0c 00 0c 00 0d</text>
+<text x="472" y="470" class="m" xml:space="preserve">NameAndType</text>
+<text x="562" y="470" class="m" xml:space="preserve">#12  #13</text>
+<text x="716" y="470" class="n" xml:space="preserve">buf:Ljava/lang/Object;</text>
+<rect x="254" y="474" width="692" height="16" class="band"/>
+<text x="264" y="486" class="fl" xml:space="preserve">#15</text>
+<text x="302" y="486" class="m" xml:space="preserve">0x083</text>
+<text x="358" y="486" class="m" xml:space="preserve">09 00 02 00 0e</text>
+<text x="472" y="486" class="m" xml:space="preserve">Fieldref</text>
+<text x="562" y="486" class="m" xml:space="preserve">#2  #14</text>
+<text x="716" y="486" class="n" xml:space="preserve">Demo.buf:Ljava/lang/Object;</text>
+<text x="264" y="502" class="fl" xml:space="preserve">#16</text>
+<text x="302" y="502" class="m" xml:space="preserve">0x088</text>
+<text x="358" y="502" class="m" xml:space="preserve">01 00 05 …</text>
+<text x="472" y="502" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="502" class="m" xml:space="preserve">"empty"</text>
+<text x="716" y="502" class="n" xml:space="preserve">长度 5 的字符串</text>
+<rect x="254" y="506" width="692" height="16" class="band"/>
+<text x="264" y="518" class="fl" xml:space="preserve">#17</text>
+<text x="302" y="518" class="m" xml:space="preserve">0x090</text>
+<text x="358" y="518" class="m" xml:space="preserve">01 00 01 …</text>
+<text x="472" y="518" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="518" class="m" xml:space="preserve">"Z"</text>
+<text x="716" y="518" class="n" xml:space="preserve">长度 1 的字符串</text>
+<text x="264" y="534" class="fl" xml:space="preserve">#18</text>
+<text x="302" y="534" class="m" xml:space="preserve">0x094</text>
+<text x="358" y="534" class="m" xml:space="preserve">0c 00 10 00 11</text>
+<text x="472" y="534" class="m" xml:space="preserve">NameAndType</text>
+<text x="562" y="534" class="m" xml:space="preserve">#16  #17</text>
+<text x="716" y="534" class="n" xml:space="preserve">empty:Z</text>
+<rect x="254" y="538" width="692" height="16" class="band"/>
+<text x="264" y="550" class="fl" xml:space="preserve">#19</text>
+<text x="302" y="550" class="m" xml:space="preserve">0x099</text>
+<text x="358" y="550" class="m" xml:space="preserve">09 00 02 00 12</text>
+<text x="472" y="550" class="m" xml:space="preserve">Fieldref</text>
+<text x="562" y="550" class="m" xml:space="preserve">#2  #18</text>
+<text x="716" y="550" class="n" xml:space="preserve">Demo.empty:Z</text>
+<text x="264" y="566" class="fl" xml:space="preserve">#20</text>
+<text x="302" y="566" class="m" xml:space="preserve">0x09e</text>
+<text x="358" y="566" class="m" xml:space="preserve">01 00 04 …</text>
+<text x="472" y="566" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="566" class="m" xml:space="preserve">"wait"</text>
+<text x="716" y="566" class="n" xml:space="preserve">长度 4 的字符串</text>
+<rect x="254" y="570" width="692" height="16" class="band"/>
+<text x="264" y="582" class="fl" xml:space="preserve">#21</text>
+<text x="302" y="582" class="m" xml:space="preserve">0x0a5</text>
+<text x="358" y="582" class="m" xml:space="preserve">0c 00 14 00 09</text>
+<text x="472" y="582" class="m" xml:space="preserve">NameAndType</text>
+<text x="562" y="582" class="m" xml:space="preserve">#20  #9</text>
+<text x="716" y="582" class="n" xml:space="preserve">wait:()V</text>
+<text x="264" y="598" class="fl" xml:space="preserve">#22</text>
+<text x="302" y="598" class="m" xml:space="preserve">0x0aa</text>
+<text x="358" y="598" class="m" xml:space="preserve">0a 00 04 00 15</text>
+<text x="472" y="598" class="m" xml:space="preserve">Methodref</text>
+<text x="562" y="598" class="m" xml:space="preserve">#4  #21</text>
+<text x="716" y="598" class="n" xml:space="preserve">java/lang/Object.wait:()V</text>
+<rect x="254" y="602" width="692" height="16" class="band"/>
+<text x="264" y="614" class="fl" xml:space="preserve">#23</text>
+<text x="302" y="614" class="m" xml:space="preserve">0x0af</text>
+<text x="358" y="614" class="m" xml:space="preserve">01 00 04 …</text>
+<text x="472" y="614" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="614" class="m" xml:space="preserve">"take"</text>
+<text x="716" y="614" class="n" xml:space="preserve">长度 4 的字符串</text>
+<text x="264" y="630" class="fl" xml:space="preserve">#24</text>
+<text x="302" y="630" class="m" xml:space="preserve">0x0b6</text>
+<text x="358" y="630" class="m" xml:space="preserve">0c 00 17 00 09</text>
+<text x="472" y="630" class="m" xml:space="preserve">NameAndType</text>
+<text x="562" y="630" class="m" xml:space="preserve">#23  #9</text>
+<text x="716" y="630" class="n" xml:space="preserve">take:()V</text>
+<rect x="254" y="634" width="692" height="16" class="band"/>
+<text x="264" y="646" class="fl" xml:space="preserve">#25</text>
+<text x="302" y="646" class="m" xml:space="preserve">0x0bb</text>
+<text x="358" y="646" class="m" xml:space="preserve">0a 00 02 00 18</text>
+<text x="472" y="646" class="m" xml:space="preserve">Methodref</text>
+<text x="562" y="646" class="m" xml:space="preserve">#2  #24</text>
+<text x="716" y="646" class="n" xml:space="preserve">Demo.take:()V</text>
+<text x="264" y="662" class="fl" xml:space="preserve">#26</text>
+<text x="302" y="662" class="m" xml:space="preserve">0x0c0</text>
+<text x="358" y="662" class="m" xml:space="preserve">01 00 03 …</text>
+<text x="472" y="662" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="662" class="m" xml:space="preserve">"put"</text>
+<text x="716" y="662" class="n" xml:space="preserve">长度 3 的字符串</text>
+<rect x="254" y="666" width="692" height="16" class="band"/>
+<text x="264" y="678" class="fl" xml:space="preserve">#27</text>
+<text x="302" y="678" class="m" xml:space="preserve">0x0c6</text>
+<text x="358" y="678" class="m" xml:space="preserve">0c 00 1a 00 09</text>
+<text x="472" y="678" class="m" xml:space="preserve">NameAndType</text>
+<text x="562" y="678" class="m" xml:space="preserve">#26  #9</text>
+<text x="716" y="678" class="n" xml:space="preserve">put:()V</text>
+<text x="264" y="694" class="fl" xml:space="preserve">#28</text>
+<text x="302" y="694" class="m" xml:space="preserve">0x0cb</text>
+<text x="358" y="694" class="m" xml:space="preserve">0a 00 02 00 1b</text>
+<text x="472" y="694" class="m" xml:space="preserve">Methodref</text>
+<text x="562" y="694" class="m" xml:space="preserve">#2  #27</text>
+<text x="716" y="694" class="n" xml:space="preserve">Demo.put:()V</text>
+<rect x="254" y="698" width="692" height="16" class="band"/>
+<text x="264" y="710" class="fl" xml:space="preserve">#29</text>
+<text x="302" y="710" class="m" xml:space="preserve">0x0d0</text>
+<text x="358" y="710" class="m" xml:space="preserve">01 00 06 …</text>
+<text x="472" y="710" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="710" class="m" xml:space="preserve">"notify"</text>
+<text x="716" y="710" class="n" xml:space="preserve">长度 6 的字符串</text>
+<text x="264" y="726" class="fl" xml:space="preserve">#30</text>
+<text x="302" y="726" class="m" xml:space="preserve">0x0d9</text>
+<text x="358" y="726" class="m" xml:space="preserve">0c 00 1d 00 09</text>
+<text x="472" y="726" class="m" xml:space="preserve">NameAndType</text>
+<text x="562" y="726" class="m" xml:space="preserve">#29  #9</text>
+<text x="716" y="726" class="n" xml:space="preserve">notify:()V</text>
+<rect x="254" y="730" width="692" height="16" class="band"/>
+<text x="264" y="742" class="fl" xml:space="preserve">#31</text>
+<text x="302" y="742" class="m" xml:space="preserve">0x0de</text>
+<text x="358" y="742" class="m" xml:space="preserve">0a 00 04 00 1e</text>
+<text x="472" y="742" class="m" xml:space="preserve">Methodref</text>
+<text x="562" y="742" class="m" xml:space="preserve">#4  #30</text>
+<text x="716" y="742" class="n" xml:space="preserve">java/lang/Object.notify:()V</text>
+<text x="264" y="758" class="fl" xml:space="preserve">#32</text>
+<text x="302" y="758" class="m" xml:space="preserve">0x0e3</text>
+<text x="358" y="758" class="m" xml:space="preserve">01 00 01 …</text>
+<text x="472" y="758" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="758" class="m" xml:space="preserve">"c"</text>
+<text x="716" y="758" class="n" xml:space="preserve">长度 1 的字符串</text>
+<rect x="254" y="762" width="692" height="16" class="band"/>
+<text x="264" y="774" class="fl" xml:space="preserve">#33</text>
+<text x="302" y="774" class="m" xml:space="preserve">0x0e7</text>
+<text x="358" y="774" class="m" xml:space="preserve">01 00 01 …</text>
+<text x="472" y="774" class="m" xml:space="preserve">Utf8</text>
+<text x="562" y="774" class="m" xml:space="preserve">"p"</text>
+<text x="716" y="774" class="n" xml:space="preserve">长度 1 的字符串</text>
+<g class="c-white"><rect x="250" y="796" width="700" height="106" rx="6" stroke-width="0.8"/></g>
+<g class="c-amber"><rect x="250" y="796" width="700" height="26" rx="6" stroke-width="0.8"/></g>
+<text x="262" y="814" class="f" xml:space="preserve">类信息</text>
+<text x="938" y="814" class="m" text-anchor="end" xml:space="preserve">off 0x0eb · 8 B</text>
+<rect x="254" y="828" width="692" height="17" class="band"/>
+<text x="264" y="840" class="m" xml:space="preserve">0x0eb</text>
+<text x="320" y="840" class="m" xml:space="preserve">00 21</text>
+<text x="440" y="840" class="m" xml:space="preserve">access_flags</text>
+<text x="630" y="840" class="a" xml:space="preserve">0x0021 = ACC_PUBLIC | ACC_SUPER</text>
+<text x="264" y="857" class="m" xml:space="preserve">0x0ed</text>
+<text x="320" y="857" class="m" xml:space="preserve">00 02</text>
+<text x="440" y="857" class="m" xml:space="preserve">this_class</text>
+<text x="630" y="857" class="a" xml:space="preserve">#2 → Demo</text>
+<rect x="254" y="862" width="692" height="17" class="band"/>
+<text x="264" y="874" class="m" xml:space="preserve">0x0ef</text>
+<text x="320" y="874" class="m" xml:space="preserve">00 04</text>
+<text x="440" y="874" class="m" xml:space="preserve">super_class</text>
+<text x="630" y="874" class="a" xml:space="preserve">#4 → java/lang/Object</text>
+<text x="264" y="891" class="m" xml:space="preserve">0x0f1</text>
+<text x="320" y="891" class="m" xml:space="preserve">00 00</text>
+<text x="440" y="891" class="m" xml:space="preserve">interfaces_count</text>
+<text x="630" y="891" class="a" xml:space="preserve">0：没有实现接口</text>
+<g class="c-white"><rect x="250" y="914" width="700" height="89" rx="6" stroke-width="0.8"/></g>
+<g class="c-teal"><rect x="250" y="914" width="700" height="26" rx="6" stroke-width="0.8"/></g>
+<text x="262" y="932" class="f" xml:space="preserve">字段表 fields</text>
+<text x="938" y="932" class="m" text-anchor="end" xml:space="preserve">off 0x0f3 · 18 B</text>
+<rect x="254" y="946" width="692" height="17" class="band"/>
+<text x="264" y="958" class="m" xml:space="preserve">0x0f3</text>
+<text x="320" y="958" class="m" xml:space="preserve">00 02</text>
+<text x="500" y="958" class="a" xml:space="preserve">fields_count = 2</text>
+<text x="264" y="975" class="m" xml:space="preserve">0x0f5</text>
+<text x="320" y="975" class="m" xml:space="preserve">00 01 00 0c 00 0d 00 00</text>
+<text x="500" y="975" class="a" xml:space="preserve">[0] public，名字 #12 buf，类型 #13 Ljava/lang/Object;，属性 0 个</text>
+<rect x="254" y="980" width="692" height="17" class="band"/>
+<text x="264" y="992" class="m" xml:space="preserve">0x0fd</text>
+<text x="320" y="992" class="m" xml:space="preserve">00 01 00 10 00 11 00 00</text>
+<text x="500" y="992" class="a" xml:space="preserve">[1] public，名字 #16 empty，类型 #17 Z，属性 0 个</text>
+<g class="c-white"><rect x="250" y="1015" width="700" height="140" rx="6" stroke-width="0.8"/></g>
+<g class="c-purple"><rect x="250" y="1015" width="700" height="26" rx="6" stroke-width="0.8"/></g>
+<text x="262" y="1033" class="f" xml:space="preserve">方法表 methods</text>
+<text x="938" y="1033" class="m" text-anchor="end" xml:space="preserve">off 0x105 · 239 B</text>
+<rect x="254" y="1047" width="692" height="17" class="band"/>
+<text x="264" y="1059" class="m" xml:space="preserve">0x105</text>
+<text x="320" y="1059" class="m" xml:space="preserve">00 05</text>
+<text x="590" y="1059" class="a" xml:space="preserve">methods_count = 5</text>
+<text x="264" y="1076" class="m" xml:space="preserve">0x107</text>
+<text x="320" y="1076" class="m" xml:space="preserve">[0] &lt;init&gt;()V</text>
+<text x="500" y="1076" class="m" xml:space="preserve">31 字节</text>
+<text x="590" y="1076" class="a" xml:space="preserve">代码 5 字节，异常表 0 项</text>
+<rect x="254" y="1081" width="692" height="17" class="band"/>
+<text x="264" y="1093" class="m" xml:space="preserve">0x126</text>
+<text x="320" y="1093" class="m" xml:space="preserve">[1] take()V</text>
+<text x="500" y="1093" class="m" xml:space="preserve">27 字节</text>
+<text x="590" y="1093" class="a" xml:space="preserve">代码 1 字节，异常表 0 项</text>
+<text x="264" y="1110" class="m" xml:space="preserve">0x141</text>
+<text x="320" y="1110" class="m" xml:space="preserve">[2] put()V</text>
+<text x="500" y="1110" class="m" xml:space="preserve">27 字节</text>
+<text x="590" y="1110" class="a" xml:space="preserve">代码 1 字节，异常表 0 项</text>
+<rect x="254" y="1115" width="692" height="17" class="band"/>
+<text x="264" y="1127" class="m" xml:space="preserve">0x15c</text>
+<text x="320" y="1127" class="m" xml:space="preserve">[3] c()V</text>
+<text x="500" y="1127" class="m" xml:space="preserve">81 字节</text>
+<text x="590" y="1127" class="a" xml:space="preserve">代码 39 字节，异常表 2 项　↓ 下面展开</text>
+<text x="264" y="1144" class="m" xml:space="preserve">0x1ad</text>
+<text x="320" y="1144" class="m" xml:space="preserve">[4] p()V</text>
+<text x="500" y="1144" class="m" xml:space="preserve">71 字节</text>
+<text x="590" y="1144" class="a" xml:space="preserve">代码 29 字节，异常表 2 项</text>
+<g class="c-white"><rect x="250" y="1167" width="700" height="614" rx="6" stroke-width="0.8"/></g>
+<g class="c-purple"><rect x="250" y="1167" width="700" height="26" rx="6" stroke-width="0.8"/></g>
+<text x="262" y="1185" class="f" xml:space="preserve">方法 c() 展开：method_info + Code 属性</text>
+<text x="938" y="1185" class="m" text-anchor="end" xml:space="preserve">off 0x15c · 81 B</text>
+<rect x="254" y="1199" width="692" height="16" class="band"/>
+<text x="264" y="1211" class="m" xml:space="preserve">0x15c</text>
+<text x="320" y="1211" class="m" xml:space="preserve">00 01</text>
+<text x="440" y="1211" class="m" xml:space="preserve">access_flags</text>
+<text x="650" y="1211" class="n" xml:space="preserve">0x0001 = ACC_PUBLIC</text>
+<text x="264" y="1227" class="m" xml:space="preserve">0x15e</text>
+<text x="320" y="1227" class="m" xml:space="preserve">00 20</text>
+<text x="440" y="1227" class="m" xml:space="preserve">name_index</text>
+<text x="650" y="1227" class="n" xml:space="preserve">#32 → "c"</text>
+<rect x="254" y="1231" width="692" height="16" class="band"/>
+<text x="264" y="1243" class="m" xml:space="preserve">0x160</text>
+<text x="320" y="1243" class="m" xml:space="preserve">00 09</text>
+<text x="440" y="1243" class="m" xml:space="preserve">descriptor_index</text>
+<text x="650" y="1243" class="n" xml:space="preserve">#9 → "()V"：没有参数，返回 void</text>
+<text x="264" y="1259" class="m" xml:space="preserve">0x162</text>
+<text x="320" y="1259" class="m" xml:space="preserve">00 01</text>
+<text x="440" y="1259" class="m" xml:space="preserve">attributes_count</text>
+<text x="650" y="1259" class="n" xml:space="preserve">1</text>
+<rect x="254" y="1263" width="692" height="16" class="band"/>
+<text x="264" y="1275" class="m" xml:space="preserve">0x164</text>
+<text x="320" y="1275" class="m" xml:space="preserve">00 05</text>
+<text x="440" y="1275" class="m" xml:space="preserve">attribute_name_index</text>
+<text x="650" y="1275" class="n" xml:space="preserve">#5 → "Code"</text>
+<text x="264" y="1291" class="m" xml:space="preserve">0x166</text>
+<text x="320" y="1291" class="m" xml:space="preserve">00 00 00 43</text>
+<text x="440" y="1291" class="m" xml:space="preserve">attribute_length</text>
+<text x="650" y="1291" class="n" xml:space="preserve">67</text>
+<rect x="254" y="1295" width="692" height="16" class="band"/>
+<text x="264" y="1307" class="m" xml:space="preserve">0x16a</text>
+<text x="320" y="1307" class="m" xml:space="preserve">00 02</text>
+<text x="440" y="1307" class="m" xml:space="preserve">max_stack</text>
+<text x="650" y="1307" class="n" xml:space="preserve">2：操作数栈最深 2 格</text>
+<text x="264" y="1323" class="m" xml:space="preserve">0x16c</text>
+<text x="320" y="1323" class="m" xml:space="preserve">00 03</text>
+<text x="440" y="1323" class="m" xml:space="preserve">max_locals</text>
+<text x="650" y="1323" class="n" xml:space="preserve">3：局部变量 3 格（this、锁对象、异常）</text>
+<rect x="254" y="1327" width="692" height="16" class="band"/>
+<text x="264" y="1339" class="m" xml:space="preserve">0x16e</text>
+<text x="320" y="1339" class="m" xml:space="preserve">00 00 00 27</text>
+<text x="440" y="1339" class="m" xml:space="preserve">code_length</text>
+<text x="650" y="1339" class="n" xml:space="preserve">39</text>
+<text x="264" y="1355" class="m" xml:space="preserve">0x172</text>
+<text x="320" y="1355" class="m" xml:space="preserve">2a</text>
+<text x="440" y="1355" class="m" xml:space="preserve"> 0: aload_0       </text>
+<rect x="254" y="1359" width="692" height="16" class="band"/>
+<text x="264" y="1371" class="m" xml:space="preserve">0x173</text>
+<text x="320" y="1371" class="m" xml:space="preserve">b4 00 0f</text>
+<text x="440" y="1371" class="m" xml:space="preserve"> 1: getfield      #15</text>
+<text x="650" y="1371" class="n" xml:space="preserve">Demo.buf:Ljava/lang/Object;</text>
+<text x="264" y="1387" class="m" xml:space="preserve">0x176</text>
+<text x="320" y="1387" class="m" xml:space="preserve">59</text>
+<text x="440" y="1387" class="m" xml:space="preserve"> 4: dup           </text>
+<rect x="254" y="1391" width="692" height="16" class="band"/>
+<text x="264" y="1403" class="m" xml:space="preserve">0x177</text>
+<text x="320" y="1403" class="m" xml:space="preserve">4c</text>
+<text x="440" y="1403" class="m" xml:space="preserve"> 5: astore_1      </text>
+<text x="264" y="1419" class="m" xml:space="preserve">0x178</text>
+<text x="320" y="1419" class="m" xml:space="preserve">c2</text>
+<text x="440" y="1419" class="m" xml:space="preserve"> 6: monitorenter  </text>
+<text x="650" y="1419" class="n" xml:space="preserve">← 第 6 字节：拿 buf 的锁</text>
+<rect x="254" y="1423" width="692" height="16" class="band"/>
+<text x="264" y="1435" class="m" xml:space="preserve">0x179</text>
+<text x="320" y="1435" class="m" xml:space="preserve">2a</text>
+<text x="440" y="1435" class="m" xml:space="preserve"> 7: aload_0       </text>
+<text x="264" y="1451" class="m" xml:space="preserve">0x17a</text>
+<text x="320" y="1451" class="m" xml:space="preserve">b4 00 13</text>
+<text x="440" y="1451" class="m" xml:space="preserve"> 8: getfield      #19</text>
+<text x="650" y="1451" class="n" xml:space="preserve">Demo.empty:Z</text>
+<rect x="254" y="1455" width="692" height="16" class="band"/>
+<text x="264" y="1467" class="m" xml:space="preserve">0x17d</text>
+<text x="320" y="1467" class="m" xml:space="preserve">99 00 0d</text>
+<text x="440" y="1467" class="m" xml:space="preserve">11: ifeq          24</text>
+<text x="650" y="1467" class="n" xml:space="preserve">跳到第 24 字节</text>
+<text x="264" y="1483" class="m" xml:space="preserve">0x180</text>
+<text x="320" y="1483" class="m" xml:space="preserve">2a</text>
+<text x="440" y="1483" class="m" xml:space="preserve">14: aload_0       </text>
+<rect x="254" y="1487" width="692" height="16" class="band"/>
+<text x="264" y="1499" class="m" xml:space="preserve">0x181</text>
+<text x="320" y="1499" class="m" xml:space="preserve">b4 00 0f</text>
+<text x="440" y="1499" class="m" xml:space="preserve">15: getfield      #15</text>
+<text x="650" y="1499" class="n" xml:space="preserve">Demo.buf:Ljava/lang/Object;</text>
+<text x="264" y="1515" class="m" xml:space="preserve">0x184</text>
+<text x="320" y="1515" class="m" xml:space="preserve">b6 00 16</text>
+<text x="440" y="1515" class="m" xml:space="preserve">18: invokevirtual #22</text>
+<text x="650" y="1515" class="n" xml:space="preserve">← 调 Object.wait()</text>
+<rect x="254" y="1519" width="692" height="16" class="band"/>
+<text x="264" y="1531" class="m" xml:space="preserve">0x187</text>
+<text x="320" y="1531" class="m" xml:space="preserve">a7 ff f2</text>
+<text x="440" y="1531" class="m" xml:space="preserve">21: goto          7</text>
+<text x="650" y="1531" class="n" xml:space="preserve">跳到第 7 字节</text>
+<text x="264" y="1547" class="m" xml:space="preserve">0x18a</text>
+<text x="320" y="1547" class="m" xml:space="preserve">2a</text>
+<text x="440" y="1547" class="m" xml:space="preserve">24: aload_0       </text>
+<rect x="254" y="1551" width="692" height="16" class="band"/>
+<text x="264" y="1563" class="m" xml:space="preserve">0x18b</text>
+<text x="320" y="1563" class="m" xml:space="preserve">b6 00 19</text>
+<text x="440" y="1563" class="m" xml:space="preserve">25: invokevirtual #25</text>
+<text x="650" y="1563" class="n" xml:space="preserve">Demo.take:()V</text>
+<text x="264" y="1579" class="m" xml:space="preserve">0x18e</text>
+<text x="320" y="1579" class="m" xml:space="preserve">2b</text>
+<text x="440" y="1579" class="m" xml:space="preserve">28: aload_1       </text>
+<rect x="254" y="1583" width="692" height="16" class="band"/>
+<text x="264" y="1595" class="m" xml:space="preserve">0x18f</text>
+<text x="320" y="1595" class="m" xml:space="preserve">c3</text>
+<text x="440" y="1595" class="m" xml:space="preserve">29: monitorexit   </text>
+<text x="650" y="1595" class="n" xml:space="preserve">← 正常离开：解锁</text>
+<text x="264" y="1611" class="m" xml:space="preserve">0x190</text>
+<text x="320" y="1611" class="m" xml:space="preserve">a7 00 08</text>
+<text x="440" y="1611" class="m" xml:space="preserve">30: goto          38</text>
+<text x="650" y="1611" class="n" xml:space="preserve">跳到第 38 字节</text>
+<rect x="254" y="1615" width="692" height="16" class="band"/>
+<text x="264" y="1627" class="m" xml:space="preserve">0x193</text>
+<text x="320" y="1627" class="m" xml:space="preserve">4d</text>
+<text x="440" y="1627" class="m" xml:space="preserve">33: astore_2      </text>
+<text x="264" y="1643" class="m" xml:space="preserve">0x194</text>
+<text x="320" y="1643" class="m" xml:space="preserve">2b</text>
+<text x="440" y="1643" class="m" xml:space="preserve">34: aload_1       </text>
+<rect x="254" y="1647" width="692" height="16" class="band"/>
+<text x="264" y="1659" class="m" xml:space="preserve">0x195</text>
+<text x="320" y="1659" class="m" xml:space="preserve">c3</text>
+<text x="440" y="1659" class="m" xml:space="preserve">35: monitorexit   </text>
+<text x="650" y="1659" class="n" xml:space="preserve">← 出异常也解锁</text>
+<text x="264" y="1675" class="m" xml:space="preserve">0x196</text>
+<text x="320" y="1675" class="m" xml:space="preserve">2c</text>
+<text x="440" y="1675" class="m" xml:space="preserve">36: aload_2       </text>
+<rect x="254" y="1679" width="692" height="16" class="band"/>
+<text x="264" y="1691" class="m" xml:space="preserve">0x197</text>
+<text x="320" y="1691" class="m" xml:space="preserve">bf</text>
+<text x="440" y="1691" class="m" xml:space="preserve">37: athrow        </text>
+<text x="264" y="1707" class="m" xml:space="preserve">0x198</text>
+<text x="320" y="1707" class="m" xml:space="preserve">b1</text>
+<text x="440" y="1707" class="m" xml:space="preserve">38: return        </text>
+<rect x="254" y="1711" width="692" height="16" class="band"/>
+<text x="264" y="1723" class="m" xml:space="preserve">0x199</text>
+<text x="320" y="1723" class="m" xml:space="preserve">00 02</text>
+<text x="440" y="1723" class="m" xml:space="preserve">exception_table_length</text>
+<text x="650" y="1723" class="n" xml:space="preserve">2</text>
+<text x="264" y="1739" class="m" xml:space="preserve">0x19b</text>
+<text x="320" y="1739" class="m" xml:space="preserve">00 07 00 1e 00 21 00 00</text>
+<text x="650" y="1739" class="n" xml:space="preserve">from 7  to 30  target 33  catch_type 0（any：不管什么异常）</text>
+<rect x="254" y="1743" width="692" height="16" class="band"/>
+<text x="264" y="1755" class="m" xml:space="preserve">0x1a3</text>
+<text x="320" y="1755" class="m" xml:space="preserve">00 21 00 24 00 21 00 00</text>
+<text x="650" y="1755" class="n" xml:space="preserve">from 33  to 36  target 33  catch_type 0（any：不管什么异常）</text>
+<text x="264" y="1771" class="m" xml:space="preserve">0x1ab</text>
+<text x="320" y="1771" class="m" xml:space="preserve">00 00</text>
+<text x="440" y="1771" class="m" xml:space="preserve">attributes_count</text>
+<text x="650" y="1771" class="n" xml:space="preserve">0：Code 自己没有子属性（没有行号表）</text>
+<rect x="255" y="1407" width="690" height="16" rx="2" class="cur"/>
+<rect x="255" y="1583" width="690" height="16" rx="2" class="cur"/>
+<rect x="255" y="1647" width="690" height="16" rx="2" class="cur"/>
+<g class="c-white"><rect x="250" y="1793" width="700" height="72" rx="6" stroke-width="0.8"/></g>
+<g class="c-green"><rect x="250" y="1793" width="700" height="26" rx="6" stroke-width="0.8"/></g>
+<text x="262" y="1811" class="f" xml:space="preserve">类的属性 attributes</text>
+<text x="938" y="1811" class="m" text-anchor="end" xml:space="preserve">off 0x1f4 · 10 B</text>
+<rect x="254" y="1825" width="692" height="17" class="band"/>
+<text x="264" y="1837" class="m" xml:space="preserve">0x1f4</text>
+<text x="320" y="1837" class="m" xml:space="preserve">00 01</text>
+<text x="500" y="1837" class="m" xml:space="preserve">attributes_count</text>
+<text x="650" y="1837" class="a" xml:space="preserve">1</text>
+<text x="264" y="1854" class="m" xml:space="preserve">0x1f6</text>
+<text x="320" y="1854" class="m" xml:space="preserve">00 06 00 00 00 02 00 07</text>
+<text x="500" y="1854" class="m" xml:space="preserve">SourceFile</text>
+<text x="650" y="1854" class="a" xml:space="preserve">名字 #6 "SourceFile"，长度 2，值 #7 → "Demo.java"</text>
+<text x="250" y="1883" class="n" xml:space="preserve">文件到 0x1fe 结束，共 510 字节。</text>
+<path d="M951 853 H964 V274 H955" class="call" marker-end="url(#ablue)"/>
+<path d="M951 870 H977 V306 H955" class="call" marker-end="url(#ablue)"/>
+<path d="M951 971 H990 V434 H955" class="wake" marker-end="url(#aamber)"/>
+<path d="M951 988 H1003 V498 H955" class="wake" marker-end="url(#aamber)"/>
+<path d="M951 1223 H1016 V754 H955" class="wake" marker-end="url(#aamber)"/>
+<path d="M951 1239 H1029 V386 H955" class="wake" marker-end="url(#aamber)"/>
+<path d="M951 1271 H1042 V322 H955" class="wake" marker-end="url(#aamber)"/>
+<path d="M951 1367 H1055 V482 H955" class="pcall" marker-end="url(#apur)"/>
+<path d="M951 1447 H1068 V546 H955" class="pcall" marker-end="url(#apur)"/>
+<path d="M951 1511 H1081 V594 H955" class="pcall" marker-end="url(#apur)"/>
+<path d="M951 1559 H1094 V642 H955" class="pcall" marker-end="url(#apur)"/>
+<path d="M951 1850 H1107 V354 H955" class="call" marker-end="url(#ablue)"/>
+<path d="M249 276 H238 V256 H245" class="loop" stroke-dasharray="5 4" marker-end="url(#agray)"/>
+<path d="M249 308 H226 V288 H245" class="loop" stroke-dasharray="5 4" marker-end="url(#agray)"/>
+<path d="M249 484 H214 V272 H245" class="loop" stroke-dasharray="5 4" marker-end="url(#agray)"/>
+<path d="M249 484 H202 V464 H245" class="loop" stroke-dasharray="5 4" marker-end="url(#agray)"/>
+<path d="M249 468 H190 V432 H245" class="loop" stroke-dasharray="5 4" marker-end="url(#agray)"/>
+<path d="M249 468 H178 V448 H245" class="loop" stroke-dasharray="5 4" marker-end="url(#agray)"/>
+<path d="M249 596 H166 V304 H245" class="loop" stroke-dasharray="5 4" marker-end="url(#agray)"/>
+<path d="M249 596 H154 V576 H245" class="loop" stroke-dasharray="5 4" marker-end="url(#agray)"/>
+<path d="M249 580 H142 V560 H245" class="loop" stroke-dasharray="5 4" marker-end="url(#agray)"/>
+<path d="M249 580 H130 V384 H245" class="loop" stroke-dasharray="5 4" marker-end="url(#agray)"/>
+<text x="180" y="210" class="n" text-anchor="middle" xml:space="preserve">常量池内部的引用</text>
+<text x="600" y="210" class="n" text-anchor="middle" xml:space="preserve">每项的第 1 个字节是类型：01 Utf8　07 Class　09 Fieldref　0a Methodref　0c NameAndType</text>
+<text x="1040" y="210" class="n" text-anchor="middle" xml:space="preserve">其他部分 → 常量池</text>
+<g class="c-white"><rect x="40" y="1905" width="1160" height="92" rx="8" stroke-width="0.8"/></g>
+<path d="M60 1925 H104" class="call" marker-end="url(#ablue)"/>
+<text x="116" y="1929" class="a" xml:space="preserve">类信息、SourceFile → 常量池：这个类叫什么、父类是谁</text>
+<path d="M640 1925 H684" class="wake" marker-end="url(#aamber)"/>
+<text x="696" y="1929" class="a" xml:space="preserve">字段和方法的名字、描述符、属性名 → 常量池</text>
+<path d="M60 1949 H104" class="pcall" marker-end="url(#apur)"/>
+<text x="116" y="1953" class="a" xml:space="preserve">字节码的操作数 → 常量池：getfield #15、invokevirtual #22 …</text>
+<path d="M640 1949 H684" class="loop" stroke-dasharray="5 4" marker-end="url(#agray)"/>
+<text x="696" y="1953" class="a" xml:space="preserve">常量池内部：Fieldref → Class + NameAndType → Utf8</text>
+<text x="60" y="1979" class="n" xml:space="preserve">橙色底：monitorenter（c2）和两处 monitorexit（c3）在文件里的位置。数据来源：对 mjavac 编出的 Demo.class 逐字节解析，并和 javap -v 的输出对照。</text>
+</svg>
