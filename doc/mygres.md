@@ -243,6 +243,137 @@ DROP TABLE users;
 
 实现上，保存点是后端私有内存里的一份 `staged[]` 条目的副本（事务的全部改动和锁都在那里），`ROLLBACK TO` 把副本拷回去。PostgreSQL 的改动已经写进了表，要给保存点之后的工作另发一个事务号（子事务）才能区分；mygres 没有子事务。
 
+### 语法分析：递归下降和 LL(1)
+
+SQL 文本分三步变成可以执行的结构，都在 `user/mygres/parser/`：
+
+| 步骤 | 文件 | 做什么 |
+|---|---|---|
+| 词法 | `scan.c` | 字符变成记号：名字、数字、字符串、符号。不认识关键字 |
+| 语法 | `gram.c` | 记号变成 `struct statement` 和表达式树。不查系统表 |
+| 语义 | `analyze.c` | 查系统表，名字变成编号，确定类型 |
+
+语法分析是手写的递归下降：每种语法成分一个 `parse_...()` 函数，函数看当前的记号 `sc->token` 决定走哪条路。PostgreSQL 用 Bison 生成 LALR(1) 分析器，有显式的分析表和状态栈；mygres 的代码里两样都没有，但它做的事情就是编译原理里的 LL(1) 分析（从左到右读，构造最左推导，往前看 1 个记号）。下面按教科书的方式把表和栈画出来，再对照代码。
+
+**文法。** 以 `UPDATE users SET age = age + 1 WHERE id = 1` 这类语句为例，表达式先当作一个记号 `expr`，`$` 是输入的结束：
+
+```text
+(1) stmt  → UPDATE name SET sets where
+(2) sets  → set more
+(3) more  → , set more
+(4) more  → ε
+(5) set   → name = expr
+(6) where → WHERE expr
+(7) where → ε
+```
+
+小写的是非终结符，还要继续展开；其余是终结符，就是记号；ε 表示什么都没有。`more` 和 `where` 各有两条规则，分析的全部难处是决定用哪一条。
+
+**FIRST 和 FOLLOW。** FIRST(α) 是 α 能展开出的记号串的第一个记号的集合，α 能展开成空时还包含 ε。FOLLOW(A) 是能紧跟在 A 后面的记号的集合，只有会展开成空的非终结符用得上它：A 消失了，下一个记号就是原来跟在 A 后面的那个。两者都是反复套用规则直到集合不再变大：
+
+- FIRST：规则 `A → X1 X2 … Xn` 把 FIRST(X1) 里除 ε 外的记号加进 FIRST(A)；X1 能展开成空时再加 FIRST(X2) 的，依此类推；全都能展开成空，ε 也加进去。
+- FOLLOW：`$` 属于开始符号的 FOLLOW；规则 `B → α A β` 把 FIRST(β) 里除 ε 外的记号加进 FOLLOW(A)；β 不存在或能展开成空时，再把 FOLLOW(B) 加进 FOLLOW(A)。
+
+| 非终结符 | FIRST | FOLLOW |
+|---|---|---|
+| stmt | `UPDATE` | `$` |
+| sets | `name` | `WHERE` `$` |
+| more | `,` ε | `WHERE` `$` |
+| set | `name` | `,` `WHERE` `$` |
+| where | `WHERE` ε | `$` |
+
+**分析表。** 行是非终结符，列是记号，格子里是规则编号。对规则 `A → α`：FIRST(α) 里的每个记号 a，填进 M[A, a]；α 能展开成空时，再对 FOLLOW(A) 里的每个记号 b 填进 M[A, b]。空格子是语法错误。
+
+| | `UPDATE` | `name` | `SET` | `=` | `,` | `WHERE` | `$` |
+|---|---|---|---|---|---|---|---|
+| stmt | 1 | | | | | | |
+| sets | | 2 | | | | | |
+| more | | | | | 3 | 4 | 4 |
+| set | | 5 | | | | | |
+| where | | | | | | 6 | 7 |
+
+每个格子最多一条规则，文法就是 LL(1) 的。等价的说法：同一个非终结符的两条规则 `A → α` 和 `A → β`，FIRST(α) 和 FIRST(β) 没有相同的记号；β 能展开成空时，FIRST(α) 和 FOLLOW(A) 也没有相同的记号。
+
+**下推自动机。** 分析器只有一个栈，放“还要在输入里见到的东西”，开始时是 `stmt $`。每一步看栈顶 X 和当前记号 a：
+
+- X 是非终结符：查 M[X, a]，弹出 X，把规则右边倒着压进去（展开）；格子是空的，报错。
+- X 是终结符：必须等于 a，弹出 X，输入前进一个记号（匹配）；不相等，报错。
+- X 和 a 都是 `$`：接受。
+
+这是只有一个状态的下推自动机，记忆全在栈里。一般的下推自动机展开时要猜用哪条规则，分析表把猜变成了查，所以它是确定的，时间和输入长度成正比。栈顶在左：
+
+```text
+步  栈                              剩下的输入                                动作
+ 1  stmt $                          UPDATE name SET name = expr WHERE expr $  展开，规则 1
+ 2  UPDATE name SET sets where $    UPDATE name SET name = expr WHERE expr $  匹配
+ 3  name SET sets where $           name SET name = expr WHERE expr $         匹配，表名
+ 4  SET sets where $                SET name = expr WHERE expr $              匹配
+ 5  sets where $                    name = expr WHERE expr $                  展开，规则 2
+ 6  set more where $                name = expr WHERE expr $                  展开，规则 5
+ 7  name = expr more where $        name = expr WHERE expr $                  匹配，列名
+ 8  = expr more where $             = expr WHERE expr $                       匹配
+ 9  expr more where $               expr WHERE expr $                         匹配
+10  more where $                    WHERE expr $                              展开，规则 4
+11  where $                         WHERE expr $                              展开，规则 6
+12  WHERE expr $                    WHERE expr $                              匹配
+13  expr $                          expr $                                    匹配
+14  $                               $                                         接受
+```
+
+第 10 步：栈顶是 `more`，当前记号 `WHERE` 不在 FIRST(more) 里而在 FOLLOW(more) 里，所以选规则 4，`more` 消失，`WHERE` 留给栈里的下一个符号。用过的规则依次是 1、2、5、4、6，正是一个最左推导。
+
+**表和栈在代码的什么地方。**
+
+| 表驱动的 LL(1) | `gram.c` |
+|---|---|
+| 表的一行（一个非终结符） | 一个 `parse_...()` 函数 |
+| 表的一列（当前记号） | `sc->token` |
+| 查表 | `is_word()`、`is_symbol()` 组成的 `if` |
+| 匹配终结符 | `expect_word()`、`expect_symbol()` |
+| 展开非终结符 | 调用它的函数 |
+| 栈里的符号 | 调用栈上各个函数还没执行的那部分代码 |
+| 弹出一个非终结符 | 函数返回 |
+| 空的格子 | `syntax_error()` |
+
+- 规则 1 是 `parse_update()` 的函数体；开头的 `UPDATE` 已经在 `parse_command()` 里匹配掉，那里的一串 `accept_word()` 就是 stmt 这一行的全部格子。
+- 规则 2、3、4 合成一个 `do … while(accept_symbol(sc, ','))`：规则 3 以 `more` 自己结尾，这种递归可以写成循环，看不到逗号就退出，退出就是规则 4。
+- 规则 6、7 是 `parse_where()` 的第一句：没有 `WHERE` 就返回。
+- 栈借用了 C 的调用栈，而 xv6 的用户栈只有 16 KiB，所以嵌套有上限（`MAX_DEPTH`），超过报 `54001`。
+
+和表驱动有一处不同：循环不检查 FOLLOW，只要不是逗号就退出。`UPDATE users SET age = 1 FROM t` 里的 `FROM` 被循环和 `parse_where()` 放过，最后由 `parse_statement()` 发现语句后面既不是分号也不是结束才报错。中间没有读掉记号，所以报告的位置仍是 `FROM`。
+
+**左递归和表达式。** 表达式最自然的文法是左递归的，`E` 出现在自己右边的最左端：
+
+```text
+E → E + T | T        T → T * F | F        F → num | ( E )
+```
+
+它不是 LL(1) 的：`E → E + T` 和 `E → T` 的 FIRST 相同。写成函数就是 `parse_E()` 一上来调用 `parse_E()`，没有读任何记号，永远不结束。标准的改法是“先读一项，再读零个或多个（运算符，项）”：
+
+```text
+(1) E  → T E'          (4) T  → F T'          (7) F → num
+(2) E' → + T E'        (5) T' → * F T'        (8) F → ( E )
+(3) E' → ε             (6) T' → ε
+```
+
+| | FIRST | FOLLOW | `num` | `+` | `*` | `(` | `)` | `$` |
+|---|---|---|---|---|---|---|---|---|
+| E | `num` `(` | `)` `$` | 1 | | | 1 | | |
+| E' | `+` ε | `)` `$` | | 2 | | | 3 | 3 |
+| T | `num` `(` | `+` `)` `$` | 4 | | | 4 | | |
+| T' | `*` ε | `+` `)` `$` | | 6 | 5 | | 6 | 6 |
+| F | `num` `(` | `+` `*` `)` `$` | 7 | | | 8 | | |
+
+T' 那一行就是优先级的来源：正在读乘法一级时看到 `+`，选规则 6，T' 消失，`+` 留给外面的 E'。
+
+E' 和前面的 `more` 是同一种形状，写成代码也是循环，于是每一级优先级是一个“读一项，然后循环”的函数，十级就是十个。`parse_expr(sc, level, nesting)` 把它们合成一个（优先级爬升）：`level` 说明现在相当于哪一级的函数，循环里的 `found < level` 就是那些填着 ε 规则的格子，“这个运算符比我弱，留给外层”；右边用 `parse_expr(found + 1)` 读。改写后的文法树向右歪，`1 - 2 - 3` 照着树算会得到 `1 - (2 - 3)`；循环里每次把已有的结果作为左边合成新节点（`left = binary(op, left, right)`），把树扳回左结合。
+
+**只看一个记号不够的地方。**
+
+- 保留字。`SELECT age years FROM users` 里别名前的 `AS` 可以省略。别名可有可无，按 LL(1) 的第二个条件，能当别名的记号不能和跟在后面的记号相同，所以 `from` 不能当名字。`is_reserved()` 里的词大多是这样来的；带引号的 `"from"` 是另一种记号，可以当名字。
+- 多看一个字符。`parse_primary()` 有三处用 `skip_blanks(sc->next)` 看下一个记号的第一个字符：`exists (`、`cast (`，以及名字后面紧跟单引号的带类型常量 `date '2026-12-24'`。严格地说这三处是 LL(2)。
+- 公共的开头。左括号后面可以是子查询或普通表达式，两条规则的 FIRST 相同。办法是提取左因子：先读掉左括号，再看下一个记号是不是 `SELECT`。
+
 ## 事务
 
 ### 行锁

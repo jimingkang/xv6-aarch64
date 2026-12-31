@@ -133,8 +133,272 @@ x NOT LIKE p            ->  NOT (x LIKE p)
 语义分析、求值、索引范围的计算都不需要知道它们的存在。这样少写三份代码，也少三处可能不一致的地方。改写后 \code{x} 被多个节点共用，语法“树”其实成了有共享的图，所以语义分析要注意同一个节点不能处理两次。
 
 \subsection{限制递归深度}
+\label{sec:depth}
 
 递归下降有一个隐患：一万个左括号就会递归一万层。xv6 的用户栈只有 16 KiB，早就溢出了。因此嵌套最多 20 层，语法树最深 40 层，超过就报错 \code{54001}。\textbf{凡是由外部输入决定深度的递归，都必须有上限}。
+
+\Needspace{10\baselineskip}
+\section{递归下降背后的理论：LL(1)}
+\label{sec:ll1}
+
+前面说递归下降“看当前的记号决定走哪条路”。这句话什么时候做得到，什么时候做不到，编译原理里有完整的答案，叫 LL(1) 分析\cite{dragon}。名字里第一个 L 是从左到右读输入，第二个 L 是构造最左推导，也就是总是先展开最左边那个还没展开的成分，1 是只往前看一个记号。这一节先按教科书的方式把分析表和栈都画出来，再说明 mygres 的代码怎样把它们藏了起来。mygres 的代码里既没有表，也没有栈，但两样东西都在。
+
+\subsection{文法}
+
+文法是一组规则，每条规则说一个成分由哪些部分依次组成。前面那种 \code{UPDATE} 的文法有七条规则：
+
+\begin{center}
+\small
+\begin{tabular}{@{}rr@{\ $\to$\ }l@{}}
+  (1) & \textit{stmt}  & \code{UPDATE} \code{name} \code{SET} \textit{sets} \textit{where} \\
+  (2) & \textit{sets}  & \textit{set} \textit{more} \\
+  (3) & \textit{more}  & \code{,} \textit{set} \textit{more} \\
+  (4) & \textit{more}  & $\varepsilon$ \\
+  (5) & \textit{set}   & \code{name} \code{=} \code{expr} \\
+  (6) & \textit{where} & \code{WHERE} \code{expr} \\
+  (7) & \textit{where} & $\varepsilon$ \\
+\end{tabular}
+\end{center}
+
+斜体的是\textbf{非终结符}，还要继续展开；等宽字体的是\textbf{终结符}，就是记号。$\varepsilon$ 表示什么都没有：规则 (4) 说“后面没有更多的赋值了”，规则 (7) 说“没有 \code{WHERE}”。表达式先当作一个记号 \code{expr}，它的文法在第~\ref{sec:leftrec} 节讲。输入的末尾再加一个结束记号，写作 \texttt{\$}。
+
+分析就是从 \textit{stmt} 出发，反复用规则的右边替换左边，直到得到输入的那串记号。难处只有一个：\textit{more} 和 \textit{where} 各有两条规则，用哪一条？LL(1) 的回答是看下一个记号，而且要求只看这一个就能决定。
+
+\subsection{FIRST 和 FOLLOW}
+
+要知道看到某个记号该用哪条规则，先算两个集合。
+
+\textbf{FIRST}($\alpha$) 是 $\alpha$ 能展开出的所有记号串的\textbf{第一个记号}的集合；$\alpha$ 能展开成空时，集合里还有 $\varepsilon$。算法是反复使用下面三条，直到没有集合再变大：
+
+\begin{itemize}
+  \item 终结符的 FIRST 只有它自己。
+  \item 有规则 $A \to X_1 X_2 \cdots X_n$ 时，FIRST($X_1$) 里除 $\varepsilon$ 外的记号都属于 FIRST($A$)；如果 $X_1$ 能展开成空，再加上 FIRST($X_2$) 的，依此类推。
+  \item $X_1$ 到 $X_n$ 都能展开成空，或者右边本来就是 $\varepsilon$，那么 $\varepsilon$ 属于 FIRST($A$)。
+\end{itemize}
+
+\textbf{FOLLOW}($A$) 是在某个推导中能\textbf{紧跟在 $A$ 后面}的记号的集合。只有会展开成空的非终结符才用得上它：$A$ 消失了，下一个记号就是原来跟在 $A$ 后面的那个。算法同样是反复使用三条：
+
+\begin{itemize}
+  \item 结束记号 \texttt{\$} 属于开始符号的 FOLLOW。
+  \item 有规则 $B \to \alpha A \beta$ 时，FIRST($\beta$) 里除 $\varepsilon$ 外的记号都属于 FOLLOW($A$)。
+  \item 有规则 $B \to \alpha A$，或者 $B \to \alpha A \beta$ 而 $\beta$ 能展开成空时，FOLLOW($B$) 的记号都属于 FOLLOW($A$)。
+\end{itemize}
+
+对上面的文法算出来是：
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+  \toprule
+  非终结符 & FIRST & FOLLOW \\
+  \midrule
+  \textit{stmt}  & \code{UPDATE} & \texttt{\$} \\
+  \textit{sets}  & \code{name} & \code{WHERE}\ \ \texttt{\$} \\
+  \textit{more}  & \code{,}\ \ $\varepsilon$ & \code{WHERE}\ \ \texttt{\$} \\
+  \textit{set}   & \code{name} & \code{,}\ \ \code{WHERE}\ \ \texttt{\$} \\
+  \textit{where} & \code{WHERE}\ \ $\varepsilon$ & \texttt{\$} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+以 FOLLOW(\textit{more}) 为例。\textit{more} 出现在规则 (2) 的末尾，所以 FOLLOW(\textit{sets}) 都属于它。\textit{sets} 在规则 (1) 里后面是 \textit{where}，FIRST(\textit{where}) 里有 \code{WHERE}；\textit{where} 又能展开成空，所以还要加上 FOLLOW(\textit{stmt})，也就是 \texttt{\$}。结论是：赋值列表结束之后，下一个记号只能是 \code{WHERE} 或者结束。
+
+\Needspace{14\baselineskip}
+\subsection{分析表}
+
+分析表 $M$ 的行是非终结符，列是记号，格子里是规则的编号。填表只有两条：
+
+\begin{itemize}
+  \item 对规则 $A \to \alpha$，FIRST($\alpha$) 里的每个记号 $a$，把这条规则填进 $M[A, a]$。
+  \item 如果 $\alpha$ 能展开成空，再对 FOLLOW($A$) 里的每个记号 $b$，把这条规则填进 $M[A, b]$。
+\end{itemize}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lccccccc@{}}
+  \toprule
+  & \code{UPDATE} & \code{name} & \code{SET} & \code{=} & \code{,} & \code{WHERE} & \texttt{\$} \\
+  \midrule
+  \textit{stmt}  & 1 &   &   &   &   &   &   \\
+  \textit{sets}  &   & 2 &   &   &   &   &   \\
+  \textit{more}  &   &   &   &   & 3 & 4 & 4 \\
+  \textit{set}   &   & 5 &   &   &   &   &   \\
+  \textit{where} &   &   &   &   &   & 6 & 7 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+空的格子是语法错误。\textbf{每个格子里最多一条规则，这个文法就是 LL(1) 的}。换一种说法，同一个非终结符的任意两条规则 $A \to \alpha$ 和 $A \to \beta$ 要满足：
+
+\begin{itemize}
+  \item FIRST($\alpha$) 和 FIRST($\beta$) 没有相同的记号；
+  \item $\beta$ 能展开成空时，FIRST($\alpha$) 和 FOLLOW($A$) 也没有相同的记号。
+\end{itemize}
+
+第二条容易被忽略，保留字就是为它而设的，见第~\ref{sec:ll1limits} 节。
+
+\Needspace{16\baselineskip}
+\subsection{下推自动机}
+
+有了表，分析器只需要一个栈，栈里放“还要在输入里见到的东西”，开始时是 \textit{stmt} 和它下面的 \texttt{\$}。每一步只看栈顶 $X$ 和当前记号 $a$：
+
+\begin{itemize}
+  \item $X$ 是非终结符：查 $M[X, a]$。格子里有规则，就弹出 $X$，把规则的右边\textbf{倒着}压进去，使右边的第一个符号在栈顶，这叫\textbf{展开}；格子是空的，报错。
+  \item $X$ 是终结符：它必须等于 $a$。相等就弹出 $X$，输入前进一个记号，这叫\textbf{匹配}；不相等，报错。
+  \item $X$ 和 $a$ 都是 \texttt{\$}：接受。
+\end{itemize}
+
+这台机器就是编译原理里的下推自动机。它只有一个状态，全部记忆都在栈里；展开不读输入，匹配读一个记号。一般的下推自动机在展开时要猜用哪条规则，是不确定的；分析表把猜变成了查，所以它是确定的，每个记号只处理一次，时间和输入的长度成正比。
+
+用 \code{UPDATE users SET age = age + 1 WHERE id = 1} 走一遍。两个表达式各算一个 \code{expr}，栈顶在左边：
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}r>{\ttfamily}l>{\ttfamily}ll@{}}
+  \toprule
+  步 & \normalfont 栈 & \normalfont 剩下的输入 & 动作 \\
+  \midrule
+   1 & \textit{stmt} \$ & UPDATE name SET name = expr WHERE expr \$ & 展开，规则 1 \\
+   2 & UPDATE name SET \textit{sets} \textit{where} \$ & UPDATE name SET name = expr WHERE expr \$ & 匹配 \\
+   3 & name SET \textit{sets} \textit{where} \$ & name SET name = expr WHERE expr \$ & 匹配，表名 \\
+   4 & SET \textit{sets} \textit{where} \$ & SET name = expr WHERE expr \$ & 匹配 \\
+   5 & \textit{sets} \textit{where} \$ & name = expr WHERE expr \$ & 展开，规则 2 \\
+   6 & \textit{set} \textit{more} \textit{where} \$ & name = expr WHERE expr \$ & 展开，规则 5 \\
+   7 & name = expr \textit{more} \textit{where} \$ & name = expr WHERE expr \$ & 匹配，列名 \\
+   8 & = expr \textit{more} \textit{where} \$ & = expr WHERE expr \$ & 匹配 \\
+   9 & expr \textit{more} \textit{where} \$ & expr WHERE expr \$ & 匹配 \\
+  10 & \textit{more} \textit{where} \$ & WHERE expr \$ & 展开，规则 4 \\
+  11 & \textit{where} \$ & WHERE expr \$ & 展开，规则 6 \\
+  12 & WHERE expr \$ & WHERE expr \$ & 匹配 \\
+  13 & expr \$ & expr \$ & 匹配 \\
+  14 & \$ & \$ & 接受 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+第 10 步最值得看。栈顶是 \textit{more}，当前记号是 \code{WHERE}。它不在 FIRST(\textit{more}) 里，而在 FOLLOW(\textit{more}) 里，所以选规则 (4)：\textit{more} 什么也不留下就消失，\code{WHERE} 留给栈里下一个符号 \textit{where} 去处理。
+
+把各步用过的规则按顺序写下来，是 1、2、5、4、6，这正是一个最左推导：
+
+\begin{center}
+\small
+\begin{tabular}{@{}r@{\ }l@{}}
+  \textit{stmt} & $\Rightarrow$ \code{UPDATE name SET} \textit{sets} \textit{where} \\
+  & $\Rightarrow$ \code{UPDATE name SET} \textit{set} \textit{more} \textit{where} \\
+  & $\Rightarrow$ \code{UPDATE name SET name = expr} \textit{more} \textit{where} \\
+  & $\Rightarrow$ \code{UPDATE name SET name = expr} \textit{where} \\
+  & $\Rightarrow$ \code{UPDATE name SET name = expr WHERE expr} \\
+\end{tabular}
+\end{center}
+
+\Needspace{14\baselineskip}
+\subsection{表和栈在 mygres 的什么地方}
+
+把表的每一行写成一个函数，就得到递归下降。对照 \code{parse_update()} 和 \code{parse_where()}：
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+  \toprule
+  表驱动的 LL(1) & mygres 的代码 \\
+  \midrule
+  表的一行（一个非终结符） & 一个 \code{parse_...()} 函数 \\
+  表的一列（当前记号） & \code{sc->token} \\
+  查表 & \code{is_word()}、\code{is_symbol()} 组成的 \code{if} \\
+  匹配终结符 & \code{expect_word()}、\code{expect_symbol()} \\
+  展开非终结符 & 调用它的函数 \\
+  栈里的符号 & 调用栈上各个函数还没执行的那部分代码 \\
+  弹出一个非终结符 & 函数返回 \\
+  空的格子 & \code{syntax_error()} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+具体到这七条规则：
+
+\begin{itemize}
+  \item 规则 (1) 是 \code{parse_update()} 的函数体，从上到下依次是表名、\code{SET}、赋值列表、\code{WHERE}。开头的 \code{UPDATE} 在 \code{parse_command()} 里已经匹配掉了，那里的一串 \code{accept_word()} 就是 \textit{stmt} 这一行的全部格子。
+  \item 规则 (2)(3)(4) 合成一个 \code{do ... while(accept_symbol(sc, ','))}。规则 (3) 的右边以 \textit{more} 自己结尾，这种递归可以直接写成循环：看到逗号就再做一遍，看不到就退出，退出就是规则 (4)。
+  \item 规则 (6)(7) 是 \code{parse_where()} 的第一句：没有 \code{WHERE} 就直接返回，这是规则 (7)。
+\end{itemize}
+
+第~\ref{sec:depth} 节的限制，从这里看就是限制这个栈的高度：栈借用了 C 的调用栈，而 xv6 只给它 16 KiB。
+
+\textbf{有一处和表驱动的做法不同。}表在 \textit{more} 这一行只有三个格子有内容，遇到别的记号立刻报错。循环却不检查 FOLLOW：只要不是逗号就退出，不管下一个记号是什么。错误要等到后面才被发现。\code{UPDATE users SET age = 1 FROM t} 里的 \code{FROM} 先后被循环、\code{parse_where()} 和对 \code{RETURNING} 的检查放过，最后由 \code{parse_statement()} 发现语句后面既不是分号也不是结束，才报告语法错误。这中间没有读掉任何记号，所以报告的位置仍然是 \code{FROM}，和查表的结果一样；省掉的是每个函数里的一份 FOLLOW 清单。
+
+\Needspace{14\baselineskip}
+\subsection{左递归和表达式}
+\label{sec:leftrec}
+
+表达式最自然的文法是这样的：
+
+\begin{center}
+\small
+\begin{tabular}{@{}r@{\ $\to$\ }l@{\qquad}r@{\ $\to$\ }l@{\qquad}r@{\ $\to$\ }l@{}}
+  $E$ & $E$ \code{+} $T$\ \ $|$\ \ $T$ &
+  $T$ & $T$ \code{*} $F$\ \ $|$\ \ $F$ &
+  $F$ & \code{num}\ \ $|$\ \ \code{(} $E$ \code{)} \\
+\end{tabular}
+\end{center}
+
+$E$ 是加法一级，$T$ 是乘法一级，$F$ 是最小的单位。乘法在更深的一层，所以结合得更紧；$E$ 出现在自己右边的最左端，所以 \code{1 - 2 - 3} 从左往右结合。
+
+这个文法不是 LL(1) 的。$E \to E$ \code{+} $T$ 和 $E \to T$ 的 FIRST 都是 \{\code{num}, \code{(}\}，同一个格子里有两条规则。写成函数更直观：\code{parse_E()} 的第一件事是调用 \code{parse_E()}，中间没有读任何记号，永远不会结束。这叫\textbf{左递归}，自顶向下的方法都不能处理它。
+
+标准的改法是把“先递归再读运算符”换成“先读一项，再读零个或多个（运算符，项）”：
+
+\begin{center}
+\small
+\begin{tabular}{@{}rr@{\ $\to$\ }l@{\qquad}rr@{\ $\to$\ }l@{\qquad}rr@{\ $\to$\ }l@{}}
+  (1) & $E$  & $T$ $E'$ &
+  (4) & $T$  & $F$ $T'$ &
+  (7) & $F$ & \code{num} \\
+  (2) & $E'$ & \code{+} $T$ $E'$ &
+  (5) & $T'$ & \code{*} $F$ $T'$ &
+  (8) & $F$ & \code{(} $E$ \code{)} \\
+  (3) & $E'$ & $\varepsilon$ &
+  (6) & $T'$ & $\varepsilon$ \\
+\end{tabular}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lllcccccc@{}}
+  \toprule
+  & FIRST & FOLLOW & \code{num} & \code{+} & \code{*} & \code{(} & \code{)} & \texttt{\$} \\
+  \midrule
+  $E$  & \code{num}\ \code{(} & \code{)}\ \texttt{\$}                   & 1 &   &   & 1 &   &   \\
+  $E'$ & \code{+}\ $\varepsilon$ & \code{)}\ \texttt{\$}                &   & 2 &   &   & 3 & 3 \\
+  $T$  & \code{num}\ \code{(} & \code{+}\ \code{)}\ \texttt{\$}         & 4 &   &   & 4 &   &   \\
+  $T'$ & \code{*}\ $\varepsilon$ & \code{+}\ \code{)}\ \texttt{\$}      &   & 6 & 5 &   & 6 & 6 \\
+  $F$  & \code{num}\ \code{(} & \code{+}\ \code{*}\ \code{)}\ \texttt{\$} & 7 &   &   & 8 &   &   \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+每个格子最多一条规则，改写后的文法是 LL(1) 的。$T'$ 那一行说明了优先级是怎么来的：正在读乘法一级时看到 \code{+}，选规则 (6)，$T'$ 消失，\code{+} 留给外面的 $E'$。
+
+$E'$ 和前面的 \textit{more} 是同一种形状，写成代码也是一个循环。于是每一级是一个“读一项，然后循环”的函数，十级优先级就是十个这样的函数。\code{parse_expr(level)} 把它们合成了一个：参数 \code{level} 说明现在相当于哪一级的函数，循环里的 \code{found < level} 就是在查 $E'$、$T'$ 这些行里填着 $\varepsilon$ 规则的格子，“这个运算符比我弱，留给外层”。所以优先级爬升没有离开 LL(1)，它是把十行形状相同的表压成了一个数的比较。
+
+改写有一个代价：新文法的树向右歪，\code{1 - 2 - 3} 照着树算会得到 $1-(2-3)$。循环里每读到一个运算符就把已有的结果作为\textbf{左}边合成新节点，把树扳了回来，这是 \code{left = binary(op, left, right)} 那一行的作用。
+
+\Needspace{12\baselineskip}
+\subsection{只看一个记号不够的地方}
+\label{sec:ll1limits}
+
+\textbf{保留字。}\code{SELECT} 的每一项后面可以起一个别名，\code{AS} 可以省略：\code{SELECT age years FROM users}。别名是可有可无的，按 LL(1) 的第二个条件，能当别名的记号和能跟在这一项后面的记号不能相同。跟在后面的有 \code{FROM}，所以 \code{from} 不能当别名，否则 \code{SELECT age FROM users} 读到 \code{FROM} 时无法决定。\code{is_reserved()} 里的五十多个词大多是这样来的：它们会出现在某个可以省略的名字后面。带引号的 \code{"from"} 是另一种记号，仍然可以当名字。
+
+\textbf{偷看一个字符。}有三处只看一个记号分不清，\code{parse_primary()} 用 \code{skip_blanks(sc->next)} 多看了下一个记号的第一个字符：
+
+\begin{itemize}
+  \item \code{exists} 后面是左括号，才是 \code{EXISTS} 子查询，否则是叫这个名字的列；
+  \item \code{cast} 后面是左括号，才是 \code{CAST(x AS 类型)}；
+  \item 名字后面紧跟单引号，是带类型的常量，例如 \code{date '2026-12-24'}。
+\end{itemize}
+
+严格地说，这三处让 mygres 的文法成了 LL(2) 的。PostgreSQL 遇到同样的问题，办法是在词法和语法之间多看一个记号，见第~\ref{sec:bison} 节。
+
+\textbf{公共的开头。}左括号后面可以是子查询，也可以是普通的表达式。两条规则都以左括号开头，FIRST 相同。办法是\textbf{提取左因子}：先把公共的左括号读掉，再看下一个记号是不是 \code{SELECT}。\code{ROLLBACK} 和 \code{ROLLBACK TO name} 也是这样处理的。
 
 \Needspace{10\baselineskip}
 \section{用 Bison 生成语法分析器}
