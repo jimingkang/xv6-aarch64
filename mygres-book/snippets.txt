@@ -64,7 +64,9 @@ catalog_create | catalog/catalog.c
 catalog_drop_rows | catalog/catalog.c
 bt_page | mygres.h | struct bt_key { >> items[BT_FANOUT] +1
 bt_descend | access/nbtree.c
-btree_next | access/nbtree.c
+btree_seek | access/nbtree.c
+btree_step | access/nbtree.c
+bt_left | access/nbtree.c
 bt_insert | access/nbtree.c
 btree_remove | access/nbtree.c
 btree_rebuild | access/nbtree.c
@@ -73,7 +75,7 @@ heap_change | access/heap.c
 snapshot_take | storage/procarray.c
 undo_push | storage/procarray.c
 undo_visible | storage/procarray.c
-heap_scan_loop | access/heap.c | heap_scan_some>for(uint i = 0; more >> stopped = 1 +3
+heap_scan_loop | access/heap.c | heap_scan_some>// Down the tree once >> stopped = 1 +3
 index_change | access/index.c
 index_lock | access/index.c
 lock_value | access/index.c

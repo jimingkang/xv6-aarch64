@@ -3,6 +3,7 @@ combine_ranges(struct range_set *a, struct range_set *b, int and)
 {
   static struct span all[2 * MAX_RANGES];
   uint n = 0, i = 0, j = 0;
+  a->nulls = and ? a->nulls && b->nulls : a->nulls || b->nulls;
   if(and){
     while(i < a->n && j < b->n){
       struct span *x = &a->s[i], *y = &b->s[j];

@@ -8,6 +8,7 @@ choose_index(struct statement *st, struct context *c, struct plan *p)
   p->nspans = 1;
   p->spans[0].lo = 0;
   p->spans[0].hi = ~0UL;
+  p->nulls = 0;
   // For a later table there are no rows of the earlier ones to go by yet.
   c->dry = dry || p->rel > 0;
   for(int i = -1; i < (int)t->ncolumns; i++){
@@ -18,10 +19,13 @@ choose_index(struct statement *st, struct context *c, struct plan *p)
       c->dry = dry;
       return -1;
     }
+    if(i < 0)
+      r.nulls = 0;                // the key of a row is never NULL
     int score = ranges_score(&r);
     if(score > best){
       best = score;
       p->column = i + 1;
+      p->nulls = r.nulls;
       p->nspans = r.n;
       memmove(p->spans, r.s, r.n * sizeof(r.s[0]));
     }

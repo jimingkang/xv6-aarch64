@@ -20,7 +20,7 @@
   \code{mygres checkpoint} & 立即做一次检查点 \\
   \code{mygres check} & 核对内存、索引和磁盘 \\
   \code{mygres recover} & 丢弃内存，从磁盘重建 \\
-  \code{mygres stats} & 事务号、提交次数、写日志次数、LSN、整理过的页数 \\
+  \code{mygres stats} & 事务号、提交次数、写日志次数、LSN、整理过的页数、从 B-tree 的根往下走的次数 \\
   \code{mygres passwd 用户名} & 设置密码，从标准输入读 \\
   \code{mygres dropuser 用户名} & 删除用户 \\
   \code{mygres cluster 编号 地址...} & 把这台机器设成集群的一个节点，在启动服务之前执行。地址是每个节点的 \code{主机:端口}，自己那一项可以只写 \code{:端口} \\
@@ -85,6 +85,7 @@ SET 参数 = 值      SHOW 参数
   \item[函数] \code{count}、\code{sum}、\code{avg}、\code{min}、\code{max}；\code{length}、\code{octet_length}、\code{lower}、\code{upper}；\code{round}；\code{pg_typeof}、\code{gen_random_uuid}；\code{version}、\code{current_database}、\code{current_schema}、\code{pg_backend_pid}；\code{txid_snapshot}。
   \item[系统列] \code{xmin}（写入这个版本的事务号）和 \code{ctid}（它在堆里的位置），见第~\ref{sec:syscolumns} 节。
   \item[隔离级别] \code{BEGIN ISOLATION LEVEL SERIALIZABLE}，或在 \code{BEGIN} 之后 \code{SET TRANSACTION ISOLATION LEVEL ...}。
+  \item[观察] \code{SHOW index_descents} 是启动以来从 B-tree 的根往下走的次数，在一条查询前后各看一次，就知道它走了几次（第~\ref{sec:leafchain} 节）。
   \item[集群] \code{SHOW cluster} 显示这台机器的角色和三个位置；\code{SET gateway = off} 让这个会话不再把写转给主机（第~\ref{sec:gateway} 节）。
 \end{description}
 

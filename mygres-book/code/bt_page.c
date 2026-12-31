@@ -16,6 +16,7 @@ struct bt_page {
   uint32 nitems;
   uint32 leaf;
   uint32 checksum;
-  uint32 next_free;
+  uint32 next;                    // leaf: the one to its right; free page: the
+                                  // next free one; 0: none
   struct bt_item items[BT_FANOUT];
 };

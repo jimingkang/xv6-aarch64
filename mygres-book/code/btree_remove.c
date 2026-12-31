@@ -10,6 +10,14 @@ btree_remove(struct shm_state *s, struct bt_key *key)
     s->index.nsecondary--;
   else
     s->index.nitems--;
+  // A leaf that becomes empty is freed: take it out of the chain first.
+  if(d > 0 && s->index_pages[path.page[d]].nitems == 1){
+    uint left = bt_left(s, &path);
+    if(left){
+      s->index_pages[left].next = s->index_pages[path.page[d]].next;
+      bt_touch(s, left);
+    }
+  }
   for(;; d--){
     struct bt_page *p = &s->index_pages[path.page[d]];
     uint pos = path.pos[d];

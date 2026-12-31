@@ -4,6 +4,7 @@ bt_descend(struct shm_state *s, struct bt_key *key, struct bt_path *path)
   uint page = s->index.root;
   path->depth = 0;
   path->upper = 0;
+  s->index_descents++;
   for(;;){
     struct bt_page *p = &s->index_pages[page];
     uint lo = 0, hi = p->nitems, d = path->depth++;

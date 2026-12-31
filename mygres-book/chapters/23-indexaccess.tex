@@ -30,23 +30,30 @@ PostgreSQL 把这层关系定义成一套接口（access method）：每种索�
 以 \code{WHERE age = 31} 为例：
 
 \begin{enumerate}
-  \item 从（17 号表，\code{age} 列，31，0）开始，用 \code{btree_next()} 找到第一个不小于它的条目。
-  \item 条目里的 \code{sub} 是那一行的键。用它在第 0 列的索引里再查一次，得到 tid。
+  \item 从（17 号表，\code{age} 列，31，0）开始，用 \code{btree_seek()} 从根走到第一个不小于它的条目。
+  \item \code{btree_step()} 取出这个条目，里面有行的 tid。
   \item 从页里取出行，复制一份，检查 \code{xmin} 是否在快照之内。
-  \item 键加 1，继续找下一个，直到超出范围。
+  \item 再取下一个条目，它就在同一个叶子里紧挨着，或者在右边的叶子里，直到超出范围。
 \end{enumerate}
 
-第 2 步是二级索引多出来的一次查找。InnoDB 也是这样，二级索引里存的是主键。PostgreSQL 的索引直接存 tid，读的时候少一次查找，但行搬家时每个索引都要跟着改。
+每读 128 个条目放开一次共享锁，让别人有机会提交。循环里每一步都把 \code{key} 推到“刚读过的条目的下一个”，为的就是这个时刻：重新拿到锁以后，用它再定位一次（第~\ref{sec:leafchain} 节）。
+
+条目里直接有 tid，和 PostgreSQL 一样。InnoDB 的二级索引存的是主键，读的时候要再查一次主键索引；mygres 最初也是那样。
+
+\code{WHERE age IS NULL} 走的是另一段范围：NULL 的条目在第 $n+33$ 列（表~\ref{tab:btitems}）。计划里除了值的几段范围，还有一个标志 \code{nulls}，表示要不要再读这一段。\code{age = 31 OR age IS NULL} 两处都读；\code{age < 40} 只读值，因为和 NULL 比较不会成立；看不懂的条件既可能对值成立，也可能对 NULL 成立，于是值的范围是全部，标志也立着，这样的索引不会被选中。
 
 扫描循环之外还有一处不能少：\textbf{旧版本不在索引里}。如果 \code{age} 从 31 改成了 32，老的快照仍然应该看到 31，而索引里已经找不到它。所以表在快照之后有过改动时，还要到 undo 里找出这张表的全部可见旧版本，由后面的条件检查去筛选。
 
 \section{维护索引}
+\label{sec:indexchange}
 
-提交时，新旧两行都在手里：
+提交时，新旧两行和它们的 tid 都在手里：
 
 \src{index_change}
 
-只有键真的变了才动索引。改动 \code{ok} 列不会碰 \code{age} 的索引。NULL 不进索引，所以 \code{IS NULL} 用不上它。PostgreSQL 的 B-tree 会收录 NULL。
+键没有变、行也没有搬家，就不动索引：改动 \code{ok} 列不会碰 \code{age} 的索引。键没有变但行搬到了别处（更新后变长，原来的位置放不下），条目还在原地，只把里面的 tid 换掉。键变了，删掉旧条目，加上新条目。NULL 也有条目，所以从 NULL 改成 31 同样是一删一加。
+
+唯一索引不管 NULL：两行的 \code{mail} 都是 NULL 不算重复，和 PostgreSQL 一样。
 
 \subsection{索引不写日志}
 

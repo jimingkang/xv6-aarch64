@@ -1,11 +1,13 @@
+// Down the tree once; then the entries follow each other in the leaves, and
+// every one has the tid of its row.
+struct bt_cursor cursor;
+btree_seek(s, &key, &cursor);
 for(uint i = 0; more && i < BATCH && out->left >= PAGE_SIZE; i++){
   uint tid;
-  more = btree_next(s, &key, &tid) && key.table == range->table &&
+  more = btree_step(s, &cursor, &key, &tid) && key.table == range->table &&
          key.column == range->column && key.key <= range->hi;
   if(!more)
     break;
-  if(range->column)
-    tid = btree_lookup(s, range->table, key.sub);
   struct db_row *row = row_at(s, tid);
   if(row->xmin <= snapshot)
     out->rows[out->count++] = rowset_copy(out, row);

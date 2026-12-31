@@ -20,7 +20,7 @@ apply_record(struct shm_state *s, struct wal_record *w)
         undo_push(s, old, w->txid);
       }
       if(t){
-        index_change(s, t, old, op->type == OP_PUT ? new : 0);
+        index_change(s, t, old, op->old, op->type == OP_PUT ? new : 0, op->tid);
         t->last_txid = w->txid;
       }
     }

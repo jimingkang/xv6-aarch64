@@ -41,6 +41,10 @@ bt_insert(struct shm_state *s, struct bt_key *key, uint tid)
     struct bt_page *r = &s->index_pages[right];
     uint keep = pos == BT_FANOUT && path.upper == 0 ? BT_FANOUT : BT_FANOUT / 2;
     r->nitems = BT_FANOUT - keep;
+    if(p->leaf){
+      r->next = p->next;
+      p->next = right;
+    }
     memmove(r->items, &p->items[keep], r->nitems * sizeof(item));
     p->nitems = keep;
     if(pos <= keep && keep < BT_FANOUT)

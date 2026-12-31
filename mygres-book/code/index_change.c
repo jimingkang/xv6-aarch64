@@ -1,6 +1,6 @@
 void
 index_change(struct shm_state *s, struct table_def *t, struct db_row *old,
-             struct db_row *new)
+             uint old_tid, struct db_row *new, uint tid)
 {
   int decoded = 0;
   for(uint i = 0; i < t->ncolumns; i++){
@@ -11,16 +11,18 @@ index_change(struct shm_state *s, struct table_def *t, struct db_row *old,
     if(!decoded && new)
       row_decode(t, new, two);
     decoded = 1;
-    int had = old && !one[i].null, has = new && !two[i].null;
-    if(had && has && value_key(&one[i]) == value_key(&two[i]))
+    struct bt_key was = { 0, 0, 0, 0 }, is = was;
+    if(old)
+      was = entry(t->id, i, &one[i], old->key);
+    if(new)
+      is = entry(t->id, i, &two[i], new->key);
+    int same = old && new && was.column == is.column && was.key == is.key &&
+               was.sub == is.sub;
+    if(same && old_tid == tid)
       continue;
-    if(had){
-      struct bt_key k = entry(t->id, i, &one[i], old->key);
-      btree_remove(s, &k);
-    }
-    if(has){
-      struct bt_key k = entry(t->id, i, &two[i], new->key);
-      btree_put(s, &k, 0);
-    }
+    if(old && !same)
+      btree_remove(s, &was);
+    if(new)
+      btree_put(s, &is, tid);
   }
 }

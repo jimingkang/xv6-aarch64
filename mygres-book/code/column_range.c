@@ -5,6 +5,11 @@ column_ranges(struct context *c, struct expr *e, int column,
   out->n = 1;
   out->s[0].lo = 0;
   out->s[0].hi = ~0UL;
+  out->nulls = 1;                 // as long as nothing is known
+  if(e && e->kind == E_IS_NULL && is_column(e->left, column)){
+    out->n = 0;                   // no value at all
+    return 0;
+  }
   if(e == 0 || e->kind != E_BINARY)
     return 0;
   if(e->op == OPERATOR_AND || e->op == OPERATOR_OR){
@@ -31,6 +36,7 @@ column_ranges(struct context *c, struct expr *e, int column,
     return 0;
   struct value v;
   uint64 key = 1;
+  out->nulls = 0;                 // a comparison with NULL is never true
   memset(&v, 0, sizeof(v));
   if(c->dry && has_column(other))
     ;                             // some value: there is no row to take it from
