@@ -1,0 +1,804 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 2028" role="img"><title>从词法分析到语法分析</title><desc>例子是字符串 20*(1+345)。第 1 部分：词法分析的有限状态机，3 个状态，一张状态表和一个循环，把 10 个字符切成 7 个词，没有栈。第 2 部分：把同一台机器照搬到语法上，遇到括号就要欠 1 个、欠 2 个、欠 3 个这样无穷多个状态，有限状态机做不到。第 3 部分：机器不换，加一个存状态的栈；并排给出词法分析的循环和语法分析的循环，后者只多了归约时退回去这一个动作；以及由 6 条规则算出的完整 LR 状态表，12 个状态，9 列。第 4 部分：用这张表读 7 个词的 19 步，每一步画出栈的内容；读括号里面时，括号外面的状态 0、T、* 一直压在栈底不动，括号读完后重新露出来；括号里外经过的状态相同。最后一张表把词法分析和语法分析并排比较：规则、读的东西、表、记忆、循环、表怎么来、工具。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.pcall{fill:none;stroke:#534AB7;stroke-width:1.6}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+.pk{fill:none;stroke:#444441;stroke-width:1.6}
+.bb{fill:#D85A5A}.br{fill:#3B8F5A}.bw{fill:#C2680A}
+.fl{font-family:var(--font-mono);font-size:12.5px;font-weight:600;fill:var(--text-primary)}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.pcall{stroke:#AFA9EC}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.pk{stroke:#D3D1C7}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+.am{font-size:11.5px;fill:#A65300}.amc{fill:#A65300}
+.num{fill:var(--bg);stroke:#888780;stroke-width:1}.ring{fill:none;stroke:#185FA5;stroke-width:0.8}
+.c-gray circle{fill:#F1EFE8;stroke:#888780}.c-blue circle{fill:#E6F1FB;stroke:#185FA5}.c-amber circle{fill:#FAEEDA;stroke:#854F0B}
+@media (prefers-color-scheme:dark){.c-gray circle{fill:#444441;stroke:#B4B2A9}.c-blue circle{fill:#0C447C;stroke:#85B7EB}.c-amber circle{fill:#633806;stroke:#EF9F27}.am,.amc{fill:#EF9F27}.num{stroke:#B4B2A9}.ring{stroke:#85B7EB}}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="apk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+<marker id="apur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7F77DD"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1400" height="2028"/>
+<text x="14" y="34" class="k" xml:space="preserve">从词法分析到语法分析：同一台状态机，多了一个栈</text>
+<text x="14" y="58" class="s" xml:space="preserve">例子：字符串 20*(1+345)。上半部分是词法分析的状态机；中间说明它为什么读不了括号；下半部分是加了栈之后的同一种机器。两张表和两次运行都是实际算出来的。</text>
+<g class="c-blue"><rect x="40" y="84" width="1320" height="38" rx="8" stroke-width="0.8"/></g>
+<circle cx="64" cy="103" r="13" class="num"/>
+<text x="64" y="108" class="t" text-anchor="middle" xml:space="preserve">1</text>
+<text x="88" y="108" class="h" xml:space="preserve">词法分析的机器：一个状态，一张表，一个循环</text>
+<text x="1346" y="108" class="s" text-anchor="end" xml:space="preserve">没有栈</text>
+<text x="44" y="148" class="t" xml:space="preserve">状态图</text>
+<g class="c-gray"><circle cx="110" cy="250" r="22" stroke-width="1"/></g>
+<text x="110" y="255" class="f" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-blue"><circle cx="280" cy="206" r="22" stroke-width="1"/></g>
+<circle cx="280" cy="206" r="18" class="ring"/>
+<text x="280" y="211" class="f" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-blue"><circle cx="280" cy="300" r="22" stroke-width="1"/></g>
+<circle cx="280" cy="300" r="18" class="ring"/>
+<text x="280" y="305" class="f" text-anchor="middle" xml:space="preserve">2</text>
+<path d="M130 240 L259 210" class="call" marker-end="url(#ablue)"/>
+<text x="182" y="216" class="m" text-anchor="middle" xml:space="preserve">数码</text>
+<path d="M130 260 L259 294" class="call" marker-end="url(#ablue)"/>
+<text x="176" y="294" class="m" text-anchor="middle" xml:space="preserve">+ * ( )</text>
+<path d="M294 188 C316 150 246 150 267 186" class="call" marker-end="url(#ablue)"/>
+<text x="322" y="170" class="m" xml:space="preserve">数码</text>
+<text x="110" y="290" class="n" text-anchor="middle" xml:space="preserve">词的开头</text>
+<text x="310" y="210" class="n" xml:space="preserve">在数字里</text>
+<text x="310" y="304" class="n" xml:space="preserve">读了一个符号</text>
+<text x="44" y="342" class="n" xml:space="preserve">双圈 = 停在这里时，已经读到的是一个完整的词</text>
+<text x="400" y="148" class="t" xml:space="preserve">状态表：表[状态, 字符] = 下一个状态</text>
+<g class="c-gray"><rect x="450" y="158" width="68" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="484" y="173" class="t" text-anchor="middle" xml:space="preserve">数码</text>
+<g class="c-gray"><rect x="520" y="158" width="68" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="554" y="173" class="t" text-anchor="middle" xml:space="preserve">符号</text>
+<g class="c-gray"><rect x="590" y="158" width="68" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="624" y="173" class="t" text-anchor="middle" xml:space="preserve">其他</text>
+<g class="c-gray"><rect x="400" y="182" width="48" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="424" y="197" class="f" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-blue"><rect x="450" y="182" width="68" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="484" y="197" class="f" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-blue"><rect x="520" y="182" width="68" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="554" y="197" class="f" text-anchor="middle" xml:space="preserve">2</text>
+<text x="624" y="198" class="n" text-anchor="middle" xml:space="preserve">—</text>
+<g class="c-gray"><rect x="400" y="206" width="48" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="424" y="221" class="f" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-blue"><rect x="450" y="206" width="68" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="484" y="221" class="f" text-anchor="middle" xml:space="preserve">1</text>
+<text x="554" y="222" class="n" text-anchor="middle" xml:space="preserve">—</text>
+<text x="624" y="222" class="n" text-anchor="middle" xml:space="preserve">—</text>
+<g class="c-gray"><rect x="400" y="230" width="48" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="424" y="245" class="f" text-anchor="middle" xml:space="preserve">2</text>
+<text x="484" y="246" class="n" text-anchor="middle" xml:space="preserve">—</text>
+<text x="554" y="246" class="n" text-anchor="middle" xml:space="preserve">—</text>
+<text x="624" y="246" class="n" text-anchor="middle" xml:space="preserve">—</text>
+<text x="400" y="266" class="n" xml:space="preserve">“—”= 没有路：当前这个词到此为止</text>
+<g class="c-white"><rect x="400" y="274" width="300" height="112" rx="8" stroke-width="0.8"/></g>
+<text x="412" y="294" class="t" xml:space="preserve">循环</text>
+<text x="412" y="314" class="c" xml:space="preserve">state = 0;</text>
+<text x="412" y="329" class="c" xml:space="preserve">每读一个字符 c：</text>
+<text x="412" y="344" class="c" xml:space="preserve">  next = 表[state][c];</text>
+<text x="412" y="359" class="c" xml:space="preserve">  有路：state = next;</text>
+<text x="412" y="374" class="c" xml:space="preserve">  没路：交出一个词，state = 0;</text>
+<text x="750" y="148" class="t" xml:space="preserve">实际运行：10 个字符 → 7 个词</text>
+<text x="742" y="182" class="n" text-anchor="end" xml:space="preserve">字符</text>
+<text x="742" y="216" class="n" text-anchor="end" xml:space="preserve">读完后的状态</text>
+<g class="c-gray"><rect x="820" y="164" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="841" y="182" class="f" text-anchor="middle" xml:space="preserve">2</text>
+<g class="c-blue"><circle cx="841" cy="212" r="11" stroke-width="0.8"/></g>
+<text x="841" y="216" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-gray"><rect x="866" y="164" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="887" y="182" class="f" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-blue"><circle cx="887" cy="212" r="11" stroke-width="0.8"/></g>
+<text x="887" y="216" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-gray"><rect x="912" y="164" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="933" y="182" class="f" text-anchor="middle" xml:space="preserve">*</text>
+<g class="c-blue"><circle cx="933" cy="212" r="11" stroke-width="0.8"/></g>
+<text x="933" y="216" class="m" text-anchor="middle" xml:space="preserve">2</text>
+<g class="c-gray"><rect x="958" y="164" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="979" y="182" class="f" text-anchor="middle" xml:space="preserve">(</text>
+<g class="c-blue"><circle cx="979" cy="212" r="11" stroke-width="0.8"/></g>
+<text x="979" y="216" class="m" text-anchor="middle" xml:space="preserve">2</text>
+<g class="c-gray"><rect x="1004" y="164" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="1025" y="182" class="f" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-blue"><circle cx="1025" cy="212" r="11" stroke-width="0.8"/></g>
+<text x="1025" y="216" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-gray"><rect x="1050" y="164" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="1071" y="182" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<g class="c-blue"><circle cx="1071" cy="212" r="11" stroke-width="0.8"/></g>
+<text x="1071" y="216" class="m" text-anchor="middle" xml:space="preserve">2</text>
+<g class="c-gray"><rect x="1096" y="164" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="1117" y="182" class="f" text-anchor="middle" xml:space="preserve">3</text>
+<g class="c-blue"><circle cx="1117" cy="212" r="11" stroke-width="0.8"/></g>
+<text x="1117" y="216" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-gray"><rect x="1142" y="164" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="1163" y="182" class="f" text-anchor="middle" xml:space="preserve">4</text>
+<g class="c-blue"><circle cx="1163" cy="212" r="11" stroke-width="0.8"/></g>
+<text x="1163" y="216" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-gray"><rect x="1188" y="164" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="1209" y="182" class="f" text-anchor="middle" xml:space="preserve">5</text>
+<g class="c-blue"><circle cx="1209" cy="212" r="11" stroke-width="0.8"/></g>
+<text x="1209" y="216" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-gray"><rect x="1234" y="164" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="1255" y="182" class="f" text-anchor="middle" xml:space="preserve">)</text>
+<g class="c-blue"><circle cx="1255" cy="212" r="11" stroke-width="0.8"/></g>
+<text x="1255" y="216" class="m" text-anchor="middle" xml:space="preserve">2</text>
+<text x="742" y="262" class="n" text-anchor="end" xml:space="preserve">交出的词</text>
+<path d="M820 230 v6 H908 v-6" class="loop"/>
+<g class="c-blue"><rect x="820" y="242" width="88" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="864" y="260" class="f" text-anchor="middle" xml:space="preserve">20</text>
+<text x="864" y="286" class="n" text-anchor="middle" xml:space="preserve">num</text>
+<path d="M912 230 v6 H954 v-6" class="loop"/>
+<g class="c-gray"><rect x="912" y="242" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="933" y="260" class="f" text-anchor="middle" xml:space="preserve">*</text>
+<text x="933" y="286" class="n" text-anchor="middle" xml:space="preserve">*</text>
+<path d="M958 230 v6 H1000 v-6" class="loop"/>
+<g class="c-gray"><rect x="958" y="242" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="979" y="260" class="f" text-anchor="middle" xml:space="preserve">(</text>
+<text x="979" y="286" class="n" text-anchor="middle" xml:space="preserve">(</text>
+<path d="M1004 230 v6 H1046 v-6" class="loop"/>
+<g class="c-blue"><rect x="1004" y="242" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="1025" y="260" class="f" text-anchor="middle" xml:space="preserve">1</text>
+<text x="1025" y="286" class="n" text-anchor="middle" xml:space="preserve">num</text>
+<path d="M1050 230 v6 H1092 v-6" class="loop"/>
+<g class="c-gray"><rect x="1050" y="242" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="1071" y="260" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<text x="1071" y="286" class="n" text-anchor="middle" xml:space="preserve">+</text>
+<path d="M1096 230 v6 H1230 v-6" class="loop"/>
+<g class="c-blue"><rect x="1096" y="242" width="134" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="1163" y="260" class="f" text-anchor="middle" xml:space="preserve">345</text>
+<text x="1163" y="286" class="n" text-anchor="middle" xml:space="preserve">num</text>
+<path d="M1234 230 v6 H1276 v-6" class="loop"/>
+<g class="c-gray"><rect x="1234" y="242" width="42" height="28" rx="3" stroke-width="0.8"/></g>
+<text x="1255" y="260" class="f" text-anchor="middle" xml:space="preserve">)</text>
+<text x="1255" y="286" class="n" text-anchor="middle" xml:space="preserve">)</text>
+<text x="750" y="314" class="a" xml:space="preserve">读完 2、0 之后状态是 1。下一个字符 * 在状态 1 这一行没有路，</text>
+<text x="750" y="331" class="a" xml:space="preserve">所以 20 作为一个词交出去，状态回到 0，再从 * 读起。</text>
+<text x="750" y="348" class="a" xml:space="preserve"></text>
+<text x="750" y="365" class="a" xml:space="preserve">任何时刻机器只记一个数：当前状态。读过多少字符都不占更多的记忆。</text>
+<path d="M700 400 V442" class="wake" marker-end="url(#aamber)"/>
+<text x="716" y="418" class="am" xml:space="preserve">语法分析能不能照搬？把“读字符”换成“读词”，</text>
+<text x="716" y="435" class="am" xml:space="preserve">再用一台这样的机器。</text>
+<g class="c-amber"><rect x="40" y="448" width="1320" height="38" rx="8" stroke-width="0.8"/></g>
+<circle cx="64" cy="467" r="13" class="num"/>
+<text x="64" y="472" class="t" text-anchor="middle" xml:space="preserve">2</text>
+<text x="88" y="472" class="h" xml:space="preserve">照搬过来：没有嵌套的地方能用，一遇到括号就不够</text>
+<text x="1346" y="472" class="s" text-anchor="end" xml:space="preserve">状态不够用</text>
+<text x="44" y="516" class="a" xml:space="preserve">读到一个 ( ，机器必须记住：</text>
+<text x="44" y="533" class="a" xml:space="preserve">后面还欠一个 ) 。</text>
+<text x="44" y="550" class="a" xml:space="preserve"></text>
+<text x="44" y="567" class="a" xml:space="preserve">每多套一层，就要多一个状态来</text>
+<text x="44" y="584" class="a" xml:space="preserve">表示“欠 1 个”“欠 2 个”“欠 3 个”……</text>
+<text x="44" y="601" class="a" xml:space="preserve">括号可以套任意多层，</text>
+<text x="44" y="618" class="a" xml:space="preserve">状态的个数没有尽头。</text>
+<text x="380" y="516" class="t" xml:space="preserve">只为数括号，就要这样一串状态</text>
+<g class="c-gray"><circle cx="420" cy="564" r="26" stroke-width="1"/></g>
+<text x="420" y="569" class="f" text-anchor="middle" xml:space="preserve">欠0</text>
+<path d="M440 546 C465 520 505 520 530 546" class="call" marker-end="url(#ablue)"/>
+<text x="485" y="526" class="f" text-anchor="middle" xml:space="preserve">(</text>
+<path d="M530 582 C505 608 465 608 440 582" class="loop" marker-end="url(#agray)"/>
+<text x="485" y="614" class="f" text-anchor="middle" xml:space="preserve">)</text>
+<g class="c-amber"><circle cx="550" cy="564" r="26" stroke-width="1"/></g>
+<text x="550" y="569" class="f" text-anchor="middle" xml:space="preserve">欠1</text>
+<path d="M570 546 C595 520 635 520 660 546" class="call" marker-end="url(#ablue)"/>
+<text x="615" y="526" class="f" text-anchor="middle" xml:space="preserve">(</text>
+<path d="M660 582 C635 608 595 608 570 582" class="loop" marker-end="url(#agray)"/>
+<text x="615" y="614" class="f" text-anchor="middle" xml:space="preserve">)</text>
+<g class="c-amber"><circle cx="680" cy="564" r="26" stroke-width="1"/></g>
+<text x="680" y="569" class="f" text-anchor="middle" xml:space="preserve">欠2</text>
+<path d="M700 546 C725 520 765 520 790 546" class="call" marker-end="url(#ablue)"/>
+<text x="745" y="526" class="f" text-anchor="middle" xml:space="preserve">(</text>
+<path d="M790 582 C765 608 725 608 700 582" class="loop" marker-end="url(#agray)"/>
+<text x="745" y="614" class="f" text-anchor="middle" xml:space="preserve">)</text>
+<g class="c-amber"><circle cx="810" cy="564" r="26" stroke-width="1"/></g>
+<text x="810" y="569" class="f" text-anchor="middle" xml:space="preserve">欠3</text>
+<path d="M830 546 C855 520 895 520 920 546" class="call" marker-end="url(#ablue)"/>
+<text x="875" y="526" class="f" text-anchor="middle" xml:space="preserve">(</text>
+<path d="M920 582 C895 608 855 608 830 582" class="loop" marker-end="url(#agray)"/>
+<text x="875" y="614" class="f" text-anchor="middle" xml:space="preserve">)</text>
+<g class="c-amber"><circle cx="940" cy="564" r="26" stroke-width="1"/></g>
+<text x="940" y="569" class="f" text-anchor="middle" xml:space="preserve">欠4</text>
+<text x="988" y="569" class="h" xml:space="preserve">……</text>
+<text x="1030" y="558" class="am" xml:space="preserve">没有尽头：</text>
+<text x="1030" y="576" class="am" xml:space="preserve">“有限”状态机做不到</text>
+<text x="380" y="636" class="a" xml:space="preserve">而且每一层里面要读的东西是一样的：括号里面还是一个式子，和括号外面读法相同。没有必要为每一层各准备一套状态。</text>
+<path d="M700 656 V698" class="wake" marker-end="url(#aamber)"/>
+<text x="716" y="674" class="am" xml:space="preserve">机器不换。进入一层之前把当前状态存起来，</text>
+<text x="716" y="691" class="am" xml:space="preserve">里面读完再取出来接着走：后存的先取，这就是栈。</text>
+<g class="c-teal"><rect x="40" y="704" width="1320" height="38" rx="8" stroke-width="0.8"/></g>
+<circle cx="64" cy="723" r="13" class="num"/>
+<text x="64" y="728" class="t" text-anchor="middle" xml:space="preserve">3</text>
+<text x="88" y="728" class="h" xml:space="preserve">加一个栈：表还是状态表，循环多了“退回去”这一个动作</text>
+<text x="1346" y="728" class="s" text-anchor="end" xml:space="preserve">6 条规则 → 12 个状态</text>
+<g class="c-white"><rect x="40" y="758" width="560" height="112" rx="8" stroke-width="0.8"/></g>
+<text x="54" y="778" class="t" xml:space="preserve">词法分析的循环（上面那个）</text>
+<text x="54" y="798" class="c" xml:space="preserve">state = 0;</text>
+<text x="54" y="814" class="c" xml:space="preserve">每读一个字符 c：</text>
+<text x="54" y="830" class="c" xml:space="preserve">  next = 表[state][c];</text>
+<text x="54" y="846" class="c" xml:space="preserve">  有路：state = next;        没路：交出一个词，state = 0;</text>
+<g class="c-white"><rect x="40" y="882" width="560" height="176" rx="8" stroke-width="0.8"/></g>
+<text x="54" y="902" class="t" xml:space="preserve">语法分析的循环</text>
+<text x="588" y="902" class="am" text-anchor="end" xml:space="preserve">橙色 = 多出来的部分</text>
+<text x="54" y="922" class="c amc" xml:space="preserve">栈 = [0];</text>
+<text x="54" y="938" class="c" xml:space="preserve">每次看当前词 a，查 表[栈顶状态][a]：</text>
+<text x="54" y="954" class="c" xml:space="preserve">  “移 s”：  走到状态 s，</text>
+<text x="54" y="970" class="c amc" xml:space="preserve">             把 s 压栈，读下一个词；</text>
+<text x="54" y="986" class="c amc" xml:space="preserve">  “归 A → β”：弹出 β 那么多个状态（退回去），</text>
+<text x="54" y="1002" class="c amc" xml:space="preserve">             再查 表[栈顶状态][A]，把得到的状态压栈；</text>
+<text x="54" y="1018" class="c" xml:space="preserve">  “接受”：  结束。</text>
+<text x="54" y="1034" class="c" xml:space="preserve">  空格子：  语法错误。</text>
+<text x="40" y="1080" class="a" xml:space="preserve">“移”和词法分析的“有路”是同一件事：状态机往前走一步。</text>
+<text x="40" y="1097" class="a" xml:space="preserve">不同的只有“归”：先退回几格，再用规则名当输入走一步。</text>
+<text x="40" y="1114" class="a" xml:space="preserve">退回去的时候要知道退到哪个状态，所以走过的状态都得留在栈里。</text>
+<text x="630" y="768" class="t" xml:space="preserve">完整的状态表（6 条规则算出来的 12 个状态）</text>
+<g class="c-blue"><rect x="666" y="778" width="274" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="804" y="791" class="n" text-anchor="middle" xml:space="preserve">读到一个词</text>
+<g class="c-teal"><rect x="942" y="778" width="106" height="18" rx="3" stroke-width="0.8"/></g>
+<text x="996" y="791" class="n" text-anchor="middle" xml:space="preserve">归约出规则名</text>
+<text x="1060" y="791" class="n" xml:space="preserve">这个状态的意思（· = 已经读到这里）</text>
+<g class="c-gray"><rect x="666" y="798" width="44" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="688" y="812" class="f" text-anchor="middle" xml:space="preserve">num</text>
+<g class="c-gray"><rect x="712" y="798" width="44" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="734" y="812" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<g class="c-gray"><rect x="758" y="798" width="44" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="780" y="812" class="f" text-anchor="middle" xml:space="preserve">*</text>
+<g class="c-gray"><rect x="804" y="798" width="44" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="826" y="812" class="f" text-anchor="middle" xml:space="preserve">(</text>
+<g class="c-gray"><rect x="850" y="798" width="44" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="872" y="812" class="f" text-anchor="middle" xml:space="preserve">)</text>
+<g class="c-gray"><rect x="896" y="798" width="44" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="918" y="812" class="f" text-anchor="middle" xml:space="preserve">$</text>
+<g class="c-gray"><rect x="942" y="798" width="34" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="959" y="812" class="f" text-anchor="middle" xml:space="preserve">E</text>
+<g class="c-gray"><rect x="978" y="798" width="34" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="995" y="812" class="f" text-anchor="middle" xml:space="preserve">T</text>
+<g class="c-gray"><rect x="1014" y="798" width="34" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="1031" y="812" class="f" text-anchor="middle" xml:space="preserve">F</text>
+<g class="c-gray"><rect x="630" y="798" width="34" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="812" class="n" text-anchor="middle" xml:space="preserve">状态</text>
+<g class="c-gray"><rect x="630" y="820" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="833.5" class="f" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-blue"><rect x="666" y="820" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="688" y="833.5" class="m" text-anchor="middle" xml:space="preserve">移 3</text>
+<g class="c-blue"><rect x="804" y="820" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="826" y="833.5" class="m" text-anchor="middle" xml:space="preserve">移 2</text>
+<g class="c-teal"><rect x="942" y="820" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="959" y="833.5" class="m" text-anchor="middle" xml:space="preserve">4</text>
+<g class="c-teal"><rect x="978" y="820" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="995" y="833.5" class="m" text-anchor="middle" xml:space="preserve">5</text>
+<g class="c-teal"><rect x="1014" y="820" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1031" y="833.5" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<text x="1060" y="834" class="m" xml:space="preserve">开始 → · E</text>
+<g class="c-gray"><rect x="630" y="841" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="854.5" class="f" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-amber"><rect x="712" y="841" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="734" y="854.5" class="a" text-anchor="middle" xml:space="preserve">归④</text>
+<g class="c-amber"><rect x="758" y="841" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="780" y="854.5" class="a" text-anchor="middle" xml:space="preserve">归④</text>
+<g class="c-amber"><rect x="850" y="841" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="872" y="854.5" class="a" text-anchor="middle" xml:space="preserve">归④</text>
+<g class="c-amber"><rect x="896" y="841" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="918" y="854.5" class="a" text-anchor="middle" xml:space="preserve">归④</text>
+<text x="1060" y="855" class="m" xml:space="preserve">T → F ·</text>
+<g class="c-gray"><rect x="630" y="862" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="875.5" class="f" text-anchor="middle" xml:space="preserve">2</text>
+<g class="c-blue"><rect x="666" y="862" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="688" y="875.5" class="m" text-anchor="middle" xml:space="preserve">移 3</text>
+<g class="c-blue"><rect x="804" y="862" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="826" y="875.5" class="m" text-anchor="middle" xml:space="preserve">移 2</text>
+<g class="c-teal"><rect x="942" y="862" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="959" y="875.5" class="m" text-anchor="middle" xml:space="preserve">6</text>
+<g class="c-teal"><rect x="978" y="862" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="995" y="875.5" class="m" text-anchor="middle" xml:space="preserve">5</text>
+<g class="c-teal"><rect x="1014" y="862" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1031" y="875.5" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<text x="1060" y="876" class="m" xml:space="preserve">F → ( · E )</text>
+<g class="c-gray"><rect x="630" y="883" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="896.5" class="f" text-anchor="middle" xml:space="preserve">3</text>
+<g class="c-amber"><rect x="712" y="883" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="734" y="896.5" class="a" text-anchor="middle" xml:space="preserve">归⑥</text>
+<g class="c-amber"><rect x="758" y="883" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="780" y="896.5" class="a" text-anchor="middle" xml:space="preserve">归⑥</text>
+<g class="c-amber"><rect x="850" y="883" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="872" y="896.5" class="a" text-anchor="middle" xml:space="preserve">归⑥</text>
+<g class="c-amber"><rect x="896" y="883" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="918" y="896.5" class="a" text-anchor="middle" xml:space="preserve">归⑥</text>
+<text x="1060" y="897" class="m" xml:space="preserve">F → num ·</text>
+<g class="c-gray"><rect x="630" y="904" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="917.5" class="f" text-anchor="middle" xml:space="preserve">4</text>
+<g class="c-blue"><rect x="712" y="904" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="734" y="917.5" class="m" text-anchor="middle" xml:space="preserve">移 7</text>
+<g class="c-green"><rect x="896" y="904" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="918" y="917.5" class="a" text-anchor="middle" xml:space="preserve">接受</text>
+<text x="1060" y="918" class="m" xml:space="preserve">开始 → E ·    E → E · + T</text>
+<g class="c-gray"><rect x="630" y="925" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="938.5" class="f" text-anchor="middle" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="712" y="925" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="734" y="938.5" class="a" text-anchor="middle" xml:space="preserve">归②</text>
+<g class="c-blue"><rect x="758" y="925" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="780" y="938.5" class="m" text-anchor="middle" xml:space="preserve">移 8</text>
+<g class="c-amber"><rect x="850" y="925" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="872" y="938.5" class="a" text-anchor="middle" xml:space="preserve">归②</text>
+<g class="c-amber"><rect x="896" y="925" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="918" y="938.5" class="a" text-anchor="middle" xml:space="preserve">归②</text>
+<text x="1060" y="939" class="m" xml:space="preserve">E → T ·    T → T · * F</text>
+<g class="c-gray"><rect x="630" y="946" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="959.5" class="f" text-anchor="middle" xml:space="preserve">6</text>
+<g class="c-blue"><rect x="712" y="946" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="734" y="959.5" class="m" text-anchor="middle" xml:space="preserve">移 7</text>
+<g class="c-blue"><rect x="850" y="946" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="872" y="959.5" class="m" text-anchor="middle" xml:space="preserve">移 9</text>
+<text x="1060" y="960" class="m" xml:space="preserve">E → E · + T    F → ( E · )</text>
+<g class="c-gray"><rect x="630" y="967" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="980.5" class="f" text-anchor="middle" xml:space="preserve">7</text>
+<g class="c-blue"><rect x="666" y="967" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="688" y="980.5" class="m" text-anchor="middle" xml:space="preserve">移 3</text>
+<g class="c-blue"><rect x="804" y="967" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="826" y="980.5" class="m" text-anchor="middle" xml:space="preserve">移 2</text>
+<g class="c-teal"><rect x="978" y="967" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="995" y="980.5" class="m" text-anchor="middle" xml:space="preserve">10</text>
+<g class="c-teal"><rect x="1014" y="967" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1031" y="980.5" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<text x="1060" y="981" class="m" xml:space="preserve">E → E + · T</text>
+<g class="c-gray"><rect x="630" y="988" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="1001.5" class="f" text-anchor="middle" xml:space="preserve">8</text>
+<g class="c-blue"><rect x="666" y="988" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="688" y="1001.5" class="m" text-anchor="middle" xml:space="preserve">移 3</text>
+<g class="c-blue"><rect x="804" y="988" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="826" y="1001.5" class="m" text-anchor="middle" xml:space="preserve">移 2</text>
+<g class="c-teal"><rect x="1014" y="988" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1031" y="1001.5" class="m" text-anchor="middle" xml:space="preserve">11</text>
+<text x="1060" y="1002" class="m" xml:space="preserve">T → T * · F</text>
+<g class="c-gray"><rect x="630" y="1009" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="1022.5" class="f" text-anchor="middle" xml:space="preserve">9</text>
+<g class="c-amber"><rect x="712" y="1009" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="734" y="1022.5" class="a" text-anchor="middle" xml:space="preserve">归⑤</text>
+<g class="c-amber"><rect x="758" y="1009" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="780" y="1022.5" class="a" text-anchor="middle" xml:space="preserve">归⑤</text>
+<g class="c-amber"><rect x="850" y="1009" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="872" y="1022.5" class="a" text-anchor="middle" xml:space="preserve">归⑤</text>
+<g class="c-amber"><rect x="896" y="1009" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="918" y="1022.5" class="a" text-anchor="middle" xml:space="preserve">归⑤</text>
+<text x="1060" y="1023" class="m" xml:space="preserve">F → ( E ) ·</text>
+<g class="c-gray"><rect x="630" y="1030" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="1043.5" class="f" text-anchor="middle" xml:space="preserve">10</text>
+<g class="c-amber"><rect x="712" y="1030" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="734" y="1043.5" class="a" text-anchor="middle" xml:space="preserve">归①</text>
+<g class="c-blue"><rect x="758" y="1030" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="780" y="1043.5" class="m" text-anchor="middle" xml:space="preserve">移 8</text>
+<g class="c-amber"><rect x="850" y="1030" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="872" y="1043.5" class="a" text-anchor="middle" xml:space="preserve">归①</text>
+<g class="c-amber"><rect x="896" y="1030" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="918" y="1043.5" class="a" text-anchor="middle" xml:space="preserve">归①</text>
+<text x="1060" y="1044" class="m" xml:space="preserve">E → E + T ·    T → T · * F</text>
+<g class="c-gray"><rect x="630" y="1051" width="34" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="647" y="1064.5" class="f" text-anchor="middle" xml:space="preserve">11</text>
+<g class="c-amber"><rect x="712" y="1051" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="734" y="1064.5" class="a" text-anchor="middle" xml:space="preserve">归③</text>
+<g class="c-amber"><rect x="758" y="1051" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="780" y="1064.5" class="a" text-anchor="middle" xml:space="preserve">归③</text>
+<g class="c-amber"><rect x="850" y="1051" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="872" y="1064.5" class="a" text-anchor="middle" xml:space="preserve">归③</text>
+<g class="c-amber"><rect x="896" y="1051" width="44" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="918" y="1064.5" class="a" text-anchor="middle" xml:space="preserve">归③</text>
+<text x="1060" y="1065" class="m" xml:space="preserve">T → T * F ·</text>
+<text x="630" y="1086" class="n" xml:space="preserve">规则：① E → E + T   ② E → T   ③ T → T * F   ④ T → F   ⑤ F → ( E )   ⑥ F → num</text>
+<text x="630" y="1103" class="n" xml:space="preserve">蓝格和绿格都是“去哪个状态”，和词法的表一样。橙格“归 n”是词法的表里没有的。空格子 = 语法错误。</text>
+<path d="M700 1136 V1178" class="wake" marker-end="url(#aamber)"/>
+<text x="716" y="1162" class="am" xml:space="preserve">用这张表和一个栈，把词法分析交出的 7 个词读一遍。</text>
+<g class="c-purple"><rect x="40" y="1184" width="1320" height="38" rx="8" stroke-width="0.8"/></g>
+<circle cx="64" cy="1203" r="13" class="num"/>
+<text x="64" y="1208" class="t" text-anchor="middle" xml:space="preserve">4</text>
+<text x="88" y="1208" class="h" xml:space="preserve">实际运行：栈怎样长高、怎样退回</text>
+<text x="1346" y="1208" class="s" text-anchor="end" xml:space="preserve">19 步，每一列是这一步开始时的栈</text>
+<text x="140" y="1260" class="n" text-anchor="end" xml:space="preserve">第几步</text>
+<text x="140" y="1427" class="n" text-anchor="end" xml:space="preserve">栈底</text>
+<text x="140" y="1284" class="n" text-anchor="end" xml:space="preserve">栈顶方向 ↑</text>
+<text x="140" y="1455" class="n" text-anchor="end" xml:space="preserve">当前词</text>
+<text x="140" y="1479" class="n" text-anchor="end" xml:space="preserve">表说</text>
+<text x="140" y="1499" class="n" text-anchor="end" xml:space="preserve"></text>
+<text x="178" y="1260" class="n" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-blue"><rect x="150" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-white"><rect x="156" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="178" y="1456" class="f" text-anchor="middle" xml:space="preserve">20</text>
+<text x="178" y="1479" class="m" text-anchor="middle" xml:space="preserve">移 3</text>
+<text x="241" y="1260" class="n" text-anchor="middle" xml:space="preserve">2</text>
+<g class="c-blue"><rect x="213" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="241" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-blue"><rect x="213" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="220" y="1402" class="f" xml:space="preserve">20</text>
+<text x="263" y="1402" class="n" text-anchor="end" xml:space="preserve">3</text>
+<g class="c-white"><rect x="219" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="241" y="1456" class="f" text-anchor="middle" xml:space="preserve">*</text>
+<text x="241" y="1479" class="a" text-anchor="middle" xml:space="preserve">归⑥</text>
+<text x="241" y="1495" class="n" text-anchor="middle" xml:space="preserve">退 1 格</text>
+<text x="304" y="1260" class="n" text-anchor="middle" xml:space="preserve">3</text>
+<g class="c-blue"><rect x="276" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="304" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-blue"><rect x="276" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="283" y="1402" class="f" xml:space="preserve">F</text>
+<text x="326" y="1402" class="n" text-anchor="end" xml:space="preserve">1</text>
+<g class="c-white"><rect x="282" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="304" y="1456" class="f" text-anchor="middle" xml:space="preserve">*</text>
+<text x="304" y="1479" class="a" text-anchor="middle" xml:space="preserve">归④</text>
+<text x="304" y="1495" class="n" text-anchor="middle" xml:space="preserve">退 1 格</text>
+<text x="367" y="1260" class="n" text-anchor="middle" xml:space="preserve">4</text>
+<g class="c-blue"><rect x="339" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="367" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-blue"><rect x="339" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="346" y="1402" class="f" xml:space="preserve">T</text>
+<text x="389" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-white"><rect x="345" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="367" y="1456" class="f" text-anchor="middle" xml:space="preserve">*</text>
+<text x="367" y="1479" class="m" text-anchor="middle" xml:space="preserve">移 8</text>
+<text x="430" y="1260" class="n" text-anchor="middle" xml:space="preserve">5</text>
+<g class="c-blue"><rect x="402" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="430" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-blue"><rect x="402" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="409" y="1402" class="f" xml:space="preserve">T</text>
+<text x="452" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-blue"><rect x="402" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="409" y="1379" class="f" xml:space="preserve">*</text>
+<text x="452" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-white"><rect x="408" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="430" y="1456" class="f" text-anchor="middle" xml:space="preserve">(</text>
+<text x="430" y="1479" class="m" text-anchor="middle" xml:space="preserve">移 2</text>
+<text x="493" y="1260" class="n" text-anchor="middle" xml:space="preserve">6</text>
+<g class="c-amber"><rect x="465" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="493" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-amber"><rect x="465" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="472" y="1402" class="f" xml:space="preserve">T</text>
+<text x="515" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="465" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="472" y="1379" class="f" xml:space="preserve">*</text>
+<text x="515" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-gray"><rect x="465" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="472" y="1356" class="f" xml:space="preserve">(</text>
+<text x="515" y="1356" class="n" text-anchor="end" xml:space="preserve">2</text>
+<g class="c-white"><rect x="471" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="493" y="1456" class="f" text-anchor="middle" xml:space="preserve">1</text>
+<text x="493" y="1479" class="m" text-anchor="middle" xml:space="preserve">移 3</text>
+<text x="556" y="1260" class="n" text-anchor="middle" xml:space="preserve">7</text>
+<g class="c-amber"><rect x="528" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="556" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-amber"><rect x="528" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="535" y="1402" class="f" xml:space="preserve">T</text>
+<text x="578" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="528" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="535" y="1379" class="f" xml:space="preserve">*</text>
+<text x="578" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-gray"><rect x="528" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="535" y="1356" class="f" xml:space="preserve">(</text>
+<text x="578" y="1356" class="n" text-anchor="end" xml:space="preserve">2</text>
+<g class="c-teal"><rect x="528" y="1318" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="535" y="1333" class="f" xml:space="preserve">1</text>
+<text x="578" y="1333" class="n" text-anchor="end" xml:space="preserve">3</text>
+<g class="c-white"><rect x="534" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="556" y="1456" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<text x="556" y="1479" class="a" text-anchor="middle" xml:space="preserve">归⑥</text>
+<text x="556" y="1495" class="n" text-anchor="middle" xml:space="preserve">退 1 格</text>
+<text x="619" y="1260" class="n" text-anchor="middle" xml:space="preserve">8</text>
+<g class="c-amber"><rect x="591" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="619" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-amber"><rect x="591" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="598" y="1402" class="f" xml:space="preserve">T</text>
+<text x="641" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="591" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="598" y="1379" class="f" xml:space="preserve">*</text>
+<text x="641" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-gray"><rect x="591" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="598" y="1356" class="f" xml:space="preserve">(</text>
+<text x="641" y="1356" class="n" text-anchor="end" xml:space="preserve">2</text>
+<g class="c-teal"><rect x="591" y="1318" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="598" y="1333" class="f" xml:space="preserve">F</text>
+<text x="641" y="1333" class="n" text-anchor="end" xml:space="preserve">1</text>
+<g class="c-white"><rect x="597" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="619" y="1456" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<text x="619" y="1479" class="a" text-anchor="middle" xml:space="preserve">归④</text>
+<text x="619" y="1495" class="n" text-anchor="middle" xml:space="preserve">退 1 格</text>
+<text x="682" y="1260" class="n" text-anchor="middle" xml:space="preserve">9</text>
+<g class="c-amber"><rect x="654" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="682" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-amber"><rect x="654" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="661" y="1402" class="f" xml:space="preserve">T</text>
+<text x="704" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="654" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="661" y="1379" class="f" xml:space="preserve">*</text>
+<text x="704" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-gray"><rect x="654" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="661" y="1356" class="f" xml:space="preserve">(</text>
+<text x="704" y="1356" class="n" text-anchor="end" xml:space="preserve">2</text>
+<g class="c-teal"><rect x="654" y="1318" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="661" y="1333" class="f" xml:space="preserve">T</text>
+<text x="704" y="1333" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-white"><rect x="660" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="682" y="1456" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<text x="682" y="1479" class="a" text-anchor="middle" xml:space="preserve">归②</text>
+<text x="682" y="1495" class="n" text-anchor="middle" xml:space="preserve">退 1 格</text>
+<text x="745" y="1260" class="n" text-anchor="middle" xml:space="preserve">10</text>
+<g class="c-amber"><rect x="717" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="745" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-amber"><rect x="717" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="724" y="1402" class="f" xml:space="preserve">T</text>
+<text x="767" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="717" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="724" y="1379" class="f" xml:space="preserve">*</text>
+<text x="767" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-gray"><rect x="717" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="724" y="1356" class="f" xml:space="preserve">(</text>
+<text x="767" y="1356" class="n" text-anchor="end" xml:space="preserve">2</text>
+<g class="c-teal"><rect x="717" y="1318" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="724" y="1333" class="f" xml:space="preserve">E</text>
+<text x="767" y="1333" class="n" text-anchor="end" xml:space="preserve">6</text>
+<g class="c-white"><rect x="723" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="745" y="1456" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<text x="745" y="1479" class="m" text-anchor="middle" xml:space="preserve">移 7</text>
+<text x="808" y="1260" class="n" text-anchor="middle" xml:space="preserve">11</text>
+<g class="c-amber"><rect x="780" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="808" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-amber"><rect x="780" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="787" y="1402" class="f" xml:space="preserve">T</text>
+<text x="830" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="780" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="787" y="1379" class="f" xml:space="preserve">*</text>
+<text x="830" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-gray"><rect x="780" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="787" y="1356" class="f" xml:space="preserve">(</text>
+<text x="830" y="1356" class="n" text-anchor="end" xml:space="preserve">2</text>
+<g class="c-teal"><rect x="780" y="1318" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="787" y="1333" class="f" xml:space="preserve">E</text>
+<text x="830" y="1333" class="n" text-anchor="end" xml:space="preserve">6</text>
+<g class="c-teal"><rect x="780" y="1295" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="787" y="1310" class="f" xml:space="preserve">+</text>
+<text x="830" y="1310" class="n" text-anchor="end" xml:space="preserve">7</text>
+<g class="c-white"><rect x="786" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="808" y="1456" class="f" text-anchor="middle" xml:space="preserve">345</text>
+<text x="808" y="1479" class="m" text-anchor="middle" xml:space="preserve">移 3</text>
+<text x="871" y="1260" class="n" text-anchor="middle" xml:space="preserve">12</text>
+<g class="c-amber"><rect x="843" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="871" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-amber"><rect x="843" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="850" y="1402" class="f" xml:space="preserve">T</text>
+<text x="893" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="843" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="850" y="1379" class="f" xml:space="preserve">*</text>
+<text x="893" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-gray"><rect x="843" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="850" y="1356" class="f" xml:space="preserve">(</text>
+<text x="893" y="1356" class="n" text-anchor="end" xml:space="preserve">2</text>
+<g class="c-teal"><rect x="843" y="1318" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="850" y="1333" class="f" xml:space="preserve">E</text>
+<text x="893" y="1333" class="n" text-anchor="end" xml:space="preserve">6</text>
+<g class="c-teal"><rect x="843" y="1295" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="850" y="1310" class="f" xml:space="preserve">+</text>
+<text x="893" y="1310" class="n" text-anchor="end" xml:space="preserve">7</text>
+<g class="c-teal"><rect x="843" y="1272" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="850" y="1287" class="f" xml:space="preserve">345</text>
+<text x="893" y="1287" class="n" text-anchor="end" xml:space="preserve">3</text>
+<g class="c-white"><rect x="849" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="871" y="1456" class="f" text-anchor="middle" xml:space="preserve">)</text>
+<text x="871" y="1479" class="a" text-anchor="middle" xml:space="preserve">归⑥</text>
+<text x="871" y="1495" class="n" text-anchor="middle" xml:space="preserve">退 1 格</text>
+<text x="934" y="1260" class="n" text-anchor="middle" xml:space="preserve">13</text>
+<g class="c-amber"><rect x="906" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="934" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-amber"><rect x="906" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="913" y="1402" class="f" xml:space="preserve">T</text>
+<text x="956" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="906" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="913" y="1379" class="f" xml:space="preserve">*</text>
+<text x="956" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-gray"><rect x="906" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="913" y="1356" class="f" xml:space="preserve">(</text>
+<text x="956" y="1356" class="n" text-anchor="end" xml:space="preserve">2</text>
+<g class="c-teal"><rect x="906" y="1318" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="913" y="1333" class="f" xml:space="preserve">E</text>
+<text x="956" y="1333" class="n" text-anchor="end" xml:space="preserve">6</text>
+<g class="c-teal"><rect x="906" y="1295" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="913" y="1310" class="f" xml:space="preserve">+</text>
+<text x="956" y="1310" class="n" text-anchor="end" xml:space="preserve">7</text>
+<g class="c-teal"><rect x="906" y="1272" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="913" y="1287" class="f" xml:space="preserve">F</text>
+<text x="956" y="1287" class="n" text-anchor="end" xml:space="preserve">1</text>
+<g class="c-white"><rect x="912" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="934" y="1456" class="f" text-anchor="middle" xml:space="preserve">)</text>
+<text x="934" y="1479" class="a" text-anchor="middle" xml:space="preserve">归④</text>
+<text x="934" y="1495" class="n" text-anchor="middle" xml:space="preserve">退 1 格</text>
+<text x="997" y="1260" class="n" text-anchor="middle" xml:space="preserve">14</text>
+<g class="c-amber"><rect x="969" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="997" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-amber"><rect x="969" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="976" y="1402" class="f" xml:space="preserve">T</text>
+<text x="1019" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="969" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="976" y="1379" class="f" xml:space="preserve">*</text>
+<text x="1019" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-gray"><rect x="969" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="976" y="1356" class="f" xml:space="preserve">(</text>
+<text x="1019" y="1356" class="n" text-anchor="end" xml:space="preserve">2</text>
+<g class="c-teal"><rect x="969" y="1318" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="976" y="1333" class="f" xml:space="preserve">E</text>
+<text x="1019" y="1333" class="n" text-anchor="end" xml:space="preserve">6</text>
+<g class="c-teal"><rect x="969" y="1295" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="976" y="1310" class="f" xml:space="preserve">+</text>
+<text x="1019" y="1310" class="n" text-anchor="end" xml:space="preserve">7</text>
+<g class="c-teal"><rect x="969" y="1272" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="976" y="1287" class="f" xml:space="preserve">T</text>
+<text x="1019" y="1287" class="n" text-anchor="end" xml:space="preserve">10</text>
+<g class="c-white"><rect x="975" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="997" y="1456" class="f" text-anchor="middle" xml:space="preserve">)</text>
+<text x="997" y="1479" class="a" text-anchor="middle" xml:space="preserve">归①</text>
+<text x="997" y="1495" class="n" text-anchor="middle" xml:space="preserve">退 3 格</text>
+<text x="1060" y="1260" class="n" text-anchor="middle" xml:space="preserve">15</text>
+<g class="c-amber"><rect x="1032" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1060" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-amber"><rect x="1032" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1039" y="1402" class="f" xml:space="preserve">T</text>
+<text x="1082" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="1032" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1039" y="1379" class="f" xml:space="preserve">*</text>
+<text x="1082" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-gray"><rect x="1032" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1039" y="1356" class="f" xml:space="preserve">(</text>
+<text x="1082" y="1356" class="n" text-anchor="end" xml:space="preserve">2</text>
+<g class="c-teal"><rect x="1032" y="1318" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1039" y="1333" class="f" xml:space="preserve">E</text>
+<text x="1082" y="1333" class="n" text-anchor="end" xml:space="preserve">6</text>
+<g class="c-white"><rect x="1038" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1060" y="1456" class="f" text-anchor="middle" xml:space="preserve">)</text>
+<text x="1060" y="1479" class="m" text-anchor="middle" xml:space="preserve">移 9</text>
+<text x="1123" y="1260" class="n" text-anchor="middle" xml:space="preserve">16</text>
+<g class="c-amber"><rect x="1095" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1123" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-amber"><rect x="1095" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1102" y="1402" class="f" xml:space="preserve">T</text>
+<text x="1145" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-amber"><rect x="1095" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1102" y="1379" class="f" xml:space="preserve">*</text>
+<text x="1145" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-gray"><rect x="1095" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1102" y="1356" class="f" xml:space="preserve">(</text>
+<text x="1145" y="1356" class="n" text-anchor="end" xml:space="preserve">2</text>
+<g class="c-teal"><rect x="1095" y="1318" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1102" y="1333" class="f" xml:space="preserve">E</text>
+<text x="1145" y="1333" class="n" text-anchor="end" xml:space="preserve">6</text>
+<g class="c-teal"><rect x="1095" y="1295" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1102" y="1310" class="f" xml:space="preserve">)</text>
+<text x="1145" y="1310" class="n" text-anchor="end" xml:space="preserve">9</text>
+<g class="c-white"><rect x="1101" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1123" y="1456" class="f" text-anchor="middle" xml:space="preserve">$</text>
+<text x="1123" y="1479" class="a" text-anchor="middle" xml:space="preserve">归⑤</text>
+<text x="1123" y="1495" class="n" text-anchor="middle" xml:space="preserve">退 3 格</text>
+<text x="1186" y="1260" class="n" text-anchor="middle" xml:space="preserve">17</text>
+<g class="c-blue"><rect x="1158" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1186" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-blue"><rect x="1158" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1165" y="1402" class="f" xml:space="preserve">T</text>
+<text x="1208" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-blue"><rect x="1158" y="1364" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1165" y="1379" class="f" xml:space="preserve">*</text>
+<text x="1208" y="1379" class="n" text-anchor="end" xml:space="preserve">8</text>
+<g class="c-blue"><rect x="1158" y="1341" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1165" y="1356" class="f" xml:space="preserve">F</text>
+<text x="1208" y="1356" class="n" text-anchor="end" xml:space="preserve">11</text>
+<g class="c-white"><rect x="1164" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1186" y="1456" class="f" text-anchor="middle" xml:space="preserve">$</text>
+<text x="1186" y="1479" class="a" text-anchor="middle" xml:space="preserve">归③</text>
+<text x="1186" y="1495" class="n" text-anchor="middle" xml:space="preserve">退 3 格</text>
+<text x="1249" y="1260" class="n" text-anchor="middle" xml:space="preserve">18</text>
+<g class="c-blue"><rect x="1221" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1249" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-blue"><rect x="1221" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1228" y="1402" class="f" xml:space="preserve">T</text>
+<text x="1271" y="1402" class="n" text-anchor="end" xml:space="preserve">5</text>
+<g class="c-white"><rect x="1227" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1249" y="1456" class="f" text-anchor="middle" xml:space="preserve">$</text>
+<text x="1249" y="1479" class="a" text-anchor="middle" xml:space="preserve">归②</text>
+<text x="1249" y="1495" class="n" text-anchor="middle" xml:space="preserve">退 1 格</text>
+<text x="1312" y="1260" class="n" text-anchor="middle" xml:space="preserve">19</text>
+<g class="c-blue"><rect x="1284" y="1410" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1312" y="1425" class="m" text-anchor="middle" xml:space="preserve">0</text>
+<g class="c-blue"><rect x="1284" y="1387" width="56" height="21" rx="3" stroke-width="0.8"/></g>
+<text x="1291" y="1402" class="f" xml:space="preserve">E</text>
+<text x="1334" y="1402" class="n" text-anchor="end" xml:space="preserve">4</text>
+<g class="c-white"><rect x="1290" y="1441" width="44" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1312" y="1456" class="f" text-anchor="middle" xml:space="preserve">$</text>
+<text x="1312" y="1479" class="a" text-anchor="middle" xml:space="preserve">接受</text>
+<line x1="146" y1="1433" x2="1343" y2="1433" class="loop"/>
+<g class="c-blue"><rect x="150" y="1517" width="18" height="14" rx="3" stroke-width="0.8"/></g>
+<text x="174" y="1529" class="a" xml:space="preserve">不在括号里</text>
+<g class="c-amber"><rect x="300" y="1517" width="18" height="14" rx="3" stroke-width="0.8"/></g>
+<text x="324" y="1529" class="a" xml:space="preserve">括号外面的那几格：存着，不动</text>
+<g class="c-gray"><rect x="590" y="1517" width="18" height="14" rx="3" stroke-width="0.8"/></g>
+<text x="614" y="1529" class="a" xml:space="preserve">括号本身</text>
+<g class="c-teal"><rect x="720" y="1517" width="18" height="14" rx="3" stroke-width="0.8"/></g>
+<text x="744" y="1529" class="a" xml:space="preserve">括号里面</text>
+<text x="850" y="1529" class="n" xml:space="preserve">每格：左边是读到的东西，右边的小字是状态</text>
+<text x="44" y="1557" class="a" xml:space="preserve">第 6 到第 16 步在读括号里面的 1 + 345。这段时间里，橙色的三格（0、T、*）一直压在下面没有动：它们就是“存起来的外层状态”。</text>
+<text x="44" y="1574" class="a" xml:space="preserve">第 17 步括号里面归约完，栈退回到 T * F，橙色的几格重新露出来，外层从停下的地方接着走：这就是有限状态机自己做不到、要靠栈才能做到的事。</text>
+<text x="44" y="1591" class="a" xml:space="preserve">括号里面读数字 1（第 7、8、9 步）经过的状态是 3 → 1 → 5，和括号外面读 20（第 2、3、4 步）经过的完全一样：里外用的是同一台机器、同一张表。</text>
+<text x="14" y="1638" class="h" xml:space="preserve">两台机器并排看</text>
+<g class="c-gray"><rect x="40" y="1650" width="1320" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="52" y="1668" class="t" xml:space="preserve"></text>
+<text x="240" y="1668" class="t" xml:space="preserve">词法分析</text>
+<text x="660" y="1668" class="t" xml:space="preserve">语法分析（LR）</text>
+<text x="52" y="1694" class="t" xml:space="preserve">人写的规则</text>
+<text x="240" y="1694" class="a" xml:space="preserve">正则表达式，例如 [0-9]+</text>
+<text x="660" y="1694" class="a" xml:space="preserve">文法规则，例如 E → E + T</text>
+<line x1="40" y1="1701" x2="1360" y2="1701" class="rule"/>
+<text x="52" y="1719" class="t" xml:space="preserve">机器读的是</text>
+<text x="240" y="1719" class="a" xml:space="preserve">字符</text>
+<text x="660" y="1719" class="a" xml:space="preserve">词；归约之后还要读规则名 E、T、F</text>
+<line x1="40" y1="1726" x2="1360" y2="1726" class="rule"/>
+<text x="52" y="1744" class="t" xml:space="preserve">表</text>
+<text x="240" y="1744" class="a" xml:space="preserve">表[状态, 字符] = 下一个状态</text>
+<text x="660" y="1744" class="a" xml:space="preserve">表[状态, 词或规则名] = 下一个状态，或者“归约第 n 条规则”</text>
+<line x1="40" y1="1751" x2="1360" y2="1751" class="rule"/>
+<text x="52" y="1769" class="t" xml:space="preserve">记忆</text>
+<text x="240" y="1769" class="a" xml:space="preserve">只有当前状态</text>
+<text x="660" y="1769" class="a" xml:space="preserve">一个栈，存着一路走过的状态；栈顶就是当前状态</text>
+<line x1="40" y1="1776" x2="1360" y2="1776" class="rule"/>
+<text x="52" y="1794" class="t" xml:space="preserve">循环</text>
+<text x="240" y="1794" class="a" xml:space="preserve">查表，走一步</text>
+<text x="660" y="1794" class="a" xml:space="preserve">查表，走一步（移进）；或者退回几格再走一步（归约）</text>
+<line x1="40" y1="1801" x2="1360" y2="1801" class="rule"/>
+<text x="52" y="1819" class="t" xml:space="preserve">表怎么来</text>
+<text x="240" y="1819" class="a" xml:space="preserve">由正则表达式算出：把“可能同时处在的几个位置”合成一个状态</text>
+<text x="660" y="1819" class="a" xml:space="preserve">由文法算出，办法相同：位置是“某条规则读到了哪里”</text>
+<line x1="40" y1="1826" x2="1360" y2="1826" class="rule"/>
+<text x="52" y="1844" class="t" xml:space="preserve">工具和生成的表</text>
+<text x="240" y="1844" class="a" xml:space="preserve">flex：yy_nxt[]、yy_chk[] 等</text>
+<text x="660" y="1844" class="a" xml:space="preserve">bison：yytable[]、yycheck[] 等</text>
+<line x1="40" y1="1851" x2="1360" y2="1851" class="rule"/>
+<text x="52" y="1869" class="t" xml:space="preserve">这个例子</text>
+<text x="240" y="1869" class="a" xml:space="preserve">3 个状态，10 个字符 → 7 个词</text>
+<text x="660" y="1869" class="a" xml:space="preserve">12 个状态，7 个词 → 19 步，栈最高 7 格</text>
+<line x1="40" y1="1876" x2="1360" y2="1876" class="rule"/>
+<g class="c-white"><rect x="40" y="1890" width="1320" height="118" rx="8" stroke-width="0.8"/></g>
+<text x="54" y="1911" class="a" xml:space="preserve">所以对 LR 来说，语法分析表就是一张状态表，只比词法的表多两样：列里多了规则名，格子里除了“去哪个状态”还可以写“归约”。</text>
+<text x="54" y="1928" class="a" xml:space="preserve">表 + 栈 + 上面那个固定的循环，就是一个完整的语法分析器。bison 生成的 yyparse() 正是这三样：表是算出来的，循环对任何文法都一样。</text>
+<text x="54" y="1945" class="a" xml:space="preserve">LL(1) 的表稍有不同：它的行是规则名而不是状态，栈里放的是还没匹配的符号。那是自顶向下的做法，但同样是 表 + 栈 + 循环。</text>
+<text x="54" y="1962" class="a" xml:space="preserve">手写的递归下降也是这台机器，只是都藏起来了：状态 = 程序执行到哪个函数的哪一行；状态转移 = 执行 if、while 往下走一步；</text>
+<text x="54" y="1979" class="a" xml:space="preserve">栈 = C 的调用栈，调用函数时存下“回来后从哪一行接着走”，也就是外层的状态。把它们摆到明面上，就是上面的表和栈。</text>
+<text x="54" y="2000" class="n" xml:space="preserve">数据来源：词法的状态机在生成这张图时实际运行；语法的状态表和 19 步由 parselab/lr.py 对这 6 条规则算出。状态编号是 lr.py 给的，和教科书上的编号顺序不同。</text>
+</svg>

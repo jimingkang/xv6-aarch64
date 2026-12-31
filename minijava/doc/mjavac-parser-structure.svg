@@ -1,0 +1,700 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 2463" role="img"><title>mjavac 语法分析的结构</title><desc>mjavac 的语法分析器是 11 个 parse_ 函数，以 parse_expr 为界分成两半。一：函数之间的调用关系，声明一层是 main 里的循环、parse_class、parse_params、parse_type，语句一层是 parse_block、parse_stmt、parse_simple，表达式一层是 parse_expr、parse_binary、parse_unary、parse_primary。二：上半怎样选分支，11 个关键字加上花括号和分号一个词就能定；构造方法、方法还是字段、super 调用、System.out 四处要多看一两个词；looks_like_decl 判断声明还是表达式，列出八条语句的实际判断结果，其中 else x = 1 被错判成声明。三：表达式的优先级阶梯，从三元运算到 6 级二元运算、一元运算、后缀运算，以及 parse_binary 的全文。四：parse_binary 与数栈加符栈做法的对应，和 a + b * c - d 的逐步过程。五：一个 27 个词的完整类的 25 次函数调用，每次调用管哪些词、吃掉哪些词。六：限制。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.pcall{fill:none;stroke:#534AB7;stroke-width:1.6}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+.pk{fill:none;stroke:#444441;stroke-width:1.6}
+.bb{fill:#D85A5A}.br{fill:#3B8F5A}.bw{fill:#C2680A}
+.fl{font-family:var(--font-mono);font-size:12.5px;font-weight:600;fill:var(--text-primary)}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.pcall{stroke:#AFA9EC}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.pk{stroke:#D3D1C7}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+.am{font-size:11.5px;fill:#A65300}
+.e-blue{fill:#9CC5EE}.e-teal{fill:#8FD3BC}.e-amber{fill:#F2C27A}.e-purple{fill:#BDB8F0}.e-gray{fill:#CFCDC4}
+@media (prefers-color-scheme:dark){.am{fill:#EF9F27}.e-blue{fill:#185FA5}.e-teal{fill:#0F6E56}.e-amber{fill:#854F0B}.e-purple{fill:#534AB7}.e-gray{fill:#5f5e5a}}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="apk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+<marker id="apur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7F77DD"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1400" height="2463"/>
+<text x="14" y="34" class="k" xml:space="preserve">mjavac 的语法分析：上半靠开头的词选分支，下半靠优先级</text>
+<text x="14" y="58" class="s" xml:space="preserve">分析器是 11 个 parse_* 函数，以 parse_expr 为界分成两半。图里的调用过程和“声明还是表达式”的判断结果，都来自给 mjavac.c 的副本加打印后的实际运行。</text>
+<text x="14" y="92" class="h" xml:space="preserve">一、谁调用谁，以及一条界线</text>
+<text x="14" y="112" class="s" xml:space="preserve">箭头 = 调用（没有画只读实参表的 parse_args）。界线以上只判断“现在是哪一种语句或声明”，没有谁先算的问题；界线以下才要决定运算的先后。</text>
+<rect x="40" y="118" width="960" height="76" rx="8" class="band"/>
+<text x="56" y="161" class="t" xml:space="preserve">声明</text>
+<rect x="40" y="214" width="960" height="76" rx="8" class="band"/>
+<text x="56" y="257" class="t" xml:space="preserve">语句</text>
+<rect x="40" y="332" width="960" height="76" rx="8" class="band"/>
+<text x="56" y="375" class="t" xml:space="preserve">表达式</text>
+<g class="c-gray"><rect x="120" y="128" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="132" y="150" class="f" xml:space="preserve">main 里的循环</text>
+<text x="306" y="150" class="n" text-anchor="end" xml:space="preserve">:2460</text>
+<text x="132" y="171" class="a" xml:space="preserve">文件 = 若干个类</text>
+<g class="c-gray"><rect x="340" y="128" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="352" y="150" class="f" xml:space="preserve">parse_class</text>
+<text x="526" y="150" class="n" text-anchor="end" xml:space="preserve">:613</text>
+<text x="352" y="171" class="a" xml:space="preserve">类头，方法，字段</text>
+<g class="c-gray"><rect x="560" y="128" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="572" y="150" class="f" xml:space="preserve">parse_params</text>
+<text x="746" y="150" class="n" text-anchor="end" xml:space="preserve">:599</text>
+<text x="572" y="171" class="a" xml:space="preserve">( 类型 名字 , … )</text>
+<g class="c-gray"><rect x="780" y="128" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="792" y="150" class="f" xml:space="preserve">parse_type</text>
+<text x="966" y="150" class="n" text-anchor="end" xml:space="preserve">:275</text>
+<text x="792" y="171" class="a" xml:space="preserve">int、类名、后面的 [ ]</text>
+<g class="c-blue"><rect x="340" y="224" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="352" y="246" class="f" xml:space="preserve">parse_block</text>
+<text x="526" y="246" class="n" text-anchor="end" xml:space="preserve">:419</text>
+<text x="352" y="267" class="a" xml:space="preserve">{ 若干条语句 }</text>
+<g class="c-blue"><rect x="560" y="224" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="572" y="246" class="f" xml:space="preserve">parse_stmt</text>
+<text x="746" y="246" class="n" text-anchor="end" xml:space="preserve">:467</text>
+<text x="572" y="267" class="a" xml:space="preserve">以关键字开头的语句</text>
+<g class="c-blue"><rect x="780" y="224" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="792" y="246" class="f" xml:space="preserve">parse_simple</text>
+<text x="966" y="246" class="n" text-anchor="end" xml:space="preserve">:431</text>
+<text x="792" y="267" class="a" xml:space="preserve">声明、赋值、调用</text>
+<g class="c-teal"><rect x="120" y="342" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="132" y="364" class="f" xml:space="preserve">parse_expr</text>
+<text x="306" y="364" class="n" text-anchor="end" xml:space="preserve">:403</text>
+<text x="132" y="385" class="a" xml:space="preserve">条件 ? 甲 : 乙</text>
+<g class="c-amber"><rect x="340" y="342" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="352" y="364" class="f" xml:space="preserve">parse_binary</text>
+<text x="526" y="364" class="n" text-anchor="end" xml:space="preserve">:388</text>
+<text x="352" y="385" class="a" xml:space="preserve">6 级二元运算，查 prec()</text>
+<g class="c-gray"><rect x="560" y="342" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="572" y="364" class="f" xml:space="preserve">parse_unary</text>
+<text x="746" y="364" class="n" text-anchor="end" xml:space="preserve">:369</text>
+<text x="572" y="385" class="a" xml:space="preserve">!  和负号</text>
+<g class="c-purple"><rect x="780" y="342" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="792" y="364" class="f" xml:space="preserve">parse_primary</text>
+<text x="966" y="364" class="n" text-anchor="end" xml:space="preserve">:318</text>
+<text x="792" y="385" class="a" xml:space="preserve">数、名字、括号、new、. [ ] ( )</text>
+<path d="M318 156 H336" class="call" marker-end="url(#ablue)"/>
+<path d="M538 156 H556" class="call" marker-end="url(#ablue)"/>
+<path d="M758 156 H776" class="call" marker-end="url(#ablue)"/>
+<path d="M438 186 V220" class="call" marker-end="url(#ablue)"/>
+<text x="446" y="208" class="n" xml:space="preserve">方法体</text>
+<path d="M538 242 H556" class="call" marker-end="url(#ablue)"/>
+<path d="M558 262 H540" class="loop" marker-end="url(#agray)"/>
+<path d="M758 252 H776" class="call" marker-end="url(#ablue)"/>
+<path d="M620 222 C630 194 690 194 700 221" class="wake" marker-end="url(#aamber)"/>
+<text x="660" y="196" class="n" text-anchor="middle" xml:space="preserve">if、while 的语句体</text>
+<line x1="40" y1="314" x2="1000" y2="314" stroke="#C2680A" stroke-width="1.6" stroke-dasharray="7 5"/>
+<rect x="710" y="305" width="262" height="18" class="bg"/>
+<text x="716" y="318" class="am" xml:space="preserve">界线：进入表达式只有 parse_expr 这一个入口</text>
+<path d="M600 282 C600 330 270 286 260 338" class="call" marker-end="url(#ablue)"/>
+<path d="M820 282 C820 340 300 298 286 338" class="call" marker-end="url(#ablue)"/>
+<text x="120" y="296" class="n" xml:space="preserve">从语句进入表达式：条件、返回值、</text>
+<text x="120" y="310" class="n" xml:space="preserve">初值、赋值的两边、实参</text>
+<path d="M318 370 H336" class="call" marker-end="url(#ablue)"/>
+<path d="M538 370 H556" class="call" marker-end="url(#ablue)"/>
+<path d="M758 370 H776" class="call" marker-end="url(#ablue)"/>
+<path d="M878 400 C838 436 258 436 218 402" class="wake" marker-end="url(#aamber)"/>
+<text x="548" y="436" class="n" text-anchor="middle" xml:space="preserve">括号、下标、实参里面又是表达式：回到 parse_expr，优先级从头算</text>
+<path d="M410 340 C420 318 470 318 480 339" class="wake" marker-end="url(#aamber)"/>
+<g class="c-white"><rect x="1030" y="118" width="330" height="340" rx="8" stroke-width="0.8"/></g>
+<text x="1044" y="140" class="t" xml:space="preserve">两半的区别</text>
+<text x="1044" y="162" class="a" xml:space="preserve">上半（声明、语句）</text>
+<text x="1044" y="179" class="a" xml:space="preserve">每个函数先看开头的一两个词，</text>
+<text x="1044" y="196" class="a" xml:space="preserve">定下是哪一种，然后按固定的</text>
+<text x="1044" y="213" class="a" xml:space="preserve">顺序往下读。没有栈以外的状态。</text>
+<text x="1044" y="230" class="a" xml:space="preserve"></text>
+<text x="1044" y="247" class="a" xml:space="preserve">下半（表达式）</text>
+<text x="1044" y="264" class="a" xml:space="preserve">运算符有先有后。6 级二元运算</text>
+<text x="1044" y="281" class="a" xml:space="preserve">合在 parse_binary 一个函数里，</text>
+<text x="1044" y="298" class="a" xml:space="preserve">用一张优先级表；三元、一元、</text>
+<text x="1044" y="315" class="a" xml:space="preserve">后缀各只有一级，各写一层函数。</text>
+<text x="1044" y="332" class="a" xml:space="preserve"></text>
+<text x="1044" y="349" class="a" xml:space="preserve">表达式从不调用语句</text>
+<text x="1044" y="366" class="a" xml:space="preserve">这个子集没有 lambda 和匿名类，</text>
+<text x="1044" y="383" class="a" xml:space="preserve">所以箭头只从上半指向下半。</text>
+<text x="1044" y="400" class="a" xml:space="preserve"></text>
+<text x="1044" y="417" class="a" xml:space="preserve">灰色箭头：语句以 { 开头时，</text>
+<text x="1044" y="434" class="a" xml:space="preserve">parse_stmt 调回 parse_block。</text>
+<text x="14" y="514" class="h" xml:space="preserve">二、上半：怎样选分支</text>
+<text x="14" y="534" class="s" xml:space="preserve">三种情况：一个词就能定；要多看一两个词；以及最麻烦的“这是声明还是表达式”。</text>
+<g class="c-white"><rect x="40" y="546" width="330" height="262" rx="8" stroke-width="0.8"/></g>
+<text x="54" y="568" class="t" xml:space="preserve">① 一个词就够</text>
+<text x="356" y="568" class="n" text-anchor="end" xml:space="preserve">parse_stmt，:467</text>
+<g class="c-blue"><rect x="54" y="582" width="30.8" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="69.4" y="597" class="m" text-anchor="middle" xml:space="preserve">if</text>
+<g class="c-blue"><rect x="90.8" y="582" width="53" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="117.3" y="597" class="m" text-anchor="middle" xml:space="preserve">while</text>
+<g class="c-blue"><rect x="149.8" y="582" width="38.2" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="168.9" y="597" class="m" text-anchor="middle" xml:space="preserve">for</text>
+<g class="c-blue"><rect x="194" y="582" width="60.4" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="224.2" y="597" class="m" text-anchor="middle" xml:space="preserve">return</text>
+<g class="c-blue"><rect x="260.4" y="582" width="30.8" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="275.8" y="597" class="m" text-anchor="middle" xml:space="preserve">do</text>
+<g class="c-blue"><rect x="54" y="610" width="60.4" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="84.2" y="625" class="m" text-anchor="middle" xml:space="preserve">switch</text>
+<g class="c-blue"><rect x="120.4" y="610" width="53" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="146.9" y="625" class="m" text-anchor="middle" xml:space="preserve">break</text>
+<g class="c-blue"><rect x="179.4" y="610" width="75.2" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="217" y="625" class="m" text-anchor="middle" xml:space="preserve">continue</text>
+<g class="c-blue"><rect x="54" y="638" width="104.8" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="106.4" y="653" class="m" text-anchor="middle" xml:space="preserve">synchronized</text>
+<g class="c-blue"><rect x="164.8" y="638" width="38.2" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="183.9" y="653" class="m" text-anchor="middle" xml:space="preserve">try</text>
+<g class="c-blue"><rect x="209" y="638" width="53" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="235.5" y="653" class="m" text-anchor="middle" xml:space="preserve">throw</text>
+<g class="c-gray"><rect x="268" y="638" width="23.4" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="279.7" y="653" class="m" text-anchor="middle" xml:space="preserve">{</text>
+<g class="c-gray"><rect x="297.4" y="638" width="23.4" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="309.1" y="653" class="m" text-anchor="middle" xml:space="preserve">;</text>
+<text x="54" y="686" class="a" xml:space="preserve">11 个关键字，加上 { 和 ; 。</text>
+<text x="54" y="703" class="a" xml:space="preserve">代码就是一串 if(accept("if")) …</text>
+<text x="54" y="720" class="a" xml:space="preserve">吃掉这个词，后面的顺序是固定的，例如：</text>
+<text x="54" y="742" class="c" xml:space="preserve">if ( expr ) stmt [ else stmt ]</text>
+<text x="54" y="764" class="a" xml:space="preserve">都不是 → parse_simple。</text>
+<g class="c-white"><rect x="390" y="546" width="430" height="262" rx="8" stroke-width="0.8"/></g>
+<text x="404" y="568" class="t" xml:space="preserve">② 要多看一两个词（4 处）</text>
+<g class="c-gray"><rect x="404" y="586" width="402" height="36" rx="4" stroke-width="0.8"/></g>
+<text x="414" y="601" class="c" xml:space="preserve">名字 == 类名，下一个是 (</text>
+<text x="414" y="616" class="a" xml:space="preserve">→ 构造方法</text>
+<text x="796" y="601" class="n" text-anchor="end" xml:space="preserve">:644</text>
+<g class="c-gray"><rect x="404" y="630" width="402" height="36" rx="4" stroke-width="0.8"/></g>
+<text x="414" y="645" class="c" xml:space="preserve">类型 名字 之后是 (</text>
+<text x="414" y="660" class="a" xml:space="preserve">→ 方法；否则是字段</text>
+<text x="796" y="645" class="n" text-anchor="end" xml:space="preserve">:659</text>
+<g class="c-gray"><rect x="404" y="674" width="402" height="36" rx="4" stroke-width="0.8"/></g>
+<text x="414" y="689" class="c" xml:space="preserve">super 后面是 (</text>
+<text x="414" y="704" class="a" xml:space="preserve">→ 调用父类构造方法</text>
+<text x="796" y="689" class="n" text-anchor="end" xml:space="preserve">:568</text>
+<g class="c-gray"><rect x="404" y="718" width="402" height="36" rx="4" stroke-width="0.8"/></g>
+<text x="414" y="733" class="c" xml:space="preserve">System . out . 连着四个词</text>
+<text x="414" y="748" class="a" xml:space="preserve">→ 输出语句（专门的一种语句）</text>
+<text x="796" y="733" class="n" text-anchor="end" xml:space="preserve">:575</text>
+<text x="404" y="774" class="a" xml:space="preserve">用 isn(n, "…") 往后看第 n 个词，不吃掉。</text>
+<text x="404" y="791" class="a" xml:space="preserve">看完再决定走哪个分支，所以不需要回头重读。</text>
+<g class="c-white"><rect x="840" y="546" width="520" height="262" rx="8" stroke-width="0.8"/></g>
+<text x="854" y="568" class="t" xml:space="preserve">③ 声明还是表达式</text>
+<text x="1346" y="568" class="n" text-anchor="end" xml:space="preserve">looks_like_decl，:296</text>
+<text x="854" y="586" class="n" xml:space="preserve">两者都以一个名字开头。深色 = 这个函数看过的词。结果是实际运行得到的。</text>
+<g class="c-amber"><rect x="854" y="596" width="32.2" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="870.1" y="610" class="m" text-anchor="middle" xml:space="preserve">Foo</text>
+<g class="c-amber"><rect x="889.2" y="596" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="900.2" y="610" class="m" text-anchor="middle" xml:space="preserve">x</text>
+<g class="c-white"><rect x="914.2" y="596" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="925.2" y="610" class="m" text-anchor="middle" xml:space="preserve">;</text>
+<text x="1092" y="611" class="t" xml:space="preserve">→ 声明</text>
+<text x="1152" y="611" class="n" xml:space="preserve">名字 名字</text>
+<g class="c-amber"><rect x="854" y="620" width="32.2" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="870.1" y="634" class="m" text-anchor="middle" xml:space="preserve">int</text>
+<g class="c-amber"><rect x="889.2" y="620" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="900.2" y="634" class="m" text-anchor="middle" xml:space="preserve">[</text>
+<g class="c-amber"><rect x="914.2" y="620" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="925.2" y="634" class="m" text-anchor="middle" xml:space="preserve">]</text>
+<g class="c-amber"><rect x="939.2" y="620" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="950.2" y="634" class="m" text-anchor="middle" xml:space="preserve">a</text>
+<g class="c-white"><rect x="964.2" y="620" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="975.2" y="634" class="m" text-anchor="middle" xml:space="preserve">;</text>
+<text x="1092" y="635" class="t" xml:space="preserve">→ 声明</text>
+<text x="1152" y="635" class="n" xml:space="preserve">名字 [ ] … 名字</text>
+<g class="c-amber"><rect x="854" y="644" width="32.2" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="870.1" y="658" class="m" text-anchor="middle" xml:space="preserve">foo</text>
+<g class="c-amber"><rect x="889.2" y="644" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="900.2" y="658" class="m" text-anchor="middle" xml:space="preserve">=</text>
+<g class="c-white"><rect x="914.2" y="644" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="925.2" y="658" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-white"><rect x="939.2" y="644" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="950.2" y="658" class="m" text-anchor="middle" xml:space="preserve">;</text>
+<text x="1092" y="659" class="a" xml:space="preserve">→ 表达式</text>
+<g class="c-amber"><rect x="854" y="668" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="865" y="682" class="m" text-anchor="middle" xml:space="preserve">a</text>
+<g class="c-amber"><rect x="879" y="668" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="890" y="682" class="m" text-anchor="middle" xml:space="preserve">[</text>
+<g class="c-white"><rect x="904" y="668" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="915" y="682" class="m" text-anchor="middle" xml:space="preserve">i</text>
+<g class="c-white"><rect x="929" y="668" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="940" y="682" class="m" text-anchor="middle" xml:space="preserve">]</text>
+<g class="c-white"><rect x="954" y="668" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="965" y="682" class="m" text-anchor="middle" xml:space="preserve">=</text>
+<g class="c-white"><rect x="979" y="668" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="990" y="682" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-white"><rect x="1004" y="668" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="1015" y="682" class="m" text-anchor="middle" xml:space="preserve">;</text>
+<text x="1092" y="683" class="a" xml:space="preserve">→ 表达式</text>
+<g class="c-amber"><rect x="854" y="692" width="32.2" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="870.1" y="706" class="m" text-anchor="middle" xml:space="preserve">new</text>
+<g class="c-white"><rect x="889.2" y="692" width="32.2" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="905.3" y="706" class="m" text-anchor="middle" xml:space="preserve">Foo</text>
+<g class="c-white"><rect x="924.4" y="692" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="935.4" y="706" class="m" text-anchor="middle" xml:space="preserve">(</text>
+<g class="c-white"><rect x="949.4" y="692" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="960.4" y="706" class="m" text-anchor="middle" xml:space="preserve">)</text>
+<g class="c-white"><rect x="974.4" y="692" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="985.4" y="706" class="m" text-anchor="middle" xml:space="preserve">;</text>
+<text x="1092" y="707" class="a" xml:space="preserve">→ 表达式</text>
+<text x="1152" y="707" class="n" xml:space="preserve">new 开头一定不是声明</text>
+<g class="c-amber"><rect x="854" y="716" width="39.6" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="873.8" y="730" class="m" text-anchor="middle" xml:space="preserve">else</text>
+<g class="c-amber"><rect x="896.6" y="716" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="907.6" y="730" class="m" text-anchor="middle" xml:space="preserve">x</text>
+<g class="c-white"><rect x="921.6" y="716" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="932.6" y="730" class="m" text-anchor="middle" xml:space="preserve">=</text>
+<g class="c-white"><rect x="946.6" y="716" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="957.6" y="730" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-white"><rect x="971.6" y="716" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="982.6" y="730" class="m" text-anchor="middle" xml:space="preserve">;</text>
+<text x="1092" y="731" class="t" xml:space="preserve">→ 声明</text>
+<text x="1152" y="731" class="am" xml:space="preserve">判错了：关键字也是名字，后面才报错</text>
+<g class="c-amber"><rect x="854" y="740" width="32.2" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="870.1" y="754" class="m" text-anchor="middle" xml:space="preserve">foo</text>
+<g class="c-amber"><rect x="889.2" y="740" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="900.2" y="754" class="m" text-anchor="middle" xml:space="preserve">(</text>
+<g class="c-white"><rect x="914.2" y="740" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="925.2" y="754" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-white"><rect x="939.2" y="740" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="950.2" y="754" class="m" text-anchor="middle" xml:space="preserve">)</text>
+<g class="c-white"><rect x="964.2" y="740" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="975.2" y="754" class="m" text-anchor="middle" xml:space="preserve">;</text>
+<text x="1092" y="755" class="a" xml:space="preserve">→ 表达式</text>
+<g class="c-amber"><rect x="854" y="764" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="865" y="778" class="m" text-anchor="middle" xml:space="preserve">x</text>
+<g class="c-amber"><rect x="879" y="764" width="24.8" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="891.4" y="778" class="m" text-anchor="middle" xml:space="preserve">++</text>
+<g class="c-white"><rect x="906.8" y="764" width="22" height="20" rx="3" stroke-width="0.8"/></g>
+<text x="917.8" y="778" class="m" text-anchor="middle" xml:space="preserve">;</text>
+<text x="1092" y="779" class="a" xml:space="preserve">→ 表达式</text>
+<text x="854" y="798" class="n" xml:space="preserve">LALR 表在这里报过冲突（要看两个词）；手写代码用多看几个词绕了过去。</text>
+<g class="c-white"><rect x="40" y="820" width="1320" height="70" rx="8" stroke-width="0.8"/></g>
+<text x="54" y="842" class="t" xml:space="preserve">parse_simple 读完一个表达式之后再看后面（:431）</text>
+<g class="c-blue"><rect x="54" y="854" width="25.4" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="66.7" y="870" class="m" text-anchor="middle" xml:space="preserve">=</text>
+<text x="87.4" y="870" class="a" xml:space="preserve">赋值：再读一个表达式</text>
+<g class="c-blue"><rect x="229.4" y="854" width="121.6" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="290.2" y="870" class="m" text-anchor="middle" xml:space="preserve">+=  -=  *=  /=</text>
+<text x="359" y="870" class="a" xml:space="preserve">改写成赋值 a = a + b</text>
+<g class="c-blue"><rect x="559" y="854" width="62.4" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="590.2" y="870" class="m" text-anchor="middle" xml:space="preserve">++  --</text>
+<text x="629.4" y="870" class="a" xml:space="preserve">改写成 a = a + 1</text>
+<g class="c-gray"><rect x="806.2" y="854" width="100" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="856.2" y="870" class="a" text-anchor="middle" xml:space="preserve">后面什么都没有</text>
+<text x="914.2" y="870" class="a" xml:space="preserve">必须是方法调用或 new，否则报 not a statement</text>
+<text x="1346" y="842" class="n" text-anchor="end" xml:space="preserve">后果：赋值是语句，不是表达式，a = b = c 这种写法不支持</text>
+<text x="14" y="936" class="h" xml:space="preserve">三、下半：表达式的优先级阶梯</text>
+<text x="14" y="956" class="s" xml:space="preserve">越往下越先算。中间 6 级形状完全相同，所以合成一个函数加一张表；其余三层各只有一级，直接写成一层函数。</text>
+<g class="c-gray"><rect x="40" y="968" width="700" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="52" y="985" class="t" xml:space="preserve">级别</text>
+<text x="130" y="985" class="t" xml:space="preserve">运算符</text>
+<text x="330" y="985" class="t" xml:space="preserve">由谁处理</text>
+<text x="520" y="985" class="t" xml:space="preserve">办法</text>
+<text x="640" y="985" class="t" xml:space="preserve">结合方向</text>
+<g class="c-teal"><rect x="40" y="994" width="700" height="23" rx="3" stroke-width="0.8"/></g>
+<text x="52" y="1010" class="n" xml:space="preserve">最后算</text>
+<text x="130" y="1010" class="f" xml:space="preserve">? :</text>
+<text x="330" y="1010" class="m" xml:space="preserve">parse_expr</text>
+<text x="520" y="1010" class="a" xml:space="preserve">函数分层</text>
+<text x="640" y="1010" class="a" xml:space="preserve">右</text>
+<g class="c-amber"><rect x="40" y="1019" width="700" height="23" rx="3" stroke-width="0.8"/></g>
+<text x="52" y="1035" class="f" xml:space="preserve">1</text>
+<text x="130" y="1035" class="f" xml:space="preserve">||</text>
+<text x="330" y="1035" class="m" xml:space="preserve">parse_binary</text>
+<text x="520" y="1035" class="a" xml:space="preserve">查 prec() 表</text>
+<text x="640" y="1035" class="a" xml:space="preserve">左</text>
+<g class="c-amber"><rect x="40" y="1044" width="700" height="23" rx="3" stroke-width="0.8"/></g>
+<text x="52" y="1060" class="f" xml:space="preserve">2</text>
+<text x="130" y="1060" class="f" xml:space="preserve">&amp;&amp;</text>
+<text x="330" y="1060" class="m" xml:space="preserve">parse_binary</text>
+<text x="520" y="1060" class="a" xml:space="preserve">查 prec() 表</text>
+<text x="640" y="1060" class="a" xml:space="preserve">左</text>
+<g class="c-amber"><rect x="40" y="1069" width="700" height="23" rx="3" stroke-width="0.8"/></g>
+<text x="52" y="1085" class="f" xml:space="preserve">3</text>
+<text x="130" y="1085" class="f" xml:space="preserve">==  !=</text>
+<text x="330" y="1085" class="m" xml:space="preserve">parse_binary</text>
+<text x="520" y="1085" class="a" xml:space="preserve">查 prec() 表</text>
+<text x="640" y="1085" class="a" xml:space="preserve">左</text>
+<g class="c-amber"><rect x="40" y="1094" width="700" height="23" rx="3" stroke-width="0.8"/></g>
+<text x="52" y="1110" class="f" xml:space="preserve">4</text>
+<text x="130" y="1110" class="f" xml:space="preserve">&lt;  &lt;=  &gt;  &gt;=</text>
+<text x="330" y="1110" class="m" xml:space="preserve">parse_binary</text>
+<text x="520" y="1110" class="a" xml:space="preserve">查 prec() 表</text>
+<text x="640" y="1110" class="a" xml:space="preserve">左</text>
+<g class="c-amber"><rect x="40" y="1119" width="700" height="23" rx="3" stroke-width="0.8"/></g>
+<text x="52" y="1135" class="f" xml:space="preserve">5</text>
+<text x="130" y="1135" class="f" xml:space="preserve">+  -</text>
+<text x="330" y="1135" class="m" xml:space="preserve">parse_binary</text>
+<text x="520" y="1135" class="a" xml:space="preserve">查 prec() 表</text>
+<text x="640" y="1135" class="a" xml:space="preserve">左</text>
+<g class="c-amber"><rect x="40" y="1144" width="700" height="23" rx="3" stroke-width="0.8"/></g>
+<text x="52" y="1160" class="f" xml:space="preserve">6</text>
+<text x="130" y="1160" class="f" xml:space="preserve">*  /  %</text>
+<text x="330" y="1160" class="m" xml:space="preserve">parse_binary</text>
+<text x="520" y="1160" class="a" xml:space="preserve">查 prec() 表</text>
+<text x="640" y="1160" class="a" xml:space="preserve">左</text>
+<g class="c-gray"><rect x="40" y="1169" width="700" height="23" rx="3" stroke-width="0.8"/></g>
+<text x="52" y="1185" class="f" xml:space="preserve"></text>
+<text x="130" y="1185" class="f" xml:space="preserve">!  负号</text>
+<text x="330" y="1185" class="m" xml:space="preserve">parse_unary</text>
+<text x="520" y="1185" class="a" xml:space="preserve">函数分层</text>
+<text x="640" y="1185" class="a" xml:space="preserve">右</text>
+<g class="c-purple"><rect x="40" y="1194" width="700" height="23" rx="3" stroke-width="0.8"/></g>
+<text x="52" y="1210" class="f" xml:space="preserve"></text>
+<text x="130" y="1210" class="f" xml:space="preserve">.  [ ]  ( )</text>
+<text x="330" y="1210" class="m" xml:space="preserve">parse_primary 末尾的循环</text>
+<text x="520" y="1210" class="a" xml:space="preserve">函数分层</text>
+<text x="640" y="1210" class="a" xml:space="preserve">左</text>
+<g class="c-purple"><rect x="40" y="1219" width="700" height="23" rx="3" stroke-width="0.8"/></g>
+<text x="52" y="1235" class="n" xml:space="preserve">最先算</text>
+<text x="130" y="1235" class="f" xml:space="preserve">数  名字  ( expr )  new</text>
+<text x="330" y="1235" class="m" xml:space="preserve">parse_primary</text>
+<text x="520" y="1235" class="a" xml:space="preserve"></text>
+<text x="640" y="1235" class="a" xml:space="preserve"></text>
+<text x="40" y="1260" class="n" xml:space="preserve">“右”= a ? b : c ? d : e 读成 a ? b : (c ? d : e)。“左”= a - b - c 读成 (a - b) - c。</text>
+<g class="c-white"><rect x="770" y="968" width="590" height="300" rx="8" stroke-width="0.8"/></g>
+<text x="784" y="990" class="t" xml:space="preserve">parse_binary 全文</text>
+<text x="1346" y="990" class="n" text-anchor="end" xml:space="preserve">mjavac.c:388–400</text>
+<text x="784" y="1012" class="c" xml:space="preserve">static Node *parse_binary(int minp)</text>
+<text x="784" y="1029" class="c" xml:space="preserve">{</text>
+<text x="784" y="1046" class="c" xml:space="preserve">  Node *l = parse_unary();</text>
+<text x="985.2" y="1046" class="am" xml:space="preserve">// 先读一个操作数</text>
+<text x="784" y="1063" class="c" xml:space="preserve">  for(;;){</text>
+<text x="784" y="1080" class="c" xml:space="preserve">    Token *t = peek();</text>
+<text x="784" y="1097" class="c" xml:space="preserve">    int p = t-&gt;kind == T_OP ? prec(t-&gt;text) : 0;</text>
+<text x="784" y="1114" class="c" xml:space="preserve">    if(!p || p &lt; minp) return l;</text>
+<text x="1028.4" y="1114" class="am" xml:space="preserve">// 这个运算符不归我管：返回</text>
+<text x="784" y="1131" class="c" xml:space="preserve">    next();</text>
+<text x="877.2" y="1131" class="am" xml:space="preserve">// 吃掉运算符</text>
+<text x="784" y="1148" class="c" xml:space="preserve">    Node *n = mk(E_BIN, t-&gt;line);</text>
+<text x="784" y="1165" class="c" xml:space="preserve">    n-&gt;name = t-&gt;text; n-&gt;a = l; n-&gt;b = parse_binary(p + 1);</text>
+<text x="784" y="1182" class="c" xml:space="preserve">    l = n;</text>
+<text x="870" y="1182" class="am" xml:space="preserve">// 造好的节点当作新的左边</text>
+<text x="784" y="1199" class="c" xml:space="preserve">  }</text>
+<text x="784" y="1216" class="c" xml:space="preserve">}</text>
+<text x="784" y="1239" class="am" xml:space="preserve">第 10 行右边传 p + 1：只收比当前运算符更高的。</text>
+<text x="784" y="1256" class="am" xml:space="preserve">同级的留给外层的循环，所以同级从左往右结合。</text>
+<text x="14" y="1314" class="h" xml:space="preserve">四、parse_binary 就是“数栈 + 符栈”做法的递归版</text>
+<text x="14" y="1334" class="s" xml:space="preserve">双栈做法：一个栈放操作数，一个栈放还在等右边的运算符；新来的运算符比符栈顶高就压栈，否则先把栈顶的弹出来算掉。</text>
+<text x="14" y="1352" class="s" xml:space="preserve">在 parse_binary 里，这两个栈就是各层调用的局部变量。下面是 a + b * c - d 的实际过程（调用顺序实测为 binary(1)、binary(6)、binary(7)、binary(6)）。</text>
+<g class="c-gray"><rect x="40" y="1368" width="400" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="52" y="1385" class="t" xml:space="preserve">双栈做法</text>
+<text x="200" y="1385" class="t" xml:space="preserve">在 parse_binary 里</text>
+<text x="52" y="1410" class="t" xml:space="preserve">数栈</text>
+<text x="200" y="1410" class="a" xml:space="preserve">每一层调用的局部变量 l</text>
+<line x1="40" y1="1418" x2="440" y2="1418" class="rule"/>
+<text x="52" y="1436" class="t" xml:space="preserve">符栈</text>
+<text x="200" y="1436" class="a" xml:space="preserve">每一层已经吃掉、还在等右边的 t</text>
+<line x1="40" y1="1444" x2="440" y2="1444" class="rule"/>
+<text x="52" y="1462" class="t" xml:space="preserve">比栈顶高：压栈</text>
+<text x="200" y="1462" class="a" xml:space="preserve">p ≥ minp：吃掉，递归 binary(p + 1)</text>
+<line x1="40" y1="1470" x2="440" y2="1470" class="rule"/>
+<text x="52" y="1488" class="t" xml:space="preserve">不比栈顶高：弹出来算</text>
+<text x="200" y="1488" class="a" xml:space="preserve">p &lt; minp：return l，外层造节点</text>
+<line x1="40" y1="1496" x2="440" y2="1496" class="rule"/>
+<text x="52" y="1514" class="t" xml:space="preserve">同级先算左边</text>
+<text x="200" y="1514" class="a" xml:space="preserve">递归时传 p + 1</text>
+<line x1="40" y1="1522" x2="440" y2="1522" class="rule"/>
+<text x="40" y="1544" class="t" xml:space="preserve">读到 - 的那一刻</text>
+<text x="40" y="1564" class="a" xml:space="preserve">符栈里是 + 和 *。- 先把更高的 * 逼出来算掉，</text>
+<text x="40" y="1581" class="a" xml:space="preserve">再把同级的 + 也逼出来算掉，最后自己才进去等着。</text>
+<text x="40" y="1598" class="a" xml:space="preserve">“弹栈”在这里就是函数返回。</text>
+<g class="c-gray"><rect x="470" y="1368" width="890" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="482" y="1385" class="t" xml:space="preserve">当前词</text>
+<text x="542" y="1385" class="t" xml:space="preserve">发生了什么</text>
+<text x="990" y="1385" class="t" xml:space="preserve">等着的操作数（数栈）</text>
+<text x="1230" y="1385" class="t" xml:space="preserve">等着的运算符（符栈）</text>
+<g class="c-white"><rect x="482" y="1395" width="36" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="500" y="1408.5" class="f" text-anchor="middle" xml:space="preserve">a</text>
+<text x="542" y="1409" class="a" xml:space="preserve">binary(1) 读到 a</text>
+<g class="c-blue"><rect x="990" y="1395" width="19.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="999.7" y="1408.5" class="m" text-anchor="middle" xml:space="preserve">a</text>
+<line x1="470" y1="1417" x2="1360" y2="1417" class="rule"/>
+<g class="c-white"><rect x="482" y="1420" width="36" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="500" y="1433.5" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<text x="542" y="1434" class="a" xml:space="preserve">5 ≥ 1：binary(1) 吃掉 +，调用 binary(6)</text>
+<g class="c-blue"><rect x="990" y="1420" width="19.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="999.7" y="1433.5" class="m" text-anchor="middle" xml:space="preserve">a</text>
+<g class="c-amber"><rect x="1230" y="1420" width="26" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1243" y="1433.5" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<line x1="470" y1="1442" x2="1360" y2="1442" class="rule"/>
+<g class="c-white"><rect x="482" y="1445" width="36" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="500" y="1458.5" class="f" text-anchor="middle" xml:space="preserve">b</text>
+<text x="542" y="1459" class="a" xml:space="preserve">binary(6) 读到 b</text>
+<g class="c-blue"><rect x="990" y="1445" width="19.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="999.7" y="1458.5" class="m" text-anchor="middle" xml:space="preserve">a</text>
+<g class="c-blue"><rect x="1013.4" y="1445" width="19.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1023.1" y="1458.5" class="m" text-anchor="middle" xml:space="preserve">b</text>
+<g class="c-amber"><rect x="1230" y="1445" width="26" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1243" y="1458.5" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<line x1="470" y1="1467" x2="1360" y2="1467" class="rule"/>
+<g class="c-white"><rect x="482" y="1470" width="36" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="500" y="1483.5" class="f" text-anchor="middle" xml:space="preserve">*</text>
+<text x="542" y="1484" class="a" xml:space="preserve">6 ≥ 6：binary(6) 吃掉 *，调用 binary(7)</text>
+<g class="c-blue"><rect x="990" y="1470" width="19.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="999.7" y="1483.5" class="m" text-anchor="middle" xml:space="preserve">a</text>
+<g class="c-blue"><rect x="1013.4" y="1470" width="19.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1023.1" y="1483.5" class="m" text-anchor="middle" xml:space="preserve">b</text>
+<g class="c-amber"><rect x="1230" y="1470" width="26" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1243" y="1483.5" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<g class="c-amber"><rect x="1260" y="1470" width="26" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1273" y="1483.5" class="f" text-anchor="middle" xml:space="preserve">*</text>
+<line x1="470" y1="1492" x2="1360" y2="1492" class="rule"/>
+<g class="c-white"><rect x="482" y="1495" width="36" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="500" y="1508.5" class="f" text-anchor="middle" xml:space="preserve">c</text>
+<text x="542" y="1509" class="a" xml:space="preserve">binary(7) 读到 c</text>
+<g class="c-blue"><rect x="990" y="1495" width="19.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="999.7" y="1508.5" class="m" text-anchor="middle" xml:space="preserve">a</text>
+<g class="c-blue"><rect x="1013.4" y="1495" width="19.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1023.1" y="1508.5" class="m" text-anchor="middle" xml:space="preserve">b</text>
+<g class="c-blue"><rect x="1036.8" y="1495" width="19.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1046.5" y="1508.5" class="m" text-anchor="middle" xml:space="preserve">c</text>
+<g class="c-amber"><rect x="1230" y="1495" width="26" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1243" y="1508.5" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<g class="c-amber"><rect x="1260" y="1495" width="26" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1273" y="1508.5" class="f" text-anchor="middle" xml:space="preserve">*</text>
+<line x1="470" y1="1517" x2="1360" y2="1517" class="rule"/>
+<rect x="470" y="1517" width="890" height="25" class="e-amber" opacity=".35"/>
+<g class="c-white"><rect x="482" y="1520" width="36" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="500" y="1533.5" class="f" text-anchor="middle" xml:space="preserve">-</text>
+<text x="542" y="1534" class="a" xml:space="preserve">5 &lt; 7：binary(7) 返回，binary(6) 造出 b*c</text>
+<g class="c-blue"><rect x="990" y="1520" width="19.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="999.7" y="1533.5" class="m" text-anchor="middle" xml:space="preserve">a</text>
+<g class="c-blue"><rect x="1013.4" y="1520" width="34.2" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1030.5" y="1533.5" class="m" text-anchor="middle" xml:space="preserve">b*c</text>
+<g class="c-amber"><rect x="1230" y="1520" width="26" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1243" y="1533.5" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<line x1="470" y1="1542" x2="1360" y2="1542" class="rule"/>
+<rect x="470" y="1542" width="890" height="25" class="e-amber" opacity=".35"/>
+<g class="c-white"><rect x="482" y="1545" width="36" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="500" y="1558.5" class="f" text-anchor="middle" xml:space="preserve">-</text>
+<text x="542" y="1559" class="a" xml:space="preserve">5 &lt; 6：binary(6) 返回，binary(1) 造出 a+(b*c)</text>
+<g class="c-blue"><rect x="990" y="1545" width="63.8" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1021.9" y="1558.5" class="m" text-anchor="middle" xml:space="preserve">a+(b*c)</text>
+<line x1="470" y1="1567" x2="1360" y2="1567" class="rule"/>
+<rect x="470" y="1567" width="890" height="25" class="e-amber" opacity=".35"/>
+<g class="c-white"><rect x="482" y="1570" width="36" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="500" y="1583.5" class="f" text-anchor="middle" xml:space="preserve">-</text>
+<text x="542" y="1584" class="a" xml:space="preserve">5 ≥ 1：binary(1) 吃掉 -，调用 binary(6)</text>
+<g class="c-blue"><rect x="990" y="1570" width="63.8" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1021.9" y="1583.5" class="m" text-anchor="middle" xml:space="preserve">a+(b*c)</text>
+<g class="c-amber"><rect x="1230" y="1570" width="26" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1243" y="1583.5" class="f" text-anchor="middle" xml:space="preserve">-</text>
+<line x1="470" y1="1592" x2="1360" y2="1592" class="rule"/>
+<g class="c-white"><rect x="482" y="1595" width="36" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="500" y="1608.5" class="f" text-anchor="middle" xml:space="preserve">d</text>
+<text x="542" y="1609" class="a" xml:space="preserve">binary(6) 读到 d</text>
+<g class="c-blue"><rect x="990" y="1595" width="63.8" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1021.9" y="1608.5" class="m" text-anchor="middle" xml:space="preserve">a+(b*c)</text>
+<g class="c-blue"><rect x="1057.8" y="1595" width="19.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1067.5" y="1608.5" class="m" text-anchor="middle" xml:space="preserve">d</text>
+<g class="c-amber"><rect x="1230" y="1595" width="26" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1243" y="1608.5" class="f" text-anchor="middle" xml:space="preserve">-</text>
+<line x1="470" y1="1617" x2="1360" y2="1617" class="rule"/>
+<g class="c-white"><rect x="482" y="1620" width="36" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="500" y="1633.5" class="f" text-anchor="middle" xml:space="preserve">;</text>
+<text x="542" y="1634" class="a" xml:space="preserve">binary(6) 返回，binary(1) 造出 (a+(b*c))-d</text>
+<g class="c-blue"><rect x="990" y="1620" width="93.4" height="19" rx="3" stroke-width="0.8"/></g>
+<text x="1036.7" y="1633.5" class="m" text-anchor="middle" xml:space="preserve">(a+(b*c))-d</text>
+<line x1="470" y1="1642" x2="1360" y2="1642" class="rule"/>
+<text x="470" y="1658" class="n" xml:space="preserve">“等着的”两列是把 parse_binary 逐行照搬成脚本后记录的各层 l 和 t；脚本的调用顺序和 mjavac 实测的一致。</text>
+<text x="14" y="1712" class="h" xml:space="preserve">五、一个完整的类：27 个词，25 次调用，每个函数管哪一段</text>
+<text x="14" y="1732" class="s" xml:space="preserve">每一行是一次函数调用，按发生的先后从上到下，缩进 = 调用深度。浅色条 = 这次调用管的范围，深色格 = 它自己吃掉的词。</text>
+<g class="c-gray"><rect x="291" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="309.815" y="1759" class="n" text-anchor="middle" xml:space="preserve">class</text>
+<g class="c-gray"><rect x="330.63" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="349.444" y="1759" class="m" text-anchor="middle" xml:space="preserve">P</text>
+<g class="c-gray"><rect x="370.259" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="389.074" y="1759" class="m" text-anchor="middle" xml:space="preserve">{</text>
+<g class="c-gray"><rect x="409.889" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="428.704" y="1759" class="m" text-anchor="middle" xml:space="preserve">int</text>
+<g class="c-gray"><rect x="449.519" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="468.333" y="1759" class="m" text-anchor="middle" xml:space="preserve">f</text>
+<g class="c-gray"><rect x="489.148" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="507.963" y="1759" class="m" text-anchor="middle" xml:space="preserve">(</text>
+<g class="c-gray"><rect x="528.778" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="547.593" y="1759" class="m" text-anchor="middle" xml:space="preserve">int</text>
+<g class="c-gray"><rect x="568.407" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="587.222" y="1759" class="m" text-anchor="middle" xml:space="preserve">a</text>
+<g class="c-gray"><rect x="608.037" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="626.852" y="1759" class="m" text-anchor="middle" xml:space="preserve">,</text>
+<g class="c-gray"><rect x="647.667" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="666.481" y="1759" class="m" text-anchor="middle" xml:space="preserve">int</text>
+<g class="c-gray"><rect x="687.296" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="706.111" y="1759" class="m" text-anchor="middle" xml:space="preserve">b</text>
+<g class="c-gray"><rect x="726.926" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="745.741" y="1759" class="m" text-anchor="middle" xml:space="preserve">)</text>
+<g class="c-gray"><rect x="766.556" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="785.37" y="1759" class="m" text-anchor="middle" xml:space="preserve">{</text>
+<g class="c-gray"><rect x="806.185" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="825" y="1759" class="m" text-anchor="middle" xml:space="preserve">int</text>
+<g class="c-gray"><rect x="845.815" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="864.63" y="1759" class="m" text-anchor="middle" xml:space="preserve">x</text>
+<g class="c-gray"><rect x="885.444" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="904.259" y="1759" class="m" text-anchor="middle" xml:space="preserve">=</text>
+<g class="c-gray"><rect x="925.074" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="943.889" y="1759" class="m" text-anchor="middle" xml:space="preserve">a</text>
+<g class="c-gray"><rect x="964.704" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="983.519" y="1759" class="m" text-anchor="middle" xml:space="preserve">+</text>
+<g class="c-gray"><rect x="1004.33" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1023.15" y="1759" class="m" text-anchor="middle" xml:space="preserve">b</text>
+<g class="c-gray"><rect x="1043.96" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1062.78" y="1759" class="m" text-anchor="middle" xml:space="preserve">*</text>
+<g class="c-gray"><rect x="1083.59" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1102.41" y="1759" class="m" text-anchor="middle" xml:space="preserve">2</text>
+<g class="c-gray"><rect x="1123.22" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1142.04" y="1759" class="m" text-anchor="middle" xml:space="preserve">;</text>
+<g class="c-gray"><rect x="1162.85" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1181.67" y="1759" class="n" text-anchor="middle" xml:space="preserve">return</text>
+<g class="c-gray"><rect x="1202.48" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1221.3" y="1759" class="m" text-anchor="middle" xml:space="preserve">x</text>
+<g class="c-gray"><rect x="1242.11" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1260.93" y="1759" class="m" text-anchor="middle" xml:space="preserve">;</text>
+<g class="c-gray"><rect x="1281.74" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1300.56" y="1759" class="m" text-anchor="middle" xml:space="preserve">}</text>
+<g class="c-gray"><rect x="1321.37" y="1744" width="37.6296" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="1340.19" y="1759" class="m" text-anchor="middle" xml:space="preserve">}</text>
+<rect x="40" y="1772" width="1320" height="19" class="band"/>
+<text x="46" y="1786" class="m" xml:space="preserve">parse_class()</text>
+<rect x="292" y="1775" width="1066" height="13" rx="3" class="e-gray" opacity=".4"/>
+<rect x="292" y="1775" width="35.6296" height="13" rx="3" class="e-gray"/>
+<rect x="331.63" y="1775" width="35.6296" height="13" rx="3" class="e-gray"/>
+<rect x="371.259" y="1775" width="35.6296" height="13" rx="3" class="e-gray"/>
+<rect x="450.519" y="1775" width="35.6296" height="13" rx="3" class="e-gray"/>
+<rect x="1322.37" y="1775" width="35.6296" height="13" rx="3" class="e-gray"/>
+<text x="55" y="1805" class="m" xml:space="preserve">parse_type()</text>
+<rect x="410.889" y="1794" width="35.6296" height="13" rx="3" class="e-gray" opacity=".4"/>
+<rect x="410.889" y="1794" width="35.6296" height="13" rx="3" class="e-gray"/>
+<rect x="40" y="1810" width="1320" height="19" class="band"/>
+<text x="55" y="1824" class="m" xml:space="preserve">parse_params()</text>
+<rect x="490.148" y="1813" width="273.407" height="13" rx="3" class="e-gray" opacity=".4"/>
+<rect x="490.148" y="1813" width="35.6296" height="13" rx="3" class="e-gray"/>
+<rect x="569.407" y="1813" width="35.6296" height="13" rx="3" class="e-gray"/>
+<rect x="609.037" y="1813" width="35.6296" height="13" rx="3" class="e-gray"/>
+<rect x="688.296" y="1813" width="35.6296" height="13" rx="3" class="e-gray"/>
+<rect x="727.926" y="1813" width="35.6296" height="13" rx="3" class="e-gray"/>
+<text x="64" y="1843" class="m" xml:space="preserve">parse_type()</text>
+<rect x="529.778" y="1832" width="35.6296" height="13" rx="3" class="e-gray" opacity=".4"/>
+<rect x="529.778" y="1832" width="35.6296" height="13" rx="3" class="e-gray"/>
+<rect x="40" y="1848" width="1320" height="19" class="band"/>
+<text x="64" y="1862" class="m" xml:space="preserve">parse_type()</text>
+<rect x="648.667" y="1851" width="35.6296" height="13" rx="3" class="e-gray" opacity=".4"/>
+<rect x="648.667" y="1851" width="35.6296" height="13" rx="3" class="e-gray"/>
+<text x="55" y="1881" class="m" xml:space="preserve">parse_block()</text>
+<rect x="767.556" y="1870" width="550.815" height="13" rx="3" class="e-blue" opacity=".4"/>
+<rect x="767.556" y="1870" width="35.6296" height="13" rx="3" class="e-blue"/>
+<rect x="1282.74" y="1870" width="35.6296" height="13" rx="3" class="e-blue"/>
+<rect x="40" y="1886" width="1320" height="19" class="band"/>
+<text x="64" y="1900" class="m" xml:space="preserve">parse_stmt()</text>
+<rect x="807.185" y="1889" width="352.667" height="13" rx="3" class="e-blue" opacity=".4"/>
+<rect x="1124.22" y="1889" width="35.6296" height="13" rx="3" class="e-blue"/>
+<text x="73" y="1919" class="m" xml:space="preserve">parse_simple()</text>
+<rect x="807.185" y="1908" width="313.037" height="13" rx="3" class="e-blue" opacity=".4"/>
+<rect x="846.815" y="1908" width="35.6296" height="13" rx="3" class="e-blue"/>
+<rect x="886.444" y="1908" width="35.6296" height="13" rx="3" class="e-blue"/>
+<rect x="40" y="1924" width="1320" height="19" class="band"/>
+<text x="82" y="1938" class="m" xml:space="preserve">looks_like_decl()</text>
+<rect x="807.185" y="1927" width="75.2593" height="13" rx="3" class="empty"/>
+<text x="890.444" y="1938" class="n" xml:space="preserve">只看两个词，不吃</text>
+<text x="82" y="1957" class="m" xml:space="preserve">parse_type()</text>
+<rect x="807.185" y="1946" width="35.6296" height="13" rx="3" class="e-gray" opacity=".4"/>
+<rect x="807.185" y="1946" width="35.6296" height="13" rx="3" class="e-gray"/>
+<rect x="40" y="1962" width="1320" height="19" class="band"/>
+<text x="82" y="1976" class="m" xml:space="preserve">parse_expr()</text>
+<rect x="926.074" y="1965" width="194.148" height="13" rx="3" class="e-teal" opacity=".4"/>
+<text x="91" y="1995" class="m" xml:space="preserve">parse_binary(1)</text>
+<rect x="926.074" y="1984" width="194.148" height="13" rx="3" class="e-amber" opacity=".4"/>
+<rect x="965.704" y="1984" width="35.6296" height="13" rx="3" class="e-amber"/>
+<rect x="40" y="2000" width="1320" height="19" class="band"/>
+<text x="100" y="2014" class="m" xml:space="preserve">parse_unary()</text>
+<rect x="926.074" y="2003" width="35.6296" height="13" rx="3" class="e-gray" opacity=".4"/>
+<text x="109" y="2033" class="m" xml:space="preserve">parse_primary()</text>
+<rect x="926.074" y="2022" width="35.6296" height="13" rx="3" class="e-purple" opacity=".4"/>
+<rect x="926.074" y="2022" width="35.6296" height="13" rx="3" class="e-purple"/>
+<rect x="40" y="2038" width="1320" height="19" class="band"/>
+<text x="100" y="2052" class="m" xml:space="preserve">parse_binary(6)</text>
+<rect x="1005.33" y="2041" width="114.889" height="13" rx="3" class="e-amber" opacity=".4"/>
+<rect x="1044.96" y="2041" width="35.6296" height="13" rx="3" class="e-amber"/>
+<text x="109" y="2071" class="m" xml:space="preserve">parse_unary()</text>
+<rect x="1005.33" y="2060" width="35.6296" height="13" rx="3" class="e-gray" opacity=".4"/>
+<rect x="40" y="2076" width="1320" height="19" class="band"/>
+<text x="118" y="2090" class="m" xml:space="preserve">parse_primary()</text>
+<rect x="1005.33" y="2079" width="35.6296" height="13" rx="3" class="e-purple" opacity=".4"/>
+<rect x="1005.33" y="2079" width="35.6296" height="13" rx="3" class="e-purple"/>
+<text x="109" y="2109" class="m" xml:space="preserve">parse_binary(7)</text>
+<rect x="1084.59" y="2098" width="35.6296" height="13" rx="3" class="e-amber" opacity=".4"/>
+<rect x="40" y="2114" width="1320" height="19" class="band"/>
+<text x="118" y="2128" class="m" xml:space="preserve">parse_unary()</text>
+<rect x="1084.59" y="2117" width="35.6296" height="13" rx="3" class="e-gray" opacity=".4"/>
+<text x="127" y="2147" class="m" xml:space="preserve">parse_primary()</text>
+<rect x="1084.59" y="2136" width="35.6296" height="13" rx="3" class="e-purple" opacity=".4"/>
+<rect x="1084.59" y="2136" width="35.6296" height="13" rx="3" class="e-purple"/>
+<rect x="40" y="2152" width="1320" height="19" class="band"/>
+<text x="64" y="2166" class="m" xml:space="preserve">parse_stmt()</text>
+<rect x="1163.85" y="2155" width="114.889" height="13" rx="3" class="e-blue" opacity=".4"/>
+<rect x="1163.85" y="2155" width="35.6296" height="13" rx="3" class="e-blue"/>
+<rect x="1243.11" y="2155" width="35.6296" height="13" rx="3" class="e-blue"/>
+<text x="73" y="2185" class="m" xml:space="preserve">parse_expr()</text>
+<rect x="1203.48" y="2174" width="35.6296" height="13" rx="3" class="e-teal" opacity=".4"/>
+<rect x="40" y="2190" width="1320" height="19" class="band"/>
+<text x="82" y="2204" class="m" xml:space="preserve">parse_binary(1)</text>
+<rect x="1203.48" y="2193" width="35.6296" height="13" rx="3" class="e-amber" opacity=".4"/>
+<text x="91" y="2223" class="m" xml:space="preserve">parse_unary()</text>
+<rect x="1203.48" y="2212" width="35.6296" height="13" rx="3" class="e-gray" opacity=".4"/>
+<rect x="40" y="2228" width="1320" height="19" class="band"/>
+<text x="100" y="2242" class="m" xml:space="preserve">parse_primary()</text>
+<rect x="1203.48" y="2231" width="35.6296" height="13" rx="3" class="e-purple" opacity=".4"/>
+<rect x="1203.48" y="2231" width="35.6296" height="13" rx="3" class="e-purple"/>
+<rect x="40" y="2255" width="18" height="13" rx="3" class="e-gray"/>
+<text x="64" y="2266" class="a" xml:space="preserve">声明这一半（以及 parse_unary）</text>
+<rect x="353.6" y="2255" width="18" height="13" rx="3" class="e-blue"/>
+<text x="377.6" y="2266" class="a" xml:space="preserve">语句这一半</text>
+<rect x="481.6" y="2255" width="18" height="13" rx="3" class="e-teal"/>
+<text x="505.6" y="2266" class="a" xml:space="preserve">parse_expr</text>
+<rect x="667.6" y="2255" width="18" height="13" rx="3" class="e-amber"/>
+<text x="691.6" y="2266" class="a" xml:space="preserve">parse_binary</text>
+<rect x="876.8" y="2255" width="18" height="13" rx="3" class="e-purple"/>
+<text x="900.8" y="2266" class="a" xml:space="preserve">parse_primary</text>
+<text x="40" y="2289" class="a" xml:space="preserve">两次进入表达式的地方（两条 parse_expr）正是界线：第一次是声明的初值 a + b * 2，第二次是 return 后面的 x。其余的词都由上半的函数吃掉。</text>
+<text x="40" y="2306" class="a" xml:space="preserve">a + b * 2 这一段里，binary(6) 管着 b * 2，它比管 + 的 binary(1) 深一层：乘法在更里面，所以先算。</text>
+<g class="c-white"><rect x="40" y="2341" width="1320" height="102" rx="8" stroke-width="0.8"/></g>
+<text x="54" y="2363" class="t" xml:space="preserve">读代码时注意到的限制</text>
+<text x="54" y="2383" class="a" xml:space="preserve">没有类型转换：( 开头一律当作括号表达式。没有位运算和移位：词法分析遇到 &amp;、|、^、~ 直接报 unexpected character。</text>
+<text x="54" y="2400" class="a" xml:space="preserve">赋值、++、-- 只能单独成句。遇到第一个错误就退出，不会跳过出错的部分继续分析。</text>
+<text x="54" y="2425" class="n" xml:space="preserve">数据来源：第二部分 ③、第五部分的调用过程来自给 mjavac.c 的副本加打印后的实际运行（副本在临时目录，仓库里的源码没有改）。行号对应当前的 mjavac.c。</text>
+<text x="54" y="2439" class="n" xml:space="preserve">只画一条 if 语句的逐步过程和它的语法树、字节码，见 mjavac-recursive-descent.svg。</text>
+</svg>
