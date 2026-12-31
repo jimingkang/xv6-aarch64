@@ -1086,3 +1086,321 @@ aarch64-elf-objdump -d build/mjvm.o           # xv6 上那份 mjvm 的 ARM 指�
 \end{itemize}
 
 其中最值得做的是给内核的 \code{sync\_wait} 加一个超时参数：有了它，\code{wait(ms)} 和 \code{Thread.sleep} 都可以直接睡在信号量上，不必轮询。
+
+
+\section{minijava：mjavac 怎样做语法分析}
+\label{sec:mjavac-parse}
+
+前两节都从 class 文件讲起，而 class 文件是 \code{mjavac} 写出来的。本节往回退一步，看 \code{mjavac} 怎样把一个 \file{.java} 文件的文字读成一棵树。这一步叫语法分析，是编译器里最早被研究清楚的部分，也是最容易让人觉得“栈是凭空冒出来的”的部分。所以本节除了读代码，还要回答两个问题：语法分析为什么一定要用栈，以及栈里放的到底是什么。
+
+\begin{note}
+  本节的行号来自提交 \code{544d44b} 的 \file{minijava/javac/mjavac.c}。文中的调用顺序、每个函数读走哪些词、各种分析表的状态数，都不是照着代码推出来的，而是实际运行得到的：前两项来自给 \file{mjavac.c} 的一份副本加上打印，后一项来自 \file{minijava/parselab/} 里的几个小程序。
+\end{note}
+
+\subsection{例子}
+
+本节用一个比 \code{Demo} 更小的类。它有一个字段、一个做加法的方法和一个 \code{main}，运行后输出 42。
+
+\begin{ccode}[morekeywords={class,public,new}]
+class Calc {
+  int base;
+  int add(int x) { return base + x; }
+  public static void main(String[] args) {
+    Calc c = new Calc();
+    c.base = 40;
+    System.out.println(c.add(2));
+  }
+}
+\end{ccode}
+
+\code{mjavac} 处理这个文件分三步：先把文字切成词，再把词组成树，最后照着树生成字节码。本节只讲前两步。
+
+\subsection{词法分析：只记一个状态}
+
+第一步由 \code{lex}（\file{mjavac.c:102}）完成。它从头到尾扫一遍源文件，把字符切成一个个词，放进数组 \code{toks}。词只有五种：名字 \code{T\_ID}、数字 \code{T\_NUM}、字符串 \code{T\_STR}、符号 \code{T\_OP} 和文件结束 \code{T\_EOF}。\file{Calc.java} 被切成 60 个词。值得注意的是 \code{mjavac} 没有“关键字”这一种词，\code{class}、\code{if}、\code{return} 都算名字，这个选择在后面会带来一个小毛病。
+
+切词之所以简单，是因为一个词内部没有嵌套：数字是一串数码，名字是一串字母和数码，读到不属于它的字符就结束。做这件事只需要记住“现在读到了哪一种词的中间”，也就是一个状态。图~\ref{fig:lex-machine} 的上半画了一台只认数字和符号的小机器：三个状态，一张“状态、字符 $\to$ 下一个状态”的表，一个循环。不管输入多长，它记的始终只是当前状态这一个数。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.86\textwidth,keepaspectratio]{figure/lexer-to-parser-1.pdf}
+  \caption{上：词法分析的状态机，把 \code{20*(1+345)} 的 10 个字符切成 7 个词。下：想用同样的机器数括号，状态就没有尽头}
+  \label{fig:lex-machine}
+\end{sidewaysfigure}
+
+\subsection{语法分析为什么要多一个栈}
+
+很自然会想把同一台机器搬到下一步去用：把“读字符”换成“读词”，再准备一张更大的表。没有嵌套的地方这样做是可以的，但是一遇到括号就不够了。读到一个 \code{(} 之后，机器必须记住后面还欠一个 \code{)}；括号套了三层，就要记住还欠三个。如果只靠状态来记，就得有“欠一个”“欠两个”“欠三个”这样一串状态，而括号可以套任意多层，状态的个数就没有尽头，这正是图~\ref{fig:lex-machine} 下半画的情形。“有限”状态机做不到这件事。
+
+不过每一层里面要读的东西是一样的：括号里面还是一个式子，读法和括号外面完全相同。所以没有必要为每一层各准备一套状态，只要在进入一层之前把当前状态存起来，里面读完以后再取出来接着走。最后存进去的状态最先被取出来，这种存取的次序就是栈。
+
+由此可以看出，栈不是从某个编译器的实现里借来的技巧，它是由输入的形状决定的。只要输入是从左到右读的，结构又是一层套一层的，那么“暂时放着、回头再用”的东西就一定是后进先出的。Java 源文件处处是这种结构：类里面有方法，方法里面有语句，语句里面有表达式，表达式里面又可以有括号和方法调用。
+
+\subsection{mjavac 的做法：11 个函数，一条界线}
+
+\code{mjavac} 用的方法叫递归下降：每一种语法成分写成一个 C 函数，函数读走属于自己的词，遇到里面套着的成分就调用对应的函数。它没有自己建栈，用的是 C 语言本身的调用栈，这一点第~\ref{sec:mjavac-tree} 小节会用调试器直接看到。
+
+整个分析器是 11 个 \code{parse\_} 开头的函数，按它们处理的东西可以分成三层，见表~\ref{tab:mjavac-parse-fns} 和图~\ref{fig:mjavac-parse-1} 的上半。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\code{mjavac} 语法分析的函数}
+  \label{tab:mjavac-parse-fns}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llrX@{}}
+    \toprule
+    层 & 函数 & 行号 & 读什么 \\
+    \midrule
+    声明 & \code{parse\_class} & 613 & 类头，然后是一个个字段和方法 \\
+         & \code{parse\_params} & 599 & 方法的参数表 \\
+         & \code{parse\_type} & 275 & 类型：\code{int}、类名，后面可以跟 \code{[]} \\
+    语句 & \code{parse\_block} & 419 & 花括号里的若干条语句 \\
+         & \code{parse\_stmt} & 467 & 以关键字开头的语句 \\
+         & \code{parse\_simple} & 431 & 局部变量声明、赋值、方法调用 \\
+    表达式 & \code{parse\_expr} & 403 & 三元运算 \code{? :} \\
+         & \code{parse\_binary} & 388 & 六级二元运算 \\
+         & \code{parse\_unary} & 369 & \code{!} 和负号 \\
+         & \code{parse\_primary} & 318 & 数、名字、括号、\code{new}，以及后面的 \code{.}、\code{[]}、调用 \\
+         & \code{parse\_args} & 310 & 调用时的实参表 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+这三层之间有一条很清楚的界线。声明和语句这两层只需要判断“现在是哪一种语句或声明”，不存在谁先算的问题；而表达式这一层要决定运算的先后。两边用的办法因此不同，下面分开讲。界线只有一个入口：凡是需要表达式的地方，不管是 \code{if} 的条件、\code{return} 的值还是赋值的两边，都调用 \code{parse\_expr}。反过来表达式从不调用语句，因为这个 Java 子集没有 lambda 和匿名类。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.86\textwidth,keepaspectratio]{figure/mjavac-parse-1.pdf}
+  \caption{上：函数之间的调用关系和表达式的界线。下：声明和语句这一半选分支的三种情况}
+  \label{fig:mjavac-parse-1}
+\end{sidewaysfigure}
+
+\subsection{上半：看开头的词选分支}
+
+声明和语句这一半的每个函数都是同一个写法：先看开头的一两个词，定下是哪一种，然后按固定的顺序往下读。选分支有三种情况，难度依次增加。
+
+最简单的情况是一个词就够。\code{parse\_stmt} 的主体是一串 \code{if(accept("if"))}、\code{if(accept("while"))} 这样的判断，一共 11 个关键字，再加上 \code{\{} 和 \code{;}。认出关键字以后，后面的顺序是固定的，例如 \code{if} 后面一定是括号里的表达式、一条语句，以及可有可无的 \code{else} 加一条语句。
+
+稍难一点的情况是要多看一两个词，这样的地方有四处，见表~\ref{tab:mjavac-lookahead}。函数 \code{isn(n, "…")} 用来看后面第 $n$ 个词而不读走它，所以看完以后不需要回头重读。
+
+\begin{table}[htbp]
+  \centering
+  \caption{需要多看几个词才能定下分支的四处}
+  \label{tab:mjavac-lookahead}
+  \small
+  \begin{tabularx}{\linewidth}{@{}Xlr@{}}
+    \toprule
+    看到什么 & 结论 & 行号 \\
+    \midrule
+    名字和类名相同，下一个词是 \code{(} & 构造方法 & 644 \\
+    读完“类型 名字”之后是 \code{(} & 方法，否则是字段 & 659 \\
+    \code{super} 后面是 \code{(} & 调用父类的构造方法 & 568 \\
+    \code{System . out .} 连着四个词 & 输出语句 & 575 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+最麻烦的情况是分清声明和表达式，因为两者都以一个名字开头：\code{Foo x;} 是声明，\code{foo = 1;} 是赋值；\code{int[] a;} 是声明，\code{a[i] = 1;} 是赋值。\code{looks\_like\_decl}（\file{mjavac.c:296}）专门做这个判断：
+
+\begin{ccode}
+static int
+looks_like_decl(void)
+{
+  if(peekn(0)->kind != T_ID || is("new")) return 0;
+  if(peekn(1)->kind == T_ID) return 1;              // 名字 名字
+  int i = 1;
+  while(isn(i, "[") && isn(i + 1, "]")) i += 2;     // 跳过一对对 [ ]
+  return i > 1 && peekn(i)->kind == T_ID;           // 名字 [ ] ... 名字
+}
+\end{ccode}
+
+它的规则是：连着两个名字是声明；一个名字后面跟着若干对 \code{[]} 再跟一个名字也是声明；其余都当作表达式。图~\ref{fig:mjavac-parse-1} 右下角列了八条语句的实际判断结果，其中 \code{else x = 1;} 被判成了声明。原因就是前面说的 \code{else} 也算名字，于是这一句成了“声明一个类型为 \code{else} 的变量 \code{x}”，要到后面查类型时才报 \code{unknown class else}。
+
+判成表达式以后，\code{parse\_simple} 先读完一个表达式，再看后面的词：是 \code{=} 就再读一个表达式，组成赋值；是 \code{+=}、\code{++} 这一类就改写成普通的赋值；后面什么都没有，那么这个表达式必须是方法调用或者 \code{new}，否则报 \code{not a statement}。这种写法的后果是赋值只能单独成句，\code{a = b = c} 不被接受。
+
+\subsection{下半：一张优先级表}
+
+表达式这一半要解决的是先后问题：\code{a + b * c} 里乘法要先算。教科书的写法是每一级优先级写一个函数，高一级的函数被低一级的调用。\code{mjavac} 对三元运算、一元运算和后缀运算就是这样写的，因为它们各只有一级。但是二元运算有六级，形状又完全相同，所以合成了一个函数加一张表（\file{mjavac.c:378} 的 \code{prec}），见表~\ref{tab:mjavac-prec}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{表达式的各级运算，越往下越先算}
+  \label{tab:mjavac-prec}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llXl@{}}
+    \toprule
+    级别 & 运算符 & 由谁处理 & 结合方向 \\
+    \midrule
+    & \code{? :} & \code{parse\_expr} & 右 \\
+    1 & \code{||} & \code{parse\_binary}，查表 & 左 \\
+    2 & \code{\&\&} & \code{parse\_binary}，查表 & 左 \\
+    3 & \code{==}\quad\code{!=} & \code{parse\_binary}，查表 & 左 \\
+    4 & \code{<}\quad\code{<=}\quad\code{>}\quad\code{>=} & \code{parse\_binary}，查表 & 左 \\
+    5 & \code{+}\quad\code{-} & \code{parse\_binary}，查表 & 左 \\
+    6 & \code{*}\quad\code{/}\quad\code{\%} & \code{parse\_binary}，查表 & 左 \\
+    & \code{!}\quad 负号 & \code{parse\_unary} & 右 \\
+    & \code{.}\quad\code{[ ]}\quad\code{( )} & \code{parse\_primary} 末尾的循环 & 左 \\
+    & 数、名字、括号、\code{new} & \code{parse\_primary} & \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\code{parse\_binary} 全文只有十几行：
+
+\begin{ccode}
+static Node *
+parse_binary(int minp)
+{
+  Node *l = parse_unary();                 // 先读一个操作数
+  for(;;){
+    Token *t = peek();
+    int p = t->kind == T_OP ? prec(t->text) : 0;
+    if(!p || p < minp) return l;           // 这个运算符不归我管：返回
+    next();                                // 读走运算符
+    Node *n = mk(E_BIN, t->line);
+    n->name = t->text; n->a = l; n->b = parse_binary(p + 1);
+    l = n;                                 // 造好的节点当作新的左边
+  }
+}
+\end{ccode}
+
+参数 \code{minp} 的意思是“这一层只管级别不低于 \code{minp} 的运算符”。读到一个运算符时，如果它的级别够，就读走它，并且用 \code{p + 1} 去读它的右边；如果不够，就把手里已经造好的树交还给外层。右边传 \code{p + 1} 而不是 \code{p}，所以同级的运算符不会被右边收走，而是留给这一层的循环，同级运算因此从左往右结合。
+
+表~\ref{tab:mjavac-binary-trace} 是 \code{a + b * c - d} 的实际过程。四次调用的顺序是 \code{parse\_binary(1)}、\code{(6)}、\code{(7)}、\code{(6)}，表里把函数名简写成 \code{binary}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\code{parse\_binary} 分析 \code{a + b * c - d} 的过程}
+  \label{tab:mjavac-binary-trace}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXll@{}}
+    \toprule
+    当前词 & 发生了什么 & 等着的操作数 & 等着的运算符 \\
+    \midrule
+    \code{a} & \code{binary(1)} 读到 \code{a} & \code{a} & \\
+    \code{+} & $5 \ge 1$：\code{binary(1)} 读走 \code{+}，调用 \code{binary(6)} & \code{a} & \code{+} \\
+    \code{b} & \code{binary(6)} 读到 \code{b} & \code{a}\quad\code{b} & \code{+} \\
+    \code{*} & $6 \ge 6$：\code{binary(6)} 读走 \code{*}，调用 \code{binary(7)} & \code{a}\quad\code{b} & \code{+}\quad\code{*} \\
+    \code{c} & \code{binary(7)} 读到 \code{c} & \code{a}\quad\code{b}\quad\code{c} & \code{+}\quad\code{*} \\
+    \code{-} & $5 < 7$：\code{binary(7)} 返回，\code{binary(6)} 造出 \code{b*c} & \code{a}\quad\code{b*c} & \code{+} \\
+    \code{-} & $5 < 6$：\code{binary(6)} 返回，\code{binary(1)} 造出 \code{a+(b*c)} & \code{a+(b*c)} & \\
+    \code{-} & $5 \ge 1$：\code{binary(1)} 读走 \code{-}，调用 \code{binary(6)} & \code{a+(b*c)} & \code{-} \\
+    \code{d} & \code{binary(6)} 读到 \code{d} & \code{a+(b*c)}\quad\code{d} & \code{-} \\
+    \code{;} & \code{binary(6)} 返回，\code{binary(1)} 造出 \code{(a+(b*c))-d} & \code{(a+(b*c))-d} & \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+表的后两列让人想起另一种常见的做法：用两个栈，一个放操作数，一个放还在等右边的运算符；新来的运算符比符栈顶上的高就压栈，否则先把栈顶的弹出来算掉。\code{parse\_binary} 就是这种做法的递归版本。两个栈并没有消失，它们变成了各层调用的局部变量：数栈是每一层的 \code{l}，符栈是每一层已经读走、还在等右边的 \code{t}；“压栈”是递归调用，“弹出来算”是函数返回。读到 \code{-} 的那三行最能说明问题：\code{-} 先把级别更高的 \code{*} 逼出来算掉，再把同级的 \code{+} 也逼出来算掉，最后自己才进去等着。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.86\textwidth,keepaspectratio]{figure/mjavac-parse-2.pdf}
+  \caption{表达式的优先级阶梯、\code{parse\_binary} 的代码，以及它和“数栈加符栈”做法的对应}
+  \label{fig:mjavac-parse-2}
+\end{sidewaysfigure}
+
+\subsection{两半合起来：一个完整的类}
+
+图~\ref{fig:mjavac-parse-3} 把两半放在一起看。例子是一个只有一个方法的类，27 个词，\code{mjavac} 一共做了 25 次函数调用。图里每一行是一次调用，浅色的条是这次调用管的范围，深色的格子是它自己读走的词。
+
+从图上可以读出两件事。第一，进入表达式的地方只有两处，就是两条 \code{parse\_expr}：一处是声明的初值 \code{a + b * 2}，另一处是 \code{return} 后面的 \code{x}；其余的词都由上半的函数读走。第二，在 \code{a + b * 2} 这一段里，管 \code{b * 2} 的 \code{parse\_binary(6)} 比管 \code{+} 的 \code{parse\_binary(1)} 深一层。乘法在更里面，所以先算：优先级在这里表现为调用的深度。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.86\textwidth,keepaspectratio]{figure/mjavac-parse-3.pdf}
+  \caption{一个 27 个词的类的 25 次函数调用。每个函数管哪一段、自己读走哪些词}
+  \label{fig:mjavac-parse-3}
+\end{sidewaysfigure}
+
+\subsection{解析树，以及栈在树上是什么}
+\label{sec:mjavac-tree}
+
+现在回到 \file{Calc.java}。把“谁调用了谁”画成树，再把每个函数读走的词挂在它下面，得到的就是解析树，见图~\ref{fig:calc-parse-tree}。这棵树有 46 个内部节点和 60 个叶子，叶子从上到下正好是源文件的 60 个词。
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[width=\linewidth,height=0.9\textheight,keepaspectratio]{figure/calc-parse-tree.pdf}
+  \caption{\code{mjavac} 分析 \file{Calc.java} 得到的解析树。节点上省掉了 \code{parse\_} 前缀。橙色是读到 \code{add} 方法里的 \code{x} 那一刻从树根到这个词的路径，右边把它单独画成一摞。\file{minijava/doc/calc-parse-tree.svg} 是这张图的动画版，每一步读一个词}
+  \label{fig:calc-parse-tree}
+\end{figure}
+
+有了这棵树，“栈里放的是什么”就可以指给人看了。图里标成橙色的是读到 \code{return base + x} 的 \code{x} 那一刻，从树根走到这个词一路经过的八个节点。这八个节点有一个共同点：它们都已经开了头，还没有结束，后面还有孩子要接上来，所以必须记着。树上其余的节点要么已经结束，要么还没有开始，都不用记。这一串必须记着的节点就是栈。又因为树是一层套一层的，最后开头的节点最先结束，这一串只会在末尾增减，所以它是后进先出的。
+
+这不是比喻。用带调试信息的 \code{mjavac} 在同一时刻让调试器停下来，打印 C 的调用栈，看到的正是这八个函数（下面去掉了地址，\code{main} 是调用 \code{parse\_class} 的地方）：
+
+\begin{shcode}
+lldb -b -o "breakpoint set -n parse_primary -c 'tpos==16'" -o run -o bt \
+     -- build/mjavac -d out Calc.java
+\end{shcode}
+
+\begin{txtcode}
+frame #0: parse_primary           at mjavac.c:320
+frame #1: parse_unary             at mjavac.c:374
+frame #2: parse_binary(minp=6)    at mjavac.c:390
+frame #3: parse_binary(minp=1)    at mjavac.c:397
+frame #4: parse_expr              at mjavac.c:405
+frame #5: parse_stmt              at mjavac.c:499
+frame #6: parse_block             at mjavac.c:425
+frame #7: parse_class             at mjavac.c:671
+frame #8: main                    at mjavac.c:2460
+\end{txtcode}
+
+这里有一处容易混在一起，需要分开说。和 \code{mjavac} 有关的编译一共发生两次，它们是两件互不相干的事。第一次是用 C 编译器把 \file{mjavac.c} 编译成可执行文件 \code{mjavac}。这时被分析的是 C 代码，做分析的是 C 编译器；C 编译器不懂 Java，也不会去模拟 \code{mjavac} 将来怎样运行，它只是把那 11 个函数翻译成机器指令。第二次是运行 \code{mjavac} 去编译 \file{Calc.java}。这时那 11 个函数才真正被调用，图~\ref{fig:calc-parse-tree} 里的树和上面的调用栈都是这一次运行中才出现的。所以 \file{mjavac.c} 里写下的只是规则，也就是“遇到什么词就调用哪个函数”；栈是这些规则作用到一个具体的输入上时才长出来的，输入换成另一个文件，栈的样子也就跟着变。
+
+\subsection{把栈和表写出来}
+
+递归下降的栈藏在 C 的调用栈里，状态藏在“程序正执行到哪个函数的哪一行”里。把这两样东西都明明白白写成数据，就得到教科书上的表驱动分析器。\file{minijava/parselab/} 里做了这个试验。
+
+先看最小的例子。四则运算加括号的文法只有六条规则，由它算出来的 LR 分析表有 12 个状态。图~\ref{fig:lr-machine} 的上半把词法分析的循环和语法分析的循环并排放在一起：表仍然是“状态、读到的东西 $\to$ 下一个状态”的状态表，循环里多出来的只有栈，以及“退回去”这一个动作。图的下半是用这张表读 \code{20*(1+345)} 的 19 步，每一列是那一步开始时的栈。读括号里面的那几步，括号外面的三个状态一直压在下面没有动；括号里面读完，它们重新露出来，外层从停下的地方接着走。这就是前面说的“进入一层之前把状态存起来”。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.86\textwidth,keepaspectratio]{figure/lexer-to-parser-2.pdf}
+  \caption{上：给状态机加一个栈，六条规则算出 12 个状态的 LR 分析表。下：读 \code{20*(1+345)} 的 19 步里栈怎样长高、怎样退回}
+  \label{fig:lr-machine}
+\end{sidewaysfigure}
+
+LR 分析表的栈和递归下降的栈记的东西并不一样，这一点值得说清楚。递归下降是从上往下做的：先开一个节点，再去读它的孩子，所以栈里记的是“还没有结束的上级”。LR 是从下往上做的：先把孩子读完拼成小树，等一条规则的右边凑齐了，再把这几棵小树挂到一个新节点下面，所以栈里记的是“已经拼好、还在等上级的小树”。两种做法得到的是同一棵树，而且两种栈都是后进先出的，原因都是树的嵌套。
+
+再把同样的方法用到 \code{mjavac} 的语句和表达式上，结果见表~\ref{tab:parselab}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{对 \code{mjavac} 的语句文法试几种表驱动的方法}
+  \label{tab:parselab}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lrrX@{}}
+    \toprule
+    方法 & 状态数 & 表格数 & 说明 \\
+    \midrule
+    SLR(1) & 123 & 1816 & \\
+    LR(1) & 563 & 7448 & 状态多了几倍，冲突并没有减少 \\
+    LALR(1) & 123 & 1810 & \\
+    bison & 124 & & 多的一个是接受状态；表压缩成 224 项的一维数组 \\
+    LL(1) & & 551 & 文法要先从 62 条规则改写成 99 条 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+有三点值得记下来。第一，照教科书写的文法两头都不能直接用：对 LL(1) 来说有 10 个非终结符是左递归的，预测表有 118 格冲突；对几种 LR 方法来说，除了 \code{else} 归谁这个老问题，还有一个冲突，正是前面 \code{looks\_like\_decl} 处理的那件事，也就是语句开头的名字后面跟着 \code{[} 时分不清它是类型还是表达式。手写的代码多看几个词就绕过去了，而表驱动的方法要改文法。第二，改写之后四种分析器对 61 条手写的语句和 3000 条随机生成的语句给出了完全相同的树。第三，同一条语句 \code{if (i < n) sum = sum + a[i] * 2;}，递归下降是 29 次函数调用，LL(1) 是 117 步，LALR(1) 是 74 步。表驱动的方法并不是为了快，它的好处是文法有没有歧义可以由工具算出来，而不是靠人读代码去发现。
+
+\subsection{小结与限制}
+
+\begin{itemize}
+  \item 词内部没有嵌套，所以切词只用记一个状态；语句和表达式一层套一层，所以语法分析要把外层的状态存起来，存取的次序就是栈。
+  \item \code{mjavac} 用递归下降，栈就是 C 的调用栈。声明和语句这一半靠开头的一两个词选分支，表达式这一半靠一张六级的优先级表。
+  \item \code{parse\_binary} 是“数栈加符栈”做法的递归版本，两个栈变成了各层调用的局部变量。
+  \item 解析树上从树根到当前词的那条路径就是此刻的栈。规则写在代码里，栈是规则作用到具体输入上时才出现的。
+  \item 把栈和状态写成数据就是表驱动的 LL 和 LR 分析器。它们和递归下降得到同一棵树，区别在于栈里记的是没结束的上级还是已拼好的下级。
+\end{itemize}
+
+读代码时还注意到 \code{mjavac} 这个分析器的几处限制：
+
+\begin{itemize}
+  \item 没有类型转换，\code{(} 开头一律当作括号表达式；
+  \item 没有位运算和移位，词法分析遇到 \code{\&}、\code{|} 这样单个的符号直接报错；
+  \item 赋值、\code{++}、\code{-{}-} 只能单独成句，不能出现在表达式里面；
+  \item 关键字和名字不分，所以 \code{else x = 1;} 这样的错误要到查类型时才发现；
+  \item 遇到第一个错误就退出，不会跳过出错的部分接着分析。
+\end{itemize}
