@@ -1,0 +1,72 @@
+// Hand-written cases: the places where the parsers are most likely to differ.
+if (i < n) sum = sum + a[i] * 2;
+
+// precedence and associativity
+x = a * b + c;
+x = a + b * c;
+x = a - b - c;
+x = a / b / c % d;
+x = a < b == c < d;
+x = a || b && c || d;
+x = !a && -b < - -c;
+x = a ? b : c ? d : e;
+x = (a ? b : c) ? d : e;
+x = (a + b) * (c - d);
+
+// a name at the start of a statement: a declaration or an expression?
+Foo x;
+Foo x = y;
+int[] a;
+int[][] m = null;
+Foo[] fs = new Foo[3];
+a[i] = 1;
+a[i][j] = 2;
+a[i].f = 3;
+a[i].g(1)[2] = 4;
+foo.x = 5;
+foo(1, 2).x = 6;
+foo();
+foo.bar();
+a[0].run();
+
+// the other statement forms
+x += 1;
+a[i] -= b * 2;
+i++;
+a[i]--;
+this.x = x;
+new Foo(1).run();
+new Foo(a, b);
+(a).run();
+return;
+return a + 1;
+;
+{ }
+{ int i = 0; i++; { ; } }
+while (i < n) i++;
+while (true) { if (done()) return; step(i); }
+
+// if/else: an else belongs to the nearest if
+if (a) b(); else c();
+if (a) if (b) c(); else d();
+if (a) { if (b) c(); } else d();
+if (a) b(); else if (c) d(); else e();
+
+// primaries and what may follow them
+x = new int[n];
+x = new int[n][0];
+x = new long[3].length;
+x = new Foo().get();
+x = a.b.c.d;
+x = a.b(c.d(e, f[g]), h).i[j];
+x = f(g(h(1)));
+x = this.buf[0];
+x = (((1)));
+x = -1;
+x = - - 1;
+x = !!a;
+x = null == a;
+char c = 65;
+byte b = 1;
+short s = 2;
+boolean ok = true;

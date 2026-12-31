@@ -1,0 +1,14 @@
+x = ;
+x = a + ;
+if (a b();
+if a) b();
+a[i = 1;
+foo(1, );
+x = a b;
+a + b;
+x;
+int[ a;
+new Foo;
+while () x++;
+{ x = 1;
+x = 1 }
