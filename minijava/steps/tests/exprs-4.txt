@@ -1,0 +1,18 @@
+c.add(2);
+new Calc();
+new int[n + 1];
+a[i] * 2 + b[i + 1];
+this.base + x;
+"sum = " + sum;
+x > 0 ? x : -x;
+a ? b : c ? d : e;
+f(1, g(2, 3), h());
+obj.field.next.val;
+list.get(i).name.length();
+s == null || s.length() == 0;
+'a' + 1;
+true && !false;
+m[i][j];
+new Node(1, null).next;
+10L /* a long */ + 1;  // the rest of the line is a comment
+"tab\there \"quoted\"\n";

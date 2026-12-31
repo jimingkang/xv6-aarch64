@@ -1,0 +1,11 @@
+1 + 2;
+x = ;
+if (x) else y = 1;
+int 5 = x;
+foo(1, 2;
+while x < 3) x++;
+a[1 = 2;
+x = y ? 1;
+switch (x) { y = 1; }
+try { x = 1; }
+else x = 1;
