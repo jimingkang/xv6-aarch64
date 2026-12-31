@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-# 核对这六个步骤。分三部分：
+# 核对这十一个步骤。前半部分（第 1–6 步，词法和语法分析）分三部分：
 #   一、源码：说是“和 mjavac.c 一字不差”的函数，真的逐字相同；
 #             说是“删减版”的函数，每一行都能在 mjavac.c 的同名函数里按顺序找到。
 #   二、相邻两步：后一步对前一步能接受的输入，造出完全相同的树。
-#   三、最后一步：和真正的 mjavac.c（原样 #include 进来）对同一批 .java 文件给出相同的结果。
+#   三、第 6 步：和真正的 mjavac.c（原样 #include 进来）对同一批 .java 文件给出相同的结果。
+# 后半部分（第 7–11 步，生成 class 文件）也分三部分：
+#   四、源码：除了标着“临时”的几块，每一步的每一行都在 mjavac.c 里，顺序相同；
+#             后一步包含前一步的每一行。
+#   五、class 文件：每一步对一个 .java 文件要么拒绝，要么写出和 mjavac 逐字节相同的 class 文件。
+#   六、运行：每一步自己的测试程序写出的 class 文件，用 java 和 mjvm 运行，输出和 tests/*.expected 相同。
 # 用法：先 make，再 python3 check.py（或者直接 make check）
 import os, re, subprocess, sys, tempfile
 
@@ -201,6 +206,147 @@ for i, l in enumerate(errs):
     nrej += a.returncode != 0
 say(mark0, '  tests/errors.txt 的 %d 行：两边的退出码和出错信息相同（%d 行被拒绝，%d 行通过了语法分析）'
     % (len(errs), nrej, len(errs) - nrej))
+
+# ================================================================ 后半部分：第 7–11 步
+BACK = ['7-classfile', '8-arithmetic', '9-variables', '10-branches', '11-objects']
+OWN = {'7-classfile': 'Point', '8-arithmetic': 'Seven', '9-variables': 'Vars',
+       '10-branches': 'Loops', '11-objects': 'Shapes'}
+
+def code_lines(step):
+    """这一步里应当来自 mjavac.c 的行，和标着“临时”的块各有几个。文件开头的说明不算。"""
+    lines = read(os.path.join(HERE, step + '.c')).split('\n')
+    i = 0
+    while lines[i].startswith('//'):
+        i += 1
+    out, ntmp, intmp = [], 0, False
+    for l in lines[i:]:
+        t = l.strip()
+        if t.startswith('// >>> 临时'):
+            intmp = True
+            ntmp += 1
+        elif t.startswith('// <<< 临时'):
+            intmp = False
+        elif t and not intmp:
+            out.append(t)
+    assert not intmp
+    return out, ntmp
+
+def subseq(small, big):
+    """small 的每一行都能在 big 里按顺序找到吗？返回第一处找不到的行。"""
+    pos = 0
+    for l in small:
+        try:
+            pos = big.index(l, pos) + 1
+        except ValueError:
+            return l
+    return None
+
+print('四、第 7–11 步的源码和 mjavac.c 对照')
+real_all = read(MJAVAC).split('\n')
+start = real_all.index('#include <stdio.h>')
+real_code = [l.strip() for l in real_all[start:] if l.strip()]
+prev = None
+for step in BACK:
+    mark0 = nfail
+    mine, ntmp = code_lines(step)
+    bad = subseq(mine, real_code)
+    ok(bad is None, '%s.c：这一行不在 mjavac.c 里（或者顺序不对）：%s' % (step, bad))
+    if prev:
+        bad = subseq(prev, mine)
+        ok(bad is None, '%s.c 没有包含前一步的这一行：%s' % (step, bad))
+    prev = mine
+    f = funcs(os.path.join(HERE, step + '.c'))
+    same = [n for n in f if REAL.get(n) == f[n]]
+    cut = sorted(n for n in f if n in REAL and REAL[n] != f[n])
+    say(mark0, '  %-13s mjavac.c 的 %d 行里有 %d 行，顺序相同；临时的块 %d 个；完整的函数 %d 个%s' % (
+        step, len(real_code), len(mine), ntmp, len(same),
+        '，删减版：' + '、'.join(cut) if cut else ''))
+f = funcs(os.path.join(HERE, '11-objects.c'))
+gone = [n for n in REAL if n not in f]
+print('  mjavac.c 有而 11-objects.c 没有的函数 %d 个：%s' % (len(gone), '、'.join(gone)))
+
+def compile_with(prog, path, outdir):
+    os.makedirs(outdir)
+    p = subprocess.run([os.path.join(HERE, 'build', prog), '-d', outdir, path], capture_output=True, text=True)
+    classes = {n: open(os.path.join(outdir, n), 'rb').read() for n in sorted(os.listdir(outdir))}
+    return p.returncode, p.stderr, classes
+
+print('五、每一步写出的 class 文件和 mjavac 的逐字节对照')
+ncmp = 0
+def against_mjavac(path, tag):
+    """每一步要么拒绝这个文件，要么写出和 mjavac 完全相同的 class 文件。返回接受它的步骤。"""
+    global ncmp
+    rc0, err0, want = compile_with('mjavac', path, os.path.join(tmp, 'ref-' + tag))
+    took = []
+    for step in BACK:
+        rc, err, got = compile_with(step, path, os.path.join(tmp, step + '-' + tag))
+        if rc != 0:
+            continue
+        took.append(step)
+        ok(rc0 == 0, '%s 接受了 mjavac 拒绝的 %s（mjavac 说：%s）' % (step, os.path.basename(path), err0.strip()))
+        ok(got == want, '%s 为 %s 写出的 class 文件和 mjavac 的不同' % (step, os.path.basename(path)))
+        ncmp += len(got)
+    return rc0, err0, took
+
+for step in BACK:
+    mark0 = nfail
+    t = OWN[step]
+    rc0, err0, took = against_mjavac(os.path.join(HERE, 'tests', t + '.java'), t)
+    want = BACK[BACK.index(step):]
+    ok(rc0 == 0, 'mjavac 不能编译 tests/%s.java：%s' % (t, err0))
+    ok(took == want, 'tests/%s.java 应当从 %s 起被接受，实际接受它的是 %s' % (t, step, took))
+    n = len(os.listdir(os.path.join(tmp, 'ref-' + t)))
+    say(mark0, '  tests/%-12s %d 个 class：第 %s 步起字节相同%s' % (
+        t + '.java', n, step.split('-')[0],
+        '，前面的 %d 步拒绝它' % BACK.index(step) if BACK.index(step) else ''))
+mark0 = nfail
+last = []
+for path in files:
+    name = os.path.basename(path)
+    rc0, err0, took = against_mjavac(path, 'ex-' + name)
+    ok(rc0 == 0, 'mjavac 不能编译 %s：%s' % (name, err0))
+    if '11-objects' in took:
+        last.append(name)
+say(mark0, '  examples/ 和 tests/Calc.java 一共 %d 个文件：11-objects 接受 %d 个（%s），字节相同；'
+    '其余的用到 switch、try 或 synchronized 块，被拒绝' % (len(files), len(last), '、'.join(last)))
+# 有类型错误的程序：没有哪一步会接受；第 11 步的出错信息和 mjavac 的相同
+terrs = [l for l in read(os.path.join(HERE, 'tests', 'type-errors.txt')).split('\n') if l.strip()]
+mark0 = nfail
+for i, l in enumerate(terrs):
+    path = os.path.join(tmp, 'TE%d' % i, 'E.java')
+    os.makedirs(os.path.dirname(path))
+    with open(path, 'w') as fh:
+        fh.write('class E { void f() {\n' + l + '\n} }\n')
+    rc0, err0, took = against_mjavac(path, 'te%d' % i)
+    ok(rc0 != 0, 'tests/type-errors.txt 的这一行 mjavac 没有拒绝：%s' % l)
+    ok(not took, '%s 接受了有错的程序：%s' % (took, l))
+    p = subprocess.run([os.path.join(HERE, 'build', '11-objects'), '-d', tmp, path], capture_output=True, text=True)
+    ok(p.stderr == err0, '11-objects 对 %r 的出错信息和 mjavac 的不同：%s / %s' % (l, p.stderr.strip(), err0.strip()))
+say(mark0, '  tests/type-errors.txt 的 %d 行：五步全都拒绝；11-objects 的出错信息和 mjavac 的相同' % len(terrs))
+say(0, '  一共逐字节比较了 %d 个 class 文件' % ncmp)
+
+print('六、运行每一步自己写出的 class 文件')
+import shutil
+java = shutil.which('java')
+if java and subprocess.run([java, '-version'], capture_output=True).returncode != 0:
+    java = None                       # macOS 上没装 JDK 时，/usr/bin/java 只是一个提示安装的空壳
+for step in BACK:
+    t = OWN[step]
+    cp = os.path.join(tmp, step + '-' + t)
+    want = read(os.path.join(HERE, 'tests', t + '.expected'))
+    mark0 = nfail
+    who = []
+    for name, cmd in [('java', java), ('mjvm', os.path.join(HERE, 'build', 'mjvm-host'))]:
+        if not cmd:
+            continue
+        p = subprocess.run([cmd, '-cp', cp, t], capture_output=True, text=True)
+        ok(p.returncode == 0, '%s 运行 %s 写出的 %s 失败：%s' % (name, step, t, p.stderr.strip()[:300]))
+        ok(p.stdout == want, '%s 运行 %s 写出的 %s，输出和 tests/%s.expected 不同' % (name, step, t, t))
+        who.append(name)
+    say(mark0, '  %-13s %-7s %s 的输出都和 tests/%s.expected 相同（%d 行）' % (
+        step, t, ' 和 '.join(who), t, want.count('\n')))
+if not java:
+    print('  （这台机器上没有 java，只用 mjvm 运行了）')
 
 print()
 if nfail:

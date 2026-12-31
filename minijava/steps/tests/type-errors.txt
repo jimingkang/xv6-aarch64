@@ -1,0 +1,24 @@
+int x = true;
+int x = 1; int x = 2;
+y = 1;
+int a = 1 + true;
+String s = 5;
+foo();
+return 1;
+int a = "s" - 1;
+Object o = new Nope();
+this.q = 1;
+int[] a = new int[true];
+if (1) return;
+while (0) { }
+break;
+continue;
+boolean b = !3;
+int a = true ? 1 : 2; a.foo();
+String s = "a"; s.nope();
+int n = "abc".length(1);
+Nope v = null;
+int i = 0; i = i + "x";
+System.out.println(f());
+int a = 1; a.x = 2;
+throw 1;
