@@ -71,6 +71,11 @@ def pages_after_crash():
     restart()
 
 
+def indexes_after_crash():
+    sql.index_walk(isolation.Session(), restart)
+    restart()
+
+
 def one_process():
     """The postmaster restarts everything if any of its processes dies."""
     n = len(children())
@@ -248,7 +253,7 @@ def main():
     try:
         run(isolation.TESTS + sql.TESTS)
         if local:
-            run((whole_server, rows_after_crash, pages_after_crash, one_process, backend, postmaster, timed_checkpoint, trace, reads, login), sessions=False)
+            run((whole_server, rows_after_crash, pages_after_crash, indexes_after_crash, one_process, backend, postmaster, timed_checkpoint, trace, reads, login), sessions=False)
     finally:
         if server:
             crash()

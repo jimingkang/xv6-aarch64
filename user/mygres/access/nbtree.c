@@ -66,6 +66,7 @@ bt_descend(struct shm_state *s, struct bt_key *key, struct bt_path *path)
   uint page = s->index.root;
   path->depth = 0;
   path->upper = 0;
+  s->index_descents++;
   for(;;){
     struct bt_page *p = &s->index_pages[page];
     uint lo = 0, hi = p->nitems, d = path->depth++;
@@ -91,27 +92,47 @@ bt_descend(struct shm_state *s, struct bt_key *key, struct bt_path *path)
   }
 }
 
+// Put the cursor on the first entry at or after the key: the only walk down the
+// tree that a scan needs.
+void
+btree_seek(struct shm_state *s, struct bt_key *key, struct bt_cursor *c)
+{
+  struct bt_path path;
+  bt_descend(s, key, &path);
+  c->page = path.page[path.depth - 1];
+  c->pos = path.pos[path.depth - 1];
+}
+
+// Give the entry under the cursor and move on, to the next leaf when this one is
+// used up.  Returns 0 at the end of the tree.
+int
+btree_step(struct shm_state *s, struct bt_cursor *c, struct bt_key *key,
+           uint *tid)
+{
+  struct bt_page *p = &s->index_pages[c->page];
+  while(c->pos >= p->nitems){
+    if(p->next == 0)
+      return 0;
+    c->page = p->next;
+    c->pos = 0;
+    p = &s->index_pages[c->page];
+  }
+  struct bt_item *item = &p->items[c->pos++];
+  key->table = item->table;
+  key->column = item->ptr >> TID_BITS;
+  key->key = item->key;
+  key->sub = item->sub;
+  *tid = bt_ptr(item);
+  return 1;
+}
+
 // Move *key to the first entry at or after it.  Returns 0 if there is none.
 int
 btree_next(struct shm_state *s, struct bt_key *key, uint *tid)
 {
-  struct bt_path path;
-  for(;;){
-    bt_descend(s, key, &path);
-    struct bt_page *p = &s->index_pages[path.page[path.depth - 1]];
-    uint pos = path.pos[path.depth - 1];
-    struct bt_item *item = pos < p->nitems ? &p->items[pos] : path.upper;
-    if(item == 0)
-      return 0;
-    key->table = item->table;
-    key->column = item->ptr >> TID_BITS;
-    key->key = item->key;
-    key->sub = item->sub;
-    if(item != path.upper){
-      *tid = bt_ptr(item);
-      return 1;
-    }
-  }
+  struct bt_cursor c;
+  btree_seek(s, key, &c);
+  return btree_step(s, &c, key, tid);
 }
 
 // The tid of a row, or -1.
@@ -131,7 +152,7 @@ bt_allocate(struct shm_state *s, int leaf)
 {
   uint page = s->index.free;
   if(page){
-    s->index.free = s->index_pages[page].next_free;
+    s->index.free = s->index_pages[page].next;
     s->index.nfree--;
   } else
     page = s->index.npages++;
@@ -145,7 +166,7 @@ static void
 bt_free(struct shm_state *s, uint page)
 {
   s->index_pages[page].nitems = 0;
-  s->index_pages[page].next_free = s->index.free;
+  s->index_pages[page].next = s->index.free;
   s->index.free = page;
   s->index.nfree++;
   bt_touch(s, page);
@@ -204,6 +225,10 @@ bt_insert(struct shm_state *s, struct bt_key *key, uint tid)
     struct bt_page *r = &s->index_pages[right];
     uint keep = pos == BT_FANOUT && path.upper == 0 ? BT_FANOUT : BT_FANOUT / 2;
     r->nitems = BT_FANOUT - keep;
+    if(p->leaf){
+      r->next = p->next;
+      p->next = right;
+    }
     memmove(r->items, &p->items[keep], r->nitems * sizeof(item));
     p->nitems = keep;
     if(pos <= keep && keep < BT_FANOUT)
@@ -226,6 +251,23 @@ bt_insert(struct shm_state *s, struct bt_key *key, uint tid)
   }
 }
 
+// The leaf to the left of the path's, or 0: the last leaf below the child before
+// ours, in the lowest page where we are not the first child.
+static uint
+bt_left(struct shm_state *s, struct bt_path *path)
+{
+  int d = (int)path->depth - 2;
+  while(d >= 0 && path->pos[d] == 0)
+    d--;
+  if(d < 0)
+    return 0;
+  struct bt_page *p = &s->index_pages[path->page[d]];
+  uint page = bt_ptr(&p->items[path->pos[d] - 1]);
+  while(!(p = &s->index_pages[page])->leaf)
+    page = bt_ptr(&p->items[p->nitems - 1]);
+  return page;
+}
+
 void
 btree_remove(struct shm_state *s, struct bt_key *key)
 {
@@ -238,6 +280,14 @@ btree_remove(struct shm_state *s, struct bt_key *key)
     s->index.nsecondary--;
   else
     s->index.nitems--;
+  // A leaf that becomes empty is freed: take it out of the chain first.
+  if(d > 0 && s->index_pages[path.page[d]].nitems == 1){
+    uint left = bt_left(s, &path);
+    if(left){
+      s->index_pages[left].next = s->index_pages[path.page[d]].next;
+      bt_touch(s, left);
+    }
+  }
   for(;; d--){
     struct bt_page *p = &s->index_pages[path.page[d]];
     uint pos = path.pos[d];
@@ -306,6 +356,8 @@ btree_compact(struct shm_state *s)
       bt_touch(s, i);
     else
       bt_free(s, i);
+  for(uint i = 0; i < count; i++)
+    s->index_pages[level[i]].next = i + 1 < count ? level[i + 1] : 0;
   while(count > 1){
     uint parents = 0;
     for(uint i = 0; i < count; ){

@@ -352,6 +352,12 @@ make_show(struct statement *st)
       value = "not a cluster";
     shared_unlock(&s->lock);
   }
+  // How often the B-tree was walked from its root, to see what a scan costs.
+  if(strcmp(st->setting, "index_descents") == 0){
+    static char text[24];
+    format_text(text, sizeof(text), "%l", session.db->shm->index_descents);
+    value = text;
+  }
   if(value == 0)
     return fail("42704", "unrecognized configuration parameter \"%s\"",
                 st->setting);

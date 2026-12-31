@@ -123,6 +123,13 @@ scan_fetch(struct exec *x, struct plan *p)
       if(heap_scan_some(x->db, x->tx, &range, ~0UL, &p->set, &p->resume) < 0)
         return -1;
     }
+    if(p->nulls){                 // they have entries of their own
+      range.column = p->column + BT_NULLS;
+      range.lo = 0;
+      range.hi = ~0UL;
+      if(heap_scan_some(x->db, x->tx, &range, ~0UL, &p->set, &p->resume) < 0)
+        return -1;
+    }
   } else {
     if(p->span == p->nspans)
       return 0;

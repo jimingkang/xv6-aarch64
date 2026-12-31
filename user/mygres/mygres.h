@@ -69,7 +69,7 @@ typedef long int64;
 
 #define DB_MAGIC     0x4d594442U  /* MYDB */
 #define WAL_MAGIC    0x4d59574cU  /* MYWL */
-#define IDX_MAGIC    0x4d594958U  /* MYIX */
+#define IDX_MAGIC    0x4d594932U  /* MYI2: leaves are linked */
 #define SHM_MAGIC    0x4d595348U  /* MYSH */
 #define IPC_MAGIC    0x4d594950U  /* MYIP */
 #define NET_MAGIC    0x4d594e54U  /* MYNT */
@@ -222,13 +222,17 @@ struct wal_record {
 //
 //   column 0    the rows of a table: key is the row's, ptr its tid
 //   column n+1  the index on column n: key stands for the value (value_key()),
-//               sub is the row's key, which leads to the row through column 0
+//               sub is the row's key, ptr its tid
+//   column n+1+BT_NULLS  the rows where column n is NULL: key is 0
 //
-// So a row may get another tid without touching any index but the first.  Inner
-// pages have the number of a child page in ptr instead.  The column is kept in
-// the high bits of ptr.
+// Inner pages have the number of a child page in ptr instead.  The column is
+// kept in the high bits of ptr.  The leaves are linked from left to right, so
+// that a scan goes down the tree once and then from leaf to leaf.
 #define BT_FANOUT 170U
 #define BT_DEPTH  8U
+#define BT_NULLS  32U
+// The table column that a column of the tree belongs to.
+#define BT_TABLE_COLUMN(c) (((c) & (BT_NULLS - 1U)) - 1U)
 #define BT_PAGES  (HEAP_PAGES * 3U / 2U)
 // Pages are at least half full after btree_compact(), so this many always fit.
 #define BT_LIMIT  ((BT_PAGES - BT_PAGES / 32U - 8U) * (BT_FANOUT / 2U))
@@ -251,8 +255,16 @@ struct bt_page {
   uint32 nitems;
   uint32 leaf;
   uint32 checksum;
-  uint32 next_free;
+  uint32 next;                    // leaf: the one to its right; free page: the
+                                  // next free one; 0: none
   struct bt_item items[BT_FANOUT];
+};
+
+// A place in the leaves.  Good as long as the shared lock is held and the tree
+// is not changed.
+struct bt_cursor {
+  uint32 page;
+  uint32 pos;
 };
 
 struct bt_meta {                  // page 0 of an index file
@@ -261,7 +273,7 @@ struct bt_meta {                  // page 0 of an index file
   uint64 lsn;                     // the checkpoint this copy belongs to
   uint32 root;
   uint32 npages;                  // pages ever used, page 0 included
-  uint32 free;                    // chain through next_free
+  uint32 free;                    // chain through next
   uint32 nfree;
   uint64 nitems;                  // rows
   uint64 nsecondary;              // entries of the other indexes
@@ -427,6 +439,7 @@ struct shm_state {
   uint64 checkpoints;
   uint64 wal_flushes;             // commits / wal_flushes = mean group size
   uint64 compactions;             // heap pages whose rows were pushed together
+  uint64 index_descents;          // walks from the root of the B-tree to a leaf
   uint64 next_lsn;                // LSN of the next record
   uint64 checkpoint_lsn;          // value stored in the database header
   uint64 seg_start[2];            // LSN at which the segment was started
@@ -558,6 +571,7 @@ struct ipc_response {
   uint64 checkpoints;
   uint64 wal_flushes;
   uint64 compactions;
+  uint64 index_descents;
   uint64 next_lsn;
   uint64 checkpoint_lsn;
   uint32 nodes;                   // cluster: 0 if there is none
@@ -684,6 +698,9 @@ int ipc_submit(struct ipc_client *client, struct ipc_request *request,
 
 int btree_lookup(struct shm_state *s, uint32 table, uint64 key);
 int btree_next(struct shm_state *s, struct bt_key *key, uint *tid);
+void btree_seek(struct shm_state *s, struct bt_key *key, struct bt_cursor *c);
+int btree_step(struct shm_state *s, struct bt_cursor *c, struct bt_key *key,
+               uint *tid);
 void btree_put(struct shm_state *s, struct bt_key *key, uint tid);
 void btree_remove(struct shm_state *s, struct bt_key *key);
 void btree_rebuild(struct shm_state *s);
@@ -692,11 +709,11 @@ int btree_write(uint file, struct bt_meta *index, struct bt_page *pages,
 int btree_load(struct shm_state *s, uint64 lsn);
 
 void index_change(struct shm_state *s, struct table_def *t, struct db_row *old,
-                  struct db_row *new);
+                  uint old_tid, struct db_row *new, uint tid);
 int index_build(struct shm_state *s, struct table_def *t, uint column, int unique);
 void index_drop(struct shm_state *s, uint32 table, uint column);
 void index_rebuild(struct shm_state *s);
-int index_check(struct shm_state *s, struct db_row *row);
+int index_check(struct shm_state *s, struct db_row *row, uint tid);
 int index_conflict(struct shm_state *s, uint backend, struct table_def *t,
                    struct db_row *row, uint64 *needs);
 int index_lock(struct database *db, struct transaction *tx, struct table_def *t,

@@ -269,7 +269,7 @@ apply_record(struct shm_state *s, struct wal_record *w)
         undo_push(s, old, w->txid);
       }
       if(t){
-        index_change(s, t, old, op->type == OP_PUT ? new : 0);
+        index_change(s, t, old, op->old, op->type == OP_PUT ? new : 0, op->tid);
         t->last_txid = w->txid;
       }
     }
@@ -927,7 +927,7 @@ check_database(struct database *db)
     for(uint j = 0; !bad && j < s->pages[i].header.slot_count; j++){
       if(s->pages[i].slots[j].offset == 0)
         continue;
-      int n = index_check(s, row_at(s, TID(i, j)));
+      int n = index_check(s, row_at(s, TID(i, j)), TID(i, j));
       if(n < 0){
         printf("mygres: heap page %d: a row is missing in an index\n", i);
         bad++;

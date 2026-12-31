@@ -26,9 +26,11 @@ statement_table(struct statement *st, uint rel)
 
 // Values of a column for which a condition can be true, as ranges of
 // value_key(): ascending, and neither touching nor overlapping.  n == 0: none.
+// NULL is no value and has no place in the ranges, so it goes separately.
 struct range_set {
   uint n;
   struct span s[MAX_RANGES];
+  int nulls;                      // can be true where the column is NULL
 };
 
 // Is this just the column?  A cast between integer types keeps the order.
@@ -70,6 +72,7 @@ combine_ranges(struct range_set *a, struct range_set *b, int and)
 {
   static struct span all[2 * MAX_RANGES];
   uint n = 0, i = 0, j = 0;
+  a->nulls = and ? a->nulls && b->nulls : a->nulls || b->nulls;
   if(and){
     while(i < a->n && j < b->n){
       struct span *x = &a->s[i], *y = &b->s[j];
@@ -119,6 +122,11 @@ column_ranges(struct context *c, struct expr *e, int column,
   out->n = 1;
   out->s[0].lo = 0;
   out->s[0].hi = ~0UL;
+  out->nulls = 1;                 // as long as nothing is known
+  if(e && e->kind == E_IS_NULL && is_column(e->left, column)){
+    out->n = 0;                   // no value at all
+    return 0;
+  }
   if(e == 0 || e->kind != E_BINARY)
     return 0;
   if(e->op == OPERATOR_AND || e->op == OPERATOR_OR){
@@ -145,6 +153,7 @@ column_ranges(struct context *c, struct expr *e, int column,
     return 0;
   struct value v;
   uint64 key = 1;
+  out->nulls = 0;                 // a comparison with NULL is never true
   memset(&v, 0, sizeof(v));
   if(c->dry && has_column(other))
     ;                             // some value: there is no row to take it from
@@ -172,7 +181,7 @@ ranges_score(struct range_set *r)
 {
   int score = 8, points = 1;
   if(r->n == 0)
-    return 10;
+    return r->nulls ? 5 : 10;
   for(uint i = 0; i < r->n; i++){
     struct span *s = &r->s[i];
     int one = s->lo > 0 && s->hi < ~0UL ? 6 : s->lo > 0 || s->hi < ~0UL ? 4 : 0;
@@ -180,7 +189,8 @@ ranges_score(struct range_set *r)
     if(one < score)
       score = one;
   }
-  return points ? (r->n == 1 ? 8 : 7) : score;
+  score = points ? (r->n == 1 ? 8 : 7) : score;
+  return r->nulls && score > 5 ? 5 : score;
 }
 
 static struct plan *
@@ -201,6 +211,7 @@ quals_ranges(struct context *c, struct plan *p, int column, struct range_set *ou
   out->n = 1;
   out->s[0].lo = 0;
   out->s[0].hi = ~0UL;
+  out->nulls = 1;
   for(uint i = 0; i < p->nquals; i++){
     if(column_ranges(c, p->quals[i], column, &range_levels[0], 1) < 0)
       return -1;
@@ -221,6 +232,7 @@ choose_index(struct statement *st, struct context *c, struct plan *p)
   p->nspans = 1;
   p->spans[0].lo = 0;
   p->spans[0].hi = ~0UL;
+  p->nulls = 0;
   // For a later table there are no rows of the earlier ones to go by yet.
   c->dry = dry || p->rel > 0;
   for(int i = -1; i < (int)t->ncolumns; i++){
@@ -231,10 +243,13 @@ choose_index(struct statement *st, struct context *c, struct plan *p)
       c->dry = dry;
       return -1;
     }
+    if(i < 0)
+      r.nulls = 0;                // the key of a row is never NULL
     int score = ranges_score(&r);
     if(score > best){
       best = score;
       p->column = i + 1;
+      p->nulls = r.nulls;
       p->nspans = r.n;
       memmove(p->spans, r.s, r.n * sizeof(r.s[0]));
     }
@@ -255,6 +270,7 @@ plan_ranges(struct statement *st, struct context *c, struct plan *p)
   if(quals_ranges(c, p, p->rel * ROW_VALUES + column, &r) < 0)
     return -1;
   p->nspans = r.n;
+  p->nulls = p->column && r.nulls;
   memmove(p->spans, r.s, r.n * sizeof(r.s[0]));
   return 0;
 }

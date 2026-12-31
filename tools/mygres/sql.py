@@ -401,6 +401,89 @@ def compaction(a, restart):
     a.q("DROP TABLE f")
 
 
+def index_walk(a, restart):
+    """Scans follow the leaves, NULLs are in the index, and entries know where their rows are."""
+    model = {}
+    a.q("CREATE TABLE w (id int PRIMARY KEY, v int, t text)")
+    a.q("CREATE INDEX ON w (v)")
+
+    def insert(ids):
+        rows = []
+        for i in ids:
+            model[i] = None if i % 5 == 0 else i % 7
+            rows.append("(%d, %s, '%s')" % (i, "NULL" if model[i] is None else model[i], "x" * (i % 3)))
+        check("insert", a.q("INSERT INTO w VALUES " + ", ".join(rows)), [])
+
+    def verify(what):
+        ctid = {int(i): c for i, c in a.q("SELECT id, ctid FROM w")}
+        check(what + ": rows", sorted(ctid), sorted(model))
+        for where, f in (("v IS NULL", lambda v: v is None), ("v = 3", lambda v: v == 3), ("v IS NULL OR v = 3", lambda v: v in (None, 3)),
+                         ("v >= 2 AND v <= 4", lambda v: v is not None and 2 <= v <= 4), ("v > 5 OR v IS NULL OR v = 0", lambda v: v is None or v > 5 or v == 0),
+                         ("v IS NULL AND v = 3", lambda v: False), ("v IS NOT NULL AND v < 1", lambda v: v == 0)):
+            rows = a.q("SELECT id, ctid FROM w WHERE " + where)
+            check(what + ": " + where, sorted((int(i), c) for i, c in rows), sorted((i, ctid[i]) for i, v in model.items() if f(v)))
+
+    def walk(what, sql, rows):
+        descents = lambda: int(a.q("SHOW index_descents")[0][0])
+        n = descents()
+        check(what, a.q(sql), [[str(rows)]])
+        check(what + ": few walks down the tree", descents() - n < 60, True)
+
+    for lo in range(0, 3000, 50):
+        insert(range(lo, lo + 50))
+    plan = lambda where: a.q("EXPLAIN SELECT * FROM w WHERE " + where)[0][0]
+    check("plans", [plan(w) for w in ("v IS NULL", "v IS NULL OR v = 3", "v IS NOT NULL", "v IS NULL OR t = 'x'", "id IS NULL")],
+          ["Index Scan using w_v_idx on w"] * 2 + ["Seq Scan on w"] * 2 + ["Index Scan using w_pkey on w"])
+    check("no key is NULL", a.q("SELECT * FROM w WHERE id IS NULL"), [])
+    verify("new")
+    walk("all values", "SELECT count(*) FROM w WHERE v >= 0", 2400)
+    walk("all rows", "SELECT count(*) FROM w", 3000)
+
+    # Longer rows go elsewhere: the index must follow them.
+    before = a.q("SELECT ctid FROM w WHERE id = 120")
+    check("longer", a.tagged("UPDATE w SET t = '%s' WHERE id >= 100 AND id < 150" % ("y" * 300)), "UPDATE 50")
+    check("moved", a.q("SELECT ctid FROM w WHERE id = 120") != before, True)
+    verify("moved")
+    check("to NULL", a.tagged("UPDATE w SET v = NULL WHERE id >= 200 AND id < 250"), "UPDATE 50")
+    check("from NULL", a.tagged("UPDATE w SET v = 9 WHERE id >= 250 AND id < 300"), "UPDATE 50")
+    model.update({i: None for i in range(200, 250)})
+    model.update({i: 9 for i in range(250, 300)})
+    verify("NULL and back")
+
+    # Whole leaves become empty and leave the chain.
+    for lo in range(500, 2500, 50):
+        check("delete", a.tagged("DELETE FROM w WHERE id >= %d AND id < %d" % (lo, lo + 50)), "DELETE 50")
+        [model.pop(i) for i in range(lo, lo + 50)]
+    verify("with a gap")
+    walk("over the gap", "SELECT count(*) FROM w WHERE id >= 400 AND id < 2600", 200)
+    walk("values after the gap", "SELECT count(*) FROM w WHERE v >= 0", sum(v is not None for v in model.values()))
+    for lo in range(1000, 1500, 50):
+        insert(range(lo, lo + 50))
+    verify("filled again")
+
+    # IS NULL after an outer join is not a condition on the table's own rows.
+    a.q("CREATE TABLE w2 (id int PRIMARY KEY, w int)")
+    a.q("INSERT INTO w2 VALUES (1, 1), (2, NULL), (3, 99999), (4, 5)")
+    check("outer join", [a.q("SELECT w2.id FROM w2 LEFT JOIN w ON w.id = w2.w WHERE %s ORDER BY 1" % c) for c in ("w.v IS NULL", "w.id IS NULL")],
+          [[["2"], ["3"], ["4"]], [["2"], ["3"]]])
+    check("inner join", a.q("SELECT w2.id FROM w2 JOIN w ON w.id = w2.w WHERE w.v IS NULL"), [["4"]])
+    a.q("DROP TABLE w2")
+
+    a = restart()                       # the index is made again from the rows
+    verify("after a crash")
+    a = restart()                       # and now it comes from its file
+    verify("from the file")
+    walk("values from the file", "SELECT count(*) FROM w WHERE v >= 0", sum(v is not None for v in model.values()))
+    check("delete NULLs", a.tagged("DELETE FROM w WHERE v IS NULL AND id < 150"), "DELETE %d" % sum(v is None and i < 150 for i, v in model.items()))
+    [model.pop(i) for i in [i for i, v in model.items() if v is None and i < 150]]
+    verify("NULLs deleted")
+    check("drop index", (a.tagged("DROP INDEX w_v_idx"), plan("v IS NULL")), ("DROP INDEX", "Seq Scan on w"))
+    verify("without the index")
+    check("create index", (a.tagged("CREATE INDEX ON w (v)"), plan("v IS NULL")), ("CREATE INDEX", "Index Scan using w_v_idx on w"))
+    verify("with a new index")
+    a.q("DROP TABLE w")
+
+
 def index_model(a, b):
     """Random changes of a table with and without a key, against a model."""
     r, model = random.Random(3), {}

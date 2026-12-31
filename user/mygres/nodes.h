@@ -335,6 +335,7 @@ struct plan {
   int depends;                    // the ranges depend on the rows of other tables
   uint nspans;                    // ascending and apart; 0: no row can match
   struct span spans[MAX_RANGES];
+  int nulls;                      // and the rows where the column is NULL
   int first_rows;                 // whoever asks may stop early: read in pieces
 
   // What the executor keeps while the plan runs.  PostgreSQL has a second tree
