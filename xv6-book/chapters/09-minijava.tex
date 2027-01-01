@@ -1440,6 +1440,17 @@ LR 分析表的栈和递归下降的栈记的东西并不一样，这一点值�
 
 这里有一点和教科书上的编译器不同，需要先说明。教科书通常把后半部分分成几遍：先建符号表，再检查类型，再生成中间代码，最后生成目标代码。\code{mjavac} 没有分这么细。它在“查名字”那一步只处理类、字段和方法的声明，方法体里的名字和类型要等到生成指令时才查，也就是说检查类型和生成指令是在同一次遍历里完成的；它也没有中间代码，树直接变成 JVM 的指令。这样做之所以可行，是因为 JVM 是一台栈式机器，它的指令和树的形状正好对得上，第~\ref{sec:mjavac-gen-arith} 小节会看到这一点。
 
+图~\ref{fig:mjavac-codegen-calls} 把这些函数之间的调用关系画了出来，可以分三行来看。最上面一行就是 \code{main} 里的那条直线，每个函数对整个程序只做一次。中间一行对每个类、每个方法各做一遍：\code{write\_class} 对每个方法调用 \code{gen\_method}，\code{gen\_method} 把方法体交给 \code{gen\_stmt}，语句里的条件再交给 \code{gen\_cond}，表达式交给 \code{gen\_expr}。最下面一行只管写字节。名字以 \code{gen\_} 开头的函数自己都不碰文件：要写一条指令，就调用 \code{op} 或 \code{branch}，指令先存在数组 \code{code} 里；要引用一个名字，就向常量池要一个编号。因为生成指令的过程中常量池还在变长，\code{write\_class} 要等这个类所有方法的指令都生成完，才把常量池和各个方法的 \code{code} 按 class 文件规定的顺序写出去，图的右边画的就是这个顺序。
+
+后面的五步可以对着这张图来看：第 7 步只有最上面一行、\code{write\_class} 和常量池，\code{gen\_method} 还是空的；第 8 步加进 \code{gen\_stmt}、\code{gen\_expr} 和 \code{op}；\code{gen\_cond} 和 \code{branch} 要到第 10 步才出现。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.86\textwidth,keepaspectratio]{figure/mjavac-codegen-calls.pdf}
+  \caption{\code{mjavac} 后半部分的调用关系，箭头表示调用，冒号后面是 \file{mjavac.c} 里的行号。右边是 \code{write\_class} 写出的 class 文件的各个部分}
+  \label{fig:mjavac-codegen-calls}
+\end{sidewaysfigure}
+
 表~\ref{tab:mjavac-back-steps} 是五步的总览。“原文行数”一栏说的是 \file{mjavac.c} 除去空行和开头说明以后的 2298 行里，这一步的文件已经包含了多少行。
 
 \begin{table}[htbp]
@@ -1629,7 +1640,7 @@ JVM 是一台栈式机器。它的运算指令不写操作数在哪里，一律�
 13: ireturn
 \end{txtcode}
 
-JVM 的每次方法调用除了操作数栈，还有一组编了号的槽位，参数和局部变量都放在里面。这个方法里 \code{a} 是 0 号，\code{b} 是 1 号，\code{s} 是 2 号；如果是实例方法，0 号放 \code{this}，参数从 1 号排起。编译器要做的就是记住每个名字对应几号槽位，这张对应表是数组 \code{locals}，它就是 \code{mjavac} 的符号表。管这张表的函数有三个：
+JVM 的每次方法调用除了操作数栈，还有一组编了号的槽位，参数和局部变量都放在里面。这个方法里 \code{a} 是 0 号，\code{b} 是 1 号，\code{s} 是 2 号；如果是实例方法，0 号放 \code{this}，参数从 1 号排起。编译器要做的就是记住每个名字对应几号槽位，这张对应表是数组 \code{locals}，它就是 \code{mjavac} 的符号表。图~\ref{fig:mjavac-codegen-names} 的上半把源码、读到 \code{return} 时的 \code{locals} 和上面这十条指令的字节并排放在了一起。管这张表的函数有三个：
 
 \begin{itemize}
   \item \code{addlocal}（\file{mjavac.c:1214}）在声明的地方加一项，并分配下一个槽位。同一层花括号里已经有同名的变量，就报 \code{variable x is already defined}。
@@ -1658,6 +1669,14 @@ JVM 的每次方法调用除了操作数栈，还有一组编了号的槽位，�
 \end{table}
 
 方法调用的规矩和运算是同一个：先把实参依次压栈，再写一条调用指令；被调用的方法返回以后，实参已经被取走，返回值留在栈上。所以 \code{square(a)} 可以直接当作加法的一边，上面第 5 到 10 字节就是这样。\code{gen\_args}（1306）在压实参的同时检查个数和类型，\code{gen\_call}（1351）按被调用的方法选指令：静态方法用 \code{invokestatic}，实例方法用 \code{invokevirtual}，接口里的方法用 \code{invokeinterface}。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight]{figure/mjavac-codegen-names.pdf}\\[1mm]
+  \includegraphics[width=0.98\textheight]{figure/mjavac-codegen-objects.pdf}
+  \caption{上：第 9 步，\code{sumOfSquares} 的源码、槽位表 \code{locals} 和指令，以及一个名字的三种可能。下：第 11 步，\code{new} 的四步、数组元素的读和写共用的前缀，以及字符串的 \code{+}}
+  \label{fig:mjavac-codegen-names}
+\end{sidewaysfigure}
 
 字段的初值也在这一步。\code{static int total = 10;} 里的赋值不属于任何一个方法，可是指令必须放在某个方法里。\code{write\_class} 的办法是替这个类造一个名叫 \code{<clinit>} 的方法，把所有静态字段的初值放进去，虚拟机在第一次用到这个类时运行它。实例字段的初值则放进构造方法，排在调用父类的构造方法之后。这两件事都由 \code{gen\_field\_inits}（1767）完成。
 
@@ -1730,6 +1749,15 @@ JVM 的每次方法调用除了操作数栈，还有一组编了号的槽位，�
 
 \code{newlabel} 只是发一个编号；\code{place} 把“这个标号在当前地址”记进数组 \code{labelpos}；\code{branch}（1107）写下跳转指令，偏移的两个字节先填 0，同时在数组 \code{fixes} 里记一笔：哪个位置的两个字节要改，它要跳到哪个标号。整个方法的指令都生成完以后，所有标号的地址都已经知道了，\code{gen\_method}（2229）末尾的一个循环把 \code{fixes} 里的每一笔补上真正的偏移。地址 13 的 \code{goto 0} 是向后跳，它的目标在写指令之前就已经放好了，但是走的是同一套办法，这样代码里就不必区分向前跳和向后跳。
 
+图~\ref{fig:mjavac-fixes} 是这两个数组在三个时刻的样子，跟着地址 3、4 的那两个字节看最清楚。写到地址 2 的时候，三个标号里只有 \code{top} 有地址，\code{fixes} 里记下了第一笔，那两个字节是 0。循环体写完以后，\code{cont} 和 \code{end} 也都放好了（\code{cont} 是 \code{continue} 要跳到的地方，放在 \code{goto top} 的前面，所以是 13），\code{fixes} 里有了两笔，可是那两个字节仍然是 0。直到整个方法写完，回填的循环才算出 $16-2=14$，把它们改成 \code{00 0e}。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figure/mjavac-codegen-fixes.pdf}
+  \caption{编译 \code{gcd} 的过程中，\code{labelpos} 和 \code{fixes} 在三个时刻的内容。数据是给 \file{mjavac.c} 的副本加上打印语句得到的}
+  \label{fig:mjavac-fixes}
+\end{figure}
+
 有了 \code{gen\_cond}，这一步的其余内容都是把它拼起来，见表~\ref{tab:mjavac-branch-shapes}。
 
 \begin{table}[htbp]
@@ -1799,9 +1827,9 @@ class Stack {
 21: athrow               // 把它抛出去
 \end{txtcode}
 
-第 12 到 18 字节是 \code{new} 的固定写法，一共四步。\code{new} 指令只分配一块还没有初始化的内存，并把它的引用压栈；构造方法是另一条指令 \code{invokespecial} 调用的，它会把对象的引用连同实参一起取走。如果不做别的，构造方法运行完栈上就什么都没有了，而 \code{new} 表达式是要有一个值的。所以中间要先 \code{dup} 一次，把引用复制成两份：一份给构造方法用掉，剩下的一份就是表达式的值。
+第 12 到 18 字节是 \code{new} 的固定写法，一共四步。\code{new} 指令只分配一块还没有初始化的内存，并把它的引用压栈；构造方法是另一条指令 \code{invokespecial} 调用的，它会把对象的引用连同实参一起取走。如果不做别的，构造方法运行完栈上就什么都没有了，而 \code{new} 表达式是要有一个值的。所以中间要先 \code{dup} 一次，把引用复制成两份：一份给构造方法用掉，剩下的一份就是表达式的值。图~\ref{fig:mjavac-codegen-names} 下半的左边画出了这四步每一步之后的栈。
 
-\code{push} 的后半段是 \code{items[n] = v}，它的指令依次是压数组、压下标、压要存的值，最后一条 \code{iastore} 把三样东西一起取走。这里用的是 \code{gen\_lvalue\_prefix} 的完整版本：除了上一步的名字，它还认 \code{e.f} 和 \code{e[i]} 两种形状。这个函数名字里的“前缀”说的是它的分工：它只负责把对象，或者数组和下标，压到栈上，至于接下来是读还是写，由调用它的地方决定，读就接一条 \code{lv\_load}，写就先生成右边的值再接一条 \code{lv\_store}。所以 \code{a[i]} 出现在赋值号的左边还是右边，压数组和下标的那一段指令是同一段代码生成的。
+\code{push} 的后半段是 \code{items[n] = v}，它的指令依次是压数组、压下标、压要存的值，最后一条 \code{iastore} 把三样东西一起取走。这里用的是 \code{gen\_lvalue\_prefix} 的完整版本：除了上一步的名字，它还认 \code{e.f} 和 \code{e[i]} 两种形状。这个函数名字里的“前缀”说的是它的分工：它只负责把对象，或者数组和下标，压到栈上，至于接下来是读还是写，由调用它的地方决定，读就接一条 \code{lv\_load}，写就先生成右边的值再接一条 \code{lv\_store}。所以 \code{a[i]} 出现在赋值号的左边还是右边，压数组和下标的那一段指令是同一段代码生成的，图~\ref{fig:mjavac-codegen-names} 下半的右边把写 \code{items[n] = v} 和读 \code{items[n]} 放在一起，两者的前两行完全相同。
 
 字符串的 \code{+} 要多费一点事。\code{+} 的两边都是 \code{int} 时是加法，有一边是字符串时是拼接，两种情况生成的指令完全不同，可是不先知道两边的类型就没法选。麻烦在于前面说过，类型是生成指令时顺便算出来的，也就是说要知道类型就得先把指令写出去。\code{mjavac} 的办法是空跑一遍：
 
