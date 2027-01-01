@@ -1113,7 +1113,7 @@ class Calc {
 }
 \end{ccode}
 
-\code{mjavac} 处理这个文件分三步：先把文字切成词，再把词组成树，最后照着树生成字节码。本节只讲前两步。
+\code{mjavac} 处理这个文件分三步：先把文字切成词，再把词组成树，最后照着树生成字节码。本节只讲前两步，第三步留到第~\ref{sec:mjavac-codegen} 节。
 
 \subsection{词法分析：只记一个状态}
 
@@ -1403,4 +1403,500 @@ LR 分析表的栈和递归下降的栈记的东西并不一样，这一点值�
   \item 赋值、\code{++}、\code{-{}-} 只能单独成句，不能出现在表达式里面；
   \item 关键字和名字不分，所以 \code{else x = 1;} 这样的错误要到查类型时才发现；
   \item 遇到第一个错误就退出，不会跳过出错的部分接着分析。
+\end{itemize}
+
+
+\section{minijava：mjavac 怎样从树生成字节码}
+\label{sec:mjavac-codegen}
+
+上一节停在解析树上：\code{mjavac} 读完源文件以后，内存里有一批类，每个方法的方法体是一棵树。第~\ref{sec:class-file} 节是从另一头讲的，讲的是 class 文件里每个字节的含义。本节把中间这一段补上，看树是怎样变成那些字节的。这一段占了 \file{mjavac.c} 的大半（第 689 行到末尾，将近 1800 行），照着代码的先后顺序读很难抓住主线，所以本节换一个顺序：先做出一个最小的、能写出 class 文件的编译器，再一样一样往上加，一共五步。
+
+\begin{note}
+  本节的行号来自提交 \code{283b41b} 的 \file{minijava/javac/mjavac.c}。这五步不只是一种讲法，\file{minijava/steps/} 目录里真的把 \file{mjavac.c} 拆成了 11 个可以单独编译的文件：前六步是上一节的词法分析和语法分析，后五步（\file{7-classfile.c} 到 \file{11-objects.c}）就是本节的内容。文中的字节码都是用这几个程序编译 \file{minijava/steps/tests/} 里的例子，再由 JDK 的 \code{javap -c} 打印出来的；指令右边的说明是后加的。运行结果来自 JDK 的 \code{java} 和开发机上的 \code{mjvm}，两者的输出相同。
+\end{note}
+
+\subsection{从树到字节要做哪几件事}
+
+\code{main}（\file{mjavac.c:2435}）把整个过程排成了一条直线。它先调用 \code{add\_builtins} 登记内置的类，然后对每个源文件做上一节讲的词法分析和语法分析；所有文件都读完以后，对每个类调用 \code{layout}，再调用 \code{check\_implements}，最后调用 \code{write\_class} 写出一个 class 文件。表~\ref{tab:mjavac-back-parts} 列出了后半部分的几块代码各管什么。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\file{mjavac.c} 后半部分的几块代码}
+  \label{tab:mjavac-back-parts}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lrX@{}}
+    \toprule
+    代码 & 行号 & 做什么 \\
+    \midrule
+    内置类 & 689--811 & \code{Object}、\code{String}、\code{Thread} 和各种异常没有源文件，编译器要自己知道它们有哪些方法 \\
+    查名字 & 813--964 & 把类型里的类名换成指向 \code{Class} 结构的指针，查父类和接口，算出描述符 \\
+    类型的小函数 & 966--1009 & 两个类型是否相同，一个值能否赋给另一种类型的变量 \\
+    常量池 & 1011--1063 & 往常量池里加条目，同样的内容只放一次 \\
+    生成指令 & 1065--2308 & 照着树写出每个方法的字节码，同时检查类型 \\
+    写文件 & 2310--2418 & \code{write\_class}：把常量池、字段表、方法表依次写进文件 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+这里有一点和教科书上的编译器不同，需要先说明。教科书通常把后半部分分成几遍：先建符号表，再检查类型，再生成中间代码，最后生成目标代码。\code{mjavac} 没有分这么细。它在“查名字”那一步只处理类、字段和方法的声明，方法体里的名字和类型要等到生成指令时才查，也就是说检查类型和生成指令是在同一次遍历里完成的；它也没有中间代码，树直接变成 JVM 的指令。这样做之所以可行，是因为 JVM 是一台栈式机器，它的指令和树的形状正好对得上，第~\ref{sec:mjavac-gen-arith} 小节会看到这一点。
+
+表~\ref{tab:mjavac-back-steps} 是五步的总览。“原文行数”一栏说的是 \file{mjavac.c} 除去空行和开头说明以后的 2298 行里，这一步的文件已经包含了多少行。
+
+\begin{table}[htbp]
+  \centering
+  \caption{后半部分的五步}
+  \label{tab:mjavac-back-steps}
+  \small
+  \begin{tabularx}{\linewidth}{@{}rlXrl@{}}
+    \toprule
+    步 & 文件 & 这一步加了什么 & 原文行数 & 例子 \\
+    \midrule
+    7 & \file{7-classfile.c} & 写出 class 文件：常量池、字段表、方法表；方法体是空的 & 1126 & \file{Point.java} \\
+    8 & \file{8-arithmetic.c} & 第一批指令：常数、\code{+ - * / \%}、输出、\code{return} & 1308 & \file{Seven.java} \\
+    9 & \file{9-variables.c} & 局部变量、参数、字段、赋值、方法调用 & 1565 & \file{Vars.java} \\
+    10 & \file{10-branches.c} & 比较、\code{\&\&}、\code{||}、\code{!}、\code{?:}、\code{if}、三种循环、\code{break}、\code{continue} & 1832 & \file{Loops.java} \\
+    11 & \file{11-objects.c} & \code{new}、\code{this}、取字段、数组、字符串的 \code{+}、\code{super(...)}、\code{throw} & 2018 & \file{Shapes.java} \\
+    & \file{mjavac.c} & \code{switch}、\code{try}、\code{synchronized} 块 & 2298 & \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{第 7 步：先把空壳写对}
+
+第一步完全不管方法体，只求写出一个格式正确的 class 文件。这一步的例子 \file{Point.java} 里有一个接口、一个抽象类和一个有六个字段、连构造方法在内五个方法的类，所有方法体都是空的。用第 7 步的程序编译它，再让 JDK 的 \code{javap} 来读：
+
+\begin{shcode}
+build/7-classfile -d build/out tests/Point.java && javap -p -cp build/out Point
+\end{shcode}
+
+\begin{txtcode}
+Compiled from "Point.java"
+public class Point extends Base implements Drawable {
+  public int x;
+  public int y;
+  public volatile boolean seen;
+  public java.lang.String name;
+  public int[] history;
+  public Point next;
+  public Point();
+  public void draw();
+  public void reset();
+  public synchronized void moveTo(int, int, long);
+  public static void main(java.lang.String[]);
+}
+\end{txtcode}
+
+\code{javap} 能把类头、字段和方法一样不差地读出来，说明文件的骨架是对的。源文件里有三个类，所以写出了三个文件，其中最小的 \file{Drawable.class} 只有 122 个字节。这些字节各是什么意思，第~\ref{sec:class-file} 节已经逐项讲过，这里只看编译器这一侧为了写出它们需要准备的三样东西。
+
+第一样是\textbf{类型要从名字换成指针}。语法分析时，字段 \code{Point next} 的类型只是 \code{"Point"} 这几个字符。\code{layout}（\file{mjavac.c:878}）对每个类做一遍：找到父类和接口，再对每个字段、每个方法的参数和返回值调用 \code{resolve}（816），把类名换成指向 \code{Class} 结构的指针。找不到的名字在这里报 \code{unknown class}，继承关系成了环、同一个类里有两个同名的方法，也是在这里查出来的。内置的类没有源文件，\code{add\_builtins}（746）事先把它们登记成同样的 \code{Class} 结构，所以查 \code{String} 和查 \code{Point} 走的是同一条路。
+
+第二样是\textbf{描述符}。class 文件不写 \code{void moveTo(int, int, long)}，而是写成 \code{(IIJ)V}：括号里是三个参数的类型，后面是返回类型。\code{desc\_of}（942）把一个类型变成这种写法，\code{mdesc}（956）把一个方法的参数和返回值拼起来。
+
+第三样是\textbf{常量池}。class 文件里所有的名字都不直接写在用到的地方，而是集中放进常量池，用到的地方只写编号。往常量池里加东西的函数各只有一行：
+
+\begin{ccode}
+static int cp_utf8(const char *s) { return cp_utf8n(s, strlen(s)); }
+static int cp_class(const char *jn) { CPE e = {7}; e.a = cp_utf8(jn); return cp_find_or_add(e); }
+static int cp_nat(const char *n, const char *d) { CPE e = {12}; e.a = cp_utf8(n); e.b = cp_utf8(d); return cp_find_or_add(e); }
+static int cp_method(const char *c, const char *n, const char *d) { CPE e = {10}; e.a = cp_class(c); e.b = cp_nat(n, d); return cp_find_or_add(e); }
+\end{ccode}
+
+它们一层调用一层：一个方法引用由“类”和“名字加描述符”两项组成，类又指向一个字符串，所以第一次引用一个方法最多会一口气加进六项。每个函数最后都经过 \code{cp\_find\_or\_add}（1029），它先在已有的条目里找，找到就返回原来的编号，找不到才加在末尾。第~\ref{sec:class-file} 节说过“常量池的顺序就是编译器第一次用到每样东西的顺序”，原因就在这里：没有人事先安排常量池，生成指令时用到什么，什么就被加进去。
+
+这一步的程序遇到方法体里有语句的文件会直接拒绝，报 \code{step 7 cannot compile statements yet}。后面每一步也是这样：还不会编译的东西一律报错，而不是悄悄生成错的代码。
+
+\subsection{第 8 步：栈式机器和第一批指令}
+\label{sec:mjavac-gen-arith}
+
+上一节反复用 \code{1 + 2 * 3} 说明树是怎样造出来的，现在让它变成指令并且真的运行。例子 \file{Seven.java} 的第一句是 \code{System.out.println(1 + 2 * 3)}，它被编译成七条指令：
+
+\begin{txtcode}
+ 0: getstatic     #17    // 取 System.out，压到操作数栈
+ 3: iconst_1             // 压 1
+ 4: iconst_2             // 压 2
+ 5: iconst_3             // 压 3
+ 6: imul                 // 取走 2 和 3，压回 6
+ 7: iadd                 // 取走 1 和 6，压回 7
+ 8: invokevirtual #23    // 调用 println(int)，取走 System.out 和 7
+\end{txtcode}
+
+JVM 是一台栈式机器。它的运算指令不写操作数在哪里，一律从操作数栈的顶上取，算完再把结果压回去。这就给生成表达式的代码定下了唯一的规矩：先生成左边，再生成右边，最后写自己的那条运算指令。左边的指令执行完，它的值留在栈上；右边的指令执行完，它的值压在左边的值上面；这时运算指令要的两个数正好在栈顶。图~\ref{fig:mjavac-postorder} 把树、指令和每条指令执行以后的栈并排画了出来。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm, y=1mm,
+      nd/.style={box, minimum width=8mm, minimum height=7mm, font=\small\ttfamily},
+      num/.style={circle, draw=structurecolor!70!black, fill=white, inner sep=0.8pt, font=\scriptsize},
+      cell/.style={gbox, minimum width=10mm, minimum height=5.6mm, inner sep=1pt, anchor=west, font=\small\ttfamily},
+      hcell/.style={cell, draw=structurecolor!70!black, fill=structurecolor!22},
+      ins/.style={anchor=west, font=\small\ttfamily},
+      adr/.style={anchor=east, font=\small\ttfamily, text=gray!70!black}]
+    % 树
+    \node[lab] at (16,9) {树，圆圈里是写指令的次序};
+    \node[nd] (plus) at (12,0) {+};
+    \node[nd] (one) at (3,-16) {1};
+    \node[nd] (mul) at (21,-16) {*};
+    \node[nd] (two) at (13,-32) {2};
+    \node[nd] (three) at (29,-32) {3};
+    \draw[arr] (plus) -- (one);
+    \draw[arr] (plus) -- (mul);
+    \draw[arr] (mul) -- (two);
+    \draw[arr] (mul) -- (three);
+    \node[num] at (one.north west) {1};
+    \node[num] at (two.north west) {2};
+    \node[num] at (three.north west) {3};
+    \node[num] at (mul.north west) {4};
+    \node[num] at (plus.north west) {5};
+    % 指令和栈
+    \node[lab, anchor=west] at (52,9) {指令};
+    \node[lab, anchor=west] at (97,9) {这条指令执行以后的操作数栈（右边是栈顶）};
+    \def\irow#1#2#3{\node[adr] at (45,#1) {#2}; \node[ins] at (52,#1) {#3};}
+    \irow{0}{0}{getstatic System.out}
+    \irow{-7}{3}{iconst\_1}
+    \irow{-14}{4}{iconst\_2}
+    \irow{-21}{5}{iconst\_3}
+    \irow{-28}{6}{imul}
+    \irow{-35}{7}{iadd}
+    \irow{-42}{8}{invokevirtual println}
+    \node[num] at (48.5,-7) {1};
+    \node[num] at (48.5,-14) {2};
+    \node[num] at (48.5,-21) {3};
+    \node[num] at (48.5,-28) {4};
+    \node[num] at (48.5,-35) {5};
+    \node[cell] at (97,0) {out};
+    \node[cell] at (97,-7) {out};   \node[cell] at (107,-7) {1};
+    \node[cell] at (97,-14) {out};  \node[cell] at (107,-14) {1}; \node[cell] at (117,-14) {2};
+    \node[cell] at (97,-21) {out};  \node[cell] at (107,-21) {1}; \node[cell] at (117,-21) {2}; \node[cell] at (127,-21) {3};
+    \node[cell] at (97,-28) {out};  \node[cell] at (107,-28) {1}; \node[hcell] at (117,-28) {6};
+    \node[cell] at (97,-35) {out};  \node[hcell] at (107,-35) {7};
+    \node[lab, anchor=west] at (97,-42) {（空）};
+    \path (0,-47);
+  \end{tikzpicture}
+  \caption{\code{System.out.println(1 + 2 * 3)} 的树、指令和栈。每个节点先让左右两个孩子写完指令，自己的指令写在最后；深色的格子是刚算出来的结果}
+  \label{fig:mjavac-postorder}
+\end{figure}
+
+负责表达式的函数是 \code{gen\_expr1}（\file{mjavac.c:1514}），其中四则运算的那几行就是上面这条规矩：
+
+\begin{ccode}
+    t = gen_expr(e->a);                      // 先生成左边
+    u = gen_expr(e->b);                      // 再生成右边
+    if(t.k != TY_INT || u.k != TY_INT) die(e->line, "operator %s needs ints (got %s, %s)", e->name, tyname(t), tyname(u));
+    switch(e->name[0]){                      // 最后写自己的指令
+    case '+': op(0x60, -1); break;           // iadd
+    case '-': op(0x64, -1); break;           // isub
+    case '*': op(0x68, -1); break;           // imul
+    case '/': op(0x6c, -1); break;           // idiv
+    case '%': op(0x70, -1); break;           // irem
+    }
+    return mkty(TY_INT);
+\end{ccode}
+
+这几行里可以读出三件事。
+
+第一，乘法先算，并不是因为这里对 \code{*} 做了什么特别的处理。乘法在树上是加法的孩子，孩子的指令总是写在前面，所以它自然先执行。优先级的问题在上一节的 \code{parse\_binary} 里已经解决，并且记在了树的形状里；到了这一步，生成指令的代码完全不用知道有优先级这回事。
+
+第二，\code{gen\_expr} 的返回值是这个表达式的类型，用到的地方当场检查。上面第三行就是一次类型检查：两边不都是 \code{int} 就报错。前面说 \code{mjavac} 把检查类型和生成指令放在同一次遍历里，指的就是这种写法，每个 \code{case} 一边写指令，一边算出并返回类型。
+
+第三，\code{op(0x60, -1)} 的第二个参数是“这条指令让操作数栈变深了多少”。\code{iadd} 取走两个数、压回一个，所以是 $-1$。\code{adj}（1094）把这些数一路加起来，并且记下出现过的最大值。图~\ref{fig:mjavac-postorder} 里栈最深的时候有四项，这个 4 就是这样算出来的。整个方法的最大值要写进 class 文件的 \code{max\_stack}，虚拟机按它给每次调用分配空间，第~\ref{sec:class-file} 节在方法表里见过这个字段。
+
+常数用哪条指令由 \code{iconst}（1135）决定。JVM 为小的数准备了短的指令，所以它按大小分四档：$-1$ 到 5 用一个字节的 \code{iconst\_}$n$，一个字节装得下的用 \code{bipush}，两个字节装得下的用 \code{sipush}，再大就把数放进常量池，用 \code{ldc} 按编号取。\file{Seven.java} 里的 1、100、1000、70000 正好各落在一档。
+
+输出语句是这一步唯一有点讲究的语句。\code{println} 是 \code{System.out} 这个对象的方法，调用一个对象的方法时，对象要压在实参的下面。所以 \code{gen\_stmt} 处理输出语句时先写 \code{getstatic} 取出 \code{System.out}，再生成括号里的表达式，最后才写调用指令，图~\ref{fig:mjavac-postorder} 里 \code{out} 一直垫在栈底就是这个原因。表达式的类型在这里还有第二个用处：\code{println} 有好几个同名的方法，\code{gen\_stmt} 按返回的类型挑描述符，\code{int} 用 \code{(I)V}，字符串用 \code{(Ljava/lang/String;)V}。
+
+\subsection{第 9 步：名字、槽位和调用}
+
+第 8 步的程序里没有任何名字。这一步加上局部变量、参数、字段和方法调用，例子是 \file{Vars.java} 里的一个方法：
+
+\begin{ccode}[morekeywords={class,public,new}]
+  static int sumOfSquares(int a, int b) {
+    int s = square(a);
+    s = s + square(b);
+    return s;
+  }
+\end{ccode}
+
+\begin{txtcode}
+ 0: iload_0              // 读 a
+ 1: invokestatic  #19    // 调用 square(int)，取走实参，压回返回值
+ 4: istore_2             // 存进 s
+ 5: iload_2              // 读 s
+ 6: iload_1              // 读 b
+ 7: invokestatic  #19    // 调用 square(int)
+10: iadd
+11: istore_2             // 存进 s
+12: iload_2              // 读 s
+13: ireturn
+\end{txtcode}
+
+JVM 的每次方法调用除了操作数栈，还有一组编了号的槽位，参数和局部变量都放在里面。这个方法里 \code{a} 是 0 号，\code{b} 是 1 号，\code{s} 是 2 号；如果是实例方法，0 号放 \code{this}，参数从 1 号排起。编译器要做的就是记住每个名字对应几号槽位，这张对应表是数组 \code{locals}，它就是 \code{mjavac} 的符号表。管这张表的函数有三个：
+
+\begin{itemize}
+  \item \code{addlocal}（\file{mjavac.c:1214}）在声明的地方加一项，并分配下一个槽位。同一层花括号里已经有同名的变量，就报 \code{variable x is already defined}。
+  \item \code{findlocal}（1204）从表的末尾往前找，所以里层的声明先被找到，外层的同名变量被挡住。
+  \item \code{popscope}（1225）在一个块结束时把这个块里声明的变量从表的末尾去掉。
+\end{itemize}
+
+值得留意的是这张表又是一个栈：进入一个块时在末尾加，离开时从末尾去掉，原因和上一节说的一样，块是一层套一层的。
+
+一个名字不一定是局部变量。\code{gen\_lvalue\_prefix}（1388）先查 \code{locals}，查不到再沿着父类一路查字段（\code{findfield}，862），都没有才报 \code{unknown variable}。查到的结果分三种，读和写各用不同的指令，见表~\ref{tab:mjavac-lvalue}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{一个名字的三种可能，以及读它和写它用的指令}
+  \label{tab:mjavac-lvalue}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    名字是 & 读（\code{lv\_load}） & 写（\code{lv\_store}） \\
+    \midrule
+    局部变量或参数 & \code{iload}\quad\code{aload} & \code{istore}\quad\code{astore} \\
+    静态字段 & \code{getstatic} & \code{putstatic} \\
+    实例字段 & 先 \code{aload\_0} 压 \code{this}，再 \code{getfield} & 先 \code{aload\_0}，再生成右边的值，最后 \code{putfield} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+方法调用的规矩和运算是同一个：先把实参依次压栈，再写一条调用指令；被调用的方法返回以后，实参已经被取走，返回值留在栈上。所以 \code{square(a)} 可以直接当作加法的一边，上面第 5 到 10 字节就是这样。\code{gen\_args}（1306）在压实参的同时检查个数和类型，\code{gen\_call}（1351）按被调用的方法选指令：静态方法用 \code{invokestatic}，实例方法用 \code{invokevirtual}，接口里的方法用 \code{invokeinterface}。
+
+字段的初值也在这一步。\code{static int total = 10;} 里的赋值不属于任何一个方法，可是指令必须放在某个方法里。\code{write\_class} 的办法是替这个类造一个名叫 \code{<clinit>} 的方法，把所有静态字段的初值放进去，虚拟机在第一次用到这个类时运行它。实例字段的初值则放进构造方法，排在调用父类的构造方法之后。这两件事都由 \code{gen\_field\_inits}（1767）完成。
+
+\subsection{第 10 步：跳转、标号和回填}
+
+字节码里没有 \code{if} 和 \code{while}，只有“条件成立就跳到某个地址”这一种指令。这一步要把有结构的语句摊平成带跳转的指令序列，例子是 \file{Loops.java} 里求最大公约数的方法：
+
+\begin{ccode}[morekeywords={class,public,new}]
+  static int gcd(int a, int b) {
+    while (b != 0) { int t = a % b; a = b; b = t; }
+    return a;
+  }
+\end{ccode}
+
+它编译出的 18 个字节画在图~\ref{fig:mjavac-backpatch} 里，其中有两条跳转指令，各说明一件事。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm, y=1mm,
+      ins/.style={anchor=base west, font=\small\ttfamily},
+      byt/.style={anchor=base west, font=\small\ttfamily, text=gray!70!black},
+      adr/.style={anchor=base east, font=\small\ttfamily, text=gray!70!black},
+      note/.style={anchor=base west, font=\footnotesize}]
+    \node[lab, anchor=east] at (8,7) {地址};
+    \node[lab, anchor=west] at (11,7) {字节};
+    \node[lab, anchor=west] at (34,7) {指令};
+    \node[lab, anchor=west] at (66,7) {说明};
+    \def\grow#1#2#3#4#5{\node[adr] at (8,#1-1.2) {#2}; \node[byt] at (11,#1-1.2) {#3};
+      \node[ins] at (34,#1-1.2) {#4}; \node[note] at (66,#1-1.2) {#5};}
+    \fill[structurecolor!12] (-1,-13.5) rectangle (62,-8.5);
+    \fill[structurecolor!12] (-1,-63) rectangle (62,-58);
+    \grow{0}{0}{1b}{iload\_1}{\code{top} 放在这里；读 \code{b}}
+    \grow{-5.5}{1}{03}{iconst\_0}{}
+    \grow{-11}{2}{9f 00 0e}{if\_icmpeq 16}{\code{b != 0} 为假就跳到 \code{end}；偏移 $16-2=14$}
+    \grow{-16.5}{5}{1a}{iload\_0}{}
+    \grow{-22}{6}{1b}{iload\_1}{}
+    \grow{-27.5}{7}{70}{irem}{\code{a \% b}}
+    \grow{-33}{8}{3d}{istore\_2}{存进 \code{t}}
+    \grow{-38.5}{9}{1b}{iload\_1}{}
+    \grow{-44}{10}{3b}{istore\_0}{\code{a = b}}
+    \grow{-49.5}{11}{1c}{iload\_2}{}
+    \grow{-55}{12}{3c}{istore\_1}{\code{b = t}}
+    \grow{-60.5}{13}{a7 ff f3}{goto 0}{回到 \code{top}；偏移 $0-13=-13$}
+    \grow{-66}{16}{1a}{iload\_0}{\code{end} 放在这里}
+    \grow{-71.5}{17}{ac}{ireturn}{\code{return a}}
+    % 向前跳
+    \draw[arr] (-1,-11) -- (-7,-11) -- (-7,-66) -- (1,-66);
+    \node[lab, rotate=90] at (-4.2,-38.5) {向前跳：先记账，后回填};
+    % 向后跳
+    \draw[arr] (-1,-60.5) -- (-13,-60.5) -- (-13,0) -- (1,0);
+    \node[lab, rotate=90] at (-15.8,-30) {向后跳：标号已经放好};
+    \path (0,-76);
+  \end{tikzpicture}
+  \caption{\code{gcd} 的 18 个字节。两条跳转指令后面的两个字节是偏移，也就是目标地址减去这条指令自己的地址}
+  \label{fig:mjavac-backpatch}
+\end{figure}
+
+先看地址 2 的那一条。源码写的是 \code{b != 0}，指令却是 \code{if\_icmpeq}，意思是“相等就跳”，正好反过来。这是因为条件由 \code{gen\_cond(e, f)}（\file{mjavac.c:1616}）生成，它的约定是“\code{e} 为假就跳到标号 \code{f}，为真就接着往下走”。循环体紧跟在条件的后面，条件成立时不用跳，直接往下执行就进了循环体；只有条件不成立时才需要跳走，所以写进指令的总是反过来的比较。
+
+同一条指令还带出了第二件事。编译器写到地址 2 的时候，循环体还没有生成，它并不知道循环结束在地址 16。\code{mjavac} 的办法是标号加回填，由三个小函数配合完成，\code{while} 语句的代码（2106）大致是这样用它们的：
+
+\begin{ccode}
+    int top = newlabel(), cont = newlabel(), end = newlabel();   // 要三个标号，现在都还不知道在哪
+    place(top);                       // top 就是现在的地址
+    gen_cond(cond, end);              // 条件为假就跳到 end
+    ...                               // 生成循环体
+    branch(0xa7, top, 0);             // goto top
+    place(end);                       // end 就是现在的地址
+\end{ccode}
+
+\code{newlabel} 只是发一个编号；\code{place} 把“这个标号在当前地址”记进数组 \code{labelpos}；\code{branch}（1107）写下跳转指令，偏移的两个字节先填 0，同时在数组 \code{fixes} 里记一笔：哪个位置的两个字节要改，它要跳到哪个标号。整个方法的指令都生成完以后，所有标号的地址都已经知道了，\code{gen\_method}（2229）末尾的一个循环把 \code{fixes} 里的每一笔补上真正的偏移。地址 13 的 \code{goto 0} 是向后跳，它的目标在写指令之前就已经放好了，但是走的是同一套办法，这样代码里就不必区分向前跳和向后跳。
+
+有了 \code{gen\_cond}，这一步的其余内容都是把它拼起来，见表~\ref{tab:mjavac-branch-shapes}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{几种语句和运算摊平以后的样子。\code{L:} 表示把标号 \code{L} 放在这里}
+  \label{tab:mjavac-branch-shapes}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lX@{}}
+    \toprule
+    源码 & 生成的顺序 \\
+    \midrule
+    \code{if (c) A else B} & \code{gen\_cond(c, els)}；\code{A}；\code{goto end}；\code{els:}\ \code{B}；\code{end:} \\
+    \code{while (c) A} & \code{top:}\ \code{gen\_cond(c, end)}；\code{A}；\code{goto top}；\code{end:} \\
+    \code{a \&\& b} 为假就跳到 \code{f} & \code{gen\_cond(a, f)}；\code{gen\_cond(b, f)} \\
+    \code{a || b} 为假就跳到 \code{f} & \code{gen\_cond(a, nx)}；\code{goto t}；\code{nx:}\ \code{gen\_cond(b, f)}；\code{t:} \\
+    \code{!a} 为假就跳到 \code{f} & \code{gen\_cond(a, t)}；\code{goto f}；\code{t:} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\code{a \&\& b} 那一行顺便解释了 Java 的一条规定：\code{a} 为假时 \code{b} 不会被求值。这条规定在这里不需要任何专门的代码，第一个 \code{gen\_cond} 在 \code{a} 为假时已经跳走了，\code{b} 的指令根本不会被执行到。
+
+\code{break} 和 \code{continue} 需要知道自己在哪个循环里。进入循环时，\code{gen\_stmt} 往 \code{ctxs} 这个栈里压一项，里面记着两个标号，分别是 \code{break} 和 \code{continue} 该跳到的地方，离开循环时再弹掉。遇到 \code{break}，就从栈顶往下找到最近的一个循环，跳到它记的标号。这又是一个由嵌套带来的栈。
+
+\subsection{第 11 步：对象、数组和字符串}
+
+最后一步加上所有和对象有关的东西。例子 \file{Shapes.java} 里有接口、抽象类、继承、数组和字符串拼接，下面只看其中一个类的开头：
+
+\begin{ccode}[morekeywords={class,public,new,throw}]
+class Stack {
+  int[] items = new int[8];
+  int n;
+  void push(int v) {
+    if (n == items.length) throw new RuntimeException("stack is full");
+    items[n] = v;
+    n++;
+  }
+\end{ccode}
+
+这个类没有写构造方法，\code{write\_class} 替它补了一个空的。空的构造方法编译出来并不空：
+
+\begin{txtcode}
+ 0: aload_0              // this
+ 1: invokespecial #11    // 调用父类 Object 的构造方法
+ 4: aload_0              // this
+ 5: bipush        8
+ 7: newarray      int    // new int[8]
+ 9: putfield      #15    // 存进 this.items
+12: return
+\end{txtcode}
+
+前两条是调用父类的构造方法，Java 规定每个构造方法都要先做这件事；如果源码的第一句写了 \code{super(...)}，就照它给的实参去调用，没有写就调用不带参数的那一个。后面四条是上一步讲的实例字段的初值。
+
+\code{push} 的前半段是 \code{if} 和 \code{throw}：
+
+\begin{txtcode}
+ 0: aload_0
+ 1: getfield      #19    // this.n
+ 4: aload_0
+ 5: getfield      #15    // this.items
+ 8: arraylength          // items.length
+ 9: if_icmpne     22     // 不相等就跳过 throw
+12: new           #21    // 栈：对象（还没有初始化）
+15: dup                  // 栈：对象 对象
+16: ldc           #23    // 栈：对象 对象 "stack is full"
+18: invokespecial #26    // 运行构造方法，取走上面两项。栈：对象
+21: athrow               // 把它抛出去
+\end{txtcode}
+
+第 12 到 18 字节是 \code{new} 的固定写法，一共四步。\code{new} 指令只分配一块还没有初始化的内存，并把它的引用压栈；构造方法是另一条指令 \code{invokespecial} 调用的，它会把对象的引用连同实参一起取走。如果不做别的，构造方法运行完栈上就什么都没有了，而 \code{new} 表达式是要有一个值的。所以中间要先 \code{dup} 一次，把引用复制成两份：一份给构造方法用掉，剩下的一份就是表达式的值。
+
+\code{push} 的后半段是 \code{items[n] = v}，它的指令依次是压数组、压下标、压要存的值，最后一条 \code{iastore} 把三样东西一起取走。这里用的是 \code{gen\_lvalue\_prefix} 的完整版本：除了上一步的名字，它还认 \code{e.f} 和 \code{e[i]} 两种形状。这个函数名字里的“前缀”说的是它的分工：它只负责把对象，或者数组和下标，压到栈上，至于接下来是读还是写，由调用它的地方决定，读就接一条 \code{lv\_load}，写就先生成右边的值再接一条 \code{lv\_store}。所以 \code{a[i]} 出现在赋值号的左边还是右边，压数组和下标的那一段指令是同一段代码生成的。
+
+字符串的 \code{+} 要多费一点事。\code{+} 的两边都是 \code{int} 时是加法，有一边是字符串时是拼接，两种情况生成的指令完全不同，可是不先知道两边的类型就没法选。麻烦在于前面说过，类型是生成指令时顺便算出来的，也就是说要知道类型就得先把指令写出去。\code{mjavac} 的办法是空跑一遍：
+
+\begin{ccode}
+static Ty
+typeof_expr(Node *e)
+{
+  dry++;
+  Ty t = gen_expr(e);
+  dry--;
+  return t;
+}
+\end{ccode}
+
+\code{dry} 大于 0 的时候，\code{op}、\code{branch} 这些写指令的函数一进去就返回，什么都不写，而类型照常算出来并返回。知道是拼接以后，\code{gen\_concat}（\file{mjavac.c:1272}）先把连着的一串 \code{+} 摊平成一个列表，再生成 \code{new StringBuilder}，对列表里的每一项调用一次 \code{append}，最后调用 \code{toString}。\file{Shapes.java} 里的 \code{name() + "\#" + id + " area=" + area()} 有五个加数，编译出来正好是一次 \code{new}、五次 \code{append} 和一次 \code{toString}。空跑有一个代价：一长串 \code{+} 的每一层都要先空跑两边、再真的生成两边，工作量会一层层翻倍。所以 \code{gen\_expr}（1501）把算出来的类型记在树的节点上，空跑时再次走到同一个节点就直接取用。
+
+\subsection{回到 Calc.java}
+
+现在可以把上一节的例子走完了。图~\ref{fig:calc-parse-tree} 是 \file{Calc.java} 的解析树，它的两个方法编译出来是下面这些指令，用到的全是这五步里讲过的东西：
+
+\begin{txtcode}
+int add(int x)                     // return base + x;
+ 0: aload_0              // this
+ 1: getfield      #15    // this.base：名字 base 查到的是实例字段
+ 4: iload_1              // x：1 号槽位
+ 5: iadd
+ 6: ireturn
+
+static void main(String[] args)
+ 0: new           #2     // Calc c = new Calc();
+ 3: dup
+ 4: invokespecial #16    //   运行构造方法
+ 7: astore_1             //   存进 c（1 号槽位，0 号是 args）
+ 8: aload_1              // c.base = 40;  先压对象
+ 9: bipush        40     //   再压值
+11: putfield      #15    //   存进字段
+14: getstatic     #22    // System.out.println(c.add(2));  先取 System.out
+17: aload_1              //   压 c
+18: iconst_2             //   压实参 2
+19: invokevirtual #26    //   调用 add，返回值留在栈上
+22: invokevirtual #32    //   调用 println(int)
+25: return
+\end{txtcode}
+
+连同 \code{write\_class} 补上的构造方法，整个 \file{Calc.class} 是 440 个字节。用 \code{java} 或者 \code{mjvm} 运行它，输出 42。
+
+\subsection{剩下的三种语句}
+
+\file{11-objects.c} 和 \file{mjavac.c} 之间还差 280 行，是 12 个函数加上 \code{gen\_stmt} 里的几个分支。它们处理的是三种语句，见表~\ref{tab:mjavac-rest}。这三种语句没有再拆成一步，是因为它们互相牵连，拆不开。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\file{mjavac.c} 比第 11 步多出来的部分}
+  \label{tab:mjavac-rest}
+  \small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{34mm}Xl@{}}
+    \toprule
+    语句 & 做什么 & 主要的函数 \\
+    \midrule
+    \code{switch} & 把各个 \code{case} 的值排序，估算两种跳转表的大小，在 \code{tableswitch} 和 \code{lookupswitch} 里选一个 & \code{gen\_switch} \\
+    \code{try} & 往方法的异常表里加条目：从地址 A 到 B 之间抛出某一类异常，就跳到 H & \code{gen\_try} \\
+    \code{synchronized} 块 & 一对 \code{monitorenter} 和 \code{monitorexit}，再加一条接住所有异常的条目，保证出错时也能解锁 & \code{gen\_sync} \\
+    穿过后两种块的 \code{return}、\code{break}、\code{continue} & 跳走之前先解锁，先运行 \code{finally} 块 & \code{gen\_unwind} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+牵连出在表的最后一行。第 10 步为循环准备的 \code{ctxs} 栈在这里有了更大的用处：\code{try} 和 \code{synchronized} 块也往里面压一项，遇到 \code{return} 就从栈顶一路往下走，碰到哪一种块就做哪一种的清理。同步块编译出来的样子和它的异常表，第~\ref{sec:mjvm-monitor} 节已经用一个完整的例子讲过。
+
+\subsection{怎样知道每一步是对的}
+
+把一个编译器拆成几步，最容易出的毛病是拆出来的东西和原来的不一样。\file{minijava/steps/} 里的 \code{make check} 用三种对照来防这件事，它们都是程序做的，不靠人眼。
+
+第一种比的是源码。每一步的文件里，除了标明“临时”的几小块（第 7 步有 4 块，到第 11 步是 0 块），每一行都要能在 \file{mjavac.c} 里按原来的顺序找到，并且后一步要包含前一步的每一行。表~\ref{tab:mjavac-back-steps} 里“原文行数”那一栏就是这项检查数出来的。
+
+第二种比的是结果。每一步的程序对一个源文件只有两种正确的反应：拒绝它，或者写出和 \code{mjavac} 逐字节相同的 class 文件。检查时把每个例子交给全部五步，核对它恰好从该接受它的那一步起被接受，并且接受它的每一步写出的文件都和 \code{mjavac} 的相同，一共比了 38 个 class 文件。另外有 24 个带类型错误的小程序，五步全都拒绝。
+
+第三种是把写出来的 class 文件真的运行一遍，用 JDK 的 \code{java} 和仓库自己的 \code{mjvm} 各运行一次，输出要和预先存好的结果相同。那些预先存好的结果是用 JDK 自己的 \code{javac} 编译同一份源文件再运行得到的，所以这一项同时说明 \code{mjavac} 接受的这部分 Java，行为和真正的 Java 一致。
+
+\subsection{小结与限制}
+
+\begin{itemize}
+  \item \code{mjavac} 的后半部分没有分成好几遍。类、字段和方法的声明先由 \code{layout} 查一遍名字；方法体则只走一次，一边检查类型，一边写指令，\code{gen\_expr} 的返回值就是类型。
+  \item JVM 是栈式机器，生成表达式的规矩只有一条：先左边，再右边，最后写自己的指令。优先级已经记在树的形状里，这一步不用再管。
+  \item 名字和槽位的对应记在 \code{locals} 里，它是符号表，也是一个随着块的进出而伸缩的栈。
+  \item 跳转的目标常常还没有生成，所以先发标号、记下要改的位置，等整个方法写完再回填。\code{gen\_cond} 约定“为假就跳”，\code{if}、循环、\code{\&\&}、\code{||} 都由它拼出来。
+  \item \code{new} 是分配、复制引用、压实参、调用构造方法四步。字符串的 \code{+} 要先知道两边的类型，办法是不写指令地空跑一遍。
+\end{itemize}
+
+和 JDK 的 \code{javac} 相比，这个代码生成器省掉了不少东西：
+
+\begin{itemize}
+  \item 不做任何优化。\code{1 + 2 * 3} 照原样生成五条指令，在运行时才算；\code{javac} 会在编译时算出结果，只生成一条 \code{bipush 7}；
+  \item 跳转的偏移只用两个字节，局部变量的槽位号只用一个字节，所以一个方法的指令不能超过 65535 字节，槽位不能超过 256 个，超了就报错，不会改用更长的指令；
+  \item 同一个类里不能有两个同名的方法，也就是没有重载，\code{layout} 遇到就报 \code{overloading is not supported}；
+  \item 不生成 \code{StackMapTable}，所以 class 文件的版本号只能停在 49；
+  \item 和语法分析一样，遇到第一个错误就退出。
 \end{itemize}
