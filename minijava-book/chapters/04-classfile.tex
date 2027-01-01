@@ -1,0 +1,478 @@
+\chapter{class 文件的二进制结构}
+\label{sec:class-file}
+
+前两章讲了 \code{mjavac} 怎样读源码、怎样生成指令，它最后写出来的是 class 文件：每个类一个文件，由 Java 虚拟机读。C 程序编译出来的 ELF 文件可以用 \code{readelf} 一段一段拆开来看，本章对 class 文件做同样的事，把一个 510 字节的 class 文件从第一个字节看到最后一个字节。
+
+本章的例子是 \code{mjavac} 编出来的。读这个文件的一方是 \code{mjvm}，本章最后两节先看它怎样把文件装进内存，第~\ref{sec:mjvm-run-class} 章再看它怎样一条一条执行。
+
+\begin{note}
+  minijava 的源码在 \code{rpi3-java} 分支的 \file{minijava/} 目录：编译器是 \file{javac/mjavac.c}，虚拟机是 \file{jvm/mjvm.c}。本章的行号来自提交 \code{5a63001}。所有偏移和字节都来自对 \file{Demo.class} 的逐字节解析，并和 JDK 的 \code{javap -v} 的输出对照过，两者一致。
+\end{note}
+
+\section{例子}
+
+本章和第~\ref{sec:mjvm-monitor} 章用同一个类。两个线程共用一个对象 \code{buf}：一个线程跑 \code{c()} 等数据，另一个跑 \code{p()} 送数据。同步的部分留到那一章，本章只关心它编译出来的文件长什么样。
+
+\begin{ccode}[morekeywords={class,synchronized,boolean}]
+class Demo {
+  Object buf;
+  boolean empty;
+  void take() { }
+  void put() { }
+  void c() throws InterruptedException {
+    synchronized (buf) { while (empty) buf.wait(); take(); }
+  }
+  void p() {
+    synchronized (buf) { put(); buf.notify(); }
+  }
+}
+\end{ccode}
+
+\begin{shcode}
+build/mjavac -d out Demo.java     # 生成 out/Demo.class，510 字节
+xxd out/Demo.class                # 十六进制
+javap -v -cp out Demo             # 相当于 class 文件的 readelf
+\end{shcode}
+
+\section{和 ELF 对照着看}
+
+class 文件和 ELF 都是“编译器写、装载器读”的文件，但设计思路差别很大，见表~\ref{tab:class-vs-elf}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{ELF 文件和 class 文件的对照}
+  \label{tab:class-vs-elf}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXX@{}}
+    \toprule
+    & ELF（\file{/bin/echo}） & class（\file{Demo.class}） \\
+    \midrule
+    谁写 & 汇编器和链接器 & \code{mjavac}，一个类一个文件 \\
+    谁读 & 内核的 \code{exec} 和动态装载器 & 虚拟机的 \code{parse\_class} \\
+    代码是什么 & 机器指令，CPU 直接执行 & 字节码，由解释器一条条执行 \\
+    怎么找到各部分 & 头里有偏移：\code{e\_phoff}、\code{e\_shoff}，各表里再有偏移 & 没有偏移，各部分一个接一个，必须从头顺序读 \\
+    怎么引用别的东西 & 地址，或者符号表下标加重定位项 & 常量池的下标 \code{\#n} \\
+    名字存在哪 & \code{.dynstr}、\code{.strtab} & 常量池里的 \code{Utf8} 项 \\
+    字节序 & 跟着 CPU，这里是小端 & 固定大端 \\
+    装到哪个地址 & 程序头写明虚拟地址 & 文件里没有任何地址 \\
+    什么时候把名字换成地址 & 装载时重定位，或第一次调用时惰性绑定 & 第一次执行到那条指令时 \\
+    查看工具 & \code{readelf}、\code{objdump} & \code{javap -v}、\code{xxd} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+最要紧的两点：class 文件里\textbf{没有偏移也没有地址}，所有引用都是常量池的下标；class 文件里\textbf{全是名字}，类名、字段名、方法名都以字符串保存，到运行时才去找对应的东西。可以把常量池看成 ELF 里 \code{.dynsym}、\code{.dynstr} 和重定位表三样东西合在一起。
+
+\section{整个文件}
+
+这是 \file{Demo.class} 的全部 510 字节：
+
+\begin{txtcode}
+00000000: cafe babe 0000 0031 0022 0100 0444 656d  .......1."...Dem
+00000010: 6f07 0001 0100 106a 6176 612f 6c61 6e67  o......java/lang
+00000020: 2f4f 626a 6563 7407 0003 0100 0443 6f64  /Object......Cod
+00000030: 6501 000a 536f 7572 6365 4669 6c65 0100  e...SourceFile..
+00000040: 0944 656d 6f2e 6a61 7661 0100 063c 696e  .Demo.java...<in
+00000050: 6974 3e01 0003 2829 560c 0008 0009 0a00  it>...()V.......
+00000060: 0400 0a01 0003 6275 6601 0012 4c6a 6176  ......buf...Ljav
+00000070: 612f 6c61 6e67 2f4f 626a 6563 743b 0c00  a/lang/Object;..
+00000080: 0c00 0d09 0002 000e 0100 0565 6d70 7479  ...........empty
+00000090: 0100 015a 0c00 1000 1109 0002 0012 0100  ...Z............
+000000a0: 0477 6169 740c 0014 0009 0a00 0400 1501  .wait...........
+000000b0: 0004 7461 6b65 0c00 1700 090a 0002 0018  ..take..........
+000000c0: 0100 0370 7574 0c00 1a00 090a 0002 001b  ...put..........
+000000d0: 0100 066e 6f74 6966 790c 001d 0009 0a00  ...notify.......
+000000e0: 0400 1e01 0001 6301 0001 7000 2100 0200  ......c...p.!...
+000000f0: 0400 0000 0200 0100 0c00 0d00 0000 0100  ................
+00000100: 1000 1100 0000 0500 0100 0800 0900 0100  ................
+00000110: 0500 0000 1100 0100 0100 0000 052a b700  .............*..
+00000120: 0bb1 0000 0000 0001 0017 0009 0001 0005  ................
+00000130: 0000 000d 0000 0001 0000 0001 b100 0000  ................
+00000140: 0000 0100 1a00 0900 0100 0500 0000 0d00  ................
+00000150: 0000 0100 0000 01b1 0000 0000 0001 0020  ............... 
+00000160: 0009 0001 0005 0000 0043 0002 0003 0000  .........C......
+00000170: 0027 2ab4 000f 594c c22a b400 1399 000d  .'*...YL.*......
+00000180: 2ab4 000f b600 16a7 fff2 2ab6 0019 2bc3  *.........*...+.
+00000190: a700 084d 2bc3 2cbf b100 0200 0700 1e00  ...M+.,.........
+000001a0: 2100 0000 2100 2400 2100 0000 0000 0100  !...!.$.!.......
+000001b0: 2100 0900 0100 0500 0000 3900 0200 0300  !.........9.....
+000001c0: 0000 1d2a b400 0f59 4cc2 2ab6 001c 2ab4  ...*...YL.*...*.
+000001d0: 000f b600 1f2b c3a7 0008 4d2b c32c bfb1  .....+....M+.,..
+000001e0: 0002 0007 0014 0017 0000 0017 001a 0017  ................
+000001f0: 0000 0000 0001 0006 0000 0002 0007       ..............
+\end{txtcode}
+
+右边一栏能直接读出一串名字：\code{Demo}、\code{java/lang/Object}、\code{buf}、\code{wait}、\code{notify}……文件的前一半几乎全是字符串，这就是常量池。
+
+整个文件只有一种结构，各部分按固定顺序一个接一个：
+
+\begin{txtcode}
+ClassFile {
+  u4 magic;
+  u2 minor_version;   u2 major_version;
+  u2 constant_pool_count;   cp_info constant_pool[constant_pool_count - 1];
+  u2 access_flags;   u2 this_class;   u2 super_class;
+  u2 interfaces_count;   u2 interfaces[interfaces_count];
+  u2 fields_count;       field_info fields[fields_count];
+  u2 methods_count;      method_info methods[methods_count];
+  u2 attributes_count;   attribute_info attributes[attributes_count];
+}
+\end{txtcode}
+
+\code{u1}、\code{u2}、\code{u4} 是 1、2、4 字节的无符号数，\textbf{高位字节在前}（大端）。例如文件里的 \code{00 22} 是 0x22 = 34。这和 AArch64 上的小端 ELF 正好相反。
+
+每张表前面都先写一个“有几项”，后面跟着这么多项；项的长度不固定，所以不读完前一项就不知道后一项从哪里开始。表~\ref{tab:class-layout} 是 \file{Demo.class} 各部分的位置，图~\ref{fig:class-layout} 把每一部分都展开了。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\file{Demo.class} 的总体布局}
+  \label{tab:class-layout}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llrX@{}}
+    \toprule
+    部分 & 偏移 & 字节数 & 内容 \\
+    \midrule
+    文件头 & \code{0x000}--\code{0x009} & 10 & magic、版本号、常量池项数 \\
+    常量池 & \code{0x00a}--\code{0x0ea} & 225 & 33 项：所有名字，以及对类、字段、方法的引用 \\
+    类信息 & \code{0x0eb}--\code{0x0f2} & 8 & 访问标志、本类、父类、接口数 \\
+    字段表 & \code{0x0f3}--\code{0x104} & 18 & 2 个字段：\code{buf}、\code{empty} \\
+    方法表 & \code{0x105}--\code{0x1f3} & 239 & 5 个方法，每个带一段字节码 \\
+    类的属性 & \code{0x1f4}--\code{0x1fd} & 10 & 源文件名 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[p]
+  \centering
+  \includegraphics[height=0.93\textheight,keepaspectratio]{figure/demo-class-layout.pdf}
+  \caption{\file{Demo.class} 的文件布局。右边的箭头是其他部分对常量池的引用，左边的虚线箭头是常量池内部的引用}
+  \label{fig:class-layout}
+\end{figure}
+
+\section{文件头：10 字节}
+
+\begin{txtcode}
+0x000  ca fe ba be    magic                 固定值 0xCAFEBABE
+0x004  00 00          minor_version         0
+0x006  00 31          major_version         49，即 Java 5
+0x008  00 22          constant_pool_count   34
+\end{txtcode}
+
+\begin{itemize}
+  \item \textbf{magic} 的作用和 ELF 开头的 \code{7f 45 4c 46} 一样，用来认出文件类型。\code{mjvm} 读到的不是 \code{0xCAFEBABE} 就直接报错。
+  \item \textbf{版本号} 49 是 \code{mjavac} 有意选的。较新的版本（Java 7 的 51 起）要求每个方法带一张 \code{StackMapTable} 供验证器用；选 49 就不必生成它，而 HotSpot 仍然能加载这样的文件。
+  \item \textbf{constant\_pool\_count} 是 34，但常量池只有 33 项：下标从 1 开始，0 留作“没有”的意思。
+\end{itemize}
+
+\section{常量池：225 字节，33 项}
+
+常量池的每一项以一个字节的类型开头。\file{Demo.class} 只用到五种，见表~\ref{tab:class-cp-tags}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\file{Demo.class} 用到的常量池类型}
+  \label{tab:class-cp-tags}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lllX@{}}
+    \toprule
+    类型字节 & 名字 & 后面跟着 & 含义 \\
+    \midrule
+    \code{01} & \code{Utf8} & \code{u2} 长度，然后是这么多字节 & 一个字符串 \\
+    \code{07} & \code{Class} & \code{u2} 下标 & 一个类，下标指向它的名字 \\
+    \code{0c} & \code{NameAndType} & \code{u2} 名字，\code{u2} 描述符 & “名字 + 类型”一对 \\
+    \code{09} & \code{Fieldref} & \code{u2} 类，\code{u2} 名字和类型 & 某个类的某个字段 \\
+    \code{0a} & \code{Methodref} & \code{u2} 类，\code{u2} 名字和类型 & 某个类的某个方法 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+下面是全部 33 项。第二列是文件偏移，第三列是原始字节（字符串的内容省略），最右边是把下标一层层换成名字之后的结果。
+
+\begin{txtcode}
+ #1  0x00a  01 0004 ...     Utf8         "Demo"
+ #2  0x011  07 0001         Class        #1         Demo
+ #3  0x014  01 0010 ...     Utf8         "java/lang/Object"
+ #4  0x027  07 0003         Class        #3         java/lang/Object
+ #5  0x02a  01 0004 ...     Utf8         "Code"
+ #6  0x031  01 000a ...     Utf8         "SourceFile"
+ #7  0x03e  01 0009 ...     Utf8         "Demo.java"
+ #8  0x04a  01 0006 ...     Utf8         "<init>"
+ #9  0x053  01 0003 ...     Utf8         "()V"
+#10  0x059  0c 0008 0009    NameAndType  #8  #9     <init>:()V
+#11  0x05e  0a 0004 000a    Methodref    #4  #10    java/lang/Object.<init>:()V
+#12  0x063  01 0003 ...     Utf8         "buf"
+#13  0x069  01 0012 ...     Utf8         "Ljava/lang/Object;"
+#14  0x07e  0c 000c 000d    NameAndType  #12 #13    buf:Ljava/lang/Object;
+#15  0x083  09 0002 000e    Fieldref     #2  #14    Demo.buf:Ljava/lang/Object;
+#16  0x088  01 0005 ...     Utf8         "empty"
+#17  0x090  01 0001 ...     Utf8         "Z"
+#18  0x094  0c 0010 0011    NameAndType  #16 #17    empty:Z
+#19  0x099  09 0002 0012    Fieldref     #2  #18    Demo.empty:Z
+#20  0x09e  01 0004 ...     Utf8         "wait"
+#21  0x0a5  0c 0014 0009    NameAndType  #20 #9     wait:()V
+#22  0x0aa  0a 0004 0015    Methodref    #4  #21    java/lang/Object.wait:()V
+#23  0x0af  01 0004 ...     Utf8         "take"
+#24  0x0b6  0c 0017 0009    NameAndType  #23 #9     take:()V
+#25  0x0bb  0a 0002 0018    Methodref    #2  #24    Demo.take:()V
+#26  0x0c0  01 0003 ...     Utf8         "put"
+#27  0x0c6  0c 001a 0009    NameAndType  #26 #9     put:()V
+#28  0x0cb  0a 0002 001b    Methodref    #2  #27    Demo.put:()V
+#29  0x0d0  01 0006 ...     Utf8         "notify"
+#30  0x0d9  0c 001d 0009    NameAndType  #29 #9     notify:()V
+#31  0x0de  0a 0004 001e    Methodref    #4  #30    java/lang/Object.notify:()V
+#32  0x0e3  01 0001 ...     Utf8         "c"
+#33  0x0e7  01 0001 ...     Utf8         "p"
+\end{txtcode}
+
+\paragraph{读一项.} 以 \code{\#15} 为例，它在偏移 \code{0x083}，五个字节 \code{09 00 02 00 0e}：
+
+\begin{itemize}
+  \item \code{09}：这是一个 \code{Fieldref}；
+  \item \code{00 02}：字段所在的类是 \code{\#2}。\code{\#2} 是 \code{Class}，它又指向 \code{\#1}，即字符串 \code{Demo}；
+  \item \code{00 0e}：名字和类型是 \code{\#14}。\code{\#14} 是 \code{NameAndType}，指向 \code{\#12}（\code{buf}）和 \code{\#13}（\code{Ljava/lang/Object;}）。
+\end{itemize}
+
+合起来就是“\code{Demo} 类里名叫 \code{buf}、类型是 \code{Object} 的那个字段”。字节码里的 \code{getfield \#15} 只带这个下标。一个引用要查三层才到字符串，好处是字符串不重复存：\code{\#9} 的 \code{()V} 被五个 \code{NameAndType} 和五个方法共用，\code{\#2} 被四个引用和 \code{this\_class} 共用。
+
+\paragraph{描述符.} 类型在 class 文件里写成很短的字符串，叫描述符，见表~\ref{tab:class-desc}。类名里的点写成斜线，所以是 \code{java/lang/Object}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{描述符的写法}
+  \label{tab:class-desc}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    描述符 & Java 里的类型 & 说明 \\
+    \midrule
+    \code{Z}、\code{I}、\code{J} & \code{boolean}、\code{int}、\code{long} & 基本类型各用一个字母 \\
+    \code{Ljava/lang/Object;} & \code{Object} & 对象类型：\code{L} 开头，分号结尾 \\
+    \code{[I} & \code{int[]} & 数组：前面加一个 \code{[} \\
+    \code{()V} & \code{void f()} & 方法：括号里是参数，括号后是返回类型，\code{V} 是 \code{void} \\
+    \code{(ILjava/lang/String;)Z} & \code{boolean f(int, String)} & 参数一个挨一个写，中间没有分隔符 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{为什么是这个顺序.} 常量池的顺序就是编译器第一次用到每样东西的顺序。写文件的函数是 \code{write\_class}（\file{mjavac.c:2311}），它依次做四件事：
+
+\begin{enumerate}
+  \item 登记本类（\code{\#1}、\code{\#2}）和父类（\code{\#3}、\code{\#4}），再登记两个属性名和源文件名（\code{\#5} 到 \code{\#7}）；
+  \item 逐个生成方法的代码。构造函数里调父类的 \code{<init>}，带来 \code{\#8} 到 \code{\#11}；
+  \item \code{c()} 里依次用到 \code{buf}、\code{empty}、\code{wait}、\code{take}，是 \code{\#12} 到 \code{\#25}；\code{p()} 里新用到 \code{put} 和 \code{notify}，是 \code{\#26} 到 \code{\#31}；
+  \item 最后登记字段名和方法名，其中只有 \code{c} 和 \code{p} 还没出现过，成了 \code{\#32} 和 \code{\#33}。
+\end{enumerate}
+
+\section{类信息：8 字节}
+
+\begin{txtcode}
+0x0eb  00 21    access_flags       0x0021 = ACC_PUBLIC | ACC_SUPER
+0x0ed  00 02    this_class         #2 -> Demo
+0x0ef  00 04    super_class        #4 -> java/lang/Object
+0x0f1  00 00    interfaces_count   0
+\end{txtcode}
+
+这个类叫什么、父类是谁，都只是常量池下标。源码里没有写 \code{extends}，编译器替它补上了 \code{java/lang/Object}。访问标志是按位的，本章出现的几个见表~\ref{tab:class-acc}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{本章出现的访问标志}
+  \label{tab:class-acc}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llX@{}}
+    \toprule
+    值 & 名字 & 含义 \\
+    \midrule
+    \code{0x0001} & \code{ACC\_PUBLIC} & 公开。\code{mjavac} 不区分访问权限，类、字段、方法一律标成公开 \\
+    \code{0x0008} & \code{ACC\_STATIC} & 静态的字段或方法 \\
+    \code{0x0020} & \code{ACC\_SUPER}（类） & 历史遗留的标志，现在的编译器都会置上 \\
+    \code{0x0020} & \code{ACC\_SYNCHRONIZED}（方法） & 同步方法。和上一行是同一个比特，放在类上和放在方法上意思不同 \\
+    \code{0x0040} & \code{ACC\_VOLATILE} & \code{volatile} 字段 \\
+    \code{0x0400} & \code{ACC\_ABSTRACT} & 抽象类或抽象方法 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{字段表：18 字节}
+
+\begin{txtcode}
+0x0f3  00 02                      fields_count = 2
+0x0f5  00 01  00 0c  00 0d  00 00   [0] public  名字 #12 buf    类型 #13 Ljava/lang/Object;
+0x0fd  00 01  00 10  00 11  00 00   [1] public  名字 #16 empty  类型 #17 Z
+\end{txtcode}
+
+每个字段四个 \code{u2}：访问标志、名字、描述符、属性个数。这里属性个数都是 0，所以每项正好 8 字节。
+
+字段表里\textbf{没有偏移}：文件不规定 \code{buf} 放在对象的第几个字节。这要等虚拟机装载这个类时自己排，见第~\ref{sec:class-load} 节。ELF 正相反，变量的地址在链接时就定死了。
+
+\section{方法表：239 字节}
+
+方法表先是个数 5，然后是五个方法：编译器补上的构造函数 \code{<init>}，以及 \code{take}、\code{put}、\code{c}、\code{p}。每个方法的开头和字段一样是四个 \code{u2}，不同的是它带一个名叫 \code{Code} 的属性，字节码就放在这个属性里。
+
+属性是 class 文件里通用的“扩展口”：先是名字（常量池下标），再是 \code{u4} 长度，然后是这么多字节的内容。不认识的属性可以按长度整个跳过。这一点很像 ELF 的节：不认识的节可以不管。
+
+下面是 \code{c()} 的全部 81 字节，从 \code{0x15c} 到 \code{0x1ac}。
+
+\begin{txtcode}
+0x15c  00 01          access_flags           ACC_PUBLIC
+0x15e  00 20          name_index             #32 -> "c"
+0x160  00 09          descriptor_index       #9  -> "()V"
+0x162  00 01          attributes_count       1
+0x164  00 05          attribute_name_index   #5  -> "Code"
+0x166  00 00 00 43    attribute_length       67
+0x16a  00 02          max_stack              2
+0x16c  00 03          max_locals             3
+0x16e  00 00 00 27    code_length            39
+0x172  2a              0: aload_0
+0x173  b4 00 0f        1: getfield      #15     Demo.buf
+0x176  59              4: dup
+0x177  4c              5: astore_1
+0x178  c2              6: monitorenter
+0x179  2a              7: aload_0
+0x17a  b4 00 13        8: getfield      #19     Demo.empty
+0x17d  99 00 0d       11: ifeq          24
+0x180  2a             14: aload_0
+0x181  b4 00 0f       15: getfield      #15     Demo.buf
+0x184  b6 00 16       18: invokevirtual #22     Object.wait()
+0x187  a7 ff f2       21: goto          7
+0x18a  2a             24: aload_0
+0x18b  b6 00 19       25: invokevirtual #25     Demo.take()
+0x18e  2b             28: aload_1
+0x18f  c3             29: monitorexit
+0x190  a7 00 08       30: goto          38
+0x193  4d             33: astore_2
+0x194  2b             34: aload_1
+0x195  c3             35: monitorexit
+0x196  2c             36: aload_2
+0x197  bf             37: athrow
+0x198  b1             38: return
+0x199  00 02          exception_table_length 2
+0x19b  00 07 00 1e 00 21 00 00    from 7  to 30  target 33  catch_type 0
+0x1a3  00 21 00 24 00 21 00 00    from 33 to 36  target 33  catch_type 0
+0x1ab  00 00          attributes_count       0
+\end{txtcode}
+
+几处细节：
+
+\begin{itemize}
+  \item \textbf{\code{max\_stack} 和 \code{max\_locals}。} 编译器替虚拟机算好了这个方法最多用几格操作数栈、几格局部变量。虚拟机进入方法时按这两个数一次分配好栈帧，执行时不必再检查。这里局部变量有 3 格：\code{this}、存起来的锁对象、出异常时暂存的异常对象。
+  \item \textbf{指令长度不固定。} 操作码是一个字节，后面的操作数有的没有（\code{2a}），有的两个字节（\code{b4 00 0f}）。左边第三列的数字是指令在方法内的位置，从 0 开始数，后面都用它来指代指令。
+  \item \textbf{操作数是常量池下标。} \code{b4 00 0f} 是 \code{getfield \#15}，\code{b6 00 16} 是 \code{invokevirtual \#22}。指令里没有字段的偏移，也没有方法的地址。
+  \item \textbf{跳转是相对的。} \code{a7 ff f2} 是 \code{goto}，操作数 \code{0xfff2} 是有符号数 $-14$，相对这条指令自己的位置 21，所以跳到 7。\code{99 00 0d} 是 \code{ifeq}，$11 + 13 = 24$。这和 AArch64 的 \code{b} 指令用相对偏移是一个道理：代码放在哪里都能用。
+  \item \textbf{异常表。} 每项四个 \code{u2}：从哪到哪的指令出了异常、跳到哪、捕获哪种异常。\code{catch\_type} 是 0 表示什么异常都接。它的用处在第~\ref{sec:mjvm-monitor} 章讲。
+  \item \textbf{锁在哪。} \code{synchronized} 在整个文件里只留下三个字节：\code{0x178} 的 \code{c2}（\code{monitorenter}），以及 \code{0x18f} 和 \code{0x195} 的两个 \code{c3}（\code{monitorexit}）。
+\end{itemize}
+
+其余四个方法形状相同。\code{take} 和 \code{put} 的方法体是空的，代码只有一个字节 \code{b1}（\code{return}）。构造函数的代码是五个字节 \code{2a b7 00 0b b1}：把 \code{this} 压栈，调 \code{\#11}（\code{Object} 的构造函数），返回。
+
+\section{类的属性：10 字节}
+
+\begin{txtcode}
+0x1f4  00 01                 attributes_count = 1
+0x1f6  00 06  00 00 00 02    属性名 #6 "SourceFile"，长度 2
+0x1fc  00 07                 #7 -> "Demo.java"
+\end{txtcode}
+
+文件到 \code{0x1fe} 结束，一共 510 字节，没有任何填充和对齐。
+
+和 \code{javac} 编出来的文件相比，\code{mjavac} 省掉了几样东西：
+
+\begin{itemize}
+  \item 没有 \code{LineNumberTable}，所以异常的栈回溯里只有字节码位置，没有源码行号；
+  \item 没有 \code{StackMapTable}，因为版本号选了 49；
+  \item \code{c()} 声明了 \code{throws InterruptedException}，但文件里没有对应的 \code{Exceptions} 属性。这个属性只给编译器检查用，虚拟机运行时不看它。
+\end{itemize}
+
+\section{虚拟机怎么读这个文件}
+\label{sec:class-load}
+
+第一次用到 \code{Demo} 类时，\code{mjvm} 走 \code{load\_class}（\file{mjvm.c:1571}），分三步。
+
+\paragraph{读进内存.} 类名加上 \code{.class} 拼成路径，\code{plat\_read\_file} 用 \code{open}、\code{fstat}、\code{read} 把整个文件读进一块 \code{sbrk} 来的内存。class 文件不像 ELF 那样按段映射，就是整个读进来。
+
+\paragraph{顺序解析.} \code{parse\_class}（\file{mjvm.c:850}）从头读到尾，顺序和文件结构完全一样。读数用三个小函数，大端：
+
+\begin{ccode}
+static uint16_t u2(Reader *r)
+{ need(r, 2); uint16_t v = (r->p[0] << 8) | r->p[1]; r->p += 2; return v; }
+\end{ccode}
+
+常量池读成一个数组，每项保留类型和两个下标，另外留一个空位给以后用：
+
+\begin{ccode}
+typedef struct CPEntry {
+  uint8_t tag;
+  uint16_t a, b;
+  union { int32_t i; int64_t j; char *s; } v;
+  void *resolved;                 // Class*, Field*, Method*, String Object*
+} CPEntry;
+\end{ccode}
+
+读到方法的 \code{Code} 属性时，字节码并不复制：
+
+\begin{ccode}
+if(strcmp(an, "Code") == 0){
+  m->max_stack = u2(&r);
+  m->max_locals = u2(&r);
+  m->code_len = u4(&r);
+  need(&r, m->code_len);
+  m->code = r.p;                 // 直接指向文件缓冲区里的那 39 个字节
+  r.p += m->code_len;
+  ...
+}
+\end{ccode}
+
+\code{m->code} 直接指向刚才读进来的缓冲区。对 \code{c()} 来说，它指向缓冲区的第 \code{0x172} 字节。解释器以后就从这里一个字节一个字节地取指令。这和 \code{exec} 把 ELF 的代码段放进内存后直接执行是一回事，只是执行者从 CPU 换成了解释器。不认识的属性按长度跳过（\code{r.p = next}）。
+
+\paragraph{链接.} \code{link\_class}（\file{mjvm.c:967}）做 class 文件没有做的事：
+
+\begin{itemize}
+  \item 装载父类 \code{java/lang/Object}；
+  \item \textbf{给字段排位置}。实例字段的编号接在父类的后面：\code{Object} 没有字段，所以 \code{buf} 是 0 号、\code{empty} 是 1 号。对象在内存里是 16 字节的对象头（类指针和锁字）后面跟着每个字段 8 字节，于是 \code{buf} 在对象的第 16 字节，\code{empty} 在第 24 字节；
+  \item 建虚函数表：先抄父类的，名字和描述符都相同的方法覆盖原来的位置，其余的接在后面。
+\end{itemize}
+
+\section{第一次执行时才把名字换成指针}
+
+装载之后，常量池里的 \code{\#15} 仍然只是“\code{Demo.buf:Ljava/lang/Object;}”这几个名字。真正去找字段，要等到解释器第一次执行 \code{getfield \#15}：
+
+\begin{ccode}
+case 0xb4: {                                  // getfield
+  Field *f = resolve_field(t, cls, U2());
+  Object *o = POPA();
+  NULLCHK(o);
+  Slot *p = &FIELDS(o)[f->index];
+  ...
+}
+
+static Field *
+resolve_field(Thread *t, Class *c, int idx)
+{
+  CPEntry *e = &c->cp[idx];
+  Field *f = __atomic_load_n((Field **)&e->resolved, __ATOMIC_ACQUIRE);
+  if(f) return f;
+  Class *k = resolve_class(t, c, e->a);
+  char *name, *desc;
+  nat(c, idx, &name, &desc);
+  f = find_field(k, name, desc);
+  if(!f) fatal("java.lang.NoSuchFieldError: ", name);
+  __atomic_store_n((Field **)&e->resolved, f, __ATOMIC_RELEASE);
+  return f;
+}
+\end{ccode}
+
+\code{U2()} 从字节码里取出两个字节 \code{00 0f}，得到下标 15。第一次来时 \code{resolved} 是空的：按类名找到类（必要时装载它），再按名字和描述符在这个类和它的父类里找字段，把找到的 \code{Field} 指针存回常量池这一项。第二次再执行到这里，直接用存好的指针。方法引用（\code{resolve\_method}）也是同样的做法。
+
+这和 ELF 动态链接里的惰性绑定是同一个思路：ELF 里 \code{strlen} 第一次被调用时才去查符号，把地址填进 GOT；这里字段第一次被访问时才去查名字，把指针填进常量池。区别在于 ELF 的名字只剩下外部符号，而 class 文件连自己类里的字段和方法也都用名字引用。
+
+这带来 Java 的一个特点：一个类重新编译后，只要字段名和方法名没变，用到它的其他类不必重新编译，因为别的类里存的只是名字。代价是每个引用在第一次使用时都要做一次字符串查找。
+
+\section{小结}
+
+\begin{itemize}
+  \item class 文件是一个顺序结构：文件头、常量池、类信息、字段、方法、属性，中间没有偏移表，必须从头读。
+  \item 常量池占了将近一半的字节。它既是字符串表，又是符号表：类、字段、方法都通过它用名字引用。
+  \item 字节码放在方法的 \code{Code} 属性里，操作数是常量池下标，跳转用相对位置。
+  \item 文件里没有地址，也没有字段在对象里的位置。这些由虚拟机在装载时安排，名字在第一次执行时才换成指针。
+  \item \code{synchronized} 在文件里是三个字节的指令加两项异常表。第~\ref{sec:mjvm-monitor} 章讲虚拟机执行这三个字节时做了什么。
+\end{itemize}

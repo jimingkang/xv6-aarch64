@@ -1,0 +1,199 @@
+\chapter{从源码到运行：全书概览}
+\label{chap:overview}
+
+本章先不讲任何细节，只把一个小程序从源码到输出完整地走一遍，看清楚路上有哪几站、每一站由哪段代码负责。后面五章各讲其中的一站。
+
+\begin{note}
+  本章的命令和输出是在开发机（macOS）上实际运行得到的，用的是 \file{minijava/steps/} 里的 \file{Makefile} 编出来的 \file{build/mjavac} 和 \file{build/mjvm-host}。在 xv6 上构建和运行的命令抄自 \file{minijava/README.md}，写本章时没有重跑。
+\end{note}
+
+\section{两个程序}
+
+minijava 由两个互不依赖的程序组成，它们之间只通过 class 文件打交道，见图~\ref{fig:overview-pipeline}。
+
+\begin{itemize}
+  \item \code{mjavac} 是编译器。它读 \file{.java} 源文件，为里面的每个类写出一个 \file{.class} 文件。它是一个普通的命令行程序，在开发机上运行。
+  \item \code{mjvm} 是虚拟机。它读 \file{.class} 文件，把里面的字节码一条一条解释执行。同一份 \file{mjvm.c} 可以编成两个程序：一个运行在 xv6 上，一个运行在开发机上，两者只差几十行和操作系统打交道的代码。
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm, y=1mm]
+    \node[gbox, minimum width=24mm] (src) at (0,0) {\file{Calc.java}\\源文件};
+    \node[hbox, minimum width=24mm] (mjavac) at (38,0) {\code{mjavac}\\第 2、3 章};
+    \node[gbox, minimum width=24mm] (cls) at (76,0) {\file{Calc.class}\\第 4 章};
+    \node[hbox, minimum width=24mm] (mjvm) at (114,0) {\code{mjvm}\\第 5、6 章};
+    \node[box, minimum width=24mm] (javac) at (38,-18) {JDK 的 \code{javac}};
+    \node[box, minimum width=24mm] (java) at (114,-18) {JDK 的 \code{java}};
+    \draw[arr] (src) -- (mjavac);
+    \draw[arr] (mjavac) -- (cls);
+    \draw[arr] (cls) -- (mjvm);
+    \draw[darr] (src) |- (javac);
+    \draw[darr] (javac) -| (cls);
+    \draw[darr] (cls.south east) -- (java.north west);
+    \node[lab] at (132,0) [anchor=west] {输出 42};
+    \node[lab] at (132,-18) [anchor=west] {输出 42};
+  \end{tikzpicture}
+  \caption{minijava 的两个程序和它们之间的 class 文件。虚线是用 JDK 做对照的两条路：JDK 编出的文件交给 \code{mjvm} 运行，\code{mjavac} 编出的文件交给 JDK 运行}
+  \label{fig:overview-pipeline}
+\end{figure}
+
+中间的 class 文件是标准格式，这一点对全书很重要。正因为格式是标准的，两个程序可以分开来检验：\code{mjavac} 写出的文件对不对，可以让 JDK 的 \code{javap} 和 \code{java} 来读；\code{mjvm} 执行得对不对，可以让它去运行 JDK 的 \code{javac} 编出来的文件，再和 \code{java} 的输出比较。书里的大部分数据就是这样对照出来的。
+
+\section{一个程序走一遍}
+
+全书的例子是下面这个 9 行的程序。它有一个字段、一个做加法的方法和一个 \code{main}。
+
+\begin{ccode}[morekeywords={class,public,new}]
+class Calc {
+  int base;
+  int add(int x) { return base + x; }
+  public static void main(String[] args) {
+    Calc c = new Calc();
+    c.base = 40;
+    System.out.println(c.add(2));
+  }
+}
+\end{ccode}
+
+先用 \code{mjavac} 编译它。\code{-d} 后面是放 class 文件的目录，这个目录要事先建好。
+
+\begin{shcode}
+mkdir -p out
+build/mjavac -d out tests/Calc.java
+\end{shcode}
+
+编译器什么都不打印，\file{out/} 里多了一个 440 字节的 \file{Calc.class}。用 \code{xxd} 看它开头的 32 个字节：
+
+\begin{txtcode}
+00000000: cafe babe 0000 0031 0023 0100 0443 616c  .......1.#...Cal
+00000010: 6307 0001 0100 106a 6176 612f 6c61 6e67  c......java/lang
+\end{txtcode}
+
+前四个字节 \code{ca fe ba be} 是 class 文件的标志，后面能认出 \code{Calc} 和 \code{java/lang} 这些名字。让 JDK 的 \code{javap} 来读这个文件，它能把类、字段和三个方法都认出来，其中构造方法 \code{Calc()} 源码里没有写，是编译器补上的：
+
+\begin{txtcode}
+Compiled from "Calc.java"
+public class Calc {
+  public int base;
+  public Calc();
+  public int add(int);
+  public static void main(java.lang.String[]);
+}
+\end{txtcode}
+
+接着用 \code{mjvm} 运行它。\code{-cp} 后面是找 class 文件的目录，最后是带 \code{main} 的那个类的名字。加上 \code{-v} 可以看到虚拟机做了什么：
+
+\begin{shcode}
+build/mjvm-host -v -cp out Calc
+\end{shcode}
+
+\begin{txtcode}
+[mjvm] loaded Calc from out/Calc.class (3 methods, 1 fields, cp 35)
+42
+[mjvm] main: exits
+[mjvm] exit: 21 bytecodes, 1 threads, 536 KB heap, contended-thin=0 inflations=0 parks=0 waits=0, 0 ms
+\end{txtcode}
+
+第一行说它从文件里装入了 \code{Calc} 这个类，里面有 3 个方法、1 个字段，常量池有 35 项。第二行的 42 是程序自己的输出。最后一行是统计：这次运行一共执行了 21 条字节码，只有一个线程，没有发生过抢锁。同一个 \file{Calc.class} 交给 JDK 的 \code{java -cp out Calc} 运行，输出同样是 42。
+
+\section{路上的几站}
+
+从 \file{Calc.java} 的第一个字符到屏幕上的 42，中间经过的几站列在表~\ref{tab:overview-stations} 里。前三站在编译器里，后四站在虚拟机里，class 文件夹在中间。
+
+\begin{table}[htbp]
+  \centering
+  \caption{一个程序从源码到输出经过的几站}
+  \label{tab:overview-stations}
+  \small
+  \begin{tabularx}{\linewidth}{@{}llXl@{}}
+    \toprule
+    站 & 谁做 & 做什么 & 在哪一章 \\
+    \midrule
+    词法分析 & \code{mjavac} & 把字符切成词，\file{Calc.java} 被切成 60 个词 & 第~\ref{sec:mjavac-parse} 章 \\
+    语法分析 & \code{mjavac} & 把词组成树，每个方法体是一棵树 & 第~\ref{sec:mjavac-parse} 章 \\
+    生成字节码 & \code{mjavac} & 照着树写出每个方法的指令，同时检查类型 & 第~\ref{sec:mjavac-codegen} 章 \\
+    class 文件 & 两边的约定 & 常量池、字段表、方法表，指令放在方法的 \code{Code} 属性里 & 第~\ref{sec:class-file} 章 \\
+    装入和链接 & \code{mjvm} & 读文件，解析成 C 结构体，给字段编号，建虚表 & 第~\ref{sec:mjvm-run-class} 章 \\
+    解释执行 & \code{mjvm} & 一条一条取出字节码，在操作数栈上计算 & 第~\ref{sec:mjvm-run-class} 章 \\
+    锁和线程 & \code{mjvm} & \code{synchronized}、\code{wait}、\code{notify} 的实现 & 第~\ref{sec:mjvm-monitor} 章 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+这几站里有一个反复出现的东西，就是栈。语法分析用栈记住还没有结束的外层结构；生成字节码时，局部变量表和循环的上下文都随着花括号的进出而伸缩；虚拟机执行时，每条运算指令都从操作数栈顶取数，每次方法调用又在线程的栈上多出一帧。这些栈的来由是同一个：程序的结构是一层套一层的。后面各章遇到它时都会点明。
+
+\section{仓库里有什么}
+
+minijava 的源码在 xv6-aarch64 仓库 \code{rpi3-java} 分支的 \file{minijava/} 目录里，主要内容见表~\ref{tab:overview-dirs}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\file{minijava/} 目录}
+  \label{tab:overview-dirs}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lrX@{}}
+    \toprule
+    文件或目录 & 行数 & 内容 \\
+    \midrule
+    \file{javac/mjavac.c} & 2478 & 编译器：词法分析、语法分析、类型检查和生成字节码、写 class 文件 \\
+    \file{jvm/mjvm.c} & 2214 & 虚拟机：解析 class 文件、链接、解释器、对象和数组、线程、锁、异常 \\
+    \file{jvm/plat.h} & 40 & 虚拟机需要操作系统提供的服务：内存、读文件、线程、信号量、时间 \\
+    \file{jvm/plat\_xv6.c} & 52 & 这些服务在 xv6 上的实现 \\
+    \file{jvm/plat\_host.c} & 84 & 这些服务在开发机上的实现，用 pthread \\
+    \file{examples/} & & 7 个 Java 程序，\code{mjavac} 和 JDK 的 \code{javac} 都能编译 \\
+    \file{steps/} & & 把 \file{mjavac.c} 拆成 11 个可以单独编译的步骤，第~\ref{sec:mjavac-parse}、\ref{sec:mjavac-codegen} 章照着它讲 \\
+    \file{parselab/} & & 几个做对比用的语法分析器，第~\ref{sec:mjavac-parse} 章末尾用到 \\
+    \file{doc/} & & 图和笔记，本书的插图大多从这里的 SVG 图里切出来 \\
+    \file{aot/} & & 第一版原型：不经过字节码，直接把 Java 编译成 AArch64 汇编 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+虚拟机的代码分成了两层。\file{mjvm.c} 里没有任何系统调用，需要操作系统的地方一律调用 \file{plat.h} 里声明的十几个函数。所以把虚拟机搬到另一个系统上，只需要重写那几十行的平台层，本书的运行记录大多就是在开发机上用 \file{plat\_host.c} 这一层跑出来的。
+
+\section{自己动手}
+
+在开发机上只需要一个 C 编译器。下面的命令在 \file{minijava/steps/} 目录里编出编译器和虚拟机，然后重复上一节的过程：
+
+\begin{shcode}
+cd minijava/steps
+make                                   # 编出 build/mjavac、build/mjvm-host 和 11 个步骤
+mkdir -p out
+build/mjavac -d out tests/Calc.java    # 写出 out/Calc.class
+build/mjvm-host -cp out Calc           # 输出 42
+\end{shcode}
+
+如果开发机上装了 JDK，还可以做上面说的两种对照：
+
+\begin{shcode}
+javap -c -p -cp out Calc               # 反汇编 mjavac 写出的文件
+java -cp out Calc                      # 让 JDK 的虚拟机运行它，输出 42
+make check                             # steps 目录自带的全部对照
+\end{shcode}
+
+要在 xv6 上运行，需要仓库的交叉编译工具链和 QEMU。\file{minijava/README.md} 给出的命令是：
+
+\begin{shcode}
+make -C minijava            # 编出 mjavac、examples 的 class 文件和 xv6 上的 mjvm
+make -C minijava qemu       # 把 /bin/mjvm 和 class 文件写进磁盘映像，启动 QEMU
+\end{shcode}
+
+进入 xv6 以后的用法和开发机上相同，例如 \code{mjvm -cp /root/classes Counter}。
+
+\section{支持哪些 Java}
+
+\code{mjavac} 只接受 Java 的一个子集。选这个子集的标准是够写出有类、有继承、有多线程的小程序，同时让编译器保持在两千多行。
+
+\begin{itemize}
+  \item \textbf{类}：类、单继承、抽象类、接口和 \code{implements}；字段可以是 \code{static} 或 \code{volatile}，可以带初值；一个类可以有多个构造方法，第一句可以写 \code{super(...)}。
+  \item \textbf{方法}：实例方法和静态方法，\code{synchronized} 方法。普通方法不能重载，也就是同一个类里不能有两个同名的方法。
+  \item \textbf{类型}：\code{int}、\code{boolean}、\code{String}、类的引用和一维数组；\code{long} 只能用作 \code{Thread.sleep} 这类方法的实参。
+  \item \textbf{语句}：\code{if}、三种循环、\code{break}、\code{continue}、\code{return}、\code{switch}、\code{synchronized} 块、\code{try}/\code{catch}/\code{finally}、\code{throw}，以及赋值、\code{+=} 这一类复合赋值和 \code{++}、\code{-{}-}。
+  \item \textbf{表达式}：四则运算和取余、比较、\code{\&\&}、\code{||}、\code{!}、\code{?:}、字符串的 \code{+}、\code{new}、数组下标和 \code{length}、方法调用。
+  \item \textbf{库}：\code{System.out.println}、\code{Object} 的 \code{wait} 和 \code{notify}、\code{String}、\code{Thread} 和常用的异常类。这些类没有源文件，是编译器和虚拟机各自内置的。
+\end{itemize}
+
+不支持的主要有：泛型、lambda、内部类、强制类型转换、\code{instanceof}、位运算、浮点数，以及接口里带方法体的方法。
+
+虚拟机能执行的比编译器能生成的多一些，例如 \code{long} 的运算、\code{checkcast} 和 \code{instanceof} 这些指令 \code{mjvm} 都实现了。所以用 JDK 的 \code{javac -{}-release 8} 编译的程序，只要没有用到上面那些不支持的特性，一般也能在 \code{mjvm} 上运行。这里要指定 \code{-{}-release 8}，是因为从 Java 9 起字符串的 \code{+} 改用 \code{invokedynamic} 指令实现，而 \code{mjvm} 没有这条指令。

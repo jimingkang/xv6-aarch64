@@ -1,0 +1,129 @@
+% !TEX program = xelatex
+% 简易 Java 编译器和 JVM 的实现
+% 模板：ElegantBook。编译：make（用 tectonic）
+\documentclass[lang=cn,newtx,10pt,scheme=chinese,fontset=fandol,cyan,bibend=bibtex]{elegantbook}
+
+\title{简易 Java 编译器和 JVM 的实现}
+\subtitle{minijava：两个 C 文件，从源码到字节码，再到运行}
+\author{Jiming Kang}
+\institute{xv6-aarch64 项目}
+\date{2027 年 1 月}
+\version{0.1}
+\bioinfo{源码}{xv6-aarch64，分支 rpi3-java，目录 minijava}
+\extrainfo{从 \texttt{1 + 2 * 3} 这几个字符，到虚拟机的栈顶上出现一个 7。}
+
+\setcounter{tocdepth}{1}
+\setcounter{secnumdepth}{2}
+\cover{figure/cover.pdf}
+\logo{figure/logo.png}
+
+\definecolor{customcolor}{RGB}{23,96,120}
+\colorlet{coverlinecolor}{customcolor}
+
+% ---------------------------------------------------------------- 宏包
+\usepackage{array,tabularx,longtable}
+\usepackage{cprotect}
+\usepackage{float}
+\usepackage{rotating}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc,backgrounds,matrix,decorations.pathreplacing}
+
+\addbibresource[location=local]{reference.bib}
+
+% ---------------------------------------------------------------- 代码样式
+% 模板默认把 listings 设成 LaTeX 语言并高亮一批 LaTeX 词，这里为 C、汇编、
+% 终端和纯文本示意图分别定义样式，并清空模板的 emph 列表。
+\definecolor{codekw}{RGB}{160,30,60}
+\definecolor{codecm}{RGB}{110,120,130}
+\definecolor{codestr}{RGB}{20,110,90}
+\definecolor{codebg}{RGB}{248,249,250}
+
+\lstdefinelanguage{armasm}{
+  sensitive=false,
+  morekeywords={mov,movk,movz,ldr,ldrb,str,strb,ldp,stp,adr,adrp,add,sub,subs,
+    and,orr,bic,lsr,lsl,mul,cmp,cbz,cbnz,tbz,tbnz,b,bl,br,blr,ret,eret,msr,mrs,
+    isb,dsb,dmb,tlbi,ic,dc,sev,wfe,wfi,svc,hvc,smc,ldar,stlr,ldaxr,stxr,nop},
+  morekeywords=[2]{.global,.section,.balign,.align,.org,.word,.quad,.ascii,
+    .macro,.endm,.ltorg,.p2align,.text,.data},
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]",
+}
+
+\lstdefinestyle{xbase}{
+  emph={}, emphstyle={},
+  basicstyle=\ttfamily\small,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  frame=single,
+  framerule=0.3pt,
+  rulecolor=\color{structurecolor!60},
+  backgroundcolor=\color{codebg},
+  tabsize=4,
+  showstringspaces=false,
+  aboveskip=6pt, belowskip=6pt,
+  xleftmargin=2pt, xrightmargin=2pt,
+}
+\lstdefinestyle{xc}{style=xbase, language=C,
+  keywordstyle=\color{codekw}\bfseries,
+  commentstyle=\color{codecm},
+  stringstyle=\color{codestr},
+  morekeywords={uint,uint8,uint16,uint32,uint64,uchar,pte_t,pagetable_t,
+    asm,volatile,static,inline,__attribute__}}
+\lstdefinestyle{xasm}{style=xbase, language=armasm,
+  keywordstyle=\color{codekw}\bfseries,
+  keywordstyle=[2]\color{structurecolor},
+  commentstyle=\color{codecm},
+  stringstyle=\color{codestr}}
+\lstdefinestyle{xsh}{style=xbase, language=bash,
+  keywordstyle=\color{codekw},
+  commentstyle=\color{codecm},
+  stringstyle=\color{codestr}}
+\lstdefinestyle{xtxt}{style=xbase, language={},
+  basicstyle=\ttfamily\small, columns=fixed, basewidth=0.5em}
+\lstdefinestyle{xmake}{style=xbase, language=make,
+  keywordstyle=\color{codekw},
+  commentstyle=\color{codecm}}
+
+\lstnewenvironment{ccode}[1][]{\lstset{style=xc,#1}}{}
+\lstnewenvironment{asmcode}[1][]{\lstset{style=xasm,#1}}{}
+\lstnewenvironment{shcode}[1][]{\lstset{style=xsh,#1}}{}
+\lstnewenvironment{txtcode}[1][]{\lstset{style=xtxt,#1}}{}
+\lstnewenvironment{makecode}[1][]{\lstset{style=xmake,#1}}{}
+
+% 行内代码：\code{...}，下划线等特殊字符请自行转义
+\newcommand{\code}[1]{\texttt{\hyphenchar\font=-1 #1}}
+\setlength{\emergencystretch}{3em}
+\XeTeXlinebreaklocale "zh"
+\XeTeXlinebreakskip = 0pt plus 1pt
+\newcommand{\file}[1]{\texttt{\color{structurecolor!80!black}#1}}
+\newcommand{\reg}[1]{\texttt{\textsc{#1}}}
+
+% TikZ 公共样式
+\tikzset{
+  box/.style={draw=structurecolor!70!black, rounded corners=2pt, fill=structurecolor!8,
+    align=center, minimum height=7mm, inner sep=3pt, font=\small},
+  hbox/.style={box, fill=structurecolor!22},
+  gbox/.style={box, draw=gray!70, fill=gray!8},
+  arr/.style={-{Stealth[length=2mm]}, thick, draw=structurecolor!70!black},
+  darr/.style={arr, dashed},
+  lab/.style={font=\footnotesize, text=gray!70!black},
+}
+
+\begin{document}
+\maketitle
+\frontmatter
+\include{chapters/00-preface}
+\tableofcontents
+\mainmatter
+\include{chapters/01-overview}
+\part{编译器 mjavac}
+\include{chapters/02-parse}
+\include{chapters/03-codegen}
+\part{虚拟机 mjvm}
+\include{chapters/04-classfile}
+\include{chapters/05-run}
+\include{chapters/06-monitor}
+\nocite{*}
+\printbibliography[heading=bibintoc, title=参考文献]
+\end{document}

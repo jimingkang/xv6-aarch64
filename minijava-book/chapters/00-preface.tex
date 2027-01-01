@@ -1,0 +1,36 @@
+\chapter*{前言}
+\addcontentsline{toc}{chapter}{前言}
+\markboth{前言}{前言}
+
+写过 Java 的人都知道 \code{javac} 把源文件编译成 class 文件，\code{java} 再把 class 文件运行起来。可是这两步里面各发生了什么，通常只能从一些名词里去猜：语法树、字节码、常量池、类加载、操作数栈、锁升级。JDK 的源码是公开的，但是 \code{javac} 有十几万行，HotSpot 虚拟机有上百万行，很难从头读到尾。
+
+本书讲的是一套小得多的实现，名字叫 minijava。它只有两个 C 文件：\file{mjavac.c} 有 2478 行，把 Java 的一个子集编译成标准的 class 文件；\file{mjvm.c} 有 2214 行，读 class 文件并解释执行。因为小，书里讲到的每一件事都能在几十行代码里看全；又因为它写出和读入的是标准的 class 文件，每一步都能拿真正的 JDK 来对照：\code{mjavac} 写出的文件可以交给 \code{javap} 反汇编、交给 \code{java} 运行，JDK 的 \code{javac} 编出的文件也可以交给 \code{mjvm} 运行。
+
+\section*{本书的来历}
+
+minijava 是 xv6-aarch64 项目的一部分，\code{mjvm} 最初是为了在 xv6 上运行 Java 程序而写的。书里的内容原来是《从裸机到操作系统》“可选工作”一章里的四节，分别讲 class 文件、锁、语法分析和生成字节码。现在把它们单独拿出来成为一本书，顺序改成了一个程序实际走过的顺序：先编译，再运行。另外补了两章，第~\ref{chap:overview} 章是全书的概览，第~\ref{sec:mjvm-run-class} 章讲虚拟机怎样装入并执行一个类。
+
+\section*{怎样读}
+
+全书跟着一个 9 行的程序 \file{Calc.java} 走：第~\ref{chap:overview} 章先把它从源码到输出完整地走一遍，后面每一章各讲其中的一段。各章之间的依赖不强，想先看虚拟机的读者可以从第~\ref{sec:class-file} 章读起。
+
+读本书需要会 C 语言，写过一点 Java；不需要学过编译原理。书里提到 xv6 的地方只有第~\ref{sec:mjvm-monitor} 章的后半，那里讲 Java 的锁最后怎样落到操作系统的信号量上。
+
+\section*{书里的数据从哪里来}
+
+书里出现的字节、偏移、指令序列和运行输出，都是实际运行得到的，不是照着代码推出来的。常用的办法有三种：用 JDK 的 \code{javap} 打印 \code{mjavac} 写出的 class 文件；给 \file{mjavac.c} 或 \file{mjvm.c} 的一份副本加上打印语句再运行；另写一个小程序独立地解析同一个文件，和前两种结果核对。每一章开头的说明里写了这一章的行号对应哪一次提交，以及数据是在哪里跑出来的。
+
+代码的位置写成 \file{mjvm.c:1728} 这样，冒号后面是行号。
+
+\section*{还没有写进来的部分}
+
+这一版只覆盖了主线。下面这些在代码里已经有了，书里还没有单独的章节：
+
+\begin{itemize}
+  \item 异常：\code{try}/\code{catch}/\code{finally} 怎样编译成异常表，书里只在第~\ref{sec:mjavac-codegen} 章和第~\ref{sec:mjvm-run-class} 章各提了一段；
+  \item 线程：\code{Thread.start()}、\code{join()}、\code{interrupt()} 的实现，第~\ref{sec:mjvm-monitor} 章只讲了和锁有关的部分；
+  \item 内置类：\code{String}、\code{StringBuilder}、\code{System.out} 这些用 C 写的类；
+  \item \file{minijava/aot/} 里的第一版原型 \code{mjc}，它不经过字节码，直接把 Java 编译成 AArch64 汇编。
+\end{itemize}
+
+另外，\code{mjvm} 没有垃圾回收，内存只分配不回收。这不是书里漏讲，而是代码里还没有做。

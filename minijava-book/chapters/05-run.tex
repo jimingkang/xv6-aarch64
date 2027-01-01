@@ -1,0 +1,256 @@
+\chapter{mjvm 怎样装入并执行一个类}
+\label{sec:mjvm-run-class}
+
+上一章把 class 文件从头到尾看了一遍，末尾两节简单看了虚拟机怎样读它。本章把虚拟机这一侧完整地走一遍：从 \code{mjvm} 的 \code{main} 函数开始，到屏幕上出现 42 为止。例子换回第~\ref{chap:overview} 章的 \file{Calc.java}，因为它的一次运行只有 21 条字节码，可以一条不落地列出来。
+
+\begin{note}
+  本章的行号来自提交 \code{7318b1e} 的 \file{minijava/jvm/mjvm.c}。图里的偏移、编号、虚表内容和每一步的栈，都来自给 \file{mjvm.c} 的一份副本加上打印语句以后的实际运行，运行在开发机（macOS）上，平台层是 \file{plat\_host.c}。另有一个小程序独立地解析了同一个 \file{Calc.class}，两边的偏移一致。和 HotSpot 对照的数字来自同一台机器上的 OpenJDK 26。
+\end{note}
+
+\section{从 main 开始}
+
+\code{mjvm} 是一个普通的 C 程序，它的 \code{main}（\file{mjvm.c:2158}）依次做五件事，见表~\ref{tab:mjvm-main-steps}。图~\ref{fig:mjvm-run-overview} 的上半画的是其中和 \file{Calc.class} 有关的那条线：文件被读进内存，解析成一个 C 结构体，链接，最后执行。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\code{mjvm} 的 \code{main} 做的五件事}
+  \label{tab:mjvm-main-steps}
+  \small
+  \begin{tabularx}{\linewidth}{@{}rlXr@{}}
+    \toprule
+    & 调用 & 做什么 & 行号 \\
+    \midrule
+    1 & \code{define\_builtins()} & 用 C 代码直接造出 27 个内置类，例如 \code{Object}、\code{String}、\code{Thread}、\code{System}，不读任何文件 & 1462 \\
+    2 & \code{load\_class("Calc")} & 读 \file{Calc.class}，解析，链接 & 1571 \\
+    3 & \code{find\_method(...)} & 在 \code{Calc} 的方法表里按名字和描述符找 \code{main} & 2186 \\
+    4 & \code{plat\_thread\_start(...)} & 另开一个线程，栈是 512\,KiB，在里面执行 \code{main} & 2199 \\
+    5 & \code{plat\_thread\_join(...)} & 等所有 Java 线程结束，然后退出 & 2202 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+这里有两点和直觉不太一样。第一，\code{Object} 和 \code{String} 这些类没有 class 文件，它们的方法是 C 函数，虚拟机启动时把它们登记成和普通类一样的结构体，所以后面查 \code{Object} 和查 \code{Calc} 走的是同一条路。编译器那一侧的 \code{add\_builtins} 做的是同一件事，第~\ref{sec:mjavac-codegen} 章讲过。第二，Java 的 \code{main} 并不在进程原来的线程上运行，而是另开一个线程。这是因为 xv6 给进程的栈只有 16\,KiB，而下面会看到，每次 Java 方法调用都要占用一段 C 栈，16\,KiB 很快就用完了。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.86\textwidth,keepaspectratio]{figure/mjvm-run-overview.pdf}
+  \caption{从 \file{Calc.java} 到输出 42 经过的几步，以及 \code{mjvm} 的 \code{main} 做的五件事}
+  \label{fig:mjvm-run-overview}
+\end{sidewaysfigure}
+
+\code{load\_class} 是一个类进入虚拟机的唯一入口。一个类第一次被用到时，它做三步：读文件、解析、链接，每个类只做一次。下面三节依次讲这三步里的后两步，以及链接之后的执行。
+
+\section{解析：一个读指针从头走到尾}
+
+解析由 \code{parse\_class}（\file{mjvm.c:850}）完成。它的写法非常直接：有一个读指针 \code{r.p}，\code{u1}、\code{u2}、\code{u4} 三个小函数从读指针那里取 1、2、4 个字节，高位在前拼成一个数，然后把读指针往前移。整个文件就这样从头读到尾，从不回头。能这样读是因为 class 文件的每一部分要么长度固定，要么在前面先写了个数或长度，上一章已经看到这一点。
+
+图~\ref{fig:mjvm-run-parse} 把 \file{Calc.class} 的 440 个字节分成六段，每一段从左到右是三样东西：文件里的字节、\code{parse\_class} 读它的那几行代码、读完以后放进哪个 C 结构体。读图时值得留意三件事。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.86\textwidth,keepaspectratio]{figure/mjvm-run-parse.pdf}
+  \caption{\code{parse\_class} 读 \file{Calc.class}：左边是文件里的字节，中间是读它的代码，右边是读完以后的 C 结构体}
+  \label{fig:mjvm-run-parse}
+\end{sidewaysfigure}
+
+第一，常量池的每一项被读成一个 \code{CPEntry}，里面除了类型和两个下标，还有一个指针 \code{resolved}，这时它是空的。它的用处要到第~\ref{sec:mjvm-resolve} 节才看到。常量池里的字符串则被放进一张全局的字符串表，同样的字符串只存一份，所以以后比较两个名字是否相同，只需要比较两个指针。
+
+第二，字节码没有被复制。读到方法的 \code{Code} 属性时，\code{parse\_class} 只是把 \code{m->code} 指向文件缓冲区里的那一段，然后让读指针跳过去。所以这块缓冲区在虚拟机运行期间一直留着，解释器以后就是从这里取指令的。
+
+第三，不认识的属性一律按长度跳过。\code{mjvm} 只读 \code{Code} 这一种属性，\code{LineNumberTable}、\code{StackMapTable} 都被跳过，文件最后记着源文件名的那 10 个字节甚至根本没有读。这样做的好处是 JDK 的 \code{javac} 写出的 class 文件虽然带着更多的属性，\code{mjvm} 照样能读。
+
+\section{链接：把名字换成指针和编号}
+
+解析得到的还只是一堆名字：父类是 \code{"java/lang/Object"} 这个字符串，字段是 \code{"base"}，方法是 \code{"add"}。\code{link\_class}（\file{mjvm.c:967}）把其中一部分名字换成可以直接使用的指针和编号，图~\ref{fig:mjvm-run-link} 的上半画了它做的三件事。
+
+第一件是\textbf{先把父类装进来}，也就是对父类的名字调用 \code{load\_class}。\code{Object} 是内置类，启动时就有了，所以这里直接返回。如果父类也是一个 class 文件，这里就会递归：先读父类的文件，解析，链接，然后才轮到自己。这保证了父类总是比子类先准备好，子类可以接着父类的字段和虚表往下排。
+
+第二件是\textbf{给字段编号}。实例字段的编号从父类的字段个数接着排：
+
+\begin{ccode}
+  c->ninst = c->super ? c->super->ninst : 0;
+  ...
+    else f->index = c->ninst++;
+\end{ccode}
+
+\code{Object} 没有字段，所以 \code{base} 的编号是 0，\code{Calc} 一共有 1 个实例字段。编号定下来，对象在内存里的样子也就定了：前 8 个字节是指向类的指针，接着 8 个字节是锁字，再往后每个字段占 8 个字节。一个 \code{Calc} 对象因此是 24 个字节，分配时凑成 16 的倍数：
+
+\begin{ccode}
+static Object *
+new_object(Class *c)
+{
+  Object *o = vm_alloc(sizeof(Object) + c->ninst * sizeof(Slot));
+  o->cls = c;
+  return o;
+}
+\end{ccode}
+
+以后读写字段就不再需要名字，\code{FIELDS(o)[f->index]} 直接算出地址。对象头里的锁字是第~\ref{sec:mjvm-monitor} 章的主角。
+
+第三件是\textbf{建虚表}。虚表是一个方法指针的数组，用来实现“子类的方法覆盖父类的方法”。做法是先把父类的虚表整个复制过来，再逐个看自己的方法：如果名字和描述符与表里某一格相同，就换掉那一格，这就是覆盖；否则加在表的末尾。\code{Calc} 的虚表实测有 9 格，前 8 格是从 \code{Object} 复制来的 \code{hashCode}、\code{equals}、\code{toString}、\code{wait} 等方法，第 8 格是它自己新加的 \code{add}。构造方法和静态方法不进虚表，因为它们不会被覆盖。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight]{figure/mjvm-run-link.pdf}\\[1mm]
+  \includegraphics[width=0.98\textheight]{figure/mjvm-run-resolve.pdf}
+  \caption{名字换成指针的两个时机。上：链接时，父类变成指针，字段得到编号，方法排进虚表。下：第一次执行到一条指令时，常量池里的这一项才按名字去查，查到的指针存回这一项}
+  \label{fig:mjvm-run-link}
+\end{sidewaysfigure}
+
+链接只处理了这个类自己的东西。字节码里对别的类、字段和方法的引用，这时仍然是常量池里的名字，它们要等到执行时才处理，见第~\ref{sec:mjvm-resolve} 节。
+
+\section{一次调用就是一次 invoke()}
+
+解释器是一个名叫 \code{invoke}（\file{mjvm.c:1728}）的 C 函数：每调用一次 Java 方法，就调用一次 \code{invoke}。它开头的几行就是一个 Java 帧的全部内容：
+
+\begin{ccode}
+  Slot locals[m->max_locals + 1];        // 局部变量表
+  Slot stack[m->max_stack + 2];          // 操作数栈
+  Slot *sp = stack;                      // 栈顶：下一个空位
+  ...
+  uint8_t *code = m->code;
+  int pc = 0, ipc = 0;                   // 读到这个方法字节码的第几个字节
+  ...
+  memcpy(locals, args, sizeof(Slot) * m->argslots);   // 实参从调用者的栈上复制进来
+\end{ccode}
+
+局部变量表和操作数栈是 \code{invoke} 的两个 C 局部数组，大小来自 class 文件里的 \code{max\_locals} 和 \code{max\_stack}。第~\ref{sec:mjavac-codegen} 章讲过，编译器一路累加每条指令让栈变深了多少，把最大值写进 \code{max\_stack}，它的用处就在这里：虚拟机按这个数给每次调用留空间，不用在运行时检查栈是否够用。
+
+接下来是一个循环，每一圈取一个字节，按它的值分派：
+
+\begin{ccode}
+  for(;;){
+    ipc = pc;
+    uint8_t op = U1();                   // 取一个字节：code[pc++]
+    t->bytecodes++;
+    switch(op){
+    ...
+    // aload_0 到 aload_3
+    case 0x2a: case 0x2b: case 0x2c: case 0x2d: (sp++)->j = locals[op - 0x2a].j; break;
+    ...
+    // iadd
+    case 0x60: { int32_t b = POPI(), a = POPI(); PUSHI((int32_t)((uint32_t)a + (uint32_t)b)); break; }
+\end{ccode}
+
+\code{iadd} 这一行就是第~\ref{sec:mjavac-codegen} 章说的“运算指令从栈顶取数，算完压回去”在虚拟机里的样子：弹出两个数，压入它们的和。两个数先转成无符号数再相加，是因为 Java 规定 \code{int} 溢出时回绕，而 C 语言里有符号数溢出是未定义行为。
+
+调用指令的处理方式是让 \code{invoke} 调用它自己：
+
+\begin{ccode}
+      Slot *args0 = sp - n;              // 实参就在调用者的栈顶上
+      ...
+          target = recv->cls->vtable[rm->vindex];               // virtual dispatch
+      ...
+      sp = args0;                        // 把实参从调用者的栈上弹掉
+      if(invoke(t, target, args0, &r) < 0) goto exception;
+      if(target->rettype == 'J' || target->rettype == 'D') PUSHJ(r.j);
+      else if(target->rettype != 'V') *sp++ = r;               // 返回值压回调用者的栈
+\end{ccode}
+
+这几行解释了编译器那边的两条规矩。调用之前实参要依次压栈，是因为被调用的方法直接从调用者的栈顶把它们复制进自己的局部变量表；调用之后返回值留在栈上，是因为 \code{invoke} 返回以后，调用者把它压了回去。对 \code{invokevirtual}，真正被调用的方法不是常量池里写的那一个，而是接收对象所属的类的虚表里同一格的方法，覆盖就是这样生效的。
+
+因为 Java 调用 Java 就是 C 函数的递归，Java 的调用栈就在线程的 C 栈上。实测这一次运行里，\code{main} 这一帧的 \code{stack} 数组和 \code{add} 这一帧的相差 800 个字节，Java 每调用深一层，C 栈就往下长一层。为了不让无限递归把 C 栈撑破，\code{invoke} 数着层数，超过 600 层就抛出 \code{StackOverflowError}。
+
+\section{全部 21 条字节码}
+
+图~\ref{fig:mjvm-run-trace} 按时间顺序列出了这次运行执行过的全部 21 条字节码，每一行是执行这条指令之前的局部变量表和操作数栈。第~\ref{chap:overview} 章里 \code{mjvm -v} 打印的 \code{21 bytecodes} 数的就是这些。表里缩进的几行是在更深一层的 \code{invoke} 里执行的。
+
+\begin{sidewaysfigure}
+  \centering
+  \includegraphics[width=0.98\textheight,height=0.86\textwidth,keepaspectratio]{figure/mjvm-run-trace.pdf}
+  \caption{\file{Calc.class} 一次运行的全部 21 条字节码。\code{locals} 和栈是执行这条指令之前的内容}
+  \label{fig:mjvm-run-trace}
+\end{sidewaysfigure}
+
+对着源码的三句话来看这张表。
+
+\code{Calc c = new Calc();} 是第 1 到 7 步。\code{new} 分配一个对象并压入它的地址，\code{dup} 把地址复制一份，\code{invokespecial} 弹出其中一份交给构造方法，剩下的一份由 \code{astore\_1} 存进变量 \code{c}。这正是第~\ref{sec:mjavac-codegen} 章讲的 \code{new} 的四步。构造方法是编译器补上的，它只做一件事，就是调用父类 \code{Object} 的构造方法（第 4 到 6 步）。\code{Object} 的构造方法是 C 函数，\code{invoke} 一进去就直接调用它然后返回，不建帧，所以表里第 5 步的下面没有再深一层的行。
+
+\code{c.base = 40;} 是第 8 到 10 步：压对象，压 40，\code{putfield} 把两样东西一起弹出，把 40 写进对象的 0 号字段。
+
+\code{System.out.println(c.add(2));} 是第 11 到 20 步。\code{getstatic} 先把 \code{System.out} 压在栈底，然后压 \code{c} 和实参 2，\code{invokevirtual} 通过虚表的第 8 格找到 \code{add}，递归进去。\code{add} 的四条指令读出 \code{base} 的 40，和实参 2 相加，\code{ireturn} 把 42 交还给 \code{main}，\code{main} 把它压回自己的栈。这时栈上正好是 \code{System.out} 和 42，第 20 步的 \code{invokevirtual} 调用 \code{println}，它也是一个 C 函数，屏幕上出现 42。
+
+\section{名字只查一次}
+\label{sec:mjvm-resolve}
+
+图~\ref{fig:mjvm-run-trace} 里有 7 行是橙色的，这些指令用到的常量池项是第一次被用到。字节码里写的不是地址，而是常量池的下标，例如第 10 步的 \code{putfield \#15}。第一次执行到这条指令时，虚拟机顺着常量池一层层查到三个名字：类 \code{Calc}、字段名 \code{base}、类型 \code{I}，再按名字在 \code{Calc} 的字段表里找到这个字段，把找到的指针存进 \code{\#15} 这一项的 \code{resolved}。以后再执行到用 \code{\#15} 的指令，例如第 16 步的 \code{getfield \#15}，就直接用存好的指针。图~\ref{fig:mjvm-run-link} 的下半画了这个过程，做这件事的函数 \code{resolve\_field}（\file{mjvm.c:1660}）在上一章已经列过。
+
+这次运行一共查了 10 次，图~\ref{fig:mjvm-run-link} 下半的表按实际发生的顺序列出了每一次。其中有 4 次查的是类：查一个字段或方法之前，要先查到它所在的类。这 4 个类当时都已经在虚拟机里了；如果还没有，查类的函数会在这里调用 \code{load\_class}，于是又回到本章开头的读文件、解析、链接。所以 \code{mjvm} 并不在启动时把程序用到的所有类都装进来，而是执行到哪里，装到哪里。
+
+现在可以把“名字换成指针”这件事完整地说一遍了，它分两个时机。类自己的东西，也就是父类、字段的编号、虚表，在链接时一次换完。对别的东西的引用，则拖到第一次执行时才换，而且每一项只换一次。
+
+\section{异常怎样找到处理它的地方}
+
+\code{invoke} 的返回值是一个整数：0 表示方法正常返回，$-1$ 表示有一个异常还没有人处理，异常对象记在线程结构的 \code{t->exc} 里。一条指令出了错，或者被调用的方法返回了 $-1$，都会跳到循环外面的一段代码（\file{mjvm.c:2094}）：
+
+\begin{ccode}
+  exception: {
+      Object *e = t->exc;
+      int h = find_handler(t, m, ipc, e);
+      if(h >= 0){
+        t->exc = 0;
+        sp = stack;                      // 清空操作数栈
+        PUSHA(e);                        // 只压入异常对象
+        pc = h;                          // 跳到处理它的代码
+        continue;
+      }
+      ...
+    }
+  exception_noframe:
+    t->depth--;
+    return -1;
+\end{ccode}
+
+\code{find\_handler} 查的是当前方法的异常表，也就是上一章在 class 文件里见过的那张表。它找第一条范围包含出错指令的位置、并且类型相符的记录；类型是 0 的记录什么异常都接。找到了，就清空操作数栈，压入异常对象，跳到记录里写的地址接着执行。找不到，这个方法就带着 $-1$ 返回，调用它的那个 \code{invoke} 再在自己的异常表里找。异常就这样沿着 C 的调用栈一层一层往外传，直到某一层接住它；如果一直传到线程的入口都没有人接，就打印 \code{Exception in thread ...} 并结束这个线程。
+
+所以 \code{try}/\code{catch} 在虚拟机里没有任何专门的指令。编译器只往异常表里加记录，平时执行 \code{try} 块里的代码不花任何额外的时间，只有真的出了异常才去查表。
+
+\section{和 HotSpot 对照}
+
+JDK 自带的虚拟机叫 HotSpot。它的大步骤和 \code{mjvm} 相同，因为 class 文件的格式和“装入、链接、初始化、执行”这几个阶段都是 Java 虚拟机规范规定的；差别在于每一步做得多细、多快，见表~\ref{tab:mjvm-vs-hotspot}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\code{mjvm} 和 HotSpot 的对照。“本机”指写本章时用的那台机器上的 OpenJDK 26}
+  \label{tab:mjvm-vs-hotspot}
+  \small
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{19mm}>{\raggedright\arraybackslash}p{50mm}X@{}}
+    \toprule
+    & \code{mjvm} & HotSpot \\
+    \midrule
+    读 class 文件 & 顺序读一遍，不检查内容是否合理 & 也是顺序读一遍，但每一项都检查；JDK 自带的类大多不现读，直接映射预先处理好的存档 \\
+    装入多少类 & 27 个内置类用 C 代码造出来，只读 \file{Calc.class} 一个文件 & 本机运行同一个 \file{Calc.class}，装入 423 个类，其中 420 个来自存档 \\
+    字节码放在哪 & 留在文件缓冲区里 & 复制进自己的方法结构，并把一部分指令改写成更快的内部指令 \\
+    校验字节码 & 没有，相信编译器 & 链接时逐个方法做类型检查，用的是 class 文件里的 \code{StackMapTable}，不合格就拒绝这个类 \\
+    名字换指针 & 第一次用到时查，存在 \code{CPEntry.resolved} & 同样是第一次用到时查，结果存在常量池缓存里 \\
+    调用虚方法 & 虚表；接口方法每次按名字找 & 虚表；接口方法另有一张表，再加上缓存 \\
+    解释器 & C 的 \code{for} 加 \code{switch}，一条指令一个 \code{case} & 启动时为每条字节码生成一小段机器码，指令之间直接跳转，没有 \code{switch} \\
+    Java 帧 & \code{invoke} 的 C 局部数组，Java 调用就是 C 递归 & 也在线程自己的栈上，但帧由解释器的机器码自己安排 \\
+    常跑的代码 & 一直解释执行 & 计数器发现常跑的方法和循环，交给 JIT 编译器编成机器码 \\
+    内存 & 只分配不回收，用完就报 \code{OutOfMemoryError} & 垃圾回收，对象会被移动 \\
+    对象头 & 类指针 8 字节加锁字 8 字节 & 标记字 8 字节加压缩的类指针 4 字节（本机默认） \\
+    内置类 & 方法全是 C 函数 & 绝大部分用 Java 写，同样要装入、解释或编译 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+表里“校验字节码”那一行和编译器有关。第~\ref{sec:mjavac-codegen} 章说 \code{mjavac} 不生成 \code{StackMapTable}，所以 class 文件的版本号只能停在 49：HotSpot 对新版本的 class 文件要求带这张表，对版本 49 和更老的文件则自己推导类型，\code{mjavac} 靠的就是后一条路。
+
+\section{小结与限制}
+
+\begin{itemize}
+  \item 一个类第一次被用到时，\code{load\_class} 读文件、解析、链接，各做一次。内置类没有文件，启动时用 C 代码造出来。
+  \item 解析是一个读指针从头走到尾；字节码不复制，方法结构里只记着它在文件缓冲区里的地址。
+  \item 链接把类自己的名字换掉：父类变成指针，字段得到编号，方法排进虚表。对别的类、字段和方法的引用拖到第一次执行时才查，结果存在常量池里。
+  \item 解释器是一个 C 函数 \code{invoke}，局部变量表和操作数栈是它的两个局部数组，Java 调用 Java 就是它递归调用自己。
+  \item 异常沿着 \code{invoke} 的返回值一层层往外传，每一层查自己的异常表。
+\end{itemize}
+
+和 HotSpot 相比，\code{mjvm} 最主要的限制有三条：
+
+\begin{itemize}
+  \item 没有垃圾回收，程序分配的对象一直占着内存；
+  \item 不校验字节码，一个写错的 class 文件会让虚拟机读到不该读的内存，而不是被拒绝；
+  \item 只有解释器，每条字节码都要经过一次 \code{switch}，没有把常跑的代码编译成机器码。
+\end{itemize}
