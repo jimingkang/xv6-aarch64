@@ -1,0 +1,698 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 2458" role="img"><title>mjavac 的代码生成</title><desc>mjavac 的代码生成器怎样把语法树变成 class 文件。一：调用关系，main 依次调用 add_builtins、lex 和 parse_class、layout、check_implements，然后对每个类调用 write_class，它对每个方法调用 gen_method，再到 gen_stmt、gen_cond、gen_expr；这些函数通过 op 和 branch 往 code 缓冲区写指令，通过 cp_find_or_add 往常量池加条目，write_class 把它们依次写进文件。二：println(1 + 2 * 3) 的树、七条指令和每条指令执行以后的操作数栈，说明先左、再右、最后写自己。三：sumOfSquares 的槽位表 locals 和字节码，以及一个名字是局部变量、静态字段、实例字段三种情况下读和写用的指令。四：gcd 的 18 个字节，为假就跳的约定，标号和回填的三个时刻，以及 if、while、与、或摊平以后的顺序。五：new 的四步和每一步以后的栈，数组元素读写共用的前缀，字符串加号的空跑。六：minijava/steps 里第 7 到 11 步各加了什么。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;--text-danger:#a32d2d;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}
+.c-white rect{fill:var(--bg);stroke:#888780}
+.empty{fill:none;stroke:#888780;stroke-dasharray:4 4}
+.call{fill:none;stroke:#185FA5;stroke-width:1.6}
+.wake{fill:none;stroke:#C2680A;stroke-width:1.6}
+.loop{fill:none;stroke:#888780;stroke-width:1.4}
+.edge{fill:none;stroke:#888780;stroke-width:1;stroke-dasharray:6 5}
+.rule{stroke:#D3D1C7;stroke-width:1}
+.tree{fill:none;stroke:#0F6E56;stroke-width:1.2}
+.pcall{fill:none;stroke:#534AB7;stroke-width:1.6}
+.band{fill:#F6F5F0}
+.life{stroke:#B4B2A9;stroke-width:1;stroke-dasharray:3 4}
+.m{font-family:var(--font-mono);font-size:11.5px;fill:var(--text-primary)}
+.a{font-size:11.5px;fill:var(--text-primary)}
+.pk{fill:none;stroke:#444441;stroke-width:1.6}
+.bb{fill:#D85A5A}.br{fill:#3B8F5A}.bw{fill:#C2680A}
+.fl{font-family:var(--font-mono);font-size:12.5px;font-weight:600;fill:var(--text-primary)}
+
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9;--text-danger:#f09595}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}
+.c-green rect{fill:#27500A;stroke:#97C459}
+.c-amber rect{fill:#633806;stroke:#EF9F27}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}
+.c-coral rect{fill:#712B13;stroke:#F0997B}
+.c-white rect{stroke:#B4B2A9}
+.pcall{stroke:#AFA9EC}
+.band{fill:#262624}
+.life{stroke:#5f5e5a}
+.pk{stroke:#D3D1C7}
+.call{stroke:#85B7EB}.wake{stroke:#EF9F27}.loop,.edge,.empty{stroke:#B4B2A9}.tree{stroke:#5DCAA5}.rule{stroke:#5f5e5a}
+}
+
+.s{font-size:12.5px;fill:var(--text-secondary)}.t{font-size:12.5px;font-weight:600;fill:var(--text-primary)}.h{font-size:14px;font-weight:600;fill:var(--text-primary)}
+.n{font-size:10.5px;fill:var(--text-secondary)}.c{font-family:var(--font-mono);font-size:12px;fill:var(--text-primary)}
+.p{font-size:12.5px;fill:var(--text-primary)}
+.f{font-family:var(--font-mono);font-size:13px;font-weight:600;fill:var(--text-primary)}.k{font-size:20px;font-weight:600;fill:var(--text-primary)}
+.am{font-size:11.5px;fill:#A65300}
+.e-blue{fill:#9CC5EE}.e-teal{fill:#8FD3BC}.e-amber{fill:#F2C27A}.e-purple{fill:#BDB8F0}.e-gray{fill:#CFCDC4}
+@media (prefers-color-scheme:dark){.am{fill:#EF9F27}.e-blue{fill:#185FA5}.e-teal{fill:#0F6E56}.e-amber{fill:#854F0B}.e-purple{fill:#534AB7}.e-gray{fill:#5f5e5a}}
+.bd{fill:var(--bg);stroke:#185FA5;stroke-width:1.2}.bn{font-size:10.5px;font-weight:600;fill:var(--text-primary)}
+@media (prefers-color-scheme:dark){.bd{stroke:#85B7EB}}
+]]></style>
+<defs>
+<marker id="ablue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#185FA5"/></marker>
+<marker id="aamber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#C2680A"/></marker>
+<marker id="apk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+<marker id="apur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#7F77DD"/></marker>
+<marker id="agray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#888780"/></marker>
+</defs>
+<rect class="bg" width="1400" height="2458"/>
+<text x="14" y="34" class="k" xml:space="preserve">mjavac 的代码生成：照着树走一遍，一边查类型一边写指令</text>
+<text x="14" y="58" class="s" xml:space="preserve">树是上一张图（mjavac-parser-structure.svg）造出来的。图里的指令、字节和地址都来自 mjavac 实际编译出的 class 文件；标号和回填的数字来自给 mjavac.c 的副本加打印后的实际运行。</text>
+<text x="14" y="92" class="h" xml:space="preserve">一、从树到 class 文件：谁调用谁</text>
+<text x="14" y="112" class="s" xml:space="preserve">箭头 = 调用。上面一行是 main 里的一条直线；中间一行对每个类、每个方法做一遍；最下面一行只管往两个缓冲区里写字节。</text>
+<rect x="40" y="128" width="1150" height="76" rx="8" class="band"/>
+<text x="54" y="171" class="t" xml:space="preserve">先做</text>
+<rect x="40" y="258" width="1150" height="76" rx="8" class="band"/>
+<text x="54" y="301" class="t" xml:space="preserve">每个类</text>
+<rect x="40" y="388" width="1150" height="76" rx="8" class="band"/>
+<text x="54" y="431" class="t" xml:space="preserve">写字节</text>
+<g class="c-gray"><rect x="120" y="138" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="132" y="160" class="f" xml:space="preserve">add_builtins</text>
+<text x="306" y="160" class="n" text-anchor="end" xml:space="preserve">:746</text>
+<text x="132" y="181" class="a" xml:space="preserve">登记 Object、String 等</text>
+<g class="c-gray"><rect x="336" y="138" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="348" y="160" class="f" xml:space="preserve">lex、parse_class</text>
+<text x="522" y="160" class="n" text-anchor="end" xml:space="preserve">:613</text>
+<text x="348" y="181" class="a" xml:space="preserve">每个源文件：文字 → 树</text>
+<g class="c-blue"><rect x="552" y="138" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="564" y="160" class="f" xml:space="preserve">layout</text>
+<text x="738" y="160" class="n" text-anchor="end" xml:space="preserve">:878</text>
+<text x="564" y="181" class="a" xml:space="preserve">类名 → 指向 Class 的指针</text>
+<g class="c-blue"><rect x="768" y="138" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="780" y="160" class="f" xml:space="preserve">check_implements</text>
+<text x="954" y="160" class="n" text-anchor="end" xml:space="preserve">:922</text>
+<text x="780" y="181" class="a" xml:space="preserve">抽象方法都实现了吗</text>
+<path d="M318 166 H332" class="call" marker-end="url(#ablue)"/>
+<path d="M534 166 H548" class="call" marker-end="url(#ablue)"/>
+<path d="M750 166 H764" class="call" marker-end="url(#ablue)"/>
+<text x="988" y="152" class="a" xml:space="preserve">和教科书不同：没有分成好几遍。</text>
+<text x="988" y="167" class="a" xml:space="preserve">方法体只走一次，检查类型和写</text>
+<text x="988" y="182" class="a" xml:space="preserve">指令在同一次遍历里；也没有中间</text>
+<text x="988" y="197" class="a" xml:space="preserve">代码，树直接变成 JVM 的指令。</text>
+<g class="c-teal"><rect x="120" y="268" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="132" y="290" class="f" xml:space="preserve">write_class</text>
+<text x="306" y="290" class="n" text-anchor="end" xml:space="preserve">:2311</text>
+<text x="132" y="311" class="a" xml:space="preserve">每个类写一个 class 文件</text>
+<g class="c-teal"><rect x="336" y="268" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="348" y="290" class="f" xml:space="preserve">gen_method</text>
+<text x="522" y="290" class="n" text-anchor="end" xml:space="preserve">:2229</text>
+<text x="348" y="311" class="a" xml:space="preserve">每个方法：参数进槽位</text>
+<g class="c-teal"><rect x="552" y="268" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="564" y="290" class="f" xml:space="preserve">gen_stmt</text>
+<text x="738" y="290" class="n" text-anchor="end" xml:space="preserve">:2016</text>
+<text x="564" y="311" class="a" xml:space="preserve">语句：块、if、循环、return</text>
+<g class="c-amber"><rect x="768" y="268" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="780" y="290" class="f" xml:space="preserve">gen_cond</text>
+<text x="954" y="290" class="n" text-anchor="end" xml:space="preserve">:1616</text>
+<text x="780" y="311" class="a" xml:space="preserve">条件：为假就跳到标号</text>
+<g class="c-purple"><rect x="984" y="268" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="996" y="290" class="f" xml:space="preserve">gen_expr</text>
+<text x="1170" y="290" class="n" text-anchor="end" xml:space="preserve">:1501</text>
+<text x="996" y="311" class="a" xml:space="preserve">表达式：写指令，返回类型</text>
+<path d="M866 196 V216 H218 V264" class="call" marker-end="url(#ablue)"/>
+<path d="M318 296 H332" class="call" marker-end="url(#ablue)"/>
+<path d="M534 296 H548" class="call" marker-end="url(#ablue)"/>
+<path d="M750 296 H764" class="call" marker-end="url(#ablue)"/>
+<path d="M966 296 H980" class="call" marker-end="url(#ablue)"/>
+<path d="M702 266 C742 240 1004 240 1034 264" class="call" marker-end="url(#ablue)"/>
+<text x="866" y="238" class="n" text-anchor="middle" xml:space="preserve">返回值、初值、赋值的右边、实参</text>
+<path d="M1094 266 C1104 242 1154 242 1160 265" class="wake" marker-end="url(#aamber)"/>
+<text x="1127" y="242" class="n" text-anchor="middle" xml:space="preserve">左右两个孩子</text>
+<path d="M1024 326 C994 354 954 354 924 328" class="wake" marker-end="url(#aamber)"/>
+<text x="976" y="364" class="n" text-anchor="middle" xml:space="preserve">a &lt; b 当作值用</text>
+<g class="c-white"><rect x="552" y="398" width="196" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="564" y="420" class="f" xml:space="preserve">op、branch</text>
+<text x="738" y="420" class="n" text-anchor="end" xml:space="preserve">:1107</text>
+<text x="564" y="441" class="a" xml:space="preserve">写一条指令到 code[]</text>
+<g class="c-white"><rect x="768" y="398" width="236" height="56" rx="8" stroke-width="0.8"/></g>
+<text x="780" y="420" class="f" xml:space="preserve">cp_find_or_add</text>
+<text x="994" y="420" class="n" text-anchor="end" xml:space="preserve">:1029</text>
+<text x="780" y="441" class="a" xml:space="preserve">常量池：同样的内容只放一次</text>
+<path d="M612 326 V394" class="loop" marker-end="url(#agray)"/>
+<path d="M798 326 C798 354 702 338 692 394" class="loop" marker-end="url(#agray)"/>
+<path d="M1134 326 C1134 368 1008 354 994 394" class="loop" marker-end="url(#agray)"/>
+<text x="120" y="416" class="a" xml:space="preserve">gen_ 开头的函数自己不碰文件。</text>
+<text x="120" y="432" class="a" xml:space="preserve">它们要写指令就调用 op，</text>
+<text x="120" y="448" class="a" xml:space="preserve">要引用一个名字就向常量池要编号。</text>
+<text x="1228" y="136" class="t" xml:space="preserve">class 文件</text>
+<text x="1368" y="136" class="n" text-anchor="end" xml:space="preserve">:2311</text>
+<g class="c-gray"><rect x="1228" y="146" width="140" height="30" rx="4" stroke-width="0.8"/></g>
+<text x="1238" y="165" class="a" xml:space="preserve">魔数、版本</text>
+<g class="c-white"><rect x="1228" y="182" width="140" height="30" rx="4" stroke-width="0.8"/></g>
+<text x="1238" y="201" class="a" xml:space="preserve">常量池</text>
+<g class="c-gray"><rect x="1228" y="218" width="140" height="30" rx="4" stroke-width="0.8"/></g>
+<text x="1238" y="237" class="a" xml:space="preserve">类、父类、接口</text>
+<g class="c-gray"><rect x="1228" y="254" width="140" height="30" rx="4" stroke-width="0.8"/></g>
+<text x="1238" y="273" class="a" xml:space="preserve">字段表</text>
+<g class="c-white"><rect x="1228" y="290" width="140" height="44" rx="4" stroke-width="0.8"/></g>
+<text x="1238" y="309" class="a" xml:space="preserve">方法表：每个方法</text>
+<text x="1238" y="325" class="a" xml:space="preserve">的 code[] 和 max_stack</text>
+<g class="c-gray"><rect x="1228" y="340" width="140" height="30" rx="4" stroke-width="0.8"/></g>
+<text x="1238" y="359" class="a" xml:space="preserve">类的属性</text>
+<text x="1228" y="388" class="n" xml:space="preserve">write_class 从上到下依次写出</text>
+<path d="M1006 426 H1202 V197 H1224" class="loop" marker-end="url(#agray)"/>
+<path d="M650 456 V478 H1214 V312 H1224" class="loop" marker-end="url(#agray)"/>
+<text x="14" y="528" class="h" xml:space="preserve">二、表达式（第 8 步）：先左，再右，最后写自己</text>
+<text x="14" y="548" class="s" xml:space="preserve">例子是 System.out.println(1 + 2 * 3);。JVM 的运算指令不写操作数在哪里，一律从操作数栈顶上取，算完把结果压回去。圆圈里的数是写指令的次序。</text>
+<line x1="170" y1="604" x2="170" y2="636" class="tree"/>
+<line x1="170" y1="664" x2="100" y2="696" class="tree"/>
+<line x1="170" y1="664" x2="240" y2="696" class="tree"/>
+<line x1="240" y1="724" x2="180" y2="756" class="tree"/>
+<line x1="240" y1="724" x2="300" y2="756" class="tree"/>
+<g class="c-gray"><rect x="126" y="576" width="88" height="28" rx="6" stroke-width="0.8"/></g>
+<text x="170" y="594" class="f" text-anchor="middle" xml:space="preserve">println</text>
+<g class="c-purple"><rect x="143" y="636" width="54" height="28" rx="6" stroke-width="0.8"/></g>
+<text x="170" y="654" class="f" text-anchor="middle" xml:space="preserve">+</text>
+<g class="c-white"><rect x="73" y="696" width="54" height="28" rx="6" stroke-width="0.8"/></g>
+<text x="100" y="714" class="f" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-purple"><rect x="213" y="696" width="54" height="28" rx="6" stroke-width="0.8"/></g>
+<text x="240" y="714" class="f" text-anchor="middle" xml:space="preserve">*</text>
+<g class="c-white"><rect x="153" y="756" width="54" height="28" rx="6" stroke-width="0.8"/></g>
+<text x="180" y="774" class="f" text-anchor="middle" xml:space="preserve">2</text>
+<g class="c-white"><rect x="273" y="756" width="54" height="28" rx="6" stroke-width="0.8"/></g>
+<text x="300" y="774" class="f" text-anchor="middle" xml:space="preserve">3</text>
+<circle cx="112" cy="590" r="8.5" class="bd"/>
+<text x="112" y="593.8" class="bn" text-anchor="middle" xml:space="preserve">1</text>
+<circle cx="228" cy="590" r="8.5" class="bd"/>
+<text x="228" y="593.8" class="bn" text-anchor="middle" xml:space="preserve">7</text>
+<circle cx="62" cy="710" r="8.5" class="bd"/>
+<text x="62" y="713.8" class="bn" text-anchor="middle" xml:space="preserve">2</text>
+<circle cx="142" cy="770" r="8.5" class="bd"/>
+<text x="142" y="773.8" class="bn" text-anchor="middle" xml:space="preserve">3</text>
+<circle cx="262" cy="770" r="8.5" class="bd"/>
+<text x="262" y="773.8" class="bn" text-anchor="middle" xml:space="preserve">4</text>
+<circle cx="278" cy="710" r="8.5" class="bd"/>
+<text x="278" y="713.8" class="bn" text-anchor="middle" xml:space="preserve">5</text>
+<circle cx="208" cy="650" r="8.5" class="bd"/>
+<text x="208" y="653.8" class="bn" text-anchor="middle" xml:space="preserve">6</text>
+<text x="40" y="812" class="n" xml:space="preserve">输出语句先写 ①，等括号里的表达式写完再写 ⑦；</text>
+<text x="40" y="826" class="n" xml:space="preserve">每个运算符先让左右两个孩子写完，自己的指令在最后。</text>
+<g class="c-gray"><rect x="370" y="568" width="500" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="394" y="585" class="t" xml:space="preserve">地址</text>
+<text x="440" y="585" class="t" xml:space="preserve">字节</text>
+<text x="520" y="585" class="t" xml:space="preserve">指令</text>
+<text x="730" y="585" class="t" xml:space="preserve">谁写的</text>
+<text x="900" y="585" class="t" xml:space="preserve">执行以后的栈（右边是栈顶）</text>
+<circle cx="378" cy="611" r="8.5" class="bd"/>
+<text x="378" y="614.8" class="bn" text-anchor="middle" xml:space="preserve">1</text>
+<text x="414" y="615" class="m" text-anchor="end" xml:space="preserve">0</text>
+<text x="440" y="615" class="m" xml:space="preserve">b2 00 11</text>
+<text x="520" y="615" class="c" xml:space="preserve">getstatic System.out</text>
+<text x="730" y="615" class="a" xml:space="preserve">输出语句，先写</text>
+<line x1="370" y1="626" x2="870" y2="626" class="rule"/>
+<g class="c-white"><rect x="900" y="599" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="923" y="615" class="m" text-anchor="middle" xml:space="preserve">out</text>
+<circle cx="378" cy="641" r="8.5" class="bd"/>
+<text x="378" y="644.8" class="bn" text-anchor="middle" xml:space="preserve">2</text>
+<text x="414" y="645" class="m" text-anchor="end" xml:space="preserve">3</text>
+<text x="440" y="645" class="m" xml:space="preserve">04</text>
+<text x="520" y="645" class="c" xml:space="preserve">iconst_1</text>
+<text x="730" y="645" class="a" xml:space="preserve">数 1：iconst(1)</text>
+<line x1="370" y1="656" x2="870" y2="656" class="rule"/>
+<g class="c-white"><rect x="900" y="629" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="923" y="645" class="m" text-anchor="middle" xml:space="preserve">out</text>
+<g class="c-white"><rect x="950" y="629" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="973" y="645" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<circle cx="378" cy="671" r="8.5" class="bd"/>
+<text x="378" y="674.8" class="bn" text-anchor="middle" xml:space="preserve">3</text>
+<text x="414" y="675" class="m" text-anchor="end" xml:space="preserve">4</text>
+<text x="440" y="675" class="m" xml:space="preserve">05</text>
+<text x="520" y="675" class="c" xml:space="preserve">iconst_2</text>
+<text x="730" y="675" class="a" xml:space="preserve">数 2：iconst(2)</text>
+<line x1="370" y1="686" x2="870" y2="686" class="rule"/>
+<g class="c-white"><rect x="900" y="659" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="923" y="675" class="m" text-anchor="middle" xml:space="preserve">out</text>
+<g class="c-white"><rect x="950" y="659" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="973" y="675" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-white"><rect x="1000" y="659" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1023" y="675" class="m" text-anchor="middle" xml:space="preserve">2</text>
+<circle cx="378" cy="701" r="8.5" class="bd"/>
+<text x="378" y="704.8" class="bn" text-anchor="middle" xml:space="preserve">4</text>
+<text x="414" y="705" class="m" text-anchor="end" xml:space="preserve">5</text>
+<text x="440" y="705" class="m" xml:space="preserve">06</text>
+<text x="520" y="705" class="c" xml:space="preserve">iconst_3</text>
+<text x="730" y="705" class="a" xml:space="preserve">数 3：iconst(3)</text>
+<line x1="370" y1="716" x2="870" y2="716" class="rule"/>
+<g class="c-white"><rect x="900" y="689" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="923" y="705" class="m" text-anchor="middle" xml:space="preserve">out</text>
+<g class="c-white"><rect x="950" y="689" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="973" y="705" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-white"><rect x="1000" y="689" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1023" y="705" class="m" text-anchor="middle" xml:space="preserve">2</text>
+<g class="c-white"><rect x="1050" y="689" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1073" y="705" class="m" text-anchor="middle" xml:space="preserve">3</text>
+<circle cx="378" cy="731" r="8.5" class="bd"/>
+<text x="378" y="734.8" class="bn" text-anchor="middle" xml:space="preserve">5</text>
+<text x="414" y="735" class="m" text-anchor="end" xml:space="preserve">6</text>
+<text x="440" y="735" class="m" xml:space="preserve">68</text>
+<text x="520" y="735" class="c" xml:space="preserve">imul</text>
+<text x="730" y="735" class="a" xml:space="preserve">* ：op(0x68, -1)</text>
+<line x1="370" y1="746" x2="870" y2="746" class="rule"/>
+<g class="c-white"><rect x="900" y="719" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="923" y="735" class="m" text-anchor="middle" xml:space="preserve">out</text>
+<g class="c-white"><rect x="950" y="719" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="973" y="735" class="m" text-anchor="middle" xml:space="preserve">1</text>
+<g class="c-amber"><rect x="1000" y="719" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1023" y="735" class="m" text-anchor="middle" xml:space="preserve">6</text>
+<circle cx="378" cy="761" r="8.5" class="bd"/>
+<text x="378" y="764.8" class="bn" text-anchor="middle" xml:space="preserve">6</text>
+<text x="414" y="765" class="m" text-anchor="end" xml:space="preserve">7</text>
+<text x="440" y="765" class="m" xml:space="preserve">60</text>
+<text x="520" y="765" class="c" xml:space="preserve">iadd</text>
+<text x="730" y="765" class="a" xml:space="preserve">+ ：op(0x60, -1)</text>
+<line x1="370" y1="776" x2="870" y2="776" class="rule"/>
+<g class="c-white"><rect x="900" y="749" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="923" y="765" class="m" text-anchor="middle" xml:space="preserve">out</text>
+<g class="c-amber"><rect x="950" y="749" width="46" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="973" y="765" class="m" text-anchor="middle" xml:space="preserve">7</text>
+<circle cx="378" cy="791" r="8.5" class="bd"/>
+<text x="378" y="794.8" class="bn" text-anchor="middle" xml:space="preserve">7</text>
+<text x="414" y="795" class="m" text-anchor="end" xml:space="preserve">8</text>
+<text x="440" y="795" class="m" xml:space="preserve">b6 00 17</text>
+<text x="520" y="795" class="c" xml:space="preserve">invokevirtual println(int)</text>
+<text x="730" y="795" class="a" xml:space="preserve">输出语句，后写</text>
+<line x1="370" y1="806" x2="870" y2="806" class="rule"/>
+<text x="904" y="795" class="n" xml:space="preserve">（空）</text>
+<text x="370" y="824" class="n" xml:space="preserve">这一句最深时 4 格；整个 main 最深 5 格，这个数由 adj() 一路累加得到，写进 class 文件的 max_stack。</text>
+<g class="c-white"><rect x="1120" y="568" width="240" height="240" rx="8" stroke-width="0.8"/></g>
+<text x="1132" y="590" class="t" xml:space="preserve">从这几行读出三件事</text>
+<text x="1132" y="612" class="a" xml:space="preserve">① 乘法先算，是因为它在树上</text>
+<text x="1132" y="629" class="a" xml:space="preserve">更靠里。优先级已经记在树的</text>
+<text x="1132" y="646" class="a" xml:space="preserve">形状里，这里不用再管。</text>
+<text x="1132" y="663" class="a" xml:space="preserve"></text>
+<text x="1132" y="680" class="a" xml:space="preserve">② gen_expr 的返回值是类型。</text>
+<text x="1132" y="697" class="a" xml:space="preserve">两边不都是 int，当场报错：</text>
+<text x="1132" y="714" class="a" xml:space="preserve">类型检查就是这一行。</text>
+<text x="1132" y="731" class="a" xml:space="preserve"></text>
+<text x="1132" y="748" class="a" xml:space="preserve">③ op(指令, 栈的深度变化)：</text>
+<text x="1132" y="765" class="a" xml:space="preserve">iadd 取走两个、压回一个，</text>
+<text x="1132" y="782" class="a" xml:space="preserve">所以是 -1。</text>
+<text x="14" y="874" class="h" xml:space="preserve">三、名字（第 9 步）：槽位表 locals，和一个名字的三种可能</text>
+<text x="14" y="894" class="s" xml:space="preserve">每次方法调用有一组编了号的槽位，参数和局部变量都放在里面。编译器要记住每个名字是几号，这张表 locals 就是 mjavac 的符号表。</text>
+<g class="c-white"><rect x="40" y="914" width="340" height="272" rx="8" stroke-width="0.8"/></g>
+<text x="54" y="936" class="t" xml:space="preserve">源码</text>
+<text x="366" y="936" class="n" text-anchor="end" xml:space="preserve">tests/Vars.java</text>
+<text x="54" y="958" class="c" xml:space="preserve">static int sumOfSquares(int a, int b) {</text>
+<text x="54" y="975" class="c" xml:space="preserve">  int s = square(a);</text>
+<text x="54" y="992" class="c" xml:space="preserve">  s = s + square(b);</text>
+<text x="54" y="1009" class="c" xml:space="preserve">  return s;</text>
+<text x="54" y="1026" class="c" xml:space="preserve">}</text>
+<text x="54" y="1054" class="t" xml:space="preserve">locals（读到 return 时）</text>
+<text x="54" y="1076" class="n" xml:space="preserve">名字</text>
+<text x="130" y="1076" class="n" xml:space="preserve">类型</text>
+<text x="206" y="1076" class="n" xml:space="preserve">槽位</text>
+<text x="262" y="1076" class="n" xml:space="preserve">谁加的</text>
+<g class="c-blue"><rect x="50" y="1084" width="320" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="60" y="1099" class="m" xml:space="preserve">a</text>
+<text x="130" y="1099" class="m" xml:space="preserve">int</text>
+<text x="212" y="1099" class="m" xml:space="preserve">0</text>
+<text x="262" y="1099" class="a" xml:space="preserve">参数</text>
+<g class="c-blue"><rect x="50" y="1110" width="320" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="60" y="1125" class="m" xml:space="preserve">b</text>
+<text x="130" y="1125" class="m" xml:space="preserve">int</text>
+<text x="212" y="1125" class="m" xml:space="preserve">1</text>
+<text x="262" y="1125" class="a" xml:space="preserve">参数</text>
+<g class="c-teal"><rect x="50" y="1136" width="320" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="60" y="1151" class="m" xml:space="preserve">s</text>
+<text x="130" y="1151" class="m" xml:space="preserve">int</text>
+<text x="212" y="1151" class="m" xml:space="preserve">2</text>
+<text x="262" y="1151" class="a" xml:space="preserve">声明语句</text>
+<text x="54" y="1176" class="n" xml:space="preserve">实例方法的 0 号是 this，参数从 1 号排起。</text>
+<g class="c-gray"><rect x="410" y="914" width="450" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="440" y="931" class="t" xml:space="preserve">地址</text>
+<text x="476" y="931" class="t" xml:space="preserve">字节</text>
+<text x="550" y="931" class="t" xml:space="preserve">指令</text>
+<text x="710" y="931" class="t" xml:space="preserve">说明</text>
+<text x="460" y="958" class="m" text-anchor="end" xml:space="preserve">0</text>
+<text x="476" y="958" class="m" xml:space="preserve">1a</text>
+<text x="550" y="958" class="c" xml:space="preserve">iload_0</text>
+<text x="710" y="958" class="a" xml:space="preserve">读 a（0 号槽位）</text>
+<line x1="410" y1="964" x2="860" y2="964" class="rule"/>
+<text x="460" y="981" class="m" text-anchor="end" xml:space="preserve">1</text>
+<text x="476" y="981" class="m" xml:space="preserve">b8 00 13</text>
+<text x="550" y="981" class="c" xml:space="preserve">invokestatic square</text>
+<text x="710" y="981" class="a" xml:space="preserve">调用 square，压回返回值</text>
+<line x1="410" y1="987" x2="860" y2="987" class="rule"/>
+<text x="460" y="1004" class="m" text-anchor="end" xml:space="preserve">4</text>
+<text x="476" y="1004" class="m" xml:space="preserve">3d</text>
+<text x="550" y="1004" class="c" xml:space="preserve">istore_2</text>
+<text x="710" y="1004" class="a" xml:space="preserve">存进 s（2 号槽位）</text>
+<line x1="410" y1="1010" x2="860" y2="1010" class="rule"/>
+<text x="460" y="1027" class="m" text-anchor="end" xml:space="preserve">5</text>
+<text x="476" y="1027" class="m" xml:space="preserve">1c</text>
+<text x="550" y="1027" class="c" xml:space="preserve">iload_2</text>
+<text x="710" y="1027" class="a" xml:space="preserve">读 s</text>
+<line x1="410" y1="1033" x2="860" y2="1033" class="rule"/>
+<text x="460" y="1050" class="m" text-anchor="end" xml:space="preserve">6</text>
+<text x="476" y="1050" class="m" xml:space="preserve">1b</text>
+<text x="550" y="1050" class="c" xml:space="preserve">iload_1</text>
+<text x="710" y="1050" class="a" xml:space="preserve">读 b（1 号槽位）</text>
+<line x1="410" y1="1056" x2="860" y2="1056" class="rule"/>
+<text x="460" y="1073" class="m" text-anchor="end" xml:space="preserve">7</text>
+<text x="476" y="1073" class="m" xml:space="preserve">b8 00 13</text>
+<text x="550" y="1073" class="c" xml:space="preserve">invokestatic square</text>
+<text x="710" y="1073" class="a" xml:space="preserve">调用 square</text>
+<line x1="410" y1="1079" x2="860" y2="1079" class="rule"/>
+<text x="460" y="1096" class="m" text-anchor="end" xml:space="preserve">10</text>
+<text x="476" y="1096" class="m" xml:space="preserve">60</text>
+<text x="550" y="1096" class="c" xml:space="preserve">iadd</text>
+<text x="710" y="1096" class="a" xml:space="preserve">两个返回值相加</text>
+<line x1="410" y1="1102" x2="860" y2="1102" class="rule"/>
+<text x="460" y="1119" class="m" text-anchor="end" xml:space="preserve">11</text>
+<text x="476" y="1119" class="m" xml:space="preserve">3d</text>
+<text x="550" y="1119" class="c" xml:space="preserve">istore_2</text>
+<text x="710" y="1119" class="a" xml:space="preserve">存进 s</text>
+<line x1="410" y1="1125" x2="860" y2="1125" class="rule"/>
+<text x="460" y="1142" class="m" text-anchor="end" xml:space="preserve">12</text>
+<text x="476" y="1142" class="m" xml:space="preserve">1c</text>
+<text x="550" y="1142" class="c" xml:space="preserve">iload_2</text>
+<text x="710" y="1142" class="a" xml:space="preserve">读 s</text>
+<line x1="410" y1="1148" x2="860" y2="1148" class="rule"/>
+<text x="460" y="1165" class="m" text-anchor="end" xml:space="preserve">13</text>
+<text x="476" y="1165" class="m" xml:space="preserve">ac</text>
+<text x="550" y="1165" class="c" xml:space="preserve">ireturn</text>
+<text x="710" y="1165" class="a" xml:space="preserve">返回栈顶的值</text>
+<line x1="410" y1="1171" x2="860" y2="1171" class="rule"/>
+<g class="c-gray"><rect x="890" y="914" width="470" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="900" y="932" class="t" xml:space="preserve">名字是</text>
+<text x="1020" y="932" class="t" xml:space="preserve">读（lv_load）</text>
+<text x="1180" y="932" class="t" xml:space="preserve">写（lv_store）</text>
+<text x="900" y="958" class="t" xml:space="preserve">局部变量、参数</text>
+<text x="1020" y="958" class="a" xml:space="preserve">iload / aload</text>
+<text x="1180" y="958" class="a" xml:space="preserve">istore / astore</text>
+<line x1="890" y1="966" x2="1360" y2="966" class="rule"/>
+<text x="900" y="984" class="t" xml:space="preserve">静态字段</text>
+<text x="1020" y="984" class="a" xml:space="preserve">getstatic</text>
+<text x="1180" y="984" class="a" xml:space="preserve">putstatic</text>
+<line x1="890" y1="992" x2="1360" y2="992" class="rule"/>
+<text x="900" y="1010" class="t" xml:space="preserve">实例字段</text>
+<text x="1020" y="1010" class="a" xml:space="preserve">aload_0，getfield</text>
+<text x="1180" y="1010" class="a" xml:space="preserve">aload_0，值，putfield</text>
+<line x1="890" y1="1018" x2="1360" y2="1018" class="rule"/>
+<text x="900" y="1040" class="a" xml:space="preserve">查名字的顺序（gen_lvalue_prefix，:1388）：先从后往前查 locals，</text>
+<text x="900" y="1057" class="a" xml:space="preserve">查不到再沿着父类一路查字段，都没有才报 unknown variable。</text>
+<text x="900" y="1084" class="t" xml:space="preserve">调用和运算是同一个规矩</text>
+<text x="900" y="1104" class="a" xml:space="preserve">先把实参依次压栈，再写一条调用指令；方法返回以后，</text>
+<text x="900" y="1121" class="a" xml:space="preserve">实参已经被取走，返回值留在栈上。所以 square(b) 可以直接</text>
+<text x="900" y="1138" class="a" xml:space="preserve">当作加法的一边（地址 5–10）。</text>
+<text x="900" y="1164" class="n" xml:space="preserve">addlocal :1214 在声明处加一项；findlocal :1204 从后往前找；</text>
+<text x="900" y="1179" class="n" xml:space="preserve">popscope :1225 在块结束时把这个块里的变量去掉。</text>
+<text x="14" y="1232" class="h" xml:space="preserve">四、跳转（第 10 步）：为假就跳，先记账后回填</text>
+<text x="14" y="1252" class="s" xml:space="preserve">字节码里没有 if 和 while，只有“条件成立就跳到某个地址”。例子是 static int gcd(int a, int b) { while (b != 0) { int t = a % b; a = b; b = t; } return a; }</text>
+<g class="c-gray"><rect x="120" y="1272" width="500" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="150" y="1289" class="t" xml:space="preserve">地址</text>
+<text x="186" y="1289" class="t" xml:space="preserve">字节</text>
+<text x="270" y="1289" class="t" xml:space="preserve">指令</text>
+<text x="410" y="1289" class="t" xml:space="preserve">说明</text>
+<text x="170" y="1316" class="m" text-anchor="end" xml:space="preserve">0</text>
+<text x="186" y="1316" class="m" xml:space="preserve">1b</text>
+<text x="270" y="1316" class="c" xml:space="preserve">iload_1</text>
+<text x="410" y="1316" class="a" xml:space="preserve">top 在这里；读 b</text>
+<line x1="120" y1="1322" x2="620" y2="1322" class="rule"/>
+<text x="170" y="1339" class="m" text-anchor="end" xml:space="preserve">1</text>
+<text x="186" y="1339" class="m" xml:space="preserve">03</text>
+<text x="270" y="1339" class="c" xml:space="preserve">iconst_0</text>
+<text x="410" y="1339" class="a" xml:space="preserve">压 0</text>
+<line x1="120" y1="1345" x2="620" y2="1345" class="rule"/>
+<rect x="120" y="1346" width="500" height="22" rx="3" class="e-amber" opacity="0.45"/>
+<text x="170" y="1362" class="m" text-anchor="end" xml:space="preserve">2</text>
+<text x="186" y="1362" class="m" xml:space="preserve">9f 00 0e</text>
+<text x="270" y="1362" class="c" xml:space="preserve">if_icmpeq 16</text>
+<text x="410" y="1362" class="a" xml:space="preserve">b != 0 为假，就跳到 end</text>
+<line x1="120" y1="1368" x2="620" y2="1368" class="rule"/>
+<text x="170" y="1385" class="m" text-anchor="end" xml:space="preserve">5</text>
+<text x="186" y="1385" class="m" xml:space="preserve">1a</text>
+<text x="270" y="1385" class="c" xml:space="preserve">iload_0</text>
+<text x="410" y="1385" class="a" xml:space="preserve">读 a</text>
+<line x1="120" y1="1391" x2="620" y2="1391" class="rule"/>
+<text x="170" y="1408" class="m" text-anchor="end" xml:space="preserve">6</text>
+<text x="186" y="1408" class="m" xml:space="preserve">1b</text>
+<text x="270" y="1408" class="c" xml:space="preserve">iload_1</text>
+<text x="410" y="1408" class="a" xml:space="preserve">读 b</text>
+<line x1="120" y1="1414" x2="620" y2="1414" class="rule"/>
+<text x="170" y="1431" class="m" text-anchor="end" xml:space="preserve">7</text>
+<text x="186" y="1431" class="m" xml:space="preserve">70</text>
+<text x="270" y="1431" class="c" xml:space="preserve">irem</text>
+<text x="410" y="1431" class="a" xml:space="preserve">a % b</text>
+<line x1="120" y1="1437" x2="620" y2="1437" class="rule"/>
+<text x="170" y="1454" class="m" text-anchor="end" xml:space="preserve">8</text>
+<text x="186" y="1454" class="m" xml:space="preserve">3d</text>
+<text x="270" y="1454" class="c" xml:space="preserve">istore_2</text>
+<text x="410" y="1454" class="a" xml:space="preserve">存进 t</text>
+<line x1="120" y1="1460" x2="620" y2="1460" class="rule"/>
+<text x="170" y="1477" class="m" text-anchor="end" xml:space="preserve">9</text>
+<text x="186" y="1477" class="m" xml:space="preserve">1b</text>
+<text x="270" y="1477" class="c" xml:space="preserve">iload_1</text>
+<text x="410" y="1477" class="a" xml:space="preserve">读 b</text>
+<line x1="120" y1="1483" x2="620" y2="1483" class="rule"/>
+<text x="170" y="1500" class="m" text-anchor="end" xml:space="preserve">10</text>
+<text x="186" y="1500" class="m" xml:space="preserve">3b</text>
+<text x="270" y="1500" class="c" xml:space="preserve">istore_0</text>
+<text x="410" y="1500" class="a" xml:space="preserve">a = b</text>
+<line x1="120" y1="1506" x2="620" y2="1506" class="rule"/>
+<text x="170" y="1523" class="m" text-anchor="end" xml:space="preserve">11</text>
+<text x="186" y="1523" class="m" xml:space="preserve">1c</text>
+<text x="270" y="1523" class="c" xml:space="preserve">iload_2</text>
+<text x="410" y="1523" class="a" xml:space="preserve">读 t</text>
+<line x1="120" y1="1529" x2="620" y2="1529" class="rule"/>
+<text x="170" y="1546" class="m" text-anchor="end" xml:space="preserve">12</text>
+<text x="186" y="1546" class="m" xml:space="preserve">3c</text>
+<text x="270" y="1546" class="c" xml:space="preserve">istore_1</text>
+<text x="410" y="1546" class="a" xml:space="preserve">b = t</text>
+<line x1="120" y1="1552" x2="620" y2="1552" class="rule"/>
+<rect x="120" y="1553" width="500" height="22" rx="3" class="e-amber" opacity="0.45"/>
+<text x="170" y="1569" class="m" text-anchor="end" xml:space="preserve">13</text>
+<text x="186" y="1569" class="m" xml:space="preserve">a7 ff f3</text>
+<text x="270" y="1569" class="c" xml:space="preserve">goto 0</text>
+<text x="410" y="1569" class="a" xml:space="preserve">回到 top</text>
+<line x1="120" y1="1575" x2="620" y2="1575" class="rule"/>
+<text x="170" y="1592" class="m" text-anchor="end" xml:space="preserve">16</text>
+<text x="186" y="1592" class="m" xml:space="preserve">1a</text>
+<text x="270" y="1592" class="c" xml:space="preserve">iload_0</text>
+<text x="410" y="1592" class="a" xml:space="preserve">end 在这里；读 a</text>
+<line x1="120" y1="1598" x2="620" y2="1598" class="rule"/>
+<text x="170" y="1615" class="m" text-anchor="end" xml:space="preserve">17</text>
+<text x="186" y="1615" class="m" xml:space="preserve">ac</text>
+<text x="270" y="1615" class="c" xml:space="preserve">ireturn</text>
+<text x="410" y="1615" class="a" xml:space="preserve">return a</text>
+<line x1="120" y1="1621" x2="620" y2="1621" class="rule"/>
+<path d="M116 1357 H86 V1587 H114" class="wake" marker-end="url(#aamber)"/>
+<path d="M116 1564 H50 V1311 H114" class="call" marker-end="url(#ablue)"/>
+<text x="80" y="1472" class="n" text-anchor="middle" transform="rotate(-90 80 1472)">向前跳：先记账，后回填</text>
+<text x="44" y="1437.5" class="n" text-anchor="middle" transform="rotate(-90 44 1437.5)">向后跳：标号已经放好</text>
+<text x="120" y="1636" class="n" xml:space="preserve">源码写的是 b != 0，指令却是 if_icmpeq（相等就跳）：gen_cond(e, f) 的约定是“e 为假就跳到 f，为真接着往下走”。</text>
+<g class="c-white"><rect x="660" y="1272" width="700" height="96" rx="8" stroke-width="0.8"/></g>
+<text x="672" y="1293" class="t" xml:space="preserve">①</text>
+<text x="692" y="1293" class="t" xml:space="preserve">写到地址 2：gen_cond 调用 branch()</text>
+<text x="672" y="1316" class="n" xml:space="preserve">labelpos[]</text>
+<g class="c-blue"><rect x="738" y="1302" width="86" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="781" y="1317" class="m" text-anchor="middle" xml:space="preserve">top = 0</text>
+<g class="c-gray"><rect x="830" y="1302" width="86" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="873" y="1317" class="m" text-anchor="middle" xml:space="preserve">cont = ?</text>
+<g class="c-gray"><rect x="922" y="1302" width="86" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="965" y="1317" class="m" text-anchor="middle" xml:space="preserve">end = ?</text>
+<text x="672" y="1344" class="n" xml:space="preserve">fixes[]</text>
+<g class="c-amber"><rect x="738" y="1330" width="162" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="819" y="1345" class="m" text-anchor="middle" xml:space="preserve">地址 2 的指令 → end</text>
+<text x="1090" y="1316" class="n" xml:space="preserve">地址 3、4 的两个字节</text>
+<g class="c-gray"><rect x="1090" y="1324" width="70" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1125" y="1340" class="m" text-anchor="middle" xml:space="preserve">00 00</text>
+<text x="1174" y="1341" class="a" xml:space="preserve">还不知道 end 在哪</text>
+<g class="c-white"><rect x="660" y="1380" width="700" height="96" rx="8" stroke-width="0.8"/></g>
+<text x="672" y="1401" class="t" xml:space="preserve">②</text>
+<text x="692" y="1401" class="t" xml:space="preserve">循环体写完：goto top，再 place(end)</text>
+<text x="672" y="1424" class="n" xml:space="preserve">labelpos[]</text>
+<g class="c-blue"><rect x="738" y="1410" width="86" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="781" y="1425" class="m" text-anchor="middle" xml:space="preserve">top = 0</text>
+<g class="c-blue"><rect x="830" y="1410" width="86" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="873" y="1425" class="m" text-anchor="middle" xml:space="preserve">cont = 13</text>
+<g class="c-blue"><rect x="922" y="1410" width="86" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="965" y="1425" class="m" text-anchor="middle" xml:space="preserve">end = 16</text>
+<text x="672" y="1452" class="n" xml:space="preserve">fixes[]</text>
+<g class="c-amber"><rect x="738" y="1438" width="162" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="819" y="1453" class="m" text-anchor="middle" xml:space="preserve">地址 2 的指令 → end</text>
+<g class="c-amber"><rect x="906" y="1438" width="162" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="987" y="1453" class="m" text-anchor="middle" xml:space="preserve">地址 13 的指令 → top</text>
+<text x="1090" y="1424" class="n" xml:space="preserve">地址 3、4 的两个字节</text>
+<g class="c-gray"><rect x="1090" y="1432" width="70" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1125" y="1448" class="m" text-anchor="middle" xml:space="preserve">00 00</text>
+<text x="1174" y="1449" class="a" xml:space="preserve">标号都有地址了</text>
+<g class="c-white"><rect x="660" y="1488" width="700" height="96" rx="8" stroke-width="0.8"/></g>
+<text x="672" y="1509" class="t" xml:space="preserve">③</text>
+<text x="692" y="1509" class="t" xml:space="preserve">整个方法写完：gen_method 末尾逐笔回填</text>
+<text x="672" y="1532" class="n" xml:space="preserve">labelpos[]</text>
+<g class="c-blue"><rect x="738" y="1518" width="86" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="781" y="1533" class="m" text-anchor="middle" xml:space="preserve">top = 0</text>
+<g class="c-blue"><rect x="830" y="1518" width="86" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="873" y="1533" class="m" text-anchor="middle" xml:space="preserve">cont = 13</text>
+<g class="c-blue"><rect x="922" y="1518" width="86" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="965" y="1533" class="m" text-anchor="middle" xml:space="preserve">end = 16</text>
+<text x="672" y="1560" class="n" xml:space="preserve">fixes[]</text>
+<g class="c-amber"><rect x="738" y="1546" width="162" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="819" y="1561" class="m" text-anchor="middle" xml:space="preserve">16 - 2 = 14 → 00 0e</text>
+<g class="c-amber"><rect x="906" y="1546" width="162" height="22" rx="3" stroke-width="0.8"/></g>
+<text x="987" y="1561" class="m" text-anchor="middle" xml:space="preserve">0 - 13 = -13 → ff f3</text>
+<text x="1090" y="1532" class="n" xml:space="preserve">地址 3、4 的两个字节</text>
+<g class="c-teal"><rect x="1090" y="1540" width="70" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1125" y="1556" class="m" text-anchor="middle" xml:space="preserve">00 0e</text>
+<text x="1174" y="1557" class="a" xml:space="preserve">偏移 = 目标 - 指令</text>
+<text x="660" y="1604" class="n" xml:space="preserve">newlabel 发编号；place 记下“这个标号在当前地址”；branch :1107 写指令、偏移先填 0、在 fixes[] 里记一笔。</text>
+<g class="c-gray"><rect x="40" y="1666" width="1320" height="26" rx="4" stroke-width="0.8"/></g>
+<text x="52" y="1684" class="t" xml:space="preserve">源码</text>
+<text x="290" y="1684" class="t" xml:space="preserve">生成的顺序（L: 表示标号 L 放在这里）</text>
+<text x="860" y="1684" class="t" xml:space="preserve">说明</text>
+<text x="52" y="1710" class="t" xml:space="preserve">if (c) A else B</text>
+<text x="290" y="1710" class="a" xml:space="preserve">gen_cond(c, els)   A   goto end   els:  B   end:</text>
+<text x="860" y="1710" class="a" xml:space="preserve">c 为假直接到 B</text>
+<line x1="40" y1="1718" x2="1360" y2="1718" class="rule"/>
+<text x="52" y="1736" class="t" xml:space="preserve">while (c) A</text>
+<text x="290" y="1736" class="a" xml:space="preserve">top:  gen_cond(c, end)   A   goto top   end:</text>
+<text x="860" y="1736" class="a" xml:space="preserve">循环体紧跟条件，条件成立时不用跳</text>
+<line x1="40" y1="1744" x2="1360" y2="1744" class="rule"/>
+<text x="52" y="1762" class="t" xml:space="preserve">a &amp;&amp; b   为假跳到 f</text>
+<text x="290" y="1762" class="a" xml:space="preserve">gen_cond(a, f)   gen_cond(b, f)</text>
+<text x="860" y="1762" class="a" xml:space="preserve">a 为假时已经跳走，b 不会被求值</text>
+<line x1="40" y1="1770" x2="1360" y2="1770" class="rule"/>
+<text x="52" y="1788" class="t" xml:space="preserve">a || b   为假跳到 f</text>
+<text x="290" y="1788" class="a" xml:space="preserve">gen_cond(a, nx)   goto t   nx:  gen_cond(b, f)   t:</text>
+<text x="860" y="1788" class="a" xml:space="preserve">a 为真时跳过 b</text>
+<line x1="40" y1="1796" x2="1360" y2="1796" class="rule"/>
+<text x="52" y="1814" class="t" xml:space="preserve">break / continue</text>
+<text x="290" y="1814" class="a" xml:space="preserve">从 ctxs 栈顶往下找最近的循环，goto 它记的标号</text>
+<text x="860" y="1814" class="a" xml:space="preserve">进循环时压一项（两个标号），出循环时弹掉</text>
+<line x1="40" y1="1822" x2="1360" y2="1822" class="rule"/>
+<text x="14" y="1868" class="h" xml:space="preserve">五、对象（第 11 步）：new 的四步，数组和字段的“前缀”，字符串的 +</text>
+<text x="14" y="1888" class="s" xml:space="preserve">例子来自 tests/Shapes.java 里的 class Stack：throw new RuntimeException("stack is full");　items[n] = v;　return items[n];</text>
+<g class="c-gray"><rect x="40" y="1908" width="640" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="52" y="1925" class="t" xml:space="preserve">new 类名(实参)：固定的四步</text>
+<text x="70" y="1950" class="n" xml:space="preserve">地址</text>
+<text x="106" y="1950" class="n" xml:space="preserve">指令</text>
+<text x="300" y="1950" class="n" xml:space="preserve">执行以后的栈</text>
+<text x="500" y="1950" class="n" xml:space="preserve">说明</text>
+<text x="90" y="1975" class="m" text-anchor="end" xml:space="preserve">12</text>
+<text x="106" y="1975" class="c" xml:space="preserve">new RuntimeException</text>
+<g class="c-purple"><rect x="300" y="1959" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="328" y="1975" class="a" text-anchor="middle" xml:space="preserve">对象</text>
+<text x="500" y="1975" class="a" xml:space="preserve">分配内存，还没有初始化</text>
+<line x1="40" y1="1986" x2="680" y2="1986" class="rule"/>
+<text x="90" y="2005" class="m" text-anchor="end" xml:space="preserve">15</text>
+<text x="106" y="2005" class="c" xml:space="preserve">dup</text>
+<g class="c-purple"><rect x="300" y="1989" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="328" y="2005" class="a" text-anchor="middle" xml:space="preserve">对象</text>
+<g class="c-purple"><rect x="360" y="1989" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="388" y="2005" class="a" text-anchor="middle" xml:space="preserve">对象</text>
+<text x="500" y="2005" class="a" xml:space="preserve">把引用复制一份</text>
+<line x1="40" y1="2016" x2="680" y2="2016" class="rule"/>
+<text x="90" y="2035" class="m" text-anchor="end" xml:space="preserve">16</text>
+<text x="106" y="2035" class="c" xml:space="preserve">ldc "stack is full"</text>
+<g class="c-purple"><rect x="300" y="2019" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="328" y="2035" class="a" text-anchor="middle" xml:space="preserve">对象</text>
+<g class="c-purple"><rect x="360" y="2019" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="388" y="2035" class="a" text-anchor="middle" xml:space="preserve">对象</text>
+<g class="c-white"><rect x="420" y="2019" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="448" y="2035" class="a" text-anchor="middle" xml:space="preserve">"…"</text>
+<text x="500" y="2035" class="a" xml:space="preserve">压实参</text>
+<line x1="40" y1="2046" x2="680" y2="2046" class="rule"/>
+<text x="90" y="2065" class="m" text-anchor="end" xml:space="preserve">18</text>
+<text x="106" y="2065" class="c" xml:space="preserve">invokespecial &lt;init&gt;</text>
+<g class="c-purple"><rect x="300" y="2049" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="328" y="2065" class="a" text-anchor="middle" xml:space="preserve">对象</text>
+<text x="500" y="2065" class="a" xml:space="preserve">构造方法取走一份引用和实参</text>
+<line x1="40" y1="2076" x2="680" y2="2076" class="rule"/>
+<text x="90" y="2095" class="m" text-anchor="end" xml:space="preserve">21</text>
+<text x="106" y="2095" class="c" xml:space="preserve">athrow</text>
+<text x="304" y="2095" class="n" xml:space="preserve">（空）</text>
+<text x="500" y="2095" class="a" xml:space="preserve">剩下的那一份被抛出去</text>
+<line x1="40" y1="2106" x2="680" y2="2106" class="rule"/>
+<text x="52" y="2120" class="n" xml:space="preserve">不 dup 的话，构造方法运行完栈上就什么都没有了，而 new 表达式是要有一个值的。</text>
+<g class="c-gray"><rect x="710" y="1908" width="650" height="24" rx="4" stroke-width="0.8"/></g>
+<text x="722" y="1925" class="t" xml:space="preserve">items[n] = v 和 items[n]：压“前缀”的是同一段代码</text>
+<text x="722" y="1950" class="n" xml:space="preserve">谁写的</text>
+<text x="900" y="1950" class="n" xml:space="preserve">指令</text>
+<text x="1110" y="1950" class="n" xml:space="preserve">执行以后的栈</text>
+<text x="722" y="1975" class="a" xml:space="preserve">gen_lvalue_prefix :1388</text>
+<text x="900" y="1975" class="c" xml:space="preserve">aload_0  getfield items</text>
+<g class="c-blue"><rect x="1110" y="1959" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1138" y="1975" class="a" text-anchor="middle" xml:space="preserve">数组</text>
+<line x1="710" y1="1986" x2="1360" y2="1986" class="rule"/>
+<text x="722" y="2005" class="a" xml:space="preserve">（同上）</text>
+<text x="900" y="2005" class="c" xml:space="preserve">aload_0  getfield n</text>
+<g class="c-white"><rect x="1110" y="1989" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1138" y="2005" class="a" text-anchor="middle" xml:space="preserve">数组</text>
+<g class="c-blue"><rect x="1170" y="1989" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1198" y="2005" class="a" text-anchor="middle" xml:space="preserve">下标</text>
+<line x1="710" y1="2016" x2="1360" y2="2016" class="rule"/>
+<text x="722" y="2035" class="a" xml:space="preserve">写：gen_expr 生成右边</text>
+<text x="900" y="2035" class="c" xml:space="preserve">iload_1</text>
+<g class="c-white"><rect x="1110" y="2019" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1138" y="2035" class="a" text-anchor="middle" xml:space="preserve">数组</text>
+<g class="c-white"><rect x="1170" y="2019" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1198" y="2035" class="a" text-anchor="middle" xml:space="preserve">下标</text>
+<g class="c-teal"><rect x="1230" y="2019" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1258" y="2035" class="a" text-anchor="middle" xml:space="preserve">值</text>
+<line x1="710" y1="2046" x2="1360" y2="2046" class="rule"/>
+<text x="722" y="2065" class="a" xml:space="preserve">写：lv_store :1449</text>
+<text x="900" y="2065" class="c" xml:space="preserve">iastore</text>
+<text x="1114" y="2065" class="n" xml:space="preserve">（空）</text>
+<line x1="710" y1="2076" x2="1360" y2="2076" class="rule"/>
+<text x="722" y="2095" class="a" xml:space="preserve">读：lv_load :1438</text>
+<text x="900" y="2095" class="c" xml:space="preserve">iaload</text>
+<g class="c-amber"><rect x="1110" y="2079" width="56" height="24" rx="3" stroke-width="0.8"/></g>
+<text x="1138" y="2095" class="a" text-anchor="middle" xml:space="preserve">值</text>
+<line x1="710" y1="2106" x2="1360" y2="2106" class="rule"/>
+<text x="722" y="2120" class="n" xml:space="preserve">前缀压好以后，接 lv_store 就是写，接 lv_load 就是读（最后一行接在第二行后面）。e.f 也一样，前缀是对象。</text>
+<g class="c-white"><rect x="40" y="2150" width="1320" height="84" rx="8" stroke-width="0.8"/></g>
+<text x="54" y="2172" class="t" xml:space="preserve">字符串的 +：先空跑一遍问类型</text>
+<text x="1346" y="2172" class="n" text-anchor="end" xml:space="preserve">typeof_expr :1243，gen_concat :1272</text>
+<text x="54" y="2192" class="a" xml:space="preserve">+ 的两边都是 int 是加法，有一边是字符串是拼接，两种情况的指令完全不同；可是类型是生成指令时顺便算出来的。</text>
+<text x="54" y="2209" class="a" xml:space="preserve">办法：typeof_expr 把 dry 加 1 再调用 gen_expr。dry 大于 0 时 op、branch 一进去就返回，什么都不写，类型照常算出来。知道是拼接以后，</text>
+<text x="54" y="2226" class="a" xml:space="preserve">gen_concat 生成 new StringBuilder，对每个加数调用一次 append，最后调用 toString。</text>
+<text x="14" y="2280" class="h" xml:space="preserve">六、五步各加了什么</text>
+<text x="14" y="2300" class="s" xml:space="preserve">minijava/steps/ 把这一半拆成五个可以单独编译的文件，每一步写出的 class 文件都和 mjavac 的逐字节相同。下面的行数是这一步已经包含了 mjavac.c 那 2298 行里的多少行。</text>
+<g class="c-gray"><rect x="40" y="2318" width="210" height="98" rx="8" stroke-width="0.8"/></g>
+<text x="52" y="2340" class="t" xml:space="preserve">第 7 步</text>
+<text x="240" y="2340" class="n" text-anchor="end" xml:space="preserve">1126 行</text>
+<text x="52" y="2361" class="f" xml:space="preserve">7-classfile.c</text>
+<text x="52" y="2382" class="a" xml:space="preserve">空壳：常量池、字段表、方法表</text>
+<text x="52" y="2404" class="n" xml:space="preserve">见本图第一部分</text>
+<path d="M251 2359 H260" class="loop" marker-end="url(#agray)"/>
+<g class="c-purple"><rect x="262" y="2318" width="210" height="98" rx="8" stroke-width="0.8"/></g>
+<text x="274" y="2340" class="t" xml:space="preserve">第 8 步</text>
+<text x="462" y="2340" class="n" text-anchor="end" xml:space="preserve">1308 行</text>
+<text x="274" y="2361" class="f" xml:space="preserve">8-arithmetic.c</text>
+<text x="274" y="2382" class="a" xml:space="preserve">常数、+ - * / %、输出、return</text>
+<text x="274" y="2404" class="n" xml:space="preserve">见本图第二部分</text>
+<path d="M473 2359 H482" class="loop" marker-end="url(#agray)"/>
+<g class="c-blue"><rect x="484" y="2318" width="210" height="98" rx="8" stroke-width="0.8"/></g>
+<text x="496" y="2340" class="t" xml:space="preserve">第 9 步</text>
+<text x="684" y="2340" class="n" text-anchor="end" xml:space="preserve">1565 行</text>
+<text x="496" y="2361" class="f" xml:space="preserve">9-variables.c</text>
+<text x="496" y="2382" class="a" xml:space="preserve">变量、字段、赋值、方法调用</text>
+<text x="496" y="2404" class="n" xml:space="preserve">见本图第三部分</text>
+<path d="M695 2359 H704" class="loop" marker-end="url(#agray)"/>
+<g class="c-amber"><rect x="706" y="2318" width="210" height="98" rx="8" stroke-width="0.8"/></g>
+<text x="718" y="2340" class="t" xml:space="preserve">第 10 步</text>
+<text x="906" y="2340" class="n" text-anchor="end" xml:space="preserve">1832 行</text>
+<text x="718" y="2361" class="f" xml:space="preserve">10-branches.c</text>
+<text x="718" y="2382" class="a" xml:space="preserve">比较、&amp;&amp; || !、if、循环</text>
+<text x="718" y="2404" class="n" xml:space="preserve">见本图第四部分</text>
+<path d="M917 2359 H926" class="loop" marker-end="url(#agray)"/>
+<g class="c-teal"><rect x="928" y="2318" width="210" height="98" rx="8" stroke-width="0.8"/></g>
+<text x="940" y="2340" class="t" xml:space="preserve">第 11 步</text>
+<text x="1128" y="2340" class="n" text-anchor="end" xml:space="preserve">2018 行</text>
+<text x="940" y="2361" class="f" xml:space="preserve">11-objects.c</text>
+<text x="940" y="2382" class="a" xml:space="preserve">new、数组、字段、字符串的 +</text>
+<text x="940" y="2404" class="n" xml:space="preserve">见本图第五部分</text>
+<path d="M1139 2359 H1148" class="loop" marker-end="url(#agray)"/>
+<g class="c-white"><rect x="1150" y="2318" width="210" height="98" rx="8" stroke-width="0.8"/></g>
+<text x="1162" y="2340" class="t" xml:space="preserve">终点</text>
+<text x="1350" y="2340" class="n" text-anchor="end" xml:space="preserve">2298 行</text>
+<text x="1162" y="2361" class="f" xml:space="preserve">mjavac.c</text>
+<text x="1162" y="2382" class="a" xml:space="preserve">switch、try、synchronized 块</text>
+<text x="40" y="2438" class="n" xml:space="preserve">数据来源：指令和字节来自 build/mjavac 编译 minijava/steps/tests/ 里的 Seven.java、Vars.java、Loops.java、Shapes.java 后的 javap -c 输出和 class 文件本身；第四部分的 labelpos、fixes 来自给 mjavac.c 的副本加打印。行号对应当前的 mjavac.c。</text>
+</svg>
