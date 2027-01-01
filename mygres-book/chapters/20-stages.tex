@@ -89,6 +89,8 @@ PostgreSQL 用 Bison 生成语法分析器，第~\ref{sec:bison} 节再讲。myg
 
 最后一行体现了一个原则：\textbf{认得但不支持的写法，要明说}。如果不检查 \code{RETURNING}，用户只会得到一句含糊的语法错误，还以为自己写错了。现在得到的是 \code{RETURNING is not supported}。
 
+\file{gram.c} 是写了很多遍以后的样子。想看它是怎样一步一步长出来的，第~\ref{sec:course} 节有一套分成八步的小程序，从只会切记号开始，每一步都能单独编译和运行。
+
 \subsection{运算符优先级}
 
 \code{1 + 2 * 3} 应该是 $1+(2\times 3)$。递归下降的传统做法是每一级优先级写一个函数，SQL 有十级左右，就要十个几乎一样的函数。mygres 用一个函数处理所有级别，方法叫优先级爬升，思路来自 Pratt\cite{pratt}。先给每个运算符一个级别：
@@ -141,7 +143,7 @@ x NOT LIKE p            ->  NOT (x LIKE p)
 \section{递归下降背后的理论：LL(1)}
 \label{sec:ll1}
 
-前面说递归下降“看当前的记号决定走哪条路”。这句话什么时候做得到，什么时候做不到，编译原理里有完整的答案，叫 LL(1) 分析\cite{dragon}。名字里第一个 L 是从左到右读输入，第二个 L 是构造最左推导，也就是总是先展开最左边那个还没展开的成分，1 是只往前看一个记号。这一节先按教科书的方式把分析表和栈都画出来，再说明 mygres 的代码怎样把它们藏了起来。mygres 的代码里既没有表，也没有栈，但两样东西都在。
+前面说递归下降“看当前的记号决定走哪条路”。这句话什么时候做得到，什么时候做不到，编译原理里有完整的答案，叫 LL(1) 分析\cite{dragon}。名字里第一个 L 是从左到右读输入，第二个 L 是构造最左推导，也就是总是先展开最左边那个还没展开的成分，1 是只往前看一个记号。这一节先按教科书的方式把分析表和栈都画出来，再说明 mygres 的代码怎样把它们藏了起来。mygres 的代码里既没有表，也没有栈，但两样东西都在。这一节的集合、分析表和每一步的栈都不必手算，课程的第 7 步（第~\ref{sec:course} 节）是一个由文法算出它们并打印出来的程序。
 
 \subsection{文法}
 
@@ -546,6 +548,45 @@ PostgreSQL 14 的 \file{gram.y} 有一万七千多行，写法和小例子一样
 
 PostgreSQL 的语法大，由很多人修改，最需要的是冲突检查。mygres 的语法只有一千行，也不值得为它多依赖一个工具，手写更简单，还容易给出“不支持某某写法”这样的提示。
 
+\Needspace{12\baselineskip}
+\section{动手：分八步把分析器写一遍}
+\label{sec:course}
+
+前面几节讲的是写好以后的分析器和它背后的道理。\file{mygres-book/course/} 里把同一个分析器重新写了一遍，分成八个目录，每个目录是一个能单独编译和运行的小程序。后一步把前一步的文件原样复制过来，再加一样东西，所以比较相邻的两个目录，看到的正好是这一步加了什么。
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+  \toprule
+  目录 & 加了什么 & 本章的哪一节 \\
+  \midrule
+  \file{01-lexer} & 把文本切成记号 & 词法 \\
+  \file{02-rules} & 一条规则一个函数，只回答合法或非法 & 第~\ref{sec:ll1} 节的文法 \\
+  \file{03-loops} & 结尾的递归改成循环，\code{accept}、\code{expect} 小函数 & 递归下降 \\
+  \file{04-tree} & 把读到的东西记成语法树 & 第~\ref{sec:leftrec} 节 \\
+  \file{05-operators} & 运算符的两种写法：一级一个函数，优先级爬升 & 运算符优先级 \\
+  \file{06-statements} & 四种语句，\code{IN}、\code{BETWEEN}、保留字 & 把复杂的写法化简 \\
+  \file{07-table} & 算出 FIRST、FOLLOW 和分析表，用栈分析 & 第~\ref{sec:ll1} 节 \\
+  \file{08-bison} & 同一种语言写成 Bison 规则 & 第~\ref{sec:bison} 节 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+前六步是一条线，一步比一步接近 \file{gram.c}，到第 6 步时函数的名字和结构已经和它相同。第 7 步回过头来说明这些函数在理论上是什么：它打印的分析表和栈，就是第~\ref{sec:ll1} 节里手工画出来的那些。第 8 步把第 6 步的语言原样写成 Bison 规则，比 \file{example/} 里的小例子完整得多，\code{NOT IN} 和 \code{BETWEEN ... AND} 这两处只看一个记号不够的地方，用的是 PostgreSQL 在 \file{gram.y} 里用的办法。
+
+每个源文件的开头写着它自己怎样编译和运行。下面这条命令把八步全部编译并运行一遍，同时核对各步之间应该相同的结果：第 2、3、7 步对同一批语句给出同样的结论，第 5 步的两种写法得到同样的树，第 6 步和第 8 步读同一个 \file{tests.sql}，输出一字不差。
+
+\begin{shcode}
+sh mygres-book/course/check.sh
+...
+== 06 手写 / 08 Bison：tests.sql 的输出
+  相同，79 行
+...
+全部通过
+\end{shcode}
+
+每一步为什么要加、加了以后输出有什么变化，写在同一个目录的 \file{代码演进.md} 里。手写的分析器和 Bison 的文法有一处真正的不同，也记在那里：\code{1 + NOT a}，手写的不接受，文法接受并读成 \code{1 + (NOT a)}，PostgreSQL 也是这样。
+
 \Needspace{10\baselineskip}
 \section{语义}
 \label{sec:analyze}
@@ -703,6 +744,8 @@ PostgreSQL 做保存点要费事得多。它的改动已经写进了表里，行
   \item 增加运算符 \code{^}（乘方），优先级高于乘法，从右往左结合：\code{2 ^ 3 ^ 2} 等于 512。需要改哪几个文件？
   \item 在 \file{example/update.y} 里加上乘方 \code{'^'}。应该用 \pcode{left} 还是 \pcode{right}？写在哪一行？用 \code{2 ^ 3 ^ 2} 检查。
   \item 让 \file{example/update.y} 支持一次改多列：\code{SET a = 1, b = 2}。
+  \item 在 \file{course/07-table/table.c} 的规则里加一条 \code{expr -> expr + term}，运行它，看程序报告哪些冲突。为什么左递归的文法一定填不出 LL(1) 表？
+  \item 在 \file{course/08-bison/sql.y} 里删掉 \pcode{left} \code{'+' '-'} 这一行，Bison 报告多少个冲突？再把它放到 \code{'*'} 那一行的后面，\file{check.sh} 的哪一项会失败？
   \item 支持 \code{CASE WHEN ... THEN ... ELSE ... END}。结果的类型应该怎样确定？
   \item 支持表的别名：\code{SELECT u.id FROM users AS u}。哪些工作属于语法，哪些属于语义？
   \item mygres 忽略 \code{E} 消息里的行数限制，总是一次返回全部行。实现它：只返回前 $n$ 行，回复 \code{s}（PortalSuspended），下次从断开处继续。需要保存哪些状态？
