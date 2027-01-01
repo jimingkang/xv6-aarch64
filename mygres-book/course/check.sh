@@ -21,18 +21,27 @@ $CC -o $OUT/loops 03-loops/parser.c 03-loops/lexer.c
 (cd 06-statements && $CC -o $OUT/sql parser.c tokens.c tree.c lexer.c)
 $CC -o $OUT/table 07-table/table.c 07-table/lexer.c
 bison -o $OUT/sql.tab.c 08-bison/sql.y
+(cd 09-names && $CC -o $OUT/names main.c analyze.c catalog.c parser.c tokens.c tree.c lexer.c)
+(cd 10-types && $CC -o $OUT/types main.c analyze.c catalog.c parser.c tokens.c tree.c lexer.c)
 ${CC% -Wall*} -I08-bison -o $OUT/sql-bison $OUT/sql.tab.c 08-bison/tree.c 08-bison/lexer.c
 
 # 后一步原样复制前一步的文件：复制来的必须一字不差。
 same() {
   cmp -s "$1" "$2" || { echo "不同：$1 $2"; fail=1; }
 }
-for d in 02-rules 03-loops 04-tree 05-operators 06-statements 07-table 08-bison; do
+for d in 02-rules 03-loops 04-tree 05-operators 06-statements 07-table 08-bison \
+         09-names 10-types; do
   same 01-lexer/lexer.h $d/lexer.h
   same 01-lexer/lexer.c $d/lexer.c
 done
 same 06-statements/tree.h 08-bison/tree.h
 same 06-statements/tree.c 08-bison/tree.c
+for f in tokens.h tokens.c; do
+  same 06-statements/$f 09-names/$f
+done
+for f in tokens.h tokens.c parser.h parser.c catalog.h catalog.c analyze.h; do
+  same 09-names/$f 10-types/$f
+done
 
 echo "== 01 词法"
 $OUT/lexer "$SQL" | tr '\n' ' '; echo
@@ -86,6 +95,37 @@ while IFS= read -r s; do
   if grep -q "^[A-Z]" $OUT/a.txt $OUT/b.txt; then echo "出错前打印了语句：$s"; fail=1; fi
 done < errors.txt
 echo "  $(grep -c . errors.txt) 句"
+echo "== 09 名字 / 10 类型：语义分析不改变树的形状"
+# 去掉列的编号，第 9 步的输出就是第 6 步的；再去掉类型，第 10 步的就是第 9 步的。
+$OUT/sql < analyze.sql > $OUT/a.txt
+$OUT/names < analyze.sql > $OUT/b.txt
+$OUT/types < analyze.sql > $OUT/c.txt
+if sed 's/#[0-9]*//g' $OUT/b.txt | cmp -s - $OUT/a.txt &&
+   sed 's/ : [a-z]*$//' $OUT/c.txt | cmp -s - $OUT/b.txt; then
+  echo "  相同，$(wc -l < $OUT/a.txt | tr -d ' ') 行"
+else
+  echo "  不同"; fail=1
+fi
+$OUT/types "SELECT name, age + 1 next FROM users WHERE id = '5'"
+echo "== 错误在哪一步发现：stages.txt 每行开头是应该发现它的那一步"
+# 06 只有词法和语法；09 加上名字；10 加上类型。早一步的程序发现不了晚一步的错。
+stage() {
+  case "$($1 "$2" 2>&1 | grep 错误 | head -1)" in
+    词法错误*) echo 词法 ;; 语法错误*|错误*) echo 语法 ;;
+    语义错误*) echo 语义 ;; *) echo 无 ;;
+  esac
+}
+while IFS='|' read -r want s; do
+  a=$(stage $OUT/sql "$s"); b=$(stage $OUT/names "$s"); c=$(stage $OUT/types "$s")
+  case $want in
+    词法|语法) ok=$([ $a$b$c = $want$want$want ] && echo 1 || echo 0) ;;
+    名字) ok=$([ $a$b$c = 无语义语义 ] && echo 1 || echo 0) ;;
+    类型) ok=$([ $a$b$c = 无无语义 ] && echo 1 || echo 0) ;;
+    执行) ok=$([ $a$b$c = 无无无 ] && echo 1 || echo 0) ;;
+  esac
+  if [ $ok = 0 ]; then echo "不对（$want：$a $b $c）：$s"; fail=1; fi
+  printf "  %s  %-44s %s\n" "$want" "$s" "$($OUT/types "$s" 2>&1 | grep 错误 | head -1)"
+done < stages.txt
 echo "== 07 分析表"
 $OUT/table | tail -12
 [ $fail = 0 ] && echo "全部通过" || echo "有失败"

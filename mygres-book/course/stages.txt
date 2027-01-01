@@ -1,0 +1,26 @@
+词法|SELECT 'abc
+词法|SELECT 1a FROM users
+语法|UPDATE users SET age = 1 WERE id = 1
+语法|SELECT name FROM users WHERE
+语法|SELECT (SELECT 1)
+名字|SELECT nam FROM users
+名字|SELECT name FROM usrs
+名字|SELECT name
+名字|SELECT foo(id) FROM users
+名字|SELECT lower(name, name) FROM users
+名字|UPDATE users SET age = 1, age = 2
+名字|INSERT INTO users (id, nme) VALUES (1, 'a')
+名字|INSERT INTO users (id, name) VALUES (1)
+名字|INSERT INTO users (id) VALUES (age)
+类型|SELECT name FROM users WHERE age = 'abc'
+类型|SELECT id + ok FROM users
+类型|SELECT name FROM users WHERE age
+类型|SELECT lower(age) FROM users
+类型|UPDATE users SET age = name
+类型|INSERT INTO users (id) VALUES ('x')
+类型|SELECT name FROM users LIMIT 'a'
+类型|SELECT name, count(*) FROM users
+类型|SELECT name FROM users WHERE count(*) > 1
+类型|SELECT sum(count(*)) FROM users
+类型|UPDATE users SET age = count(*)
+执行|SELECT 1 / (id - 1) FROM users

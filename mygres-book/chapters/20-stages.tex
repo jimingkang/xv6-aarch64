@@ -89,7 +89,7 @@ PostgreSQL 用 Bison 生成语法分析器，第~\ref{sec:bison} 节再讲。myg
 
 最后一行体现了一个原则：\textbf{认得但不支持的写法，要明说}。如果不检查 \code{RETURNING}，用户只会得到一句含糊的语法错误，还以为自己写错了。现在得到的是 \code{RETURNING is not supported}。
 
-\file{gram.c} 是写了很多遍以后的样子。想看它是怎样一步一步长出来的，第~\ref{sec:course} 节有一套分成八步的小程序，从只会切记号开始，每一步都能单独编译和运行。
+\file{gram.c} 是写了很多遍以后的样子。想看它是怎样一步一步长出来的，第~\ref{sec:course} 节有一套分成十步的小程序，从只会切记号开始，每一步都能单独编译和运行。
 
 \subsection{运算符优先级}
 
@@ -549,10 +549,10 @@ PostgreSQL 14 的 \file{gram.y} 有一万七千多行，写法和小例子一样
 PostgreSQL 的语法大，由很多人修改，最需要的是冲突检查。mygres 的语法只有一千行，也不值得为它多依赖一个工具，手写更简单，还容易给出“不支持某某写法”这样的提示。
 
 \Needspace{12\baselineskip}
-\section{动手：分八步把分析器写一遍}
+\section{动手：分十步把分析器写一遍}
 \label{sec:course}
 
-前面几节讲的是写好以后的分析器和它背后的道理。\file{mygres-book/course/} 里把同一个分析器重新写了一遍，分成八个目录，每个目录是一个能单独编译和运行的小程序。后一步把前一步的文件原样复制过来，再加一样东西，所以比较相邻的两个目录，看到的正好是这一步加了什么。
+前面几节讲的是写好以后的分析器和它背后的道理。\file{mygres-book/course/} 里把同一个分析器重新写了一遍，分成十个目录，每个目录是一个能单独编译和运行的小程序。后一步把前一步的文件原样复制过来，再加一样东西，所以比较相邻的两个目录，看到的正好是这一步加了什么。
 
 \begin{center}
 \small
@@ -568,13 +568,15 @@ PostgreSQL 的语法大，由很多人修改，最需要的是冲突检查。myg
   \file{06-statements} & 四种语句，\code{IN}、\code{BETWEEN}、保留字 & 把复杂的写法化简 \\
   \file{07-table} & 算出 FIRST、FOLLOW 和分析表，用栈分析 & 第~\ref{sec:ll1} 节 \\
   \file{08-bison} & 同一种语言写成 Bison 规则 & 第~\ref{sec:bison} 节 \\
+  \file{09-names} & 系统表；表名和列名换成编号 & 第~\ref{sec:analyze} 节 \\
+  \file{10-types} & 类型，未知类型的字面量，聚合函数的位置 & 第~\ref{sec:analyze} 节 \\
   \bottomrule
 \end{tabular}
 \end{center}
 
-前六步是一条线，一步比一步接近 \file{gram.c}，到第 6 步时函数的名字和结构已经和它相同。第 7 步回过头来说明这些函数在理论上是什么：它打印的分析表和栈，就是第~\ref{sec:ll1} 节里手工画出来的那些。第 8 步把第 6 步的语言原样写成 Bison 规则，比 \file{example/} 里的小例子完整得多，\code{NOT IN} 和 \code{BETWEEN ... AND} 这两处只看一个记号不够的地方，用的是 PostgreSQL 在 \file{gram.y} 里用的办法。
+前六步是一条线，一步比一步接近 \file{gram.c}，到第 6 步时函数的名字和结构已经和它相同。第 7 步回过头来说明这些函数在理论上是什么：它打印的分析表和栈，就是第~\ref{sec:ll1} 节里手工画出来的那些。第 8 步把第 6 步的语言原样写成 Bison 规则，比 \file{example/} 里的小例子完整得多，\code{NOT IN} 和 \code{BETWEEN ... AND} 这两处只看一个记号不够的地方，用的是 PostgreSQL 在 \file{gram.y} 里用的办法。第 9、10 步接在第 6 步的后面，在它的语法树上做下一节要讲的语义分析：先把名字换成列的编号，再给每个表达式定类型。
 
-每个源文件的开头写着它自己怎样编译和运行。下面这条命令把八步全部编译并运行一遍，同时核对各步之间应该相同的结果：第 2、3、7 步对同一批语句给出同样的结论，第 5 步的两种写法得到同样的树，第 6 步和第 8 步读同一个 \file{tests.sql}，输出一字不差。
+每个源文件的开头写着它自己怎样编译和运行。下面这条命令把十步全部编译并运行一遍，同时核对各步之间应该相同的结果：第 2、3、7 步对同一批语句给出同样的结论，第 5 步的两种写法得到同样的树，第 6 步和第 8 步读同一个 \file{tests.sql}，输出一字不差，\file{stages.txt} 里的每条错误语句都在它应该被发现的那一步被发现。
 
 \begin{shcode}
 sh mygres-book/course/check.sh
@@ -668,6 +670,18 @@ ERROR:  operator does not exist: integer + boolean
 
 最后一个要看数据：有 \code{id} 为 1 的行才会出错，所以只有执行时才知道。
 
+这张表可以动手验证。课程（第~\ref{sec:course} 节）的第 6、9、10 步是三个一步比一步多做一点的程序：第 6 步只有词法和语法，第 9 步加上名字，第 10 步加上类型。把同一条错误的语句交给它们，早一步的程序发现不了晚一步的错误；最后那一条，三个程序都不报错。
+
+\begin{shcode}
+/tmp/mygres-course/names "SELECT name FROM users WHERE age = 'abc'"
+SELECT
+  ITEM name#1
+  FROM users
+  WHERE (age#2 = 'abc')
+/tmp/mygres-course/types "SELECT name FROM users WHERE age = 'abc'"
+语义错误：整数不能写成 'abc'（第 36 个字符）
+\end{shcode}
+
 \section{扩展查询}
 
 把用户输入直接拼进 SQL 字符串，既有注入的危险，又要反复转义。扩展查询协议把 SQL 和参数分开传：
@@ -747,6 +761,7 @@ PostgreSQL 做保存点要费事得多。它的改动已经写进了表里，行
   \item 在 \file{course/07-table/table.c} 的规则里加一条 \code{expr -> expr + term}，运行它，看程序报告哪些冲突。为什么左递归的文法一定填不出 LL(1) 表？
   \item 在 \file{course/08-bison/sql.y} 里删掉 \pcode{left} \code{'+' '-'} 这一行，Bison 报告多少个冲突？再把它放到 \code{'*'} 那一行的后面，\file{check.sh} 的哪一项会失败？
   \item 支持 \code{CASE WHEN ... THEN ... ELSE ... END}。结果的类型应该怎样确定？
+  \item 给 \file{course/10-types/} 加上 \code{GROUP BY}：语法在 \file{parser.c}，规则在 \file{analyze.c}。和某个分组项一模一样的表达式可以出现在聚合函数外面，“一模一样”怎样判断？对照 \file{analyze.c} 的 \code{same_expr()}。
   \item 支持表的别名：\code{SELECT u.id FROM users AS u}。哪些工作属于语法，哪些属于语义？
   \item mygres 忽略 \code{E} 消息里的行数限制，总是一次返回全部行。实现它：只返回前 $n$ 行，回复 \code{s}（PortalSuspended），下次从断开处继续。需要保存哪些状态？
 \end{problemset}
