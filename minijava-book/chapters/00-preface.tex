@@ -8,11 +8,11 @@
 
 \section*{本书的来历}
 
-minijava 是 xv6-aarch64 项目的一部分，\code{mjvm} 最初是为了在 xv6 上运行 Java 程序而写的。书里的内容原来是《从裸机到操作系统》“可选工作”一章里的四节，分别讲 class 文件、锁、语法分析和生成字节码。现在把它们单独拿出来成为一本书，顺序改成了一个程序实际走过的顺序：先编译，再运行。另外补了三章：第~\ref{chap:overview} 章是全书的概览，第~\ref{sec:mjvm-run-class} 章讲虚拟机怎样装入并执行一个类，第~\ref{sec:mjvm-exc-thread} 章讲异常和线程。
+minijava 是 xv6-aarch64 项目的一部分，\code{mjvm} 最初是为了在 xv6 上运行 Java 程序而写的。书里的内容原来是《从裸机到操作系统》“可选工作”一章里的四节，分别讲 class 文件、锁、语法分析和生成字节码。现在把它们单独拿出来成为一本书，顺序改成了一个程序实际走过的顺序：先编译，再运行。另外补了四章：第~\ref{chap:overview} 章是全书的概览，第~\ref{sec:mjvm-run-class} 章讲虚拟机怎样装入并执行一个类，第~\ref{sec:mjvm-exc-thread} 章讲异常和线程，第~\ref{sec:mjvm-memory} 章对照 JVM 的标准结构图，讲这些东西在进程的内存里放在哪里。
 
 \section*{怎样读}
 
-全书跟着一个 9 行的程序 \file{Calc.java} 走：第~\ref{chap:overview} 章先把它从源码到输出完整地走一遍，后面每一章各讲其中的一段。各章之间的依赖不强，想先看虚拟机的读者可以从第~\ref{sec:class-file} 章读起。
+全书跟着一个 9 行的程序 \file{Calc.java} 走：第~\ref{chap:overview} 章先把它从源码到输出完整地走一遍，后面每一章各讲其中的一段。各章之间的依赖不强，想先看虚拟机的读者可以从第~\ref{sec:class-file} 章读起。读过别的讲 JVM 内存结构和类加载的书或文章的读者，可以先翻到第~\ref{sec:mjvm-memory} 章，那里把常见的名词和本书的代码对上了号。
 
 读本书需要会 C 语言，写过一点 Java；不需要学过编译原理。书里和 xv6 关系最深的是第~\ref{sec:mjvm-monitor} 章的后半，那里讲 Java 的锁最后怎样落到操作系统的信号量上。
 

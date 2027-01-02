@@ -1,0 +1,623 @@
+\chapter{内存区域、对象和类的初始化}
+\label{sec:mjvm-memory}
+
+前面几章是按时间顺序讲的：一个类怎样被读进来，一条指令怎样执行，异常怎样传出去，锁怎样加上。本章换一个方向，按“东西放在哪里”把虚拟机再看一遍。这样做是因为讲 JVM 的书和文章几乎都从一张结构图讲起：图上有类加载子系统、运行时数据区和执行引擎三大块，运行时数据区里又分出程序计数器、虚拟机栈、本地方法栈、堆和方法区。这些名字来自 Java 虚拟机规范的第 2.5 节\cite{jvms}。规范只规定了每一块应该表现成什么样，没有规定它们在进程里怎样摆放，所以光看图并不知道一个 Java 进程的内存里到底有什么。本章把图上的每一块在 \code{mjvm} 这个进程里找出来；找不到的，也说明它是没有做。
+
+\begin{note}
+  本章的行号来自提交 \code{7318b1e} 的 \file{minijava/jvm/mjvm.c} 和提交 \code{7ef4afd} 的 \file{minijava/javac/mjavac.c}。三个新例子 \file{Sum.java}、\file{Mem.java} 和 \file{Init.java} 放在 \file{minijava-book/examples/}，另外用到第~\ref{sec:mjvm-exc-thread} 章的 \file{Thr.java}。地址、大小和每一步的栈，来自给 \file{mjvm.c} 的一份副本加上打印语句以后在开发机（macOS，ARM64）上的运行。开发机的平台层本来不使用虚拟机分给线程的那块栈，这份副本改成了使用它，这样线程的栈落在哪里就和 xv6 上一致。栈帧的大小是另外用调试器在没有改动的 \file{build/mjvm-host} 上读栈指针得到的，它和 C 编译器有关，xv6 上的数值会不同。图~\ref{fig:mem-process} 里各块的先后是照 \file{plat\_xv6.c} 的代码排的，没有在 xv6 上实测。和 JDK 对照用的是同一台机器上的 OpenJDK 26，编译时加 \code{-{}-release 8}。
+\end{note}
+
+\section{标准的结构图和 mjvm 的对应}
+
+图~\ref{fig:mem-arch} 按常见的画法把 JVM 分成三层，每个方框的第一行是标准的名字，第二行写的是它在 \code{mjvm} 里是什么。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm, y=1mm,
+      sb/.style={box, text width=25mm, minimum height=17mm, inner sep=2pt, align=flush center},
+      pb/.style={hbox, text width=25mm, minimum height=17mm, inner sep=2pt, align=flush center},
+      gb/.style={gbox, text width=25mm, minimum height=17mm, inner sep=2pt, align=flush center},
+      nb/.style={gbox, dashed, fill=white, text width=25mm, minimum height=17mm, inner sep=2pt, align=flush center},
+      band/.style={draw=gray!60, rounded corners=3pt},
+      bt/.style={anchor=west, font=\small\bfseries},
+      sm/.style={font=\scriptsize}]
+    % ---- 类加载子系统
+    \draw[band] (-2,5) rectangle (148,-25);
+    \node[bt] at (0,1) {类加载子系统};
+    \node[sb] (ld) at (14.5,-14) {\textbf{加载}\\{\scriptsize \code{load\_class} 读文件，\\\code{parse\_class} 解析}};
+    \node[sb] (vf) at (43.75,-14) {\textbf{验证}\\{\scriptsize 只查魔数和版本号}};
+    \node[sb] (pp) at (73,-14) {\textbf{准备}\\{\scriptsize \code{link\_class} 分出\\清零的静态变量}};
+    \node[sb] (rs) at (102.25,-14) {\textbf{解析}\\{\scriptsize 第一次执行到时\\才查名字}};
+    \node[sb] (in) at (131.5,-14) {\textbf{初始化}\\{\scriptsize \code{init\_class}\\执行 \code{<clinit>}}};
+    \draw[arr] (ld) -- (vf); \draw[arr] (vf) -- (pp); \draw[arr] (pp) -- (rs); \draw[arr] (rs) -- (in);
+    \draw[decorate, decoration={brace, amplitude=2mm}, gray!70!black] (31,-4) -- (115,-4)
+      node[midway, above=2mm, lab] {链接};
+    % ---- 运行时数据区
+    \draw[band] (-2,-30) rectangle (148,-63);
+    \node[bt] at (0,-34) {运行时数据区};
+    \node[lab] at (29,-40) {所有线程共用};
+    \node[lab] at (102.25,-40) {每个线程各有一份};
+    \node[gb] (ma) at (14.5,-51) {\textbf{方法区}\\{\scriptsize \code{Class} 结构体和\\留着的文件内容}};
+    \node[gb] (hp) at (43.75,-51) {\textbf{堆}\\{\scriptsize \code{vm\_alloc} 分出的\\对象和数组}};
+    \node[pb] (vs) at (73,-51) {\textbf{虚拟机栈}\\{\scriptsize 线程的 C 栈，\\每帧是一次 \code{invoke}}};
+    \node[pb] (ns) at (102.25,-51) {\textbf{本地方法栈}\\{\scriptsize 同一条 C 栈}};
+    \node[pb] (pc) at (131.5,-51) {\textbf{程序计数器}\\{\scriptsize \code{invoke} 的局部变量 \code{pc}}};
+    % ---- 执行引擎
+    \draw[band] (-2,-68) rectangle (148,-95);
+    \node[bt] at (0,-72) {执行引擎和本地方法};
+    \node[sb] (ip) at (14.5,-84) {\textbf{解释器}\\{\scriptsize \code{invoke} 里的 \code{switch}}};
+    \node[nb] (jt) at (43.75,-84) {\textbf{JIT 编译器}\\{\scriptsize 没有}};
+    \node[nb] (gc) at (73,-84) {\textbf{垃圾回收}\\{\scriptsize 没有}};
+    \node[sb] (ni) at (102.25,-84) {\textbf{本地方法接口}\\{\scriptsize \code{Method.native}\\指向 C 函数}};
+    \node[sb] (nl) at (131.5,-84) {\textbf{本地方法库}\\{\scriptsize 和虚拟机编在一起\\的 C 函数}};
+    \draw[arr] (73,-25) -- (73,-30);
+    \draw[arr, {Stealth[length=2mm]}-{Stealth[length=2mm]}] (73,-63) -- (73,-68);
+  \end{tikzpicture}
+  \caption{JVM 的标准结构图。每个方框的第二行是它在 \code{mjvm} 里的样子；深色的三块每个线程各有一份，虚线的两块 \code{mjvm} 没有做}
+  \label{fig:mem-arch}
+\end{figure}
+
+对着这张图先记住三件事，后面各节会一件一件展开。
+
+第一，图上“每个线程各有一份”的三块，在 \code{mjvm} 里是同一样东西，就是线程的 C 栈。第~\ref{sec:mjvm-run-class} 章讲过，调用一次 Java 方法就是调用一次 C 函数 \code{invoke}，它的局部变量里既有这个方法的局部变量表和操作数栈，也有读到第几个字节的 \code{pc}；内置类的方法是 C 函数，被 \code{invoke} 直接调用，用的还是这条栈。
+
+第二，图上“所有线程共用”的两块在 \code{mjvm} 里没有界线。类的结构体和对象是同一个函数 \code{vm\_alloc} 分出来的，谁先要内存谁排在前面。
+
+第三，图上有两块是空的。\code{mjvm} 只有解释器，也不回收内存。讲 JVM 的文章通常用一半以上的篇幅讲分代、垃圾回收器和调优，这些内容在 \code{mjvm} 里没有对应的代码，本章最后一节再说。
+
+\section{进程里实际有什么}
+
+要看清这些区域怎样落在一个进程里，需要一个有好几个线程的程序，第~\ref{sec:mjvm-exc-thread} 章的 \file{Thr.java} 正好合适。它的主线程先后启动三个线程，其中两个是 \code{Worker}，一个是 \code{Sleeper}，所以整个运行过程中一共有 4 个 Java 线程。图~\ref{fig:mem-process} 是它在 xv6 上运行到结束时，进程的地址空间里各块内存的先后顺序。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm, y=1mm,
+      row/.style={minimum width=74mm, inner sep=1pt, font=\small, align=center},
+      prog/.style={box, fill=white, row, minimum height=7mm},
+      shr/.style={gbox, row, minimum height=7mm},
+      prv/.style={hbox, row, minimum height=9mm},
+      unu/.style={gbox, dashed, fill=white, row, minimum height=5mm, font=\footnotesize, text=gray!70!black},
+      rn/.style={anchor=west, font=\footnotesize, align=left},
+      ck/.style={decorate, decoration={brace, amplitude=1.5mm, mirror}, gray!70!black}]
+    \node[lab, anchor=south] at (59,5) {低地址};
+    % 程序
+    \node[prog] at (59,0) {\code{mjvm} 的代码和全局变量、动态链接器、libc};
+    \node[rn] at (98,0) {执行引擎和本地方法库，\\不属于运行时数据区};
+    \node[prog] at (59,-8) {进程原来的栈，16\,KiB};
+    \node[rn] at (98,-8) {只运行 C 的 \code{main}，不放 Java 的帧};
+    % 第 1 块
+    \node[shr] (a1) at (59,-18) {27 个内置类 22\,480 字节，\code{Thr} 的类结构};
+    \node[rn] at (98,-18) {方法区};
+    \node[prv] at (59,-26) {main 线程的 C 栈，512\,KiB};
+    \node[rn] at (98,-26) {虚拟机栈、本地方法栈、程序计数器};
+    \node[shr] at (59,-34) {\code{Worker} 的类结构，两个 \code{Worker} 对象};
+    \node[rn] at (98,-34) {方法区和堆挨在一起};
+    \node[unu] (a4) at (59,-40) {没有用上，约 484\,KiB};
+    \draw[ck] (20,-14.5) -- (20,-42.5) node[midway, left=2mm, lab, align=right] {第 1 块\\1\,MiB};
+    % 文件
+    \node[shr] at (59,-49) {\file{Thr.class} 654 字节，\file{Worker.class} 680 字节};
+    \node[rn] at (98,-49) {方法区：字节码一直留在这里};
+    % 第 2 块
+    \node[prv] at (59,-59) {Thread-0 的 C 栈，512\,KiB};
+    \node[rn] at (98,-59) {第二个线程自己的那三块};
+    \node[shr] at (59,-67) {它拼出来的字符串，下一个线程的 \code{Thread} 结构};
+    \node[rn] at (98,-67) {堆};
+    \node[unu] at (59,-73) {没有用上，约 511\,KiB};
+    \draw[ck] (20,-54.5) -- (20,-75.5) node[midway, left=2mm, lab, align=right] {第 2 块\\1\,MiB};
+    % 第 3 块
+    \node[prv] at (59,-85) {Thread-1 的 C 栈，512\,KiB};
+    \node[shr] at (59,-93) {异常对象，\code{Sleeper} 的类结构和对象};
+    \node[rn] at (98,-93) {堆和方法区挨在一起};
+    \node[unu] at (59,-99) {没有用上，约 509\,KiB};
+    \draw[ck] (20,-80.5) -- (20,-101.5) node[midway, left=2mm, lab, align=right] {第 3 块\\1\,MiB};
+    % 文件
+    \node[shr] at (59,-108) {\file{Sleeper.class} 662 字节};
+    \node[rn] at (98,-108) {方法区：字节码};
+    % 第 4 块
+    \node[prv] at (59,-118) {Thread-2 的 C 栈，512\,KiB};
+    \node[shr] at (59,-126) {异常对象和字符串};
+    \node[rn] at (98,-126) {堆};
+    \node[unu] at (59,-132) {还空着，约 511\,KiB};
+    \draw[ck] (20,-113.5) -- (20,-134.5) node[midway, left=2mm, lab, align=right] {第 4 块\\1\,MiB};
+    \node[lab, anchor=north] at (59,-136) {高地址，\code{sbrk} 往这个方向长};
+    % 图例
+    \node[hbox, minimum width=6mm, minimum height=4mm] at (25,-146) {};
+    \node[rn] at (29,-146) {每个线程一份};
+    \node[gbox, minimum width=6mm, minimum height=4mm] at (62,-146) {};
+    \node[rn] at (66,-146) {所有线程共用};
+    \node[box, fill=white, minimum width=6mm, minimum height=4mm] at (99,-146) {};
+    \node[rn] at (103,-146) {程序本身};
+  \end{tikzpicture}
+  \caption{\file{Thr.class} 运行到结束时，\code{mjvm} 进程的地址空间。示意图，不按比例；各块的大小是在开发机上量的，先后顺序照 xv6 的平台层排列}
+  \label{fig:mem-process}
+\end{figure}
+
+图的最上面两行是一个普通 C 程序都有的东西。\code{mjvm} 的代码里有解释器，也有 \code{String}、\code{Thread} 这些内置类的方法，它们对应结构图最下面一层的执行引擎和本地方法库。进程原来的那条栈只有 16\,KiB，上面只运行 C 的 \code{main}：它造好内置类，装入主类，另开一个线程去执行 Java 的 \code{main}，然后就只是等着所有 Java 线程结束。所以这条栈上从来没有 Java 的帧。
+
+再往下的全部内存，都是程序运行以后用 \code{sbrk} 向 xv6 要来的，要的办法只有两种。一种是 \code{vm\_alloc} 每次要 1\,MiB 的一整块，图里一共要了 4 块；另一种是读 class 文件时，按文件的大小要一小块。这两种请求按发生的先后排在一起，所以图里 1\,MiB 的大块和 class 文件是交错着排的：\file{Sleeper.class} 排在第 3 块的后面，是因为主线程用到 \code{Sleeper} 这个类时，前两个 \code{Worker} 线程已经启动过了。
+
+4 个线程的栈各占 512\,KiB，是图里最大的东西。\code{Thr} 这个程序创建的对象和字符串加起来只有一两千字节，三个类的结构体加起来 6\,KB 多一点，和栈相比都可以忽略。图里还能看到一个浪费：每一块 1\,MiB 的内存差不多有一半没有用上。原因在下一节。
+
+\section{所有的内存都来自 vm\_alloc}
+
+\code{mjvm} 里除了 class 文件的内容以外，所有的东西都是同一个函数分出来的（\file{mjvm.c:176}）：
+
+\begin{ccode}
+static void *
+vm_alloc(long size)
+{
+  size = (size + 15) & ~15L;               // 凑成 16 的倍数
+  spin_lock(&heap_lock);
+  if(heap_cur + size > heap_end){          // 这一块剩下的不够了
+    long chunk = size > (1L << 20) ? size : (1L << 20);
+    char *m = plat_chunk(chunk);           // 向操作系统再要一块，至少 1 MiB
+    if(!m){
+      spin_unlock(&heap_lock);
+      plat_write("mjvm: java.lang.OutOfMemoryError (no GC)\n", 41);
+      plat_exit(1);
+    }
+    heap_cur = m;
+    heap_end = m + chunk;
+  }
+  char *p = heap_cur;
+  heap_cur += size;                        // 指针往后挪，这就是全部的“分配”
+  heap_used += size;
+  spin_unlock(&heap_lock);
+  memset(p, 0, size);
+  return p;
+}
+\end{ccode}
+
+这种分配办法在讲 JVM 的书里叫“指针碰撞”：有一个指针指着还没有用过的内存的开头，要多少就把它往后挪多少。它快，而且不需要记录哪些内存已经用了，代价是不能单独归还其中的某一段。HotSpot 在新生代里用的也是这个办法，归还则靠垃圾回收把活着的对象搬走，再把指针拨回开头。\code{mjvm} 没有垃圾回收，所以这个指针只会往后走：没有对应的 \code{vm\_free}，一个对象即使再也没有人用，它占的内存也一直留着，线程结束以后它的栈也是一样。
+
+这个函数有四处值得留意。
+
+第一，分配是加锁的。所有线程共用 \code{heap\_cur} 这一个指针，所以挪指针之前要先拿一把自旋锁。HotSpot 为了避免每次分配都抢锁，给每个线程预先划出一小段私有的内存，叫 TLAB，线程在自己的那一段里挪指针不需要加锁。\code{mjvm} 没有做这一步。
+
+第二，分出来的内存是清零的。后面会看到，对象的字段初值是 0、静态变量的初值是 0，靠的都是这一行 \code{memset}，不需要另外的代码。
+
+第三，一块用不完就丢掉。当前这一块剩下的空间不够时，\code{vm\_alloc} 直接换一块新的，旧的那一块剩下多少都不再使用。图~\ref{fig:mem-process} 里的浪费就是这样来的：第 1 块里放了内置类和 main 线程的栈，还剩 484\,KiB，下一个线程的栈要 512\,KiB，放不下，于是换了第 2 块；第 2 块放了这条栈以后又只剩不到 512\,KiB，再下一个线程又换一块。这个程序的每个线程因此实际占用了 1\,MiB。
+
+第四，内存要不到时不是抛出异常。\code{OutOfMemoryError} 在 Java 里是一个可以用 \code{catch} 接住的对象，而这里只是打印一行字，然后整个进程退出。
+
+\code{mjvm -v} 结束时打印的 \code{KB heap} 就是 \code{heap\_used}，也就是 \code{vm\_alloc} 一共分出去多少。表~\ref{tab:mem-used} 把三个例子的这个数拆开来看。拆开以后可以看出它名不副实：它叫 heap，其中绝大部分却是线程的栈。\file{Sum.java} 是下一节的例子，程序本身一个对象也没有创建，这个数仍然有 535\,KB。
+
+\begin{table}[htbp]
+  \centering
+  \caption{三个例子运行结束时 \code{vm\_alloc} 分出去的内存，单位是字节}
+  \label{tab:mem-used}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lrrrrX@{}}
+    \toprule
+    例子 & 合计 & 线程的栈 & 内置类 & 其余 & 向操作系统要了多少 \\
+    \midrule
+    \file{Sum} & 548\,768 & 524\,288 & 22\,480 & 2\,000 & 1 块，1\,MiB \\
+    \file{Mem} & 551\,312 & 524\,288 & 22\,480 & 4\,544 & 1 块，1\,MiB \\
+    \file{Thr} & 2\,129\,616 & 2\,097\,152 & 22\,480 & 9\,984 & 4 块，4\,MiB \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+“其余”那一列里是主类和它用到的类的结构体、线程的结构体、程序创建的对象和字符串。\file{Sum} 的 2\,000 字节里，\code{Sum} 这个类的结构体占了 1\,136 字节，剩下的是 main 线程的 \code{Thread} 对象和结构体、它的名字 \code{"main"}、传给 \code{main} 的那个空的 \code{String[]} 数组，以及虚拟机为这个数组造的类。
+
+\section{虚拟机栈：一帧就是 invoke 的一个 C 栈帧}
+
+讲虚拟机栈的图通常是这样画的：栈里是一个个栈帧，每个栈帧里有局部变量表、操作数栈、动态链接和方法出口信息四样东西。下面用一个只有三行的程序把这四样东西在 \code{mjvm} 里一一找出来。
+
+\begin{ccode}[morekeywords={class,public}]
+class Sum {
+  public static void main(String[] args) {
+    int i = 2;
+    int j = 3;
+    int k = i + j;
+  }
+}
+\end{ccode}
+
+\code{mjavac} 把它编成 217 个字节的 \file{Sum.class}，其中 \code{main} 的字节码只有 9 个字节，在文件的第 194 字节处。\code{javap -v} 打印出来是这样：
+
+\begin{txtcode}
+  public static void main(java.lang.String[]);
+    Code:
+      stack=2, locals=4, args_size=1
+         0: iconst_2
+         1: istore_1
+         2: iconst_3
+         3: istore_2
+         4: iload_1
+         5: iload_2
+         6: iadd
+         7: istore_3
+         8: return
+\end{txtcode}
+
+\code{locals=4} 说的是局部变量表要 4 格：0 号格放参数 \code{args}，1、2、3 号格依次是 \code{i}、\code{j}、\code{k}。\code{stack=2} 说的是操作数栈最深时有 2 个数，也就是相加之前 2 和 3 都在栈上的那一刻。JDK 的 \code{javac} 对同一个源文件给出的是同样的 9 条指令和同样的两个数，文件是 271 字节，多出来的 54 字节主要是行号表。
+
+图~\ref{fig:mem-frame} 是执行到最后一条指令 \code{return} 之前，main 线程的 C 栈上的样子。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm, y=1mm,
+      fx/.style={box, fill=white, minimum width=70mm, minimum height=7mm, inner sep=1pt, font=\small},
+      cell/.style={hbox, minimum height=8mm, inner sep=1pt, font=\small},
+      rn/.style={anchor=west, font=\footnotesize, align=left},
+      idx/.style={font=\scriptsize\ttfamily, text=gray!70!black}]
+    \node[lab, anchor=south] at (35,6) {高地址};
+    \node[gbox, minimum width=70mm, minimum height=7mm, font=\small] at (35,0) {\code{thread\_main} 的帧};
+    \node[rn] at (76,0) {线程的入口，它调用第一个 \code{invoke}};
+    % invoke 帧的外框
+    \draw[draw=structurecolor!70!black, thick, rounded corners=2pt] (-3,-6) rectangle (73,-64);
+    \node[anchor=south east, font=\footnotesize\bfseries, text=structurecolor!70!black, rotate=90] at (-4,-6) {\code{invoke(Sum.main)} 的帧};
+    \node[fx] at (35,-11) {返回地址和保存的寄存器};
+    \node[rn] at (76,-11) {\textbf{方法出口信息}：返回就是 C 函数返回};
+    \node[fx] at (35,-19) {\code{args}、\code{ret} 两个指针};
+    \node[rn] at (76,-19) {实参在调用者那里的位置，\\返回值要送到哪里};
+    \node[fx] at (35,-27) {\code{cls}、\code{cp}、\code{code} 三个指针};
+    \node[rn] at (76,-27) {\textbf{动态链接}：指向方法区里的类、\\常量池和字节码};
+    \node[fx] at (35,-35) {\code{pc = 8}};
+    \node[rn] at (76,-35) {\textbf{程序计数器}：下一条指令的下标};
+    % locals
+    \node[cell, minimum width=14mm] at (7,-45) {\code{args}};
+    \node[cell, minimum width=14mm] at (21,-45) {2};
+    \node[cell, minimum width=14mm] at (35,-45) {3};
+    \node[cell, minimum width=14mm] at (49,-45) {5};
+    \node[cell, fill=white, minimum width=14mm] at (63,-45) {};
+    \foreach \i/\x in {0/7,1/21,2/35,3/49,4/63} \node[idx] at (\x,-39.5) {locals[\i]};
+    \node[rn] at (76,-45) {\textbf{局部变量表}：\code{i}、\code{j}、\code{k} 在 1 到 3 号格};
+    % stack
+    \foreach \i/\x in {0/8.75,1/26.25,2/43.75,3/61.25} {
+      \node[cell, fill=white, minimum width=17.5mm] at (\x,-58) {};
+      \node[idx] at (\x,-52.5) {stack[\i]};
+    }
+    \node[rn] at (76,-58) {\textbf{操作数栈}：这时是空的，\\\code{sp} 指着 \code{stack[0]}};
+    \draw[arr] (8.75,-68) -- (8.75,-62.5);
+    \node[idx, anchor=west] at (10,-67) {sp};
+    \node[gbox, dashed, fill=white, minimum width=70mm, minimum height=7mm, font=\small, text=gray!70!black] at (35,-74) {下一层调用的 \code{invoke} 帧};
+    \node[rn] at (76,-74) {\code{Sum.main} 没有调用别的方法};
+    \node[lab, anchor=north] at (35,-79) {低地址，栈往这个方向长};
+  \end{tikzpicture}
+  \caption{\code{Sum.main} 执行到 \code{return} 之前，main 线程的 C 栈。粗线框里是一次 \code{invoke} 的局部变量，右边是它对应栈帧结构图里的哪一部分}
+  \label{fig:mem-frame}
+\end{figure}
+
+局部变量表和操作数栈是 \code{invoke} 开头声明的两个数组，第~\ref{sec:mjvm-run-class} 章已经列过那几行代码。两个数组都比 class 文件里写的数多留了一点：\code{locals} 多 1 格，\code{stack} 多 2 格。每一格是一个 8 字节的 \code{Slot}，它是一个联合体，\code{int}、引用和 \code{long} 都放得下；\code{mjvm} 里 \code{long} 仍然按规范占两格，只是实际的值放在其中一格里。
+
+表~\ref{tab:mem-sum-trace} 是这 9 条指令执行的全过程。每条指令要么把一个数从局部变量表搬到栈上，要么从栈上搬回去，要么把栈顶的两个数换成它们的和。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\code{Sum.main} 的 9 条指令。后两列是执行这条指令之前的内容}
+  \label{tab:mem-sum-trace}
+  \small
+  \begin{tabular}{@{}rllll@{}}
+    \toprule
+    \code{pc} & 字节 & 指令 & \code{locals[1..3]} & 操作数栈 \\
+    \midrule
+    0 & \code{05} & \code{iconst\_2} & 0\quad 0\quad 0 & 空 \\
+    1 & \code{3c} & \code{istore\_1} & 0\quad 0\quad 0 & 2 \\
+    2 & \code{06} & \code{iconst\_3} & 2\quad 0\quad 0 & 空 \\
+    3 & \code{3d} & \code{istore\_2} & 2\quad 0\quad 0 & 3 \\
+    4 & \code{1b} & \code{iload\_1}  & 2\quad 3\quad 0 & 空 \\
+    5 & \code{1c} & \code{iload\_2}  & 2\quad 3\quad 0 & 2 \\
+    6 & \code{60} & \code{iadd}      & 2\quad 3\quad 0 & 2\quad 3 \\
+    7 & \code{3e} & \code{istore\_3} & 2\quad 3\quad 0 & 5 \\
+    8 & \code{b1} & \code{return}    & 2\quad 3\quad 5 & 空 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+栈帧里另外两样东西没有专门的数据结构。
+
+“动态链接”在标准的说法里是栈帧里一个指向运行时常量池的引用，有了它，指令里的常量池下标才知道该到哪个类的常量池里去查。\code{invoke} 里对应的是 \code{cls} 和 \code{cp} 这两个指针，再加上指向字节码的 \code{code}。查到的结果存回常量池这件事，第~\ref{sec:mjvm-resolve} 节已经讲过。
+
+“方法出口信息”说的是方法返回以后回到调用者的哪里、返回值怎样交回去。在 \code{mjvm} 里，被调用的方法是一次新的 \code{invoke}，它返回就是 C 函数返回，回到哪里由 C 编译器保存在栈上的返回地址决定；返回值则通过 \code{ret} 这个指针写回调用者的一个变量里，调用者再把它压上自己的操作数栈。调用者读到第几个字节，记在它自己那一帧的 \code{pc} 里，这段时间里原样留着。
+
+所以\textbf{程序计数器}在 \code{mjvm} 里不是每个线程一个，而是每一帧一个。标准的图把它画成线程的一个寄存器，再把调用者的位置存进栈帧的出口信息；\code{mjvm} 把这两样合成了每一帧里的一个 \code{int}，正在执行的那一帧的 \code{pc} 就是这个线程的程序计数器。
+
+\textbf{本地方法栈}同样没有单独的一块。\code{System.out.println} 这样的方法是 C 函数，\code{invoke} 一进去就直接调用它，它的 C 栈帧压在调用者的 \code{invoke} 帧下面，用的是同一条栈。HotSpot 也是把两种栈合在一起的。
+
+最后是帧的大小。用调试器在没有改动的 \code{mjvm-host} 上读每次进入 \code{invoke} 时的栈指针，\file{Calc.class} 的 \code{main} 这一帧占 768 字节，构造方法那一帧占 736 字节。两个数都等于 688 字节加上那两个数组的大小（各自凑成 16 的倍数），也就是说每一帧有 688 字节是固定的。这里面主要是 \code{switch} 里各个分支用到的临时变量和缓冲区，例如 \code{anewarray} 那个分支拼类名用的 256 字节，C 编译器为它们统一留了位置。第~\ref{sec:mjvm-run-class} 章量到的 800 字节来自加了打印语句的副本，所以比这里大一些。
+
+一帧 700 多字节，线程的栈是 512\,KiB，\code{invoke} 把调用深度限制在 600 层，合起来不到 500\,KB，正好放得下。超过 600 层时抛出的是 \code{StackOverflowError}，它是一个正常的异常对象，可以被接住。规范说虚拟机栈还可能抛出 \code{OutOfMemoryError}，那是指栈可以动态扩展而扩展时要不到内存；\code{mjvm} 的栈是线程启动时一次分好的，不会扩展，所以没有这种情况。
+
+\section{方法区：类的结构体和留着不放的文件}
+
+方法区放的是每个类的信息：字段和方法的名字与类型、常量池、字节码、静态变量。在 \code{mjvm} 里，这些信息分在两个地方。
+
+一个地方是读进来的 class 文件本身。第~\ref{sec:mjvm-run-class} 章讲过字节码不复制，方法结构里的 \code{code} 指针直接指进文件的内容，所以这块内存一直留着。
+
+另一个地方是 \code{parse\_class} 和 \code{link\_class} 用 \code{vm\_alloc} 建出来的一组结构体，挂在一个 \code{Class} 结构体下面（\file{mjvm.c:84}）：
+
+\begin{ccode}
+typedef struct Class {
+  char *name;                     // 类名
+  struct Class *super;            // 父类
+  int ncp;       CPEntry *cp;     // 常量池：运行时常量池就是这个数组
+  int nfields;   Field *fields;   // 字段表
+  int nmethods;  Method *methods; // 方法表，每个方法里有指向字节码的指针
+  int ninst;                      // 一个对象有几个字段，父类的也算在内
+  int nstatic;   Slot *statics;   // 静态变量，每个 8 字节
+  Method **vtable; int vtlen;     // 虚方法表
+  Object *mirror;                 // 代表这个类的 java.lang.Class 对象
+  volatile int state;             // 装入、链接、正在初始化、已初始化、出错
+  ...
+} Class;
+\end{ccode}
+
+下一节的例子 \file{Mem.class} 可以用来看这些结构体有多大。文件是 557 字节，解析时建出来的结构体一共 2\,064 字节，链接时又加了 144 字节，合起来是文件的 4 倍。其中最大的一项是常量池：文件里的各项有长有短，到了内存里是一个 48 格的数组，每一格都是 24 字节的 \code{CPEntry}，一共 1\,152 字节。变大的原因是内存里的结构要能直接按下标访问，还要留出存放查找结果的位置，而文件里的格式只求紧凑。
+
+标准的图里有一个\textbf{运行时常量池}，它是方法区的一部分，指的就是 class 文件的常量池装入以后的样子。在 \code{mjvm} 里它就是 \code{cp} 这个数组：每一项除了文件里原有的内容，还多一个 \code{resolved} 指针，名字第一次被查到以后，结果就存在这里。
+
+\textbf{静态变量}也在方法区。\code{link\_class} 数出这个类有几个静态字段，用一次 \code{vm\_alloc} 分出 \code{statics} 数组（\file{mjvm.c:983}）。\file{Mem.java} 里的 \code{static int count = 7} 就是 \code{Mem} 这个类的 \code{statics[0]}，实测它在第 1 块内存里、\code{Mem} 的方法表后面；\code{getstatic} 和 \code{putstatic} 指令读写的就是这 8 个字节。它和对象没有关系，不管创建多少个对象，它都只有这一份。
+
+每个类还带着一个 \code{mirror}，它是一个真正的 Java 对象，类型是 \code{java.lang.Class}。第~\ref{sec:mjvm-monitor} 章里静态的同步方法锁的就是它，本章后面会看到类的初始化也用它当锁。
+
+类是用到时才装入的，这一点在内存里也看得出来。\file{Mem.class} 运行时，\code{Mem} 这个类在启动时装入，它的结构体排在 main 线程的栈前面；\code{Point} 要等到执行第一条 \code{new} 指令时才装入，这时 main 线程的栈已经分好了，所以 \code{Point} 的结构体排在栈的后面，紧挨着随后创建的 \code{Point} 对象。方法区和堆就是这样混在一起的。
+
+\section{堆：对象长什么样}
+
+\file{Mem.java} 创建了四个对象：两个 \code{Point}，一个 \code{int} 数组，一个字符串。
+
+\begin{ccode}[morekeywords={class,public,new}]
+class Point {
+  int x;
+  int y;
+}
+class Mem {
+  static int count = 7;
+  public static void main(String[] args) {
+    Point p = new Point();
+    p.x = 1;
+    p.y = 2;
+    int[] a = new int[5];
+    Point q = new Point();
+    String s = "hi";
+    System.out.println(p.x + p.y + a.length + count + s.length());
+  }
+}
+\end{ccode}
+
+程序输出 17。运行结束时把这几个对象所在的内存直接打印出来，得到图~\ref{fig:mem-objects}。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm, y=1mm,
+      w/.style={box, minimum height=9mm, inner sep=1pt, anchor=west, font=\small},
+      hd/.style={hbox, minimum height=9mm, inner sep=1pt, anchor=west, font=\small},
+      pad/.style={gbox, dashed, fill=white, minimum height=9mm, inner sep=1pt, anchor=west, font=\footnotesize},
+      off/.style={font=\scriptsize\ttfamily, text=gray!70!black, anchor=north},
+      ttl/.style={anchor=west, font=\small}]
+    % Point
+    \node[ttl] at (0,8) {\code{p}：一个 \code{Point} 对象，32 字节};
+    \node[hd, minimum width=22mm] at (0,0) {类指针};
+    \node[hd, minimum width=22mm] at (22,0) {锁字 0};
+    \node[w, minimum width=22mm] at (44,0) {\code{x} = 1};
+    \node[w, minimum width=22mm] at (66,0) {\code{y} = 2};
+    \foreach \o/\x in {0/0,8/22,16/44,24/66,32/88} \node[off] at (\x,-5) {\o};
+    \node[lab, anchor=west] at (92,0) {类指针指向 \code{Point} 的 \code{Class} 结构体};
+    % int[5]
+    \node[ttl] at (0,-14) {\code{a}：\code{int[5]}，48 字节};
+    \node[hd, minimum width=22mm] at (0,-22) {类指针};
+    \node[hd, minimum width=22mm] at (22,-22) {锁字 0};
+    \node[hd, minimum width=11mm] at (44,-22) {长度 5};
+    \node[hd, minimum width=11mm] at (55,-22) {每项 4};
+    \node[w, minimum width=55mm] at (66,-22) {5 个 \code{int}，20 字节，全是 0};
+    \node[pad, minimum width=11mm] at (121,-22) {补齐};
+    \foreach \o/\x in {0/0,8/22,16/44,20/55,24/66,44/121,48/132} \node[off] at (\x,-27) {\o};
+    % String
+    \node[ttl] at (0,-36) {\code{s}：字符串 \code{"hi"}，32 字节，字符另放};
+    \node[hd, minimum width=22mm] at (0,-44) {类指针};
+    \node[hd, minimum width=22mm] at (22,-44) {锁字 0};
+    \node[w, minimum width=22mm] (chp) at (44,-44) {字符的地址};
+    \node[w, minimum width=22mm] at (66,-44) {长度 2};
+    \foreach \o/\x in {0/0,8/22,16/44,24/66,32/88} \node[off] at (\x,-49) {\o};
+    \node[gbox, minimum height=7mm, minimum width=26mm, font=\small\ttfamily] (chars) at (112,-56) {'h' 'i' 0};
+    \draw[arr] (chp.south) |- (chars.west);
+  \end{tikzpicture}
+  \caption{\file{Mem.class} 里三种对象在内存里的样子。深色的是对象头，格子下面的数是从对象开头算起的字节偏移}
+  \label{fig:mem-objects}
+\end{figure}
+
+三种对象的开头是一样的 16 个字节，这就是\textbf{对象头}：前 8 字节是指向类结构体的指针，后 8 字节是第~\ref{sec:mjvm-monitor} 章讲的锁字，没有被锁过的对象锁字是 0。打印出来的 \code{p} 的类指针，正好是 \code{Point} 的 \code{Class} 结构体的地址；\code{q} 的类指针和它相同，两个对象就是靠这个指针知道自己是同一个类的。
+
+对象头后面是\textbf{实例数据}。普通对象每个字段占 8 字节，按 \code{link\_class} 排好的编号依次排列，父类的字段在前。\code{p.x = 1} 编译成的 \code{putfield} 指令做的事情，就是往对象的第 16 字节处写一个 1。字段不分类型都占 8 字节，所以对象的大小总是 8 的倍数，再由 \code{vm\_alloc} 凑成 16 的倍数：有 2 个字段的 \code{Point} 是 32 字节，第~\ref{sec:mjvm-run-class} 章里只有 1 个字段的 \code{Calc} 是 24 字节，分配时也是 32 字节。
+
+数组在对象头后面多 8 个字节，记着长度和每个元素的大小，然后才是元素本身。元素是按实际大小排的，\code{int} 数组每项 4 字节，引用的数组每项 8 字节。\code{a.length} 编译成的 \code{arraylength} 指令读的就是第 16 字节处的那个 5。数组的类 \code{[I} 没有 class 文件，它是虚拟机在第一次执行到 \code{newarray} 时自己造出来的一个 \code{Class} 结构体。
+
+字符串是一个有两个字段的普通对象，一个字段是字符的地址，一个是长度，字符本身另外分配。源码里写的 \code{"hi"} 编译成 \code{ldc} 指令；第一次执行到它时，虚拟机到一张全局的表里去查有没有内容相同的字符串对象，没有就新建一个，然后把对象的地址存进常量池的这一项。所以同一个字符串字面量不管执行多少次，得到的都是同一个对象。
+
+创建对象的全过程在代码里只有几行（\file{mjvm.c:2002} 和 \file{mjvm.c:335}）：
+
+\begin{ccode}
+    case 0xbb: {                                   // new
+      Class *k = resolve_class(t, cls, U2());      // 1 类装入了没有，没有就装入
+      if(init_class(t, k) < 0) goto exception;     // 2 类初始化了没有
+      PUSHA(new_object(k));                        // 3 分内存，4 填对象头
+      break;
+    }
+
+static Object *
+new_object(Class *c)
+{
+  Object *o = vm_alloc(sizeof(Object) + c->ninst * sizeof(Slot));
+  o->cls = c;
+  return o;
+}
+\end{ccode}
+
+这几行对应的是书上讲的创建对象的几步：先做类加载检查，再分配内存，把内存清零，设置对象头，最后执行构造方法。清零是 \code{vm\_alloc} 做的，所以 \code{q} 的两个字段没有赋过值，打印出来是 0。构造方法不在 \code{new} 这条指令里执行，编译器在它后面另外生成了一条 \code{invokespecial}，第~\ref{sec:mjavac-codegen} 章讲过。
+
+引用就是对象的地址。局部变量表里 \code{p} 那一格放的是 \code{Point} 对象开头的地址，访问字段时在这个地址上加偏移。这种做法叫直接指针，HotSpot 也是这样；另一种做法是引用指向一张句柄表，表里再存对象的地址，好处是移动对象时只改表。\code{mjvm} 从不移动对象，用不着句柄。
+
+和 HotSpot 的对象相比，差别主要在大小上。HotSpot 默认的对象头是 12 字节，字段按实际大小排列，\code{int} 只占 4 字节，所以同样的 \code{Point} 在 HotSpot 里按规则算是 24 字节。HotSpot 的对象头里还放着哈希码和对象经历过几次垃圾回收，\code{mjvm} 的锁字里只有锁的信息。
+
+\section{类加载的五个阶段}
+
+结构图最上面一层把一个类从文件变成可以使用的类分成五个阶段，中间三个合称链接。表~\ref{tab:mem-load-phases} 列出每个阶段在 \code{mjvm} 里落在哪个函数上。前四个阶段第~\ref{sec:class-file} 章和第~\ref{sec:mjvm-run-class} 章都已经讲过，这里只是按标准的名字重新归一下类。
+
+\begin{table}[htbp]
+  \centering
+  \caption{类加载的五个阶段在 \code{mjvm} 里的位置}
+  \label{tab:mem-load-phases}
+  \small
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{36mm}Xr@{}}
+    \toprule
+    阶段 & 规范要求做的事 & \code{mjvm} 里 & 行号 \\
+    \midrule
+    加载 & 按名字找到类的字节，读成虚拟机内部的结构 & \code{load\_class} 把类路径、类名和 \code{.class} 拼成文件名，把整个文件读进内存，交给 \code{parse\_class} 解析 & 1571 \\
+    验证 & 检查文件格式，检查字节码的类型是否正确 & 只检查开头的魔数，以及版本号不超过 65，也就是 Java 21；字节码不检查 & 854 \\
+    准备 & 给静态变量分配内存，设成零值 & \code{link\_class} 里分出 \code{statics} 数组，内存本来就是清零的。装入父类、给字段编号、建虚方法表也在这个函数里 & 967 \\
+    解析 & 把常量池里的名字换成直接的引用 & 不在装入时做，拖到第一次执行到用它的指令时，结果存回常量池 & 1645 \\
+    初始化 & 执行类的初始化方法 \code{<clinit>} & \code{init\_class} 先初始化父类，再执行这个类的 \code{<clinit>} & 1609 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+表里有两行需要多说几句。
+
+“准备”和“初始化”常被混在一起，\file{Mem.java} 里的 \code{static int count = 7} 可以把它们分清楚。准备阶段只分出内存，这时 \code{count} 是 0；\code{= 7} 这个初值是编译器生成的代码写进去的。\code{mjavac} 为有初值的静态字段生成一个名叫 \code{<clinit>} 的方法，\code{Mem} 的这个方法只有三条指令：
+
+\begin{txtcode}
+  public static {};
+    Code:
+         0: bipush        7
+         2: putstatic     #32                 // Field count:I
+         5: return
+\end{txtcode}
+
+初始化阶段做的事情就是执行这个方法。所以一个静态变量先是 0，到初始化时才变成源码里写的值。
+
+“加载”这一行里没有提到\textbf{类加载器}。标准的 JVM 有好几个类加载器，各管一批类，找一个类时先问上一级的加载器，上一级找不到才自己找，这叫双亲委派；同名的类由不同的加载器装入，算作不同的类。\code{mjvm} 没有这一套：一个类只由它的名字确定，虚拟机只有一张已装入的类的链表和一个类路径目录。内置类在启动时已经登记在这张表里，查找时先查表，所以程序自己写一个名叫 \code{java/lang/String} 的类也不会顶替掉内置的那一个。双亲委派的一个主要用处就是保证这一点，\code{mjvm} 靠查找的先后顺序顺带做到了。
+
+\section{类什么时候初始化}
+
+规范规定初始化不能早做，必须等到类第一次被真正用到：创建它的对象、读写它的静态变量、调用它的静态方法，或者它是启动时指定的主类；初始化一个类之前要先初始化它的父类。\code{mjvm} 里调用 \code{init\_class} 的地方正好就是这几处，见表~\ref{tab:mem-init-sites}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{\file{mjvm.c} 里调用 \code{init\_class} 的五个位置}
+  \label{tab:mem-init-sites}
+  \small
+  \begin{tabularx}{\linewidth}{@{}lXr@{}}
+    \toprule
+    什么时候 & 初始化哪个类 & 行号 \\
+    \midrule
+    执行 \code{getstatic}、\code{putstatic} & 声明这个字段的类 & 1937 \\
+    执行 \code{invokestatic} & 声明这个方法的类 & 1980 \\
+    执行 \code{new} & 要创建对象的类 & 2004 \\
+    线程开始执行 \code{main} 之前 & 主类 & 2142 \\
+    \code{init\_class} 自己里面 & 父类，先于这个类自己的 \code{<clinit>} & 1622 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\code{init\_class} 本身要处理多个线程同时用到一个类的情况：
+
+\begin{ccode}
+static int
+init_class(Thread *t, Class *c)
+{
+  if(__atomic_load_n(&c->state, __ATOMIC_ACQUIRE) == CLS_INITIALIZED) return 0;
+  Object *lk = c->mirror;
+  monitor_enter(t, lk);
+  while(c->state == CLS_INITIALIZING && c->init_thread != t) monitor_wait_mode(t, lk, 0, 0);
+  if(c->state == CLS_INITIALIZED || c->init_thread == t){ monitor_exit(t, lk); return 0; }
+  c->state = CLS_INITIALIZING;
+  c->init_thread = t;
+  monitor_exit(t, lk);
+
+  int rc = 0;
+  if(c->super) rc = init_class(t, c->super);
+  ...                                        // 找到 <clinit>，用 invoke 执行它
+  monitor_enter(t, lk);
+  __atomic_store_n(&c->state, rc ? CLS_ERROR : CLS_INITIALIZED, __ATOMIC_RELEASE);
+  ...                                        // 叫醒在等的线程
+  monitor_exit(t, lk);
+  return rc;
+}
+\end{ccode}
+
+绝大多数时候类已经初始化过了，第一行读一下状态就返回，所以每次执行 \code{new} 都调用它也不慢。第一次来的线程把状态改成“正在初始化”并记下自己，然后去执行 \code{<clinit>}。这期间别的线程如果也用到这个类，会在类的 \code{mirror} 对象上 \code{wait}，等初始化完成后被叫醒。做初始化的线程自己如果在 \code{<clinit>} 里又用到这个类，则直接返回，否则它会等自己。这里用的锁和等待，就是第~\ref{sec:mjvm-monitor} 章讲的 \code{synchronized} 和 \code{wait} 的那一套代码。
+
+讲类加载的文章常举几个“看起来用到了一个类、其实不会初始化它”的例子。\file{Init.java} 把三种情况放在一起。\code{mjavac} 不支持 \code{static \{ \}} 这样的静态代码块，所以例子里用带初值的静态字段来观察：初值是一次方法调用，这个类一初始化就会打印一行。
+
+\begin{ccode}[morekeywords={class,public,new,final}]
+class Log {
+  static int say(String s, int v) {
+    System.out.println(s);
+    return v;
+  }
+}
+class Base {
+  static int value = Log.say("Base init", 123);
+}
+class Derived extends Base {
+  static int mark = Log.say("Derived init", 0);
+}
+class Elem {
+  static int mark = Log.say("Elem init", 0);
+}
+class Konst {
+  static final String HELLO = "hello";
+  static int mark = Log.say("Konst init", 0);
+}
+class Init {
+  public static void main(String[] args) {
+    System.out.println(Derived.value);   // 1 通过子类读父类的静态字段
+    Elem[] a = new Elem[10];             // 2 只创建数组
+    System.out.println(a.length);
+    System.out.println(Konst.HELLO);     // 3 读一个常量
+  }
+}
+\end{ccode}
+
+这个程序用 \code{mjavac} 和 JDK 的 \code{javac} 各编译一次，都交给 \code{mjvm} 运行，输出并不一样：
+
+\begin{txtcode}
+mjavac 编译的                     javac 编译的
+Base init                         Base init
+123                               123
+10                                10
+Konst init                        hello
+hello
+\end{txtcode}
+
+前两种情况两边相同。
+
+第一种情况只打印了 \code{Base init}，\code{Derived} 没有初始化。原因是 \code{value} 这个字段是 \code{Base} 声明的，表~\ref{tab:mem-init-sites} 第一行说的正是“声明这个字段的类”。两个编译器走到这个结果的路不同：\code{javac} 在 class 文件里写的是 \code{Derived.value}，虚拟机解析字段时先装入 \code{Derived}，在它里面找不到，到父类 \code{Base} 里找到了，于是初始化的是 \code{Base}；\code{mjavac} 在编译时就查到了这个字段属于 \code{Base}，文件里写的直接是 \code{Base.value}，运行时 \code{Derived} 连装入都没有。
+
+第二种情况什么都没有打印。\code{new Elem[10]} 创建的是数组，数组的类是虚拟机自己造的，10 个元素都是空引用，没有任何一个 \code{Elem} 对象被创建。在 \code{mjvm} 里 \code{Elem.class} 这个文件甚至没有被读。
+
+第三种情况两边不同，差别出在编译器上。Java 语言规定，用常量初始化的 \code{static final} 字段是编译期常量，用到它的地方由编译器直接换成它的值。\code{javac} 照这样做了：\code{Init} 的字节码里是一条 \code{ldc "hello"}，字符串进了 \code{Init} 自己的常量池，运行时和 \code{Konst} 这个类毫无关系。\code{mjavac} 没有实现这条规定，它把 \code{final} 读过以后就丢掉，仍然生成 \code{getstatic Konst.HELLO}，于是 \code{Konst} 被初始化，多打印了一行。把 \code{mjavac} 编译的文件交给 JDK 的 \code{java} 运行，同样会多这一行，可见这不是虚拟机的差别。这是 \code{mjavac} 目前和 Java 语言不一致的一个地方。
+
+\section{结构图上有而 mjvm 没有的}
+
+把图~\ref{fig:mem-arch} 和讲 JVM 的文章对照着看，下面这些在 \code{mjvm} 里没有对应的代码。
+
+\begin{itemize}
+  \item \textbf{垃圾回收。}没有可达性分析，没有新生代和老年代，没有任何一种回收器，也就没有相关的调优参数。程序创建的对象一直占着内存，直到进程结束。
+  \item \textbf{JIT 编译器。}所有字节码一直由 \code{invoke} 里的 \code{switch} 解释执行。
+  \item \textbf{字节码验证。}一个不合规则的 class 文件会让解释器读写不该碰的内存，而不是在装入时被拒绝。
+  \item \textbf{类加载器。}只有一个类路径目录，不能从 jar 包里读类，也不能在运行时换一种办法找类。
+  \item \textbf{直接内存。}标准 JVM 里它是 Java 程序通过 NIO 向操作系统要的、不归垃圾回收管的内存。\code{mjvm} 的内置类里没有这样的接口。
+  \item \textbf{可以装入的本地方法库。}\code{mjvm} 的本地方法是和虚拟机编在一起的 C 函数，启动时由 \code{define\_builtins} 登记到内置类的方法上；Java 程序不能声明自己的 \code{native} 方法再去装入一个动态库。
+\end{itemize}
+
+\section{小结}
+
+\begin{itemize}
+  \item 标准结构图上的程序计数器、虚拟机栈和本地方法栈，在 \code{mjvm} 里都在线程的 C 栈上。一个栈帧是一次 \code{invoke} 的局部变量：两个数组是局部变量表和操作数栈，三个指针起动态链接的作用，\code{pc} 是程序计数器，方法出口就是 C 函数的返回。
+  \item 方法区和堆都由 \code{vm\_alloc} 分配，它只把一个指针往后挪，从不回收。类的结构体和对象按请求的先后混在一起，线程的栈也从这里分，而且占了其中的绝大部分。
+  \item 方法区里是 \code{Class} 结构体、常量池、静态变量和虚方法表，字节码留在读进来的文件内容里。
+  \item 对象是 16 字节的对象头加上每个字段 8 字节；对象头里是类指针和锁字。引用就是对象的地址。
+  \item 类加载的五个阶段对应 \code{load\_class}、\code{parse\_class}、\code{link\_class}、\code{resolve\_*} 和 \code{init\_class}。类在第一次创建对象、访问静态成员或者作为主类时才初始化，父类在前。
+\end{itemize}
+
+这一章顺带找出了 \code{mjvm} 和 \code{mjavac} 的几处不足，前面各章没有提过：
+
+\begin{itemize}
+  \item \code{vm\_alloc} 换新的一块时，旧的一块剩下多少都丢掉，线程一多，差不多有一半的内存是这样浪费的；
+  \item 内存用完时进程直接退出，\code{OutOfMemoryError} 不是一个可以接住的异常；
+  \item \code{mjavac} 不把 \code{static final} 的常量直接写进用到它的地方，所以读一个常量也会初始化声明它的类；它也不支持静态代码块。
+\end{itemize}

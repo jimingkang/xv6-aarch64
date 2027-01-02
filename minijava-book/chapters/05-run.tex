@@ -149,7 +149,7 @@ new_object(Class *c)
 
 这几行解释了编译器那边的两条规矩。调用之前实参要依次压栈，是因为被调用的方法直接从调用者的栈顶把它们复制进自己的局部变量表；调用之后返回值留在栈上，是因为 \code{invoke} 返回以后，调用者把它压了回去。对 \code{invokevirtual}，真正被调用的方法不是常量池里写的那一个，而是接收对象所属的类的虚表里同一格的方法，覆盖就是这样生效的。
 
-因为 Java 调用 Java 就是 C 函数的递归，Java 的调用栈就在线程的 C 栈上。实测这一次运行里，\code{main} 这一帧的 \code{stack} 数组和 \code{add} 这一帧的相差 800 个字节，Java 每调用深一层，C 栈就往下长一层。为了不让无限递归把 C 栈撑破，\code{invoke} 数着层数，超过 600 层就抛出 \code{StackOverflowError}。
+因为 Java 调用 Java 就是 C 函数的递归，Java 的调用栈就在线程的 C 栈上。实测这一次运行里，\code{main} 这一帧的 \code{stack} 数组和 \code{add} 这一帧的相差 800 个字节，Java 每调用深一层，C 栈就往下长一层。为了不让无限递归把 C 栈撑破，\code{invoke} 数着层数，超过 600 层就抛出 \code{StackOverflowError}。第~\ref{sec:mjvm-memory} 章会把这一帧里的每样东西和常见的栈帧结构图对上。
 
 \section{全部 21 条字节码}
 
