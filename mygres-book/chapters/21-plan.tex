@@ -116,6 +116,18 @@ NULL 不在任何一段范围里，另用一个标志 \code{nulls} 记着“这�
   \item \textbf{修改之前先找全。}\code{UPDATE} 和 \code{DELETE} 下面的扫描总是一次读完。否则 \code{UPDATE t SET id = id + 100} 把一行移到后面，扫描走到那里又会遇到它，再加一次 100。这个问题有个名字，叫万圣节问题，因为它是在那一天被发现的。
 \end{itemize}
 
+课程（第~\ref{sec:course} 节）的第 14 步是这棵树的一个缩小版：一张表，没有索引，所以没有可选的，只剩下“放哪些节点、按什么顺序叠”。它把计划和挂在每个节点上的表达式都打印出来，可以看到同一个 \code{user_id}，在分组节点下面是“取这一行的第 1 列”，在它上面成了“取这一组的第 0 个分组项”。
+
+\begin{shcode}
+/tmp/mygres-course/plan -plan "SELECT user_id, sum(amount) FROM orders
+    GROUP BY user_id ORDER BY sum(amount) DESC LIMIT 2"
+计划
+  Limit 2
+       -> Sort（1 个键）
+            -> Aggregate（1 个分组项，1 个聚合函数）
+                 -> Scan orders
+\end{shcode}
+
 \subsection{几张表}
 
 \code{FROM} 里的表按写的顺序一张一张接上去，每次都是“已有的结果”在左，新的一张表在右：

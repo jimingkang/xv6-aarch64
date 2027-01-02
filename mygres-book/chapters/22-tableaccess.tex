@@ -72,6 +72,35 @@ C 语言的有符号溢出是未定义行为，结果可能悄悄变成负数。
 
 除法只有一种溢出：最小的 64 位整数除以 $-1$，结果比最大的整数还大 1。在有些处理器上这条指令会直接让程序崩溃，所以单独处理。
 
+\Needspace{12\baselineskip}
+\subsection{另一种办法：先编译成指令}
+\label{sec:exprcode}
+
+\code{evaluate()} 每算一行都把树从头到尾走一遍。另一种办法是把树只走一遍，走的时候不算值，而是把要做的事按顺序写成一串指令，以后每算一行就执行这串指令。Java 的编译器就是这样对待表达式的，PostgreSQL 从 10 版起也这样做：\file{execExpr.c} 把表达式的树压平成一串步骤，\file{execExprInterp.c} 执行它们。mygres 没有这样做，它一直在树上求值，这样的代码要短得多。
+
+课程（第~\ref{sec:course} 节）的第 12、13 步把这个办法写了出来。生成指令用后序遍历：先写左子树的指令，再写右子树的，最后写自己的那一条。这样每个子表达式的指令执行完，栈上正好多一个值，运算的指令从栈顶取它的操作数就行。
+
+\begin{shcode}
+/tmp/mygres-course/jumps "SELECT id FROM users WHERE id <> 1 AND 10 / (id - 1) > 2"
+WHERE ((id#0 <> 1) and ((10 / (id#0 - 1)) > 2))
+    0: COLUMN 0   ; id
+    1: CONST  0   ; 1
+    2: NE
+    3: JFALSE 12  ; 栈顶是 false 就跳到 12
+    4: CONST  1   ; 10
+    5: COLUMN 0   ; id
+    6: CONST  0   ; 1
+    7: SUB
+    8: DIV
+    9: CONST  2   ; 2
+   10: GT
+   11: AND
+   12: RETURN
+       栈最深 4
+\end{shcode}
+
+第 3 条指令是三值逻辑在指令里的样子。左边是 false 时右边不用算，这里也不能算，所以跳过去，栈上的 false 就是结果。左边是 NULL 时不能跳：NULL \code{AND} false 是 false，NULL \code{AND} true 是 NULL，要算了右边才知道，所以接着往下，由第 11 条指令把两个值合起来。写第 3 条指令的时候还不知道要跳到第几条，先空着，等右边的指令写完了再回来填上。课程里在树上求值和执行指令两种办法都有，用的是同一份运算，\file{check.sh} 核对两者的结果相同。
+
 \section{聚合}
 
 聚合函数逐行累积，最后只产生一行：

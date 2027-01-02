@@ -24,6 +24,10 @@ bison -o $OUT/sql.tab.c 08-bison/sql.y
 (cd 09-names && $CC -o $OUT/names main.c analyze.c catalog.c parser.c tokens.c tree.c lexer.c)
 (cd 10-types && $CC -o $OUT/types main.c analyze.c catalog.c parser.c tokens.c tree.c lexer.c)
 (cd 11-groupby && $CC -o $OUT/groupby main.c analyze.c catalog.c parser.c tokens.c tree.c lexer.c)
+BACK="ops.c data.c analyze.c catalog.c parser.c tokens.c tree.c lexer.c"
+(cd 12-code && $CC -o $OUT/code main.c codegen.c vm.c eval.c $BACK)
+(cd 13-jumps && $CC -o $OUT/jumps main.c codegen.c vm.c eval.c $BACK)
+(cd 14-plan && $CC -o $OUT/plan main.c plan.c codegen.c vm.c $BACK)
 ${CC% -Wall*} -I08-bison -o $OUT/sql-bison $OUT/sql.tab.c 08-bison/tree.c 08-bison/lexer.c
 
 # 后一步原样复制前一步的文件：复制来的必须一字不差。
@@ -31,7 +35,7 @@ same() {
   cmp -s "$1" "$2" || { echo "不同：$1 $2"; fail=1; }
 }
 for d in 02-rules 03-loops 04-tree 05-operators 06-statements 07-table 08-bison \
-         09-names 10-types 11-groupby; do
+         09-names 10-types 11-groupby 12-code 13-jumps 14-plan; do
   same 01-lexer/lexer.h $d/lexer.h
   same 01-lexer/lexer.c $d/lexer.c
 done
@@ -46,6 +50,17 @@ done
 for f in tokens.h parser.h catalog.h catalog.c analyze.h; do
   same 10-types/$f 11-groupby/$f
 done
+# 第 12 步起是后端：前端的文件原样带着，第 14 步只公开了 analyze.c 的两个函数。
+for f in tokens.h tokens.c tree.h tree.c parser.h parser.c catalog.h catalog.c; do
+  same 11-groupby/$f 12-code/$f
+  same 11-groupby/$f 14-plan/$f
+done
+same 11-groupby/analyze.h 12-code/analyze.h
+same 11-groupby/analyze.c 12-code/analyze.c
+for f in analyze.h analyze.c tokens.c tree.c parser.c catalog.c value.h data.c eval.c; do
+  same 12-code/$f 13-jumps/$f
+done
+same 13-jumps/data.c 14-plan/data.c
 
 echo "== 01 词法"
 $OUT/lexer "$SQL" | tr '\n' ' '; echo
@@ -153,6 +168,47 @@ while IFS='|' read -r want s; do
   if [ $ok = 0 ]; then echo "不对（$want：$got）：$s"; fail=1; fi
   printf "  %s  %-58s %s\n" "$want" "$s" "$($OUT/groupby "$s" 2>&1 | grep 错误 | head -1)"
 done < groupby.txt
+echo "== 12 指令 / 13 跳转：执行指令和在树上求值，run.sql 的结果"
+HAZARD="SELECT id FROM users WHERE id <> 1 AND 10 / (id - 1) > 2"
+$OUT/code -tree < run.sql > $OUT/tree.txt
+for p in code jumps; do
+  $OUT/$p -run < run.sql | cmp -s - $OUT/tree.txt || { echo "  $p -run 不同"; fail=1; }
+  $OUT/$p -tree < run.sql | cmp -s - $OUT/tree.txt || { echo "  $p -tree 不同"; fail=1; }
+done
+echo "  相同，$(wc -l < $OUT/tree.txt | tr -d ' ') 行"
+$OUT/jumps "SELECT name FROM users WHERE age IS NULL OR age > 26 AND ok"
+# 第 12 步两边都算，所以这一句它执行出错；在树上求值和第 13 步都不会。
+echo "  $HAZARD"
+a=$($OUT/code -run "$HAZARD" | tr '\n' ' ') || true
+b=$($OUT/jumps -run "$HAZARD" | tr '\n' ' ')
+c=$($OUT/jumps -tree "$HAZARD" | tr '\n' ' ')
+echo "    12 指令：$a"; echo "    13 指令：$b"; echo "    在树上：$c"
+case "$a" in *除以零*) ;; *) echo "第 12 步应该除以零"; fail=1 ;; esac
+if [ "$b" != "2 3 4 " ] || [ "$b" != "$c" ]; then echo "第 13 步不对"; fail=1; fi
+echo "== 14 计划树"
+$OUT/plan -run < run.sql | cmp -s - $OUT/tree.txt || { echo "  run.sql 的结果和第 13 步不同"; fail=1; }
+$OUT/plan "SELECT age, count(*), max(name) FROM users WHERE age IS NOT NULL GROUP BY age ORDER BY count(*) DESC, age LIMIT 2"
+# 分组和排序没有前一步可以对照，拿一个真正的数据库来对照。
+if command -v sqlite3 > /dev/null; then
+  $OUT/plan -dump > $OUT/data.sql
+  for f in run plan; do
+    (echo "PRAGMA case_sensitive_like = ON;"; cat $OUT/data.sql $f.sql) |
+      sqlite3 :memory: > $OUT/sqlite.txt 2>&1
+    $OUT/plan -run < $f.sql > $OUT/ours.txt 2>&1 || true
+    if cmp -s $OUT/sqlite.txt $OUT/ours.txt; then
+      echo "  $f.sql：和 sqlite3 的结果相同，$(wc -l < $OUT/ours.txt | tr -d ' ') 行"
+    else
+      echo "  $f.sql：和 sqlite3 的结果不同"; fail=1
+    fi
+  done
+else
+  echo "  没有 sqlite3，跳过和它的对照"
+fi
+# NULL 排在哪里 sqlite3 和 PostgreSQL 不一样，这里照 PostgreSQL：当作最大。
+got=$($OUT/plan -run "SELECT id FROM users ORDER BY age, id" | tr '\n' ' ')
+if [ "$got" != "3 6 1 4 5 2 " ]; then echo "  NULL 的排序不对：$got"; fail=1; fi
+got=$($OUT/plan -run "SELECT age, count(*) FROM users GROUP BY age ORDER BY age DESC LIMIT 2" | tr '\n' ' ')
+if [ "$got" != "|1 41|1 " ]; then echo "  NULL 的分组不对：$got"; fail=1; fi
 echo "== 07 分析表"
 $OUT/table | tail -12
 [ $fail = 0 ] && echo "全部通过" || echo "有失败"
