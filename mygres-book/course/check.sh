@@ -23,6 +23,7 @@ $CC -o $OUT/table 07-table/table.c 07-table/lexer.c
 bison -o $OUT/sql.tab.c 08-bison/sql.y
 (cd 09-names && $CC -o $OUT/names main.c analyze.c catalog.c parser.c tokens.c tree.c lexer.c)
 (cd 10-types && $CC -o $OUT/types main.c analyze.c catalog.c parser.c tokens.c tree.c lexer.c)
+(cd 11-groupby && $CC -o $OUT/groupby main.c analyze.c catalog.c parser.c tokens.c tree.c lexer.c)
 ${CC% -Wall*} -I08-bison -o $OUT/sql-bison $OUT/sql.tab.c 08-bison/tree.c 08-bison/lexer.c
 
 # 后一步原样复制前一步的文件：复制来的必须一字不差。
@@ -30,7 +31,7 @@ same() {
   cmp -s "$1" "$2" || { echo "不同：$1 $2"; fail=1; }
 }
 for d in 02-rules 03-loops 04-tree 05-operators 06-statements 07-table 08-bison \
-         09-names 10-types; do
+         09-names 10-types 11-groupby; do
   same 01-lexer/lexer.h $d/lexer.h
   same 01-lexer/lexer.c $d/lexer.c
 done
@@ -41,6 +42,9 @@ for f in tokens.h tokens.c; do
 done
 for f in tokens.h tokens.c parser.h parser.c catalog.h catalog.c analyze.h; do
   same 09-names/$f 10-types/$f
+done
+for f in tokens.h parser.h catalog.h catalog.c analyze.h; do
+  same 10-types/$f 11-groupby/$f
 done
 
 echo "== 01 词法"
@@ -109,6 +113,7 @@ fi
 $OUT/types "SELECT name, age + 1 next FROM users WHERE id = '5'"
 echo "== 错误在哪一步发现：stages.txt 每行开头是应该发现它的那一步"
 # 06 只有词法和语法；09 加上名字；10 加上类型。早一步的程序发现不了晚一步的错。
+# 11 只多认识一个子句，对这些语句的结论必须和 10 相同。
 stage() {
   case "$($1 "$2" 2>&1 | grep 错误 | head -1)" in
     词法错误*) echo 词法 ;; 语法错误*|错误*) echo 语法 ;;
@@ -124,8 +129,30 @@ while IFS='|' read -r want s; do
     执行) ok=$([ $a$b$c = 无无无 ] && echo 1 || echo 0) ;;
   esac
   if [ $ok = 0 ]; then echo "不对（$want：$a $b $c）：$s"; fail=1; fi
+  if [ "$(stage $OUT/groupby "$s")" != $c ]; then echo "11 和 10 不同：$s"; fail=1; fi
   printf "  %s  %-44s %s\n" "$want" "$s" "$($OUT/types "$s" 2>&1 | grep 错误 | head -1)"
 done < stages.txt
+echo "== 11 GROUP BY：没有 GROUP BY 的语句，输出和第 10 步相同"
+$OUT/groupby < analyze.sql > $OUT/d.txt
+if cmp -s $OUT/c.txt $OUT/d.txt; then
+  echo "  相同，$(wc -l < $OUT/d.txt | tr -d ' ') 行"
+else
+  echo "  不同"; fail=1
+fi
+$OUT/groupby "SELECT age + 1, max(name) FROM users GROUP BY age + 1 ORDER BY age + 1"
+echo "== 11 GROUP BY：groupby.txt 每行开头是它应该得到的结论"
+# 第 10 步不认识 GROUP BY，这里的每一句在它那里都是语法错误。
+while IFS='|' read -r want s; do
+  if [ "$(stage $OUT/types "$s")" != 语法 ]; then echo "第 10 步没有拒绝：$s"; fail=1; fi
+  got=$(stage $OUT/groupby "$s")
+  case $want in
+    合法) ok=$([ $got = 无 ] && echo 1 || echo 0) ;;
+    语法) ok=$([ $got = 语法 ] && echo 1 || echo 0) ;;
+    *)    ok=$([ $got = 语义 ] && echo 1 || echo 0) ;;
+  esac
+  if [ $ok = 0 ]; then echo "不对（$want：$got）：$s"; fail=1; fi
+  printf "  %s  %-58s %s\n" "$want" "$s" "$($OUT/groupby "$s" 2>&1 | grep 错误 | head -1)"
+done < groupby.txt
 echo "== 07 分析表"
 $OUT/table | tail -12
 [ $fail = 0 ] && echo "全部通过" || echo "有失败"

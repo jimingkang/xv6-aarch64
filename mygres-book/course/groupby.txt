@@ -1,0 +1,21 @@
+合法|SELECT age, count(*) FROM users GROUP BY age
+合法|SELECT age FROM users GROUP BY age
+合法|SELECT count(*) FROM users GROUP BY age, ok
+合法|SELECT age + 1, max(name) FROM users GROUP BY age + 1 ORDER BY age + 1
+合法|SELECT (age + 1) * 2, 'x' FROM users GROUP BY age + 1
+合法|SELECT lower(name), sum(age) FROM users WHERE id > 0 GROUP BY lower(name) ORDER BY sum(age) DESC LIMIT 3
+合法|SELECT id = '5' FROM users GROUP BY id = 5
+合法|SELECT ok, min(age) FROM users WHERE name LIKE 'a%' GROUP BY ok
+语法|SELECT age FROM users GROUP BY
+语法|SELECT age FROM users GROUP age
+语法|SELECT age FROM users ORDER BY age GROUP BY age
+名字|SELECT age FROM users GROUP BY nam
+类型|SELECT age FROM users GROUP BY age + name
+分组|SELECT name, count(*) FROM users GROUP BY age
+分组|SELECT name FROM users GROUP BY age
+分组|SELECT age FROM users GROUP BY age + 1
+分组|SELECT age + 2 FROM users GROUP BY age + 1
+分组|SELECT lower(name) FROM users GROUP BY upper(name)
+分组|SELECT age FROM users GROUP BY age ORDER BY name
+分组|SELECT count(*) FROM users GROUP BY count(*)
+分组|SELECT age FROM users WHERE count(*) > 1 GROUP BY age
