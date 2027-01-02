@@ -489,7 +489,7 @@ static void main(String[] args)
   \end{tabularx}
 \end{table}
 
-牵连出在表的最后一行。第 10 步为循环准备的 \code{ctxs} 栈在这里有了更大的用处：\code{try} 和 \code{synchronized} 块也往里面压一项，遇到 \code{return} 就从栈顶一路往下走，碰到哪一种块就做哪一种的清理。同步块编译出来的样子和它的异常表，第~\ref{sec:mjvm-monitor} 章会用一个完整的例子来讲。
+牵连出在表的最后一行。第 10 步为循环准备的 \code{ctxs} 栈在这里有了更大的用处：\code{try} 和 \code{synchronized} 块也往里面压一项，遇到 \code{return} 就从栈顶一路往下走，碰到哪一种块就做哪一种的清理。同步块编译出来的样子和它的异常表，第~\ref{sec:mjvm-monitor} 章会用一个完整的例子来讲；\code{try} 和 \code{finally} 编译出来的样子见第~\ref{sec:mjvm-exc-thread} 章。
 
 \section{怎样知道每一步是对的}
 

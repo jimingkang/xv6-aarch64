@@ -536,7 +536,7 @@ return 0;
 
 \section{线程本身}
 
-一个 Java 线程就是一个 xv6 内核线程。\code{Thread.start()} 做三件事（\code{n\_thread\_start}，\file{mjvm.c:1335}）：建一个 JVM 的 \code{Thread} 结构和它的信号量；分配 512\,KiB 的栈；调 \code{plat\_thread\_start}，在 xv6 上就是 \code{thread\_clone(fn, arg, stack\_top)}。新线程和原线程共用地址空间、打开的文件和信号处理，各有各的栈和内核线程号。线程数上限是 48。
+线程的启动和结束在第~\ref{sec:mjvm-exc-thread} 章已经讲过，这里只回顾和锁有关的几点。一个 Java 线程就是一个 xv6 内核线程。\code{Thread.start()} 做三件事（\code{n\_thread\_start}，\file{mjvm.c:1335}）：建一个 JVM 的 \code{Thread} 结构和它的信号量；分配 512\,KiB 的栈；调 \code{plat\_thread\_start}，在 xv6 上就是 \code{thread\_clone(fn, arg, stack\_top)}。新线程和原线程共用地址空间、打开的文件和信号处理，各有各的栈和内核线程号。线程数上限是 48。
 
 \code{Thread.join()} 没有用新的机制，它就是在线程对象上 \code{wait()}：
 

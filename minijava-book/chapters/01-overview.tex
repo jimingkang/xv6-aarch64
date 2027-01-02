@@ -1,7 +1,7 @@
 \chapter{从源码到运行：全书概览}
 \label{chap:overview}
 
-本章先不讲任何细节，只把一个小程序从源码到输出完整地走一遍，看清楚路上有哪几站、每一站由哪段代码负责。后面五章各讲其中的一站。
+本章先不讲任何细节，只把一个小程序从源码到输出完整地走一遍，看清楚路上有哪几站、每一站由哪段代码负责。后面六章各讲其中的一段。
 
 \begin{note}
   本章的命令和输出是在开发机（macOS）上实际运行得到的，用的是 \file{minijava/steps/} 里的 \file{Makefile} 编出来的 \file{build/mjavac} 和 \file{build/mjvm-host}。在 xv6 上构建和运行的命令抄自 \file{minijava/README.md}，写本章时没有重跑。
@@ -22,7 +22,7 @@ minijava 由两个互不依赖的程序组成，它们之间只通过 class 文�
     \node[gbox, minimum width=24mm] (src) at (0,0) {\file{Calc.java}\\源文件};
     \node[hbox, minimum width=24mm] (mjavac) at (38,0) {\code{mjavac}\\第 2、3 章};
     \node[gbox, minimum width=24mm] (cls) at (76,0) {\file{Calc.class}\\第 4 章};
-    \node[hbox, minimum width=24mm] (mjvm) at (114,0) {\code{mjvm}\\第 5、6 章};
+    \node[hbox, minimum width=24mm] (mjvm) at (114,0) {\code{mjvm}\\第 5 到 7 章};
     \node[box, minimum width=24mm] (javac) at (38,-18) {JDK 的 \code{javac}};
     \node[box, minimum width=24mm] (java) at (114,-18) {JDK 的 \code{java}};
     \draw[arr] (src) -- (mjavac);
@@ -99,7 +99,7 @@ build/mjvm-host -v -cp out Calc
 
 \section{路上的几站}
 
-从 \file{Calc.java} 的第一个字符到屏幕上的 42，中间经过的几站列在表~\ref{tab:overview-stations} 里。前三站在编译器里，后四站在虚拟机里，class 文件夹在中间。
+从 \file{Calc.java} 的第一个字符到屏幕上的 42，中间经过的几站列在表~\ref{tab:overview-stations} 里。前三站在编译器里，class 文件夹在中间，后面的几站主要在虚拟机里。
 
 \begin{table}[htbp]
   \centering
@@ -116,7 +116,8 @@ build/mjvm-host -v -cp out Calc
     class 文件 & 两边的约定 & 常量池、字段表、方法表，指令放在方法的 \code{Code} 属性里 & 第~\ref{sec:class-file} 章 \\
     装入和链接 & \code{mjvm} & 读文件，解析成 C 结构体，给字段编号，建虚表 & 第~\ref{sec:mjvm-run-class} 章 \\
     解释执行 & \code{mjvm} & 一条一条取出字节码，在操作数栈上计算 & 第~\ref{sec:mjvm-run-class} 章 \\
-    锁和线程 & \code{mjvm} & \code{synchronized}、\code{wait}、\code{notify} 的实现 & 第~\ref{sec:mjvm-monitor} 章 \\
+    异常和线程 & 两边都有 & \code{try} 变成异常表；异常沿着调用栈往外传；一个 Java 线程是一个内核线程 & 第~\ref{sec:mjvm-exc-thread} 章 \\
+    锁 & \code{mjvm} & \code{synchronized}、\code{wait}、\code{notify} 的实现 & 第~\ref{sec:mjvm-monitor} 章 \\
     \bottomrule
   \end{tabularx}
 \end{table}

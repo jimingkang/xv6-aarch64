@@ -8,13 +8,13 @@
 
 \section*{本书的来历}
 
-minijava 是 xv6-aarch64 项目的一部分，\code{mjvm} 最初是为了在 xv6 上运行 Java 程序而写的。书里的内容原来是《从裸机到操作系统》“可选工作”一章里的四节，分别讲 class 文件、锁、语法分析和生成字节码。现在把它们单独拿出来成为一本书，顺序改成了一个程序实际走过的顺序：先编译，再运行。另外补了两章，第~\ref{chap:overview} 章是全书的概览，第~\ref{sec:mjvm-run-class} 章讲虚拟机怎样装入并执行一个类。
+minijava 是 xv6-aarch64 项目的一部分，\code{mjvm} 最初是为了在 xv6 上运行 Java 程序而写的。书里的内容原来是《从裸机到操作系统》“可选工作”一章里的四节，分别讲 class 文件、锁、语法分析和生成字节码。现在把它们单独拿出来成为一本书，顺序改成了一个程序实际走过的顺序：先编译，再运行。另外补了三章：第~\ref{chap:overview} 章是全书的概览，第~\ref{sec:mjvm-run-class} 章讲虚拟机怎样装入并执行一个类，第~\ref{sec:mjvm-exc-thread} 章讲异常和线程。
 
 \section*{怎样读}
 
 全书跟着一个 9 行的程序 \file{Calc.java} 走：第~\ref{chap:overview} 章先把它从源码到输出完整地走一遍，后面每一章各讲其中的一段。各章之间的依赖不强，想先看虚拟机的读者可以从第~\ref{sec:class-file} 章读起。
 
-读本书需要会 C 语言，写过一点 Java；不需要学过编译原理。书里提到 xv6 的地方只有第~\ref{sec:mjvm-monitor} 章的后半，那里讲 Java 的锁最后怎样落到操作系统的信号量上。
+读本书需要会 C 语言，写过一点 Java；不需要学过编译原理。书里和 xv6 关系最深的是第~\ref{sec:mjvm-monitor} 章的后半，那里讲 Java 的锁最后怎样落到操作系统的信号量上。
 
 \section*{书里的数据从哪里来}
 
@@ -27,8 +27,7 @@ minijava 是 xv6-aarch64 项目的一部分，\code{mjvm} 最初是为了在 xv6
 这一版只覆盖了主线。下面这些在代码里已经有了，书里还没有单独的章节：
 
 \begin{itemize}
-  \item 异常：\code{try}/\code{catch}/\code{finally} 怎样编译成异常表，书里只在第~\ref{sec:mjavac-codegen} 章和第~\ref{sec:mjvm-run-class} 章各提了一段；
-  \item 线程：\code{Thread.start()}、\code{join()}、\code{interrupt()} 的实现，第~\ref{sec:mjvm-monitor} 章只讲了和锁有关的部分；
+  \item \code{switch} 语句：两种跳转表怎样选，第~\ref{sec:mjavac-codegen} 章只提了一句；
   \item 内置类：\code{String}、\code{StringBuilder}、\code{System.out} 这些用 C 写的类；
   \item \file{minijava/aot/} 里的第一版原型 \code{mjc}，它不经过字节码，直接把 Java 编译成 AArch64 汇编。
 \end{itemize}

@@ -1,0 +1,420 @@
+\chapter{异常和线程}
+\label{sec:mjvm-exc-thread}
+
+上一章里的程序只有一条路：指令一条接一条地执行，方法调用了就返回。本章讲两种离开这条直路的办法。异常让一个方法不经过 \code{return} 就结束，而且可以一口气结束好几层调用；线程让几条路同时往前走。这两件事放在一章里讲，是因为它们在两个地方碰到一起：一个没有人处理的异常会结束它所在的线程，而 \code{interrupt()} 打断另一个线程的办法，就是让对方抛出一个异常。
+
+\begin{note}
+  本章的行号来自提交 \code{7ef4afd} 的 \file{minijava/javac/mjavac.c} 和提交 \code{7318b1e} 的 \file{minijava/jvm/mjvm.c}。两个例子 \file{Exc.java} 和 \file{Thr.java} 是为本章写的，放在 \file{minijava-book/examples/}。字节码是用 \code{mjavac} 编译后由 JDK 的 \code{javap -c} 打印的，右边的说明是后加的。运行输出来自开发机（macOS）上的 \file{build/mjvm-host}；同样的 class 文件交给 OpenJDK 26 的 \code{java} 运行，除了栈信息的写法以外输出相同。用 JDK 的 \code{javac -{}-release 8} 编译这两个例子，再交给 \code{mjvm} 运行，输出也相同。
+\end{note}
+
+\section{第一个例子}
+
+\file{Exc.java} 里有两个方法。\code{div} 把 \code{try}、\code{catch} 和 \code{finally} 都用上了，\code{deep} 在递归的最底下抛出一个异常。
+
+\begin{ccode}[morekeywords={class,public,new,try,catch,finally,throw}]
+class Exc {
+  static int div(int a, int b) {
+    try {
+      return a / b;
+    } catch (ArithmeticException e) {
+      return -1;
+    } finally {
+      System.out.println("done");
+    }
+  }
+  static void deep(int n) {
+    if (n == 0) throw new IllegalStateException("bottom");
+    deep(n - 1);
+  }
+  public static void main(String[] args) {
+    System.out.println(div(6, 3));
+    System.out.println(div(1, 0));
+    try {
+      deep(2);
+    } catch (RuntimeException e) {
+      System.out.println("caught " + e.getMessage());
+    }
+    deep(1);
+    System.out.println("not reached");
+  }
+}
+\end{ccode}
+
+\begin{shcode}
+build/mjavac -d out Exc.java && build/mjvm-host -cp out Exc
+\end{shcode}
+
+\begin{txtcode}
+done
+2
+done
+-1
+caught bottom
+Exception in thread "main" java.lang.IllegalStateException: bottom
+	at Exc.deep (bytecode pc 14)
+	at Exc.deep (bytecode pc 18)
+	at Exc.main (bytecode pc 63)
+\end{txtcode}
+
+这段输出里有四件事要解释：\code{done} 为什么总在返回值之前打印；除以 0 是怎样变成 $-1$ 的；\code{deep(2)} 抛出的异常怎样穿过三层调用回到 \code{main}；最后一次没有人接住的异常，那三行栈信息是从哪里来的。前两件在编译器里，后两件在虚拟机里。
+
+\section{编译器这一侧：try 变成一张表}
+
+先看 \code{div} 编译出来的样子：
+
+\begin{txtcode}
+ 0: iload_0
+ 1: iload_1
+ 2: idiv                 // a / b，b 是 0 时虚拟机在这里抛出异常
+ 3: istore_2             // 返回值先存进 2 号槽位
+ 4: getstatic     #17    // finally 块的第一份，到第 9 字节这三条指令
+ 7: ldc           #19
+ 9: invokevirtual #25
+12: iload_2              // 取回返回值
+13: ireturn
+14: astore_2             // catch 块从这里开始：栈上的异常对象存进 e
+15: iconst_1
+16: ineg                 // -1
+17: istore_3             // 返回值先存起来
+18: getstatic     #17    // finally 块的第二份
+21: ldc           #19
+23: invokevirtual #25
+26: iload_3
+27: ireturn
+28: astore_3             // 别的异常从这里开始：先把异常对象存起来
+29: getstatic     #17    // finally 块的第三份
+32: ldc           #19
+34: invokevirtual #25
+37: aload_3
+38: athrow               // 把刚才的异常原样再抛出去
+Exception table:
+   from    to  target type
+       0     4    14   Class java/lang/ArithmeticException
+       0     4    28   any
+      14    18    28   any
+\end{txtcode}
+
+指令里找不到 \code{try} 和 \code{catch} 对应的东西。\code{try} 块里的代码照常编译，放在最前面（第 0 到 3 字节）；\code{catch} 块的代码接在后面（第 14 字节起）；两者之间的关系写在方法末尾的异常表里。表的第一行的意思是：第 0 到 4 字节之间（不含 4）如果抛出了 \code{ArithmeticException}，就跳到第 14 字节。所以程序正常执行时，\code{try} 不花任何时间，它只是表里的一行。
+
+这段代码由 \code{gen\_try}（\file{mjavac.c:1891}）生成，它的骨架是这样的：
+
+\begin{ccode}
+  gen_stmt(s->a);                              // try 块
+  close_range(c);                              // 记下 try 块占了哪一段地址
+  ...
+  for(int i = 0; i < ncatch; i++){
+    ...
+    handlers[i] = c->seg = code.n;             // 这个 catch 块从当前地址开始
+    adj(1);                                    // 进来时栈上有一项：异常对象
+    ...
+    store_local(ct, l->slot);                  // 存进 catch 括号里声明的变量
+    gen_stmt(cc->a);                           // catch 块
+    ...
+  }
+  // catch entries come before the catch(any) entries: the table is searched in order
+  for(int i = 0; i < ncatch; i++){
+    ...
+    add_ranges(c, 0, nbody, handlers[i], dry ? 0 : cp_class(ct.c->jname));
+  }
+\end{ccode}
+
+里面有两个和第~\ref{sec:mjavac-codegen} 章接得上的细节。第一，进入 \code{catch} 块时操作数栈上已经有一项，就是被接住的异常对象，这是虚拟机放上去的。编译器并没有生成压它的指令，所以要调用 \code{adj(1)} 手工告诉那个累加栈深度的计数器。第二，异常表里写的是地址，而 \code{try} 块结束在哪里要等它生成完才知道，所以 \code{gen\_try} 先生成代码，最后才往表里加行。表是从上往下查的，所以有名字的 \code{catch} 要排在 \code{any} 的前面。
+
+\section{finally 是抄三遍}
+
+字节码里也没有 \code{finally}。\code{finally} 块的意思是“不管怎样离开 \code{try}，都要先执行这一段”，编译器的做法就是照字面来：找出所有离开的路，在每条路上各放一份。\code{div} 有三条路，所以上面的指令里 \code{println("done")} 出现了三次：
+
+\begin{itemize}
+  \item \code{try} 块里的 \code{return}（第 4 到 12 字节）；
+  \item \code{catch} 块里的 \code{return}（第 18 到 26 字节）；
+  \item 抛出了没有被 \code{catch} 接住的异常（第 28 到 38 字节）。这条路在源码里看不见，是编译器补的：异常表的后两行把它接到第 28 字节，那里先把异常对象存起来，执行 \code{finally} 块，再用 \code{athrow} 把它原样抛出去。
+\end{itemize}
+
+负责抄的函数是 \code{gen\_finally}（\file{mjavac.c:1711}），它对 \code{finally} 块再调用一次 \code{gen\_stmt}。\code{return} 语句怎样知道自己要先执行 \code{finally}，用的是第~\ref{sec:mjavac-codegen} 章讲过的 \code{ctxs} 栈：\code{gen\_try} 开头往栈里压了一项，\code{return} 的代码（2166）发现栈里有需要清理的块，就这样处理：
+
+\begin{ccode}
+      if(needs_cleanup()){
+        // like javac: stash the value, run monitorexit / finally, reload
+        int mark = nextlocal;
+        int tmp = alloc_local(rt);
+        store_local(rt, tmp);                  // 返回值先存进一个临时的槽位
+        gen_unwind(0);                         // 从里到外，给每一层做清理
+        load_local(rt, tmp);                   // 再取回来
+        nextlocal = mark;
+      }
+\end{ccode}
+
+这解释了输出里的第一件事。\code{a / b} 在第 2 字节就算出来了，然后被存进槽位，接着执行 \code{finally} 块打印 \code{done}，最后才取出来返回，所以 \code{done} 总是先出现。先存后取还有一个后果：\code{finally} 块里即使改了 \code{a} 和 \code{b}，返回的仍然是之前算好的值。
+
+异常表里的地址范围也值得看一眼。第一行管的是第 0 到 4 字节，而不是到 13，也就是说 \code{finally} 的那一份不在 \code{try} 的保护范围之内。道理是：如果 \code{finally} 块自己抛了异常，不应该再跳回去执行一遍 \code{finally}。\code{gen\_unwind} 在生成清理代码之前先调用 \code{close\_range} 把当前的范围截断，就是为了这个。
+
+\code{gen\_unwind}（1734）同时管着 \code{synchronized} 块：穿过同步块的 \code{return} 要先执行 \code{monitorexit}。所以同步块编译出来和 \code{try}/\code{finally} 是同一个形状，第~\ref{sec:mjvm-monitor} 章会看到它的那张异常表。
+
+拿 JDK 的 \code{javac} 编译同一个 \code{div}，得到的是同样的三份 \code{finally} 和同样的布局，只有三处小差别：\code{-1} 它直接用一条 \code{iconst\_m1}，存异常对象用的是另一个槽位，异常表多一行把第三份 \code{finally} 的开头也接到自己身上。
+
+\section{虚拟机这一侧：抛出}
+
+在虚拟机里，“有一个异常正在传播”这件事记在线程结构的一个指针里：\code{t->exc} 指向异常对象。异常对象是一个普通的对象，和别的对象一样由 \code{new\_object} 分配。让这个指针不为空的来源有三种。
+
+第一种是程序自己写的 \code{throw}，它编译成 \code{athrow} 指令（\file{mjvm.c:2031}）：
+
+\begin{ccode}
+    case 0xbf: {                                                        // athrow
+      Object *e = POPA();
+      NULLCHK(e);
+      t->exc = e;
+      goto exception;
+    }
+\end{ccode}
+
+第二种是虚拟机执行某条指令时自己发现了错误。\code{div(1, 0)} 就是这种情况，\code{idiv} 的代码里有一行检查：
+
+\begin{ccode}
+      if(b == 0) THROW("java/lang/ArithmeticException", "/ by zero");
+\end{ccode}
+
+\code{THROW} 这个宏调用 \code{throw\_new}（775），它按名字找到异常类，分配一个对象，把消息放进对象的第一个字段，然后同样跳到 \code{exception}。空指针、数组越界、栈溢出都是这样抛出来的。
+
+第三种是内置类的 C 函数里出了错，例如本章后面的 \code{Thread.sleep} 被打断。C 函数只管设置 \code{t->exc} 然后返回，\code{invoke} 看到它不为空，就知道这次调用是带着异常回来的。
+
+三种来源最后走的是同一条路，所以虚拟机自己发现的错误和程序写的 \code{throw} 没有区别，都可以被 \code{catch} 接住。\code{div} 里的 \code{catch (ArithmeticException e)} 接住的就是虚拟机抛出的那一个。
+
+\section{找到处理它的地方}
+
+上一章已经看过 \code{exception} 标号下面的那几行：在当前方法的异常表里找，找到就清空操作数栈、压入异常对象、跳过去；找不到就让 \code{invoke} 返回 $-1$。找的函数很短（\file{mjvm.c:1716}）：
+
+\begin{ccode}
+static int
+find_handler(Thread *t, Method *m, int pc, Object *exc)
+{
+  for(int i = 0; i < m->nexc; i++){
+    ExcEntry *x = &m->exc[i];
+    if(pc < x->start || pc >= x->end) continue;
+    if(x->type == 0) return x->handler;                       // "any" (finally / synchronized)
+    if(instance_of(exc, resolve_class(t, m->cls, x->type))) return x->handler;
+  }
+  return -1;
+}
+\end{ccode}
+
+它按顺序查，返回第一条符合的记录。符合有两个条件：出错的指令落在这一行的地址范围里；这一行的类型是 0，或者异常对象是这个类型或它的子类的实例。第二个条件用的是 \code{instance\_of}，所以 \code{catch (RuntimeException e)} 能接住 \code{IllegalStateException}。
+
+现在可以跟着 \code{deep(2)} 抛出的异常走一遍了，见图~\ref{fig:exc-unwind}。\code{deep(0)} 执行到第 14 字节的 \code{athrow}，它自己的异常表是空的，于是返回 $-1$。调用它的是 \code{deep(1)} 里第 18 字节的 \code{invokestatic}，上一章列过调用指令的代码，其中有一行：
+
+\begin{ccode}
+      if(invoke(t, target, args0, &r) < 0) goto exception;
+\end{ccode}
+
+于是 \code{deep(1)} 也跳到 \code{exception}，它的异常表同样是空的，也返回 $-1$；\code{deep(2)} 同理。回到 \code{main} 时，出错的位置是调用 \code{deep(2)} 的那条指令，它落在 \code{main} 的异常表唯一的一行（第 23 到 27 字节，类型 \code{RuntimeException}）的范围里，\code{IllegalStateException} 又是它的子类，所以找到了。\code{main} 清空自己的操作数栈，压入异常对象，跳到第 30 字节，那里是 \code{catch} 块，程序打印出 \code{caught bottom}。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=1mm, y=1mm,
+      fr/.style={gbox, minimum width=34mm, minimum height=9mm, font=\small\ttfamily},
+      note/.style={anchor=west, font=\footnotesize, align=left}]
+    \node[lab, anchor=south] at (17,10) {线程的 C 栈，每一格是一次 \code{invoke}};
+    \node[hbox, minimum width=34mm, minimum height=9mm, font=\small\ttfamily] (main) at (17,0) {main};
+    \node[fr] (d2) at (17,-13) {deep(2)};
+    \node[fr] (d1) at (17,-26) {deep(1)};
+    \node[fr] (d0) at (17,-39) {deep(0)};
+    \draw[arr] (main.south -| 9,0) -- (d2.north -| 9,0);
+    \draw[arr] (d2.south -| 9,0) -- (d1.north -| 9,0);
+    \draw[arr] (d1.south -| 9,0) -- (d0.north -| 9,0);
+    \draw[darr] (d0.north -| 25,0) -- (d1.south -| 25,0);
+    \draw[darr] (d1.north -| 25,0) -- (d2.south -| 25,0);
+    \draw[darr] (d2.north -| 25,0) -- (main.south -| 25,0);
+    \node[lab, anchor=east] at (7,-6.5) {调用};
+    \node[lab, anchor=west] at (27,-6.5) {返回 $-1$};
+    \node[note] at (40,-39) {\textcircled{\scriptsize 1} 第 14 字节 \code{athrow}：\code{t->exc} 指向异常对象。\\\phantom{\textcircled{\scriptsize 1}} 异常表是空的，返回 $-1$};
+    \node[note] at (40,-26) {\textcircled{\scriptsize 2} 第 18 字节的调用返回了 $-1$，异常表是空的，\\\phantom{\textcircled{\scriptsize 2}} 自己也返回 $-1$};
+    \node[note] at (40,-13) {\textcircled{\scriptsize 3} 同上};
+    \node[note] at (40,0) {\textcircled{\scriptsize 4} 调用落在第 23 到 27 字节之间，类型相符：\\\phantom{\textcircled{\scriptsize 4}} 清空操作数栈，压入异常对象，跳到第 30 字节};
+    \path (0,-46);
+  \end{tikzpicture}
+  \caption{\code{deep(2)} 抛出的异常回到 \code{main} 的过程。实线是调用，虚线是带着 $-1$ 的返回}
+  \label{fig:exc-unwind}
+\end{figure}
+
+这里没有任何专门用来“展开栈”的机制。Java 的调用栈就是 C 的调用栈，异常往外传就是一连串普通的 C 函数返回，只是返回值是 $-1$；每一层返回时，它的局部变量表和操作数栈随着 C 的栈帧一起消失。
+
+返回之前每一层还有一件事要做。如果这个方法是 \code{synchronized} 方法，\code{invoke} 要替它解锁，否则异常一传出去，这把锁就再也没有人解了。
+
+\section{没有人接住的异常}
+
+\code{main} 里的第二次调用 \code{deep(1)} 不在任何 \code{try} 里面。这一次异常一路传出 \code{main}，\code{invoke} 带着 $-1$ 返回到线程的入口函数 \code{thread\_main}（\file{mjvm.c:2134}）：
+
+\begin{ccode}
+  if(rc < 0 && t->exc){
+    print_exception(t, t->exc);
+    if(t->id == 1) exit_status = 1;
+    t->exc = 0;
+  }
+  thread_finish(t);
+\end{ccode}
+
+\code{print\_exception} 打印的那几行栈信息，是异常往外传的路上一层一层记下来的。每一层在自己的异常表里找不到处理的地方时，返回之前先调用 \code{record\_frame}（784），把“哪个方法、第几个字节”记进异常对象的第二个字段，最多记 16 层。所以打印出来的三行正好是路上经过的三次 \code{invoke}：\code{deep(0)} 里的第 14 字节是 \code{athrow}，\code{deep(1)} 里的第 18 字节和 \code{main} 里的第 63 字节都是调用 \code{deep} 的 \code{invokestatic}，和 \code{javap} 打印的位置对得上。
+
+栈信息里只有字节码的位置，没有源码的行号，是因为 \code{mjavac} 不往 class 文件里写行号表，\code{mjvm} 读文件时也跳过它。JDK 运行同一个文件时打印的是 \code{at Exc.deep(Exc.java)}，同样没有行号，原因相同。
+
+代码里的 \code{t->id == 1} 说的是主线程：主线程因为异常而结束，整个进程的退出码是 1。别的线程因为异常而结束则不影响退出码，下面就会看到。
+
+\section{第二个例子：线程}
+
+\file{Thr.java} 里有两种线程。\code{Worker} 打印一行就结束，其中 2 号会抛出异常；\code{Sleeper} 要睡 10 秒，但是 \code{main} 在 50 毫秒以后就去打断它。
+
+\begin{ccode}[morekeywords={class,public,new,try,catch,throw,extends,throws}]
+class Worker extends Thread {
+  int id;
+  Worker(int id) { this.id = id; }
+  public void run() {
+    if (id == 2) throw new RuntimeException("worker 2 failed");
+    System.out.println("worker " + id + " done");
+  }
+}
+class Sleeper extends Thread {
+  public void run() {
+    try {
+      Thread.sleep(10000);
+      System.out.println("woke up");
+    } catch (InterruptedException e) {
+      System.out.println("interrupted: " + e.getMessage());
+    }
+  }
+}
+class Thr {
+  public static void main(String[] args) throws InterruptedException {
+    Worker a = new Worker(1);
+    Worker b = new Worker(2);
+    a.start();
+    a.join();
+    b.start();
+    b.join();
+    if (!b.isAlive()) System.out.println("worker 2 is gone, main goes on");
+    Sleeper s = new Sleeper();
+    s.start();
+    Thread.sleep(50);
+    s.interrupt();
+    s.join();
+    System.out.println("main done");
+  }
+}
+\end{ccode}
+
+\begin{txtcode}
+worker 1 done
+Exception in thread "Thread-1" java.lang.RuntimeException: worker 2 failed
+	at Worker.run (bytecode pc 17)
+worker 2 is gone, main goes on
+interrupted: sleep interrupted
+main done
+\end{txtcode}
+
+\section{start：一个 Java 线程就是一个内核线程}
+
+\code{mjvm} 不自己调度线程。每个 Java 线程都是操作系统的一个线程，什么时候运行、运行多久都由操作系统决定。\code{Thread.start()} 是一个 C 函数（\code{n\_thread\_start}，\file{mjvm.c:1335}），它做的事情不多：
+
+\begin{ccode}
+  Thread *nt = new_thread(o);
+  nt->entry = find_method(o->cls, intern("run"), intern("()V"));
+  nt->alive = 1;
+  __atomic_store_n(&THR_VM(o), nt, __ATOMIC_RELEASE);
+  char *stack = vm_alloc(VM_THREAD_STACK);
+  ...
+  long h = plat_thread_start(thread_main, nt, stack, VM_THREAD_STACK);
+\end{ccode}
+
+这里有两个名字里都带 \code{Thread} 的东西，要分清。一个是 Java 程序里 \code{new Worker(1)} 得到的对象 \code{o}，它在 Java 的堆里，程序通过它调用 \code{start} 和 \code{join}。另一个是虚拟机自己的 C 结构体 \code{Thread}，由 \code{new\_thread}（430）分配，里面记着这个线程正在传播的异常、调用深度、用来睡眠的信号量等等。两者互相指着：Java 对象的第一个字段里存着结构体的指针，上面的 \code{THR\_VM(o)} 就是这个字段；结构体的 \code{obj} 指回 Java 对象。Java 对象在 \code{new} 的时候就有了，结构体要到 \code{start} 才建，所以对同一个对象调用两次 \code{start}，第二次会看到这个字段不为空，抛出 \code{IllegalThreadStateException}。
+
+接下来是找到要执行的方法。\code{find\_method} 在对象所属的类里找 \code{run()}，找到的是 \code{Worker} 自己写的那一个，这就是“继承 \code{Thread} 并覆盖 \code{run}”在虚拟机里的全部含义。
+
+然后是栈。新线程需要自己的一块 C 栈，\code{mjvm} 从自己的堆里分配 512\,KiB。最后一步交给平台层：\code{plat\_thread\_start} 在 xv6 上调用 \code{thread\_clone(fn, arg, 栈顶)}，在开发机上调用 \code{pthread\_create}。新线程从 \code{thread\_main} 开始执行，它调用 \code{invoke} 去解释 \code{run} 方法。
+
+上一章说过，Java 的帧就是 \code{invoke} 的 C 局部数组。现在可以看出这个设计对多线程的好处：每个线程有自己的 C 栈，所以自动有了自己的一串 Java 帧，局部变量天然是每个线程一份，不需要任何额外的代码。线程之间共用的是堆里的对象、类和常量池。共用的东西需要小心，例如上一章的 \code{resolve\_field} 往常量池里存指针时用的是原子操作，就是因为两个线程可能同时第一次执行到同一条指令。程序自己的对象则要靠下一章的锁来保护。
+
+加上 \code{-v} 运行，可以看到每个线程的启动和结束。下面是输出里从第一个线程启动到第二个线程启动之间的几行，中间略去了一行和锁有关的记录：
+
+\begin{txtcode}
+[mjvm] main: start Thread-0 (VM thread T2, kernel tid 6136786944)
+worker 1 done
+[mjvm] Thread-0: exits
+[mjvm] main: start Thread-1 (VM thread T3, kernel tid 6137360384)
+\end{txtcode}
+
+第一个 \code{Worker} 在虚拟机里是 2 号线程，1 号是 \code{main}。上一章说过 \code{main} 方法也运行在一个另开的线程上，所以它和别的 Java 线程走的是同一个入口 \code{thread\_main}，只是要执行的方法是静态的 \code{main} 而不是 \code{run}。
+
+\section{线程怎样结束}
+
+\code{run} 方法返回，\code{invoke} 就返回到 \code{thread\_main}，线程到此结束。返回有两种：正常返回，或者带着一个没有人接住的异常返回。后一种情况上面已经看过，\code{thread\_main} 打印异常，然后和正常结束走同一条路。这就是 2 号 \code{Worker} 的情形：
+
+\begin{txtcode}
+Exception in thread "Thread-1" java.lang.RuntimeException: worker 2 failed
+	at Worker.run (bytecode pc 17)
+worker 2 is gone, main goes on
+\end{txtcode}
+
+异常只结束了抛出它的那个线程。\code{main} 线程有自己的栈和自己的 \code{t->exc}，完全不受影响，接着往下执行，进程最后的退出码也仍然是 0。Java 里“一个线程出错不会拖垮别的线程”这条规则，在这里不需要专门实现：异常沿着 C 栈往外传，传到这个线程的栈底就没有地方可去了。
+
+结束之前的收尾工作在 \code{thread\_finish}（\file{mjvm.c:2122}）里：
+
+\begin{ccode}
+  Object *o = t->obj;
+  // the VM's side of Thread.join(): mark dead and notifyAll on the Thread
+  monitor_enter(t, o);
+  __atomic_store_n(&t->alive, 0, __ATOMIC_RELEASE);
+  if(LW_TAG(o->lock) == LW_INFLATED) monitor_notify(t, o, 1);     // only join() waits
+  monitor_exit(t, o);
+\end{ccode}
+
+它锁住自己的 \code{Thread} 对象，把“活着”的标志清掉，再叫醒所有等在这个对象上的线程。等在上面的就是调用了 \code{join()} 的线程：\code{join} 没有用任何新的机制，它相当于一段 Java 代码 \code{synchronized (t) \{ while (t.isAlive()) t.wait(); \}}，只是用 C 写在了虚拟机里（\code{join\_thread}，1362）。锁和 \code{wait} 是下一章的内容，这里只需要知道 \code{join} 是建立在它们上面的。
+
+整个进程什么时候退出？\code{mjvm} 的 \code{main} 函数在启动 Java 的 \code{main} 线程以后，先等它结束，再依次等其余每一个 Java 线程结束，然后才退出。所以即使 Java 的 \code{main} 方法先返回了，别的线程也会运行完。
+
+\section{sleep 和 interrupt：把异常送给另一个线程}
+
+例子的最后一段里，\code{Sleeper} 线程要睡 10 秒，实际上整个程序 56 毫秒就运行完了。\code{main} 调用的 \code{s.interrupt()} 让正在睡觉的线程提前醒来，并且在它那里抛出了一个 \code{InterruptedException}。一个线程怎么能让另一个线程抛出异常？
+
+答案是它并不能。\code{interrupt} 做的事情只是在对方的线程结构里立一个标志（\code{thread\_interrupt}，\file{mjvm.c:738}）：
+
+\begin{ccode}
+  __atomic_store_n(&t->interrupted, 1, __ATOMIC_SEQ_CST);
+  ObjectMonitor *m = __atomic_load_n(&t->waiting_on, __ATOMIC_SEQ_CST);
+  if(!m) return;
+  ...                              // 对方正在 wait()：把它从等待队列里取出来并叫醒
+\end{ccode}
+
+真正抛出异常的是被打断的线程自己。\code{Thread.sleep} 的实现（1406）说明了这一点：
+
+\begin{ccode}
+  for(;;){                        // in short slices, so interrupt() is seen
+    if(take_interrupt(t)){ throw_new(t, "java/lang/InterruptedException", "sleep interrupted"); return; }
+    int64_t left = ms - (plat_now_us() - start) / 1000;
+    if(left <= 0) return;
+    plat_sleep_ms(left < 5 ? left : 5);
+  }
+\end{ccode}
+
+它不是一口气睡 10 秒，而是每次最多睡 5 毫秒，每次醒来先看一眼自己的标志。标志立起来了，就把它清掉，调用本章前面见过的 \code{throw\_new}，然后返回。这是前面说的异常的第三种来源：C 函数设置了 \code{t->exc}，\code{invoke} 看到调用带着异常回来，跳到 \code{exception}，在 \code{run} 方法的异常表里找到了 \code{catch (InterruptedException e)}。从这里往后，它和别的异常没有任何区别。
+
+分成小段来睡，是因为平台层的睡眠不能被别的线程提前叫醒。\code{wait()} 的情况好一些，等待中的线程睡在自己的信号量上，\code{interrupt} 可以直接把它叫醒，上面省略的那几行做的就是这件事；线程醒来以后同样是自己检查标志、自己抛出异常。
+
+所以 \code{interrupt} 从来不会强行停下一个线程。它只留下一句话，对方要执行到一个肯检查标志的地方才会看到，这样的地方只有 \code{sleep}、\code{wait} 和 \code{join}，再就是程序自己调用 \code{Thread.interrupted()} 或 \code{isInterrupted()} 去查。一个正在埋头做计算的线程不会因为被 \code{interrupt} 而停下，除非它自己去查。这样设计的理由和异常是一脉相承的：线程只在自己知道的位置上离开直路，它的锁和数据才不会停在一个不完整的状态上。
+
+\section{小结与限制}
+
+\begin{itemize}
+  \item \code{try} 和 \code{catch} 不生成指令，只在方法的异常表里加行；正常执行时没有任何开销。
+  \item \code{finally} 块在每一条离开 \code{try} 的路上各抄一份，其中一条路是编译器补的“接住所有异常，执行完再抛出去”。返回值在执行 \code{finally} 之前先存起来。
+  \item 虚拟机里，正在传播的异常记在 \code{t->exc} 里，\code{invoke} 用返回值 $-1$ 把它一层层往外传，每一层查自己的异常表。栈信息是一路上记下来的。
+  \item 一个 Java 线程是一个内核线程加一块 512\,KiB 的 C 栈，入口是 \code{thread\_main}。每个线程的 Java 帧在它自己的 C 栈上。
+  \item 没有人接住的异常只结束它所在的线程。\code{join} 是在 \code{Thread} 对象上 \code{wait}。
+  \item \code{interrupt} 只立一个标志，被打断的线程在 \code{sleep}、\code{wait} 这些地方自己检查、自己抛出异常。
+\end{itemize}
+
+这一部分和 JDK 相比，省掉的主要有：
+
+\begin{itemize}
+  \item 编译器不检查受检异常。方法头上的 \code{throws} 读过就丢掉，一个可能抛出受检异常而没有声明的方法不会报错；
+  \item 栈信息最多 16 层，只有字节码的位置，没有行号；
+  \item 线程最多 48 个，因为每个线程要占用内核的一个同步对象；
+  \item \code{sleep} 靠每 5 毫秒醒来一次实现，带超时的 \code{wait} 也是轮询，原因都是平台层的睡眠和信号量没有“等到某个时刻为止”的版本。
+\end{itemize}
