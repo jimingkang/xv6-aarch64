@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 1502" role="img"><title>mygres 的共享内存：struct shm_state 的每一块</title><desc>上面一条按真实比例画出共享内存里各块的大小，下面从低地址到高地址逐块说明：字段名、偏移、大小、放的是什么、谁用它。颜色表示这一块属于锁与等待、事务、快照、系统表、表数据、索引、日志还是进程与集群。</desc>
+<style><![CDATA[
+svg{--font-mono:ui-monospace,Menlo,Consolas,monospace;--bg:#fff;--text-primary:#1f1f1d;--text-secondary:#5f5e5a;font-family:"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg)}
+.bg{fill:var(--bg)}
+.title{font-size:22px;font-weight:600;fill:var(--text-primary)}
+.sub{font-size:13.5px;fill:var(--text-secondary)}
+.h{font-size:14.5px;font-weight:600;fill:var(--text-primary)}
+.d{font-size:12.5px;fill:var(--text-secondary)}
+.f{font-family:var(--font-mono);font-size:13.5px;font-weight:600}
+.m{font-family:var(--font-mono);font-size:11.5px}
+.bar{font-size:12px;font-weight:600}
+.line{stroke:#b4b2a9;stroke-width:1;fill:none}
+.c-gray rect{fill:#F1EFE8;stroke:#888780}.c-gray text{fill:#444441}
+.c-blue rect{fill:#E6F1FB;stroke:#185FA5}.c-blue text{fill:#0C447C}
+.c-teal rect{fill:#E1F5EE;stroke:#0F6E56}.c-teal text{fill:#085041}
+.c-green rect{fill:#EAF3DE;stroke:#3B6D11}.c-green text{fill:#27500A}
+.c-amber rect{fill:#FAEEDA;stroke:#854F0B}.c-amber text{fill:#633806}
+.c-purple rect{fill:#EEEDFE;stroke:#534AB7}.c-purple text{fill:#3C3489}
+.c-pink rect{fill:#FBEAF0;stroke:#993556}.c-pink text{fill:#72243E}
+.c-coral rect{fill:#FAECE7;stroke:#993C1D}.c-coral text{fill:#712B13}
+.c-red rect{fill:#FCEBEB;stroke:#A32D2D}.c-red text{fill:#791F1F}
+@media (prefers-color-scheme:dark){svg{--bg:#1f1f1e;--text-primary:#f1efe8;--text-secondary:#b4b2a9}
+.c-gray rect{fill:#444441;stroke:#B4B2A9}.c-gray text{fill:#F1EFE8}
+.c-blue rect{fill:#0C447C;stroke:#85B7EB}.c-blue text{fill:#E6F1FB}
+.c-teal rect{fill:#085041;stroke:#5DCAA5}.c-teal text{fill:#E1F5EE}
+.c-green rect{fill:#27500A;stroke:#97C459}.c-green text{fill:#EAF3DE}
+.c-amber rect{fill:#633806;stroke:#EF9F27}.c-amber text{fill:#FAEEDA}
+.c-purple rect{fill:#3C3489;stroke:#AFA9EC}.c-purple text{fill:#EEEDFE}
+.c-pink rect{fill:#72243E;stroke:#ED93B1}.c-pink text{fill:#FBEAF0}
+.c-coral rect{fill:#712B13;stroke:#F0997B}.c-coral text{fill:#FAECE7}
+.c-red rect{fill:#791F1F;stroke:#F09595}.c-red text{fill:#FCEBEB}
+}
+]]></style>
+<rect class="bg" width="1240" height="1502"/>
+<text class="title" x="60" y="44">mygres 的共享内存：struct shm_state 的每一块</text>
+<text class="sub" x="60" y="70">postmaster 在 fork 之前用 mmap(MAP_SHARED | MAP_ANONYMOUS) 建好这一整块，所有后端继承同一份映射。共 15,016,048 字节，约 14.3 MiB。</text>
+<text class="h" x="60" y="108">按真实比例</text>
+<text class="sub" x="152" y="108">从低地址到高地址；索引页、堆页、日志缓冲和 staged 四块占了 96%</text>
+<g class="c-red"><rect x="60.0" y="120" width="0.6" height="50"/>
+</g>
+<g class="c-gray"><rect x="60.0" y="120" width="0.6" height="50"/>
+</g>
+<g class="c-amber"><rect x="60.0" y="120" width="0.6" height="50"/>
+</g>
+<g class="c-coral"><rect x="60.0" y="120" width="0.6" height="50"/>
+</g>
+<g class="c-gray"><rect x="60.2" y="120" width="0.6" height="50"/>
+</g>
+<g class="c-red"><rect x="60.2" y="120" width="0.6" height="50"/>
+</g>
+<g class="c-pink"><rect x="60.3" y="120" width="88.0" height="50"/>
+<text class="bar" x="104.3" y="142" text-anchor="middle">staged</text><text class="m" x="104.3" y="159" text-anchor="middle">7.9%</text>
+</g>
+<g class="c-teal"><rect x="148.3" y="120" width="0.6" height="50"/>
+</g>
+<g class="c-teal"><rect x="148.3" y="120" width="39.1" height="50"/>
+<text class="bar" x="167.8" y="142" text-anchor="middle">undo</text><text class="m" x="167.8" y="159" text-anchor="middle">3.5%</text>
+</g>
+<g class="c-green"><rect x="187.4" y="120" width="4.0" height="50"/>
+</g>
+<g class="c-blue"><rect x="191.4" y="120" width="0.6" height="50"/>
+</g>
+<g class="c-purple"><rect x="191.5" y="120" width="0.6" height="50"/>
+</g>
+<g class="c-purple"><rect x="191.7" y="120" width="469.3" height="50"/>
+<text class="bar" x="426.3" y="142" text-anchor="middle">index_pages</text><text class="m" x="426.3" y="159" text-anchor="middle">6.00 MiB · 41.9%</text>
+</g>
+<g class="c-blue"><rect x="661.0" y="120" width="0.6" height="50"/>
+</g>
+<g class="c-blue"><rect x="661.1" y="120" width="312.8" height="50"/>
+<text class="bar" x="817.6" y="142" text-anchor="middle">pages</text><text class="m" x="817.6" y="159" text-anchor="middle">4.00 MiB · 27.9%</text>
+</g>
+<g class="c-amber"><rect x="974.0" y="120" width="206.0" height="50"/>
+<text class="bar" x="1077.0" y="142" text-anchor="middle">wal_buf</text><text class="m" x="1077.0" y="159" text-anchor="middle">2.63 MiB · 18.4%</text>
+</g>
+<text class="d" x="60" y="190">最左边细得看不见的是 lock、头部各项和 waiters，加起来 3.5 KiB；undo 右边的细条是 tables；dirty、free_space 等标记各只有一两 KiB。</text>
+<text class="h" x="60" y="240">逐块说明</text><text class="sub" x="136" y="240">不按比例；左边是字段、偏移和大小，右边是它放什么、谁用它</text>
+<g class="c-red"><rect x="60" y="262" width="330" height="60" rx="4"/><text class="f" x="74" y="287">lock</text><text class="m" x="74" y="307">偏移 0 · 4 字节</text></g>
+<text class="h" x="410" y="279">管整块共享区的自旋锁</text>
+<text class="d" x="410" y="298">读写下面任何一块之前都要先拿它。用 ldaxr/stxr 做比较并交换，抢不到就让出处理器。</text>
+<text class="d" x="410" y="316">只有这一把，所以提交是一个接一个应用的，快照因此只需要是一个事务号。</text>
+<g class="c-gray"><rect x="60" y="332" width="330" height="60" rx="4"/><text class="f" x="74" y="357">magic … commits 等</text><text class="m" x="74" y="377">偏移 4 · 116 字节</text></g>
+<text class="h" x="410" y="349">标识、事务号和计数器</text>
+<text class="d" x="410" y="368">magic、version、ready、epoch（内存每重新装入一次就变）；db_txid 是页里最新的事务，</text>
+<text class="d" x="410" y="386">durable_txid 是日志已经落盘的最新事务；还有行数、提交数、检查点次数等计数器。</text>
+<g class="c-amber"><rect x="60" y="402" width="330" height="60" rx="4"/><text class="f" x="74" y="427">next_lsn … buf_used</text><text class="m" x="74" y="447">偏移 120 · 96 字节</text></g>
+<text class="h" x="410" y="419">日志和检查点的状态</text>
+<text class="d" x="410" y="438">下一条记录的 LSN、检查点的 LSN、两个日志段的起点和大小、现在用哪一段和哪个缓冲。</text>
+<text class="d" x="410" y="456">flushing：同一时刻只有一个进程能写日志文件；ckpt_requested、ckpt_sem：叫检查点进程干活。</text>
+<g class="c-coral"><rect x="60" y="472" width="330" height="60" rx="4"/><text class="f" x="74" y="497">cluster_pid, cluster</text><text class="m" x="74" y="517">偏移 216 · 2.8 KiB</text></g>
+<text class="h" x="410" y="489">集群（Raft）的状态</text>
+<text class="d" x="410" y="508">任期和投票、日志落盘到哪里、各节点的连接、等多数派确认的提交排成的环。</text>
+<text class="d" x="410" y="526">单机运行时这一块不用。</text>
+<g class="c-gray"><rect x="60" y="542" width="330" height="60" rx="4"/><text class="f" x="74" y="567">worker_pid … login_secret</text><text class="m" x="74" y="587">偏移 3,048 · 112 字节</text></g>
+<text class="h" x="410" y="559">进程号和连接槽</text>
+<text class="d" x="410" y="578">4 个工作进程、检查点进程、定时器、监听进程的 pid；conn_pid[12] 是 12 个连接槽，</text>
+<text class="d" x="410" y="596">0 是空闲，用原子的比较并交换来占；login_secret 是登录认证用的 32 字节。</text>
+<g class="c-red"><rect x="60" y="612" width="330" height="60" rx="4"/><text class="f" x="74" y="637">waiters[16]</text><text class="m" x="74" y="657">偏移 3,160 · 384 字节</text></g>
+<text class="h" x="410" y="629">每个后端在等什么</text>
+<text class="d" x="410" y="648">每个后端一项（24 字节）：等待的状态和种类（等提交落盘、等行锁、等检查点进程办事）、</text>
+<text class="d" x="410" y="666">事务号、它睡在上面的内核信号量、在等哪个后端的行锁（顺着它找就是死锁检测）。</text>
+<g class="c-pink"><rect x="60" y="682" width="330" height="60" rx="4"/><text class="f" x="74" y="707">staged[16]</text><text class="m" x="74" y="727">偏移 3,544 · 1.13 MiB</text></g>
+<text class="h" x="410" y="699">还没提交的改动，同时就是行锁</text>
+<text class="d" x="410" y="718">每个后端一项（73,736 字节）：最多 256 条记录，加 64 KiB 放新的行。事务改了或锁了哪一行，</text>
+<text class="d" x="410" y="736">就在这里留一条；别的后端看到这一条就得等。提交时搬进 pages[]，事务结束时清空。</text>
+<g class="c-teal"><rect x="60" y="752" width="330" height="60" rx="4"/><text class="f" x="74" y="777">snapshots[16], undo_head 等</text><text class="m" x="74" y="797">偏移 1,183,320 · 152 字节</text></g>
+<text class="h" x="410" y="769">每个后端的快照</text>
+<text class="d" x="410" y="788">每个后端当前快照的事务号加一，0 表示没有。最老的那个快照决定 undo 里哪些旧版本还要留着。</text>
+<text class="d" x="410" y="806">后面三个数是 undo 环的头、尾，和“比这更老的快照已经看不全了”的界线。</text>
+<g class="c-teal"><rect x="60" y="822" width="330" height="60" rx="4"/><text class="f" x="74" y="847">undo</text><text class="m" x="74" y="867">偏移 1,183,472 · 512.0 KiB</text></g>
+<text class="h" x="410" y="839">旧版本的行（MVCC）</text>
+<text class="d" x="410" y="858">环形缓冲。一次提交替换或删除一行时，把旧版本抄到这里，给还在用旧快照的读者看；</text>
+<text class="d" x="410" y="876">pages[] 里只有最新的版本。它不用在崩溃后保留，因为快照也不会保留。</text>
+<g class="c-green"><rect x="60" y="892" width="330" height="60" rx="4"/><text class="f" x="74" y="917">tables[40]</text><text class="m" x="74" y="937">偏移 1,707,760 · 52.8 KiB</text></g>
+<text class="h" x="410" y="909">系统表在内存里的样子</text>
+<text class="d" x="410" y="928">40 张表的定义（每张 1,352 字节）：表名、各列的名字和类型、主键、下一个行号、</text>
+<text class="d" x="410" y="946">最近改过它的事务号（可串行化的事务用它判断读过的范围有没有被人改）。</text>
+<g class="c-blue"><rect x="60" y="962" width="330" height="60" rx="4"/><text class="f" x="74" y="987">dirty[1024]</text><text class="m" x="74" y="1007">偏移 1,761,840 · 1 KiB</text></g>
+<text class="h" x="410" y="979">哪些堆页是脏的</text>
+<text class="d" x="410" y="998">每个堆页一个字节：这一页比 main.db 里的新。检查点只写这些页。</text>
+<g class="c-purple"><rect x="60" y="1032" width="330" height="60" rx="4"/><text class="f" x="74" y="1057">index, index_file, index_dirty</text><text class="m" x="74" y="1077">偏移 1,762,864 · 3.1 KiB</text></g>
+<text class="h" x="410" y="1049">索引的元数据和脏页标记</text>
+<text class="d" x="410" y="1068">B 树的根在哪里、用了多少页；索引文件有两份，index_file 指明哪一份和检查点对得上；</text>
+<text class="d" x="410" y="1086">index_dirty[2][1536]：对每一份，哪些索引页比它新。</text>
+<g class="c-purple"><rect x="60" y="1102" width="330" height="60" rx="4"/><text class="f" x="74" y="1127">index_pages[1536]</text><text class="m" x="74" y="1147">偏移 1,765,992 · 6.00 MiB</text></g>
+<text class="h" x="410" y="1119">全部索引页</text>
+<text class="d" x="410" y="1138">1,536 个 4 KiB 的 B 树页。一棵树放所有的索引：行的键到行的位置，和各列上建的索引。</text>
+<text class="d" x="410" y="1156">叶子从左到右连成一串。</text>
+<g class="c-blue"><rect x="60" y="1172" width="330" height="60" rx="4"/><text class="f" x="74" y="1197">free_space[1024]</text><text class="m" x="74" y="1217">偏移 8,057,448 · 2 KiB</text></g>
+<text class="h" x="410" y="1189">每个堆页还剩多少地方</text>
+<text class="d" x="410" y="1208">每个堆页还能放下多长的行，插入时用它挑页。只在内存里，不写盘，页装进内存时重新算。</text>
+<g class="c-blue"><rect x="60" y="1242" width="330" height="60" rx="4"/><text class="f" x="74" y="1267">pages[1024]</text><text class="m" x="74" y="1287">偏移 8,059,496 · 4.00 MiB</text></g>
+<text class="h" x="410" y="1259">全部堆页：所有表的行</text>
+<text class="d" x="410" y="1278">1,024 个 4 KiB 的页，所有的表共用。这就是整个数据库，不是磁盘页的缓存：</text>
+<text class="d" x="410" y="1296">没有换入换出，所以也没有 PostgreSQL 缓冲区的钉住和内容锁。</text>
+<g class="c-amber"><rect x="60" y="1312" width="330" height="60" rx="4"/><text class="f" x="74" y="1337">wal_buf[2]</text><text class="m" x="74" y="1357">偏移 12,253,808 · 2.63 MiB</text></g>
+<text class="h" x="410" y="1329">两个日志缓冲</text>
+<text class="d" x="410" y="1348">每个 1.32 MiB。提交的记录先排进 active_buf 指的那个；写盘的进程把两个对调，放开锁去写，</text>
+<text class="d" x="410" y="1366">这期间后来的提交排进另一个，下一次一起写：成组提交。</text>
+<g class="c-red"><rect x="60" y="1400" width="18" height="18" rx="3"/></g><text class="d" x="85" y="1414">锁与等待</text>
+<g class="c-pink"><rect x="164" y="1400" width="18" height="18" rx="3"/></g><text class="d" x="189" y="1414">未提交的改动</text>
+<g class="c-teal"><rect x="294" y="1400" width="18" height="18" rx="3"/></g><text class="d" x="319" y="1414">快照和旧版本</text>
+<g class="c-green"><rect x="424" y="1400" width="18" height="18" rx="3"/></g><text class="d" x="449" y="1414">系统表</text>
+<g class="c-blue"><rect x="515" y="1400" width="18" height="18" rx="3"/></g><text class="d" x="540" y="1414">表数据</text>
+<g class="c-purple"><rect x="606" y="1400" width="18" height="18" rx="3"/></g><text class="d" x="631" y="1414">索引</text>
+<g class="c-amber"><rect x="684" y="1400" width="18" height="18" rx="3"/></g><text class="d" x="709" y="1414">日志</text>
+<g class="c-coral"><rect x="762" y="1400" width="18" height="18" rx="3"/></g><text class="d" x="787" y="1414">集群</text>
+<g class="c-gray"><rect x="840" y="1400" width="18" height="18" rx="3"/></g><text class="d" x="865" y="1414">标识和进程</text>
+<text class="d" x="60" y="1450">崩溃以后这一整块都没有了：pages[] 和 index_pages[] 从 main.db 和索引文件读回来，再重放日志；staged、waiters、snapshots、undo 不用恢复，</text>
+<text class="d" x="60" y="1468">因为没提交的事务和它们的快照本来就随崩溃一起结束。偏移和大小用 aarch64-elf-gcc 对 user/mygres/mygres.h 量出。</text>
+</svg>
